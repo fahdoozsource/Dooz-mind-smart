@@ -1,71 +1,106 @@
-import os
-import sys
+"""Dooz Mind Smart — guarded CLI agent wired to the shared router, memory, and tools."""
+
+from __future__ import annotations
+
+import re
 import subprocess
-from pathlib import Path
+import sys
 
-BASE_DIR = Path(__file__).resolve().parent
-ENV_FILE = BASE_DIR / ".env"
+import config
+from router_memory import ChatStore, MemoryStore, ModelRouter, RuntimeConfigStore
+from tools import ToolContext, build_default_registry
 
-def load_env():
-    if ENV_FILE.exists():
-        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip())
+_DANGEROUS_PATTERNS = (
+    re.compile(r"\brm\s+-rf\s+/(\s|$)"),
+    re.compile(r"\bmkfs\b"),
+    re.compile(r"\bdd\s+if="),
+    re.compile(r":\(\)\s*\{\s*:\|\s*:&\s*\};:"),
+    re.compile(r"\bchmod\s+-R\s+777\s+/"),
+    re.compile(r"\bcurl\b[^|]+\|\s*(?:sh|bash)\b"),
+    re.compile(r"\bwget\b[^|]+\|\s*(?:sh|bash)\b"),
+)
 
-def get_client():
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("GEMINI_API_KEY غير موجود في .env")
+
+def is_dangerous_command(cmd: str) -> bool:
+    """Return True if a shell command matches a catastrophic pattern."""
+    text = (cmd or "").strip()
+    return any(pattern.search(text) for pattern in _DANGEROUS_PATTERNS)
+
+
+def run_guarded_cmd(cmd: str, timeout: int = 30, ask_confirm: bool = True) -> str:
+    """Execute a local shell command with denylist, timeout, and explicit confirmation."""
+    clean = (cmd or "").strip()
+    if not clean:
+        return "الأمر فارغ."
+    if is_dangerous_command(clean):
+        return "تم رفض الأمر لأنه يطابق نمطاً خطراً على النظام."
+    if ask_confirm:
+        answer = input(f"تأكيد تنفيذ الأمر [{clean}]؟ (y/N): ").strip().lower()
+        if answer not in ("y", "yes", "نعم"):
+            return "تم إلغاء التنفيذ."
     try:
-        from google import genai
-        return ("new", genai.Client(api_key=api_key))
-    except ImportError:
-        import google.generativeai as genai
-        genai.configure(api_key=api_key)
-        return ("legacy", genai.GenerativeModel("gemini-2.5-flash"))
-
-def ask_gemini(client_bundle, prompt: str) -> str:
-    mode, client = client_bundle
-    if mode == "new":
-        resp = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
+        proc = subprocess.run(
+            clean,
+            shell=True,
+            cwd=str(config.BASE_DIR),
+            text=True,
+            capture_output=True,
+            timeout=max(1, min(180, int(timeout))),
         )
-        return resp.text or ""
-    else:
-        resp = client.generate_content(prompt)
-        return resp.text or ""
+        out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        if len(out) > 8000:
+            out = out[:8000] + "\n... (تم اختصار المخرج)"
+        status = f"[رمز الخروج: {proc.returncode}]"
+        return f"{status}\n{out}" if out else status
+    except subprocess.TimeoutExpired:
+        return f"انتهت مهلة تنفيذ الأمر بعد {timeout} ثانية."
+    except OSError as exc:
+        return f"تعذر تنفيذ الأمر: {exc}"
 
-def run_cmd(cmd: str) -> str:
-    proc = subprocess.run(cmd, shell=True, text=True, capture_output=True)
-    out = (proc.stdout or "") + (proc.stderr or "")
-    return out.strip() or "(لا يوجد مخرج)"
 
-def main():
-    load_env()
-    client_bundle = get_client()
-    print("Dooz Mind Smart جاهز. اكتب 'exit' للخروج أو '!أمر' لتنفيذ أمر شيل.")
+def main() -> int:
+    config.load_env()
+    config.ensure_data_dir()
+    memory = MemoryStore()
+    chats = ChatStore()
+    runtime_cfg = RuntimeConfigStore()
+    registry = build_default_registry(disabled_names=runtime_cfg.get().get("disabled_tools"))
+    router = ModelRouter(memory, runtime_cfg, registry)
+    ctx = ToolContext(source="cli", allow_write=True, memory_api=memory)
+
+    mode = "الذكاء الحي" if config.has_live_provider() else "وضع المعاينة المحلي"
+    print(f"{config.APP_NAME} v{config.APP_VERSION} (CLI) — {mode}")
+    print("اكتب رسالتك أو '/help' للأوامر السريعة أو '!أمر' لتنفيذ أمر شيل بتأكيد يدوي أو 'exit' للخروج.")
+
     while True:
         try:
             msg = input("\nأنت> ").strip()
         except (EOFError, KeyboardInterrupt):
-            print("\nتم الإنهاء.")
-            break
+            print("\nتم الإنهاء بأمان.")
+            return 0
         if not msg:
             continue
-        if msg.lower() in ("exit", "quit"):
-            break
+        if msg.lower() in ("exit", "quit", "خروج"):
+            print("مع السلامة يا فهد.")
+            return 0
         if msg.startswith("!"):
-            print(run_cmd(msg[1:].strip()))
+            print(run_guarded_cmd(msg[1:].strip()))
             continue
+
+        chats.append_message("user", msg)
+        window = chats.get_context_window(int(runtime_cfg.get().get("max_history") or 20))
         try:
-            reply = ask_gemini(client_bundle, msg)
-            print(f"\nالوكيل> {reply}")
-        except Exception as e:
-            print(f"\nخطأ> {e}")
+            result = router.generate(window, msg, ctx)
+            chats.append_message(
+                "model",
+                result["reply"],
+                meta={"model": result.get("model"), "source": result.get("source")},
+            )
+            tag = f"[{result.get('model')} | {result.get('latency_ms', 0)}ms]"
+            print(f"\nالوكيل {tag}>\n{result['reply']}")
+        except Exception as exc:
+            print(f"\nخطأ> {exc}", file=sys.stderr)
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

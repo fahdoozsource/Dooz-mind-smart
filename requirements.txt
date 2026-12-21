@@ -1,0 +1,3 @@
+# Dooz Mind Smart works with Python standard library out of the box (zero mandatory deps).
+# Install google-genai optionally on Termux/Cloud for native SDK support alongside REST fallback.
+google-genai>=1.0.0

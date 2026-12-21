@@ -1,0 +1,1683 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#070d18">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <title>Dooz Mind Smart</title>
+  <style>
+    :root {
+      --bg: #070d18;
+      --panel: #0d1626;
+      --panel-2: #131f35;
+      --surface: #182742;
+      --border: #233657;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22d3ee;
+      --accent-dark: #0284c7;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius: 14px;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      height: 100dvh;
+      width: 100%;
+    }
+
+    /* Header */
+    header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+      background: rgba(13, 22, 38, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+
+    .head-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      line-height: 1.15;
+    }
+
+    .brand-name {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.68rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--warn);
+      flex-shrink: 0;
+    }
+    .dot.live { background: var(--ok); }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 36px;
+      min-width: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+
+    .icon-btn:hover, .icon-btn.active {
+      background: var(--surface);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .toolbar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .toolbar::-webkit-scrollbar { display: none; }
+
+    #model-select {
+      height: 32px;
+      max-width: 210px;
+      padding: 0 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.78rem;
+      outline: none;
+      cursor: pointer;
+      direction: ltr;
+    }
+    #model-select:focus { border-color: var(--accent); }
+
+    .tool-chip {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tool-chip.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    #status-line {
+      margin-inline-start: auto;
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      padding-inline-start: 6px;
+    }
+
+    /* Chat Area */
+    #chat-box {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 16px 12px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-behavior: smooth;
+    }
+
+    .welcome-card {
+      max-width: 680px;
+      width: 100%;
+      margin: 18px auto 6px;
+      padding: 20px;
+      border-radius: 18px;
+      background: linear-gradient(160deg, rgba(19, 31, 53, 0.96), rgba(11, 20, 36, 0.96));
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+
+    .welcome-card h1 {
+      font-size: 1.2rem;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .welcome-card p {
+      font-size: 0.88rem;
+      line-height: 1.65;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .quick-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .quick-btn {
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .quick-btn:hover {
+      border-color: var(--accent);
+      background: var(--surface);
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: min(92%, 780px);
+      width: fit-content;
+    }
+    .msg-row.user { align-self: flex-start; }
+    .msg-row.model { align-self: flex-end; width: min(94%, 780px); }
+
+    .msg-bubble {
+      padding: 12px 15px;
+      border-radius: 16px;
+      line-height: 1.68;
+      font-size: 0.94rem;
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .msg-row.user .msg-bubble {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #fff;
+      border-bottom-right-radius: 5px;
+      white-space: pre-wrap;
+    }
+
+    .msg-row.model .msg-bubble {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-bottom-left-radius: 5px;
+    }
+
+    .msg-bubble p { margin-bottom: 8px; }
+    .msg-bubble p:last-child { margin-bottom: 0; }
+    .msg-bubble h2, .msg-bubble h3 {
+      font-size: 0.98rem;
+      color: var(--accent);
+      margin: 10px 0 6px;
+    }
+    .msg-bubble ul {
+      margin: 6px 0 8px;
+      padding-inline-start: 20px;
+    }
+    .msg-bubble li { margin-bottom: 4px; }
+
+    .inline-code {
+      display: inline-block;
+      direction: ltr;
+      unicode-bidi: isolate;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #0a1220;
+      border: 1px solid #263b5e;
+      color: #7dd3fc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84em;
+    }
+
+    .code-card {
+      margin: 10px 0;
+      border-radius: 12px;
+      border: 1px solid #294066;
+      background: #060b14;
+      overflow: hidden;
+      direction: ltr;
+      text-align: left;
+    }
+
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      background: #0e182a;
+      border-bottom: 1px solid #213453;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .copy-btn {
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid #35517e;
+      background: #16243d;
+      color: #e2e8f0;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .code-card pre {
+      margin: 0;
+      padding: 11px 12px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+      white-space: pre;
+    }
+
+    .msg-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 5px;
+      padding: 0 4px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .meta-action {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.72rem;
+      padding: 2px 5px;
+      border-radius: 6px;
+    }
+    .meta-action:hover { color: var(--accent); background: rgba(56, 189, 248, 0.1); }
+
+    /* Composer */
+    #composer {
+      flex-shrink: 0;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+    }
+
+    .composer-inner {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    #prompt {
+      flex: 1;
+      min-height: 46px;
+      max-height: 40dvh;
+      resize: none;
+      overflow-y: auto;
+      padding: 11px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.96rem;
+      line-height: 1.5;
+      outline: none;
+    }
+    #prompt:focus { border-color: var(--accent); }
+
+    .send-btn {
+      height: 46px;
+      padding: 0 18px;
+      border: none;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #041222;
+      font-weight: 800;
+      font-size: 0.92rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .send-btn:disabled {
+      background: #334155;
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    .comp-icon-btn {
+      height: 46px;
+      width: 44px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 1.05rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .comp-icon-btn.recording {
+      border-color: var(--danger);
+      background: rgba(248, 113, 113, 0.16);
+      color: var(--danger);
+    }
+
+    /* Drawers & Modals */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 15, 0.72);
+      backdrop-filter: blur(4px);
+      z-index: 40;
+    }
+    .overlay.open { display: block; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: min(90vw, 350px);
+      background: var(--panel);
+      border-inline-end: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(105%);
+      transition: transform 0.2s ease;
+    }
+    .drawer.right { right: 0; border-left: 1px solid var(--border); border-right: none; }
+    .drawer.left { left: 0; right: auto; transform: translateX(-105%); border-right: 1px solid var(--border); border-left: none; }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .drawer-head h2 { font-size: 0.98rem; color: var(--accent); }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px calc(18px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .field-input, .field-textarea, .field-select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.86rem;
+      outline: none;
+    }
+    .field-textarea { min-height: 110px; resize: vertical; line-height: 1.55; }
+    .field-input:focus, .field-textarea:focus, .field-select:focus { border-color: var(--accent); }
+
+    .btn-primary {
+      padding: 9px 12px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent-dark);
+      color: #fff;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-secondary {
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .btn-danger {
+      padding: 5px 8px;
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      border-radius: 8px;
+      background: rgba(248, 113, 113, 0.1);
+      color: var(--danger);
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
+
+    .card {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .card.active {
+      border-color: var(--accent);
+      background: rgba(14, 165, 233, 0.14);
+    }
+
+    .card-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+    }
+    .badge.write { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .badge.ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+
+    .small-muted { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .modal.open { display: flex; }
+
+    .modal-card {
+      width: min(94vw, 520px);
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    label.field-label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: #10203a;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 0.8rem;
+      z-index: 80;
+      display: none;
+      box-shadow: var(--shadow);
+    }
+    .toast.show { display: block; }
+
+    @media (min-width: 760px) {
+      header, .toolbar, #composer { padding-inline: 24px; }
+      #chat-box { padding-inline: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="head-group">
+        <button class="icon-btn" id="btn-chats" type="button" title="المحادثات">☰</button>
+        <div class="brand-wrap">
+          <img class="brand-icon" src="/icon.svg" alt="Dooz">
+          <div class="brand-text">
+            <span class="brand-name">Dooz Mind Smart</span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">جاري الفحص...</span></span>
+          </div>
+        </div>
+      </div>
+      <div class="head-group">
+        <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+ جديدة</button>
+        <button class="icon-btn" id="btn-settings" type="button" title="الإعدادات">⚙️</button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <select id="model-select" title="اختيار النموذج"></select>
+      <button class="tool-chip" id="btn-tools" type="button">الأدوات</button>
+      <button class="tool-chip" id="btn-memory" type="button">الذاكرة</button>
+      <button class="tool-chip" id="btn-tts" type="button">نطق مصري</button>
+      <button class="tool-chip" id="btn-git" type="button">Git</button>
+      <span id="status-line"></span>
+    </div>
+
+    <main id="chat-box"></main>
+
+    <div id="composer">
+      <div class="composer-inner">
+        <button class="comp-icon-btn" id="btn-mic" type="button" title="التحدث بالمايك (عربي مصري)">🎤</button>
+        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك أو أمرك (مثل /help أو /calc 2**3**2)..."></textarea>
+        <button class="send-btn" id="send-btn" type="button">إرسال</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay"></div>
+
+  <!-- Conversations Drawer -->
+  <aside class="drawer right" id="drawer-chats">
+    <div class="drawer-head">
+      <h2>المحادثات المحفوظة</h2>
+      <button class="icon-btn" type="button" data-close="drawer-chats">✕</button>
+    </div>
+    <div class="drawer-body">
+      <button class="btn-primary" id="drawer-new-chat" type="button">+ فتح محادثة جديدة وحفظ القديمة</button>
+      <input class="field-input" id="chat-search" type="search" placeholder="ابحث في المحادثات...">
+      <div id="chats-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </aside>
+
+  <!-- Tools Drawer -->
+  <aside class="drawer left" id="drawer-tools">
+    <div class="drawer-head">
+      <h2>الأدوات والإضافات</h2>
+      <button class="icon-btn" type="button" data-close="drawer-tools">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="card">
+        <div class="card-row">
+          <strong style="font-size:0.86rem;">تجربة الحاسبة الآمنة</strong>
+          <span class="badge">calc_eval</span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input class="field-input" id="calc-input" type="text" value="2**3**2 + sqrt(144)" dir="ltr">
+          <button class="btn-primary" id="calc-run-btn" type="button">احسب</button>
+        </div>
+        <div class="small-muted" id="calc-result"></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn-secondary" id="quick-health" type="button">فحص الصحة</button>
+        <button class="btn-secondary" id="quick-git" type="button">حالة Git</button>
+        <button class="btn-secondary" id="quick-files" type="button">ملفات المشروع</button>
+      </div>
+      <div id="tools-output" class="code-card" style="display:none;margin:0;">
+        <div class="code-head"><span>مخرج الأداة</span><button class="copy-btn" id="tools-output-copy" type="button">نسخ</button></div>
+        <pre id="tools-output-pre"></pre>
+      </div>
+      <div id="tools-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <p class="small-muted">لإضافة أدوات مستقبلية: ضع ملف إضافة داخل المجلد <span class="inline-code">tools/plugins/</span> وسيتم تحميلها تلقائياً مع فحص الصلاحيات.</p>
+    </div>
+  </aside>
+
+  <!-- Memory Drawer -->
+  <aside class="drawer left" id="drawer-memory">
+    <div class="drawer-head">
+      <h2>الذاكرة طويلة المدى</h2>
+      <button class="icon-btn" type="button" data-close="drawer-memory">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="card">
+        <div class="card-row">
+          <strong style="font-size:0.86rem;">إضافة درس أو قرار جديد</strong>
+          <span class="badge ok" id="mem-stats-badge">0 درس</span>
+        </div>
+        <input class="field-input" id="mem-title" type="text" placeholder="عنوان الدرس أو القاعدة">
+        <input class="field-input" id="mem-cause" type="text" placeholder="السبب الجذري (اختياري)">
+        <textarea class="field-textarea" id="mem-fix" style="min-height:68px;" placeholder="الحل المعتمد أو القاعدة التي يجب تذكرها"></textarea>
+        <button class="btn-primary" id="mem-save-btn" type="button">حفظ في الذاكرة</button>
+      </div>
+      <input class="field-input" id="mem-search" type="search" placeholder="ابحث في الدروس المحفوظة...">
+      <div id="memory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </aside>
+
+  <!-- Settings Modal -->
+  <div class="modal" id="modal-settings">
+    <div class="modal-card">
+      <div class="card-row">
+        <h2 style="font-size:1.02rem;color:var(--accent);">إعدادات Dooz Mind Smart</h2>
+        <button class="icon-btn" type="button" data-close="modal-settings">✕</button>
+      </div>
+
+      <label class="field-label">
+        مستوى التفكير (للنماذج الداعمة مثل Gemini 3.x)
+        <select class="field-select" id="set-thinking">
+          <option value="minimal">أقل سرعة استجابة (minimal)</option>
+          <option value="low">خفيف ومتوازن (low)</option>
+          <option value="medium">متوسط للاستدلال (medium)</option>
+          <option value="high">عميق للمهام المعقدة (high)</option>
+        </select>
+      </label>
+
+      <label class="field-label">
+        عدد الرسائل المحفوظة في نافذة السياق (4 إلى 60)
+        <input class="field-input" id="set-max-history" type="number" min="4" max="60">
+      </label>
+
+      <div class="toggle-row">
+        <span>التحويل التلقائي للنماذج البديلة عند الخطأ</span>
+        <input type="checkbox" id="set-failover" style="width:18px;height:18px;">
+      </div>
+
+      <div class="card">
+        <strong style="font-size:0.86rem;">إضافة نموذج مخصص جديد</strong>
+        <input class="field-input" id="custom-model-id" type="text" placeholder="مثال: gemini-3.8-flash أو gpt-5 أو groq/llama-3.3-70b" dir="ltr">
+        <div style="display:flex;gap:8px;">
+          <select class="field-select" id="custom-model-provider">
+            <option value="">اكتشاف تلقائي للمزود</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI / Compatible</option>
+            <option value="groq">Groq</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="ollama">Ollama (Local)</option>
+          </select>
+          <button class="btn-primary" id="add-model-btn" type="button" style="white-space:nowrap;">إضافة وتفعيل</button>
+        </div>
+      </div>
+
+      <label class="field-label">
+        التوجيه الأساسي للوكيل (system_directive.txt)
+        <textarea class="field-textarea" id="set-directive" style="min-height:150px;"></textarea>
+      </label>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn-secondary" id="btn-export-chat" type="button">تصدير المحادثة الحالية</button>
+        <button class="btn-primary" id="save-settings-btn" type="button">حفظ الإعدادات</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div class="modal" id="modal-auth">
+    <div class="modal-card">
+      <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول مطلوب</h2>
+      <p class="small-muted">هذا السيرفر محمي برمز وصول خاص. أدخل قيمة رمز الدخول للمتابعة.</p>
+      <input class="field-input" id="auth-token-input" type="password" placeholder="رمز الدخول">
+      <button class="btn-primary" id="auth-submit-btn" type="button">دخول</button>
+      <div class="small-muted" id="auth-err" style="color:var(--danger);"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const state = {
+        activeId: null,
+        chats: [],
+        activeMessages: [],
+        models: [],
+        activeModel: '',
+        voiceOut: false,
+        sending: false,
+        mode: 'demo',
+      };
+
+      const el = (id) => document.getElementById(id);
+      const chatBox = el('chat-box');
+      const promptInput = el('prompt');
+      const sendBtn = el('send-btn');
+      const statusLine = el('status-line');
+      const overlay = el('overlay');
+      const toastEl = el('toast');
+      let toastTimer = null;
+
+      function toast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      function setStatus(msg) {
+        statusLine.textContent = msg || '';
+      }
+
+      async function apiFetch(url, options) {
+        const opts = options || {};
+        const res = await fetch(url, opts);
+        if (res.status === 401 && url !== '/api/auth/login') {
+          openModal('modal-auth');
+          throw new Error('مطلوب تسجيل الدخول');
+        }
+        return res;
+      }
+
+      function escapeHtml(text) {
+        return String(text || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      async function copyText(text, btn) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const tmp = document.createElement('textarea');
+            tmp.value = text;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            tmp.remove();
+          }
+          if (btn) {
+            const old = btn.textContent;
+            btn.textContent = 'تم النسخ';
+            setTimeout(() => { btn.textContent = old; }, 1200);
+          } else {
+            toast('تم النسخ');
+          }
+        } catch (err) {
+          toast('تعذر النسخ');
+        }
+      }
+
+      function formatInline(raw) {
+        let html = escapeHtml(raw);
+        html = html.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        return html;
+      }
+
+      function renderMarkdownSafe(container, markdown) {
+        container.innerHTML = '';
+        const text = String(markdown || '');
+        const segments = text.split(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g);
+        // segments pattern: [plain, lang, code, plain, lang, code, ...]
+        for (let i = 0; i < segments.length; i += 3) {
+          const plain = segments[i] || '';
+          renderPlainBlock(container, plain);
+          if (i + 2 < segments.length) {
+            const lang = (segments[i + 1] || 'text').trim();
+            const code = (segments[i + 2] || '').replace(/\n$/, '');
+            const card = document.createElement('div');
+            card.className = 'code-card';
+            const head = document.createElement('div');
+            head.className = 'code-head';
+            const label = document.createElement('span');
+            label.textContent = lang || 'code';
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'copy-btn';
+            copyBtn.textContent = 'نسخ';
+            copyBtn.onclick = () => copyText(code, copyBtn);
+            head.appendChild(label);
+            head.appendChild(copyBtn);
+            const pre = document.createElement('pre');
+            pre.textContent = code;
+            card.appendChild(head);
+            card.appendChild(pre);
+            container.appendChild(card);
+          }
+        }
+      }
+
+      function renderPlainBlock(container, plain) {
+        const lines = plain.split('\n');
+        let listEl = null;
+        let paraLines = [];
+
+        const flushPara = () => {
+          if (!paraLines.length) return;
+          const p = document.createElement('p');
+          p.innerHTML = paraLines.map(formatInline).join('<br>');
+          container.appendChild(p);
+          paraLines = [];
+        };
+
+        const flushList = () => {
+          if (!listEl) return;
+          container.appendChild(listEl);
+          listEl = null;
+        };
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) {
+            flushPara();
+            flushList();
+            continue;
+          }
+          if (/^###\s+/.test(trimmed)) {
+            flushPara(); flushList();
+            const h = document.createElement('h3');
+            h.innerHTML = formatInline(trimmed.replace(/^###\s+/, ''));
+            container.appendChild(h);
+          } else if (/^##?\s+/.test(trimmed)) {
+            flushPara(); flushList();
+            const h = document.createElement('h2');
+            h.innerHTML = formatInline(trimmed.replace(/^##?\s+/, ''));
+            container.appendChild(h);
+          } else if (/^[-*]\s+/.test(trimmed)) {
+            flushPara();
+            if (!listEl) listEl = document.createElement('ul');
+            const li = document.createElement('li');
+            li.innerHTML = formatInline(trimmed.replace(/^[-*]\s+/, ''));
+            listEl.appendChild(li);
+          } else {
+            flushList();
+            paraLines.push(line);
+          }
+        }
+        flushPara();
+        flushList();
+      }
+
+      function stripCodeForSpeech(text) {
+        const parts = String(text || '').split('```');
+        return parts.filter((_, idx) => idx % 2 === 0).join(' يوجد كود جاهز للنسخ. ').replace(/[#*`]/g, '').trim();
+      }
+
+      function speakEgyptian(text, force) {
+        if (!force && !state.voiceOut) return;
+        if (!('speechSynthesis' in window)) {
+          if (force) toast('النطق غير مدعوم في هذا المتصفح');
+          return;
+        }
+        const clean = stripCodeForSpeech(text).slice(0, 700);
+        if (!clean) return;
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(clean);
+        const voices = window.speechSynthesis.getVoices() || [];
+        utt.voice = voices.find((v) => /ar[-_]?EG/i.test(v.lang))
+          || voices.find((v) => /^ar/i.test(v.lang))
+          || null;
+        utt.lang = 'ar-EG';
+        utt.rate = 1.0;
+        window.speechSynthesis.speak(utt);
+      }
+
+      function addMessageElement(role, content, meta) {
+        const row = document.createElement('div');
+        row.className = 'msg-row ' + (role === 'user' ? 'user' : 'model');
+
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble';
+        if (role === 'user') {
+          bubble.textContent = content;
+        } else {
+          renderMarkdownSafe(bubble, content);
+        }
+        row.appendChild(bubble);
+
+        const footer = document.createElement('div');
+        footer.className = 'msg-meta';
+        if (role !== 'user' && meta) {
+          const parts = [];
+          if (meta.model) parts.push(meta.model);
+          if (meta.cached) parts.push('كاش');
+          if (meta.latency_ms !== undefined) parts.push(meta.latency_ms + 'ms');
+          if (meta.tools_used && meta.tools_used.length) parts.push('أدوات: ' + meta.tools_used.join(', '));
+          const info = document.createElement('span');
+          info.textContent = parts.join(' • ');
+          footer.appendChild(info);
+        }
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'meta-action';
+        copyBtn.textContent = 'نسخ';
+        copyBtn.onclick = () => copyText(bubble.dataset.raw || content, copyBtn);
+        footer.appendChild(copyBtn);
+
+        if (role !== 'user') {
+          const spkBtn = document.createElement('button');
+          spkBtn.type = 'button';
+          spkBtn.className = 'meta-action';
+          spkBtn.textContent = 'استماع';
+          spkBtn.onclick = () => speakEgyptian(bubble.dataset.raw || content, true);
+          footer.appendChild(spkBtn);
+        }
+
+        bubble.dataset.raw = content;
+        row.appendChild(footer);
+        chatBox.appendChild(row);
+        chatBox.scrollTop = chatBox.scrollHeight;
+        return { row, bubble, footer };
+      }
+
+      function renderWelcome() {
+        chatBox.innerHTML = '';
+        const card = document.createElement('div');
+        card.className = 'welcome-card';
+        const modeHint = state.mode === 'live'
+          ? 'وضع الذكاء الاصطناعي الحي مفعّل مع الذاكرة الدائمة والتبديل بين النماذج.'
+          : 'السيرفر يعمل حالياً في وضع المعاينة المحلي بدون مفتاح API — يمكنك اختبار الواجهة بالكامل، الحاسبة الآمنة، الذاكرة، الأدوات، وحالة Git.';
+        card.innerHTML = `
+          <h1>أهلاً يا فهد في Dooz Mind Smart</h1>
+          <p>${escapeHtml(modeHint)}</p>
+          <div class="quick-grid">
+            <button class="quick-btn" type="button" data-prompt="/health">فحص الصحة</button>
+            <button class="quick-btn" type="button" data-prompt="/git">حالة Git</button>
+            <button class="quick-btn" type="button" data-prompt="/calc 2**3**2 + sqrt(144)">اختبار الحاسبة</button>
+            <button class="quick-btn" type="button" data-prompt="/tools">عرض الأدوات</button>
+            <button class="quick-btn" type="button" data-prompt="/help">دليل الأوامر</button>
+          </div>
+        `;
+        card.querySelectorAll('.quick-btn').forEach((btn) => {
+          btn.onclick = () => {
+            promptInput.value = btn.dataset.prompt;
+            autoGrow();
+            sendMessage();
+          };
+        });
+        chatBox.appendChild(card);
+      }
+
+      function renderActiveMessages() {
+        if (!state.activeMessages.length) {
+          renderWelcome();
+          return;
+        }
+        chatBox.innerHTML = '';
+        for (const msg of state.activeMessages) {
+          addMessageElement(msg.role, msg.content, msg.meta);
+        }
+      }
+
+      function autoGrow() {
+        promptInput.style.height = 'auto';
+        promptInput.style.height = Math.min(promptInput.scrollHeight, window.innerHeight * 0.4) + 'px';
+      }
+
+      async function sendMessage() {
+        const text = promptInput.value.trim();
+        if (!text || state.sending) return;
+        if (chatBox.querySelector('.welcome-card')) {
+          chatBox.innerHTML = '';
+        }
+
+        state.sending = true;
+        sendBtn.disabled = true;
+        promptInput.value = '';
+        autoGrow();
+
+        addMessageElement('user', text);
+        const botRef = addMessageElement('model', 'جاري التحليل والمراجعة...');
+        let accumulated = '';
+
+        try {
+          const res = await apiFetch('/chat/stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: text }),
+          });
+          if (!res.ok || !res.body) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || 'فشل الاتصال بالسيرفر');
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+          let finalMeta = null;
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() || '';
+            for (const block of blocks) {
+              let eventName = 'message';
+              let dataLine = '';
+              for (const line of block.split('\n')) {
+                if (line.startsWith('event:')) eventName = line.slice(6).trim();
+                else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+              }
+              if (!dataLine) continue;
+              const payload = JSON.parse(dataLine);
+              if (eventName === 'delta') {
+                accumulated += payload.text || '';
+                botRef.bubble.dataset.raw = accumulated;
+                renderMarkdownSafe(botRef.bubble, accumulated);
+                chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'done') {
+                accumulated = payload.reply || accumulated;
+                finalMeta = payload.meta || null;
+                botRef.bubble.dataset.raw = accumulated;
+                renderMarkdownSafe(botRef.bubble, accumulated);
+                if (finalMeta) {
+                  const info = document.createElement('span');
+                  const parts = [];
+                  if (finalMeta.model) parts.push(finalMeta.model);
+                  if (finalMeta.cached) parts.push('كاش');
+                  if (finalMeta.latency_ms !== undefined) parts.push(finalMeta.latency_ms + 'ms');
+                  if (finalMeta.tools_used && finalMeta.tools_used.length) {
+                    parts.push('أدوات: ' + finalMeta.tools_used.join(', '));
+                  }
+                  info.textContent = parts.join(' • ');
+                  botRef.footer.prepend(info);
+                }
+                speakEgyptian(accumulated, false);
+              } else if (eventName === 'error') {
+                throw new Error(payload.error || 'خطأ غير متوقع');
+              }
+            }
+          }
+          await loadChats(false);
+        } catch (err) {
+          botRef.bubble.textContent = err.message || 'حصل خطأ في الاتصال بالسيرفر.';
+          botRef.bubble.dataset.raw = botRef.bubble.textContent;
+        } finally {
+          state.sending = false;
+          sendBtn.disabled = false;
+          chatBox.scrollTop = chatBox.scrollHeight;
+        }
+      }
+
+      async function loadHealth() {
+        try {
+          const res = await fetch('/health/mind');
+          if (!res.ok) return;
+          const data = await res.json();
+          state.mode = data.mode || 'demo';
+          el('mode-dot').classList.toggle('live', state.mode === 'live');
+          el('mode-label').textContent = state.mode === 'live' ? 'حي' : 'معاينة محلية';
+          el('mem-stats-badge').textContent = (data.lessons || 0) + ' درس';
+        } catch (err) {
+          el('mode-label').textContent = 'غير متصل';
+        }
+      }
+
+      async function loadChats(rerender = true) {
+        try {
+          const res = await apiFetch('/api/chats');
+          if (!res.ok) return;
+          const data = await res.json();
+          state.activeId = data.active_id;
+          state.chats = data.chats || [];
+          state.activeMessages = (data.active_chat && data.active_chat.messages) || [];
+          renderChatsList();
+          if (rerender) renderActiveMessages();
+        } catch (err) {}
+      }
+
+      function renderChatsList() {
+        const list = el('chats-list');
+        const q = (el('chat-search').value || '').trim().toLowerCase();
+        list.innerHTML = '';
+        const filtered = state.chats.filter((c) => !q || String(c.title || '').toLowerCase().includes(q));
+        if (!filtered.length) {
+          const empty = document.createElement('p');
+          empty.className = 'small-muted';
+          empty.textContent = 'لا توجد محادثات مطابقة.';
+          list.appendChild(empty);
+          return;
+        }
+        for (const c of filtered) {
+          const card = document.createElement('div');
+          card.className = 'card' + (c.id === state.activeId ? ' active' : '');
+          card.style.cursor = 'pointer';
+          const title = document.createElement('strong');
+          title.style.fontSize = '0.86rem';
+          title.textContent = c.title || 'محادثة';
+          title.onclick = async () => {
+            await apiFetch('/api/chats/switch', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: c.id }),
+            });
+            await loadChats(true);
+            closeAll();
+          };
+          const row = document.createElement('div');
+          row.className = 'card-row';
+          const meta = document.createElement('span');
+          meta.className = 'small-muted';
+          meta.textContent = (c.message_count || 0) + ' رسالة';
+          const actions = document.createElement('div');
+          actions.style.display = 'flex';
+          actions.style.gap = '4px';
+
+          const renameBtn = document.createElement('button');
+          renameBtn.type = 'button';
+          renameBtn.className = 'btn-secondary';
+          renameBtn.style.padding = '3px 7px';
+          renameBtn.style.fontSize = '0.72rem';
+          renameBtn.textContent = 'اسم';
+          renameBtn.onclick = async (ev) => {
+            ev.stopPropagation();
+            const next = prompt('اكتب الاسم الجديد للمحادثة:', c.title || '');
+            if (!next || !next.trim()) return;
+            await apiFetch('/api/chats/rename', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: c.id, title: next.trim() }),
+            });
+            await loadChats(false);
+          };
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-danger';
+          delBtn.textContent = 'حذف';
+          delBtn.onclick = async (ev) => {
+            ev.stopPropagation();
+            await apiFetch('/api/chats/delete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: c.id }),
+            });
+            await loadChats(true);
+          };
+
+          actions.appendChild(renameBtn);
+          actions.appendChild(delBtn);
+          row.appendChild(meta);
+          row.appendChild(actions);
+          card.appendChild(title);
+          card.appendChild(row);
+          list.appendChild(card);
+        }
+      }
+
+      async function createNewChat() {
+        await apiFetch('/api/chats/new', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        await loadChats(true);
+        closeAll();
+        toast('تم حفظ المحادثة القديمة وفتح جلسة جديدة');
+      }
+
+      async function loadModels() {
+        try {
+          const res = await apiFetch('/api/models');
+          if (!res.ok) return;
+          const data = await res.json();
+          state.models = data.models || [];
+          state.activeModel = data.active_model || '';
+          const sel = el('model-select');
+          sel.innerHTML = '';
+          for (const m of state.models) {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            const flag = m.configured ? '● ' : '○ ';
+            opt.textContent = flag + (m.label || m.id);
+            if (m.id === state.activeModel) opt.selected = true;
+            sel.appendChild(opt);
+          }
+        } catch (err) {}
+      }
+
+      async function loadTools() {
+        try {
+          const res = await apiFetch('/api/tools');
+          if (!res.ok) return;
+          const data = await res.json();
+          const list = el('tools-list');
+          list.innerHTML = '';
+          for (const t of data.tools || []) {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const row = document.createElement('div');
+            row.className = 'card-row';
+            const nameEl = document.createElement('strong');
+            nameEl.style.fontSize = '0.84rem';
+            nameEl.dir = 'ltr';
+            nameEl.textContent = t.name;
+
+            const right = document.createElement('div');
+            right.style.display = 'flex';
+            right.style.alignItems = 'center';
+            right.style.gap = '6px';
+            const badge = document.createElement('span');
+            badge.className = 'badge' + (t.permission !== 'read_only' ? ' write' : '');
+            badge.textContent = t.permission === 'read_only' ? 'قراءة' : 'كتابة';
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = Boolean(t.enabled);
+            chk.onchange = async () => {
+              await apiFetch('/api/tools/toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: t.name, enabled: chk.checked }),
+              });
+              toast(chk.checked ? 'تم تفعيل ' + t.name : 'تم تعطيل ' + t.name);
+            };
+            right.appendChild(badge);
+            right.appendChild(chk);
+            row.appendChild(nameEl);
+            row.appendChild(right);
+
+            const desc = document.createElement('p');
+            desc.className = 'small-muted';
+            desc.textContent = t.description;
+            const origin = document.createElement('span');
+            origin.className = 'small-muted';
+            origin.style.fontSize = '0.7rem';
+            origin.textContent = 'المصدر: ' + t.origin;
+            card.appendChild(row);
+            card.appendChild(desc);
+            card.appendChild(origin);
+            list.appendChild(card);
+          }
+        } catch (err) {}
+      }
+
+      async function runToolPreview(name, args) {
+        const res = await apiFetch('/api/tools/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, args: args || {} }),
+        });
+        const data = await res.json();
+        el('tools-output').style.display = 'block';
+        el('tools-output-pre').textContent = JSON.stringify(data, null, 2);
+        return data;
+      }
+
+      async function loadMemory() {
+        const q = (el('mem-search').value || '').trim();
+        try {
+          const res = await apiFetch('/api/memory' + (q ? '?q=' + encodeURIComponent(q) : ''));
+          if (!res.ok) return;
+          const data = await res.json();
+          const stats = data.stats || {};
+          el('mem-stats-badge').textContent = (stats.lessons || 0) + ' درس • ' + (stats.cache_entries || 0) + ' كاش';
+          const list = el('memory-list');
+          list.innerHTML = '';
+          const items = data.items || [];
+          if (!items.length) {
+            const p = document.createElement('p');
+            p.className = 'small-muted';
+            p.textContent = 'لا توجد دروس محفوظة بعد.';
+            list.appendChild(p);
+            return;
+          }
+          for (const item of items) {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const row = document.createElement('div');
+            row.className = 'card-row';
+            const title = document.createElement('strong');
+            title.style.fontSize = '0.84rem';
+            title.textContent = item.title;
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn-danger';
+            del.textContent = 'حذف';
+            del.onclick = async () => {
+              await apiFetch('/api/memory?id=' + item.id, { method: 'DELETE' });
+              await loadMemory();
+            };
+            row.appendChild(title);
+            row.appendChild(del);
+            const fix = document.createElement('p');
+            fix.className = 'small-muted';
+            fix.textContent = (item.root_cause ? 'السبب: ' + item.root_cause + ' — ' : '') + 'الحل: ' + item.fix;
+            card.appendChild(row);
+            card.appendChild(fix);
+            list.appendChild(card);
+          }
+        } catch (err) {}
+      }
+
+      async function loadSettings() {
+        try {
+          const res = await apiFetch('/api/settings');
+          if (!res.ok) return;
+          const data = await res.json();
+          el('set-thinking').value = data.thinking_level || 'low';
+          el('set-max-history').value = data.max_history || 20;
+          el('set-failover').checked = Boolean(data.auto_failover);
+          el('set-directive').value = data.system_directive || '';
+          el('set-directive').readOnly = !data.can_edit_directive;
+          state.voiceOut = Boolean(data.voice_enabled);
+          el('btn-tts').classList.toggle('active', state.voiceOut);
+          el('btn-tts').textContent = state.voiceOut ? 'النطق: شغال' : 'نطق مصري';
+        } catch (err) {}
+      }
+
+      function closeAll() {
+        document.querySelectorAll('.drawer, .modal').forEach((node) => node.classList.remove('open'));
+        overlay.classList.remove('open');
+      }
+
+      function openDrawer(id) {
+        closeAll();
+        el(id).classList.add('open');
+        overlay.classList.add('open');
+      }
+
+      function openModal(id) {
+        closeAll();
+        el(id).classList.add('open');
+        overlay.classList.add('open');
+      }
+
+      // Wire events
+      overlay.onclick = closeAll;
+      document.querySelectorAll('[data-close]').forEach((btn) => {
+        btn.onclick = closeAll;
+      });
+
+      el('btn-chats').onclick = async () => { await loadChats(false); openDrawer('drawer-chats'); };
+      el('btn-tools').onclick = async () => { await loadTools(); openDrawer('drawer-tools'); };
+      el('btn-memory').onclick = async () => { await loadMemory(); openDrawer('drawer-memory'); };
+      el('btn-settings').onclick = async () => { await loadSettings(); openModal('modal-settings'); };
+      el('btn-new-chat').onclick = createNewChat;
+      el('drawer-new-chat').onclick = createNewChat;
+      el('chat-search').oninput = renderChatsList;
+      el('mem-search').oninput = loadMemory;
+
+      el('model-select').onchange = async (ev) => {
+        const val = ev.target.value;
+        await apiFetch('/api/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ active_model: val }),
+        });
+        state.activeModel = val;
+        setStatus('النموذج: ' + val);
+        toast('تم التحويل إلى ' + val);
+      };
+
+      el('btn-tts').onclick = async () => {
+        state.voiceOut = !state.voiceOut;
+        el('btn-tts').classList.toggle('active', state.voiceOut);
+        el('btn-tts').textContent = state.voiceOut ? 'النطق: شغال' : 'نطق مصري';
+        apiFetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ voice_enabled: state.voiceOut }),
+        }).catch(() => {});
+        if (state.voiceOut) speakEgyptian('تمام يا فهد، النطق المصري شغال معاك.', true);
+      };
+
+      el('btn-git').onclick = async () => {
+        try {
+          const res = await apiFetch('/api/github/status');
+          const d = await res.json();
+          if (d.ok) {
+            setStatus('Git: ' + d.branch + (d.dirty ? ' *' : ' ✓'));
+            toast('الفرع الحالي: ' + d.branch);
+          } else {
+            toast('تعذر قراءة Git');
+          }
+        } catch (err) {
+          toast('Git غير متاح');
+        }
+      };
+
+      // Voice recognition (ar-EG)
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let recognition = null;
+      let listening = false;
+      el('btn-mic').onclick = () => {
+        if (!SR) {
+          toast('المايك يحتاج Chrome على رابط آمن أو 127.0.0.1');
+          return;
+        }
+        if (listening && recognition) {
+          recognition.stop();
+          return;
+        }
+        recognition = new SR();
+        recognition.lang = 'ar-EG';
+        recognition.interimResults = true;
+        recognition.onstart = () => {
+          listening = true;
+          el('btn-mic').classList.add('recording');
+          setStatus('جاري الاستماع...');
+        };
+        recognition.onresult = (ev) => {
+          let transcript = '';
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            transcript += ev.results[i][0].transcript;
+          }
+          promptInput.value = transcript;
+          autoGrow();
+        };
+        recognition.onerror = () => {
+          toast('تعذر التقاط الصوت — تأكد من إذن المايك');
+        };
+        recognition.onend = () => {
+          listening = false;
+          el('btn-mic').classList.remove('recording');
+          setStatus('');
+        };
+        recognition.start();
+      };
+
+      // Tools actions
+      el('calc-run-btn').onclick = async () => {
+        const expr = el('calc-input').value.trim();
+        const data = await runToolPreview('calc_eval', { expression: expr });
+        el('calc-result').textContent = data.ok ? ('الناتج: ' + data.result) : ('خطأ: ' + data.error);
+      };
+      el('quick-health').onclick = () => runToolPreview('system_health', {});
+      el('quick-git').onclick = () => runToolPreview('github_status', {});
+      el('quick-files').onclick = () => runToolPreview('file_list', { path: '.' });
+      el('tools-output-copy').onclick = () => copyText(el('tools-output-pre').textContent, el('tools-output-copy'));
+
+      // Memory save
+      el('mem-save-btn').onclick = async () => {
+        const title = el('mem-title').value.trim();
+        const root_cause = el('mem-cause').value.trim();
+        const fix = el('mem-fix').value.trim();
+        if (!title || !fix) {
+          toast('اكتب العنوان والحل أولاً');
+          return;
+        }
+        const res = await apiFetch('/api/memory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'lesson', title, root_cause, fix }),
+        });
+        if (res.ok) {
+          el('mem-title').value = '';
+          el('mem-cause').value = '';
+          el('mem-fix').value = '';
+          await loadMemory();
+          toast('تم حفظ الدرس في الذاكرة');
+        }
+      };
+
+      // Settings save
+      el('add-model-btn').onclick = async () => {
+        const id = el('custom-model-id').value.trim();
+        const provider = el('custom-model-provider').value.trim();
+        if (!id) { toast('اكتب اسم النموذج أولاً'); return; }
+        const res = await apiFetch('/api/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ add_model: id, provider: provider || undefined }),
+        });
+        if (res.ok) {
+          el('custom-model-id').value = '';
+          await loadModels();
+          toast('تمت إضافة وتفعيل النموذج: ' + id);
+        }
+      };
+
+      el('save-settings-btn').onclick = async () => {
+        const payload = {
+          thinking_level: el('set-thinking').value,
+          max_history: parseInt(el('set-max-history').value, 10) || 20,
+          auto_failover: el('set-failover').checked,
+        };
+        if (!el('set-directive').readOnly) {
+          payload.system_directive = el('set-directive').value;
+        }
+        const res = await apiFetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          closeAll();
+          toast('تم حفظ الإعدادات');
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast(err.error || 'تعذر الحفظ');
+        }
+      };
+
+      el('btn-export-chat').onclick = () => {
+        if (!state.activeId) return;
+        window.location.href = '/api/chats/export?id=' + encodeURIComponent(state.activeId);
+      };
+
+      // Auth login
+      el('auth-submit-btn').onclick = async () => {
+        const token = el('auth-token-input').value.trim();
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        if (res.ok) {
+          el('auth-err').textContent = '';
+          closeAll();
+          await boot();
+        } else {
+          el('auth-err').textContent = 'رمز الدخول غير صحيح';
+        }
+      };
+
+      promptInput.addEventListener('input', autoGrow);
+      promptInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+          ev.preventDefault();
+          sendMessage();
+        }
+      });
+      sendBtn.onclick = sendMessage;
+
+      async function boot() {
+        await loadHealth();
+        await Promise.all([loadModels(), loadChats(true), loadSettings()]);
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

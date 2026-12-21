@@ -1,0 +1,37 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+credentials*.json
+
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Backups, temporary files, and logs
+*.bak
+*.bak*
+*.tmp
+*.log
+.server.pid
+
+# Runtime data and local memory (never commit chat histories or local DBs)
+data/
+memory/*.sqlite3
+memory/*.sqlite3-wal
+memory/*.sqlite3-shm
+chats_history.json
+dooz_runtime_config.json
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
