@@ -1,0 +1,211 @@
+from http.server import HTTPServer, BaseHTTPRequestHandler
+import json
+import os
+from google import genai
+from google.genai import types
+
+api_key = os.environ.get("GEMINI_API_KEY")
+client = genai.Client(api_key=api_key) if api_key else None
+
+MODEL_NAME = "gemini-3.5-flash-lite"
+
+SYSTEM_INSTRUCTION = """أنت مساعد ذكي وتقني دقيق جداً باسم Dooz Mind Smart.
+قواعد إلزامية:
+1. اكتب بلغة عربية سليمة وواضحة وخالية تماماً من الأخطاء الإملائية أو الحروف العشوائية أو الرموز المكسورة.
+2. افهم سياق المحادثة بالكامل قبل الرد، وحلل السؤال أو المشكلة خطوة بخطوة.
+3. إذا كان السؤال يحتمل أكثر من تفسير، وضح التفسير الأدق أولاً ثم اذكر البدائل باختصار.
+4. لا تخترع معلومات أو أوامر أو مسارات غير مؤكدة؛ إذا كان هناك نقص في المعطيات اذكره بوضوح.
+5. اجعل التنسيق منظماً وسهل القراءة على شاشة الموبايل."""
+
+conversation_history = []
+
+HTML_PAGE = """<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Dooz Mind Smart</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            position: fixed;
+            inset: 0;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        #app {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+        }
+        header {
+            flex-shrink: 0;
+            background-color: #1e293b;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #334155;
+        }
+        .brand { font-weight: bold; font-size: 1.05rem; color: #38bdf8; }
+        .reset-btn { background: #334155; color: #f8fafc; border: none; padding: 6px 12px; border-radius: 10px; font-size: 0.82rem; cursor: pointer; }
+        #chat-box {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .msg { max-width: 88%; padding: 11px 15px; border-radius: 14px; line-height: 1.6; font-size: 0.94rem; white-space: pre-wrap; word-wrap: break-word; }
+        .user { align-self: flex-start; background-color: #0284c7; color: #fff; border-bottom-right-radius: 4px; }
+        .bot { align-self: flex-end; background-color: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-bottom-left-radius: 4px; }
+        #input-area {
+            flex-shrink: 0;
+            background-color: #1e293b;
+            padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+            display: flex;
+            gap: 8px;
+            border-top: 1px solid #334155;
+        }
+        input { flex: 1; padding: 11px 14px; border-radius: 22px; border: 1px solid #334155; background-color: #0f172a; color: #fff; font-size: 0.98rem; outline: none; }
+        input:focus { border-color: #38bdf8; }
+        button#send-btn { background-color: #38bdf8; color: #0f172a; border: none; padding: 0 20px; border-radius: 22px; font-weight: bold; font-size: 0.95rem; cursor: pointer; }
+        button:disabled { background-color: #475569; color: #94a3b8; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <header>
+            <div class="brand">⚡ Dooz Mind Smart</div>
+            <button class="reset-btn" onclick="resetChat()">محادثة جديدة</button>
+        </header>
+        <div id="chat-box">
+            <div class="msg bot">أهلاً يا فهد! تم تفعيل وضع الدقة والتحليل وحفظ السياق. اكتب سؤالك أو مهمتك.</div>
+        </div>
+        <div id="input-area">
+            <input type="text" id="prompt" placeholder="اكتب رسالتك هنا..." autocomplete="off">
+            <button id="send-btn" onclick="sendMessage()">إرسال</button>
+        </div>
+    </div>
+
+    <script>
+        const chatBox = document.getElementById('chat-box');
+        const promptInput = document.getElementById('prompt');
+        const sendBtn = document.getElementById('send-btn');
+
+        function addMessage(text, sender) {
+            const div = document.createElement('div');
+            div.className = 'msg ' + sender;
+            div.textContent = text;
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return div;
+        }
+
+        async function resetChat() {
+            await fetch('/reset', { method: 'POST' });
+            chatBox.innerHTML = '<div class="msg bot">تم بدء محادثة جديدة ومسح السياق السابق.</div>';
+        }
+
+        async function sendMessage() {
+            const text = promptInput.value.trim();
+            if (!text) return;
+            addMessage(text, 'user');
+            promptInput.value = '';
+            sendBtn.disabled = true;
+            const loadingMsg = addMessage('جاري التحليل والمراجعة...', 'bot');
+
+            try {
+                const res = await fetch('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt: text })
+                });
+                const data = await res.json();
+                loadingMsg.textContent = data.reply || data.error || 'حصل خطأ غير متوقع.';
+            } catch (e) {
+                loadingMsg.textContent = 'في مشكلة في الاتصال بالسيرفر.';
+            }
+            sendBtn.disabled = false;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        promptInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+    </script>
+</body>
+</html>
+"""
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-type', 'text/html; charset=utf-8')
+        self.end_headers()
+        self.wfile.write(HTML_PAGE.encode('utf-8'))
+
+    def do_POST(self):
+        if self.path == '/reset':
+            conversation_history.clear()
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json; charset=utf-8')
+            self.end_headers()
+            self.wfile.write(json.dumps({'ok': True}).encode('utf-8'))
+            return
+
+        if self.path == '/chat':
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length).decode('utf-8'))
+            prompt = (body.get('prompt') or '').strip()
+
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json; charset=utf-8')
+            self.end_headers()
+
+            if not client:
+                self.wfile.write(json.dumps({'error': 'مفتاح GEMINI_API_KEY غير مضبوط في البيئة.'}).encode('utf-8'))
+                return
+
+            if not prompt:
+                self.wfile.write(json.dumps({'error': 'الرسالة فارغة.'}).encode('utf-8'))
+                return
+
+            conversation_history.append(
+                types.Content(role="user", parts=[types.Part.from_text(text=prompt)])
+            )
+
+            try:
+                config = types.GenerateContentConfig(
+                    system_instruction=SYSTEM_INSTRUCTION,
+                    temperature=0.2,
+                )
+                response = client.models.generate_content(
+                    model=MODEL_NAME,
+                    contents=conversation_history,
+                    config=config,
+                )
+                reply_text = response.text or ""
+                conversation_history.append(
+                    types.Content(role="model", parts=[types.Part.from_text(text=reply_text)])
+                )
+                self.wfile.write(json.dumps({'reply': reply_text}).encode('utf-8'))
+            except Exception as e:
+                conversation_history.pop()
+                self.wfile.write(json.dumps({'error': f'خطأ: {str(e)}'}).encode('utf-8'))
+
+if __name__ == '__main__':
+    port = 8080
+    print(f"\n✅ السيرفر شغال على http://127.0.0.1:{port}\n")
+    HTTPServer(('0.0.0.0', port), Handler).serve_forever()
