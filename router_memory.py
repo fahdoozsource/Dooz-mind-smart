@@ -483,6 +483,7 @@ class RuntimeConfigStore:
             "tts_voice": config.DEFAULT_TTS_VOICES[0]["id"],
             "tts_style": "msa_modern",
             "github_repo": config.get_default_github_repo(),
+            "github_username": config.get_github_username(),
             "disabled_tools": [],
         }
 
@@ -505,6 +506,8 @@ class RuntimeConfigStore:
                         defaults["tts_style"] = "msa_modern"
                     if not isinstance(defaults.get("github_repo"), str):
                         defaults["github_repo"] = ""
+                    if not isinstance(defaults.get("github_username"), str):
+                        defaults["github_username"] = config.get_github_username()
                     if not isinstance(defaults.get("custom_models"), list):
                         defaults["custom_models"] = []
                     if not isinstance(defaults.get("fallback_models"), list):
@@ -554,6 +557,11 @@ class RuntimeConfigStore:
                 else:
                     ref = parse_github_ref(raw_repo)
                     self._cfg["github_repo"] = ref["full_name"]
+            if "github_username" in patch:
+                uname = str(patch["github_username"] or "").strip().lstrip("@")
+                if uname and not re.match(r"^[A-Za-z0-9._-]+$", uname):
+                    raise ValueError("اسم مستخدم GitHub غير صالح.")
+                self._cfg["github_username"] = uname[:60]
             if "max_history" in patch:
                 val = int(patch["max_history"])
                 self._cfg["max_history"] = max(4, min(60, val))
@@ -931,6 +939,7 @@ class ModelRouter:
                 "- `/health` : فحص حالة السيرفر والذاكرة والنماذج.\n"
                 "- `/git` : قراءة حالة مستودع Git المحلي.\n"
                 "- `/gh owner/repo [مسار]` : استعراض ملفات أي مستودع على GitHub.\n"
+                "- `/ghrepos [مستخدم]` : عرض جميع مشاريع حساب GitHub.\n"
                 "- `/ghread owner/repo مسار` : قراءة أي ملف نصي من GitHub.\n"
                 "- `/ghlink owner/repo` : ربط مستودع GitHub نشط بالمحادثات (`clear` لفك الربط).\n"
                 "- `/calc 2**3**2` : حاسبة رياضية آمنة بدون `eval`.\n"
@@ -962,6 +971,12 @@ class ModelRouter:
             except Exception as exc:
                 reply = f"تعذر ربط المستودع: {exc}"
             return {"reply": reply, "source": "tool:ghlink", "model": "local-command", "cached": False, "tools_used": ["ghlink"]}
+
+        if cmd == "/ghrepos":
+            uname = rest or str(self.runtime_cfg.get().get("github_username") or "")
+            res = self.registry.execute("github_list_account_repos", {"username": uname}, ctx)
+            reply = _format_json_block("مشاريع GitHub المتاحة", res) if res.get("ok") else f"تعذر جلب المشاريع: {res.get('error')}"
+            return {"reply": reply, "source": "tool:github_list_account_repos", "model": "local-tool", "cached": False, "tools_used": ["github_list_account_repos"]}
 
         if cmd == "/gh":
             tokens = rest.split(None, 1)
@@ -1125,6 +1140,15 @@ class ModelRouter:
             used.append("github_list_repo")
             blocks.append(f"معلومات المستودع {ref['full_name']}:\n" + json.dumps(info, ensure_ascii=False))
             blocks.append(f"قائمة ملفات {ref['full_name']} ({ref['path'] or '/'}):\n" + json.dumps(listing, ensure_ascii=False))
+            if not ref["path"]:
+                tree = self.registry.execute(
+                    "github_repo_tree",
+                    {"repo": ref["full_name"], "branch": ref["branch"]},
+                    ctx,
+                )
+                if tree.get("ok"):
+                    used.append("github_repo_tree")
+                    blocks.append(f"شجرة ملفات المشروع الكاملة {ref['full_name']}:\n" + json.dumps(tree, ensure_ascii=False))
         return "\n\n".join(blocks), used
 
     def _demo_reply(self, prompt: str, ctx: ToolContext) -> dict[str, Any]:

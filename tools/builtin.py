@@ -185,12 +185,13 @@ def parse_github_ref(ref: str, default_path: str = "", default_branch: str = "")
 
 def _github_api_get(api_path: str) -> Any:
     """Perform a strictly scoped read-only GET against api.github.com."""
-    if not api_path.startswith("/repos/"):
+    allowed_prefixes = ("/repos/", "/user/repos", "/users/")
+    if not api_path.startswith(allowed_prefixes):
         raise ValueError("نقطة GitHub غير مسموح بها.")
     url = "https://api.github.com" + api_path
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "DoozMindSmart/2.1",
+        "User-Agent": "DoozMindSmart/2.2",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     token = config.get_github_token()
@@ -201,13 +202,101 @@ def _github_api_get(api_path: str) -> Any:
         with urllib.request.urlopen(req, timeout=12) as resp:
             return json.loads(resp.read().decode("utf-8", errors="replace"))
     except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            raise RuntimeError("المستودع أو الملف غير موجود (أو خاص ويحتاج GITHUB_TOKEN في .env).") from exc
-        if exc.code == 403:
-            raise RuntimeError("تم رفض الطلب أو تجاوز حد GitHub المؤقت (أضف GITHUB_TOKEN في .env لرفع الحد).") from exc
-        raise RuntimeError(f"خطأ من GitHub API: HTTP {exc.code}") from exc
+        try:
+            code = exc.code
+        finally:
+            exc.close()
+        if code == 401:
+            raise RuntimeError("رمز GITHUB_TOKEN غير صالح أو منتهي الصلاحية.") from exc
+        if code == 404:
+            raise RuntimeError("المستودع أو الملف أو الحساب غير موجود (المستودعات الخاصة تحتاج GITHUB_TOKEN للقراءة فقط).") from exc
+        if code == 403:
+            raise RuntimeError("تم رفض الطلب أو تجاوز حد GitHub المؤقت (أضف GITHUB_TOKEN للقراءة فقط لرفع الحد).") from exc
+        raise RuntimeError(f"خطأ من GitHub API: HTTP {code}") from exc
     except urllib.error.URLError as exc:
         raise RuntimeError(f"تعذر الاتصال بـ GitHub: {exc.reason}") from exc
+
+
+def _tool_github_list_account_repos(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    username = str(args.get("username") or config.get_github_username()).strip()
+    token = config.get_github_token()
+    if token and not str(args.get("username") or "").strip():
+        api_path = "/user/repos?per_page=50&sort=updated&affiliation=owner,collaborator"
+        auth_mode = "token"
+    elif token and username:
+        # Still try /user/repos when the configured token owns/accesses private repos.
+        api_path = "/user/repos?per_page=50&sort=updated&affiliation=owner,collaborator"
+        auth_mode = "token"
+    else:
+        if not username:
+            return {
+                "ok": False,
+                "error": "أدخل اسم مستخدم GitHub (مثل fahdoozsource) أو أضف GITHUB_TOKEN لقراءة المستودعات الخاصة.",
+            }
+        if not _GH_SEGMENT_RE.match(username) or username in (".", ".."):
+            raise ValueError("اسم مستخدم GitHub غير صالح.")
+        api_path = f"/users/{urllib.parse.quote(username, safe='')}/repos?per_page=50&sort=updated"
+        auth_mode = "public"
+
+    data = _github_api_get(api_path)
+    repos = []
+    if isinstance(data, list):
+        for item in data[:50]:
+            repos.append(
+                {
+                    "name": item.get("name") or "",
+                    "full_name": item.get("full_name") or "",
+                    "description": (item.get("description") or "")[:140],
+                    "private": bool(item.get("private")),
+                    "language": item.get("language") or "",
+                    "default_branch": item.get("default_branch") or "main",
+                    "updated_at": item.get("updated_at") or "",
+                }
+            )
+    return {
+        "ok": True,
+        "auth_mode": auth_mode,
+        "username": username,
+        "count": len(repos),
+        "repos": repos,
+    }
+
+
+def _tool_github_repo_tree(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or config.get_default_github_repo()).strip()
+    branch = str(args.get("branch") or "").strip()
+    ref = parse_github_ref(raw_repo, default_branch=branch)
+    use_branch = ref["branch"]
+    if not use_branch:
+        info = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}")
+        use_branch = str(info.get("default_branch") or "main")
+    data = _github_api_get(
+        f"/repos/{ref['owner']}/{ref['repo']}/git/trees/{urllib.parse.quote(use_branch, safe='')}?recursive=1"
+    )
+    items = []
+    for node in (data.get("tree") or []):
+        node_path = str(node.get("path") or "")
+        if not node_path or _is_sensitive_path(node_path):
+            continue
+        if "node_modules/" in node_path:
+            continue
+        items.append(
+            {
+                "path": node_path,
+                "type": "dir" if node.get("type") == "tree" else "file",
+                "size": int(node.get("size") or 0),
+            }
+        )
+        if len(items) >= 200:
+            break
+    return {
+        "ok": True,
+        "repo": ref["full_name"],
+        "branch": use_branch,
+        "truncated": bool(data.get("truncated")) or len(items) >= 200,
+        "count": len(items),
+        "entries": items,
+    }
 
 
 def _encode_repo_path(path: str) -> str:
@@ -463,6 +552,24 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={},
             handler=_tool_github_status,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="github_list_account_repos",
+            description="عرض جميع مستودعات حساب GitHub (العامة، والخاصة أيضاً عند ضبط GITHUB_TOKEN للقراءة فقط).",
+            permission="read_only",
+            parameters={"username": "اسم مستخدم GitHub (اختياري عند وجود GITHUB_TOKEN)"},
+            handler=_tool_github_list_account_repos,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="github_repo_tree",
+            description="جلب الشجرة الكاملة لملفات أي مستودع على GitHub في طلب واحد للقراءة فقط (مع حجب .env والمفاتيح).",
+            permission="read_only",
+            parameters={"repo": "owner/repo أو رابط github.com", "branch": "الفرع اختياري"},
+            handler=_tool_github_repo_tree,
         )
     )
     registry.register(

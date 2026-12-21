@@ -20,7 +20,7 @@ RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Dooz Mind Smart"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 
 # Current Gemini API model IDs verified for Dec 2026:
 # - gemini-3.5-flash-lite: active GA fast/cost-effective model (replacement for deprecated gemini-2.5-flash)
@@ -160,8 +160,52 @@ def get_github_token() -> str:
     return (os.environ.get("GITHUB_TOKEN") or "").strip()
 
 
+def get_github_username() -> str:
+    return (os.environ.get("GITHUB_USERNAME") or "").strip()
+
+
 def get_default_github_repo() -> str:
     return (os.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
+
+
+_ALLOWED_ENV_KEYS = {"GITHUB_TOKEN", "GITHUB_USERNAME"}
+
+
+def save_env_key(key: str, value: str, env_path: Path | None = None) -> None:
+    """Safely update an allowlisted key inside local .env without echoing secrets."""
+    k = (key or "").strip()
+    if k not in _ALLOWED_ENV_KEYS:
+        raise ValueError("المتغير غير مسموح بتعديله من الواجهة.")
+    v = (value or "").strip().replace("\r", "").replace("\n", "")
+    target = env_path or ENV_FILE
+    lines: list[str] = []
+    if target.exists():
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+
+    updated = False
+    out: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            lhs = stripped.split("=", 1)[0].strip()
+            if lhs == k:
+                if v:
+                    out.append(f"{k}={v}")
+                updated = True
+                continue
+        out.append(line)
+    if not updated and v:
+        out.append(f"{k}={v}")
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".env.tmp")
+    tmp.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, target)
+    if v:
+        os.environ[k] = v
+    else:
+        os.environ.pop(k, None)
 
 
 def load_system_directive() -> str:

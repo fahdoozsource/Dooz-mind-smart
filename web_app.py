@@ -62,6 +62,7 @@ class DoozAppState:
             "active_model": cfg["active_model"],
             "thinking_level": cfg["thinking_level"],
             "github_repo": cfg.get("github_repo") or "",
+            "github_username": cfg.get("github_username") or config.get_github_username(),
             "tts_configured": bool((providers.get("gemini") or {}).get("configured")),
             "lessons": mem_stats["lessons"],
             "cache_entries": mem_stats["cache_entries"],
@@ -308,8 +309,37 @@ def make_handler(app_state: DoozAppState):
                 res = app_state.registry.execute("github_status", {}, app_state.tool_context())
                 cfg = app_state.runtime_cfg.get()
                 res["linked_repo"] = cfg.get("github_repo") or ""
+                res["github_username"] = cfg.get("github_username") or config.get_github_username()
                 res["token_configured"] = bool(config.get_github_token())
                 self._send_json(res)
+                return
+
+            if path == "/api/github/repos":
+                cfg = app_state.runtime_cfg.get()
+                username = (query.get("user") or [cfg.get("github_username") or config.get_github_username()])[0].strip()
+                res = app_state.registry.execute(
+                    "github_list_account_repos",
+                    {"username": username},
+                    app_state.tool_context(),
+                )
+                res["token_configured"] = bool(config.get_github_token())
+                self._send_json(res, status=200 if res.get("ok") else 400)
+                return
+
+            if path == "/api/github/file":
+                cfg = app_state.runtime_cfg.get()
+                repo = (query.get("repo") or [cfg.get("github_repo") or ""])[0].strip()
+                sub_path = (query.get("path") or [""])[0].strip()
+                branch = (query.get("branch") or [""])[0].strip()
+                if not repo or not sub_path:
+                    self._send_json({"ok": False, "error": "حدد المستودع ومسار الملف."}, 400)
+                    return
+                res = app_state.registry.execute(
+                    "github_read_file",
+                    {"repo": repo, "path": sub_path, "branch": branch},
+                    app_state.tool_context(),
+                )
+                self._send_json(res, status=200 if res.get("ok") else 400)
                 return
 
             if path == "/api/github/repo":
@@ -365,6 +395,7 @@ def make_handler(app_state: DoozAppState):
                         "tts_style": cfg.get("tts_style") or "msa_modern",
                         "tts_configured": bool((config.detect_configured_providers().get("gemini") or {}).get("configured")),
                         "github_repo": cfg.get("github_repo") or "",
+                        "github_username": cfg.get("github_username") or config.get_github_username(),
                         "github_token_configured": bool(config.get_github_token()),
                         "system_directive": config.load_system_directive(),
                         "can_edit_directive": self._is_local_or_authed(),
@@ -533,6 +564,34 @@ def make_handler(app_state: DoozAppState):
                     raw_repo = str(body.get("repo") or "").strip()
                     updated = app_state.runtime_cfg.update({"github_repo": raw_repo})
                     self._send_json({"ok": True, "github_repo": updated.get("github_repo") or ""})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/github/connect":
+                if not self._is_local_or_authed():
+                    self._send_json({"ok": False, "error": "ربط حساب GitHub مسموح محلياً أو برمز دخول فقط."}, 403)
+                    return
+                try:
+                    if "github_username" in body:
+                        uname = str(body.get("github_username") or "").strip().lstrip("@")
+                        app_state.runtime_cfg.update({"github_username": uname})
+                        config.save_env_key("GITHUB_USERNAME", uname)
+                    if body.get("clear_token"):
+                        config.save_env_key("GITHUB_TOKEN", "")
+                    elif "github_token" in body and str(body.get("github_token") or "").strip():
+                        tok = str(body.get("github_token") or "").strip()
+                        if len(tok) < 10 or any(ch.isspace() for ch in tok):
+                            raise ValueError("صيغة رمز GitHub غير صالحة.")
+                        config.save_env_key("GITHUB_TOKEN", tok)
+                    cfg = app_state.runtime_cfg.get()
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "github_username": cfg.get("github_username") or config.get_github_username(),
+                            "token_configured": bool(config.get_github_token()),
+                        }
+                    )
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return

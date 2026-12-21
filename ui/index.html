@@ -193,12 +193,37 @@
     }
 
     #status-line {
-      margin-inline-start: auto;
+      display: none;
+      flex-shrink: 0;
+      padding: 4px 12px;
+      background: rgba(14, 165, 233, 0.08);
+      border-bottom: 1px solid var(--border);
       font-size: 0.72rem;
-      color: var(--muted);
+      color: var(--accent);
       white-space: nowrap;
-      padding-inline-start: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
+    #status-line.show { display: block; }
+
+    .gh-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.82rem;
+      text-align: left;
+      direction: ltr;
+      cursor: pointer;
+    }
+    .gh-item:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+    .gh-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     /* Chat Area */
     #chat-box {
@@ -688,15 +713,15 @@
       <button class="tool-chip" id="btn-memory" type="button">الذاكرة</button>
       <button class="tool-chip" id="btn-tts" type="button">الصوت</button>
       <button class="tool-chip" id="btn-git" type="button">GitHub</button>
-      <span id="status-line"></span>
     </div>
+    <div id="status-line"></div>
 
     <main id="chat-box"></main>
 
     <div id="composer">
       <div class="composer-inner">
         <button class="comp-icon-btn" id="btn-mic" type="button" title="التحدث بالمايك (عربي)">🎤</button>
-        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك أو الصق رابط مستودع GitHub..."></textarea>
+        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك"></textarea>
         <button class="send-btn" id="send-btn" type="button">إرسال</button>
       </div>
     </div>
@@ -712,8 +737,58 @@
     </div>
     <div class="drawer-body">
       <button class="btn-primary" id="drawer-new-chat" type="button">+ فتح محادثة جديدة وحفظ القديمة</button>
-      <input class="field-input" id="chat-search" type="search" placeholder="ابحث في المحادثات...">
+      <input class="field-input" id="chat-search" type="search" placeholder="بحث...">
       <div id="chats-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </aside>
+
+  <!-- GitHub Account Drawer (Read-Only) -->
+  <aside class="drawer left" id="drawer-github">
+    <div class="drawer-head">
+      <h2>حساب GitHub (قراءة فقط)</h2>
+      <button class="icon-btn" type="button" data-close="drawer-github">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="card">
+        <div class="card-row">
+          <strong style="font-size:0.86rem;">ربط الحساب والمشاريع</strong>
+          <span class="badge" id="gh-auth-badge">عام فقط</span>
+        </div>
+        <input class="field-input" id="gh-user-input" type="text" placeholder="اسم مستخدم GitHub" dir="ltr">
+        <input class="field-input" id="gh-token-input" type="password" placeholder="GitHub Token اختياري" dir="ltr" autocomplete="off">
+        <div style="display:flex;gap:6px;">
+          <button class="btn-primary" id="gh-connect-btn" type="button" style="flex:1;">ربط وتحميل المشاريع</button>
+          <button class="btn-danger" id="gh-clear-token-btn" type="button">مسح</button>
+        </div>
+        <p class="small-muted" id="gh-account-note">لقراءة المشاريع الخاصة: أنشئ رمزاً بصلاحية Contents: Read-only فقط، وسيُحفظ محلياً في ملف .env ولن يُرفع إلى Git.</p>
+      </div>
+
+      <div class="card" id="gh-repos-card">
+        <div class="card-row">
+          <strong style="font-size:0.86rem;">مشاريعك على GitHub</strong>
+          <button class="btn-secondary" id="gh-refresh-repos-btn" type="button" style="padding:3px 8px;font-size:0.72rem;">تحديث</button>
+        </div>
+        <div id="gh-repos-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+
+      <div class="card" id="gh-browser-card" style="display:none;">
+        <div class="card-row">
+          <strong style="font-size:0.84rem;direction:ltr;" id="gh-browser-title"></strong>
+          <button class="btn-secondary" id="gh-up-btn" type="button" style="padding:3px 8px;font-size:0.72rem;">رجوع</button>
+        </div>
+        <div id="gh-browser-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+      </div>
+
+      <div class="code-card" id="gh-file-card" style="display:none;margin:0;">
+        <div class="code-head">
+          <span id="gh-file-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+          <div style="display:flex;gap:4px;">
+            <button class="copy-btn" id="gh-file-ask-btn" type="button">للشات</button>
+            <button class="copy-btn" id="gh-file-copy-btn" type="button">نسخ</button>
+          </div>
+        </div>
+        <pre id="gh-file-pre" style="max-height:240px;"></pre>
+      </div>
     </div>
   </aside>
 
@@ -729,7 +804,7 @@
           <strong style="font-size:0.86rem;">ربط مستودع GitHub للقراءة</strong>
           <span class="badge" id="gh-linked-badge">غير مرتبط</span>
         </div>
-        <input class="field-input" id="gh-repo-input" type="text" placeholder="owner/repo أو رابط github.com" dir="ltr">
+        <input class="field-input" id="gh-repo-input" type="text" placeholder="owner/repo" dir="ltr">
         <div style="display:flex;gap:6px;">
           <button class="btn-primary" id="gh-link-btn" type="button" style="flex:1;">ربط</button>
           <button class="btn-secondary" id="gh-browse-btn" type="button" style="flex:1;">استعراض</button>
@@ -774,12 +849,12 @@
           <strong style="font-size:0.86rem;">إضافة درس أو قرار جديد</strong>
           <span class="badge ok" id="mem-stats-badge">0 درس</span>
         </div>
-        <input class="field-input" id="mem-title" type="text" placeholder="عنوان الدرس أو القاعدة">
-        <input class="field-input" id="mem-cause" type="text" placeholder="السبب الجذري (اختياري)">
-        <textarea class="field-textarea" id="mem-fix" style="min-height:68px;" placeholder="الحل المعتمد أو القاعدة التي يجب تذكرها"></textarea>
+        <input class="field-input" id="mem-title" type="text" placeholder="العنوان">
+        <input class="field-input" id="mem-cause" type="text" placeholder="السبب">
+        <textarea class="field-textarea" id="mem-fix" style="min-height:68px;" placeholder="الحل"></textarea>
         <button class="btn-primary" id="mem-save-btn" type="button">حفظ في الذاكرة</button>
       </div>
-      <input class="field-input" id="mem-search" type="search" placeholder="ابحث في الدروس المحفوظة...">
+      <input class="field-input" id="mem-search" type="search" placeholder="بحث...">
       <div id="memory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </aside>
@@ -849,7 +924,7 @@
 
       <div class="card">
         <strong style="font-size:0.86rem;">إضافة نموذج مخصص جديد</strong>
-        <input class="field-input" id="custom-model-id" type="text" placeholder="مثال: gemini-3.8-flash أو gpt-5 أو groq/llama-3.3-70b" dir="ltr">
+        <input class="field-input" id="custom-model-id" type="text" placeholder="اسم النموذج" dir="ltr">
         <div style="display:flex;gap:8px;">
           <select class="field-select" id="custom-model-provider">
             <option value="">اكتشاف تلقائي للمزود</option>
@@ -903,6 +978,11 @@
         ttsStyle: 'msa_modern',
         ttsConfigured: false,
         githubRepo: '',
+        githubUsername: '',
+        githubTokenSet: false,
+        ghBrowsePath: '',
+        ghBrowseBranch: '',
+        ghActiveFilePath: '',
         sending: false,
         mode: 'demo',
       };
@@ -928,6 +1008,7 @@
 
       function setStatus(msg) {
         statusLine.textContent = msg || '';
+        statusLine.classList.toggle('show', Boolean(msg));
       }
 
       async function apiFetch(url, options) {
@@ -1370,7 +1451,8 @@
           const data = await res.json();
           state.mode = data.mode || 'demo';
           el('mode-dot').classList.toggle('live', state.mode === 'live');
-          el('mode-label').textContent = state.mode === 'live' ? 'حي' : 'معاينة محلية';
+          const ver = data.version ? (' • v' + data.version) : '';
+          el('mode-label').textContent = (state.mode === 'live' ? 'حي' : 'معاينة') + ver;
           el('mem-stats-badge').textContent = (data.lessons || 0) + ' درس';
         } catch (err) {
           el('mode-label').textContent = 'غير متصل';
@@ -1621,6 +1703,123 @@
         }
         const input = el('gh-repo-input');
         if (input && !input.value && state.githubRepo) input.value = state.githubRepo;
+        const uInput = el('gh-user-input');
+        if (uInput && !uInput.value && state.githubUsername) uInput.value = state.githubUsername;
+        const authBadge = el('gh-auth-badge');
+        if (authBadge) {
+          authBadge.textContent = state.githubTokenSet ? 'مربوط بتوكن' : 'عام فقط';
+          authBadge.classList.toggle('ok', state.githubTokenSet);
+        }
+      }
+
+      async function loadGithubRepos() {
+        const list = el('gh-repos-list');
+        list.innerHTML = '<p class="small-muted">جاري تحميل المشاريع...</p>';
+        const user = (el('gh-user-input').value || state.githubUsername || '').trim();
+        try {
+          const qs = user ? ('?user=' + encodeURIComponent(user)) : '';
+          const res = await apiFetch('/api/github/repos' + qs);
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            list.innerHTML = '';
+            const p = document.createElement('p');
+            p.className = 'small-muted';
+            p.textContent = data.error || 'أدخل اسم مستخدم GitHub أولاً.';
+            list.appendChild(p);
+            return;
+          }
+          state.githubTokenSet = Boolean(data.token_configured);
+          updateGithubBadge();
+          list.innerHTML = '';
+          const repos = data.repos || [];
+          if (!repos.length) {
+            list.innerHTML = '<p class="small-muted">لا توجد مشاريع مطابقة.</p>';
+            return;
+          }
+          for (const repo of repos) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'gh-item';
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'gh-item-name';
+            nameSpan.textContent = repo.full_name;
+            const meta = document.createElement('span');
+            meta.className = 'badge' + (repo.private ? ' write' : ' ok');
+            meta.textContent = repo.private ? 'خاص' : (repo.language || 'عام');
+            btn.appendChild(nameSpan);
+            btn.appendChild(meta);
+            btn.onclick = async () => {
+              await apiFetch('/api/github/link', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ repo: repo.full_name }),
+              });
+              state.githubRepo = repo.full_name;
+              state.ghBrowsePath = '';
+              state.ghBrowseBranch = repo.default_branch || '';
+              updateGithubBadge();
+              setStatus('GitHub: ' + repo.full_name);
+              await browseGithubRepo(repo.full_name, '', repo.default_branch || '');
+            };
+            list.appendChild(btn);
+          }
+        } catch (err) {
+          list.innerHTML = '<p class="small-muted">تعذر الاتصال بـ GitHub.</p>';
+        }
+      }
+
+      async function browseGithubRepo(repo, subPath, branch) {
+        const card = el('gh-browser-card');
+        const list = el('gh-browser-list');
+        card.style.display = 'flex';
+        el('gh-browser-title').textContent = repo + (subPath ? ('/' + subPath) : '');
+        list.innerHTML = '<p class="small-muted">جاري القراءة...</p>';
+        const params = new URLSearchParams({ repo });
+        if (subPath) params.set('path', subPath);
+        if (branch) params.set('branch', branch);
+        const res = await apiFetch('/api/github/repo?' + params.toString());
+        const data = await res.json();
+        list.innerHTML = '';
+        if (!res.ok || !data.ok) {
+          const p = document.createElement('p');
+          p.className = 'small-muted';
+          p.textContent = data.error || 'تعذر فتح المجلد.';
+          list.appendChild(p);
+          return;
+        }
+        state.ghBrowsePath = subPath || '';
+        for (const item of data.entries || []) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'gh-item';
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'gh-item-name';
+          nameSpan.textContent = (item.type === 'dir' ? '📁 ' : '📄 ') + item.name;
+          btn.appendChild(nameSpan);
+          btn.onclick = () => {
+            if (item.type === 'dir') {
+              browseGithubRepo(repo, item.path, branch);
+            } else {
+              viewGithubFile(repo, item.path, branch);
+            }
+          };
+          list.appendChild(btn);
+        }
+      }
+
+      async function viewGithubFile(repo, filePath, branch) {
+        const params = new URLSearchParams({ repo, path: filePath });
+        if (branch) params.set('branch', branch);
+        const res = await apiFetch('/api/github/file?' + params.toString());
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          toast(data.error || 'تعذر قراءة الملف');
+          return;
+        }
+        state.ghActiveFilePath = filePath;
+        el('gh-file-card').style.display = 'block';
+        el('gh-file-title').textContent = filePath;
+        el('gh-file-pre').textContent = data.content || '';
       }
 
       async function loadSettings() {
@@ -1639,6 +1838,8 @@
           state.ttsStyle = data.tts_style || 'msa_modern';
           state.ttsConfigured = Boolean(data.tts_configured);
           state.githubRepo = data.github_repo || '';
+          state.githubUsername = data.github_username || '';
+          state.githubTokenSet = Boolean(data.github_token_configured);
           el('set-tts-model').value = state.ttsModel;
           el('set-tts-voice').value = state.ttsVoice;
           el('set-tts-style').value = state.ttsStyle;
@@ -1725,18 +1926,72 @@
           const res = await apiFetch('/api/github/status');
           const d = await res.json();
           if (d.linked_repo) state.githubRepo = d.linked_repo;
+          if (d.github_username) state.githubUsername = d.github_username;
+          state.githubTokenSet = Boolean(d.token_configured);
           updateGithubBadge();
-          if (d.ok) {
-            const extra = state.githubRepo ? (' • ' + state.githubRepo) : '';
-            setStatus('Git: ' + d.branch + extra);
-            toast('الفرع: ' + d.branch + (state.githubRepo ? (' | المربوط: ' + state.githubRepo) : ''));
-          } else {
-            await loadTools();
-            openDrawer('drawer-tools');
-          }
-        } catch (err) {
-          toast('تعذر فحص حالة Git');
+        } catch (err) {}
+        openDrawer('drawer-github');
+        if (state.githubUsername || state.githubTokenSet) {
+          loadGithubRepos();
         }
+        if (state.githubRepo) {
+          browseGithubRepo(state.githubRepo, state.ghBrowsePath || '', state.ghBrowseBranch || '');
+        }
+      };
+
+      el('gh-connect-btn').onclick = async () => {
+        const uname = el('gh-user-input').value.trim();
+        const tok = el('gh-token-input').value.trim();
+        const payload = { github_username: uname };
+        if (tok) payload.github_token = tok;
+        const res = await apiFetch('/api/github/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          el('gh-account-note').textContent = data.error || 'تعذر حفظ الاتصال.';
+          return;
+        }
+        el('gh-token-input').value = '';
+        state.githubUsername = data.github_username || '';
+        state.githubTokenSet = Boolean(data.token_configured);
+        updateGithubBadge();
+        el('gh-account-note').textContent = state.githubTokenSet
+          ? 'تم الربط بتوكن قراءة فقط بنجاح.'
+          : 'تم حفظ اسم المستخدم للمشاريع العامة.';
+        await loadGithubRepos();
+      };
+
+      el('gh-clear-token-btn').onclick = async () => {
+        await apiFetch('/api/github/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clear_token: true }),
+        });
+        state.githubTokenSet = false;
+        el('gh-token-input').value = '';
+        updateGithubBadge();
+        toast('تم مسح رمز GitHub المحلي');
+      };
+
+      el('gh-refresh-repos-btn').onclick = loadGithubRepos;
+      el('gh-up-btn').onclick = () => {
+        if (!state.githubRepo) return;
+        const parts = (state.ghBrowsePath || '').split('/').filter(Boolean);
+        parts.pop();
+        browseGithubRepo(state.githubRepo, parts.join('/'), state.ghBrowseBranch || '');
+      };
+      el('gh-file-copy-btn').onclick = () => copyText(el('gh-file-pre').textContent, el('gh-file-copy-btn'));
+      el('gh-file-ask-btn').onclick = () => {
+        if (!state.githubRepo || !state.ghActiveFilePath) return;
+        const url = `https://github.com/${state.githubRepo}/blob/${state.ghBrowseBranch || 'main'}/${state.ghActiveFilePath}`;
+        promptInput.value = `راجع هذا الملف واشرح وظيفته وأي ملاحظات فيه:
+${url}`;
+        closeAll();
+        autoGrow();
+        promptInput.focus();
       };
 
       // Voice recognition (ar-EG)

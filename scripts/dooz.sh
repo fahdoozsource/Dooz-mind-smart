@@ -34,23 +34,26 @@ auto_update() {
     return 0
   fi
   echo "🔄 جاري فحص آخر تحديثات GitHub للفرع: ${branch} ..."
-  local before after
+  local before after pull_err
   before="$(git rev-parse HEAD 2>/dev/null || true)"
-  if git pull --ff-only origin "$branch" >/dev/null 2>&1; then
+  if pull_err="$(git pull --ff-only origin "$branch" 2>&1)"; then
     after="$(git rev-parse HEAD 2>/dev/null || true)"
     if [ -n "$before" ] && [ "$before" != "$after" ]; then
       echo "✅ تم تحميل تحديث جديد من GitHub (${after:0:7})."
-      # Re-apply executable bit on scripts after updates.
       chmod +x scripts/*.sh 2>/dev/null || true
-      # Restart cleanly if already running so changes appear immediately.
-      if [ -f .server.pid ] && kill -0 "$(cat .server.pid)" 2>/dev/null; then
-        bash scripts/stop.sh >/dev/null 2>&1 || true
-      fi
+      # Restart cleanly even if an older server process is still listening.
+      bash scripts/stop.sh >/dev/null 2>&1 || true
     else
-      echo "✅ أنت على أحدث نسخة بالفعل."
+      echo "✅ أنت على أحدث نسخة بالفعل (${after:0:7})."
     fi
   else
-    echo "⚠️ تعذر الاتصال بـ GitHub حالياً — سيتم التشغيل بالنسخة المحلية."
+    echo "⚠️ تعذر السحب من GitHub: ${pull_err}"
+    echo "ℹ️ سيتم التشغيل بالنسخة المحلية الحالية."
+  fi
+  if [ -f config.py ]; then
+    local ver
+    ver="$(python3 -c 'import config; print(config.APP_VERSION)' 2>/dev/null || true)"
+    [ -n "$ver" ] && echo "📦 الإصدار المحلي: v${ver}"
   fi
 }
 

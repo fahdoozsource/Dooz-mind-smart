@@ -66,6 +66,8 @@ class TestWebAppServer(unittest.TestCase):
         status, html, hdrs = self._req("/")
         self.assertEqual(status, 200)
         self.assertIn("Dooz Mind Smart", html)
+        self.assertIn('placeholder="اكتب رسالتك"', html)
+        self.assertNotIn("نطق مصري", html)
         self.assertIn("text/html", hdrs.get("Content-Type", ""))
 
         status, svg, _ = self._req("/icon.svg")

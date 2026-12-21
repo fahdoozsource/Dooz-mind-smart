@@ -150,6 +150,49 @@ def handler(args, ctx):
         self.assertIn("مرحباً فهد!", cleaned)
         self.assertIn("ملاحظة", cleaned)
 
+    def test_github_account_repos_and_tree_mocked(self) -> None:
+        ctx = ToolContext(source="web", allow_write=False)
+        sample_repos = [
+            {"name": "Dooz-mind-smart", "full_name": "fahdoozsource/Dooz-mind-smart", "private": False, "language": "Python", "default_branch": "main"}
+        ]
+        with mock.patch("tools.builtin._github_api_get", return_value=sample_repos):
+            res = self.registry.execute("github_list_account_repos", {"username": "fahdoozsource"}, ctx)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["repos"][0]["full_name"], "fahdoozsource/Dooz-mind-smart")
+
+        sample_tree = {
+            "truncated": False,
+            "tree": [
+                {"path": "config.py", "type": "blob", "size": 500},
+                {"path": ".env", "type": "blob", "size": 40},
+                {"path": "node_modules/pkg/index.js", "type": "blob", "size": 100},
+                {"path": "tools", "type": "tree", "size": 0},
+            ],
+        }
+        with mock.patch("tools.builtin._github_api_get", return_value=sample_tree):
+            tree_res = self.registry.execute("github_repo_tree", {"repo": "fahdoozsource/Dooz-mind-smart", "branch": "main"}, ctx)
+            self.assertTrue(tree_res["ok"])
+            paths = [e["path"] for e in tree_res["entries"]]
+            self.assertIn("config.py", paths)
+            self.assertIn("tools", paths)
+            self.assertNotIn(".env", paths)
+            self.assertNotIn("node_modules/pkg/index.js", paths)
+
+    def test_save_env_key_allowlist_and_update(self) -> None:
+        import config
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            env_path.write_text("GEMINI_API_KEY=keep-me\nGITHUB_USERNAME=olduser\n", encoding="utf-8")
+            with mock.patch.dict("os.environ", {}, clear=False):
+                config.save_env_key("GITHUB_USERNAME", "fahdoozsource", env_path=env_path)
+                content = env_path.read_text(encoding="utf-8")
+                self.assertIn("GEMINI_API_KEY=keep-me", content)
+                self.assertIn("GITHUB_USERNAME=fahdoozsource", content)
+                self.assertNotIn("olduser", content)
+                with self.assertRaises(ValueError):
+                    config.save_env_key("GEMINI_API_KEY", "nope", env_path=env_path)
+
 
 if __name__ == "__main__":
     unittest.main()
