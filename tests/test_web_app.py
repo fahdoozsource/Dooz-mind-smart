@@ -41,7 +41,26 @@ class TestWebAppServer(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=5) as resp:
                 return resp.status, resp.read().decode("utf-8"), resp.headers
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.read().decode("utf-8"), exc.headers
+            try:
+                return exc.code, exc.read().decode("utf-8"), exc.headers
+            finally:
+                exc.close()
+
+    def _req_bytes(self, path: str, method: str = "GET", body: dict | None = None, headers: dict | None = None):
+        hdrs = dict(headers or {})
+        data = None
+        if body is not None:
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            hdrs["Content-Type"] = "application/json"
+        req = urllib.request.Request(f"{self.base}{path}", data=data, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, resp.read(), resp.headers
+        except urllib.error.HTTPError as exc:
+            try:
+                return exc.code, exc.read(), exc.headers
+            finally:
+                exc.close()
 
     def test_static_and_health_endpoints(self) -> None:
         status, html, hdrs = self._req("/")
@@ -121,6 +140,36 @@ class TestWebAppServer(unittest.TestCase):
         status, gh_raw, _ = self._req("/api/github/status")
         self.assertEqual(status, 200)
         self.assertTrue(json.loads(gh_raw)["ok"])
+
+        status, link_raw, _ = self._req("/api/github/link", "POST", {"repo": "https://github.com/fahdoozsource/dooz-fix-phone"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(link_raw)["github_repo"], "fahdoozsource/dooz-fix-phone")
+
+        status, gh2_raw, _ = self._req("/api/github/status")
+        self.assertEqual(json.loads(gh2_raw)["linked_repo"], "fahdoozsource/dooz-fix-phone")
+
+        status, bad_link, _ = self._req("/api/github/link", "POST", {"repo": "invalid"})
+        self.assertEqual(status, 400)
+        self.assertFalse(json.loads(bad_link)["ok"])
+
+    def test_tts_route_fallback_and_wav_output(self) -> None:
+        # Without GEMINI_API_KEY, returns 503 with fallback flag cleanly.
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": ""}, clear=False):
+            status, raw, _ = self._req("/api/tts", "POST", {"text": "مرحباً فهد"})
+            self.assertEqual(status, 503)
+            self.assertTrue(json.loads(raw)["fallback"])
+
+        # With mocked Gemini TTS WAV synthesis, returns raw audio/wav bytes.
+        fake_wav = b"RIFF\x24\x00\x00\x00WAVEfmt "
+        with mock.patch(
+            "web_app.synthesize_tts_gemini",
+            return_value=(fake_wav, "audio/wav", {"model": "gemini-3.8-flash-lite-tts", "voice": "Kore", "style": "msa_modern"}),
+        ):
+            status, body_bytes, hdrs = self._req_bytes("/api/tts", "POST", {"text": "اختبار الصوت العربي"})
+            self.assertEqual(status, 200)
+            self.assertEqual(body_bytes, fake_wav)
+            self.assertIn("audio/wav", hdrs.get("Content-Type", ""))
+            self.assertEqual(hdrs.get("X-Dooz-TTS-Voice"), "Kore")
 
     def test_validation_and_directive_loaded(self) -> None:
         status, _, _ = self._req("/chat", "POST", {"prompt": "   "})

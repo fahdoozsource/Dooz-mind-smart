@@ -1,11 +1,17 @@
-"""Built-in safe tools for Dooz Mind Smart."""
+"""Built-in safe tools for Dooz Mind Smart (local sandbox + read-only GitHub API)."""
 
 from __future__ import annotations
 
 import ast
+import base64
+import json
 import math
 import operator
+import re
 import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +57,11 @@ _ALLOWED_CONSTS: dict[str, float] = {
 
 _SENSITIVE_PARTS = {".git", ".env", "data", "__pycache__", ".venv", "venv"}
 _SENSITIVE_SUFFIXES = {".pem", ".key", ".sqlite3", ".sqlite3-wal", ".sqlite3-shm"}
+_GH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_GH_URL_RE = re.compile(
+    r"https?://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?(?:/(tree|blob)/([^/\s?#]+)(?:/([^\s?#]*))?)?(?:[/?#]|$)",
+    re.IGNORECASE,
+)
 
 
 def safe_calc(expression: str) -> float | int:
@@ -108,6 +119,18 @@ def safe_calc(expression: str) -> float | int:
     return out
 
 
+def _is_sensitive_path(rel_path: str) -> bool:
+    parts = [p for p in rel_path.replace("\\", "/").split("/") if p]
+    for part in parts:
+        low = part.lower()
+        if part in _SENSITIVE_PARTS or low.startswith(".env"):
+            return True
+        if "service_account" in low or "credentials" in low:
+            return True
+    name = parts[-1].lower() if parts else ""
+    return any(name.endswith(sfx) for sfx in _SENSITIVE_SUFFIXES)
+
+
 def _resolve_sandbox_path(rel_path: str) -> Path:
     base = config.BASE_DIR.resolve()
     raw = (rel_path or ".").strip().lstrip("/")
@@ -116,14 +139,79 @@ def _resolve_sandbox_path(rel_path: str) -> Path:
         rel = target.relative_to(base)
     except ValueError as exc:
         raise PermissionError("المسار خارج حدود مجلد المشروع.") from exc
-    for part in rel.parts:
-        if part in _SENSITIVE_PARTS or part.startswith(".env"):
-            raise PermissionError("غير مسموح بالوصول إلى هذا الملف أو المجلد الحساس.")
-    if target.suffix.lower() in _SENSITIVE_SUFFIXES:
-        raise PermissionError("غير مسموح بقراءة ملفات المفاتيح أو قواعد البيانات مباشرة.")
-    if "service_account" in target.name.lower() or "credentials" in target.name.lower():
-        raise PermissionError("غير مسموح بقراءة ملفات الاعتماد.")
+    if _is_sensitive_path(str(rel)):
+        raise PermissionError("غير مسموح بالوصول إلى هذا الملف أو المجلد الحساس.")
     return target
+
+
+def parse_github_ref(ref: str, default_path: str = "", default_branch: str = "") -> dict[str, str]:
+    """Parse owner/repo or a full github.com URL safely."""
+    raw = (ref or "").strip().rstrip("/")
+    if not raw:
+        raise ValueError("يجب تحديد اسم المستودع أو رابط GitHub.")
+
+    match = _GH_URL_RE.search(raw)
+    if match:
+        owner = match.group(1)
+        repo = match.group(2)
+        kind = (match.group(3) or "").lower()
+        branch = match.group(4) or default_branch
+        sub_path = (match.group(5) or default_path).strip("/")
+    else:
+        cleaned = raw.removeprefix("github.com/").strip("/")
+        if cleaned.endswith(".git"):
+            cleaned = cleaned[:-4]
+        pieces = [p for p in cleaned.split("/") if p]
+        if len(pieces) < 2:
+            raise ValueError("الصيغة الصحيحة: owner/repo أو رابط https://github.com/owner/repo")
+        owner, repo = pieces[0], pieces[1]
+        kind = ""
+        branch = default_branch
+        sub_path = "/".join(pieces[2:]) if len(pieces) > 2 else default_path.strip("/")
+
+    if not _GH_SEGMENT_RE.match(owner) or not _GH_SEGMENT_RE.match(repo):
+        raise ValueError("اسم المالك أو المستودع غير صالح.")
+    if owner in (".", "..") or repo in (".", ".."):
+        raise ValueError("اسم المالك أو المستودع غير صالح.")
+    return {
+        "owner": owner,
+        "repo": repo,
+        "full_name": f"{owner}/{repo}",
+        "kind": kind,
+        "branch": branch.strip(),
+        "path": sub_path.strip("/"),
+    }
+
+
+def _github_api_get(api_path: str) -> Any:
+    """Perform a strictly scoped read-only GET against api.github.com."""
+    if not api_path.startswith("/repos/"):
+        raise ValueError("نقطة GitHub غير مسموح بها.")
+    url = "https://api.github.com" + api_path
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "DoozMindSmart/2.1",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    token = config.get_github_token()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise RuntimeError("المستودع أو الملف غير موجود (أو خاص ويحتاج GITHUB_TOKEN في .env).") from exc
+        if exc.code == 403:
+            raise RuntimeError("تم رفض الطلب أو تجاوز حد GitHub المؤقت (أضف GITHUB_TOKEN في .env لرفع الحد).") from exc
+        raise RuntimeError(f"خطأ من GitHub API: HTTP {exc.code}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"تعذر الاتصال بـ GitHub: {exc.reason}") from exc
+
+
+def _encode_repo_path(path: str) -> str:
+    return "/".join(urllib.parse.quote(part, safe="") for part in path.strip("/").split("/") if part)
 
 
 def _tool_calc_eval(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
@@ -166,6 +254,126 @@ def _tool_github_status(_args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
         return {"ok": False, "error": f"تعذر قراءة حالة Git: {exc}"}
 
 
+def _tool_github_repo_info(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or config.get_default_github_repo()).strip()
+    ref = parse_github_ref(raw_repo)
+    info = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}")
+    commits_raw = []
+    try:
+        commits_data = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}/commits?per_page=5")
+        if isinstance(commits_data, list):
+            for c in commits_data[:5]:
+                commits_raw.append(
+                    {
+                        "sha": str(c.get("sha") or "")[:7],
+                        "message": str(((c.get("commit") or {}).get("message")) or "").splitlines()[0][:120],
+                    }
+                )
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "repo": ref["full_name"],
+        "description": info.get("description") or "",
+        "default_branch": info.get("default_branch") or "main",
+        "language": info.get("language") or "",
+        "private": bool(info.get("private")),
+        "stars": int(info.get("stargazers_count") or 0),
+        "updated_at": info.get("updated_at") or "",
+        "recent_commits": commits_raw,
+    }
+
+
+def _tool_github_list_repo(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or config.get_default_github_repo()).strip()
+    path = str(args.get("path") or "").strip()
+    branch = str(args.get("branch") or "").strip()
+    ref = parse_github_ref(raw_repo, default_path=path, default_branch=branch)
+    target_path = ref["path"]
+    if target_path and _is_sensitive_path(target_path):
+        raise PermissionError("غير مسموح باستعراض ملف أو مجلد حساس.")
+
+    api_path = f"/repos/{ref['owner']}/{ref['repo']}/contents"
+    if target_path:
+        api_path += "/" + _encode_repo_path(target_path)
+    if ref["branch"]:
+        api_path += "?ref=" + urllib.parse.quote(ref["branch"], safe="")
+
+    data = _github_api_get(api_path)
+    if isinstance(data, dict):
+        # Caller passed a file path instead of a directory.
+        return {
+            "ok": True,
+            "repo": ref["full_name"],
+            "path": target_path,
+            "type": "file",
+            "size": int(data.get("size") or 0),
+            "note": "هذا مسار ملف؛ استخدم github_read_file لقراءة محتواه.",
+        }
+
+    entries = []
+    for item in data[:120]:
+        item_path = str(item.get("path") or "")
+        if _is_sensitive_path(item_path):
+            continue
+        entries.append(
+            {
+                "name": item.get("name") or "",
+                "path": item_path,
+                "type": item.get("type") or "file",
+                "size": int(item.get("size") or 0),
+            }
+        )
+    entries.sort(key=lambda e: (e["type"] != "dir", str(e["name"]).lower()))
+    return {
+        "ok": True,
+        "repo": ref["full_name"],
+        "branch": ref["branch"] or "default",
+        "path": target_path or "/",
+        "count": len(entries),
+        "entries": entries,
+    }
+
+
+def _tool_github_read_file(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or config.get_default_github_repo()).strip()
+    path = str(args.get("path") or "").strip()
+    branch = str(args.get("branch") or "").strip()
+    ref = parse_github_ref(raw_repo, default_path=path, default_branch=branch)
+    target_path = ref["path"]
+    if not target_path:
+        raise ValueError("يجب تحديد مسار الملف داخل المستودع.")
+    if _is_sensitive_path(target_path):
+        raise PermissionError("غير مسموح بقراءة ملف حساس أو مفتاح اعتماد.")
+
+    api_path = f"/repos/{ref['owner']}/{ref['repo']}/contents/{_encode_repo_path(target_path)}"
+    if ref["branch"]:
+        api_path += "?ref=" + urllib.parse.quote(ref["branch"], safe="")
+    data = _github_api_get(api_path)
+    if not isinstance(data, dict) or data.get("type") != "file":
+        return {"ok": False, "error": "المسار المطلوب ليس ملفاً نصياً."}
+
+    raw_size = int(data.get("size") or 0)
+    if raw_size > 256_000:
+        return {"ok": False, "error": f"الملف كبير جداً ({raw_size} بايت). الحد الأقصى 256 كيلوبايت."}
+
+    encoded = str(data.get("content") or "")
+    if data.get("encoding") == "base64":
+        decoded = base64.b64decode(encoded).decode("utf-8", errors="replace")
+    else:
+        decoded = encoded
+    truncated = len(decoded) > 16000
+    return {
+        "ok": True,
+        "repo": ref["full_name"],
+        "path": target_path,
+        "branch": ref["branch"] or "default",
+        "size": raw_size,
+        "truncated": truncated,
+        "content": decoded[:16000],
+    }
+
+
 def _tool_system_health(_args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if callable(ctx.status_fn):
         return {"ok": True, **ctx.status_fn()}
@@ -206,9 +414,7 @@ def _tool_file_list(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
         return {"ok": False, "error": "المجلد غير موجود."}
     entries: list[dict[str, Any]] = []
     for item in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
-        if item.name in _SENSITIVE_PARTS or item.name.startswith(".env"):
-            continue
-        if item.suffix.lower() in _SENSITIVE_SUFFIXES:
+        if _is_sensitive_path(str(item.relative_to(config.BASE_DIR.resolve()))):
             continue
         rel = str(item.relative_to(config.BASE_DIR.resolve()))
         entries.append(
@@ -253,10 +459,37 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="github_status",
-            description="قراءة حالة مستودع Git الحالية (الفرع، آخر التزام، والتغييرات غير المحفوظة).",
+            description="قراءة حالة مستودع Git المحلي الحالية (الفرع، آخر التزام، والتغييرات غير المحفوظة).",
             permission="read_only",
             parameters={},
             handler=_tool_github_status,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="github_repo_info",
+            description="جلب معلومات أي مستودع على GitHub (الوصف، الفرع الافتراضي، اللغة، وآخر 5 التزامات) للقراءة فقط.",
+            permission="read_only",
+            parameters={"repo": "owner/repo أو رابط github.com كامل"},
+            handler=_tool_github_repo_info,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="github_list_repo",
+            description="استعراض ملفات ومجلدات أي مستودع على GitHub (عام، أو خاص عند وجود GITHUB_TOKEN في .env).",
+            permission="read_only",
+            parameters={"repo": "owner/repo أو رابط github.com", "path": "مسار فرعي اختياري", "branch": "الفرع اختياري"},
+            handler=_tool_github_list_repo,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="github_read_file",
+            description="قراءة محتوى ملف نصي من أي مستودع على GitHub بأمان (يمنع قراءة .env والمفاتيح والملفات الحساسة).",
+            permission="read_only",
+            parameters={"repo": "owner/repo أو رابط ملف blob", "path": "مسار الملف داخل المستودع", "branch": "الفرع اختياري"},
+            handler=_tool_github_read_file,
         )
     )
     registry.register(

@@ -20,7 +20,7 @@ RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Dooz Mind Smart"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 
 # Current Gemini API model IDs verified for Dec 2026:
 # - gemini-3.5-flash-lite: active GA fast/cost-effective model (replacement for deprecated gemini-2.5-flash)
@@ -57,11 +57,29 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
     },
 ]
 
+# Active Gemini TTS models verified for Dec 2026:
+DEFAULT_TTS_MODELS: list[dict[str, str]] = [
+    {"id": "gemini-3.8-flash-lite-tts", "label": "Gemini 3.8 Flash-Lite TTS (سريع)"},
+    {"id": "gemini-3.8-flash-tts", "label": "Gemini 3.8 Flash TTS (جودة استوديو)"},
+]
+DEFAULT_TTS_VOICES: list[dict[str, str]] = [
+    {"id": "Kore", "label": "Kore — صوت متوازن وواضح"},
+    {"id": "Aoede", "label": "Aoede — صوت هادئ ومريح"},
+    {"id": "Zephyr", "label": "Zephyr — صوت حديث ومشرق"},
+    {"id": "Charon", "label": "Charon — صوت عميق ورصين"},
+    {"id": "Puck", "label": "Puck — صوت حيوي وسريع"},
+]
+DEFAULT_TTS_STYLES: dict[str, str] = {
+    "msa_modern": "Speak in clear, natural, modern Modern Standard Arabic like a polished helpful AI assistant. Steady pace, crisp pronunciation, warm tone.",
+    "msa_calm": "Speak in calm, professional, articulate Modern Standard Arabic with clear pauses between sentences.",
+    "egyptian_soft": "Speak in natural, clear, gentle Egyptian Arabic with crisp pronunciation and friendly modern assistant tone.",
+}
+
 VALID_THINKING_LEVELS = ("minimal", "low", "medium", "high")
 MAX_REQUEST_BYTES = 1 * 1024 * 1024  # 1 MB JSON request body limit
 DEFAULT_CACHE_TTL_SECONDS = 3600
 MAX_LESSONS_LIMIT = 500
-MAX_TOOL_STEPS = 3
+MAX_TOOL_STEPS = 4
 
 
 def load_env(env_path: Path | None = None) -> None:
@@ -134,8 +152,16 @@ def get_default_max_history() -> int:
 
 
 def get_default_thinking_level() -> str:
-    lvl = (os.environ.get("DOOZ_THINKING_LEVEL") or "low").strip().lower()
-    return lvl if lvl in VALID_THINKING_LEVELS else "low"
+    lvl = (os.environ.get("DOOZ_THINKING_LEVEL") or "medium").strip().lower()
+    return lvl if lvl in VALID_THINKING_LEVELS else "medium"
+
+
+def get_github_token() -> str:
+    return (os.environ.get("GITHUB_TOKEN") or "").strip()
+
+
+def get_default_github_repo() -> str:
+    return (os.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
 
 
 def load_system_directive() -> str:

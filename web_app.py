@@ -19,6 +19,7 @@ from router_memory import (
     ModelRouter,
     RuntimeConfigStore,
     sanitize_output,
+    synthesize_tts_gemini,
 )
 from tools import ToolContext, build_default_registry
 
@@ -60,6 +61,8 @@ class DoozAppState:
             "mode": "live" if live else "demo",
             "active_model": cfg["active_model"],
             "thinking_level": cfg["thinking_level"],
+            "github_repo": cfg.get("github_repo") or "",
+            "tts_configured": bool((providers.get("gemini") or {}).get("configured")),
             "lessons": mem_stats["lessons"],
             "cache_entries": mem_stats["cache_entries"],
             "tools_count": len(self.registry.list_tools()),
@@ -77,6 +80,10 @@ class DoozAppState:
             "auto_failover": bool(cfg.get("auto_failover", True)),
             "fallback_models": cfg.get("fallback_models") or [],
             "max_history": cfg.get("max_history", 20),
+            "tts_model": cfg.get("tts_model") or config.DEFAULT_TTS_MODELS[0]["id"],
+            "tts_voice": cfg.get("tts_voice") or config.DEFAULT_TTS_VOICES[0]["id"],
+            "tts_style": cfg.get("tts_style") or "msa_modern",
+            "github_token_configured": bool(config.get_github_token()),
             "providers": config.detect_configured_providers(),
             "circuit_breakers": self.router.breaker.snapshot(),
             "plugin_errors": list(self.registry.plugin_errors),
@@ -299,7 +306,26 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/github/status":
                 res = app_state.registry.execute("github_status", {}, app_state.tool_context())
+                cfg = app_state.runtime_cfg.get()
+                res["linked_repo"] = cfg.get("github_repo") or ""
+                res["token_configured"] = bool(config.get_github_token())
                 self._send_json(res)
+                return
+
+            if path == "/api/github/repo":
+                cfg = app_state.runtime_cfg.get()
+                repo = (query.get("repo") or [cfg.get("github_repo") or ""])[0].strip()
+                sub_path = (query.get("path") or [""])[0].strip()
+                branch = (query.get("branch") or [""])[0].strip()
+                if not repo:
+                    self._send_json({"ok": False, "error": "لا يوجد مستودع محدد أو مرتبط."}, 400)
+                    return
+                res = app_state.registry.execute(
+                    "github_list_repo",
+                    {"repo": repo, "path": sub_path, "branch": branch},
+                    app_state.tool_context(),
+                )
+                self._send_json(res, status=200 if res.get("ok") else 400)
                 return
 
             if path == "/api/memory":
@@ -332,6 +358,14 @@ def make_handler(app_state: DoozAppState):
                         "auto_failover": bool(cfg.get("auto_failover", True)),
                         "max_history": int(cfg.get("max_history", 20)),
                         "voice_enabled": bool(cfg.get("voice_enabled", False)),
+                        "tts_model": cfg.get("tts_model") or config.DEFAULT_TTS_MODELS[0]["id"],
+                        "tts_models": config.DEFAULT_TTS_MODELS,
+                        "tts_voice": cfg.get("tts_voice") or config.DEFAULT_TTS_VOICES[0]["id"],
+                        "tts_voices": config.DEFAULT_TTS_VOICES,
+                        "tts_style": cfg.get("tts_style") or "msa_modern",
+                        "tts_configured": bool((config.detect_configured_providers().get("gemini") or {}).get("configured")),
+                        "github_repo": cfg.get("github_repo") or "",
+                        "github_token_configured": bool(config.get_github_token()),
                         "system_directive": config.load_system_directive(),
                         "can_edit_directive": self._is_local_or_authed(),
                         "mode": "live" if config.has_live_provider() else "demo",
@@ -494,10 +528,60 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(res, status=200 if res.get("ok") else 400)
                 return
 
+            if path == "/api/github/link":
+                try:
+                    raw_repo = str(body.get("repo") or "").strip()
+                    updated = app_state.runtime_cfg.update({"github_repo": raw_repo})
+                    self._send_json({"ok": True, "github_repo": updated.get("github_repo") or ""})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/tts":
+                text = str(body.get("text") or "").strip()
+                if not text:
+                    self._send_json({"ok": False, "error": "النص فارغ."}, 400)
+                    return
+                cfg = app_state.runtime_cfg.get()
+                tts_model = str(body.get("model") or cfg.get("tts_model") or config.DEFAULT_TTS_MODELS[0]["id"]).strip()
+                tts_voice = str(body.get("voice") or cfg.get("tts_voice") or config.DEFAULT_TTS_VOICES[0]["id"]).strip()
+                tts_style = str(body.get("style") or cfg.get("tts_style") or "msa_modern").strip()
+                try:
+                    audio_bytes, mime, meta = synthesize_tts_gemini(
+                        text=text,
+                        model_id=tts_model,
+                        voice=tts_voice,
+                        style_key=tts_style,
+                    )
+                    self._send_bytes(
+                        audio_bytes,
+                        mime,
+                        extra_headers={
+                            "X-Dooz-TTS-Model": meta["model"],
+                            "X-Dooz-TTS-Voice": meta["voice"],
+                            "X-Dooz-TTS-Style": meta["style"],
+                        },
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "fallback": True, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "fallback": True, "error": str(exc)}, 503)
+                return
+
             if path == "/api/settings":
                 try:
                     patch = {}
-                    for field in ("thinking_level", "auto_failover", "max_history", "voice_enabled", "active_model"):
+                    for field in (
+                        "thinking_level",
+                        "auto_failover",
+                        "max_history",
+                        "voice_enabled",
+                        "active_model",
+                        "tts_model",
+                        "tts_voice",
+                        "tts_style",
+                        "github_repo",
+                    ):
                         if field in body:
                             patch[field] = body[field]
                     if patch:
@@ -516,6 +600,10 @@ def make_handler(app_state: DoozAppState):
                             "auto_failover": bool(cfg.get("auto_failover", True)),
                             "max_history": int(cfg.get("max_history", 20)),
                             "voice_enabled": bool(cfg.get("voice_enabled", False)),
+                            "tts_model": cfg.get("tts_model"),
+                            "tts_voice": cfg.get("tts_voice"),
+                            "tts_style": cfg.get("tts_style"),
+                            "github_repo": cfg.get("github_repo") or "",
                             "system_directive": config.load_system_directive(),
                         }
                     )

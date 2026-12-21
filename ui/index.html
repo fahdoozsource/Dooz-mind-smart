@@ -159,27 +159,28 @@
 
     #model-select {
       height: 32px;
-      max-width: 210px;
-      padding: 0 10px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      color: var(--text);
-      font-size: 0.78rem;
-      outline: none;
-      cursor: pointer;
-      direction: ltr;
-    }
-    #model-select:focus { border-color: var(--accent); }
-
-    .tool-chip {
-      height: 32px;
-      padding: 0 10px;
+      max-width: 158px;
+      padding: 0 8px;
       border-radius: 9px;
       border: 1px solid var(--border);
       background: var(--panel-2);
       color: var(--text);
       font-size: 0.76rem;
+      outline: none;
+      cursor: pointer;
+      direction: ltr;
+      flex-shrink: 0;
+    }
+    #model-select:focus { border-color: var(--accent); }
+
+    .tool-chip {
+      height: 32px;
+      padding: 0 9px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.75rem;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
@@ -297,11 +298,31 @@
       color: var(--accent);
       margin: 10px 0 6px;
     }
-    .msg-bubble ul {
+    .msg-bubble ul, .msg-bubble ol {
       margin: 6px 0 8px;
-      padding-inline-start: 20px;
+      padding-inline-start: 22px;
     }
     .msg-bubble li { margin-bottom: 4px; }
+    .msg-bubble blockquote {
+      margin: 8px 0;
+      padding: 8px 12px;
+      border-inline-start: 3px solid var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+      border-radius: 8px;
+      color: #cbd5e1;
+      font-size: 0.9rem;
+    }
+    .msg-bubble hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 12px 0;
+    }
+    .msg-bubble a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      word-break: break-all;
+    }
 
     .inline-code {
       display: inline-block;
@@ -638,6 +659,7 @@
     @media (min-width: 760px) {
       header, .toolbar, #composer { padding-inline: 24px; }
       #chat-box { padding-inline: 28px; }
+      #model-select { max-width: 220px; }
     }
   </style>
 </head>
@@ -664,8 +686,8 @@
       <select id="model-select" title="اختيار النموذج"></select>
       <button class="tool-chip" id="btn-tools" type="button">الأدوات</button>
       <button class="tool-chip" id="btn-memory" type="button">الذاكرة</button>
-      <button class="tool-chip" id="btn-tts" type="button">نطق مصري</button>
-      <button class="tool-chip" id="btn-git" type="button">Git</button>
+      <button class="tool-chip" id="btn-tts" type="button">الصوت</button>
+      <button class="tool-chip" id="btn-git" type="button">GitHub</button>
       <span id="status-line"></span>
     </div>
 
@@ -673,8 +695,8 @@
 
     <div id="composer">
       <div class="composer-inner">
-        <button class="comp-icon-btn" id="btn-mic" type="button" title="التحدث بالمايك (عربي مصري)">🎤</button>
-        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك أو أمرك (مثل /help أو /calc 2**3**2)..."></textarea>
+        <button class="comp-icon-btn" id="btn-mic" type="button" title="التحدث بالمايك (عربي)">🎤</button>
+        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك أو الصق رابط مستودع GitHub..."></textarea>
         <button class="send-btn" id="send-btn" type="button">إرسال</button>
       </div>
     </div>
@@ -702,6 +724,19 @@
       <button class="icon-btn" type="button" data-close="drawer-tools">✕</button>
     </div>
     <div class="drawer-body">
+      <div class="card">
+        <div class="card-row">
+          <strong style="font-size:0.86rem;">ربط مستودع GitHub للقراءة</strong>
+          <span class="badge" id="gh-linked-badge">غير مرتبط</span>
+        </div>
+        <input class="field-input" id="gh-repo-input" type="text" placeholder="owner/repo أو رابط github.com" dir="ltr">
+        <div style="display:flex;gap:6px;">
+          <button class="btn-primary" id="gh-link-btn" type="button" style="flex:1;">ربط</button>
+          <button class="btn-secondary" id="gh-browse-btn" type="button" style="flex:1;">استعراض</button>
+          <button class="btn-danger" id="gh-unlink-btn" type="button">فك</button>
+        </div>
+        <div class="small-muted" id="gh-status-note">يعمل مباشرة مع المستودعات العامة، ومع الخاصة عند إضافة GITHUB_TOKEN في .env.</div>
+      </div>
       <div class="card">
         <div class="card-row">
           <strong style="font-size:0.86rem;">تجربة الحاسبة الآمنة</strong>
@@ -778,6 +813,41 @@
       </div>
 
       <div class="card">
+        <div class="card-row">
+          <strong style="font-size:0.86rem;">الصوت العصبي الحديث (Gemini TTS)</strong>
+          <span class="badge" id="tts-status-badge">فصحى افتراضياً</span>
+        </div>
+        <label class="field-label">
+          نموذج الصوت
+          <select class="field-select" id="set-tts-model">
+            <option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS (سريع)</option>
+            <option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS (جودة استوديو)</option>
+          </select>
+        </label>
+        <div style="display:flex;gap:8px;">
+          <label class="field-label" style="flex:1;">
+            نبرة الصوت
+            <select class="field-select" id="set-tts-voice">
+              <option value="Kore">Kore — متوازن وواضح</option>
+              <option value="Aoede">Aoede — هادئ ومريح</option>
+              <option value="Zephyr">Zephyr — حديث ومشرق</option>
+              <option value="Charon">Charon — عميق ورصين</option>
+              <option value="Puck">Puck — حيوي وسريع</option>
+            </select>
+          </label>
+          <label class="field-label" style="flex:1;">
+            اللغة والأسلوب
+            <select class="field-select" id="set-tts-style">
+              <option value="msa_modern">فصحى حديثة واضحة</option>
+              <option value="msa_calm">فصحى هادئة ومهنية</option>
+              <option value="egyptian_soft">مصرية هادئة (تجريبي)</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn-secondary" id="test-tts-btn" data-idle-label="تجربة الصوت الآن" type="button">تجربة الصوت الآن</button>
+      </div>
+
+      <div class="card">
         <strong style="font-size:0.86rem;">إضافة نموذج مخصص جديد</strong>
         <input class="field-input" id="custom-model-id" type="text" placeholder="مثال: gemini-3.8-flash أو gpt-5 أو groq/llama-3.3-70b" dir="ltr">
         <div style="display:flex;gap:8px;">
@@ -828,9 +898,17 @@
         models: [],
         activeModel: '',
         voiceOut: false,
+        ttsModel: 'gemini-3.8-flash-lite-tts',
+        ttsVoice: 'Kore',
+        ttsStyle: 'msa_modern',
+        ttsConfigured: false,
+        githubRepo: '',
         sending: false,
         mode: 'demo',
       };
+      let activeAudio = null;
+      let activeAudioUrl = null;
+      let activeSpeakBtn = null;
 
       const el = (id) => document.getElementById(id);
       const chatBox = el('chat-box');
@@ -899,6 +977,10 @@
         let html = escapeHtml(raw);
         html = html.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
         html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        html = html.replace(
+          /(https?:\/\/[^\s<]+)/g,
+          (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer" dir="ltr">${url}</a>`
+        );
         return html;
       }
 
@@ -938,6 +1020,8 @@
       function renderPlainBlock(container, plain) {
         const lines = plain.split('\n');
         let listEl = null;
+        let listTag = '';
+        let quoteLines = [];
         let paraLines = [];
 
         const flushPara = () => {
@@ -948,66 +1032,156 @@
           paraLines = [];
         };
 
+        const flushQuote = () => {
+          if (!quoteLines.length) return;
+          const bq = document.createElement('blockquote');
+          bq.innerHTML = quoteLines.map(formatInline).join('<br>');
+          container.appendChild(bq);
+          quoteLines = [];
+        };
+
         const flushList = () => {
           if (!listEl) return;
           container.appendChild(listEl);
           listEl = null;
+          listTag = '';
         };
+
+        const flushAll = () => { flushPara(); flushQuote(); flushList(); };
 
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed) {
-            flushPara();
-            flushList();
+            flushAll();
             continue;
           }
-          if (/^###\s+/.test(trimmed)) {
+          if (/^([-*_])\1{2,}$/.test(trimmed)) {
+            flushAll();
+            container.appendChild(document.createElement('hr'));
+          } else if (/^>\s?/.test(trimmed)) {
             flushPara(); flushList();
+            quoteLines.push(trimmed.replace(/^>\s?/, ''));
+          } else if (/^###\s+/.test(trimmed)) {
+            flushAll();
             const h = document.createElement('h3');
             h.innerHTML = formatInline(trimmed.replace(/^###\s+/, ''));
             container.appendChild(h);
           } else if (/^##?\s+/.test(trimmed)) {
-            flushPara(); flushList();
+            flushAll();
             const h = document.createElement('h2');
             h.innerHTML = formatInline(trimmed.replace(/^##?\s+/, ''));
             container.appendChild(h);
-          } else if (/^[-*]\s+/.test(trimmed)) {
-            flushPara();
-            if (!listEl) listEl = document.createElement('ul');
+          } else if (/^[-*+]\s+/.test(trimmed)) {
+            flushPara(); flushQuote();
+            if (listTag !== 'ul') { flushList(); listEl = document.createElement('ul'); listTag = 'ul'; }
             const li = document.createElement('li');
-            li.innerHTML = formatInline(trimmed.replace(/^[-*]\s+/, ''));
+            li.innerHTML = formatInline(trimmed.replace(/^[-*+]\s+/, ''));
+            listEl.appendChild(li);
+          } else if (/^\d+[.)]\s+/.test(trimmed)) {
+            flushPara(); flushQuote();
+            if (listTag !== 'ol') { flushList(); listEl = document.createElement('ol'); listTag = 'ol'; }
+            const li = document.createElement('li');
+            li.innerHTML = formatInline(trimmed.replace(/^\d+[.)]\s+/, ''));
             listEl.appendChild(li);
           } else {
-            flushList();
+            flushQuote(); flushList();
             paraLines.push(line);
           }
         }
-        flushPara();
-        flushList();
+        flushAll();
       }
 
       function stripCodeForSpeech(text) {
         const parts = String(text || '').split('```');
-        return parts.filter((_, idx) => idx % 2 === 0).join(' يوجد كود جاهز للنسخ. ').replace(/[#*`]/g, '').trim();
+        return parts
+          .filter((_, idx) => idx % 2 === 0)
+          .join(' يوجد كود جاهز للنسخ. ')
+          .replace(/https?:\/\/\S+/g, ' ')
+          .replace(/[#>*_`~]/g, '')
+          .replace(/^\s*[-*_]{3,}\s*$/gm, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
       }
 
-      function speakEgyptian(text, force) {
-        if (!force && !state.voiceOut) return;
+      function stopSpeaking() {
+        if (activeAudio) {
+          try { activeAudio.pause(); activeAudio.src = ''; } catch (err) {}
+          activeAudio = null;
+        }
+        if (activeAudioUrl) {
+          try { URL.revokeObjectURL(activeAudioUrl); } catch (err) {}
+          activeAudioUrl = null;
+        }
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (err) {}
+        }
+        if (activeSpeakBtn) {
+          activeSpeakBtn.textContent = activeSpeakBtn.dataset.idleLabel || 'استماع';
+          activeSpeakBtn = null;
+        }
+      }
+
+      function speakBrowserFallback(clean, btn) {
         if (!('speechSynthesis' in window)) {
-          if (force) toast('النطق غير مدعوم في هذا المتصفح');
+          toast('النطق غير مدعوم في هذا المتصفح');
           return;
         }
-        const clean = stripCodeForSpeech(text).slice(0, 700);
-        if (!clean) return;
-        window.speechSynthesis.cancel();
-        const utt = new SpeechSynthesisUtterance(clean);
+        const utt = new SpeechSynthesisUtterance(clean.slice(0, 700));
         const voices = window.speechSynthesis.getVoices() || [];
-        utt.voice = voices.find((v) => /ar[-_]?EG/i.test(v.lang))
-          || voices.find((v) => /^ar/i.test(v.lang))
-          || null;
-        utt.lang = 'ar-EG';
-        utt.rate = 1.0;
+        const preferEgy = state.ttsStyle === 'egyptian_soft';
+        utt.voice = preferEgy
+          ? (voices.find((v) => /ar[-_]?EG/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null)
+          : (voices.find((v) => /ar[-_]?SA/i.test(v.lang)) || voices.find((v) => /^ar(?![-_]?EG)/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null);
+        utt.lang = preferEgy ? 'ar-EG' : 'ar-SA';
+        utt.rate = 0.98;
+        utt.onend = () => { if (activeSpeakBtn === btn) stopSpeaking(); };
+        utt.onerror = () => { if (activeSpeakBtn === btn) stopSpeaking(); };
+        if (btn) { btn.textContent = 'إيقاف'; activeSpeakBtn = btn; }
         window.speechSynthesis.speak(utt);
+      }
+
+      async function speakEgyptian(text, force, btn) {
+        if (!force && !state.voiceOut) return;
+        if (btn && activeSpeakBtn === btn) {
+          stopSpeaking();
+          return;
+        }
+        const clean = stripCodeForSpeech(text).slice(0, 900);
+        if (!clean) return;
+        stopSpeaking();
+        if (btn) { btn.textContent = 'جاري...'; activeSpeakBtn = btn; }
+
+        try {
+          const res = await apiFetch('/api/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text: clean,
+              model: state.ttsModel,
+              voice: state.ttsVoice,
+              style: state.ttsStyle,
+            }),
+          });
+          if (!res.ok) {
+            throw new Error('fallback');
+          }
+          const blob = await res.blob();
+          activeAudioUrl = URL.createObjectURL(blob);
+          activeAudio = new Audio(activeAudioUrl);
+          activeAudio.onended = () => stopSpeaking();
+          activeAudio.onerror = () => { stopSpeaking(); speakBrowserFallback(clean, btn); };
+          if (btn) btn.textContent = 'إيقاف';
+          await activeAudio.play();
+        } catch (err) {
+          if (activeSpeakBtn === btn && btn) {
+            btn.textContent = btn.dataset.idleLabel || 'استماع';
+            activeSpeakBtn = null;
+          }
+          if (force && !state.ttsConfigured) {
+            toast('استخدام صوت المتصفح الاحتياطي (فعّل GEMINI_API_KEY للصوت العصبي)');
+          }
+          speakBrowserFallback(clean, btn);
+        }
       }
 
       function addMessageElement(role, content, meta) {
@@ -1048,7 +1222,7 @@
           spkBtn.type = 'button';
           spkBtn.className = 'meta-action';
           spkBtn.textContent = 'استماع';
-          spkBtn.onclick = () => speakEgyptian(bubble.dataset.raw || content, true);
+          spkBtn.onclick = () => speakEgyptian(bubble.dataset.raw || content, true, spkBtn);
           footer.appendChild(spkBtn);
         }
 
@@ -1064,14 +1238,14 @@
         const card = document.createElement('div');
         card.className = 'welcome-card';
         const modeHint = state.mode === 'live'
-          ? 'وضع الذكاء الاصطناعي الحي مفعّل مع الذاكرة الدائمة والتبديل بين النماذج.'
-          : 'السيرفر يعمل حالياً في وضع المعاينة المحلي بدون مفتاح API — يمكنك اختبار الواجهة بالكامل، الحاسبة الآمنة، الذاكرة، الأدوات، وحالة Git.';
+          ? 'الذكاء الاصطناعي الحي مفعّل مع الذاكرة الدائمة، وربط مستودعات GitHub، والصوت العربي العصبي.'
+          : 'السيرفر يعمل في وضع المعاينة المحلي بدون مفتاح API — يمكنك اختبار الواجهة، الحاسبة الآمنة، الذاكرة، الأدوات، واستعراض مستودعات GitHub العامة.';
         card.innerHTML = `
-          <h1>أهلاً يا فهد في Dooz Mind Smart</h1>
+          <h1>مرحباً فهد في Dooz Mind Smart</h1>
           <p>${escapeHtml(modeHint)}</p>
           <div class="quick-grid">
             <button class="quick-btn" type="button" data-prompt="/health">فحص الصحة</button>
-            <button class="quick-btn" type="button" data-prompt="/git">حالة Git</button>
+            <button class="quick-btn" type="button" data-prompt="/gh fahdoozsource/Dooz-mind-smart">استعراض GitHub</button>
             <button class="quick-btn" type="button" data-prompt="/calc 2**3**2 + sqrt(144)">اختبار الحاسبة</button>
             <button class="quick-btn" type="button" data-prompt="/tools">عرض الأدوات</button>
             <button class="quick-btn" type="button" data-prompt="/help">دليل الأوامر</button>
@@ -1439,19 +1613,40 @@
         } catch (err) {}
       }
 
+      function updateGithubBadge() {
+        const badge = el('gh-linked-badge');
+        if (badge) {
+          badge.textContent = state.githubRepo || 'غير مرتبط';
+          badge.classList.toggle('ok', Boolean(state.githubRepo));
+        }
+        const input = el('gh-repo-input');
+        if (input && !input.value && state.githubRepo) input.value = state.githubRepo;
+      }
+
       async function loadSettings() {
         try {
           const res = await apiFetch('/api/settings');
           if (!res.ok) return;
           const data = await res.json();
-          el('set-thinking').value = data.thinking_level || 'low';
+          el('set-thinking').value = data.thinking_level || 'medium';
           el('set-max-history').value = data.max_history || 20;
           el('set-failover').checked = Boolean(data.auto_failover);
           el('set-directive').value = data.system_directive || '';
           el('set-directive').readOnly = !data.can_edit_directive;
           state.voiceOut = Boolean(data.voice_enabled);
+          state.ttsModel = data.tts_model || 'gemini-3.8-flash-lite-tts';
+          state.ttsVoice = data.tts_voice || 'Kore';
+          state.ttsStyle = data.tts_style || 'msa_modern';
+          state.ttsConfigured = Boolean(data.tts_configured);
+          state.githubRepo = data.github_repo || '';
+          el('set-tts-model').value = state.ttsModel;
+          el('set-tts-voice').value = state.ttsVoice;
+          el('set-tts-style').value = state.ttsStyle;
+          el('tts-status-badge').textContent = state.ttsConfigured ? 'صوت عصبي جاهز' : 'احتياطي متصفح';
+          el('tts-status-badge').classList.toggle('ok', state.ttsConfigured);
           el('btn-tts').classList.toggle('active', state.voiceOut);
-          el('btn-tts').textContent = state.voiceOut ? 'النطق: شغال' : 'نطق مصري';
+          el('btn-tts').textContent = state.voiceOut ? 'الصوت: شغال' : 'الصوت';
+          updateGithubBadge();
         } catch (err) {}
       }
 
@@ -1502,27 +1697,45 @@
       el('btn-tts').onclick = async () => {
         state.voiceOut = !state.voiceOut;
         el('btn-tts').classList.toggle('active', state.voiceOut);
-        el('btn-tts').textContent = state.voiceOut ? 'النطق: شغال' : 'نطق مصري';
+        el('btn-tts').textContent = state.voiceOut ? 'الصوت: شغال' : 'الصوت';
         apiFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ voice_enabled: state.voiceOut }),
         }).catch(() => {});
-        if (state.voiceOut) speakEgyptian('تمام يا فهد، النطق المصري شغال معاك.', true);
+        if (state.voiceOut) {
+          speakEgyptian('مرحباً فهد، الصوت العربي الحديث جاهز للعمل معك الآن.', true);
+        } else {
+          stopSpeaking();
+        }
+      };
+
+      el('test-tts-btn').onclick = () => {
+        state.ttsModel = el('set-tts-model').value;
+        state.ttsVoice = el('set-tts-voice').value;
+        state.ttsStyle = el('set-tts-style').value;
+        const sample = state.ttsStyle === 'egyptian_soft'
+          ? 'أهلاً يا فهد، دي تجربة للصوت المصري الهادئ.'
+          : 'مرحباً فهد، هذه تجربة للصوت العربي الحديث باللغة الفصحى الواضحة.';
+        speakEgyptian(sample, true, el('test-tts-btn'));
       };
 
       el('btn-git').onclick = async () => {
         try {
           const res = await apiFetch('/api/github/status');
           const d = await res.json();
+          if (d.linked_repo) state.githubRepo = d.linked_repo;
+          updateGithubBadge();
           if (d.ok) {
-            setStatus('Git: ' + d.branch + (d.dirty ? ' *' : ' ✓'));
-            toast('الفرع الحالي: ' + d.branch);
+            const extra = state.githubRepo ? (' • ' + state.githubRepo) : '';
+            setStatus('Git: ' + d.branch + extra);
+            toast('الفرع: ' + d.branch + (state.githubRepo ? (' | المربوط: ' + state.githubRepo) : ''));
           } else {
-            toast('تعذر قراءة Git');
+            await loadTools();
+            openDrawer('drawer-tools');
           }
         } catch (err) {
-          toast('Git غير متاح');
+          toast('تعذر فحص حالة Git');
         }
       };
 
@@ -1566,7 +1779,47 @@
         recognition.start();
       };
 
-      // Tools actions
+      // Tools actions & GitHub connector
+      el('gh-link-btn').onclick = async () => {
+        const raw = el('gh-repo-input').value.trim();
+        if (!raw) { toast('اكتب owner/repo أو رابط المستودع'); return; }
+        const res = await apiFetch('/api/github/link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo: raw }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          state.githubRepo = data.github_repo || '';
+          el('gh-repo-input').value = state.githubRepo;
+          updateGithubBadge();
+          el('gh-status-note').textContent = 'تم ربط المستودع بنجاح: ' + state.githubRepo;
+          toast('تم ربط ' + state.githubRepo);
+        } else {
+          el('gh-status-note').textContent = data.error || 'تعذر ربط المستودع';
+          toast('تعذر الربط');
+        }
+      };
+      el('gh-browse-btn').onclick = async () => {
+        const target = el('gh-repo-input').value.trim() || state.githubRepo;
+        if (!target) { toast('أدخل رابط مستودع GitHub أولاً'); return; }
+        const data = await runToolPreview('github_list_repo', { repo: target });
+        el('gh-status-note').textContent = data.ok
+          ? ('تم استعراض ' + data.repo + ' (' + (data.count || 0) + ' عنصر)')
+          : (data.error || 'تعذر الاستعراض');
+      };
+      el('gh-unlink-btn').onclick = async () => {
+        await apiFetch('/api/github/link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo: '' }),
+        });
+        state.githubRepo = '';
+        el('gh-repo-input').value = '';
+        updateGithubBadge();
+        el('gh-status-note').textContent = 'تم فك ارتباط المستودع.';
+        toast('تم فك الارتباط');
+      };
       el('calc-run-btn').onclick = async () => {
         const expr = el('calc-input').value.trim();
         const data = await runToolPreview('calc_eval', { expression: expr });
@@ -1622,6 +1875,9 @@
           thinking_level: el('set-thinking').value,
           max_history: parseInt(el('set-max-history').value, 10) || 20,
           auto_failover: el('set-failover').checked,
+          tts_model: el('set-tts-model').value,
+          tts_voice: el('set-tts-voice').value,
+          tts_style: el('set-tts-style').value,
         };
         if (!el('set-directive').readOnly) {
           payload.system_directive = el('set-directive').value;
@@ -1632,6 +1888,9 @@
           body: JSON.stringify(payload),
         });
         if (res.ok) {
+          state.ttsModel = payload.tts_model;
+          state.ttsVoice = payload.tts_voice;
+          state.ttsStyle = payload.tts_style;
           closeAll();
           toast('تم حفظ الإعدادات');
         } else {
