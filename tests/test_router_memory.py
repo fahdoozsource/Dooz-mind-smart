@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +15,10 @@ from router_memory import (
     MemoryStore,
     ModelRouter,
     RuntimeConfigStore,
+    _call_gemini,
+    _extract_learn_items,
     atomic_write_text,
+    classify_prompt,
     sanitize_output,
 )
 from tools import ToolContext, build_default_registry
@@ -109,17 +113,18 @@ class TestMemoryAndChats(unittest.TestCase):
 
         calls = []
 
-        def fake_invoke(model_id, messages, system_prompt, thinking_level):
+        def fake_invoke(model_id, messages, system_prompt, thinking_level, include_thoughts=True):
             calls.append(model_id)
             if model_id == "gemini-3.5-flash-lite":
                 raise RuntimeError("429 quota exceeded")
-            return "تمت الإجابة من النموذج البديل."
+            return "تمت الإجابة من النموذج البديل.", "خطوة تفكير تجريبية"
 
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "dummy-key"}, clear=False):
             with mock.patch.object(self.router, "_invoke_model_once", side_effect=fake_invoke):
                 res = self.router.generate([{"role": "user", "content": "مرحبا"}], "مرحبا", ctx)
                 self.assertEqual(res["model"], "gemini-3.8-flash")
                 self.assertIn("النموذج البديل", res["reply"])
+                self.assertEqual(res["thinking"], "خطوة تفكير تجريبية")
                 self.assertGreaterEqual(calls.count("gemini-3.8-flash"), 1)
 
     def test_router_slash_calc_and_memory(self) -> None:
@@ -138,11 +143,158 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertIn("UTF-8", found["reply"])
 
     def test_infer_provider_mapping(self) -> None:
+        self.assertEqual(config.infer_provider("auto"), "auto")
         self.assertEqual(config.infer_provider("gemini-3.5-flash-lite"), "gemini")
         self.assertEqual(config.infer_provider("claude-sonnet-4"), "anthropic")
         self.assertEqual(config.infer_provider("groq/llama-3.3-70b"), "groq")
         self.assertEqual(config.infer_provider("ollama/qwen2.5"), "ollama")
         self.assertEqual(config.infer_provider("demo-local"), "demo")
+
+    def test_classify_prompt_tiers(self) -> None:
+        self.assertEqual(classify_prompt("مرحبا كيف حالك")["tier"], "fast")
+        self.assertEqual(classify_prompt("اشرح الفرق بين الخوارزميات")["tier"], "balanced")
+        self.assertEqual(classify_prompt("راجع https://github.com/fahdoozsource/Dooz-mind-smart")["tier"], "deep")
+        self.assertEqual(classify_prompt("ا" * 520)["tier"], "deep")
+        self.assertEqual(classify_prompt("```python\nprint(1)\n```")["thinking_level"], "high")
+
+    def test_legacy_db_migration(self) -> None:
+        legacy_db = self.root / "legacy.sqlite3"
+        conn = sqlite3.connect(str(legacy_db))
+        conn.execute(
+            """
+            CREATE TABLE memory (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                key_hash TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                root_cause TEXT NOT NULL DEFAULT '',
+                fix TEXT NOT NULL DEFAULT '',
+                payload TEXT NOT NULL,
+                created_at REAL NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO memory(kind, key_hash, title, root_cause, fix, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("lesson", "legacyhash1", "درس قديم", "سبب قديم", "حل قديم", "{}", 100.0),
+        )
+        conn.commit()
+        conn.close()
+
+        migrated = MemoryStore(db_path=legacy_db, md_log_path=self.root / "legacy_decisions.md")
+        items = migrated.list_lessons(10)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["title"], "درس قديم")
+        self.assertEqual(items[0]["status"], "verified")
+        self.assertEqual(items[0]["source_model"], "user")
+        self.assertEqual(items[0]["confidence"], 1.0)
+        self.assertEqual(items[0]["uses"], 0)
+
+    def test_candidate_isolation_verify_and_export(self) -> None:
+        self.memory.save_lesson("bug", "مشكلة موثّقة", "alias قديم", "إزالة alias", status="verified", source_model="user")
+        self.memory.save_lesson(
+            "bug",
+            "اقتراح غير مراجع",
+            "تخمين غير مؤكد",
+            "حل غير موثّق بعد",
+            status="candidate",
+            source_model="gemini-3.8-flash",
+            confidence=0.65,
+            evidence="ai_extracted",
+        )
+        stats = self.memory.stats()
+        self.assertEqual(stats["verified"], 1)
+        self.assertEqual(stats["candidates"], 1)
+
+        # Prompt injection recalls ONLY verified lessons and increments uses.
+        sys_prompt = self.router._build_system_prompt("مشكلة موثّقة اقتراح غير مراجع")
+        self.assertIn("مشكلة موثّقة", sys_prompt)
+        self.assertNotIn("اقتراح غير مراجع", sys_prompt)
+        self.assertEqual(self.memory.stats()["total_uses"], 1)
+
+        # Promote candidate via verify_lesson
+        cand = self.memory.list_lessons(10, status="candidate")[0]
+        promoted = self.memory.verify_lesson(cand["id"])
+        self.assertIsNotNone(promoted)
+        self.assertEqual(promoted["status"], "verified")
+        self.assertEqual(promoted["confidence"], 1.0)
+        self.assertEqual(self.memory.stats()["candidates"], 0)
+        self.assertEqual(self.memory.stats()["verified"], 2)
+        self.assertIn("اقتراح غير مراجع", (self.root / "decisions.md").read_text(encoding="utf-8"))
+
+        exported = self.memory.export_memory()
+        self.assertEqual(exported["version"], config.APP_VERSION)
+        self.assertEqual(len(exported["verified"]), 2)
+        self.assertEqual(len(exported["candidates"]), 0)
+
+    def test_auto_router_extracts_learn_candidates_and_strips_tag(self) -> None:
+        self.cfg.update({"active_model": "auto", "include_thoughts": True})
+        ctx = ToolContext(source="web", allow_write=False, memory_api=self.memory)
+        raw_reply = (
+            "السبب هو وجود اختصار قديم.\n"
+            '<<LEARN>>{"kind":"lesson","title":"تعارض alias","root_cause":"اختصار قديم","fix":"إزالته من .bashrc"}<</LEARN>>'
+        )
+        self.assertEqual(len(_extract_learn_items(raw_reply)), 1)
+        self.assertEqual(len(_extract_learn_items("<<LEARN>>{bad json<</LEARN>>")), 0)
+        self.assertNotIn("<<LEARN>>", sanitize_output(raw_reply))
+
+        def fake_invoke(model_id, messages, system_prompt, thinking_level, include_thoughts=True):
+            self.assertEqual(model_id, "gemini-3.8-flash")
+            self.assertEqual(thinking_level, "high")
+            self.assertTrue(include_thoughts)
+            return raw_reply, "فحصت الكود واكتشفت تعارض الاختصار."
+
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "dummy-key"}, clear=False):
+            with mock.patch.object(self.router, "_invoke_model_once", side_effect=fake_invoke):
+                res = self.router.generate(
+                    [{"role": "user", "content": "راجع خطأ الكود"}],
+                    "راجع خطأ الكود",
+                    ctx,
+                )
+        self.assertNotIn("<<LEARN>>", res["reply"])
+        self.assertEqual(res["routing_reason"], "deep: code/analysis")
+        self.assertEqual(res["thinking"], "فحصت الكود واكتشفت تعارض الاختصار.")
+        self.assertEqual(res["learned_candidates"], 1)
+        self.assertEqual(self.memory.stats()["candidates"], 1)
+        self.assertEqual(self.memory.stats()["verified"], 0)
+
+        learn_cmd = self.router.generate([{"role": "user", "content": "/learn"}], "/learn", ctx)
+        self.assertIn("تعارض alias", learn_cmd["reply"])
+
+    def test_call_gemini_separates_thought_parts_rest(self) -> None:
+        captured = {}
+
+        def fake_post(url, payload, headers, timeout):
+            captured["url"] = url
+            captured["payload"] = payload
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"text": "ملخص التفكير الفعلي", "thought": True},
+                                {"text": "الإجابة النهائية النظيفة"},
+                            ]
+                        }
+                    }
+                ]
+            }
+
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "dummy-key"}, clear=False):
+            with mock.patch.dict("sys.modules", {"google": None, "google.genai": None}):
+                with mock.patch("router_memory._http_post_json", side_effect=fake_post):
+                    text, thought = _call_gemini(
+                        "gemini-3.8-flash",
+                        [{"role": "user", "content": "اختبار"}],
+                        "system",
+                        "high",
+                        15,
+                        include_thoughts=True,
+                    )
+        self.assertEqual(text, "الإجابة النهائية النظيفة")
+        self.assertEqual(thought, "ملخص التفكير الفعلي")
+        self.assertTrue(captured["payload"]["generationConfig"]["thinkingConfig"]["includeThoughts"])
+        self.assertEqual(captured["payload"]["generationConfig"]["thinkingConfig"]["thinkingLevel"], "high")
 
 
 if __name__ == "__main__":

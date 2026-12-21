@@ -20,13 +20,21 @@ RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Dooz Mind Smart"
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.3.0"
 
 # Current Gemini API model IDs verified for Dec 2026:
+# - auto: smart deterministic router selecting fast/balanced/deep model & thinking level per prompt
 # - gemini-3.5-flash-lite: active GA fast/cost-effective model (replacement for deprecated gemini-2.5-flash)
 # - gemini-3.6-flash: active GA balanced model (replacement for retired gemini-2.0-flash)
 # - gemini-3.8-flash: active GA deep reasoning model (replacement for deprecated gemini-2.5-pro)
 DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
+    {
+        "id": "auto",
+        "provider": "auto",
+        "label": "ذكي تلقائي (Auto)",
+        "tier": "auto",
+        "description": "يختار النموذج ومستوى التفكير تلقائياً حسب صعوبة السؤال (سريع للدردشة، عميق للكود وGitHub)",
+    },
     {
         "id": "gemini-3.5-flash-lite",
         "provider": "gemini",
@@ -340,6 +348,8 @@ def build_available_models(custom_models: list[dict[str, str]] | None = None) ->
 def infer_provider(model_id: str) -> str:
     """Infer provider identifier from a model name."""
     low = (model_id or "").strip().lower()
+    if low == "auto":
+        return "auto"
     if low == "demo-local" or low.startswith("demo"):
         return "demo"
     if low.startswith("gemini"):

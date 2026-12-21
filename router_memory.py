@@ -24,6 +24,58 @@ from tools.registry import ToolContext, ToolRegistry
 
 _DB_LOCK = threading.RLock()
 _TOOL_TAG_RE = re.compile(r"<<TOOL>>\s*(\{.*?\})\s*<</TOOL>>", re.DOTALL)
+_LEARN_TAG_RE = re.compile(r"<<LEARN>>\s*(\{.*?\})\s*<</LEARN>>", re.DOTALL)
+
+_DEEP_KEYWORDS = (
+    "github.com/", "/gh", "```", "راجع", "حلل", "أصلح", "اصلح", "خطأ", "خطا",
+    "معماري", "خوارزمية", "كود", "برمجة", "ثغرة", "أمان", "تحسين", "ملف",
+    "debug", "refactor", "audit", "security", "traceback", "exception", "bug",
+    "error", "architecture", "review",
+)
+_BALANCED_KEYWORDS = (
+    "اشرح", "قارن", "صمم", "خطة", "لماذا", "كيف", "فرق", "مقارنة",
+    "explain", "compare", "design", "plan", "why", "how",
+)
+
+
+_GREETING_RE = re.compile(
+    r"^\s*(?:مرحبا|مرحباً|أهلا|أهلاً|اهلا|سلام|السلام عليكم|هلا|هاي|صباح الخير|مساء الخير|hi|hello|hey)"
+    r"[\s،,!]*(?:كيف حالك|كيف الحال|كيفك|أخبارك|اخبارك|عامل إيه|عامل ايه|إزيك|ازيك|how are you|how's it going)?[\s؟?!.,]*$",
+    re.IGNORECASE,
+)
+
+
+def classify_prompt(prompt: str) -> dict[str, str]:
+    """Deterministic zero-cost prompt router choosing tier & thinking level."""
+    text = (prompt or "").strip()
+    low = text.lower()
+    if _GREETING_RE.match(text):
+        return {"tier": "fast", "thinking_level": "medium", "reason": "fast: chat"}
+    if any(k in low for k in _DEEP_KEYWORDS) or len(text) > 500:
+        return {"tier": "deep", "thinking_level": "high", "reason": "deep: code/analysis"}
+    if any(k in low for k in _BALANCED_KEYWORDS) or len(text) > 160:
+        return {"tier": "balanced", "thinking_level": "medium", "reason": "balanced: explanation"}
+    return {"tier": "fast", "thinking_level": "medium", "reason": "fast: chat"}
+
+
+def _extract_learn_items(text: str) -> list[dict[str, str]]:
+    """Extract structured <<LEARN>> JSON blocks safely without trusting malformed JSON."""
+    items: list[dict[str, str]] = []
+    for match in _LEARN_TAG_RE.finditer(text or ""):
+        try:
+            parsed = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict) and parsed.get("title") and parsed.get("fix"):
+            items.append(
+                {
+                    "kind": str(parsed.get("kind") or "lesson").strip()[:40],
+                    "title": str(parsed["title"]).strip()[:160],
+                    "root_cause": str(parsed.get("root_cause") or "").strip()[:400],
+                    "fix": str(parsed["fix"]).strip()[:800],
+                }
+            )
+    return items[:3]
 _MATH_PROMPT_RE = re.compile(r"^\s*(?:احسب|حساب|calc|calculate)?\s*[:=]?\s*([0-9+\-*/%^().×÷\s]|sin|cos|tan|sqrt|log|exp|pi|e){3,}\s*$", re.IGNORECASE)
 _GH_CHAT_URL_RE = re.compile(r"https?://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:/[^\s<>\"']*)?", re.IGNORECASE)
 
@@ -52,6 +104,8 @@ def atomic_write_json(path: Path, data: Any) -> None:
 def sanitize_output(text: str) -> str:
     """Clean stray control bytes and ensure balanced fenced code blocks."""
     cleaned = (text or "").replace("\r\n", "\n").replace("\x00", "")
+    # Strip internal <<LEARN>> metadata tags before displaying to the user.
+    cleaned = _LEARN_TAG_RE.sub("", cleaned)
     # Remove non-printable ASCII control chars except tab and newline.
     cleaned = re.sub(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
     cleaned = cleaned.strip()
@@ -84,10 +138,27 @@ def init_db(db_path: Path | None = None) -> None:
                     root_cause TEXT NOT NULL DEFAULT '',
                     fix TEXT NOT NULL DEFAULT '',
                     payload TEXT NOT NULL,
-                    created_at REAL NOT NULL
+                    created_at REAL NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'verified',
+                    source_model TEXT NOT NULL DEFAULT 'user',
+                    confidence REAL NOT NULL DEFAULT 1.0,
+                    evidence TEXT NOT NULL DEFAULT '',
+                    uses INTEGER NOT NULL DEFAULT 0
                 )
                 """
             )
+            # Backward-compatible migration for existing SQLite databases.
+            existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(memory)").fetchall()}
+            migrations = [
+                ("status", "TEXT NOT NULL DEFAULT 'verified'"),
+                ("source_model", "TEXT NOT NULL DEFAULT 'user'"),
+                ("confidence", "REAL NOT NULL DEFAULT 1.0"),
+                ("evidence", "TEXT NOT NULL DEFAULT ''"),
+                ("uses", "INTEGER NOT NULL DEFAULT 0"),
+            ]
+            for col_name, col_def in migrations:
+                if col_name not in existing_cols:
+                    conn.execute(f"ALTER TABLE memory ADD COLUMN {col_name} {col_def}")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS cache (
@@ -99,6 +170,7 @@ def init_db(db_path: Path | None = None) -> None:
                 """
             )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_created ON memory(created_at DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_status ON memory(status)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache(expires_at)")
             conn.commit()
 
@@ -122,13 +194,27 @@ class MemoryStore:
         self.md_log_path = md_log_path or config.MD_LOG_PATH
         init_db(self.db_path)
 
-    def save_lesson(self, kind: str, title: str, root_cause: str, fix: str) -> bool:
-        """Persist a deduplicated lesson in SQLite and mirror it to Markdown. Returns True if newly added."""
+    def save_lesson(
+        self,
+        kind: str,
+        title: str,
+        root_cause: str,
+        fix: str,
+        status: str = "verified",
+        source_model: str = "user",
+        confidence: float = 1.0,
+        evidence: str = "",
+    ) -> bool:
+        """Persist a deduplicated lesson. Verified lessons are mirrored to Markdown and recalled into prompts."""
         init_db(self.db_path)
         clean_kind = (kind or "general").strip()[:40]
         clean_title = (title or "").strip()[:160]
         clean_cause = (root_cause or "").strip()[:400]
         clean_fix = (fix or "").strip()[:800]
+        clean_status = status if status in ("verified", "candidate") else "candidate"
+        clean_source = (source_model or "user").strip()[:80]
+        clean_conf = max(0.0, min(1.0, float(confidence)))
+        clean_ev = (evidence or "").strip()[:240]
         if not clean_title or not clean_fix:
             raise ValueError("عنوان الدرس والحل مطلوبان.")
 
@@ -140,26 +226,55 @@ class MemoryStore:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
                 cur = conn.execute(
                     """
-                    INSERT OR IGNORE INTO memory(kind, key_hash, title, root_cause, fix, payload, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT OR IGNORE INTO memory(
+                        kind, key_hash, title, root_cause, fix, payload, created_at,
+                        status, source_model, confidence, evidence, uses
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                     """,
-                    (clean_kind, key_hash, clean_title, clean_cause, clean_fix, raw, time.time()),
+                    (
+                        clean_kind, key_hash, clean_title, clean_cause, clean_fix, raw, time.time(),
+                        clean_status, clean_source, clean_conf, clean_ev,
+                    ),
                 )
                 inserted = cur.rowcount > 0
-                # Enforce memory cap by pruning oldest entries.
                 conn.execute(
                     """
                     DELETE FROM memory WHERE id NOT IN (
-                        SELECT id FROM memory ORDER BY created_at DESC LIMIT ?
+                        SELECT id FROM memory ORDER BY (status = 'verified') DESC, created_at DESC LIMIT ?
                     )
                     """,
                     (config.MAX_LESSONS_LIMIT,),
                 )
                 conn.commit()
 
-        if inserted:
+        if inserted and clean_status == "verified":
             self._sync_markdown_log(clean_kind, clean_title, clean_cause, clean_fix)
         return inserted
+
+    def verify_lesson(self, lesson_id: int) -> dict[str, Any] | None:
+        """Promote an auto-learned candidate lesson to verified trusted memory."""
+        init_db(self.db_path)
+        with _DB_LOCK:
+            with contextlib.closing(_connect_db(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, kind, title, root_cause, fix, status FROM memory WHERE id = ?",
+                    (int(lesson_id),),
+                ).fetchone()
+                if not row:
+                    return None
+                conn.execute(
+                    "UPDATE memory SET status = 'verified', confidence = 1.0, evidence = CASE WHEN evidence = '' THEN 'user_verified' ELSE evidence END WHERE id = ?",
+                    (int(lesson_id),),
+                )
+                conn.commit()
+                updated = conn.execute(
+                    "SELECT id, kind, title, root_cause, fix, created_at, status, source_model, confidence, evidence, uses FROM memory WHERE id = ?",
+                    (int(lesson_id),),
+                ).fetchone()
+        if row["status"] != "verified":
+            self._sync_markdown_log(row["kind"], row["title"], row["root_cause"], row["fix"])
+        return dict(updated) if updated else None
 
     def _sync_markdown_log(self, kind: str, title: str, root_cause: str, fix: str) -> None:
         header = "# سجل الدروس والقرارات — Dooz Mind Smart\n\n"
@@ -168,37 +283,70 @@ class MemoryStore:
         line = f"- [{kind}] **{title}**{cause_part} | الحل: {fix}\n"
         atomic_write_text(self.md_log_path, existing + line)
 
-    def list_lessons(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_lessons(self, limit: int = 50, status: str | None = None) -> list[dict[str, Any]]:
         init_db(self.db_path)
         capped = max(1, min(200, int(limit)))
+        cols = "id, kind, title, root_cause, fix, created_at, status, source_model, confidence, evidence, uses"
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
-                rows = conn.execute(
-                    "SELECT id, kind, title, root_cause, fix, created_at FROM memory ORDER BY created_at DESC LIMIT ?",
-                    (capped,),
-                ).fetchall()
+                if status in ("verified", "candidate"):
+                    rows = conn.execute(
+                        f"SELECT {cols} FROM memory WHERE status = ? ORDER BY created_at DESC LIMIT ?",
+                        (status, capped),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        f"SELECT {cols} FROM memory ORDER BY (status = 'verified') DESC, created_at DESC LIMIT ?",
+                        (capped,),
+                    ).fetchall()
         return [dict(r) for r in rows]
 
-    def search_lessons(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
-        """Score lessons by keyword overlap so prompts only receive relevant context."""
-        lessons = self.list_lessons(limit=200)
+    def search_lessons(
+        self,
+        query: str,
+        limit: int = 5,
+        status: str | None = "verified",
+        count_use: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Score lessons by keyword overlap. Defaults to verified memory only so unreviewed drafts never pollute prompts."""
+        lessons = self.list_lessons(limit=200, status=status)
         tokens = _tokenize_query(query)
         if not tokens:
-            return lessons[: max(1, min(20, int(limit)))]
+            selected = lessons[: max(1, min(20, int(limit)))]
+        else:
+            scored: list[tuple[int, float, dict[str, Any]]] = []
+            for item in lessons:
+                haystack = f"{item['kind']} {item['title']} {item['root_cause']} {item['fix']}".lower()
+                score = 0
+                for tok in tokens:
+                    if tok in item["title"].lower():
+                        score += 3
+                    elif tok in haystack:
+                        score += 1
+                if score > 0:
+                    scored.append((score, float(item["created_at"]), item))
+            scored.sort(key=lambda pair: (pair[0], pair[1]), reverse=True)
+            selected = [item for _, _, item in scored[: max(1, min(20, int(limit)))]]
 
-        scored: list[tuple[int, float, dict[str, Any]]] = []
-        for item in lessons:
-            haystack = f"{item['kind']} {item['title']} {item['root_cause']} {item['fix']}".lower()
-            score = 0
-            for tok in tokens:
-                if tok in item["title"].lower():
-                    score += 3
-                elif tok in haystack:
-                    score += 1
-            if score > 0:
-                scored.append((score, float(item["created_at"]), item))
-        scored.sort(key=lambda pair: (pair[0], pair[1]), reverse=True)
-        return [item for _, _, item in scored[: max(1, min(20, int(limit)))]]
+        if count_use and selected:
+            ids = [int(item["id"]) for item in selected]
+            with _DB_LOCK:
+                with contextlib.closing(_connect_db(self.db_path)) as conn:
+                    conn.executemany("UPDATE memory SET uses = uses + 1 WHERE id = ?", [(i,) for i in ids])
+                    conn.commit()
+        return selected
+
+    def export_memory(self) -> dict[str, Any]:
+        verified = self.list_lessons(limit=200, status="verified")
+        candidates = self.list_lessons(limit=200, status="candidate")
+        return {
+            "app": config.APP_NAME,
+            "version": config.APP_VERSION,
+            "exported_at": time.time(),
+            "stats": self.stats(),
+            "verified": verified,
+            "candidates": candidates,
+        }
 
     def delete_lesson(self, lesson_id: int) -> bool:
         init_db(self.db_path)
@@ -214,10 +362,19 @@ class MemoryStore:
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
                 lessons = conn.execute("SELECT COUNT(*) FROM memory").fetchone()[0]
+                verified = conn.execute("SELECT COUNT(*) FROM memory WHERE status = 'verified'").fetchone()[0]
+                candidates = conn.execute("SELECT COUNT(*) FROM memory WHERE status = 'candidate'").fetchone()[0]
+                total_uses = conn.execute("SELECT COALESCE(SUM(uses), 0) FROM memory").fetchone()[0]
                 cache_entries = conn.execute(
                     "SELECT COUNT(*) FROM cache WHERE expires_at >= ?", (now,)
                 ).fetchone()[0]
-        return {"lessons": int(lessons), "cache_entries": int(cache_entries)}
+        return {
+            "lessons": int(lessons),
+            "verified": int(verified),
+            "candidates": int(candidates),
+            "total_uses": int(total_uses),
+            "cache_entries": int(cache_entries),
+        }
 
     @staticmethod
     def build_cache_key(
@@ -465,17 +622,16 @@ class RuntimeConfigStore:
         self._cfg = self._load()
 
     def _defaults(self) -> dict[str, Any]:
-        default_model = "gemini-3.5-flash-lite" if config.has_live_provider() else "demo-local"
+        default_model = "auto" if config.has_live_provider() else "demo-local"
         env_fast = (os.environ.get("DOOZ_MODEL_FAST") or "").strip()
         env_deep = (os.environ.get("DOOZ_MODEL_DEEP") or "").strip()
-        if config.has_live_provider() and env_fast:
-            default_model = env_fast
         fallback = [m for m in (env_fast or "gemini-3.5-flash-lite", "gemini-3.6-flash", env_deep or "gemini-3.8-flash") if m]
         return {
             "active_model": default_model,
             "fallback_models": list(dict.fromkeys(fallback)),
             "custom_models": [],
             "thinking_level": config.get_default_thinking_level(),
+            "include_thoughts": True,
             "auto_failover": True,
             "max_history": config.get_default_max_history(),
             "voice_enabled": False,
@@ -533,6 +689,8 @@ class RuntimeConfigStore:
                 self._cfg["thinking_level"] = lvl
             if "auto_failover" in patch:
                 self._cfg["auto_failover"] = bool(patch["auto_failover"])
+            if "include_thoughts" in patch:
+                self._cfg["include_thoughts"] = bool(patch["include_thoughts"])
             if "voice_enabled" in patch:
                 self._cfg["voice_enabled"] = bool(patch["voice_enabled"])
             if "tts_model" in patch:
@@ -668,7 +826,8 @@ def _call_gemini(
     system_instruction: str,
     thinking_level: str,
     timeout: int,
-) -> str:
+    include_thoughts: bool = True,
+) -> tuple[str, str]:
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
         raise RuntimeError("مفتاح GEMINI_API_KEY غير مضبوط.")
@@ -688,13 +847,32 @@ def _call_gemini(
         ]
         cfg_kwargs: dict[str, Any] = {"system_instruction": system_instruction}
         if model_id.startswith("gemini-3") and hasattr(types, "ThinkingConfig"):
-            cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking_level)
+            try:
+                cfg_kwargs["thinking_config"] = types.ThinkingConfig(
+                    thinking_level=thinking_level,
+                    include_thoughts=include_thoughts,
+                )
+            except TypeError:
+                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking_level)
         resp = client.models.generate_content(
             model=model_id,
             contents=contents,
             config=types.GenerateContentConfig(**cfg_kwargs),
         )
-        return resp.text or ""
+        texts: list[str] = []
+        thoughts: list[str] = []
+        cands = getattr(resp, "candidates", None) or []
+        if cands and getattr(cands[0], "content", None):
+            for part in (getattr(cands[0].content, "parts", None) or []):
+                ptxt = getattr(part, "text", None)
+                if not ptxt:
+                    continue
+                if getattr(part, "thought", False):
+                    thoughts.append(str(ptxt))
+                else:
+                    texts.append(str(ptxt))
+        final_text = "".join(texts).strip() if texts else (resp.text or "").strip()
+        return final_text, "\n".join(thoughts).strip()[:1600]
     except ImportError:
         pass
 
@@ -707,7 +885,10 @@ def _call_gemini(
         "contents": contents_json,
     }
     if model_id.startswith("gemini-3"):
-        payload["generationConfig"] = {"thinkingConfig": {"thinkingLevel": thinking_level}}
+        t_cfg: dict[str, Any] = {"thinkingLevel": thinking_level}
+        if include_thoughts:
+            t_cfg["includeThoughts"] = True
+        payload["generationConfig"] = {"thinkingConfig": t_cfg}
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={api_key}"
     data = _http_post_json(url, payload, {"Content-Type": "application/json"}, timeout=timeout)
@@ -715,8 +896,16 @@ def _call_gemini(
     if not candidates:
         raise RuntimeError(f"لم يُرجع Gemini أي رد: {str(data)[:240]}")
     parts = ((candidates[0].get("content") or {}).get("parts")) or []
-    texts = [str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("text")]
-    return "".join(texts).strip()
+    texts = []
+    thoughts = []
+    for part in parts:
+        if not isinstance(part, dict) or not part.get("text"):
+            continue
+        if part.get("thought"):
+            thoughts.append(str(part["text"]))
+        else:
+            texts.append(str(part["text"]))
+    return "".join(texts).strip(), "\n".join(thoughts).strip()[:1600]
 
 
 def _call_openai_compatible(
@@ -947,7 +1136,8 @@ class ModelRouter:
                 "- `/files` : عرض ملفات المشروع الآمنة محلياً.\n"
                 "- `/read README.md` : قراءة ملف آمن من المشروع.\n"
                 "- `/mem كلمة` : البحث في الدروس المحفوظة.\n"
-                "- `/mem save العنوان | السبب | الحل` : حفظ درس جديد في الذاكرة.\n"
+                "- `/mem save العنوان | السبب | الحل` : حفظ درس موثّق في الذاكرة.\n"
+                "- `/learn` : عرض الدروس المقترحة التي تعلّمها النظام بانتظار اعتمادك.\n"
                 "- `/model اسم_النموذج` : التبديل بين النماذج مباشرة."
             )
             return {"reply": reply, "source": "tool:help", "model": "local-command", "cached": False, "tools_used": ["help"]}
@@ -1100,6 +1290,17 @@ class ModelRouter:
                     lines.append(f"- [{item['kind']}] **{item['title']}**{cause} | الحل: {item['fix']}")
                 reply = "\n".join(lines)
             return {"reply": reply, "source": "tool:memory_search", "model": "local-tool", "cached": False, "tools_used": ["memory_search"]}
+
+        if cmd == "/learn":
+            items = self.memory.list_lessons(limit=15, status="candidate")
+            if not items:
+                reply = "لا توجد دروس مقترحة بانتظار الاعتماد حالياً."
+            else:
+                lines = ["الدروس التي تعلّمها النظام وتنتظر اعتمادك (من درج الذاكرة):"]
+                for item in items:
+                    lines.append(f"- (#{item['id']}) **{item['title']}** ({item['source_model']}): {item['fix']}")
+                reply = "\n".join(lines)
+            return {"reply": reply, "source": "tool:learn", "model": "local-command", "cached": False, "tools_used": ["memory_candidates"]}
 
         if cmd == "/model":
             if not rest:
@@ -1293,26 +1494,40 @@ class ModelRouter:
                 f"مستودع GitHub المرتبط حالياً هو `{linked_repo}`. "
                 "عند سؤال المستخدم عن ملفات أو كود المشروع، استخدم أدوات `github_repo_info` و`github_list_repo` و`github_read_file` قبل تقديم أي تحليل."
             )
-        relevant = self.memory.search_lessons(query, limit=4)
+        relevant = self.memory.search_lessons(query, limit=5, status="verified", count_use=True)
         if relevant:
             lessons_text = "\n".join(
                 f"- [{item['kind']}] {item['title']} | الحل: {item['fix']}" for item in relevant
             )
-            sections.append("دروس سابقة مرتبطة من الذاكرة المحلية:\n" + lessons_text)
+            sections.append("ذاكرة Dooz المُتحقَّق منها والمرتبطة بالمهمة:\n" + lessons_text)
         catalog = self.registry.prompt_catalog()
         if catalog:
             sections.append(catalog)
         return "\n\n".join(sections)
 
-    def _candidate_models(self) -> list[str]:
+    def _candidate_models(self, tier: str | None = None) -> list[str]:
         cfg = self.runtime_cfg.get()
         primary = str(cfg.get("active_model") or "demo-local")
         if primary == "demo-local":
             return ["demo-local"]
+        env_fast = (os.environ.get("DOOZ_MODEL_FAST") or "").strip() or "gemini-3.5-flash-lite"
+        env_deep = (os.environ.get("DOOZ_MODEL_DEEP") or "").strip() or "gemini-3.8-flash"
+        if primary == "auto":
+            if tier == "deep":
+                ordered = [env_deep, "gemini-3.6-flash", env_fast]
+            elif tier == "balanced":
+                ordered = ["gemini-3.6-flash", env_deep, env_fast]
+            else:
+                ordered = [env_fast, "gemini-3.6-flash", env_deep]
+            for fb in cfg.get("fallback_models") or []:
+                if fb and fb != "auto":
+                    ordered.append(fb)
+            return list(dict.fromkeys(m for m in ordered if m and m != "demo-local"))
+
         candidates = [primary]
         if cfg.get("auto_failover"):
             for fb in cfg.get("fallback_models") or []:
-                if fb and fb not in candidates:
+                if fb and fb not in candidates and fb != "auto":
                     candidates.append(fb)
         return candidates
 
@@ -1326,15 +1541,18 @@ class ModelRouter:
         messages: list[dict[str, str]],
         system_prompt: str,
         thinking_level: str,
-    ) -> str:
+        include_thoughts: bool = True,
+    ) -> tuple[str, str]:
         provider = config.infer_provider(model_id)
         timeout = config.get_request_timeout()
         if provider == "gemini":
-            return _call_gemini(model_id, messages, system_prompt, thinking_level, timeout)
+            return _call_gemini(
+                model_id, messages, system_prompt, thinking_level, timeout, include_thoughts=include_thoughts
+            )
         if provider == "anthropic":
-            return _call_anthropic(model_id, messages, system_prompt, timeout)
+            return _call_anthropic(model_id, messages, system_prompt, timeout), ""
         if provider in ("openai", "groq", "openrouter", "ollama"):
-            return _call_openai_compatible(provider, model_id, messages, system_prompt, timeout)
+            return _call_openai_compatible(provider, model_id, messages, system_prompt, timeout), ""
         raise RuntimeError(f"مزود غير مدعوم: {provider}")
 
     def generate(
@@ -1355,8 +1573,16 @@ class ModelRouter:
             return slash
 
         cfg = self.runtime_cfg.get()
-        thinking_level = str(cfg.get("thinking_level") or config.get_default_thinking_level())
-        candidates = self._candidate_models()
+        include_thoughts = bool(cfg.get("include_thoughts", True))
+        routing_reason = ""
+        if str(cfg.get("active_model") or "") == "auto":
+            route = classify_prompt(prompt)
+            thinking_level = route["thinking_level"]
+            routing_reason = route["reason"]
+            candidates = self._candidate_models(tier=route["tier"])
+        else:
+            thinking_level = str(cfg.get("thinking_level") or config.get_default_thinking_level())
+            candidates = self._candidate_models()
 
         # 2. If user chose demo-local or no live provider exists, run transparent local preview mode.
         live_candidates = [
@@ -1409,17 +1635,23 @@ class ModelRouter:
             for attempt in range(2):
                 try:
                     raw_reply = ""
+                    thinking_summary = ""
                     for _step in range(config.MAX_TOOL_STEPS):
-                        raw_reply = self._invoke_model_once(
-                            model_id, working_messages, system_prompt, thinking_level
+                        raw_reply, step_thought = self._invoke_model_once(
+                            model_id,
+                            working_messages,
+                            system_prompt,
+                            thinking_level,
+                            include_thoughts=include_thoughts,
                         )
+                        if step_thought:
+                            thinking_summary = (thinking_summary + "\n" + step_thought).strip()[:1600]
                         call = _extract_tool_call(raw_reply)
                         if not call:
                             break
                         tool_name = call["name"]
                         tool = self.registry.get(tool_name)
                         if not tool or tool.permission != "read_only":
-                            # Never auto-execute write or shell tools from model output.
                             working_messages.append({"role": "model", "content": raw_reply})
                             working_messages.append(
                                 {
@@ -1442,13 +1674,32 @@ class ModelRouter:
                             }
                         )
 
+                    # Extract optional <<LEARN>> items into pending review queue (never blindly trusted!).
+                    learned_candidates = 0
+                    for item in _extract_learn_items(raw_reply):
+                        try:
+                            saved = self.memory.save_lesson(
+                                kind=item["kind"],
+                                title=item["title"],
+                                root_cause=item["root_cause"],
+                                fix=item["fix"],
+                                status="candidate",
+                                source_model=model_id,
+                                confidence=0.8 if tools_used else 0.65,
+                                evidence=",".join(tools_used)[:120] or "ai_extracted",
+                            )
+                            if saved:
+                                learned_candidates += 1
+                        except Exception:
+                            pass
+
                     cleaned = sanitize_output(raw_reply)
                     if not cleaned:
                         raise RuntimeError("رد فارغ من النموذج.")
                     self.breaker.record_success(model_id)
                     if cache_key and not tools_used:
                         self.memory.cache_set(cache_key, cleaned, model_id=model_id)
-                    return {
+                    result_meta: dict[str, Any] = {
                         "reply": cleaned,
                         "source": config.infer_provider(model_id),
                         "model": model_id,
@@ -1456,6 +1707,13 @@ class ModelRouter:
                         "tools_used": tools_used,
                         "latency_ms": int((time.time() - started) * 1000),
                     }
+                    if thinking_summary and include_thoughts:
+                        result_meta["thinking"] = thinking_summary
+                    if routing_reason:
+                        result_meta["routing_reason"] = routing_reason
+                    if learned_candidates:
+                        result_meta["learned_candidates"] = learned_candidates
+                    return result_meta
                 except Exception as exc:
                     err_msg = str(exc)
                     errors.append(f"{model_id}#{attempt + 1}: {err_msg}")

@@ -34,6 +34,15 @@ EOF
 chmod +x "$DOOZ_BIN"
 echo "✅ تم تثبيت الأمر المختصر: ${DOOZ_BIN}"
 
+# Remove legacy shell aliases for `dooz` that can shadow the auto-updating wrapper.
+for rc in "${HOME}/.bashrc" "${HOME}/.zshrc"; do
+  if [ -f "$rc" ] && grep -Eq '^[[:space:]]*alias[[:space:]]+dooz=' "$rc"; then
+    cp "$rc" "${rc}.bak_dooz"
+    grep -Ev '^[[:space:]]*alias[[:space:]]+dooz=' "${rc}.bak_dooz" > "$rc" || true
+    echo "🧹 تم إزالة اختصار dooz القديم من ${rc} (حُفظت نسخة احتياطية في ${rc}.bak_dooz)."
+  fi
+done
+
 # Ensure BIN_DIR is on PATH for future shells when using ~/.local/bin.
 if [ "$BIN_DIR" = "${HOME}/.local/bin" ]; then
   for rc in "${HOME}/.bashrc" "${HOME}/.zshrc"; do

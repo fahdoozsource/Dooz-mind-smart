@@ -61,10 +61,14 @@ class DoozAppState:
             "mode": "live" if live else "demo",
             "active_model": cfg["active_model"],
             "thinking_level": cfg["thinking_level"],
+            "include_thoughts": bool(cfg.get("include_thoughts", True)),
             "github_repo": cfg.get("github_repo") or "",
             "github_username": cfg.get("github_username") or config.get_github_username(),
             "tts_configured": bool((providers.get("gemini") or {}).get("configured")),
             "lessons": mem_stats["lessons"],
+            "verified_lessons": mem_stats["verified"],
+            "pending_lessons": mem_stats["candidates"],
+            "total_memory_uses": mem_stats["total_uses"],
             "cache_entries": mem_stats["cache_entries"],
             "tools_count": len(self.registry.list_tools()),
             "providers_configured": [name for name, info in providers.items() if info["configured"]],
@@ -291,9 +295,13 @@ def make_handler(app_state: DoozAppState):
                 cfg = app_state.runtime_cfg.get()
                 models = config.build_available_models(cfg.get("custom_models"))
                 providers = config.detect_configured_providers()
+                has_live = config.has_live_provider()
                 for m in models:
-                    pinfo = providers.get(m["provider"]) or {}
-                    m["configured"] = bool(pinfo.get("configured"))
+                    if m["provider"] == "auto":
+                        m["configured"] = has_live
+                    else:
+                        pinfo = providers.get(m["provider"]) or {}
+                        m["configured"] = bool(pinfo.get("configured"))
                 self._send_json(
                     {
                         "active_model": cfg["active_model"],
@@ -360,12 +368,30 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/memory":
                 q = (query.get("q") or [""])[0]
+                raw_status = (query.get("status") or [""])[0].strip().lower()
+                status_filter = raw_status if raw_status in ("verified", "candidate") else None
                 try:
                     limit = int((query.get("limit") or ["40"])[0])
                 except ValueError:
                     limit = 40
-                items = app_state.memory.search_lessons(q, limit=limit) if q else app_state.memory.list_lessons(limit=limit)
+                items = (
+                    app_state.memory.search_lessons(q, limit=limit, status=status_filter)
+                    if q
+                    else app_state.memory.list_lessons(limit=limit, status=status_filter)
+                )
                 self._send_json({"items": items, "stats": app_state.memory.stats()})
+                return
+
+            if path == "/api/memory/export":
+                payload = app_state.memory.export_memory()
+                raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+                self._send_bytes(
+                    raw,
+                    "application/json; charset=utf-8",
+                    extra_headers={
+                        "Content-Disposition": 'attachment; filename="dooz-memory.json"'
+                    },
+                )
                 return
 
             if path == "/api/tools":
@@ -385,6 +411,7 @@ def make_handler(app_state: DoozAppState):
                         "fallback_models": cfg.get("fallback_models") or [],
                         "thinking_level": cfg["thinking_level"],
                         "thinking_levels": list(config.VALID_THINKING_LEVELS),
+                        "include_thoughts": bool(cfg.get("include_thoughts", True)),
                         "auto_failover": bool(cfg.get("auto_failover", True)),
                         "max_history": int(cfg.get("max_history", 20)),
                         "voice_enabled": bool(cfg.get("voice_enabled", False)),
@@ -502,8 +529,12 @@ def make_handler(app_state: DoozAppState):
                     cfg = app_state.runtime_cfg.get()
                     models = config.build_available_models(cfg.get("custom_models"))
                     providers = config.detect_configured_providers()
+                    has_live = config.has_live_provider()
                     for m in models:
-                        m["configured"] = bool((providers.get(m["provider"]) or {}).get("configured"))
+                        if m["provider"] == "auto":
+                            m["configured"] = has_live
+                        else:
+                            m["configured"] = bool((providers.get(m["provider"]) or {}).get("configured"))
                     self._send_json(
                         {
                             "ok": True,
@@ -523,7 +554,20 @@ def make_handler(app_state: DoozAppState):
                     title = str(body.get("title") or "").strip()
                     root_cause = str(body.get("root_cause") or "").strip()
                     fix = str(body.get("fix") or "").strip()
-                    saved = app_state.memory.save_lesson(kind, title, root_cause, fix)
+                    raw_status = str(body.get("status") or "verified").strip().lower()
+                    status_val = raw_status if raw_status in ("verified", "candidate") else "verified"
+                    source_model = str(body.get("source_model") or "user").strip()
+                    evidence = str(body.get("evidence") or ("user_manual" if status_val == "verified" else "")).strip()
+                    saved = app_state.memory.save_lesson(
+                        kind,
+                        title,
+                        root_cause,
+                        fix,
+                        status=status_val,
+                        source_model=source_model,
+                        confidence=1.0 if status_val == "verified" else 0.7,
+                        evidence=evidence,
+                    )
                     self._send_json(
                         {
                             "ok": True,
@@ -534,6 +578,27 @@ def make_handler(app_state: DoozAppState):
                     )
                 except ValueError as exc:
                     self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/api/memory/verify":
+                raw_id = body.get("id")
+                try:
+                    lesson_id = int(raw_id)
+                except (TypeError, ValueError):
+                    self._send_json({"ok": False, "error": "معرّف الدرس غير صالح."}, 400)
+                    return
+                updated = app_state.memory.verify_lesson(lesson_id)
+                if not updated:
+                    self._send_json({"ok": False, "error": "الدرس غير موجود."}, 404)
+                    return
+                self._send_json(
+                    {
+                        "ok": True,
+                        "verified": updated,
+                        "items": app_state.memory.list_lessons(40),
+                        "stats": app_state.memory.stats(),
+                    }
+                )
                 return
 
             if path == "/api/tools/toggle":
@@ -632,6 +697,7 @@ def make_handler(app_state: DoozAppState):
                     patch = {}
                     for field in (
                         "thinking_level",
+                        "include_thoughts",
                         "auto_failover",
                         "max_history",
                         "voice_enabled",
@@ -656,6 +722,7 @@ def make_handler(app_state: DoozAppState):
                             "ok": True,
                             "active_model": cfg["active_model"],
                             "thinking_level": cfg["thinking_level"],
+                            "include_thoughts": bool(cfg.get("include_thoughts", True)),
                             "auto_failover": bool(cfg.get("auto_failover", True)),
                             "max_history": int(cfg.get("max_history", 20)),
                             "voice_enabled": bool(cfg.get("voice_enabled", False)),
@@ -694,6 +761,12 @@ def make_handler(app_state: DoozAppState):
                             "latency_ms": res.get("latency_ms", 0),
                             "tools_used": res.get("tools_used") or [],
                         }
+                        if res.get("thinking"):
+                            meta["thinking"] = res["thinking"]
+                        if res.get("routing_reason"):
+                            meta["routing_reason"] = res["routing_reason"]
+                        if res.get("learned_candidates"):
+                            meta["learned_candidates"] = res["learned_candidates"]
                         app_state.chats.append_message("model", res["reply"], meta=meta)
                         self._send_json(
                             {
@@ -722,6 +795,9 @@ def make_handler(app_state: DoozAppState):
                 try:
                     _emit("status", {"message": "جاري التحليل والمراجعة..."})
                     res = app_state.router.generate(window, prompt, ctx)
+                    if res.get("thinking"):
+                        if not _emit("thinking", {"text": res["thinking"]}):
+                            return
                     for piece in app_state.router.stream_chunks(res):
                         if not _emit("delta", {"text": piece}):
                             return
@@ -732,6 +808,12 @@ def make_handler(app_state: DoozAppState):
                         "latency_ms": res.get("latency_ms", 0),
                         "tools_used": res.get("tools_used") or [],
                     }
+                    if res.get("thinking"):
+                        meta["thinking"] = res["thinking"]
+                    if res.get("routing_reason"):
+                        meta["routing_reason"] = res["routing_reason"]
+                    if res.get("learned_candidates"):
+                        meta["learned_candidates"] = res["learned_candidates"]
                     app_state.chats.append_message("model", res["reply"], meta=meta)
                     _emit(
                         "done",

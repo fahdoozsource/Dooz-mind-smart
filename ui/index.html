@@ -616,6 +616,98 @@
     }
     .badge.write { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
     .badge.ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .badge.pending { background: rgba(251, 191, 36, 0.18); color: var(--warn); }
+    .badge.route { background: rgba(34, 211, 238, 0.14); color: var(--accent-2); }
+
+    .btn-ok {
+      padding: 5px 9px;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 8px;
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--ok);
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-ok:hover { background: rgba(52, 211, 153, 0.24); }
+
+    .thinking-box {
+      margin-bottom: 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(14, 24, 42, 0.78);
+      overflow: hidden;
+      font-size: 0.82rem;
+    }
+    .thinking-box summary {
+      padding: 7px 11px;
+      cursor: pointer;
+      color: var(--accent);
+      font-weight: 600;
+      list-style: none;
+      user-select: none;
+    }
+    .thinking-box summary::-webkit-details-marker { display: none; }
+    .thinking-box[open] summary {
+      border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+    }
+    .thinking-body {
+      padding: 9px 11px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      line-height: 1.55;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .mem-tabs {
+      display: flex;
+      gap: 6px;
+    }
+    .mem-tab {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mem-tab.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+    }
+    .tab-count {
+      display: inline-block;
+      min-width: 18px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.2);
+      font-size: 0.68rem;
+      color: var(--text);
+    }
+    .mem-tab.active .tab-count {
+      background: rgba(56, 189, 248, 0.28);
+      color: var(--text);
+    }
+
+    .meta-link {
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      color: var(--warn);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
 
     .small-muted { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
 
@@ -854,7 +946,15 @@
         <textarea class="field-textarea" id="mem-fix" style="min-height:68px;" placeholder="الحل"></textarea>
         <button class="btn-primary" id="mem-save-btn" type="button">حفظ في الذاكرة</button>
       </div>
-      <input class="field-input" id="mem-search" type="search" placeholder="بحث...">
+      <p class="small-muted">الدروس المقترحة من النماذج والأدوات لا تدخل إجابات النظام إلا بعد اعتمادك لها لحماية دقة الذاكرة.</p>
+      <div class="mem-tabs">
+        <button class="mem-tab active" id="mem-tab-verified" type="button">موثّقة <span class="tab-count" id="mem-count-verified">0</span></button>
+        <button class="mem-tab" id="mem-tab-candidate" type="button">بانتظار الاعتماد <span class="tab-count" id="mem-count-candidate">0</span></button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <input class="field-input" id="mem-search" type="search" placeholder="بحث..." style="flex:1;">
+        <button class="btn-secondary" id="mem-export-btn" type="button" style="white-space:nowrap;">تصدير الذاكرة</button>
+      </div>
       <div id="memory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </aside>
@@ -885,6 +985,11 @@
       <div class="toggle-row">
         <span>التحويل التلقائي للنماذج البديلة عند الخطأ</span>
         <input type="checkbox" id="set-failover" style="width:18px;height:18px;">
+      </div>
+
+      <div class="toggle-row">
+        <span>إظهار خطوات التفكير (Gemini 3.x)</span>
+        <input type="checkbox" id="set-include-thoughts" style="width:18px;height:18px;">
       </div>
 
       <div class="card">
@@ -983,6 +1088,9 @@
         ghBrowsePath: '',
         ghBrowseBranch: '',
         ghActiveFilePath: '',
+        memTab: 'verified',
+        pendingLessons: 0,
+        includeThoughts: true,
         sending: false,
         mode: 'demo',
       };
@@ -1265,6 +1373,77 @@
         }
       }
 
+      function formatRoutingLabel(reason) {
+        const map = {
+          'deep: code/analysis': 'توجيه تلقائي: عميق',
+          'balanced: explanation': 'توجيه تلقائي: متوازن',
+          'fast: chat': 'توجيه تلقائي: سريع',
+        };
+        return map[reason] || ('توجيه: ' + reason);
+      }
+
+      function attachThinkingBox(row, bubble, thinkingText) {
+        const text = String(thinkingText || '').trim();
+        if (!text) return null;
+        let details = row.querySelector('.thinking-box');
+        if (!details) {
+          details = document.createElement('details');
+          details.className = 'thinking-box';
+          const summary = document.createElement('summary');
+          summary.textContent = '🧠 خطوات التفكير';
+          const body = document.createElement('div');
+          body.className = 'thinking-body';
+          details.appendChild(summary);
+          details.appendChild(body);
+          row.insertBefore(details, bubble);
+        }
+        details.querySelector('.thinking-body').textContent = text;
+        return details;
+      }
+
+      function populateMetaFooter(footer, meta) {
+        if (!meta) return;
+        const old = footer.querySelector('.meta-info-group');
+        if (old) old.remove();
+        const group = document.createElement('span');
+        group.className = 'meta-info-group';
+        group.style.display = 'inline-flex';
+        group.style.flexWrap = 'wrap';
+        group.style.alignItems = 'center';
+        group.style.gap = '6px';
+
+        const parts = [];
+        if (meta.model) parts.push(meta.model);
+        if (meta.cached) parts.push('كاش');
+        if (meta.latency_ms !== undefined) parts.push(meta.latency_ms + 'ms');
+        if (meta.tools_used && meta.tools_used.length) parts.push('أدوات: ' + meta.tools_used.join(', '));
+        if (parts.length) {
+          const info = document.createElement('span');
+          info.textContent = parts.join(' • ');
+          group.appendChild(info);
+        }
+        if (meta.routing_reason) {
+          const rBadge = document.createElement('span');
+          rBadge.className = 'badge route';
+          rBadge.textContent = formatRoutingLabel(meta.routing_reason);
+          group.appendChild(rBadge);
+        }
+        if (meta.learned_candidates && meta.learned_candidates > 0) {
+          const lBtn = document.createElement('button');
+          lBtn.type = 'button';
+          lBtn.className = 'meta-link';
+          lBtn.textContent = '+' + meta.learned_candidates + ' درس للمراجعة';
+          lBtn.onclick = async () => {
+            state.memTab = 'candidate';
+            updateMemTabUI();
+            await loadMemory();
+            openDrawer('drawer-memory');
+          };
+          group.appendChild(lBtn);
+        }
+        footer.prepend(group);
+      }
+
       function addMessageElement(role, content, meta) {
         const row = document.createElement('div');
         row.className = 'msg-row ' + (role === 'user' ? 'user' : 'model');
@@ -1278,17 +1457,14 @@
         }
         row.appendChild(bubble);
 
+        if (role !== 'user' && meta && meta.thinking) {
+          attachThinkingBox(row, bubble, meta.thinking);
+        }
+
         const footer = document.createElement('div');
         footer.className = 'msg-meta';
         if (role !== 'user' && meta) {
-          const parts = [];
-          if (meta.model) parts.push(meta.model);
-          if (meta.cached) parts.push('كاش');
-          if (meta.latency_ms !== undefined) parts.push(meta.latency_ms + 'ms');
-          if (meta.tools_used && meta.tools_used.length) parts.push('أدوات: ' + meta.tools_used.join(', '));
-          const info = document.createElement('span');
-          info.textContent = parts.join(' • ');
-          footer.appendChild(info);
+          populateMetaFooter(footer, meta);
         }
 
         const copyBtn = document.createElement('button');
@@ -1405,7 +1581,10 @@
               }
               if (!dataLine) continue;
               const payload = JSON.parse(dataLine);
-              if (eventName === 'delta') {
+              if (eventName === 'thinking') {
+                attachThinkingBox(botRef.row, botRef.bubble, payload.text || '');
+                chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'delta') {
                 accumulated += payload.text || '';
                 botRef.bubble.dataset.raw = accumulated;
                 renderMarkdownSafe(botRef.bubble, accumulated);
@@ -1416,16 +1595,14 @@
                 botRef.bubble.dataset.raw = accumulated;
                 renderMarkdownSafe(botRef.bubble, accumulated);
                 if (finalMeta) {
-                  const info = document.createElement('span');
-                  const parts = [];
-                  if (finalMeta.model) parts.push(finalMeta.model);
-                  if (finalMeta.cached) parts.push('كاش');
-                  if (finalMeta.latency_ms !== undefined) parts.push(finalMeta.latency_ms + 'ms');
-                  if (finalMeta.tools_used && finalMeta.tools_used.length) {
-                    parts.push('أدوات: ' + finalMeta.tools_used.join(', '));
+                  if (finalMeta.thinking) {
+                    attachThinkingBox(botRef.row, botRef.bubble, finalMeta.thinking);
                   }
-                  info.textContent = parts.join(' • ');
-                  botRef.footer.prepend(info);
+                  populateMetaFooter(botRef.footer, finalMeta);
+                  if (finalMeta.learned_candidates) {
+                    loadHealth();
+                    toast('تعلّم النظام ' + finalMeta.learned_candidates + ' درساً جديداً بانتظار اعتمادك');
+                  }
                 }
                 speakEgyptian(accumulated, false);
               } else if (eventName === 'error') {
@@ -1453,7 +1630,9 @@
           el('mode-dot').classList.toggle('live', state.mode === 'live');
           const ver = data.version ? (' • v' + data.version) : '';
           el('mode-label').textContent = (state.mode === 'live' ? 'حي' : 'معاينة') + ver;
-          el('mem-stats-badge').textContent = (data.lessons || 0) + ' درس';
+          state.pendingLessons = data.pending_lessons || 0;
+          el('mem-stats-badge').textContent = (data.verified_lessons !== undefined ? data.verified_lessons : (data.lessons || 0)) + ' موثّق';
+          el('btn-memory').textContent = state.pendingLessons > 0 ? ('الذاكرة (' + state.pendingLessons + ')') : 'الذاكرة';
         } catch (err) {
           el('mode-label').textContent = 'غير متصل';
         }
@@ -1649,21 +1828,38 @@
         return data;
       }
 
+      function updateMemTabUI() {
+        el('mem-tab-verified').classList.toggle('active', state.memTab === 'verified');
+        el('mem-tab-candidate').classList.toggle('active', state.memTab === 'candidate');
+      }
+
       async function loadMemory() {
         const q = (el('mem-search').value || '').trim();
+        const params = new URLSearchParams({ status: state.memTab });
+        if (q) params.set('q', q);
         try {
-          const res = await apiFetch('/api/memory' + (q ? '?q=' + encodeURIComponent(q) : ''));
+          const res = await apiFetch('/api/memory?' + params.toString());
           if (!res.ok) return;
           const data = await res.json();
           const stats = data.stats || {};
-          el('mem-stats-badge').textContent = (stats.lessons || 0) + ' درس • ' + (stats.cache_entries || 0) + ' كاش';
+          const verifiedCount = stats.verified !== undefined ? stats.verified : (stats.lessons || 0);
+          const candidateCount = stats.candidates || 0;
+          state.pendingLessons = candidateCount;
+          el('mem-count-verified').textContent = String(verifiedCount);
+          el('mem-count-candidate').textContent = String(candidateCount);
+          el('mem-stats-badge').textContent = verifiedCount + ' موثّق • ' + (stats.cache_entries || 0) + ' كاش';
+          el('btn-memory').textContent = candidateCount > 0 ? ('الذاكرة (' + candidateCount + ')') : 'الذاكرة';
+          updateMemTabUI();
+
           const list = el('memory-list');
           list.innerHTML = '';
           const items = data.items || [];
           if (!items.length) {
             const p = document.createElement('p');
             p.className = 'small-muted';
-            p.textContent = 'لا توجد دروس محفوظة بعد.';
+            p.textContent = state.memTab === 'candidate'
+              ? 'لا توجد دروس مقترحة بانتظار الاعتماد.'
+              : 'لا توجد دروس موثّقة بعد.';
             list.appendChild(p);
             return;
           }
@@ -1675,21 +1871,81 @@
             const title = document.createElement('strong');
             title.style.fontSize = '0.84rem';
             title.textContent = item.title;
+
+            const actions = document.createElement('div');
+            actions.style.display = 'flex';
+            actions.style.gap = '4px';
+            actions.style.flexShrink = '0';
+
+            if (item.status === 'candidate') {
+              const okBtn = document.createElement('button');
+              okBtn.type = 'button';
+              okBtn.className = 'btn-ok';
+              okBtn.textContent = 'اعتماد ✓';
+              okBtn.onclick = async () => {
+                const vRes = await apiFetch('/api/memory/verify', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: item.id }),
+                });
+                if (vRes.ok) {
+                  toast('تم اعتماد الدرس في الذاكرة الموثّقة');
+                  await loadMemory();
+                }
+              };
+              actions.appendChild(okBtn);
+            }
+
             const del = document.createElement('button');
             del.type = 'button';
             del.className = 'btn-danger';
-            del.textContent = 'حذف';
+            del.textContent = item.status === 'candidate' ? 'رفض ✕' : 'حذف';
             del.onclick = async () => {
               await apiFetch('/api/memory?id=' + item.id, { method: 'DELETE' });
               await loadMemory();
             };
+            actions.appendChild(del);
+
             row.appendChild(title);
-            row.appendChild(del);
+            row.appendChild(actions);
+
+            const badges = document.createElement('div');
+            badges.style.display = 'flex';
+            badges.style.flexWrap = 'wrap';
+            badges.style.gap = '5px';
+
+            const srcBadge = document.createElement('span');
+            srcBadge.className = 'badge' + (item.status === 'candidate' ? ' pending' : ' ok');
+            srcBadge.textContent = item.source_model || 'user';
+            badges.appendChild(srcBadge);
+
+            const confPct = Math.round(((item.confidence !== undefined ? item.confidence : 1) * 100));
+            const confBadge = document.createElement('span');
+            confBadge.className = 'badge';
+            confBadge.textContent = 'ثقة ' + confPct + '%';
+            badges.appendChild(confBadge);
+
+            if (item.uses && item.uses > 0) {
+              const useBadge = document.createElement('span');
+              useBadge.className = 'badge';
+              useBadge.textContent = 'استُخدم ' + item.uses;
+              badges.appendChild(useBadge);
+            }
+
             const fix = document.createElement('p');
             fix.className = 'small-muted';
             fix.textContent = (item.root_cause ? 'السبب: ' + item.root_cause + ' — ' : '') + 'الحل: ' + item.fix;
+
             card.appendChild(row);
+            card.appendChild(badges);
             card.appendChild(fix);
+            if (item.evidence && item.status === 'candidate') {
+              const ev = document.createElement('span');
+              ev.className = 'small-muted';
+              ev.style.fontSize = '0.7rem';
+              ev.textContent = 'الدليل: ' + item.evidence;
+              card.appendChild(ev);
+            }
             list.appendChild(card);
           }
         } catch (err) {}
@@ -1830,6 +2086,8 @@
           el('set-thinking').value = data.thinking_level || 'medium';
           el('set-max-history').value = data.max_history || 20;
           el('set-failover').checked = Boolean(data.auto_failover);
+          state.includeThoughts = data.include_thoughts !== false;
+          el('set-include-thoughts').checked = state.includeThoughts;
           el('set-directive').value = data.system_directive || '';
           el('set-directive').readOnly = !data.can_edit_directive;
           state.voiceOut = Boolean(data.voice_enabled);
@@ -1882,6 +2140,9 @@
       el('drawer-new-chat').onclick = createNewChat;
       el('chat-search').oninput = renderChatsList;
       el('mem-search').oninput = loadMemory;
+      el('mem-tab-verified').onclick = () => { state.memTab = 'verified'; loadMemory(); };
+      el('mem-tab-candidate').onclick = () => { state.memTab = 'candidate'; loadMemory(); };
+      el('mem-export-btn').onclick = () => { window.location.href = '/api/memory/export'; };
 
       el('model-select').onchange = async (ev) => {
         const val = ev.target.value;
@@ -2130,6 +2391,7 @@ ${url}`;
           thinking_level: el('set-thinking').value,
           max_history: parseInt(el('set-max-history').value, 10) || 20,
           auto_failover: el('set-failover').checked,
+          include_thoughts: el('set-include-thoughts').checked,
           tts_model: el('set-tts-model').value,
           tts_voice: el('set-tts-voice').value,
           tts_style: el('set-tts-style').value,
@@ -2143,6 +2405,7 @@ ${url}`;
           body: JSON.stringify(payload),
         });
         if (res.ok) {
+          state.includeThoughts = payload.include_thoughts;
           state.ttsModel = payload.tts_model;
           state.ttsVoice = payload.tts_voice;
           state.ttsStyle = payload.tts_style;

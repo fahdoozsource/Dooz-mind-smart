@@ -82,7 +82,14 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
+        self.assertEqual(health["version"], "2.3.0")
         self.assertIn("tools_count", health)
+        self.assertIn("verified_lessons", health)
+        self.assertIn("pending_lessons", health)
+        self.assertIn("include_thoughts", health)
+        self.assertIn("خطوات التفكير", html)
+        self.assertIn("بانتظار الاعتماد", html)
+        self.assertIn("تصدير الذاكرة", html)
 
     def test_chat_lifecycle_and_sse_stream(self) -> None:
         status, raw, _ = self._req("/chat", "POST", {"prompt": "/calc 2**3**2"})
@@ -193,6 +200,95 @@ class TestWebAppServer(unittest.TestCase):
         resp = conn.getresponse()
         self.assertEqual(resp.status, 413)
         conn.close()
+
+    def test_v23_memory_verify_export_auto_and_thinking(self) -> None:
+        # 'auto' model reports configured=True when a live key exists, False otherwise.
+        with mock.patch.dict(
+            "os.environ",
+            {"GEMINI_API_KEY": "", "OPENAI_API_KEY": "", "GROQ_API_KEY": "", "OPENROUTER_API_KEY": "", "ANTHROPIC_API_KEY": "", "OLLAMA_BASE_URL": ""},
+            clear=False,
+        ):
+            status, m_raw, _ = self._req("/api/models")
+            self.assertEqual(status, 200)
+            auto_off = next(m for m in json.loads(m_raw)["models"] if m["id"] == "auto")
+            self.assertFalse(auto_off["configured"])
+
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "dummy-live"}, clear=False):
+            status, m_raw2, _ = self._req("/api/models")
+            self.assertEqual(status, 200)
+            auto_on = next(m for m in json.loads(m_raw2)["models"] if m["id"] == "auto")
+            self.assertTrue(auto_on["configured"])
+
+        # Candidate memory -> filter -> verify -> export
+        status, add_raw, _ = self._req(
+            "/api/memory",
+            "POST",
+            {"title": "درس مقترح", "root_cause": "سبب", "fix": "حل", "status": "candidate", "source_model": "gemini-3.8-flash"},
+        )
+        self.assertEqual(status, 200)
+        stats = json.loads(add_raw)["stats"]
+        self.assertEqual(stats["candidates"], 1)
+        self.assertEqual(stats["verified"], 0)
+
+        status, cand_raw, _ = self._req("/api/memory?status=candidate")
+        cand_items = json.loads(cand_raw)["items"]
+        self.assertEqual(len(cand_items), 1)
+        cid = cand_items[0]["id"]
+
+        status, ver_raw, _ = self._req("/api/memory?status=verified")
+        self.assertEqual(len(json.loads(ver_raw)["items"]), 0)
+
+        status, bad_v, _ = self._req("/api/memory/verify", "POST", {"id": "abc"})
+        self.assertEqual(status, 400)
+        status, miss_v, _ = self._req("/api/memory/verify", "POST", {"id": 999999})
+        self.assertEqual(status, 404)
+
+        status, ok_v, _ = self._req("/api/memory/verify", "POST", {"id": cid})
+        self.assertEqual(status, 200)
+        ok_data = json.loads(ok_v)
+        self.assertTrue(ok_data["ok"])
+        self.assertEqual(ok_data["stats"]["verified"], 1)
+        self.assertEqual(ok_data["stats"]["candidates"], 0)
+
+        status, exp_raw, exp_hdrs = self._req("/api/memory/export")
+        self.assertEqual(status, 200)
+        self.assertIn("dooz-memory.json", exp_hdrs.get("Content-Disposition", ""))
+        exported = json.loads(exp_raw)
+        self.assertEqual(len(exported["verified"]), 1)
+
+        # Toggle include_thoughts in /api/settings
+        status, s_raw, _ = self._req("/api/settings", "POST", {"include_thoughts": False})
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(s_raw)["include_thoughts"])
+        status, s2_raw, _ = self._req("/api/settings", "POST", {"include_thoughts": True})
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(s2_raw)["include_thoughts"])
+
+        # /chat and /chat/stream pass through thinking, routing_reason, learned_candidates
+        fake_res = {
+            "reply": "الرد النهائي",
+            "model": "gemini-3.8-flash",
+            "source": "gemini",
+            "cached": False,
+            "latency_ms": 120,
+            "tools_used": [],
+            "thinking": "فكرت أولاً ثم تحققت",
+            "routing_reason": "deep: code/analysis",
+            "learned_candidates": 1,
+        }
+        with mock.patch.object(self.state.router, "generate", return_value=fake_res):
+            status, chat_raw, _ = self._req("/chat", "POST", {"prompt": "راجع هذا الكود"})
+            self.assertEqual(status, 200)
+            c_meta = json.loads(chat_raw)["meta"]
+            self.assertEqual(c_meta["thinking"], "فكرت أولاً ثم تحققت")
+            self.assertEqual(c_meta["routing_reason"], "deep: code/analysis")
+            self.assertEqual(c_meta["learned_candidates"], 1)
+
+            status, sse_raw, _ = self._req("/chat/stream", "POST", {"prompt": "راجع هذا الكود"})
+            self.assertEqual(status, 200)
+            self.assertIn("event: thinking", sse_raw)
+            self.assertIn("فكرت أولاً ثم تحققت", sse_raw)
+            self.assertIn("deep: code/analysis", sse_raw)
 
     def test_access_token_auth_protection(self) -> None:
         with mock.patch.dict("os.environ", {"DOOZ_ACCESS_TOKEN": "secret-token-123"}, clear=False):
