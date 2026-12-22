@@ -287,42 +287,152 @@ def analyze_media_gemini(
     }
 
 
-def safe_web_search(query: str, max_results: int = 5, timeout: int = 12) -> dict[str, Any]:
-    """Read-only web search via DuckDuckGo Instant Answer + HTML lite fallback (no API key needed)."""
+def _extract_ddg_links(page: str, max_results: int) -> list[dict[str, str]]:
+    """Parse DuckDuckGo HTML or Lite pages flexibly across attribute orders and quote styles."""
+    found: list[dict[str, str]] = []
+    # Match both html.duckduckgo.com (result__a) and lite.duckduckgo.com (result-link)
+    anchor_re = re.compile(
+        r'<a\b[^>]*class=["\'][^"\']*(?:result__a|result-link)[^"\']*["\'][^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+        re.S | re.I,
+    )
+    anchor_rev_re = re.compile(
+        r'<a\b[^>]*href=["\']([^"\']+)["\'][^>]*class=["\'][^"\']*(?:result__a|result-link)[^"\']*["\'][^>]*>(.*?)</a>',
+        re.S | re.I,
+    )
+    snip_re = re.compile(
+        r'<(?:a|div|td)\b[^>]*class=["\'][^"\']*(?:result__snippet|result-snippet)[^"\']*["\'][^>]*>(.*?)</(?:a|div|td)>',
+        re.S | re.I,
+    )
+    links = anchor_re.findall(page) or anchor_rev_re.findall(page)
+    snips = snip_re.findall(page)
+    for idx, (href, raw_title) in enumerate(links[:max_results]):
+        clean_title = re.sub(r"<[^>]+>", "", html.unescape(raw_title)).strip()
+        clean_snip = re.sub(r"<[^>]+>", "", html.unescape(snips[idx] if idx < len(snips) else "")).strip()
+        real_url = html.unescape(href)
+        if real_url.startswith("//"):
+            real_url = "https:" + real_url
+        if "uddg=" in real_url:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(real_url).query)
+            if qs.get("uddg"):
+                real_url = qs["uddg"][0]
+        if clean_title and real_url.startswith("http"):
+            found.append({"title": clean_title[:160], "url": real_url[:400], "snippet": clean_snip[:260]})
+    return found
+
+
+def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[str, Any]:
+    """Read-only multi-source web search (DDG Lite -> DDG HTML -> DDG Instant -> Wikipedia)."""
     q = (query or "").strip()
     if not q:
-        return {"ok": False, "error": "اكتب كلمة بحث واضحة."}
-    results: list[dict[str, str]] = []
-    # 1) DuckDuckGo HTML lite endpoint (read-only public search)
-    search_url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(q)
-    req = urllib.request.Request(
-        search_url,
-        headers={
-            "User-Agent": f"Mozilla/5.0 (compatible; ZimilDooZ/{config.APP_VERSION})",
-            "Accept-Language": "ar,en;q=0.8",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            page = resp.read().decode("utf-8", errors="replace")
-        link_re = re.compile(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', re.S | re.I)
-        snip_re = re.compile(r'<a[^>]*class="result__snippet"[^>]*>(.*?)</a>', re.S | re.I)
-        links = link_re.findall(page)
-        snips = snip_re.findall(page)
-        for idx, (href, raw_title) in enumerate(links[:max_results]):
-            clean_title = re.sub(r"<[^>]+>", "", html.unescape(raw_title)).strip()
-            clean_snip = re.sub(r"<[^>]+>", "", html.unescape(snips[idx] if idx < len(snips) else "")).strip()
-            real_url = html.unescape(href)
-            if "uddg=" in real_url:
-                qs = urllib.parse.parse_qs(urllib.parse.urlparse(real_url).query)
-                if qs.get("uddg"):
-                    real_url = qs["uddg"][0]
-            if clean_title and real_url.startswith("http"):
-                results.append({"title": clean_title[:160], "url": real_url[:400], "snippet": clean_snip[:260]})
-    except Exception as exc:
-        return {"ok": False, "error": f"تعذر البحث على الإنترنت حالياً: {exc}", "results": []}
+        return {"ok": False, "count": 0, "error": "اكتب كلمة بحث واضحة.", "results": []}
 
-    return {"ok": True, "query": q, "count": len(results), "results": results}
+    results: list[dict[str, str]] = []
+    source_used = ""
+    errors: list[str] = []
+    browser_ua = (
+        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    )
+    per_try_timeout = max(4, min(int(timeout), 8))
+
+    # 1) DuckDuckGo Lite POST (clean markup, fewer bot blocks than /html)
+    try:
+        body = urllib.parse.urlencode({"q": q}).encode("utf-8")
+        req = urllib.request.Request(
+            "https://lite.duckduckgo.com/lite/",
+            data=body,
+            headers={
+                "User-Agent": browser_ua,
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Accept": "text/html,application/xhtml+xml",
+                "Accept-Language": "ar,en;q=0.8",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=per_try_timeout) as resp:
+            page = resp.read().decode("utf-8", errors="replace")
+        results = _extract_ddg_links(page, max_results)
+        if results:
+            source_used = "duckduckgo-lite"
+    except Exception as exc:
+        errors.append(f"ddg-lite: {str(exc)[:80]}")
+
+    # 2) DuckDuckGo HTML fallback
+    if not results:
+        try:
+            search_url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(q)
+            req = urllib.request.Request(
+                search_url,
+                headers={"User-Agent": browser_ua, "Accept": "text/html", "Accept-Language": "ar,en;q=0.8"},
+            )
+            with urllib.request.urlopen(req, timeout=per_try_timeout) as resp:
+                page = resp.read().decode("utf-8", errors="replace")
+            results = _extract_ddg_links(page, max_results)
+            if results:
+                source_used = "duckduckgo-html"
+        except Exception as exc:
+            errors.append(f"ddg-html: {str(exc)[:80]}")
+
+    # 3) DuckDuckGo Instant Answer JSON API fallback
+    if not results:
+        try:
+            api_url = "https://api.duckduckgo.com/?q=" + urllib.parse.quote(q) + "&format=json&no_html=1&skip_disambig=1"
+            data = _http_json(api_url, headers={"User-Agent": f"ZimilDooZ/{config.APP_VERSION}"}, timeout=per_try_timeout)
+            if data.get("AbstractText"):
+                results.append({
+                    "title": str(data.get("Heading") or q)[:160],
+                    "url": str(data.get("AbstractURL") or "https://duckduckgo.com/")[:400],
+                    "snippet": str(data.get("AbstractText"))[:260],
+                })
+            for rt in (data.get("RelatedTopics") or []):
+                if len(results) >= max_results:
+                    break
+                if isinstance(rt, dict) and rt.get("Text") and rt.get("FirstURL"):
+                    results.append({
+                        "title": str(rt["Text"]).split(" - ")[0][:120],
+                        "url": str(rt["FirstURL"])[:400],
+                        "snippet": str(rt["Text"])[:260],
+                    })
+            if results:
+                source_used = "duckduckgo-instant"
+        except Exception as exc:
+            errors.append(f"ddg-api: {str(exc)[:80]}")
+
+    # 4) Wikipedia Search API fallback (Arabic for Arabic queries, else English)
+    if not results:
+        has_ar = bool(re.search(r"[\u0600-\u06FF]", q))
+        wiki_lang = "ar" if has_ar else "en"
+        try:
+            w_url = (
+                f"https://{wiki_lang}.wikipedia.org/w/api.php?action=query&list=search"
+                f"&srsearch={urllib.parse.quote(q)}&utf8=1&format=json&srlimit={max(1, min(5, max_results))}"
+            )
+            w_data = _http_json(w_url, headers={"User-Agent": f"ZimilDooZ/{config.APP_VERSION}"}, timeout=per_try_timeout)
+            for item in ((w_data.get("query") or {}).get("search") or []):
+                title = str(item.get("title") or "").strip()
+                if not title:
+                    continue
+                snip = re.sub(r"<[^>]+>", "", html.unescape(str(item.get("snippet") or ""))).strip()
+                results.append({
+                    "title": title[:160],
+                    "url": f"https://{wiki_lang}.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}",
+                    "snippet": snip[:260],
+                })
+            if results:
+                source_used = f"wikipedia-{wiki_lang}"
+        except Exception as exc:
+            errors.append(f"wiki: {str(exc)[:80]}")
+
+    if not results:
+        return {
+            "ok": False,
+            "query": q,
+            "count": 0,
+            "error": "لم تُرجع محركات البحث نتائج لهذه الصياغة (جرّب كلمات أقصر أو بالإنجليزية). " + (" | ".join(errors[:2])),
+            "results": [],
+        }
+
+    return {"ok": True, "query": q, "source": source_used, "count": len(results), "results": results}
 
 
 def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[str, Any]:

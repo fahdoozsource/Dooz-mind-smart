@@ -1140,6 +1140,156 @@
     }
     .zimil-down-btn:hover { background: rgba(251,113,133,0.15); }
     .zimil-gen-preview { width: 100%; max-height: 300px; object-fit: contain; border-radius: 12px; border: 1px solid rgba(148,163,184,0.3); margin-top: 8px; }
+
+    /* === Zimil DooZ v2.0.1 Mobile UX Fixes === */
+    .toolbar-clean {
+      display: flex !important;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      overflow: hidden;
+      padding-inline: 10px;
+    }
+    .composer-spacious {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      width: 100%;
+    }
+    .composer-spacious #prompt {
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+      width: auto !important;
+      min-height: 44px;
+      padding: 11px 14px !important;
+      border-radius: 22px !important;
+      font-size: 0.96rem !important;
+      line-height: 1.45 !important;
+    }
+    .zimil-plus-btn {
+      width: 42px !important;
+      height: 42px !important;
+      border-radius: 50% !important;
+      flex-shrink: 0 !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: rgba(30,41,59,0.9) !important;
+      border: 1px solid rgba(56,189,248,0.4) !important;
+    }
+    .zimil-plus-btn.open .svg-ico { transform: rotate(45deg); }
+    .zimil-plus-btn.rec-on {
+      border-color: #fb7185 !important;
+      animation: zimilPulse 1.2s infinite;
+    }
+    .zimil-plus-btn.rec-on::after {
+      content: "";
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #fb7185;
+    }
+    .zimil-send-circle {
+      width: 42px !important;
+      height: 42px !important;
+      min-width: 42px !important;
+      padding: 0 !important;
+      border-radius: 50% !important;
+      flex-shrink: 0 !important;
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+    }
+    .zimil-action-sheet {
+      display: none;
+      position: absolute;
+      bottom: calc(100% + 6px);
+      right: 10px;
+      left: 10px;
+      max-width: 340px;
+      background: rgba(13,22,38,0.98);
+      border: 1px solid rgba(56,189,248,0.42);
+      border-radius: 16px;
+      padding: 8px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+      z-index: 60;
+      flex-direction: column;
+      gap: 4px;
+      animation: zimilSlideIn 0.18s ease-out;
+    }
+    .zimil-action-sheet.show { display: flex; }
+    .zimil-sheet-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: rgba(30,41,59,0.55);
+      color: #f1f5f9;
+      font-size: 0.88rem;
+      cursor: pointer;
+      text-align: right;
+    }
+    .zimil-sheet-item:hover, .zimil-sheet-item:active {
+      background: rgba(14,165,233,0.2);
+      border-color: rgba(56,189,248,0.45);
+    }
+    .zimil-menu-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .zimil-menu-group-title {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin: 6px 2px 3px;
+      font-weight: 600;
+    }
+    .zimil-menu-card-btn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 10px;
+      border-radius: 12px;
+      background: rgba(30,41,59,0.68);
+      border: 1px solid rgba(148,163,184,0.22);
+      color: #f1f5f9;
+      font-size: 0.79rem;
+      cursor: pointer;
+      text-align: right;
+    }
+    .zimil-menu-card-btn:hover, .zimil-menu-card-btn:active {
+      background: rgba(14,165,233,0.2);
+      border-color: rgba(56,189,248,0.5);
+    }
+    #owner-mem-panel {
+      padding: 4px 10px !important;
+    }
+    .owner-mem-head {
+      padding: 0 !important;
+      gap: 6px !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .owner-mem-head::-webkit-scrollbar { display: none; }
+    .owner-mem-stats, .owner-mem-actions {
+      flex-wrap: nowrap !important;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .zimil-down-btn {
+      padding: 1px 6px !important;
+      font-size: 0.68rem !important;
+      margin-top: 0 !important;
+      border-radius: 6px !important;
+      opacity: 0.85;
+    }
   </style>
 </head>
 <body>
@@ -1162,16 +1312,23 @@
       </div>
     </header>
 
-    <div class="toolbar">
-      <select id="model-select" title="اختيار النموذج"></select>
-      <button class="tool-chip zimil-hub-chip" id="btn-zimil-hub" type="button" title="مركز زميل دوز"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span>مركز زميل</span></button>
-      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>ربط مستودع</span></button>
-      <button class="tool-chip" id="btn-tools" type="button"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.4-2.4z"/></svg><span>الأدوات</span></button>
-      <button class="tool-chip" id="btn-memory" type="button"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M9.5 4a3.5 3.5 0 0 0-3.4 4.3A3.5 3.5 0 0 0 5 14.8 3.5 3.5 0 0 0 8.5 20H11V4z"/><path d="M14.5 4a3.5 3.5 0 0 1 3.4 4.3 3.5 3.5 0 0 1 1.1 6.5 3.5 3.5 0 0 1-3.5 5.2H13V4z"/></svg><span>الذاكرة</span></button>
-      <button class="tool-chip" id="btn-usage" type="button" style="display:none;"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg><span>الاستهلاك</span></button>
-      <button class="tool-chip" id="btn-tts" type="button"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>الصوت</span></button>
-      <button class="tool-chip" id="btn-git" type="button"><svg class="svg-ico" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-2M12 13.5v2"/></svg><span>GitHub</span></button>
-      <button class="tool-chip" id="btn-copy-all" type="button" title="نسخ المحادثة كلها"><svg class="svg-ico" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span>نسخ الكل</span></button>
+    <div class="toolbar toolbar-clean">
+      <select id="model-select" title="اختيار النموذج" style="flex:1;min-width:110px;max-width:168px;"></select>
+      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>المستودع</span></button>
+      <button class="tool-chip zimil-hub-chip" id="btn-top-menu" type="button" title="كل الأدوات والقوائم المنظمة"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span>القائمة ▾</span></button>
+    </div>
+    <div id="hidden-action-proxies" style="display:none;" aria-hidden="true">
+      <button id="btn-zimil-hub" type="button"></button>
+      <button id="btn-tools" type="button"></button>
+      <button id="btn-memory" type="button"></button>
+      <button id="btn-usage" type="button"></button>
+      <button id="btn-tts" type="button"></button>
+      <button id="btn-git" type="button"></button>
+      <button id="btn-copy-all" type="button"></button>
+      <button id="btn-media-open" type="button"></button>
+      <button id="btn-img-gen-open" type="button"></button>
+      <button id="btn-mic" type="button"></button>
+      <input id="quick-cam-input" type="file" accept="image/*" capture="environment">
     </div>
     <div id="status-line"></div>
     <div class="zimil-digest-banner" id="zimil-digest-banner">
@@ -1199,13 +1356,33 @@
 
     <main id="chat-box"></main>
 
-    <div id="composer">
-      <div class="composer-inner">
-        <button class="comp-icon-btn" id="btn-media-open" type="button" title="تحليل صورة أو فيديو أو YouTube"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-        <button class="comp-icon-btn" id="btn-img-gen-open" type="button" title="توليد صورة مجانية (FLUX.1)"><svg class="svg-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-4.5-4.5L7 20"/></svg></button>
-        <button class="comp-icon-btn" id="btn-mic" type="button" title="التحدث بالمايك (عربي)"><svg class="svg-ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>
-        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك لزميل دوز..."></textarea>
-        <button class="send-btn" id="send-btn" type="button" title="إرسال" style="display:inline-flex;align-items:center;gap:5px;"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg><span>إرسال</span></button>
+    <div id="composer" style="position:relative;">
+      <div id="composer-action-sheet" class="zimil-action-sheet" aria-hidden="true">
+        <button class="zimil-sheet-item" type="button" data-cact="camera">
+          <svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span>كاميرا</span>
+        </button>
+        <button class="zimil-sheet-item" type="button" data-cact="media">
+          <svg class="svg-ico" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          <span>رفع ملف / فيديو / YouTube</span>
+        </button>
+        <button class="zimil-sheet-item" type="button" data-cact="imggen">
+          <svg class="svg-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-4.5-4.5L7 20"/></svg>
+          <span>توليد صورة مجانية (FLUX.1)</span>
+        </button>
+        <button class="zimil-sheet-item" type="button" data-cact="mic">
+          <svg class="svg-ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+          <span id="cact-mic-label">إدخال صوتي (مايك)</span>
+        </button>
+      </div>
+      <div class="composer-inner composer-spacious">
+        <button class="comp-icon-btn zimil-plus-btn" id="btn-plus-menu" type="button" title="كاميرا، ملفات، صور، ومايك" aria-label="إضافة مرفق أو مايك">
+          <svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك"></textarea>
+        <button class="send-btn zimil-send-circle" id="send-btn" type="button" title="إرسال" aria-label="إرسال">
+          <svg class="svg-ico" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>
+        </button>
       </div>
     </div>
   </div>
@@ -4243,30 +4420,187 @@ ${url}`;
         };
       }
 
-      // 👎 Mistake-Pattern Feedback button injected cleanly on assistant messages
+      // Grouped Top Menu Modal (organizes ALL top buttons cleanly by category)
+      const menuModal = document.createElement('div');
+      menuModal.className = 'modal';
+      menuModal.id = 'modal-top-menu';
+      menuModal.innerHTML = `
+        <div class="modal-card" style="max-width:420px;">
+          <div class="card-row">
+            <h2 style="font-size:1rem;color:var(--accent);">القائمة المنظمة • Zimil DooZ</h2>
+            <button class="icon-btn" type="button" id="top-menu-close">✕</button>
+          </div>
+          <div class="zimil-menu-group-title">المحادثة</div>
+          <div class="zimil-menu-grid">
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-copy-all">📋 <span>نسخ المحادثة كلها</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-new-chat">➕ <span>محادثة جديدة</span></button>
+          </div>
+          <div class="zimil-menu-group-title">العقل والذاكرة</div>
+          <div class="zimil-menu-grid">
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-memory">🧠 <span>الذاكرة والدروس</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="profile">✨ <span>أسلوبي التلقائي</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-usage">📊 <span>الاستهلاك والتكلفة</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="bench">⚡ <span>مقارنة الأداء</span></button>
+          </div>
+          <div class="zimil-menu-group-title">الفريق والأدوات</div>
+          <div class="zimil-menu-grid">
+            <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>فريق الوكلاء (8)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>رادار النماذج</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tools">🛠️ <span>الأدوات والإضافات</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="plugin">🛡️ <span>فحص إضافة</span></button>
+          </div>
+          <div class="zimil-menu-group-title">الحساب والربط والصوت</div>
+          <div class="zimil-menu-grid">
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-git">🔗 <span>مستودع GitHub</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="connect">🔐 <span>حساباتي المعزولة</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tts">🔊 <span>الصوت (TTS)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-settings">⚙️ <span>الإعدادات</span></button>
+          </div>
+        </div>`;
+      document.body.appendChild(menuModal);
+
+      const topMenuBtn = zEl('btn-top-menu');
+      const closeTopMenu = () => {
+        menuModal.classList.remove('show');
+        const anyOpen = document.querySelector('.modal.show, .drawer.show');
+        if (!anyOpen && zEl('overlay')) zEl('overlay').classList.remove('show');
+      };
+      if (topMenuBtn) {
+        topMenuBtn.onclick = () => openZModal('modal-top-menu');
+      }
+      zEl('top-menu-close').onclick = closeTopMenu;
+      if (zEl('overlay')) {
+        zEl('overlay').addEventListener('click', () => {
+          menuModal.classList.remove('show');
+          const sh = zEl('composer-action-sheet');
+          if (sh) sh.classList.remove('show');
+          if (zEl('btn-plus-menu')) zEl('btn-plus-menu').classList.remove('open');
+        });
+      }
+      menuModal.querySelectorAll('[data-proxy]').forEach((b) => {
+        b.onclick = () => {
+          closeTopMenu();
+          const target = zEl(b.dataset.proxy);
+          if (target) target.click();
+        };
+      });
+      menuModal.querySelectorAll('[data-zhub]').forEach((b) => {
+        b.onclick = () => {
+          closeTopMenu();
+          openZModal('modal-zimil-hub');
+          renderHubTab(b.dataset.zhub);
+        };
+      });
+
+      // "+" Composer Action Sheet (Camera, Upload/Video/YouTube, FLUX Image Gen, Arabic Mic)
+      const plusBtn = zEl('btn-plus-menu');
+      const actionSheet = zEl('composer-action-sheet');
+      const closeSheet = () => {
+        if (actionSheet) actionSheet.classList.remove('show');
+        if (plusBtn) plusBtn.classList.remove('open');
+      };
+      if (plusBtn && actionSheet) {
+        plusBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          const willOpen = !actionSheet.classList.contains('show');
+          actionSheet.classList.toggle('show', willOpen);
+          plusBtn.classList.toggle('open', willOpen);
+        };
+        document.addEventListener('click', (ev) => {
+          if (!actionSheet.contains(ev.target) && ev.target !== plusBtn && !plusBtn.contains(ev.target)) {
+            closeSheet();
+          }
+        });
+        actionSheet.querySelectorAll('[data-cact]').forEach((item) => {
+          item.onclick = () => {
+            const act = item.dataset.cact;
+            closeSheet();
+            if (act === 'camera') {
+              const cam = zEl('quick-cam-input');
+              if (cam) cam.click();
+            } else if (act === 'media') {
+              openZModal('modal-media');
+            } else if (act === 'imggen') {
+              openZModal('modal-image-gen');
+            } else if (act === 'mic') {
+              const mBtn = zEl('btn-mic');
+              if (mBtn) mBtn.click();
+            }
+          };
+        });
+      }
+      // Forward quick camera capture straight into the Media Analyze modal
+      const qCam = zEl('quick-cam-input');
+      if (qCam) {
+        qCam.addEventListener('change', () => {
+          const f = qCam.files && qCam.files[0];
+          if (!f) return;
+          const mInput = zEl('media-file-input');
+          if (mInput && window.DataTransfer) {
+            const dt = new DataTransfer();
+            dt.items.add(f);
+            mInput.files = dt.files;
+          }
+          openZModal('modal-media');
+        });
+      }
+      // Mirror recording glow from hidden #btn-mic onto visible "+" button
+      const realMic = zEl('btn-mic');
+      if (realMic && plusBtn) {
+        new MutationObserver(() => {
+          const isRec = realMic.classList.contains('recording');
+          plusBtn.classList.toggle('rec-on', isRec);
+          const lbl = zEl('cact-mic-label');
+          if (lbl) lbl.textContent = isRec ? 'إيقاف التسجيل الآن' : 'إدخال صوتي (مايك)';
+        }).observe(realMic, { attributes: true, attributeFilter: ['class'] });
+      }
+
+      // 👎 Feedback ONLY on finished assistant messages (never on "جاري التفكير والتنفيذ..."!) + readable durations
+      const formatMsNode = (txt) => txt.replace(/(\d{4,7})ms\b/g, (_, raw) => {
+        const ms = Number(raw);
+        if (ms >= 60000) return `${Math.floor(ms / 60000)}د ${Math.round((ms % 60000) / 1000)}ث`;
+        return `${(ms / 1000).toFixed(1)}ث`;
+      });
       const chatBox = zEl('chat-box');
       if (chatBox) {
         const attachFeedback = () => {
-          chatBox.querySelectorAll('.msg-row.model .msg-bubble:not([data-zfb="1"])').forEach((node) => {
-            node.dataset.zfb = '1';
+          // Format giant ms values neatly inside step durations & footers
+          chatBox.querySelectorAll('.step-dur, .msg-meta').forEach((n) => {
+            if (n.childNodes.length && n.textContent && /\d{4,7}ms\b/.test(n.textContent)) {
+              n.childNodes.forEach((ch) => {
+                if (ch.nodeType === 3 && /\d{4,7}ms\b/.test(ch.nodeValue)) {
+                  ch.nodeValue = formatMsNode(ch.nodeValue);
+                }
+              });
+            }
+          });
+          // Only attach 👎 inside finished .msg-meta footer (skip pending/streaming bubbles!)
+          chatBox.querySelectorAll('.msg-row.model').forEach((row) => {
+            const bubble = row.querySelector('.msg-bubble');
+            const meta = row.querySelector('.msg-meta');
+            if (!bubble || !meta || meta.dataset.zfb === '1') return;
+            const bText = (bubble.innerText || '').trim();
+            if (!bText || bText.startsWith('جاري التفكير والتنفيذ')) return;
+            meta.dataset.zfb = '1';
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'zimil-down-btn';
-            btn.textContent = '👎 بلّغ مدققكو بخطأ';
+            btn.title = 'إبلاغ مدققكو أن هذا الرد غير دقيق';
+            btn.textContent = '👎 خطأ';
             btn.onclick = async () => {
-              const snippet = (node.innerText || '').slice(0, 180);
+              const snippet = bText.slice(0, 180);
               const r = await fetch('/api/feedback/message', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ vote: 'down', prompt: snippet, note: 'المستخدم أشار أن هذا الرد غير دقيق أو يحتاج تحسيناً' }),
               });
               if (r.ok) {
-                btn.textContent = 'تم الإرسال لمدققكو ✓';
+                btn.textContent = 'تم الإرسال ✓';
                 btn.disabled = true;
                 zToast('تمام — مدققكو سجّل الملاحظة عشان يتجنبها المرات الجاية.');
               }
             };
-            node.appendChild(btn);
+            meta.appendChild(btn);
           });
         };
         new MutationObserver(attachFeedback).observe(chatBox, { childList: true, subtree: true });

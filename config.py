@@ -21,7 +21,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Zimil DooZ"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 
 DEFAULT_STALE_DAYS = 60
 UNDO_WINDOW_SECONDS = 300         # 5-minute undo window after approve/reject/vote
@@ -265,7 +265,7 @@ def get_allowed_origins() -> list[str]:
 
 
 def get_request_timeout() -> int:
-    raw = (os.environ.get("DOOZ_REQUEST_TIMEOUT") or "45").strip()
+    raw = (os.environ.get("DOOZ_REQUEST_TIMEOUT") or "30").strip()
     try:
         return max(5, min(180, int(raw)))
     except ValueError:

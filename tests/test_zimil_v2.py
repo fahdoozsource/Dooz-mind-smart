@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.0.0")
+        self.assertEqual(config.APP_VERSION, "2.0.1")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -108,6 +108,22 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertFalse(bad2["ok"])
         self.assertFalse(bad3["ok"])
 
+    def test_v201_fast_search_routing_and_ddg_parser(self) -> None:
+        import providers_extra
+        plan = router_memory.classify_prompt("عاوزك تعمل بحث سريع وتقولي أكبر الأفكار")
+        self.assertEqual(plan["tier"], "fast")
+        self.assertEqual(plan["thinking_level"], "low")
+        # Both html.duckduckgo.com and lite.duckduckgo.com HTML shapes parse cleanly
+        html_a = '<a rel="nofollow" class="result__a" href="https://example.com/a">Title A</a><a class="result__snippet">Snippet A</a>'
+        html_b = "<a href='https://example.com/b' class='result-link'>Title B</a><td class='result-snippet'>Snippet B</td>"
+        res_a = providers_extra._extract_ddg_links(html_a, 5)
+        res_b = providers_extra._extract_ddg_links(html_b, 5)
+        self.assertEqual(len(res_a), 1)
+        self.assertEqual(res_a[0]["url"], "https://example.com/a")
+        self.assertEqual(len(res_b), 1)
+        self.assertEqual(res_b[0]["title"], "Title B")
+        self.assertFalse(providers_extra.safe_web_search("")["ok"])
+
 
 class TestZimilDooZV2HTTP(unittest.TestCase):
     def setUp(self) -> None:
@@ -140,7 +156,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.0.0")
+        self.assertEqual(health["version"], "2.0.1")
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)

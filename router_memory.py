@@ -64,6 +64,9 @@ def classify_prompt(prompt: str, session_repo: str = "") -> dict[str, str]:
     low = text.lower()
     if _GREETING_RE.match(text):
         return {"tier": "fast", "thinking_level": "low", "reason": "fast: chat"}
+    # Explicit quick/brief search or brainstorming requests should stay fast (avoid multi-minute thinking stalls).
+    if any(k in low for k in ("بحث سريع", "بسرعة", "سريع", "باختصار", "quick search", "fast")) and not any(k in low for k in ("```", "أصلح", "اصلح", "ثغرة", "معمارية")):
+        return {"tier": "fast", "thinking_level": "low", "reason": "fast: quick search/brief"}
     # Simple capability/access check questions should answer fast, not burn 20s in high thinking.
     if _CAPABILITY_RE.search(text) and not any(k in low for k in ("```", "كود", "أصلح", "اصلح", "عدل", "راجع", "حلل")):
         return {"tier": "balanced", "thinking_level": "low", "reason": "balanced: capability check"}
@@ -74,7 +77,7 @@ def classify_prompt(prompt: str, session_repo: str = "") -> dict[str, str]:
     if session_repo and (any(k in low for k in _REPO_INSPECT_KEYWORDS) or any(k in low for k in _BALANCED_KEYWORDS)):
         return {"tier": "deep", "thinking_level": "medium", "reason": "deep: repo inspect"}
     if any(k in low for k in _BALANCED_KEYWORDS) or len(text) > 160:
-        return {"tier": "balanced", "thinking_level": "medium", "reason": "balanced: explanation"}
+        return {"tier": "balanced", "thinking_level": "low", "reason": "balanced: explanation"}
     return {"tier": "fast", "thinking_level": "low", "reason": "fast: chat"}
 
 
@@ -2162,7 +2165,14 @@ def _call_gemini(
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=api_key)
+        # Enforce explicit HTTP timeout on google-genai SDK (prevents 4+ minute hangs on Termux!)
+        client_kwargs: dict[str, Any] = {"api_key": api_key}
+        if hasattr(types, "HttpOptions"):
+            try:
+                client_kwargs["http_options"] = types.HttpOptions(timeout=max(10, int(timeout)) * 1000)
+            except Exception:
+                pass
+        client = genai.Client(**client_kwargs)
         contents = [
             types.Content(
                 role="user" if m["role"] == "user" else "model",
@@ -2174,14 +2184,17 @@ def _call_gemini(
             "system_instruction": system_instruction,
             "max_output_tokens": 4096,
         }
-        if model_id.startswith("gemini-3") and hasattr(types, "ThinkingConfig"):
+        if (model_id.startswith("gemini-3") or model_id.startswith("gemini-4")) and hasattr(types, "ThinkingConfig"):
             try:
                 cfg_kwargs["thinking_config"] = types.ThinkingConfig(
                     thinking_level=thinking_level,
                     include_thoughts=include_thoughts,
                 )
-            except TypeError:
-                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking_level)
+            except (TypeError, ValueError):
+                try:
+                    cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking_level)
+                except Exception:
+                    pass
         resp = client.models.generate_content(
             model=model_id,
             contents=contents,
@@ -2221,7 +2234,7 @@ def _call_gemini(
         "contents": contents_json,
         "generationConfig": {"maxOutputTokens": 4096},
     }
-    if model_id.startswith("gemini-3"):
+    if model_id.startswith("gemini-3") or model_id.startswith("gemini-4"):
         t_cfg: dict[str, Any] = {"thinkingLevel": thinking_level}
         if include_thoughts:
             t_cfg["includeThoughts"] = True
