@@ -206,6 +206,93 @@
     }
     #status-line.show { display: block; }
 
+    /* Owner-only inline memory & pending approval bar on main page */
+    #owner-mem-panel {
+      display: none;
+      flex-shrink: 0;
+      padding: 8px 12px;
+      background: linear-gradient(180deg, rgba(19, 31, 53, 0.96), rgba(13, 22, 38, 0.94));
+      border-bottom: 1px solid var(--border);
+    }
+    #owner-mem-panel.show { display: block; }
+    #owner-mem-panel.has-pending {
+      border-bottom-color: rgba(251, 191, 36, 0.45);
+      background: linear-gradient(180deg, rgba(45, 34, 15, 0.45), rgba(13, 22, 38, 0.96));
+    }
+    .owner-mem-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .owner-mem-stats {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 0.75rem;
+    }
+    .owner-mem-title {
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .owner-mem-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .mini-btn {
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+    #owner-pending-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .pending-inline-card {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      background: rgba(11, 19, 34, 0.92);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .tag-chip {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.1);
+      color: #cbd5e1;
+      font-size: 0.68rem;
+      cursor: pointer;
+    }
+    .tag-chip.active, .tag-chip:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.18);
+      color: var(--accent);
+    }
+
     .gh-item {
       display: flex;
       justify-content: space-between;
@@ -807,6 +894,24 @@
       <button class="tool-chip" id="btn-git" type="button">GitHub</button>
     </div>
     <div id="status-line"></div>
+    <section id="owner-mem-panel" aria-label="لوحة اعتماد ذاكرة المالك">
+      <div class="owner-mem-head">
+        <div class="owner-mem-stats">
+          <span class="owner-mem-title">الذاكرة:</span>
+          <span class="badge ok" id="om-verified">0 موثّق</span>
+          <span class="badge pending" id="om-pending">0 للمراجعة</span>
+          <span class="badge" id="om-uses">0 استخدام</span>
+        </div>
+        <div class="owner-mem-actions">
+          <button class="mini-btn" id="om-import-btn" type="button">استيراد JSON</button>
+          <button class="mini-btn" id="om-export-btn" type="button">تصدير JSON</button>
+          <button class="mini-btn" id="om-manage-btn" type="button">إدارة</button>
+          <button class="mini-btn" id="om-toggle-btn" type="button" style="display:none;">إخفاء</button>
+        </div>
+      </div>
+      <div id="owner-pending-list"></div>
+    </section>
+    <input type="file" id="mem-import-file" accept=".json,application/json" style="display:none;">
 
     <main id="chat-box"></main>
 
@@ -941,19 +1046,45 @@
           <strong style="font-size:0.86rem;">إضافة درس أو قرار جديد</strong>
           <span class="badge ok" id="mem-stats-badge">0 درس</span>
         </div>
+        <div style="display:flex;gap:6px;">
+          <select class="field-select" id="mem-kind" style="flex:1;">
+            <option value="lesson">درس</option>
+            <option value="bug">خطأ وإصلاح</option>
+            <option value="github">GitHub</option>
+            <option value="architecture">معمارية</option>
+            <option value="prompt">برومبت</option>
+            <option value="security">أمان</option>
+            <option value="tool">أداة</option>
+          </select>
+          <input class="field-input" id="mem-tags" type="text" placeholder="وسوم..." style="flex:1;">
+        </div>
         <input class="field-input" id="mem-title" type="text" placeholder="العنوان">
         <input class="field-input" id="mem-cause" type="text" placeholder="السبب">
         <textarea class="field-textarea" id="mem-fix" style="min-height:68px;" placeholder="الحل"></textarea>
         <button class="btn-primary" id="mem-save-btn" type="button">حفظ في الذاكرة</button>
       </div>
-      <p class="small-muted">الدروس المقترحة من النماذج والأدوات لا تدخل إجابات النظام إلا بعد اعتمادك لها لحماية دقة الذاكرة.</p>
+      <p class="small-muted">الدروس المقترحة أو المستوردة من JSON لا تدخل إجابات النظام إلا بعد اعتمادك لها لحماية دقة الذاكرة.</p>
       <div class="mem-tabs">
         <button class="mem-tab active" id="mem-tab-verified" type="button">موثّقة <span class="tab-count" id="mem-count-verified">0</span></button>
         <button class="mem-tab" id="mem-tab-candidate" type="button">بانتظار الاعتماد <span class="tab-count" id="mem-count-candidate">0</span></button>
       </div>
       <div style="display:flex;gap:6px;">
         <input class="field-input" id="mem-search" type="search" placeholder="بحث..." style="flex:1;">
-        <button class="btn-secondary" id="mem-export-btn" type="button" style="white-space:nowrap;">تصدير الذاكرة</button>
+        <select class="field-select" id="mem-filter-kind" style="width:112px;">
+          <option value="">كل الفئات</option>
+          <option value="lesson">درس</option>
+          <option value="bug">خطأ وإصلاح</option>
+          <option value="github">GitHub</option>
+          <option value="architecture">معمارية</option>
+          <option value="prompt">برومبت</option>
+          <option value="security">أمان</option>
+          <option value="tool">أداة</option>
+        </select>
+      </div>
+      <div class="tag-row" id="mem-tag-chips"></div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn-secondary" id="mem-import-btn" type="button" style="flex:1;">استيراد JSON</button>
+        <button class="btn-secondary" id="mem-export-btn" type="button" style="flex:1;">تصدير الذاكرة</button>
       </div>
       <div id="memory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
@@ -1089,6 +1220,11 @@
         ghBrowseBranch: '',
         ghActiveFilePath: '',
         memTab: 'verified',
+        memKindFilter: '',
+        memTagFilter: '',
+        memCategories: {},
+        isOwner: true,
+        ownerPanelCollapsed: false,
         pendingLessons: 0,
         includeThoughts: true,
         sending: false,
@@ -1601,6 +1737,7 @@
                   populateMetaFooter(botRef.footer, finalMeta);
                   if (finalMeta.learned_candidates) {
                     loadHealth();
+                    loadOwnerMemoryPanel();
                     toast('تعلّم النظام ' + finalMeta.learned_candidates + ' درساً جديداً بانتظار اعتمادك');
                   }
                 }
@@ -1828,28 +1965,249 @@
         return data;
       }
 
+      function categoryLabel(kind) {
+        if (state.memCategories && state.memCategories[kind]) return state.memCategories[kind];
+        const fallback = {
+          lesson: 'درس',
+          bug: 'خطأ وإصلاح',
+          github: 'GitHub',
+          architecture: 'معمارية',
+          prompt: 'برومبت',
+          security: 'أمان',
+          tool: 'أداة',
+        };
+        return fallback[kind] || kind || 'درس';
+      }
+
+      function applyCategories(cats) {
+        if (!Array.isArray(cats)) return;
+        const map = {};
+        for (const c of cats) {
+          if (c && c.id) map[c.id] = c.label || c.id;
+        }
+        state.memCategories = map;
+      }
+
+      function updateMemStatsUI(stats) {
+        const verifiedCount = stats.verified !== undefined ? stats.verified : (stats.lessons || 0);
+        const candidateCount = stats.candidates || 0;
+        const usesCount = stats.total_uses || 0;
+        state.pendingLessons = candidateCount;
+        el('mem-count-verified').textContent = String(verifiedCount);
+        el('mem-count-candidate').textContent = String(candidateCount);
+        el('mem-stats-badge').textContent = verifiedCount + ' موثّق • ' + (stats.cache_entries || 0) + ' كاش';
+        el('btn-memory').textContent = candidateCount > 0 ? ('الذاكرة (' + candidateCount + ')') : 'الذاكرة';
+        el('om-verified').textContent = verifiedCount + ' موثّق';
+        el('om-pending').textContent = candidateCount + ' للمراجعة';
+        el('om-uses').textContent = usesCount + ' استخدام';
+      }
+
       function updateMemTabUI() {
         el('mem-tab-verified').classList.toggle('active', state.memTab === 'verified');
         el('mem-tab-candidate').classList.toggle('active', state.memTab === 'candidate');
+        const candTab = el('mem-tab-candidate');
+        if (candTab) candTab.style.display = state.isOwner ? '' : 'none';
+      }
+
+      async function verifyMemoryLesson(id) {
+        const vRes = await apiFetch('/api/memory/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id }),
+        });
+        if (vRes.ok) {
+          toast('تم اعتماد الدرس في الذاكرة الموثّقة');
+          await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
+        } else {
+          const err = await vRes.json().catch(() => ({}));
+          toast(err.error || 'تعذر اعتماد الدرس');
+        }
+      }
+
+      async function deleteMemoryLesson(id, isCandidate) {
+        const dRes = await apiFetch('/api/memory?id=' + id, { method: 'DELETE' });
+        if (dRes.ok) {
+          toast(isCandidate ? 'تم رفض الدرس المقترح' : 'تم حذف الدرس');
+          await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
+        } else {
+          const err = await dRes.json().catch(() => ({}));
+          toast(err.error || 'تعذر الحذف');
+        }
+      }
+
+      async function loadOwnerMemoryPanel() {
+        const panel = el('owner-mem-panel');
+        if (!panel) return;
+        try {
+          const res = await apiFetch('/api/memory?status=candidate&limit=5');
+          if (!res.ok) return;
+          const data = await res.json();
+          state.isOwner = data.is_owner !== false;
+          applyCategories(data.categories);
+          const stats = data.stats || {};
+          updateMemStatsUI(stats);
+          panel.classList.toggle('show', state.isOwner);
+          if (!state.isOwner) return;
+
+          const items = data.items || [];
+          const hasPending = (stats.candidates || 0) > 0;
+          panel.classList.toggle('has-pending', hasPending);
+          const toggleBtn = el('om-toggle-btn');
+          toggleBtn.style.display = hasPending ? '' : 'none';
+          toggleBtn.textContent = state.ownerPanelCollapsed ? 'عرض المراجعة' : 'إخفاء';
+
+          const list = el('owner-pending-list');
+          list.innerHTML = '';
+          if (!hasPending || state.ownerPanelCollapsed) return;
+
+          for (const item of items) {
+            const card = document.createElement('div');
+            card.className = 'pending-inline-card';
+            const row = document.createElement('div');
+            row.className = 'card-row';
+
+            const titleWrap = document.createElement('div');
+            titleWrap.style.display = 'flex';
+            titleWrap.style.alignItems = 'center';
+            titleWrap.style.gap = '6px';
+            titleWrap.style.minWidth = '0';
+            titleWrap.style.flexWrap = 'wrap';
+            const title = document.createElement('strong');
+            title.style.fontSize = '0.82rem';
+            title.textContent = item.title;
+            const cat = document.createElement('span');
+            cat.className = 'badge';
+            cat.textContent = categoryLabel(item.kind);
+            const src = document.createElement('span');
+            src.className = 'badge pending';
+            src.textContent = (item.source_model || 'ai') + ' • ' + Math.round((item.confidence !== undefined ? item.confidence : 0.7) * 100) + '%';
+            titleWrap.appendChild(title);
+            titleWrap.appendChild(cat);
+            titleWrap.appendChild(src);
+
+            const actions = document.createElement('div');
+            actions.style.display = 'flex';
+            actions.style.gap = '4px';
+            actions.style.flexShrink = '0';
+            const okBtn = document.createElement('button');
+            okBtn.type = 'button';
+            okBtn.className = 'btn-ok';
+            okBtn.textContent = 'اعتماد ✓';
+            okBtn.onclick = () => verifyMemoryLesson(item.id);
+            const noBtn = document.createElement('button');
+            noBtn.type = 'button';
+            noBtn.className = 'btn-danger';
+            noBtn.textContent = 'رفض ✕';
+            noBtn.onclick = () => deleteMemoryLesson(item.id, true);
+            actions.appendChild(okBtn);
+            actions.appendChild(noBtn);
+
+            row.appendChild(titleWrap);
+            row.appendChild(actions);
+
+            const fix = document.createElement('p');
+            fix.className = 'small-muted';
+            fix.textContent = (item.root_cause ? 'السبب: ' + item.root_cause + ' — ' : '') + 'الحل: ' + item.fix;
+
+            card.appendChild(row);
+            card.appendChild(fix);
+            if (item.tags) {
+              const tRow = document.createElement('div');
+              tRow.className = 'tag-row';
+              for (const t of String(item.tags).split(',').filter(Boolean)) {
+                const chip = document.createElement('span');
+                chip.className = 'tag-chip';
+                chip.textContent = '#' + t;
+                tRow.appendChild(chip);
+              }
+              card.appendChild(tRow);
+            }
+            list.appendChild(card);
+          }
+
+          if ((stats.candidates || 0) > items.length) {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'mini-btn';
+            more.textContent = 'عرض كل الدروس المنتظرة (' + stats.candidates + ')';
+            more.onclick = async () => {
+              state.memTab = 'candidate';
+              await loadMemory();
+              openDrawer('drawer-memory');
+            };
+            list.appendChild(more);
+          }
+        } catch (err) {}
+      }
+
+      async function handleMemoryImportFile(file) {
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const payload = Array.isArray(parsed) ? { items: parsed } : parsed;
+          const res = await apiFetch('/api/memory/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            toast(data.error || 'تعذر استيراد ملف الذاكرة');
+            return;
+          }
+          toast('تم استيراد ' + (data.imported || 0) + ' درساً للمراجعة (تخطّى ' + (data.skipped_duplicates || 0) + ' مكرر)');
+          state.memTab = 'candidate';
+          state.ownerPanelCollapsed = false;
+          await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
+        } catch (err) {
+          toast('ملف JSON غير صالح');
+        } finally {
+          el('mem-import-file').value = '';
+        }
+      }
+
+      function renderTagChips(tags) {
+        const container = el('mem-tag-chips');
+        if (!container) return;
+        container.innerHTML = '';
+        const list = Array.isArray(tags) ? tags : [];
+        if (!list.length && !state.memTagFilter) return;
+        if (state.memTagFilter) {
+          const clearChip = document.createElement('button');
+          clearChip.type = 'button';
+          clearChip.className = 'tag-chip active';
+          clearChip.textContent = '✕ #' + state.memTagFilter;
+          clearChip.onclick = () => { state.memTagFilter = ''; loadMemory(); };
+          container.appendChild(clearChip);
+        }
+        for (const t of list) {
+          if (t === state.memTagFilter) continue;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'tag-chip';
+          chip.textContent = '#' + t;
+          chip.onclick = () => { state.memTagFilter = t; loadMemory(); };
+          container.appendChild(chip);
+        }
       }
 
       async function loadMemory() {
         const q = (el('mem-search').value || '').trim();
         const params = new URLSearchParams({ status: state.memTab });
         if (q) params.set('q', q);
+        if (state.memKindFilter) params.set('kind', state.memKindFilter);
+        if (state.memTagFilter) params.set('tag', state.memTagFilter);
         try {
           const res = await apiFetch('/api/memory?' + params.toString());
           if (!res.ok) return;
           const data = await res.json();
-          const stats = data.stats || {};
-          const verifiedCount = stats.verified !== undefined ? stats.verified : (stats.lessons || 0);
-          const candidateCount = stats.candidates || 0;
-          state.pendingLessons = candidateCount;
-          el('mem-count-verified').textContent = String(verifiedCount);
-          el('mem-count-candidate').textContent = String(candidateCount);
-          el('mem-stats-badge').textContent = verifiedCount + ' موثّق • ' + (stats.cache_entries || 0) + ' كاش';
-          el('btn-memory').textContent = candidateCount > 0 ? ('الذاكرة (' + candidateCount + ')') : 'الذاكرة';
+          state.isOwner = data.is_owner !== false;
+          if (!state.isOwner && state.memTab === 'candidate') state.memTab = 'verified';
+          applyCategories(data.categories);
+          updateMemStatsUI(data.stats || {});
           updateMemTabUI();
+          renderTagChips(data.tags || []);
 
           const list = el('memory-list');
           list.innerHTML = '';
@@ -1859,7 +2217,7 @@
             p.className = 'small-muted';
             p.textContent = state.memTab === 'candidate'
               ? 'لا توجد دروس مقترحة بانتظار الاعتماد.'
-              : 'لا توجد دروس موثّقة بعد.';
+              : 'لا توجد دروس موثّقة مطابقة.';
             list.appendChild(p);
             return;
           }
@@ -1877,34 +2235,23 @@
             actions.style.gap = '4px';
             actions.style.flexShrink = '0';
 
-            if (item.status === 'candidate') {
+            if (state.isOwner && item.status === 'candidate') {
               const okBtn = document.createElement('button');
               okBtn.type = 'button';
               okBtn.className = 'btn-ok';
               okBtn.textContent = 'اعتماد ✓';
-              okBtn.onclick = async () => {
-                const vRes = await apiFetch('/api/memory/verify', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ id: item.id }),
-                });
-                if (vRes.ok) {
-                  toast('تم اعتماد الدرس في الذاكرة الموثّقة');
-                  await loadMemory();
-                }
-              };
+              okBtn.onclick = () => verifyMemoryLesson(item.id);
               actions.appendChild(okBtn);
             }
 
-            const del = document.createElement('button');
-            del.type = 'button';
-            del.className = 'btn-danger';
-            del.textContent = item.status === 'candidate' ? 'رفض ✕' : 'حذف';
-            del.onclick = async () => {
-              await apiFetch('/api/memory?id=' + item.id, { method: 'DELETE' });
-              await loadMemory();
-            };
-            actions.appendChild(del);
+            if (state.isOwner) {
+              const del = document.createElement('button');
+              del.type = 'button';
+              del.className = 'btn-danger';
+              del.textContent = item.status === 'candidate' ? 'رفض ✕' : 'حذف';
+              del.onclick = () => deleteMemoryLesson(item.id, item.status === 'candidate');
+              actions.appendChild(del);
+            }
 
             row.appendChild(title);
             row.appendChild(actions);
@@ -1913,6 +2260,11 @@
             badges.style.display = 'flex';
             badges.style.flexWrap = 'wrap';
             badges.style.gap = '5px';
+
+            const catBadge = document.createElement('span');
+            catBadge.className = 'badge';
+            catBadge.textContent = categoryLabel(item.kind);
+            badges.appendChild(catBadge);
 
             const srcBadge = document.createElement('span');
             srcBadge.className = 'badge' + (item.status === 'candidate' ? ' pending' : ' ok');
@@ -1939,6 +2291,24 @@
             card.appendChild(row);
             card.appendChild(badges);
             card.appendChild(fix);
+
+            if (item.tags) {
+              const tRow = document.createElement('div');
+              tRow.className = 'tag-row';
+              for (const t of String(item.tags).split(',').filter(Boolean)) {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'tag-chip' + (state.memTagFilter === t ? ' active' : '');
+                chip.textContent = '#' + t;
+                chip.onclick = () => {
+                  state.memTagFilter = state.memTagFilter === t ? '' : t;
+                  loadMemory();
+                };
+                tRow.appendChild(chip);
+              }
+              card.appendChild(tRow);
+            }
+
             if (item.evidence && item.status === 'candidate') {
               const ev = document.createElement('span');
               ev.className = 'small-muted';
@@ -2142,7 +2512,21 @@
       el('mem-search').oninput = loadMemory;
       el('mem-tab-verified').onclick = () => { state.memTab = 'verified'; loadMemory(); };
       el('mem-tab-candidate').onclick = () => { state.memTab = 'candidate'; loadMemory(); };
+      el('mem-filter-kind').onchange = (ev) => { state.memKindFilter = ev.target.value; loadMemory(); };
       el('mem-export-btn').onclick = () => { window.location.href = '/api/memory/export'; };
+      el('om-export-btn').onclick = () => { window.location.href = '/api/memory/export'; };
+      el('mem-import-btn').onclick = () => el('mem-import-file').click();
+      el('om-import-btn').onclick = () => el('mem-import-file').click();
+      el('mem-import-file').onchange = (ev) => handleMemoryImportFile(ev.target.files && ev.target.files[0]);
+      el('om-manage-btn').onclick = async () => {
+        if (state.pendingLessons > 0) state.memTab = 'candidate';
+        await loadMemory();
+        openDrawer('drawer-memory');
+      };
+      el('om-toggle-btn').onclick = () => {
+        state.ownerPanelCollapsed = !state.ownerPanelCollapsed;
+        loadOwnerMemoryPanel();
+      };
 
       el('model-select').onchange = async (ev) => {
         const val = ev.target.value;
@@ -2348,6 +2732,8 @@ ${url}`;
 
       // Memory save
       el('mem-save-btn').onclick = async () => {
+        const kind = el('mem-kind').value || 'lesson';
+        const tags = el('mem-tags').value.trim();
         const title = el('mem-title').value.trim();
         const root_cause = el('mem-cause').value.trim();
         const fix = el('mem-fix').value.trim();
@@ -2358,14 +2744,15 @@ ${url}`;
         const res = await apiFetch('/api/memory', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'lesson', title, root_cause, fix }),
+          body: JSON.stringify({ kind, tags, title, root_cause, fix }),
         });
         if (res.ok) {
           el('mem-title').value = '';
           el('mem-cause').value = '';
           el('mem-fix').value = '';
-          await loadMemory();
-          toast('تم حفظ الدرس في الذاكرة');
+          el('mem-tags').value = '';
+          await Promise.all([loadMemory(), loadOwnerMemoryPanel()]);
+          toast(state.isOwner ? 'تم حفظ الدرس في الذاكرة' : 'تم إرسال الدرس للمراجعة');
         }
       };
 
@@ -2450,7 +2837,7 @@ ${url}`;
 
       async function boot() {
         await loadHealth();
-        await Promise.all([loadModels(), loadChats(true), loadSettings()]);
+        await Promise.all([loadModels(), loadChats(true), loadSettings(), loadOwnerMemoryPanel()]);
       }
 
       boot();

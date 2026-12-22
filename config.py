@@ -20,7 +20,17 @@ RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Dooz Mind Smart"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
+
+MEMORY_CATEGORIES: list[dict[str, str]] = [
+    {"id": "lesson", "label": "درس"},
+    {"id": "bug", "label": "خطأ وإصلاح"},
+    {"id": "github", "label": "GitHub"},
+    {"id": "architecture", "label": "معمارية"},
+    {"id": "prompt", "label": "برومبت"},
+    {"id": "security", "label": "أمان"},
+    {"id": "tool", "label": "أداة"},
+]
 
 # Current Gemini API model IDs verified for Dec 2026:
 # - auto: smart deterministic router selecting fast/balanced/deep model & thinking level per prompt

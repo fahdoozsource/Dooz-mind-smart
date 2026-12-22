@@ -19,13 +19,28 @@ from router_memory import (
     _extract_learn_items,
     atomic_write_text,
     classify_prompt,
+    normalize_tags,
     sanitize_output,
 )
 from tools import ToolContext, build_default_registry
 
+_ISOLATED_ENV = {
+    "GEMINI_API_KEY": "",
+    "OPENAI_API_KEY": "",
+    "GROQ_API_KEY": "",
+    "OPENROUTER_API_KEY": "",
+    "ANTHROPIC_API_KEY": "",
+    "OLLAMA_BASE_URL": "",
+    "DOOZ_ACCESS_TOKEN": "",
+    "GITHUB_TOKEN": "",
+}
+
 
 class TestMemoryAndChats(unittest.TestCase):
     def setUp(self) -> None:
+        env_patch = mock.patch.dict("os.environ", _ISOLATED_ENV, clear=False)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.memory = MemoryStore(
@@ -295,6 +310,89 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(thought, "ملخص التفكير الفعلي")
         self.assertTrue(captured["payload"]["generationConfig"]["thinkingConfig"]["includeThoughts"])
         self.assertEqual(captured["payload"]["generationConfig"]["thinkingConfig"]["thinkingLevel"], "high")
+
+    def test_tags_migration_filtering_and_import_forces_candidate(self) -> None:
+        self.assertEqual(normalize_tags(["Termux", " python ", "TERMUX", "عربي/ممتاز"]), "termux,python,عربي-ممتاز")
+        self.assertEqual(normalize_tags("sqlite، github, termux"), "sqlite,github,termux")
+
+        # Migrate a v2.3 schema (has status/uses, missing tags)
+        v23_db = self.root / "v23.sqlite3"
+        conn = sqlite3.connect(str(v23_db))
+        conn.execute(
+            """
+            CREATE TABLE memory (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                key_hash TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                root_cause TEXT NOT NULL DEFAULT '',
+                fix TEXT NOT NULL DEFAULT '',
+                payload TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'verified',
+                source_model TEXT NOT NULL DEFAULT 'user',
+                confidence REAL NOT NULL DEFAULT 1.0,
+                evidence TEXT NOT NULL DEFAULT '',
+                uses INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO memory(kind, key_hash, title, root_cause, fix, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("bug", "h_v23", "خطأ قديم 23", "سبب", "حل", "{}", 200.0),
+        )
+        conn.commit()
+        conn.close()
+        migrated = MemoryStore(db_path=v23_db, md_log_path=self.root / "v23_decisions.md")
+        self.assertEqual(migrated.list_lessons(10)[0]["tags"], "")
+
+        # Category & tag filtering and recall scoring
+        self.memory.save_lesson("github", "قراءة المستودعات", "alias", "استخدم github_read_file", tags="github,read-only")
+        self.memory.save_lesson("security", "منع تسريب المفاتيح", "env", "لا ترفع .env", tags=["security", "termux"])
+        self.assertEqual(len(self.memory.list_lessons(10, kind="github")), 1)
+        self.assertEqual(len(self.memory.list_lessons(10, tag="termux")), 1)
+        self.assertIn("termux", self.memory.list_tags())
+        hits = self.memory.search_lessons("read-only", limit=3, status="verified")
+        self.assertEqual(hits[0]["title"], "قراءة المستودعات")
+
+        # <<LEARN>> with tags
+        learned = _extract_learn_items(
+            '<<LEARN>>{"kind":"tool","title":"فحص JSON","root_cause":"صيغة","fix":"تحقق قبل الحفظ","tags":["json","tool"]}<</LEARN>>'
+        )
+        self.assertEqual(learned[0]["tags"], "json,tool")
+
+        # import_memory strictly forces candidate even when payload claims verified + confidence 1.0
+        result = self.memory.import_memory(
+            {
+                "verified": [
+                    {
+                        "kind": "bug",
+                        "title": "درس مستورد",
+                        "root_cause": "تأخر شبكة",
+                        "fix": "اعزل الاختبارات عن .env",
+                        "status": "verified",
+                        "confidence": 1.0,
+                        "tags": ["termux", "tests"],
+                    },
+                    {
+                        "kind": "bug",
+                        "title": "درس مستورد",
+                        "root_cause": "تأخر شبكة",
+                        "fix": "اعزل الاختبارات عن .env",
+                    },
+                    {"title": "ناقص الحل"},
+                ]
+            }
+        )
+        self.assertEqual(result["imported"], 1)
+        self.assertEqual(result["skipped_duplicates"], 1)
+        self.assertEqual(result["skipped_invalid"], 1)
+        cand = self.memory.list_lessons(10, status="candidate")
+        self.assertEqual(len(cand), 1)
+        self.assertEqual(cand[0]["status"], "candidate")
+        self.assertLessEqual(cand[0]["confidence"], 0.75)
+        self.assertEqual(cand[0]["tags"], "termux,tests")
+        self.assertTrue(cand[0]["evidence"].startswith("json_import"))
 
 
 if __name__ == "__main__":

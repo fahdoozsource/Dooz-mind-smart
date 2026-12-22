@@ -15,10 +15,25 @@ import config
 from web_app import create_server
 
 
+_ISOLATED_ENV = {
+    "GEMINI_API_KEY": "",
+    "OPENAI_API_KEY": "",
+    "GROQ_API_KEY": "",
+    "OPENROUTER_API_KEY": "",
+    "ANTHROPIC_API_KEY": "",
+    "OLLAMA_BASE_URL": "",
+    "DOOZ_ACCESS_TOKEN": "",
+    "GITHUB_TOKEN": "",
+}
+
+
 class TestWebAppServer(unittest.TestCase):
     def setUp(self) -> None:
+        env_patch = mock.patch.dict("os.environ", _ISOLATED_ENV, clear=False)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         self.tmp = tempfile.TemporaryDirectory()
-        self.server, self.state = create_server(host="127.0.0.1", port=0, data_dir=Path(self.tmp.name))
+        self.server, self.state = create_server(host="127.0.0.1", port=0, data_dir=Path(self.tmp.name), load_env=False)
         self.port = self.server.server_address[1]
         self.base = f"http://127.0.0.1:{self.port}"
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -82,7 +97,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.3.0")
+        self.assertEqual(health["version"], "2.4.0")
         self.assertIn("tools_count", health)
         self.assertIn("verified_lessons", health)
         self.assertIn("pending_lessons", health)
@@ -90,6 +105,11 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIn("خطوات التفكير", html)
         self.assertIn("بانتظار الاعتماد", html)
         self.assertIn("تصدير الذاكرة", html)
+        self.assertIn("owner-mem-panel", html)
+        self.assertIn("استيراد JSON", html)
+        self.assertIn("تصدير JSON", html)
+        self.assertIn("mem-filter-kind", html)
+        self.assertIn('placeholder="وسوم..."', html)
 
     def test_chat_lifecycle_and_sse_stream(self) -> None:
         status, raw, _ = self._req("/chat", "POST", {"prompt": "/calc 2**3**2"})
@@ -289,6 +309,79 @@ class TestWebAppServer(unittest.TestCase):
             self.assertIn("event: thinking", sse_raw)
             self.assertIn("فكرت أولاً ثم تحققت", sse_raw)
             self.assertIn("deep: code/analysis", sse_raw)
+
+    def test_v24_import_tags_inline_panel_and_owner_gating(self) -> None:
+        # Save a verified lesson with category & tags
+        status, m_raw, _ = self._req(
+            "/api/memory",
+            "POST",
+            {"kind": "github", "title": "قراءة المستودعات", "root_cause": "رابط", "fix": "github_read_file", "tags": "github,read-only"},
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("github", json.loads(m_raw)["tags"])
+
+        # Filter by kind & tag
+        status, f_raw, _ = self._req("/api/memory?kind=github&tag=read-only")
+        self.assertEqual(status, 200)
+        f_data = json.loads(f_raw)
+        self.assertTrue(f_data["is_owner"])
+        self.assertEqual(len(f_data["items"]), 1)
+        self.assertEqual(f_data["items"][0]["tags"], "github,read-only")
+        self.assertTrue(any(c["id"] == "security" for c in f_data["categories"]))
+
+        # Import JSON lessons -> forced into candidate queue!
+        status, imp_raw, _ = self._req(
+            "/api/memory/import",
+            "POST",
+            {
+                "verified": [
+                    {
+                        "kind": "bug",
+                        "title": "عزل الاختبارات عن .env",
+                        "root_cause": "اتصال شبكي حي في Termux",
+                        "fix": "load_env=False في الاختبارات",
+                        "status": "verified",
+                        "confidence": 1.0,
+                        "tags": ["termux", "tests"],
+                    }
+                ]
+            },
+        )
+        self.assertEqual(status, 200)
+        imp_data = json.loads(imp_raw)
+        self.assertEqual(imp_data["imported"], 1)
+        self.assertEqual(imp_data["stats"]["candidates"], 1)
+        self.assertEqual(imp_data["stats"]["verified"], 1)
+
+        # Bad import payload returns 400
+        status, bad_imp, _ = self._req("/api/memory/import", "POST", {"items": []})
+        self.assertEqual(status, 400)
+        self.assertFalse(json.loads(bad_imp)["ok"])
+
+        # Export includes categories & tags
+        status, exp_raw, _ = self._req("/api/memory/export")
+        self.assertEqual(status, 200)
+        exp = json.loads(exp_raw)
+        self.assertIn("categories", exp)
+        self.assertEqual(exp["candidates"][0]["tags"], "termux,tests")
+
+        # Simulate non-owner remote visitor (no token, non-local IP): cannot see candidates or mutate!
+        cand_id = exp["candidates"][0]["id"]
+        with mock.patch.object(self.server.RequestHandlerClass, "_is_local_or_authed", return_value=False):
+            status, rem_raw, _ = self._req("/api/memory?status=candidate")
+            self.assertEqual(status, 200)
+            rem = json.loads(rem_raw)
+            self.assertFalse(rem["is_owner"])
+            self.assertTrue(all(item["status"] == "verified" for item in rem["items"]))
+
+            status, v_forb, _ = self._req("/api/memory/verify", "POST", {"id": cand_id})
+            self.assertEqual(status, 403)
+            status, i_forb, _ = self._req("/api/memory/import", "POST", {"items": [{"title": "x", "fix": "y"}]})
+            self.assertEqual(status, 403)
+            status, e_forb, _ = self._req("/api/memory/export")
+            self.assertEqual(status, 403)
+            status, d_forb, _ = self._req(f"/api/memory?id={cand_id}", "DELETE")
+            self.assertEqual(status, 403)
 
     def test_access_token_auth_protection(self) -> None:
         with mock.patch.dict("os.environ", {"DOOZ_ACCESS_TOKEN": "secret-token-123"}, clear=False):

@@ -27,8 +27,9 @@ from tools import ToolContext, build_default_registry
 class DoozAppState:
     """Holds shared thread-safe services for a server instance."""
 
-    def __init__(self, data_dir: Path | None = None) -> None:
-        config.load_env()
+    def __init__(self, data_dir: Path | None = None, load_env: bool = True) -> None:
+        if load_env:
+            config.load_env()
         if data_dir is not None:
             resolved = Path(data_dir).resolve()
             resolved.mkdir(parents=True, exist_ok=True)
@@ -367,22 +368,40 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/memory":
+                is_owner = self._is_local_or_authed()
                 q = (query.get("q") or [""])[0]
                 raw_status = (query.get("status") or [""])[0].strip().lower()
-                status_filter = raw_status if raw_status in ("verified", "candidate") else None
+                kind_filter = (query.get("kind") or [""])[0].strip().lower() or None
+                tag_filter = (query.get("tag") or [""])[0].strip().lower() or None
+                if not is_owner:
+                    # Non-owner visitors only ever see verified trusted memory.
+                    status_filter = "verified"
+                else:
+                    status_filter = raw_status if raw_status in ("verified", "candidate") else None
                 try:
                     limit = int((query.get("limit") or ["40"])[0])
                 except ValueError:
                     limit = 40
                 items = (
-                    app_state.memory.search_lessons(q, limit=limit, status=status_filter)
+                    app_state.memory.search_lessons(q, limit=limit, status=status_filter, kind=kind_filter, tag=tag_filter)
                     if q
-                    else app_state.memory.list_lessons(limit=limit, status=status_filter)
+                    else app_state.memory.list_lessons(limit=limit, status=status_filter, kind=kind_filter, tag=tag_filter)
                 )
-                self._send_json({"items": items, "stats": app_state.memory.stats()})
+                self._send_json(
+                    {
+                        "items": items,
+                        "stats": app_state.memory.stats(),
+                        "categories": config.MEMORY_CATEGORIES,
+                        "tags": app_state.memory.list_tags(status=status_filter),
+                        "is_owner": is_owner,
+                    }
+                )
                 return
 
             if path == "/api/memory/export":
+                if not self._is_local_or_authed():
+                    self._send_json({"ok": False, "error": "تصدير الذاكرة متاح للمالك فقط."}, 403)
+                    return
                 payload = app_state.memory.export_memory()
                 raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
                 self._send_bytes(
@@ -426,6 +445,8 @@ def make_handler(app_state: DoozAppState):
                         "github_token_configured": bool(config.get_github_token()),
                         "system_directive": config.load_system_directive(),
                         "can_edit_directive": self._is_local_or_authed(),
+                        "is_owner": self._is_local_or_authed(),
+                        "categories": config.MEMORY_CATEGORIES,
                         "mode": "live" if config.has_live_provider() else "demo",
                     }
                 )
@@ -550,14 +571,16 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/memory":
                 try:
+                    is_owner = self._is_local_or_authed()
                     kind = str(body.get("kind") or "lesson").strip()
                     title = str(body.get("title") or "").strip()
                     root_cause = str(body.get("root_cause") or "").strip()
                     fix = str(body.get("fix") or "").strip()
-                    raw_status = str(body.get("status") or "verified").strip().lower()
-                    status_val = raw_status if raw_status in ("verified", "candidate") else "verified"
+                    tags = body.get("tags") or ""
+                    raw_status = str(body.get("status") or ("verified" if is_owner else "candidate")).strip().lower()
+                    status_val = (raw_status if raw_status in ("verified", "candidate") else "verified") if is_owner else "candidate"
                     source_model = str(body.get("source_model") or "user").strip()
-                    evidence = str(body.get("evidence") or ("user_manual" if status_val == "verified" else "")).strip()
+                    evidence = str(body.get("evidence") or ("user_manual" if status_val == "verified" else "user_suggestion")).strip()
                     saved = app_state.memory.save_lesson(
                         kind,
                         title,
@@ -567,6 +590,7 @@ def make_handler(app_state: DoozAppState):
                         source_model=source_model,
                         confidence=1.0 if status_val == "verified" else 0.7,
                         evidence=evidence,
+                        tags=tags,
                     )
                     self._send_json(
                         {
@@ -574,6 +598,7 @@ def make_handler(app_state: DoozAppState):
                             "saved": saved,
                             "items": app_state.memory.list_lessons(40),
                             "stats": app_state.memory.stats(),
+                            "tags": app_state.memory.list_tags(),
                         }
                     )
                 except ValueError as exc:
@@ -581,6 +606,9 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/memory/verify":
+                if not self._is_local_or_authed():
+                    self._send_json({"ok": False, "error": "اعتماد الدروس متاح للمالك فقط."}, 403)
+                    return
                 raw_id = body.get("id")
                 try:
                     lesson_id = int(raw_id)
@@ -597,8 +625,29 @@ def make_handler(app_state: DoozAppState):
                         "verified": updated,
                         "items": app_state.memory.list_lessons(40),
                         "stats": app_state.memory.stats(),
+                        "tags": app_state.memory.list_tags(),
                     }
                 )
+                return
+
+            if path == "/api/memory/import":
+                if not self._is_local_or_authed():
+                    self._send_json({"ok": False, "error": "استيراد الذاكرة متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    # Accept Dooz export JSON directly, {"items": [...]}, or {"data": ...}.
+                    target_payload = body.get("data") if "data" in body else body
+                    result = app_state.memory.import_memory(target_payload)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            **result,
+                            "stats": app_state.memory.stats(),
+                            "tags": app_state.memory.list_tags(),
+                        }
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
             if path == "/api/tools/toggle":
@@ -835,6 +884,9 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"error": "مطلوب رمز دخول صالح (DOOZ_ACCESS_TOKEN)."}, 401)
                 return
             if path == "/api/memory":
+                if not self._is_local_or_authed():
+                    self._send_json({"ok": False, "error": "حذف أو رفض الدروس متاح للمالك فقط."}, 403)
+                    return
                 raw_id = (query.get("id") or [""])[0]
                 if not raw_id.isdigit():
                     self._send_json({"error": "معرّف الدرس غير صالح."}, 400)
@@ -854,9 +906,14 @@ def make_handler(app_state: DoozAppState):
     return DoozHandler
 
 
-def create_server(host: str | None = None, port: int | None = None, data_dir: Path | None = None) -> tuple[ThreadingHTTPServer, DoozAppState]:
+def create_server(
+    host: str | None = None,
+    port: int | None = None,
+    data_dir: Path | None = None,
+    load_env: bool = True,
+) -> tuple[ThreadingHTTPServer, DoozAppState]:
     """Instantiate a configured ThreadingHTTPServer ready for run or testing."""
-    app_state = DoozAppState(data_dir=data_dir)
+    app_state = DoozAppState(data_dir=data_dir, load_env=load_env)
     bind_host = host if host is not None else config.get_host()
     bind_port = port if port is not None else config.get_port()
     server = ThreadingHTTPServer((bind_host, bind_port), make_handler(app_state))

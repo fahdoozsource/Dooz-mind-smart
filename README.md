@@ -1,13 +1,14 @@
-# Dooz Mind Smart ⚡ (v2.3.0)
+# Dooz Mind Smart ⚡ (v2.4.0)
 
 مساعد ذكاء اصطناعي ووكيل برمجي خفيف، منظم، ومتعدد النماذج — مصمم ليعمل مباشرة على **أندرويد (Termux)** بدون اعتماديات ثقيلة، وجاهز للربط لاحقاً بموقع سحابي أو واجهة **Cloudflare** وتطبيق موبايل.
 
 ## المميزات الأساسية
 - **توجيه ذكي تلقائي (`auto`) + Failover و Circuit Breaker:** يختار تلقائياً النموذج الأنسب ومستوى التفكير لكل رسالة: سريع للمحادثات الخفيفة (`gemini-3.5-flash-lite`)، متوازن للشرح والتصميم (`gemini-3.6-flash`)، وعميق للكود وتحليل GitHub (`gemini-3.8-flash` بمستوى تفكير `high`). يدعم أيضاً مزودي OpenAI-Compatible (OpenAI / Groq / OpenRouter / Ollama) وAnthropic Claude مع وضع معاينة محلي واضح (`demo-local`).
 - **عرض خطوات التفكير (`🧠 خطوات التفكير`):** يلتقط أجزاء التفكير الفعلية (`thought: true`) من نماذج Gemini 3.x ويعرضها منفصلة في بطاقة قابلة للطي فوق الرد عبر بث SSE حي، مع خيار تشغيل/إيقاف `include_thoughts` من الإعدادات.
-- **ذاكرة تعلّم ذاتي موثّقة من مستويين:**
+- **ذاكرة تعلّم ذاتي موثّقة من مستويين (مع لوحة اعتماد ظاهرة على الصفحة الرئيسية + استيراد JSON + تصنيفات ووسوم):**
   1. `موثّقة (verified)`: دروس اعتمدها المالك أو أضافها يدوياً — هي **الوحيدة** التي تدخل إجابات النظام وتُسجَّل في `data/decisions_log.md` مع عدّاد استخدام (`uses`).
-  2. `بانتظار الاعتماد (candidate)`: دروس يقترحها النظام تلقائياً عبر `<<LEARN>>...<</LEARN>>` بعد حلول مدعومة بأدلة/أدوات، مع المصدر (`source_model`) ونسبة الثقة والدليل — وتبقى معزولة تماماً حتى يضغط المالك `اعتماد ✓` أو `رفض ✕` (ومع زر تصدير JSON وأمر `/learn`).
+  2. `بانتظار الاعتماد (candidate)`: دروس يقترحها النظام عبر `<<LEARN>>...<</LEARN>>` أو تُستورد من ملف JSON (`POST /api/memory/import`) — تبقى معزولة تماماً حتى يضغط المالك `اعتماد ✓` أو `رفض ✕` من **لوحة الذاكرة الظاهرة مباشرة أعلى الصفحة** (مقيّدة بـ `is_owner` لتهيئة دخول المالك لاحقاً) أو من درج الذاكرة.
+  3. **فئات ووسوم (`kind` + `tags`):** 7 تصنيفات جاهزة (`درس`، `خطأ وإصلاح`، `GitHub`، `معمارية`، `برومبت`، `أمان`، `أداة`) مع وسوم قابلة للنقر والبحث والترحيل التلقائي لقاعدة SQLite.
 - **استغناء عن الاعتماديات الثقيلة:** يعمل بمكتبة بايثون القياسية مباشرة (`ThreadingHTTPServer` + `urllib`)، مع دعم اختياري لحزمة `google-genai`.
 - **ذاكرة دائمة من 3 طبقات:**
   1. `system_directive.txt` (مصدر وحيد للهوية والقواعد اللغوية وبوابة التحقق قبل الرد).
@@ -63,9 +64,10 @@ dooz cli                # فتح وكيل سطر الأوامر
 - `POST /reset` : مسح رسائل المحادثة النشطة.
 - `GET /api/chats`, `POST /api/chats/new`, `/switch`, `/rename`, `/delete`, `GET /api/chats/export`.
 - `GET/POST /api/models` : عرض، تبديل (`auto` أو نموذج محدد)، وإضافة النماذج وقائمة الاحتياطي.
-- `GET/POST/DELETE /api/memory` : عرض/بحث (يدعم `?status=verified|candidate`)، حفظ، وحذف/رفض الدروس.
-- `POST /api/memory/verify` : اعتماد درس مقترح (`candidate`) وترقيته إلى `verified`.
-- `GET /api/memory/export` : تصدير الذاكرة كاملة كملف JSON.
+- `GET/POST/DELETE /api/memory` : عرض/بحث (يدعم `?status=verified|candidate&kind=...&tag=...`)، حفظ مع `kind` و`tags`، وحذف/رفض الدروس (محمي بـ `is_owner`).
+- `POST /api/memory/verify` : اعتماد درس مقترح (`candidate`) وترقيته إلى `verified` (للمالك فقط).
+- `POST /api/memory/import` : استيراد دروس JSON وإجبار وضعها في `candidate` للمراجعة بحد ثقة `0.75` (للمالك فقط).
+- `GET /api/memory/export` : تصدير الذاكرة كاملة مع التصنيفات والوسوم كملف JSON (للمالك فقط).
 - `GET /api/tools`, `POST /api/tools/toggle`, `POST /api/tools/run`.
 - `GET/POST /api/settings` : مستوى التفكير، `include_thoughts`، التحويل التلقائي، الصوت، والتوجيه الأساسي.
 - `GET /api/github/status`, `GET /api/github/repos`, `GET /api/github/repo`, `GET /api/github/file`, `POST /api/github/link`, `POST /api/github/connect`.

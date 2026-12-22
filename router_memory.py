@@ -58,9 +58,33 @@ def classify_prompt(prompt: str) -> dict[str, str]:
     return {"tier": "fast", "thinking_level": "medium", "reason": "fast: chat"}
 
 
-def _extract_learn_items(text: str) -> list[dict[str, str]]:
+def normalize_tags(raw: Any, max_tags: int = 8) -> str:
+    """Normalize a list or comma-separated string of tags into a clean CSV string."""
+    if raw is None:
+        return ""
+    if isinstance(raw, list):
+        parts = [str(item) for item in raw]
+    elif isinstance(raw, str):
+        parts = re.split(r"[,،;\n]+", raw)
+    else:
+        return ""
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        cleaned = re.sub(r"[^\w\u0600-\u06FF.+-]+", "-", part.strip().lower()).strip("-._")
+        cleaned = cleaned[:32]
+        if not cleaned or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        out.append(cleaned)
+        if len(out) >= max_tags:
+            break
+    return ",".join(out)
+
+
+def _extract_learn_items(text: str) -> list[dict[str, Any]]:
     """Extract structured <<LEARN>> JSON blocks safely without trusting malformed JSON."""
-    items: list[dict[str, str]] = []
+    items: list[dict[str, Any]] = []
     for match in _LEARN_TAG_RE.finditer(text or ""):
         try:
             parsed = json.loads(match.group(1))
@@ -73,6 +97,7 @@ def _extract_learn_items(text: str) -> list[dict[str, str]]:
                     "title": str(parsed["title"]).strip()[:160],
                     "root_cause": str(parsed.get("root_cause") or "").strip()[:400],
                     "fix": str(parsed["fix"]).strip()[:800],
+                    "tags": normalize_tags(parsed.get("tags")),
                 }
             )
     return items[:3]
@@ -143,7 +168,8 @@ def init_db(db_path: Path | None = None) -> None:
                     source_model TEXT NOT NULL DEFAULT 'user',
                     confidence REAL NOT NULL DEFAULT 1.0,
                     evidence TEXT NOT NULL DEFAULT '',
-                    uses INTEGER NOT NULL DEFAULT 0
+                    uses INTEGER NOT NULL DEFAULT 0,
+                    tags TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
@@ -155,6 +181,7 @@ def init_db(db_path: Path | None = None) -> None:
                 ("confidence", "REAL NOT NULL DEFAULT 1.0"),
                 ("evidence", "TEXT NOT NULL DEFAULT ''"),
                 ("uses", "INTEGER NOT NULL DEFAULT 0"),
+                ("tags", "TEXT NOT NULL DEFAULT ''"),
             ]
             for col_name, col_def in migrations:
                 if col_name not in existing_cols:
@@ -171,6 +198,7 @@ def init_db(db_path: Path | None = None) -> None:
             )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_created ON memory(created_at DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_status ON memory(status)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_kind ON memory(kind)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache(expires_at)")
             conn.commit()
 
@@ -204,10 +232,11 @@ class MemoryStore:
         source_model: str = "user",
         confidence: float = 1.0,
         evidence: str = "",
+        tags: str | list[str] = "",
     ) -> bool:
         """Persist a deduplicated lesson. Verified lessons are mirrored to Markdown and recalled into prompts."""
         init_db(self.db_path)
-        clean_kind = (kind or "general").strip()[:40]
+        clean_kind = (kind or "lesson").strip().lower()[:40]
         clean_title = (title or "").strip()[:160]
         clean_cause = (root_cause or "").strip()[:400]
         clean_fix = (fix or "").strip()[:800]
@@ -215,6 +244,7 @@ class MemoryStore:
         clean_source = (source_model or "user").strip()[:80]
         clean_conf = max(0.0, min(1.0, float(confidence)))
         clean_ev = (evidence or "").strip()[:240]
+        clean_tags = normalize_tags(tags)
         if not clean_title or not clean_fix:
             raise ValueError("عنوان الدرس والحل مطلوبان.")
 
@@ -228,13 +258,13 @@ class MemoryStore:
                     """
                     INSERT OR IGNORE INTO memory(
                         kind, key_hash, title, root_cause, fix, payload, created_at,
-                        status, source_model, confidence, evidence, uses
+                        status, source_model, confidence, evidence, uses, tags
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
                     """,
                     (
                         clean_kind, key_hash, clean_title, clean_cause, clean_fix, raw, time.time(),
-                        clean_status, clean_source, clean_conf, clean_ev,
+                        clean_status, clean_source, clean_conf, clean_ev, clean_tags,
                     ),
                 )
                 inserted = cur.rowcount > 0
@@ -249,7 +279,7 @@ class MemoryStore:
                 conn.commit()
 
         if inserted and clean_status == "verified":
-            self._sync_markdown_log(clean_kind, clean_title, clean_cause, clean_fix)
+            self._sync_markdown_log(clean_kind, clean_title, clean_cause, clean_fix, clean_tags)
         return inserted
 
     def verify_lesson(self, lesson_id: int) -> dict[str, Any] | None:
@@ -258,7 +288,7 @@ class MemoryStore:
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
                 row = conn.execute(
-                    "SELECT id, kind, title, root_cause, fix, status FROM memory WHERE id = ?",
+                    "SELECT id, kind, title, root_cause, fix, status, tags FROM memory WHERE id = ?",
                     (int(lesson_id),),
                 ).fetchone()
                 if not row:
@@ -269,58 +299,96 @@ class MemoryStore:
                 )
                 conn.commit()
                 updated = conn.execute(
-                    "SELECT id, kind, title, root_cause, fix, created_at, status, source_model, confidence, evidence, uses FROM memory WHERE id = ?",
+                    "SELECT id, kind, title, root_cause, fix, created_at, status, source_model, confidence, evidence, uses, tags FROM memory WHERE id = ?",
                     (int(lesson_id),),
                 ).fetchone()
         if row["status"] != "verified":
-            self._sync_markdown_log(row["kind"], row["title"], row["root_cause"], row["fix"])
+            self._sync_markdown_log(row["kind"], row["title"], row["root_cause"], row["fix"], row["tags"])
         return dict(updated) if updated else None
 
-    def _sync_markdown_log(self, kind: str, title: str, root_cause: str, fix: str) -> None:
+    def _sync_markdown_log(self, kind: str, title: str, root_cause: str, fix: str, tags: str = "") -> None:
         header = "# سجل الدروس والقرارات — Dooz Mind Smart\n\n"
         existing = self.md_log_path.read_text(encoding="utf-8") if self.md_log_path.exists() else header
         cause_part = f" | السبب: {root_cause}" if root_cause else ""
-        line = f"- [{kind}] **{title}**{cause_part} | الحل: {fix}\n"
+        tags_part = f" | وسوم: {tags}" if tags else ""
+        line = f"- [{kind}] **{title}**{cause_part} | الحل: {fix}{tags_part}\n"
         atomic_write_text(self.md_log_path, existing + line)
 
-    def list_lessons(self, limit: int = 50, status: str | None = None) -> list[dict[str, Any]]:
+    def list_lessons(
+        self,
+        limit: int = 50,
+        status: str | None = None,
+        kind: str | None = None,
+        tag: str | None = None,
+    ) -> list[dict[str, Any]]:
         init_db(self.db_path)
         capped = max(1, min(200, int(limit)))
-        cols = "id, kind, title, root_cause, fix, created_at, status, source_model, confidence, evidence, uses"
+        cols = "id, kind, title, root_cause, fix, created_at, status, source_model, confidence, evidence, uses, tags"
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status in ("verified", "candidate"):
+            clauses.append("status = ?")
+            params.append(status)
+        if kind and str(kind).strip():
+            clauses.append("lower(kind) = ?")
+            params.append(str(kind).strip().lower())
+        norm_tag = normalize_tags(tag, max_tags=1) if tag else ""
+        if norm_tag:
+            clauses.append("(',' || lower(tags) || ',') LIKE ?")
+            params.append(f"%,{norm_tag},%")
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        order = "ORDER BY created_at DESC" if status in ("verified", "candidate") else "ORDER BY (status = 'verified') DESC, created_at DESC"
+        params.append(capped)
+        with _DB_LOCK:
+            with contextlib.closing(_connect_db(self.db_path)) as conn:
+                rows = conn.execute(
+                    f"SELECT {cols} FROM memory{where} {order} LIMIT ?",
+                    tuple(params),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_tags(self, status: str | None = None, limit: int = 30) -> list[str]:
+        init_db(self.db_path)
+        counts: dict[str, int] = {}
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
                 if status in ("verified", "candidate"):
-                    rows = conn.execute(
-                        f"SELECT {cols} FROM memory WHERE status = ? ORDER BY created_at DESC LIMIT ?",
-                        (status, capped),
-                    ).fetchall()
+                    rows = conn.execute("SELECT tags FROM memory WHERE status = ? AND tags != ''", (status,)).fetchall()
                 else:
-                    rows = conn.execute(
-                        f"SELECT {cols} FROM memory ORDER BY (status = 'verified') DESC, created_at DESC LIMIT ?",
-                        (capped,),
-                    ).fetchall()
-        return [dict(r) for r in rows]
+                    rows = conn.execute("SELECT tags FROM memory WHERE tags != ''").fetchall()
+        for row in rows:
+            for t in str(row[0] or "").split(","):
+                clean = t.strip()
+                if clean:
+                    counts[clean] = counts.get(clean, 0) + 1
+        ranked = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+        return [name for name, _ in ranked[: max(1, int(limit))]]
 
     def search_lessons(
         self,
         query: str,
         limit: int = 5,
         status: str | None = "verified",
+        kind: str | None = None,
+        tag: str | None = None,
         count_use: bool = False,
     ) -> list[dict[str, Any]]:
-        """Score lessons by keyword overlap. Defaults to verified memory only so unreviewed drafts never pollute prompts."""
-        lessons = self.list_lessons(limit=200, status=status)
+        """Score lessons by keyword & tag overlap. Defaults to verified memory only so unreviewed drafts never pollute prompts."""
+        lessons = self.list_lessons(limit=200, status=status, kind=kind, tag=tag)
         tokens = _tokenize_query(query)
         if not tokens:
             selected = lessons[: max(1, min(20, int(limit)))]
         else:
             scored: list[tuple[int, float, dict[str, Any]]] = []
             for item in lessons:
-                haystack = f"{item['kind']} {item['title']} {item['root_cause']} {item['fix']}".lower()
+                tags_low = str(item.get("tags") or "").lower()
+                haystack = f"{item['kind']} {item['title']} {item['root_cause']} {item['fix']} {tags_low}".lower()
                 score = 0
                 for tok in tokens:
                     if tok in item["title"].lower():
                         score += 3
+                    elif tok in tags_low:
+                        score += 2
                     elif tok in haystack:
                         score += 1
                 if score > 0:
@@ -344,8 +412,77 @@ class MemoryStore:
             "version": config.APP_VERSION,
             "exported_at": time.time(),
             "stats": self.stats(),
+            "categories": config.MEMORY_CATEGORIES,
             "verified": verified,
             "candidates": candidates,
+        }
+
+    def import_memory(self, payload: Any, max_items: int = 100) -> dict[str, int]:
+        """Import JSON lessons strictly into candidate queue so nothing enters trusted memory without owner approval."""
+        raw_items: list[Any] = []
+        if isinstance(payload, list):
+            raw_items = payload
+        elif isinstance(payload, dict):
+            if isinstance(payload.get("items"), list):
+                raw_items.extend(payload["items"])
+            if isinstance(payload.get("verified"), list):
+                raw_items.extend(payload["verified"])
+            if isinstance(payload.get("candidates"), list):
+                raw_items.extend(payload["candidates"])
+        else:
+            raise ValueError("صيغة ملف JSON غير مدعومة (أرسل كائناً أو قائمة دروس).")
+
+        if not raw_items:
+            raise ValueError("لا توجد دروس قابلة للاستيراد في الملف.")
+
+        imported = 0
+        skipped_duplicates = 0
+        skipped_invalid = 0
+
+        for entry in raw_items[:max_items]:
+            if not isinstance(entry, dict):
+                skipped_invalid += 1
+                continue
+            title = str(entry.get("title") or "").strip()
+            fix = str(entry.get("fix") or "").strip()
+            if not title or not fix:
+                skipped_invalid += 1
+                continue
+            kind = str(entry.get("kind") or "lesson").strip()
+            root_cause = str(entry.get("root_cause") or "").strip()
+            source_model = str(entry.get("source_model") or "json_import").strip()
+            raw_ev = str(entry.get("evidence") or "").strip()
+            evidence = (f"import:{raw_ev}" if raw_ev and not raw_ev.startswith("import:") else (raw_ev or "json_import"))[:240]
+            try:
+                raw_conf = float(entry.get("confidence", 0.7))
+            except (TypeError, ValueError):
+                raw_conf = 0.7
+            # Imported items are NEVER blindly trusted: cap confidence at 0.75 and force status='candidate'.
+            safe_conf = max(0.1, min(0.75, raw_conf))
+            tags = normalize_tags(entry.get("tags"))
+            try:
+                saved = self.save_lesson(
+                    kind=kind,
+                    title=title,
+                    root_cause=root_cause,
+                    fix=fix,
+                    status="candidate",
+                    source_model=source_model,
+                    confidence=safe_conf,
+                    evidence=evidence,
+                    tags=tags,
+                )
+                if saved:
+                    imported += 1
+                else:
+                    skipped_duplicates += 1
+            except ValueError:
+                skipped_invalid += 1
+
+        return {
+            "imported": imported,
+            "skipped_duplicates": skipped_duplicates,
+            "skipped_invalid": skipped_invalid,
         }
 
     def delete_lesson(self, lesson_id: int) -> bool:
@@ -1687,6 +1824,7 @@ class ModelRouter:
                                 source_model=model_id,
                                 confidence=0.8 if tools_used else 0.65,
                                 evidence=",".join(tools_used)[:120] or "ai_extracted",
+                                tags=item.get("tags") or "",
                             )
                             if saved:
                                 learned_candidates += 1
