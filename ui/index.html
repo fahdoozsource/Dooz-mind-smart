@@ -1233,6 +1233,7 @@
       let activeAudio = null;
       let activeAudioUrl = null;
       let activeSpeakBtn = null;
+      let ttsSeq = 0;
 
       const el = (id) => document.getElementById(id);
       const chatBox = el('chat-box');
@@ -1429,9 +1430,18 @@
       }
 
       function stopSpeaking() {
+        ttsSeq += 1;
         if (activeAudio) {
-          try { activeAudio.pause(); activeAudio.src = ''; } catch (err) {}
+          const oldAudio = activeAudio;
           activeAudio = null;
+          // Clear handlers BEFORE clearing src so Chrome doesn't fire onerror after onended/stop.
+          oldAudio.onended = null;
+          oldAudio.onerror = null;
+          try {
+            oldAudio.pause();
+            oldAudio.removeAttribute('src');
+            oldAudio.load();
+          } catch (err) {}
         }
         if (activeAudioUrl) {
           try { URL.revokeObjectURL(activeAudioUrl); } catch (err) {}
@@ -1446,7 +1456,8 @@
         }
       }
 
-      function speakBrowserFallback(clean, btn) {
+      function speakBrowserFallback(clean, btn, reqId) {
+        if (reqId !== undefined && reqId !== ttsSeq) return;
         if (!('speechSynthesis' in window)) {
           toast('النطق غير مدعوم في هذا المتصفح');
           return;
@@ -1459,8 +1470,8 @@
           : (voices.find((v) => /ar[-_]?SA/i.test(v.lang)) || voices.find((v) => /^ar(?![-_]?EG)/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null);
         utt.lang = preferEgy ? 'ar-EG' : 'ar-SA';
         utt.rate = 0.98;
-        utt.onend = () => { if (activeSpeakBtn === btn) stopSpeaking(); };
-        utt.onerror = () => { if (activeSpeakBtn === btn) stopSpeaking(); };
+        utt.onend = () => { if (reqId === undefined || reqId === ttsSeq) stopSpeaking(); };
+        utt.onerror = () => { if (reqId === undefined || reqId === ttsSeq) stopSpeaking(); };
         if (btn) { btn.textContent = 'إيقاف'; activeSpeakBtn = btn; }
         window.speechSynthesis.speak(utt);
       }
@@ -1474,6 +1485,9 @@
         const clean = stripCodeForSpeech(text).slice(0, 900);
         if (!clean) return;
         stopSpeaking();
+        const reqId = ttsSeq;
+        let finished = false;
+        let audioRef = null;
         if (btn) { btn.textContent = 'جاري...'; activeSpeakBtn = btn; }
 
         try {
@@ -1487,25 +1501,45 @@
               style: state.ttsStyle,
             }),
           });
+          if (reqId !== ttsSeq) return;
           if (!res.ok) {
             throw new Error('fallback');
           }
           const blob = await res.blob();
-          activeAudioUrl = URL.createObjectURL(blob);
-          activeAudio = new Audio(activeAudioUrl);
-          activeAudio.onended = () => stopSpeaking();
-          activeAudio.onerror = () => { stopSpeaking(); speakBrowserFallback(clean, btn); };
+          if (reqId !== ttsSeq) return;
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audioRef = audio;
+          activeAudioUrl = url;
+          activeAudio = audio;
+          audio.onended = () => {
+            if (finished || reqId !== ttsSeq) return;
+            finished = true;
+            stopSpeaking();
+          };
+          audio.onerror = () => {
+            if (finished || reqId !== ttsSeq) return;
+            finished = true;
+            stopSpeaking();
+            const fallbackReq = ttsSeq;
+            speakBrowserFallback(clean, btn, fallbackReq);
+          };
           if (btn) btn.textContent = 'إيقاف';
-          await activeAudio.play();
+          await audio.play();
         } catch (err) {
-          if (activeSpeakBtn === btn && btn) {
+          if (finished || reqId !== ttsSeq) return;
+          if (err && err.name === 'AbortError') return;
+          finished = true;
+          if (audioRef && activeAudio === audioRef) {
+            stopSpeaking();
+          } else if (activeSpeakBtn === btn && btn) {
             btn.textContent = btn.dataset.idleLabel || 'استماع';
             activeSpeakBtn = null;
           }
           if (force && !state.ttsConfigured) {
             toast('استخدام صوت المتصفح الاحتياطي (فعّل GEMINI_API_KEY للصوت العصبي)');
           }
-          speakBrowserFallback(clean, btn);
+          speakBrowserFallback(clean, btn, ttsSeq);
         }
       }
 

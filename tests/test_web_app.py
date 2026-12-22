@@ -97,7 +97,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.4.0")
+        self.assertEqual(health["version"], "2.4.1")
         self.assertIn("tools_count", health)
         self.assertIn("verified_lessons", health)
         self.assertIn("pending_lessons", health)
@@ -110,6 +110,11 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIn("تصدير JSON", html)
         self.assertIn("mem-filter-kind", html)
         self.assertIn('placeholder="وسوم..."', html)
+        # Regression check: stopSpeaking must clear handlers before removing src (no double-voice echo)
+        self.assertIn("oldAudio.onerror = null;", html)
+        self.assertIn("oldAudio.removeAttribute('src');", html)
+        self.assertNotIn("activeAudio.src = '';", html)
+        self.assertIn("ttsSeq", html)
 
     def test_chat_lifecycle_and_sse_stream(self) -> None:
         status, raw, _ = self._req("/chat", "POST", {"prompt": "/calc 2**3**2"})

@@ -1,15 +1,20 @@
 # وثيقة الاستمرار — Dooz Mind Smart (`HANDOFF.md`)
 
-> آخر تحديث: 2026-12-21 — الإصدار **v2.4.0** على الفرع `arena/eefe7072-dooz-mind-smart` (غير مدموج في `main`).
+> آخر تحديث: 2026-12-22 — الإصدار **v2.4.1** على الفرع `arena/eefe7072-dooz-mind-smart` (غير مدموج في `main`).
 
 ## 1) الحالة الحالية
-- **الإصدار الحالي:** `v2.4.0` (`config.APP_VERSION = "2.4.0"`).
+- **الإصدار الحالي:** `v2.4.1` (`config.APP_VERSION = "2.4.1"`).
 - **الفرع العامل:** `arena/eefe7072-dooz-mind-smart` (ممنوع الدمج في `main` إلا بإذن صريح من المالك).
-- **التسلسل:** `851b4b9` (v2.3.0) ← `5d07b73` (v2.2.0) ← `0f46ad4` (v2.1.0) ← `75288f9` (v2.0.0).
+- **التسلسل:** `f99bbdd` (v2.4.0) ← `851b4b9` (v2.3.0) ← `5d07b73` (v2.2.0) ← `0f46ad4` (v2.1.0) ← `75288f9` (v2.0.0).
 - **وثيقة Google Drive الحية:** `1Z4Lpb2SQrhFJY2W2aKkdKy07eHo2ZJgUcZn71diNs0Q`.
 - **عدد الأدوات المدمجة:** `12` أداة (GitHub قراءة فقط بالكامل).
 
-## 2) ما أُنجز في v2.4.0
+## 2) ما أُنجز في v2.4.1
+- **إصلاح تكرار/تردد الصوت الثاني بعد انتهاء صوت Gemini العصبي (`ui/index.html`):**
+  - **السبب الجذري:** دالة `stopSpeaking()` كانت تنفّذ `activeAudio.src = ''` قبل فصل `activeAudio.onerror`. في Chrome على أندرويد، بعد انتهاء الصوت العصبي (`onended`) أو الضغط على «إيقاف»، تفريغ `src` يطلق حدث `error` غير متزامن، فيشغّل `onerror` صوت المتصفح القديم (`speechSynthesis`) ليقرأ نفس الكلام مرة ثانية!
+  - **الحل:** فصل `onended = null` و`onerror = null` أولاً، ثم `pause()` و`removeAttribute('src')` و`load()`، مع حارس تسلسل `ttsSeq` وعلم `finished` وتجاهل `AbortError` لمنع أي سباق أو تكرار صوتي.
+
+## 3) ما أُنجز في v2.4.0
 1. **إصلاح خطأ Termux (`test_chat_lifecycle_and_sse_stream` — `TimeoutError`):**
    - **السبب الجذري المثبت من لقطة شاشة `٣:٢٤`:** دالة `DoozAppState.__init__()` كانت تستدعي `config.load_env()` حتى أثناء اختبارات `unittest`. ولأن هاتف المالك يحتوي على `GEMINI_API_KEY` حقيقي داخل `.env`، كان الاختبار `/chat/stream {"prompt":"مرحبا"}` يتصل فعلياً بـ Google Gemini API عبر الإنترنت، فيتجاوز مهلة `5` ثوانٍ ويوقف `scripts/install_termux.sh`.
    - **الحل:** إضافة `load_env: bool = True` إلى `DoozAppState` و`create_server`، وعزل كل متغيرات مفاتيح API داخل `setUp()` في `tests/test_web_app.py` و`tests/test_router_memory.py` (`load_env=False`). الآن كل الاختبارات سريعة ومعزولة تماماً على Termux/Python 3.14 ولا تلمس الشبكة أو `.env`.
@@ -32,6 +37,7 @@
 - أسلوب التواصل: عربي مصري واضح ومباشر، صدق كامل، تسليم جاهز للنسخ ببنود (أ-هـ)، والسؤال في النهاية: «فهمت كل حاجة؟».
 
 ## 4) الدروس المستفادة (الخطأ ← السبب الجذري ← الحل)
+- **تكرار الصوت القديم بعد انتهاء صوت Gemini العصبي في Chrome** ← `activeAudio.src = ''` قبل مسح `onerror` أطلق حدث `error` فشغّل `speechSynthesis` ← مسح `onended/onerror` أولاً ثم `removeAttribute('src')` + حارس `ttsSeq` وعلم `finished`.
 - **`test_chat_lifecycle_and_sse_stream` انتهى بـ `TimeoutError` في Termux** ← `config.load_env()` حمّل `GEMINI_API_KEY` الحقيقي من `.env` أثناء الاختبار فاتصل بالإنترنت ← إضافة `load_env=False` للاختبارات وعزل متغيرات البيئة في `setUp()`.
 - **أمر `dooz` القديم يشغّل `v2.0.0`** ← `alias dooz=` في `~/.bashrc` يحجب wrapper الجديد ← إزالة الـ alias في `scripts/install_termux.sh` وتشغيل `hash -r`.
 - **«مرحبا كيف حالك» صُنّفت `balanced`** ← تطابق كلمة «كيف» ← استثناء التحيات عبر `_GREETING_RE`.

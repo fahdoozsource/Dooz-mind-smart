@@ -20,7 +20,7 @@ RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Dooz Mind Smart"
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.4.1"
 
 MEMORY_CATEGORIES: list[dict[str, str]] = [
     {"id": "lesson", "label": "درس"},
