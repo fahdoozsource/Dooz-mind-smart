@@ -20,7 +20,7 @@ echo $! > "$PID_FILE"
 sleep 2
 
 if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-  echo "✅ تم تشغيل Dooz Mind Smart (PID: $(cat "$PID_FILE"))"
+  echo "✅ تم تشغيل Zimil DooZ (زميل دوز) (PID: $(cat "$PID_FILE"))"
   echo "🌐 الرابط: http://${HOST}:${PORT}"
   curl -s --max-time 3 "http://127.0.0.1:${PORT}/health/mind" || true
   echo ""

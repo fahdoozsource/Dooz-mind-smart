@@ -1,4 +1,4 @@
-"""Built-in safe tools for Dooz Mind Smart (local sandbox + read-only GitHub API)."""
+"""Built-in safe tools for Zimil DooZ (زميل دوز) (local sandbox + read-only GitHub API)."""
 
 from __future__ import annotations
 
@@ -191,7 +191,7 @@ def _github_api_get(api_path: str) -> Any:
     url = "https://api.github.com" + api_path
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "DoozMindSmart/1.5",
+        "User-Agent": f"ZimilDooZ/{config.APP_VERSION}",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     token = config.get_github_token()
@@ -567,6 +567,201 @@ def _tool_file_read(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     }
 
 
+_PLUGIN_RISK_PATTERNS = (
+    ("os.system", "تشغيل أوامر شيل مباشرة"),
+    ("subprocess", "استدعاء عمليات نظام خارجية"),
+    ("eval(", "تنفيذ نص ككود (خطر حقن)"),
+    ("exec(", "تنفيذ نص ككود (خطر حقن)"),
+    ("shutil.rmtree", "حذف مجلدات كاملة"),
+    (".env", "قراءة محتملة لملف الأسرار"),
+    ("GITHUB_TOKEN", "الوصول لتوكن GitHub"),
+    ("GEMINI_API_KEY", "الوصول لمفتاح Gemini"),
+    ("socket.", "اتصال شبكي منخفض المستوى"),
+)
+
+
+def _tool_web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    from providers_extra import safe_web_search
+
+    return safe_web_search(str(args.get("query") or ""), max_results=5)
+
+
+def _tool_open_phone_url(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    import shutil
+    import subprocess
+
+    raw = str(args.get("url") or "").strip()
+    if not raw.startswith("https://") or len(raw) > 800:
+        return {"ok": False, "error": "مسموح فقط بروابط https:// آمنة."}
+    if any(ch in raw for ch in ("\n", "\r", "\x00", "`", ";")):
+        return {"ok": False, "error": "الرابط يحتوي على رموز غير آمنة."}
+    opener = shutil.which("termux-open-url")
+    if not opener:
+        return {
+            "ok": False,
+            "error": "الأمر termux-open-url غير مثبت. افتح الرابط يدوياً أو ثبّت: pkg install termux-api",
+            "url": raw,
+        }
+    try:
+        subprocess.Popen([opener, raw], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {"ok": True, "opened": raw, "note": "تم إرسال الرابط إلى نظام أندرويد لفتحه."}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "url": raw}
+
+
+def inspect_github_plugin(raw_repo: str) -> dict[str, Any]:
+    """Read-only security audit of a candidate GitHub plugin repository (NEVER executes code)."""
+    ref = parse_github_ref(raw_repo)
+    info = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}")
+    branch = str(info.get("default_branch") or "main")
+    tree_data = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}/git/trees/{urllib.parse.quote(branch, safe='')}?recursive=1")
+    py_files = [
+        str(e.get("path") or "")
+        for e in (tree_data.get("tree") or [])
+        if e.get("type") == "blob" and str(e.get("path") or "").endswith(".py") and not _is_sensitive_path(str(e.get("path") or ""))
+    ][:6]
+
+    findings: list[dict[str, str]] = []
+    for fpath in py_files:
+        try:
+            fdata = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}/contents/{_encode_repo_path(fpath)}?ref={urllib.parse.quote(branch, safe='')}")
+            content = base64.b64decode(fdata.get("content") or "").decode("utf-8", errors="replace")[:40000]
+            for token, desc in _PLUGIN_RISK_PATTERNS:
+                if token in content:
+                    findings.append({"file": fpath, "pattern": token, "reason": desc})
+        except Exception:
+            continue
+
+    risk_level = "high" if any(f["pattern"] in ("os.system", "eval(", "exec(", ".env", "GITHUB_TOKEN", "GEMINI_API_KEY") for f in findings) else ("medium" if findings else "low")
+    return {
+        "ok": True,
+        "repo": ref["full_name"],
+        "branch": branch,
+        "description": str(info.get("description") or "")[:240],
+        "py_files_scanned": py_files,
+        "findings": findings[:20],
+        "risk_level": risk_level,
+        "install_policy": "تُثبّت كمقفولة (disabled) داخل tools/plugins/ فقط بعد موافقة المالك الصريحة.",
+    }
+
+
+def _tool_plugin_inspect_github(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or "").strip()
+    if not raw_repo:
+        return {"ok": False, "error": "حدد رابط أو اسم مستودع الأداة (owner/repo)."}
+    return inspect_github_plugin(raw_repo)
+
+
+def _github_api_write(method: str, api_path: str, payload: dict[str, Any], token: str) -> Any:
+    """Owner-only scoped write helper used EXCLUSIVELY by create_github_pr_safe (never main/master)."""
+    if not token:
+        raise PermissionError("يتطلب فتح Pull Request وجود GITHUB_TOKEN بصلاحية contents/pull_requests في .env.")
+    if not api_path.startswith("/repos/"):
+        raise PermissionError("مسار GitHub API غير مسموح.")
+    url = "https://api.github.com" + api_path
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "User-Agent": f"ZimilDooZ/{config.APP_VERSION}",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")[:260]
+        raise RuntimeError(f"GitHub HTTP {exc.code}: {body}") from exc
+
+
+def create_github_pr_safe(
+    raw_repo: str,
+    file_path: str,
+    new_content: str,
+    title: str,
+    summary: str = "",
+    token: str | None = None,
+) -> dict[str, Any]:
+    """Create a safe NEW branch + single-file commit + Pull Request link (NEVER pushes to main/master)."""
+    import time as _time
+
+    use_token = (token if token is not None else config.get_github_token()).strip()
+    ref = parse_github_ref(raw_repo)
+    rel_file = (file_path or "").strip().lstrip("/")
+    if not rel_file or _is_sensitive_path(rel_file) or ".." in rel_file.split("/"):
+        raise PermissionError("مسار الملف غير آمن أو حساس.")
+    if not (title or "").strip():
+        raise ValueError("يجب كتابة عنوان واضح لطلب الدمج (PR).")
+    if not use_token:
+        raise PermissionError("أضف GITHUB_TOKEN بصلاحية الكتابة/PR في .env لتفعيل إنشاء Pull Requests.")
+
+    info = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}")
+    base_branch = str(info.get("default_branch") or "main")
+    ref_info = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}/git/ref/heads/{urllib.parse.quote(base_branch, safe='')}")
+    base_sha = str(((ref_info.get("object") or {}).get("sha")) or "")
+    if not base_sha:
+        raise RuntimeError("تعذر قراءة SHA الخاص بالفرع الأساسي.")
+
+    new_branch = f"zimil-edit-{int(_time.time())}"
+    if new_branch.lower() in ("main", "master"):
+        raise PermissionError("ممنوع الكتابة مباشرة على main أو master.")
+    _github_api_write(
+        "POST",
+        f"/repos/{ref['owner']}/{ref['repo']}/git/refs",
+        {"ref": f"refs/heads/{new_branch}", "sha": base_sha},
+        use_token,
+    )
+
+    existing_sha = ""
+    try:
+        cur = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}/contents/{_encode_repo_path(rel_file)}?ref={urllib.parse.quote(new_branch, safe='')}")
+        if isinstance(cur, dict) and cur.get("sha"):
+            existing_sha = str(cur["sha"])
+    except Exception:
+        existing_sha = ""
+
+    commit_payload: dict[str, Any] = {
+        "message": title.strip()[:120],
+        "content": base64.b64encode(new_content.encode("utf-8")).decode("ascii"),
+        "branch": new_branch,
+    }
+    if existing_sha:
+        commit_payload["sha"] = existing_sha
+    _github_api_write(
+        "PUT",
+        f"/repos/{ref['owner']}/{ref['repo']}/contents/{_encode_repo_path(rel_file)}",
+        commit_payload,
+        use_token,
+    )
+
+    pr = _github_api_write(
+        "POST",
+        f"/repos/{ref['owner']}/{ref['repo']}/pulls",
+        {
+            "title": title.strip()[:120],
+            "head": new_branch,
+            "base": base_branch,
+            "body": (summary.strip() or "تعديل مقترح من Zimil DooZ (زميل دوز) للمراجعة والدمج اليدوي من المالك."),
+        },
+        use_token,
+    )
+    return {
+        "ok": True,
+        "repo": ref["full_name"],
+        "branch": new_branch,
+        "base": base_branch,
+        "pr_number": pr.get("number"),
+        "pr_url": pr.get("html_url") or "",
+        "note": "تم إنشاء Pull Request على فرع منفصل — راجعه واضغط Merge على GitHub ثم نفّذ dooz update في Termux.",
+    }
+
+
 def register_builtin_tools(registry: ToolRegistry) -> None:
     """Register all safe built-in tools."""
     registry.register(
@@ -675,6 +870,33 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={"query": "كلمات البحث (فارغ لعرض أحدث الجلسات)", "limit": "عدد النتائج (اختياري)"},
             handler=_tool_sessions_search,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="web_search",
+            description="البحث الآمن في الإنترنت (للقراءة فقط) عن المعلومات الحديثة أو المراجع التقنية.",
+            permission="read_only",
+            parameters={"query": "كلمات البحث"},
+            handler=_tool_web_search,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="open_phone_url",
+            description="فتح رابط https آمن في متصفح Chrome أو تطبيق على الهاتف عبر termux-open-url (عند توفر termux-api).",
+            permission="read_only",
+            parameters={"url": "رابط https:// آمن مثل بحث Google أو YouTube"},
+            handler=_tool_open_phone_url,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="plugin_inspect_github",
+            description="فحص أمان مستودع إضافة/أداة على GitHub للقراءة فقط قبل تنزيلها أو تفعيلها.",
+            permission="read_only",
+            parameters={"repo": "owner/repo أو رابط github.com"},
+            handler=_tool_plugin_inspect_github,
         )
     )
     registry.register(

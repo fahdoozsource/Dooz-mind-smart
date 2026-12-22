@@ -1,1 +1,1 @@
-"""Test suite for Dooz Mind Smart."""
+"""Test suite for Zimil DooZ (زميل دوز)."""

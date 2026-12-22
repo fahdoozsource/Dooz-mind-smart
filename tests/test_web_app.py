@@ -80,8 +80,8 @@ class TestWebAppServer(unittest.TestCase):
     def test_static_and_health_endpoints(self) -> None:
         status, html, hdrs = self._req("/")
         self.assertEqual(status, 200)
-        self.assertIn("Dooz Mind Smart", html)
-        self.assertIn('placeholder="اكتب رسالتك"', html)
+        self.assertIn("Zimil DooZ", html)
+        self.assertIn('placeholder="اكتب رسالتك لزميل دوز..."', html)
         self.assertNotIn("نطق مصري", html)
         self.assertIn("text/html", hdrs.get("Content-Type", ""))
 
@@ -97,7 +97,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "1.5.1")
+        self.assertEqual(health["version"], "2.0.0")
         self.assertIn("tools_count", health)
         self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)

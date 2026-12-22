@@ -1,4 +1,4 @@
-"""Central configuration and environment loader for Dooz Mind Smart."""
+"""Central configuration and environment loader for Zimil DooZ (زميل دوز)."""
 
 from __future__ import annotations
 
@@ -19,15 +19,21 @@ CHATS_PATH = DATA_DIR / "chats_history.json"
 RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
-APP_NAME = "Dooz Mind Smart"
-APP_VERSION = "1.5.1"
+APP_NAME = "Zimil DooZ"
+APP_NAME_AR = "زميل دوز"
+APP_VERSION = "2.0.0"
 
 DEFAULT_STALE_DAYS = 60
+UNDO_WINDOW_SECONDS = 300         # 5-minute undo window after approve/reject/vote
+DECISION_LOG_TTL_SECONDS = 86400  # 24-hour display retention (approved lessons stay permanently!)
+LEARNING_TURN_INTERVAL = 3        # ذكرياتو checks every 3 user turns
+LEARNING_DIGEST_SECONDS = 43200   # 12-hour optional review window
+RADAR_SCAN_INTERVAL_SECONDS = 86400  # Daily free model radar
 
-# Verified Dec 2026 Gemini Standard tier pricing (USD per 1M tokens).
-# Note: Gemini 3.6 Flash / 3.8 Flash promotional pricing applies through Dec 31, 2026.
-# Any model not listed here returns None ("غير متاح") — never fabricated.
+# Verified Dec 2026 Standard-tier pricing (USD per 1M tokens).
+# Models without verified official pricing return None ("غير متاح") — never fabricated.
 MODEL_PRICING_PER_1M_USD: dict[str, dict[str, float]] = {
+    "gemini-4-hydrogen": {"input": 1.50, "output": 7.50, "cached": 0.15},
     "gemini-3.5-flash-lite": {"input": 0.30, "output": 2.50, "cached": 0.03},
     "gemini-3.6-flash": {"input": 0.75, "output": 3.75, "cached": 0.075},
     "gemini-3.8-flash": {"input": 0.75, "output": 3.75, "cached": 0.075},
@@ -57,6 +63,7 @@ def estimate_model_cost(
     ) / 1_000_000.0
     return round(total, 8)
 
+
 MEMORY_CATEGORIES: list[dict[str, str]] = [
     {"id": "lesson", "label": "درس"},
     {"id": "bug", "label": "خطأ وإصلاح"},
@@ -67,32 +74,44 @@ MEMORY_CATEGORIES: list[dict[str, str]] = [
     {"id": "tool", "label": "أداة"},
 ]
 
-# Current Gemini API model IDs verified for Dec 2026:
-# - auto: smart deterministic router selecting fast/balanced/deep model & thinking level per prompt
-# - gemini-3.5-flash-lite: active GA fast/cost-effective model (replacement for deprecated gemini-2.5-flash)
-# - gemini-3.6-flash: active GA balanced model (replacement for retired gemini-2.0-flash)
-# - gemini-3.8-flash: active GA deep reasoning model (replacement for deprecated gemini-2.5-pro)
+# Verified Dec 2026 free-tier friendly model catalog.
+# Sources: aistudio.google.com/docs/models, startupcredits.fyi, klymentiev.com (Dec 2026).
 DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
     {
         "id": "auto",
         "provider": "auto",
         "label": "ذكي تلقائي (Auto)",
         "tier": "auto",
-        "description": "يختار النموذج ومستوى التفكير تلقائياً حسب صعوبة السؤال (سريع للدردشة، عميق للكود وGitHub)",
+        "description": "باشمدير يختار أسرع وأدق نموذج متاح ومجاني تلقائياً حسب المهمة",
+    },
+    # Google Gemini free tier (AI Studio)
+    {
+        "id": "gemini-3.1-flash-lite",
+        "provider": "gemini",
+        "label": "Gemini 3.1 Flash-Lite",
+        "tier": "fast",
+        "description": "أحدث نموذج فائق السرعة والخفة (باقة AI Studio المجانية)",
     },
     {
         "id": "gemini-3.5-flash-lite",
         "provider": "gemini",
         "label": "Gemini 3.5 Flash-Lite",
         "tier": "fast",
-        "description": "سريع وخفيف ومثالي للشات اليومي والتصنيف والمهام السريعة",
+        "description": "سريع وخفيف ومثالي للشات اليومي والتصنيف",
+    },
+    {
+        "id": "gemini-4-hydrogen",
+        "provider": "gemini",
+        "label": "Gemini 4 Hydrogen",
+        "tier": "balanced",
+        "description": "الترقية الرسمية لـ 3.6/3.7 Flash — ذكاء وسرعة وتوازن ممتاز (باقة مجانية)",
     },
     {
         "id": "gemini-3.6-flash",
         "provider": "gemini",
         "label": "Gemini 3.6 Flash",
         "tier": "balanced",
-        "description": "توازن ممتاز بين السرعة والقدرة البرمجية والتحليل",
+        "description": "احتياطي متوازن (مجدول للتقاعد 28 يناير 2027 — البديل: Gemini 4 Hydrogen)",
     },
     {
         "id": "gemini-3.8-flash",
@@ -100,6 +119,59 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "label": "Gemini 3.8 Flash",
         "tier": "deep",
         "description": "استدلال عميق ومراجعة الكود المعقد والتخطيط المعماري",
+    },
+    # Groq free tier (no card: 30 RPM, 1,000 RPD, 200K TPD)
+    {
+        "id": "groq/openai/gpt-oss-120b",
+        "provider": "groq",
+        "label": "Groq GPT-OSS 120B",
+        "tier": "deep",
+        "description": "مجاني وسريع جداً عبر Groq (1,000 طلب/يوم بدون بطاقة)",
+    },
+    {
+        "id": "groq/qwen/qwen3.8-27b",
+        "provider": "groq",
+        "label": "Groq Qwen 3.8 27B",
+        "tier": "balanced",
+        "description": "مجاني وسريع وممتاز للعربي والكود عبر Groq",
+    },
+    # OpenRouter :free tier (no card: 20 RPM, 50 RPD free)
+    {
+        "id": "google/gemma-4-31b-it:free",
+        "provider": "openrouter",
+        "label": "Gemma 4 31B (:free)",
+        "tier": "balanced",
+        "description": "مجاني عبر OpenRouter (:free)",
+    },
+    {
+        "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "provider": "openrouter",
+        "label": "Nemotron 3 Ultra (:free)",
+        "tier": "deep",
+        "description": "نموذج عميق مجاني عبر OpenRouter (:free)",
+    },
+    # Cloudflare Workers AI free tier (10,000 Neurons/day shared with FLUX.1 images)
+    {
+        "id": "cf/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "provider": "cloudflare",
+        "label": "Cloudflare Llama 3.3 70B",
+        "tier": "balanced",
+        "description": "مجاني ضمن 10,000 Neurons/يوم في Cloudflare Workers AI",
+    },
+    # Mistral / Cohere free/trial APIs
+    {
+        "id": "mistral/mistral-small-latest",
+        "provider": "mistral",
+        "label": "Mistral Small",
+        "tier": "balanced",
+        "description": "احتياطي عبر Mistral API المجاني/المحدود",
+    },
+    {
+        "id": "cohere/command-a-03-2025",
+        "provider": "cohere",
+        "label": "Cohere Command A",
+        "tier": "balanced",
+        "description": "احتياطي عبر Cohere Trial (1,000 طلب/شهر)",
     },
     {
         "id": "demo-local",
@@ -109,6 +181,9 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "description": "يعمل بدون مفتاح API لاختبار الواجهة والأدوات المحلية والذاكرة",
     },
 ]
+
+# Active free image generation model (Cloudflare Workers AI, 10,000 Neurons/day free without card)
+CLOUDFLARE_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
 # Active Gemini TTS models verified for Dec 2026:
 DEFAULT_TTS_MODELS: list[dict[str, str]] = [
@@ -129,7 +204,8 @@ DEFAULT_TTS_STYLES: dict[str, str] = {
 }
 
 VALID_THINKING_LEVELS = ("minimal", "low", "medium", "high")
-MAX_REQUEST_BYTES = 1 * 1024 * 1024  # 1 MB JSON request body limit
+MAX_REQUEST_BYTES = 1 * 1024 * 1024   # 1 MB JSON request body limit
+MAX_MEDIA_BYTES = 20 * 1024 * 1024    # 20 MB image/short video upload limit (for Termux safety)
 DEFAULT_CACHE_TTL_SECONDS = 3600
 MAX_LESSONS_LIMIT = 500
 MAX_TOOL_STEPS = 4
@@ -221,6 +297,13 @@ def get_default_github_repo() -> str:
     return (os.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
 
 
+def get_cloudflare_config() -> dict[str, str]:
+    return {
+        "account_id": (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip(),
+        "api_token": (os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip(),
+    }
+
+
 def get_google_drive_config() -> dict[str, str]:
     """Read optional Google Drive backup credentials from env without exposing values to clients."""
     return {
@@ -235,6 +318,11 @@ def get_google_drive_config() -> dict[str, str]:
 def get_backups_dir(base_data_dir: Path | None = None) -> Path:
     root = Path(base_data_dir).resolve() if base_data_dir is not None else DATA_DIR
     return root / "backups"
+
+
+def get_generated_dir(base_data_dir: Path | None = None) -> Path:
+    root = Path(base_data_dir).resolve() if base_data_dir is not None else DATA_DIR
+    return root / "generated"
 
 
 _ALLOWED_ENV_KEYS = {"GITHUB_TOKEN", "GITHUB_USERNAME"}
@@ -287,7 +375,7 @@ def load_system_directive() -> str:
         except OSError:
             pass
     return (
-        "أنت Dooz Mind Smart، مساعد تقني دقيق. اكتب بلغة عربية أو إنجليزية سليمة "
+        "أنت Zimil DooZ (زميل دوز)، مساعد تقني ذكي ودقيق. اكتب بلغة عربية أو إنجليزية سليمة "
         "بلا أخطاء، ولا تخترع معلومات غير مؤكدة، وافصل كل كود في كتلة مستقلة بعنوان واضح."
     )
 
@@ -321,13 +409,45 @@ def detect_configured_providers() -> dict[str, dict[str, Any]]:
     groq_key = bool((os.environ.get("GROQ_API_KEY") or "").strip())
     openrouter_key = bool((os.environ.get("OPENROUTER_API_KEY") or "").strip())
     anthropic_key = bool((os.environ.get("ANTHROPIC_API_KEY") or "").strip())
+    cf_cfg = get_cloudflare_config()
+    cf_ok = bool(cf_cfg["account_id"] and cf_cfg["api_token"])
+    mistral_key = bool((os.environ.get("MISTRAL_API_KEY") or "").strip())
+    cohere_key = bool((os.environ.get("COHERE_API_KEY") or "").strip())
     ollama_url = (os.environ.get("OLLAMA_BASE_URL") or "").strip()
 
     return {
         "gemini": {
             "configured": gemini_key,
-            "label": "Google Gemini",
+            "label": "Google Gemini (مجاني + صور/فيديو/صوت)",
             "env_var": "GEMINI_API_KEY",
+        },
+        "groq": {
+            "configured": groq_key,
+            "label": "Groq (مجاني فائق السرعة)",
+            "env_var": "GROQ_API_KEY",
+            "base_url": (os.environ.get("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").strip(),
+        },
+        "openrouter": {
+            "configured": openrouter_key,
+            "label": "OpenRouter (:free)",
+            "env_var": "OPENROUTER_API_KEY",
+            "base_url": (os.environ.get("OPENROUTER_BASE_URL") or "https://openrouter.ai/api/v1").strip(),
+        },
+        "cloudflare": {
+            "configured": cf_ok,
+            "label": "Cloudflare Workers AI (نص + صور FLUX)",
+            "env_var": "CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN",
+            "image_gen": cf_ok,
+        },
+        "mistral": {
+            "configured": mistral_key,
+            "label": "Mistral AI",
+            "env_var": "MISTRAL_API_KEY",
+        },
+        "cohere": {
+            "configured": cohere_key,
+            "label": "Cohere (تجربة 1,000/شهر)",
+            "env_var": "COHERE_API_KEY",
         },
         "openai": {
             "configured": openai_key,
@@ -335,26 +455,14 @@ def detect_configured_providers() -> dict[str, dict[str, Any]]:
             "env_var": "OPENAI_API_KEY",
             "base_url": (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip(),
         },
-        "groq": {
-            "configured": groq_key,
-            "label": "Groq",
-            "env_var": "GROQ_API_KEY",
-            "base_url": (os.environ.get("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").strip(),
-        },
-        "openrouter": {
-            "configured": openrouter_key,
-            "label": "OpenRouter",
-            "env_var": "OPENROUTER_API_KEY",
-            "base_url": (os.environ.get("OPENROUTER_BASE_URL") or "https://openrouter.ai/api/v1").strip(),
-        },
         "anthropic": {
             "configured": anthropic_key,
-            "label": "Anthropic Claude",
+            "label": "Anthropic Claude (مدفوع)",
             "env_var": "ANTHROPIC_API_KEY",
         },
         "ollama": {
             "configured": bool(ollama_url),
-            "label": "Ollama (Local)",
+            "label": "Ollama (محلي بدون نت)",
             "env_var": "OLLAMA_BASE_URL",
             "base_url": ollama_url,
         },
@@ -372,7 +480,7 @@ def has_live_provider() -> bool:
 
 
 def build_available_models(custom_models: list[dict[str, str]] | None = None) -> list[dict[str, str]]:
-    """Build catalog of known + env-configured + user-added models."""
+    """Build catalog of known + env-configured + radar-approved/user-added models."""
     models: list[dict[str, str]] = [dict(item) for item in DEFAULT_MODEL_CATALOG]
     seen = {item["id"] for item in models}
 
@@ -401,7 +509,7 @@ def build_available_models(custom_models: list[dict[str, str]] | None = None) ->
                     str(entry.get("provider") or infer_provider(str(entry["id"]))),
                     str(entry.get("label") or entry["id"]),
                     str(entry.get("tier") or "custom"),
-                    str(entry.get("description") or "نموذج مضاف من المستخدم"),
+                    str(entry.get("description") or "نموذج مضاف من المستخدم أو الرادار"),
                 )
     return models
 
@@ -419,6 +527,12 @@ def infer_provider(model_id: str) -> str:
         return "anthropic"
     if low.startswith("groq/"):
         return "groq"
+    if low.startswith("cf/"):
+        return "cloudflare"
+    if low.startswith("mistral/"):
+        return "mistral"
+    if low.startswith("cohere/"):
+        return "cohere"
     if low.startswith("ollama/"):
         return "ollama"
     if "/" in low:

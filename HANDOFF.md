@@ -1,8 +1,30 @@
-# وثيقة الاستمرار — Dooz Mind Smart (`HANDOFF.md`)
+# وثيقة الاستمرار — Zimil DooZ / زميل دوز (`HANDOFF.md`)
 
-> آخر تحديث: 2026-12-22 — الإصدار **v1.5.1** على الفرع `arena/eefe7072-dooz-mind-smart` (غير مدموج في `main`).
+> آخر تحديث: 2026-12-22 — الإصدار **v2.0.0** على الفرع `arena/eefe7072-dooz-mind-smart` (غير مدموج في `main`).
 
 ## 1) الحالة الحالية
+- **الإصدار الحالي:** `Zimil DooZ (زميل دوز) v2.0.0` (`config.APP_VERSION = "2.0.0"`).
+- **اسم مستودع GitHub والمجلد:** محفوظ كما هو (`Dooz-mind-smart`) حتى لا تنكسر مسارات Termux أو `dooz update`.
+- **الفرع العامل:** `arena/eefe7072-dooz-mind-smart` (ممنوع الدمج في `main` إلا بإذن صريح «أدمج»).
+- **الاختبارات:** `50/50` اختبار ناجح مع `-W error::ResourceWarning` + `py_compile` + `bash -n` + `node --check` + `SECRETS_CLEAN`.
+- **عدد الأدوات المدمجة:** `16` أداة (`web_search`, `open_phone_url`, `plugin_inspect_github`, `sessions_search`, وأدوات GitHub والقراءة المحلية الآمنة).
+- **الملفات الجديدة في v2.0.0:** `agents.py`, `providers_extra.py`, `tests/test_zimil_v2.py`.
+- **التسلسل السابق:** `db9b0fc` (v1.5.1) ← `3fa9ddc` (v1.5.0) ← `0abf698` (v2.4.1) ← `f99bbdd` (v2.4.0) ← `851b4b9` (v2.3.0) ← `5d07b73` (v2.2.0) ← `0f46ad4` (v2.1.0) ← `75288f9` (v2.0.0).
+- **وثيقة Google Drive الحية:** `1Z4Lpb2SQrhFJY2W2aKkdKy07eHo2ZJgUcZn71diNs0Q`.
+- **المرحلة الأخيرة المؤجلة (`v2.1+`):** غلاف تطبيق أندرويد/APK والوضع الكامل أوفلاين (بعد استقرار الموقع).
+
+## 2) ما أُنجز في Zimil DooZ v2.0.0
+- إعادة العلامة التجارية الكاملة إلى **`Zimil DooZ` (`زميل دوز`)** في `config.py`, `system_directive.txt`, `web_app.py`, `manifest.json`, `ui/icon.svg`, `ui/index.html`, `scripts/*.sh`, الوثائق، والاختبارات.
+- فريق 8 وكلاء (`agents.py`) مع مسار سريع يتخطى `مدققكو` للتحيات والحساب، + فحص ذاتي للكود Python/JS + شارة ثقة `🟢/🟡/🔴` + كشف `confirm_needed`.
+- مزودات مجانية جديدة (`providers_extra.py`): Cloudflare Workers AI (نص + صور `FLUX.1 [schnell]`)، Mistral، Cohere، Gemini Vision/Video/YouTube (`gemini-4-hydrogen`, `gemini-3.1-flash-lite`)، بحث ويب `safe_web_search`، ورادار النماذج المجانية `scan_free_models_radar`.
+- ترقية `router_memory.py`: جداول `decision_log` (تراجع 5د + عرض 24س)، `user_profiles` (تعلّم تلقائي معزول لكل مستخدم مع فلتر أسرار)، `mistake_patterns` (`👎` ← `مدققكو`)، `discovered_models`، `user_connections`، ضغط السياق الذكي `>24` رسالة، محلل الدرس من خانة واحدة `parse_natural_lesson()`, ومقارنة الأداء `provider_benchmark()`.
+- ترقية `tools/builtin.py`: `web_search`, `open_phone_url` (`https://` فقط)، `plugin_inspect_github` (فحص أمان للقراءة فقط)، و`create_github_pr_safe` (مالك فقط على فرع `zimil-edit-*`، يمنع `main`/`master`).
+- ترقية `web_app.py` بجميع مسارات v2.0.0 مع الحفاظ على توافق v1.5.x بالكامل وإصلاح تطابق توقيعات `providers_extra` و`agents` و`DEFAULT_MODEL_CATALOG`.
+- ترقية `ui/index.html`: أيقونات SVG حديثة، تفاعلات ضغط/نبض، زر `نسخ الكل`، إعادة تسمية `حفظ نسخة على الجهاز`، لافتة `ذكرياتو`، خانة الدرس الذكية، سجل القرارات 24س، زر `👎 بلّغ مدققكو بخطأ`، نافذة تحليل الوسائط، نافذة توليد صور `FLUX.1`، و**مركز زميل دوز** ذي الـ6 تبويبات.
+
+---
+
+## الأرشيف السابق (v1.5.1)
 - **الإصدار الحالي:** `v1.5.1` (`config.APP_VERSION = "1.5.1"`).
 - **الفرع العامل:** `arena/eefe7072-dooz-mind-smart` (ممنوع الدمج في `main` إلا بإذن صريح من المالك).
 - **التسلسل السابق:** `3fa9ddc` (v1.5.0) ← `0abf698` (v2.4.1 إصلاح صدى الصوت) ← `f99bbdd` (v2.4.0) ← `851b4b9` (v2.3.0) ← `5d07b73` (v2.2.0) ← `0f46ad4` (v2.1.0) ← `75288f9` (v2.0.0).

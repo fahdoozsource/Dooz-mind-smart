@@ -1,0 +1,183 @@
+"""Comprehensive unit & HTTP integration tests for Zimil DooZ (زميل دوز) v2.0.0."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import agents
+import config
+import router_memory
+from tools.builtin import _tool_open_phone_url
+from tools.registry import ToolContext
+from web_app import create_server
+
+
+class TestZimilDooZV2Core(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self._tmp.name) / "zimil.db"
+        self.memory = router_memory.MemoryStore(self.db_path)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_brand_and_dec_2026_gemini_catalog(self) -> None:
+        self.assertEqual(config.APP_VERSION, "2.0.0")
+        self.assertEqual(config.APP_NAME, "Zimil DooZ")
+        self.assertEqual(config.APP_NAME_AR, "زميل دوز")
+        ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
+        for mid in ("gemini-4-hydrogen", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"):
+            self.assertIn(mid, ids)
+        self.assertEqual(config.infer_provider("cf/@cf/meta/llama-3.3-70b-instruct-fp8-fast"), "cloudflare")
+        self.assertEqual(config.infer_provider("mistral/mistral-small-latest"), "mistral")
+        self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
+
+    def test_eight_agents_and_maker_checker_fast_path(self) -> None:
+        self.assertEqual(len(agents.AGENT_ROSTER), 8)
+        casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
+        self.assertIsNone(casual["reviewer"])
+        code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
+        self.assertEqual(code_task["specialist"]["id"], "mohandisko")
+        self.assertIsNotNone(code_task["reviewer"])
+        self.assertEqual(code_task["reviewer"]["id"], "modakikko")
+        amb = agents.assign_agents("اعمل لي مشروع كامل", tier="balanced")
+        self.assertTrue(amb["confirm_needed"])
+
+    def test_auto_selftest_and_confidence_badge(self) -> None:
+        ok_res = agents.auto_selftest_code_blocks("```python\ndef add(a, b):\n    return a + b\n```")
+        self.assertTrue(ok_res["ok"])
+        self.assertEqual(ok_res["passed"], 1)
+        bad_res = agents.auto_selftest_code_blocks("```python\ndef broken(:\n    pass\n```")
+        self.assertFalse(bad_res["ok"])
+        self.assertEqual(agents.score_confidence("x", [], bad_res, "gemini")["level"], "low")
+        self.assertEqual(agents.score_confidence("تم", ["file_read"], ok_res, "gemini")["level"], "high")
+
+    def test_decision_log_undo_and_ttl(self) -> None:
+        self.memory.save_lesson("bug", "Undo Target", "cause", "fix", status="candidate")
+        lid = int(self.memory.list_lessons(status="candidate", limit=1)[0]["id"])
+        did = self.memory.record_decision("ai_candidate", "Undo Target", "desc", lesson_id=lid, prev_status="", new_status="candidate")
+        entries = self.memory.list_decision_log()
+        self.assertEqual(len(entries), 1)
+        self.assertTrue(entries[0]["can_undo"])
+        self.assertGreater(entries[0]["ttl_remaining_sec"], 80000)
+        res = self.memory.undo_decision(did)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["restored_status"], "deleted")
+        self.assertEqual(self.memory.list_lessons(status="candidate"), [])
+
+    def test_autolearning_profile_isolation_and_secret_filter(self) -> None:
+        upd = self.memory.infer_profile_from_message("owner", "اتكلم بالمصري باختصار وما تجاملنيش وأنا شغال على Termux")
+        self.assertIn("dialect", upd)
+        self.assertIn("brevity", upd)
+        self.assertIn("honesty", upd)
+        self.assertIn("device_env", upd)
+        self.assertEqual(self.memory.get_user_profile("other_user"), [])
+        # Never persist secrets into user profile
+        self.assertEqual(self.memory.infer_profile_from_message("owner", "مفتاحي AIzaSyDummySecret123"), [])
+        self.assertTrue(self.memory.delete_profile_fact("owner", "brevity"))
+        self.assertGreaterEqual(self.memory.clear_user_profile("owner"), 1)
+
+    def test_natural_lesson_parser_compression_and_radar(self) -> None:
+        parsed = self.memory.parse_natural_lesson("لما التيرمكس يعلق بسبب البورت الحل: شغل dooz stop ثم dooz")
+        self.assertTrue(parsed["ok"])
+        self.assertEqual(parsed["preview"]["tags"].split(",")[0], "lesson")
+
+        msgs = [{"role": "user" if i % 2 == 0 else "model", "content": f"رسالة {i}"} for i in range(28)]
+        comp, compressed = router_memory.compress_messages_window(msgs)
+        self.assertTrue(compressed)
+        self.assertEqual(len(comp), 17)
+
+        added = self.memory.save_discovered_models([{"id": "openrouter/test:free", "provider": "openrouter", "label": "Test Free", "summary": "free"}])
+        self.assertEqual(added, 1)
+        resolved = self.memory.resolve_discovered_model("openrouter/test:free", "approve")
+        self.assertTrue(resolved["ok"])
+        self.assertEqual(resolved["status"], "approved")
+
+    def test_open_phone_url_validation(self) -> None:
+        ctx = ToolContext(source="test")
+        bad1 = _tool_open_phone_url({"url": "javascript:alert(1)"}, ctx)
+        bad2 = _tool_open_phone_url({"url": "http://example.com"}, ctx)
+        bad3 = _tool_open_phone_url({"url": "https://example.com;rm -rf /"}, ctx)
+        self.assertFalse(bad1["ok"])
+        self.assertFalse(bad2["ok"])
+        self.assertFalse(bad3["ok"])
+
+
+class TestZimilDooZV2HTTP(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.server, self.state = create_server(host="127.0.0.1", port=0, data_dir=Path(self._tmp.name), load_env=False)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+        self._tmp.cleanup()
+
+    def _req(self, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=data,
+            headers={"Content-Type": "application/json"} if data is not None else {},
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    def test_v2_endpoints_end_to_end(self) -> None:
+        st, health = self._req("GET", "/health/mind")
+        self.assertEqual(st, 200)
+        self.assertEqual(health["version"], "2.0.0")
+
+        st, ag = self._req("GET", "/api/agents")
+        self.assertEqual(st, 200)
+        self.assertEqual(len(ag["agents"]), 8)
+
+        st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
+        self.assertEqual(st, 200)
+        self.assertTrue(pv["ok"])
+
+        st, fb = self._req("POST", "/api/feedback/message", {"vote": "down", "prompt": "تجربة", "note": "رد ناقص"})
+        self.assertEqual(st, 200)
+        self.assertEqual(len(self.state.memory.list_mistake_patterns()), 1)
+
+        st, pr = self._req("POST", "/api/profile", {"category": "style", "key": "tone", "value": "مصري صريح"})
+        self.assertEqual(st, 200)
+        self.assertEqual(len(pr["items"]), 1)
+
+        # Per-user connection MUST NEVER echo secret token string back
+        st, conn = self._req("POST", "/api/user/connections", {"service": "github", "label": "حسابي", "token": "ghp_supersecret_value_123"})
+        self.assertEqual(st, 200)
+        self.assertNotIn("ghp_supersecret_value_123", json.dumps(conn))
+        self.assertTrue(conn["items"][0]["connected"])
+
+        st, dig = self._req("GET", "/api/memory/digest")
+        self.assertEqual(st, 200)
+        self.assertIn("has_updates", dig)
+
+        st, ben = self._req("GET", "/api/benchmark")
+        self.assertEqual(st, 200)
+        self.assertIn("items", ben)
+
+        # Radar approve adds model to runtime fallback_models
+        self.state.memory.save_discovered_models([{"id": "openrouter/free-demo:free", "provider": "openrouter", "label": "Free Demo"}])
+        st, rad = self._req("POST", "/api/models/radar/resolve", {"id": "openrouter/free-demo:free", "action": "approve"})
+        self.assertEqual(st, 200)
+        self.assertIn("openrouter/free-demo:free", self.state.runtime_cfg.get()["fallback_models"])
+
+
+if __name__ == "__main__":
+    unittest.main()

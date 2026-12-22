@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#070d18">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <title>Dooz Mind Smart</title>
+  <title>Zimil DooZ — زميل دوز</title>
   <style>
     :root {
       --bg: #070d18;
@@ -992,17 +992,165 @@
       #chat-box { padding-inline: 28px; }
       #model-select { max-width: 220px; }
     }
+
+    /* === Zimil DooZ v2.0.0 Modern SVG Icons & Micro-Interactions === */
+    .svg-ico {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vertical-align: -3px;
+      flex-shrink: 0;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .icon-btn, .tool-chip, .comp-icon-btn, .send-btn, .mini-btn, .btn-primary, .btn-secondary {
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease;
+    }
+    .icon-btn:active, .tool-chip:active, .comp-icon-btn:active, .send-btn:active, .mini-btn:active, .btn-primary:active, .btn-secondary:active {
+      transform: scale(0.92);
+    }
+    .tool-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .tool-chip:hover .svg-ico, .comp-icon-btn:hover .svg-ico {
+      transform: scale(1.12);
+    }
+    .zimil-hub-chip {
+      background: linear-gradient(135deg, rgba(14,165,233,0.22), rgba(167,139,250,0.22)) !important;
+      border-color: rgba(56,189,248,0.5) !important;
+      color: #e0f2fe !important;
+    }
+    @keyframes zimilPulse {
+      0% { box-shadow: 0 0 0 0 rgba(56,189,248,0.55); }
+      70% { box-shadow: 0 0 0 11px rgba(56,189,248,0); }
+      100% { box-shadow: 0 0 0 0 rgba(56,189,248,0); }
+    }
+    .comp-icon-btn.recording {
+      animation: zimilPulse 1.3s infinite;
+      border-color: #fb7185 !important;
+      color: #fda4af !important;
+    }
+    .zimil-digest-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      margin: 0 10px 6px;
+      border-radius: 12px;
+      background: linear-gradient(90deg, rgba(251,191,36,0.14), rgba(56,189,248,0.12));
+      border: 1px solid rgba(251,191,36,0.38);
+      font-size: 0.78rem;
+      color: #fef3c7;
+      animation: zimilSlideIn 0.25s ease-out;
+    }
+    .zimil-digest-banner.show { display: flex; }
+    @keyframes zimilSlideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .zimil-toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%) translateY(18px);
+      background: rgba(15,23,42,0.96);
+      border: 1px solid rgba(56,189,248,0.55);
+      color: #f0f9ff;
+      padding: 9px 14px;
+      border-radius: 14px;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 14px 35px rgba(0,0,0,0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22,1,0.36,1);
+      z-index: 999;
+      max-width: 92vw;
+    }
+    .zimil-toast.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+    .zimil-tab-bar { display: flex; gap: 5px; flex-wrap: wrap; margin: 4px 0 8px; }
+    .zimil-tab {
+      border: 1px solid rgba(148,163,184,0.28);
+      background: rgba(30,41,59,0.7);
+      color: #cbd5e1;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .zimil-tab.active {
+      background: rgba(14,165,233,0.24);
+      border-color: rgba(56,189,248,0.65);
+      color: #f0f9ff;
+      font-weight: 600;
+    }
+    .zimil-agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    .zimil-agent-card {
+      padding: 9px;
+      border-radius: 12px;
+      background: rgba(15,23,42,0.75);
+      border: 1px solid rgba(148,163,184,0.22);
+      font-size: 0.74rem;
+    }
+    .zimil-agent-card strong { display: block; font-size: 0.84rem; margin-bottom: 2px; }
+    .zimil-decision-item {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(15,23,42,0.7);
+      border: 1px solid rgba(148,163,184,0.22);
+      font-size: 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .zimil-prof-chip {
+      padding: 7px 9px;
+      border-radius: 10px;
+      background: rgba(14,165,233,0.1);
+      border: 1px solid rgba(56,189,248,0.28);
+      font-size: 0.76rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .zimil-bench-table { width: 100%; border-collapse: collapse; font-size: 0.74rem; }
+    .zimil-bench-table th, .zimil-bench-table td {
+      padding: 6px;
+      border-bottom: 1px solid rgba(148,163,184,0.16);
+      text-align: right;
+    }
+    .zimil-down-btn {
+      border: 1px solid rgba(251,113,133,0.32);
+      background: transparent;
+      color: #fda4af;
+      border-radius: 8px;
+      padding: 2px 7px;
+      font-size: 0.7rem;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    .zimil-down-btn:hover { background: rgba(251,113,133,0.15); }
+    .zimil-gen-preview { width: 100%; max-height: 300px; object-fit: contain; border-radius: 12px; border: 1px solid rgba(148,163,184,0.3); margin-top: 8px; }
   </style>
 </head>
 <body>
   <div id="app">
     <header>
       <div class="head-group">
-        <button class="icon-btn" id="btn-chats" type="button" title="المحادثات">☰</button>
+        <button class="icon-btn" id="btn-chats" type="button" title="المحادثات" aria-label="المحادثات"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h12"/></svg></button>
         <div class="brand-wrap">
           <img class="brand-icon" src="/icon.svg" alt="Dooz">
           <div class="brand-text">
-            <span class="brand-name">Dooz Mind Smart</span>
+            <span class="brand-name">Zimil DooZ • زميل دوز</span>
             <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">جاري الفحص...</span></span>
           </div>
         </div>
@@ -1010,20 +1158,26 @@
       <div class="head-group">
         <button class="icon-btn" id="btn-account" type="button" title="الحساب" style="display:none;">🔒</button>
         <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+ جديدة</button>
-        <button class="icon-btn" id="btn-settings" type="button" title="الإعدادات">⚙️</button>
+        <button class="icon-btn" id="btn-settings" type="button" title="الإعدادات" aria-label="الإعدادات"><svg class="svg-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg></button>
       </div>
     </header>
 
     <div class="toolbar">
       <select id="model-select" title="اختيار النموذج"></select>
-      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة">📁 ربط مستودع</button>
-      <button class="tool-chip" id="btn-tools" type="button">الأدوات</button>
-      <button class="tool-chip" id="btn-memory" type="button">الذاكرة</button>
-      <button class="tool-chip" id="btn-usage" type="button" style="display:none;">الاستهلاك</button>
-      <button class="tool-chip" id="btn-tts" type="button">الصوت</button>
-      <button class="tool-chip" id="btn-git" type="button">GitHub</button>
+      <button class="tool-chip zimil-hub-chip" id="btn-zimil-hub" type="button" title="مركز زميل دوز"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span>مركز زميل</span></button>
+      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>ربط مستودع</span></button>
+      <button class="tool-chip" id="btn-tools" type="button"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.4-2.4z"/></svg><span>الأدوات</span></button>
+      <button class="tool-chip" id="btn-memory" type="button"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M9.5 4a3.5 3.5 0 0 0-3.4 4.3A3.5 3.5 0 0 0 5 14.8 3.5 3.5 0 0 0 8.5 20H11V4z"/><path d="M14.5 4a3.5 3.5 0 0 1 3.4 4.3 3.5 3.5 0 0 1 1.1 6.5 3.5 3.5 0 0 1-3.5 5.2H13V4z"/></svg><span>الذاكرة</span></button>
+      <button class="tool-chip" id="btn-usage" type="button" style="display:none;"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg><span>الاستهلاك</span></button>
+      <button class="tool-chip" id="btn-tts" type="button"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>الصوت</span></button>
+      <button class="tool-chip" id="btn-git" type="button"><svg class="svg-ico" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-2M12 13.5v2"/></svg><span>GitHub</span></button>
+      <button class="tool-chip" id="btn-copy-all" type="button" title="نسخ المحادثة كلها"><svg class="svg-ico" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span>نسخ الكل</span></button>
     </div>
     <div id="status-line"></div>
+    <div class="zimil-digest-banner" id="zimil-digest-banner">
+      <span id="zimil-digest-text"></span>
+      <button class="mini-btn" id="zimil-digest-open" type="button">مراجعة الآن</button>
+    </div>
     <section id="owner-mem-panel" aria-label="لوحة اعتماد ذاكرة المالك">
       <div class="owner-mem-head">
         <div class="owner-mem-stats">
@@ -1047,9 +1201,11 @@
 
     <div id="composer">
       <div class="composer-inner">
-        <button class="comp-icon-btn" id="btn-mic" type="button" title="التحدث بالمايك (عربي)">🎤</button>
-        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك"></textarea>
-        <button class="send-btn" id="send-btn" type="button">إرسال</button>
+        <button class="comp-icon-btn" id="btn-media-open" type="button" title="تحليل صورة أو فيديو أو YouTube"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+        <button class="comp-icon-btn" id="btn-img-gen-open" type="button" title="توليد صورة مجانية (FLUX.1)"><svg class="svg-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-4.5-4.5L7 20"/></svg></button>
+        <button class="comp-icon-btn" id="btn-mic" type="button" title="التحدث بالمايك (عربي)"><svg class="svg-ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>
+        <textarea id="prompt" rows="1" placeholder="اكتب رسالتك لزميل دوز..."></textarea>
+        <button class="send-btn" id="send-btn" type="button" title="إرسال" style="display:inline-flex;align-items:center;gap:5px;"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg><span>إرسال</span></button>
       </div>
     </div>
   </div>
@@ -1223,13 +1379,29 @@
         <button class="btn-secondary" id="mem-export-btn" type="button" style="flex:1;">تصدير الذاكرة</button>
       </div>
       <div id="memory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div class="card" id="zimil-quick-lesson-card" style="margin-top:6px;">
+        <div class="card-row">
+          <strong style="font-size:0.84rem;">إضافة درس سريعة (خانة واحدة)</strong>
+          <span class="badge">ذكرياتو</span>
+        </div>
+        <textarea class="field-textarea" id="quick-lesson-input" style="min-height:56px;" placeholder="مثال: لما التيرمكس يعلق الحل: نقفل السيرفر بـ dooz stop ونشغله تاني"></textarea>
+        <button class="btn-secondary" id="quick-lesson-parse-btn" type="button">تحليل ومعاينة الدرس</button>
+        <div id="quick-lesson-preview" style="display:none;font-size:0.76rem;padding:8px;border-radius:10px;background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.35);"></div>
+      </div>
+      <div class="card" id="zimil-decisions-card" style="margin-top:6px;">
+        <div class="card-row">
+          <strong style="font-size:0.84rem;">سجل القرارات (تراجع 5د • عرض 24س)</strong>
+          <button class="mini-btn" id="decisions-refresh-btn" type="button">تحديث</button>
+        </div>
+        <div id="zimil-decisions-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
       <div class="card" id="mem-backup-card" style="display:none;margin-top:6px;">
         <div class="card-row">
           <strong style="font-size:0.86rem;">النسخ الاحتياطي للذاكرة</strong>
           <span class="badge" id="drive-status-badge">Drive غير مربوط</span>
         </div>
         <div style="display:flex;gap:6px;">
-          <button class="btn-secondary" id="bak-local-btn" type="button" style="flex:1;">نسخة محلية الآن</button>
+          <button class="btn-secondary" id="bak-local-btn" type="button" style="flex:1;">حفظ نسخة على الجهاز</button>
           <button class="btn-primary" id="bak-drive-btn" type="button" style="flex:1;">رفع لـ Google Drive</button>
         </div>
         <div id="bak-local-list" style="display:flex;flex-direction:column;gap:4px;"></div>
@@ -1272,7 +1444,7 @@
   <div class="modal" id="modal-settings">
     <div class="modal-card">
       <div class="card-row">
-        <h2 style="font-size:1.02rem;color:var(--accent);">إعدادات Dooz Mind Smart</h2>
+        <h2 style="font-size:1.02rem;color:var(--accent);">إعدادات Zimil DooZ (زميل دوز) v2.0</h2>
         <button class="icon-btn" type="button" data-close="modal-settings">✕</button>
       </div>
 
@@ -1947,7 +2119,7 @@
           ? 'الذكاء الاصطناعي الحي مفعّل. '
           : 'وضع المعاينة المحلي (بدون مفتاح API). ') + repoLine;
         card.innerHTML = `
-          <h1>مرحباً فهد في Dooz Mind Smart</h1>
+          <h1>أهلاً بيك في Zimil DooZ — زميل دوز</h1>
           <p>${escapeHtml(modeHint)}</p>
           <div class="quick-grid">
             <button class="quick-btn" type="button" id="welcome-link-repo">📁 ربط مستودع لهذه الصفحة</button>
@@ -3606,6 +3778,502 @@ ${url}`;
       }
 
       boot();
+    })();
+  </script>
+
+  <!-- Zimil DooZ v2.0.0 Hub Modal -->
+  <div class="modal" id="modal-zimil-hub">
+    <div class="modal-card" style="max-width:600px;">
+      <div class="card-row">
+        <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil DooZ (زميل دوز) v2.0</h2>
+        <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
+      </div>
+      <div class="zimil-tab-bar" id="zimil-hub-tabs">
+        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (8)</button>
+        <button class="zimil-tab" data-ztab="profile" type="button">أسلوبي التلقائي</button>
+        <button class="zimil-tab" data-ztab="radar" type="button">رادار النماذج</button>
+        <button class="zimil-tab" data-ztab="bench" type="button">الأداء</button>
+        <button class="zimil-tab" data-ztab="connect" type="button">حساباتي</button>
+        <button class="zimil-tab" data-ztab="plugin" type="button">فحص إضافة</button>
+      </div>
+      <div id="zimil-hub-body" style="max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- Media Analyze Modal -->
+  <div class="modal" id="modal-media">
+    <div class="modal-card">
+      <div class="card-row">
+        <h2 style="font-size:1rem;color:var(--accent);">بصيرانجي • تحليل صورة / فيديو / YouTube</h2>
+        <button class="icon-btn" type="button" data-close="modal-media">✕</button>
+      </div>
+      <label class="field-label">ارفع صورة أو فيديو قصير (حتى 20MB)
+        <input class="field-input" id="media-file-input" type="file" accept="image/*,video/*">
+      </label>
+      <label class="field-label">أو رابط YouTube عام
+        <input class="field-input" id="media-yt-input" type="url" placeholder="https://www.youtube.com/watch?v=..." dir="ltr">
+      </label>
+      <label class="field-label">ماذا تريد من بصيرانجي؟
+        <input class="field-input" id="media-prompt-input" type="text" value="حلّل هذا المحتوى بدقة واختصار وبالعربية.">
+      </label>
+      <button class="btn-primary" id="media-analyze-btn" type="button">تحليل عبر Gemini 4 Hydrogen</button>
+      <div id="media-result" class="small-muted" style="white-space:pre-wrap;"></div>
+    </div>
+  </div>
+
+  <!-- Cloudflare FLUX.1 Free Image Gen Modal -->
+  <div class="modal" id="modal-image-gen">
+    <div class="modal-card">
+      <div class="card-row">
+        <h2 style="font-size:1rem;color:var(--accent);">بصيرانجي • توليد صورة مجانية (FLUX.1)</h2>
+        <button class="icon-btn" type="button" data-close="modal-image-gen">✕</button>
+      </div>
+      <p class="small-muted">يستخدم Cloudflare Workers AI المجاني (يتطلب CLOUDFLARE_ACCOUNT_ID و CLOUDFLARE_API_TOKEN في .env).</p>
+      <textarea class="field-textarea" id="img-gen-prompt" style="min-height:70px;" placeholder="مثال: futuristic Cairo skyline at night neon glass minimal style"></textarea>
+      <button class="btn-primary" id="img-gen-btn" type="button">توليد الصورة الآن</button>
+      <div id="img-gen-result"></div>
+    </div>
+  </div>
+
+  <div class="zimil-toast" id="zimil-toast">
+    <span id="zimil-toast-msg"></span>
+    <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
+  </div>
+
+  <script id="zimil-v2-script">
+    (function () {
+      const zEl = (id) => document.getElementById(id);
+      const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      let toastTimer = null;
+      let currentUndoId = null;
+
+      function zToast(msg, undoDecisionId) {
+        const box = zEl('zimil-toast');
+        const txt = zEl('zimil-toast-msg');
+        const btn = zEl('zimil-toast-undo');
+        if (!box || !txt || !btn) return;
+        txt.textContent = msg;
+        currentUndoId = undoDecisionId || null;
+        btn.style.display = currentUndoId ? 'inline-block' : 'none';
+        box.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => box.classList.remove('show'), currentUndoId ? 9000 : 3200);
+      }
+
+      const undoToastBtn = zEl('zimil-toast-undo');
+      if (undoToastBtn) {
+        undoToastBtn.onclick = async () => {
+          if (!currentUndoId) return;
+          const r = await fetch('/api/decisions/undo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: currentUndoId }),
+          });
+          const d = await r.json();
+          zToast(d.ok ? 'تم التراجع بنجاح وإرجاع الحالة السابقة.' : (d.error || 'تعذر التراجع.'));
+          loadDecisions();
+        };
+      }
+
+      function fmtSec(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        if (s >= 3600) return `${Math.floor(s / 3600)}س ${Math.floor((s % 3600) / 60)}د`;
+        if (s >= 60) return `${Math.floor(s / 60)}د ${s % 60}ث`;
+        return `${s}ث`;
+      }
+
+      function openZModal(id) {
+        const ov = zEl('overlay');
+        const m = zEl(id);
+        if (ov) ov.classList.add('show');
+        if (m) m.classList.add('show');
+      }
+      function closeZModal(id) {
+        const m = zEl(id);
+        if (m) m.classList.remove('show');
+        const anyOpen = document.querySelector('.modal.show, .drawer.show');
+        const ov = zEl('overlay');
+        if (!anyOpen && ov) ov.classList.remove('show');
+      }
+      document.querySelectorAll('[data-close="modal-zimil-hub"], [data-close="modal-media"], [data-close="modal-image-gen"]').forEach((btn) => {
+        btn.addEventListener('click', () => closeZModal(btn.getAttribute('data-close')));
+      });
+      const zOv = zEl('overlay');
+      if (zOv) {
+        zOv.addEventListener('click', () => {
+          ['modal-zimil-hub', 'modal-media', 'modal-image-gen'].forEach((id) => {
+            const m = zEl(id);
+            if (m) m.classList.remove('show');
+          });
+        });
+      }
+
+      // Copy entire active chat
+      const copyAllBtn = zEl('btn-copy-all');
+      if (copyAllBtn) {
+        copyAllBtn.onclick = async () => {
+          try {
+            const r = await fetch('/api/chats');
+            const d = await r.json();
+            const chats = d.chats || [];
+            const active = chats.find((c) => c.id === d.active_id) || chats[0];
+            if (!active || !(active.messages || []).length) {
+              zToast('لا توجد رسائل لنسخها بعد.');
+              return;
+            }
+            const fullText = active.messages.map((m) => `${m.role === 'user' ? 'أنت' : 'زميل دوز'}: ${m.content}`).join('\n\n---\n\n');
+            await navigator.clipboard.writeText(fullText);
+            zToast(`تم نسخ المحادثة كاملة (${active.messages.length} رسالة).`);
+          } catch (_) {
+            zToast('تعذر النسخ التلقائي — تأكد من صلاحية الحافظة.');
+          }
+        };
+      }
+
+      // Quiet digest banner (ذكرياتو)
+      async function loadDigest() {
+        try {
+          const r = await fetch('/api/memory/digest');
+          if (!r.ok) return;
+          const d = await r.json();
+          const b = zEl('zimil-digest-banner');
+          const t = zEl('zimil-digest-text');
+          if (!b || !t) return;
+          if (d.has_updates) {
+            const parts = [];
+            if (d.candidate_count > 0) parts.push(`${d.candidate_count} درس بانتظار المراجعة`);
+            if (d.pending_models_count > 0) parts.push(`${d.pending_models_count} نموذج مجاني جديد بالرادار`);
+            t.textContent = `ذكرياتو: ${parts.join(' • ')}`;
+            b.classList.add('show');
+          } else {
+            b.classList.remove('show');
+          }
+        } catch (_) {}
+      }
+      const digestOpen = zEl('zimil-digest-open');
+      if (digestOpen) digestOpen.onclick = () => { const mb = zEl('btn-memory'); if (mb) mb.click(); };
+
+      // 1-Box smart lesson parser
+      const parseBtn = zEl('quick-lesson-parse-btn');
+      if (parseBtn) {
+        parseBtn.onclick = async () => {
+          const raw = (zEl('quick-lesson-input')?.value || '').trim();
+          const box = zEl('quick-lesson-preview');
+          if (!raw || !box) return;
+          const r = await fetch('/api/memory/parse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: raw }),
+          });
+          const d = await r.json();
+          if (!d.ok) { zToast(d.error || 'تعذر تحليل الجملة.'); return; }
+          const pv = d.preview;
+          box.style.display = 'block';
+          box.innerHTML = `
+            <div><strong>${esc(pv.kind)}</strong> • ${esc(pv.title)}</div>
+            <div style="opacity:.85;margin:4px 0;">الحل: ${esc(pv.fix)}</div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button class="btn-primary" id="ql-confirm-btn" type="button" style="flex:1;padding:5px 8px;">تأكيد وحفظ بالذاكرة</button>
+              <button class="btn-secondary" id="ql-cancel-btn" type="button" style="padding:5px 8px;">إلغاء</button>
+            </div>`;
+          zEl('ql-cancel-btn').onclick = () => { box.style.display = 'none'; };
+          zEl('ql-confirm-btn').onclick = async () => {
+            const sr = await fetch('/api/memory', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(pv),
+            });
+            const sd = await sr.json();
+            if (sd.ok) {
+              zToast('تم حفظ الدرس بنجاح في الذاكرة.');
+              zEl('quick-lesson-input').value = '';
+              box.style.display = 'none';
+              loadDecisions();
+            } else {
+              zToast(sd.error || 'تعذر حفظ الدرس.');
+            }
+          };
+        };
+      }
+
+      // 24-hour Decision Log + 5-min Undo
+      async function loadDecisions() {
+        const list = zEl('zimil-decisions-list');
+        if (!list) return;
+        try {
+          const r = await fetch('/api/decisions');
+          if (!r.ok) return;
+          const d = await r.json();
+          const items = d.items || [];
+          if (!items.length) {
+            list.innerHTML = '<div class="small-muted">لا توجد قرارات خلال آخر 24 ساعة.</div>';
+            return;
+          }
+          list.innerHTML = items.map((it) => `
+            <div class="zimil-decision-item">
+              <div style="display:flex;justify-content:space-between;gap:6px;">
+                <strong>${esc(it.title)}</strong>
+                <span class="badge">يُحذف خلال ${fmtSec(it.ttl_remaining_sec)}</span>
+              </div>
+              <div class="small-muted">${esc(it.summary || it.action)}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${it.can_undo ? `<button class="mini-btn" data-zundo="${it.id}" type="button">تراجع (${fmtSec(it.undo_remaining_sec)})</button>` : (it.undone ? '<span class="badge">تم التراجع</span>' : '<span class="badge">انتهت مهلة الـ5د</span>')}
+                <button class="mini-btn" data-zdel="${it.id}" type="button">حذف من السجل</button>
+              </div>
+            </div>`).join('');
+          list.querySelectorAll('[data-zundo]').forEach((b) => {
+            b.onclick = async () => {
+              const ur = await fetch('/api/decisions/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zundo) }) });
+              const ud = await ur.json();
+              zToast(ud.ok ? 'تم التراجع عن القرار.' : (ud.error || 'تعذر التراجع.'));
+              loadDecisions();
+            };
+          });
+          list.querySelectorAll('[data-zdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/decisions?id=${encodeURIComponent(b.dataset.zdel)}`, { method: 'DELETE' });
+              loadDecisions();
+            };
+          });
+        } catch (_) {}
+      }
+      const decRef = zEl('decisions-refresh-btn');
+      if (decRef) decRef.onclick = loadDecisions;
+      const memBtn = zEl('btn-memory');
+      if (memBtn) memBtn.addEventListener('click', () => setTimeout(loadDecisions, 220));
+
+      // Zimil Hub Modal (6 tabs)
+      async function renderHubTab(tab) {
+        const body = zEl('zimil-hub-body');
+        if (!body) return;
+        document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => t.classList.toggle('active', t.dataset.ztab === tab));
+        body.innerHTML = '<div class="small-muted">جاري التحميل...</div>';
+
+        if (tab === 'agents') {
+          const d = await (await fetch('/api/agents')).json();
+          body.innerHTML = `<div class="zimil-agent-grid">${(d.agents || []).map((a) => `
+            <div class="zimil-agent-card" style="border-color:${esc(a.color)}44;">
+              <strong style="color:${esc(a.color)};">${esc(a.icon)} ${esc(a.name)}</strong>
+              <div style="font-size:0.7rem;opacity:.8;margin-bottom:3px;">${esc(a.role)}</div>
+              <div class="small-muted">${esc(a.description)}</div>
+            </div>`).join('')}</div>`;
+          return;
+        }
+        if (tab === 'profile') {
+          const d = await (await fetch('/api/profile')).json();
+          const items = d.items || [];
+          body.innerHTML = `
+            <div class="small-muted">يتعلّم زميل دوز أسلوب كلامك وطريقة شغلك وتعاملك تلقائياً من السياق والاستمرارية (بخصوصية كاملة لحسابك فقط).</div>
+            <div style="display:flex;gap:6px;">
+              <input class="field-input" id="zp-key" type="text" placeholder="عنوان مختصر (مثلاً style_tone)" style="flex:1;" dir="ltr">
+              <input class="field-input" id="zp-val" type="text" placeholder="أسلوبك أو تفضيلك..." style="flex:2;">
+              <button class="btn-primary" id="zp-add" type="button">حفظ</button>
+            </div>
+            <div id="zp-list" style="display:flex;flex-direction:column;gap:6px;">
+              ${items.length ? items.map((f) => `
+                <div class="zimil-prof-chip">
+                  <div><strong>${esc(f.category)}</strong> • ${esc(f.fact_value)} <span class="badge">${esc(f.source)}</span></div>
+                  <button class="mini-btn" data-pfdel="${esc(f.fact_key)}" type="button">حذف</button>
+                </div>`).join('') : '<div class="small-muted">لسه ما اتعلمش ملاحظات خاصة — كل ما تتكلم هيفهمك أكتر تلقائياً.</div>'}
+            </div>
+            ${items.length ? '<button class="btn-danger" id="zp-clear" type="button">مسح ملف أسلوبي بالكامل</button>' : ''}`;
+          zEl('zp-add').onclick = async () => {
+            const k = zEl('zp-key').value.trim() || 'note';
+            const v = zEl('zp-val').value.trim();
+            if (!v) return;
+            await fetch('/api/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category: 'preference', key: k, value: v }) });
+            renderHubTab('profile');
+          };
+          body.querySelectorAll('[data-pfdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/profile?key=${encodeURIComponent(b.dataset.pfdel)}`, { method: 'DELETE' });
+              renderHubTab('profile');
+            };
+          });
+          const clr = zEl('zp-clear');
+          if (clr) clr.onclick = async () => {
+            await fetch('/api/profile/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            renderHubTab('profile');
+          };
+          return;
+        }
+        if (tab === 'radar') {
+          const d = await (await fetch('/api/models/radar')).json();
+          const items = d.items || [];
+          body.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span class="small-muted">يفحص Gemini وOpenRouter (:free) وGroq لاكتشاف نماذج مجانية جديدة حقيقية.</span>
+              <button class="btn-primary" id="zr-scan" type="button">فحص الآن</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${items.length ? items.map((m) => `
+                <div class="zimil-decision-item">
+                  <div style="display:flex;justify-content:space-between;gap:6px;">
+                    <strong dir="ltr">${esc(m.id)}</strong>
+                    <span class="badge">${esc(m.status)}</span>
+                  </div>
+                  <div class="small-muted">${esc(m.summary || m.install_steps || m.provider)}</div>
+                  ${m.status === 'pending' ? `<div style="display:flex;gap:6px;">
+                    <button class="btn-primary" data-zr="approve" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">موافق وإضافة</button>
+                    <button class="btn-secondary" data-zr="dismiss" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">تجاهل</button>
+                  </div>` : ''}
+                </div>`).join('') : '<div class="small-muted">اضغط «فحص الآن» للبحث عن نماذج مجانية جديدة موثوقة.</div>'}
+            </div>`;
+          zEl('zr-scan').onclick = async () => {
+            zToast('جاري فحص الرادار من المزودين...');
+            const sr = await (await fetch('/api/models/radar/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            zToast(sr.ok ? `تم الفحص • ${sr.new_count || 0} نموذج جديد.` : (sr.error || 'تعذر الفحص.'));
+            renderHubTab('radar');
+            loadDigest();
+          };
+          body.querySelectorAll('[data-zr]').forEach((b) => {
+            b.onclick = async () => {
+              const rr = await (await fetch('/api/models/radar/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zmid, action: b.dataset.zr }) })).json();
+              zToast(rr.ok ? (b.dataset.zr === 'approve' ? 'تمت إضافة النموذج للاحتياطي تلقائياً!' : 'تم تجاهل النموذج.') : (rr.error || 'خطأ'));
+              renderHubTab('radar');
+              loadDigest();
+            };
+          });
+          return;
+        }
+        if (tab === 'bench') {
+          const d = await (await fetch('/api/benchmark')).json();
+          const rows = d.items || [];
+          body.innerHTML = rows.length ? `
+            <table class="zimil-bench-table">
+              <thead><tr><th>النموذج</th><th>المزود</th><th>الطلبات</th><th>النجاح</th><th>السرعة</th></tr></thead>
+              <tbody>${rows.map((r) => `<tr><td dir="ltr">${esc(r.model_id)}</td><td>${esc(r.provider)}</td><td>${r.requests}</td><td>${r.success_rate}%</td><td>${r.avg_latency_ms}ms</td></tr>`).join('')}</tbody>
+            </table>` : '<div class="small-muted">لم تتجمع بيانات أداء كافية بعد — جرّب عدة رسائل وارجع هنا.</div>';
+          return;
+        }
+        if (tab === 'connect') {
+          const d = await (await fetch('/api/user/connections')).json();
+          const items = d.items || [];
+          body.innerHTML = `
+            <div class="small-muted">اربط حسابك الشخصي (GitHub أو Drive) بشكل معزول تماماً — لا يرى أحد مفاتيح المالك أبداً.</div>
+            <select class="field-select" id="zc-svc">
+              <option value="github">GitHub (Personal Access Token)</option>
+              <option value="google_drive">Google Drive (OAuth / Backup Ref)</option>
+            </select>
+            <input class="field-input" id="zc-label" type="text" placeholder="اسم تعريفي لحسابك">
+            <input class="field-input" id="zc-token" type="password" placeholder="التوكن الشخصي (يُحفظ مخفياً ولا يُعرض)" dir="ltr">
+            <button class="btn-primary" id="zc-save" type="button">حفظ الربط المعزول</button>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+              ${items.map((c) => `<div class="zimil-prof-chip"><span><strong>${esc(c.service)}</strong> • ${esc(c.label || 'مربوط')}</span><span class="badge ${c.connected ? 'ok' : ''}">${c.connected ? 'متصل' : 'غير مكتمل'}</span></div>`).join('')}
+            </div>`;
+          zEl('zc-save').onclick = async () => {
+            const sr = await (await fetch('/api/user/connections', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ service: zEl('zc-svc').value, label: zEl('zc-label').value, token: zEl('zc-token').value }),
+            })).json();
+            zToast(sr.ok ? 'تم حفظ الربط المعزول بأمان.' : (sr.error || 'خطأ'));
+            renderHubTab('connect');
+          };
+          return;
+        }
+        if (tab === 'plugin') {
+          body.innerHTML = `
+            <div class="small-muted">فاحص أمان الإضافات يفحص مستودع GitHub للقراءة فقط بحثاً عن أوامر خطرة قبل التفكير في تثبيته.</div>
+            <input class="field-input" id="zpl-repo" type="text" placeholder="owner/repo" dir="ltr">
+            <button class="btn-primary" id="zpl-btn" type="button">فحص الأمان الآن</button>
+            <div id="zpl-out" class="small-muted" style="white-space:pre-wrap;"></div>`;
+          zEl('zpl-btn').onclick = async () => {
+            const out = zEl('zpl-out');
+            out.textContent = 'جاري الفحص...';
+            const r = await (await fetch('/api/tools/inspect', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ repo: zEl('zpl-repo').value.trim() }),
+            })).json();
+            if (!r.ok) { out.textContent = r.error || 'تعذر الفحص.'; return; }
+            out.textContent = `المستودع: ${r.repo}\nدرجة الخطورة: ${r.risk_level}\nملفات مفحوصة: ${(r.py_files_scanned || []).length}\nنتائج: ${(r.findings || []).length}\n${(r.findings || []).map((f) => `- [${f.pattern}] ${f.file}: ${f.reason}`).join('\n')}\n\n${r.install_policy || ''}`;
+          };
+        }
+      }
+
+      const hubBtn = zEl('btn-zimil-hub');
+      if (hubBtn) hubBtn.onclick = () => { openZModal('modal-zimil-hub'); renderHubTab('agents'); };
+      document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => {
+        t.onclick = () => renderHubTab(t.dataset.ztab);
+      });
+
+      // Media Analyze Modal
+      const mediaOpen = zEl('btn-media-open');
+      if (mediaOpen) mediaOpen.onclick = () => openZModal('modal-media');
+      const mediaBtn = zEl('media-analyze-btn');
+      if (mediaBtn) {
+        mediaBtn.onclick = async () => {
+          const out = zEl('media-result');
+          const file = zEl('media-file-input')?.files?.[0];
+          const yt = (zEl('media-yt-input')?.value || '').trim();
+          const prompt = (zEl('media-prompt-input')?.value || '').trim();
+          out.textContent = 'جاري التحليل عبر Gemini 4 Hydrogen...';
+          const payload = { prompt, youtube_url: yt };
+          if (file) {
+            if (file.size > 20 * 1024 * 1024) { out.textContent = 'حجم الملف أكبر من 20MB.'; return; }
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ''));
+              reader.onerror = () => reject(new Error('تعذر قراءة الملف.'));
+              reader.readAsDataURL(file);
+            });
+            const commaIdx = dataUrl.indexOf(',');
+            payload.data_b64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+            payload.mime_type = file.type || 'image/jpeg';
+          }
+          const r = await (await fetch('/api/media/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).json();
+          out.textContent = r.ok ? (r.text || r.reply || 'تم التحليل.') : (r.error || 'تعذر التحليل.');
+        };
+      }
+
+      // FLUX.1 Free Image Gen Modal
+      const imgOpen = zEl('btn-img-gen-open');
+      if (imgOpen) imgOpen.onclick = () => openZModal('modal-image-gen');
+      const imgBtn = zEl('img-gen-btn');
+      if (imgBtn) {
+        imgBtn.onclick = async () => {
+          const out = zEl('img-gen-result');
+          const pr = (zEl('img-gen-prompt')?.value || '').trim();
+          if (!pr) { zToast('اكتب وصف الصورة الأول.'); return; }
+          out.innerHTML = '<div class="small-muted">جاري التوليد عبر Cloudflare FLUX.1...</div>';
+          const r = await (await fetch('/api/image/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: pr }) })).json();
+          if (!r.ok) { out.innerHTML = `<div class="small-muted">${esc(r.error || 'تعذر توليد الصورة.')}</div>`; return; }
+          out.innerHTML = `<img class="zimil-gen-preview" src="${esc(r.url)}" alt="Generated"><div style="margin-top:6px;"><a class="btn-secondary" href="${esc(r.url)}" download="${esc(r.filename)}" style="display:inline-block;text-decoration:none;">تحميل الصورة</a></div>`;
+        };
+      }
+
+      // 👎 Mistake-Pattern Feedback button injected cleanly on assistant messages
+      const chatBox = zEl('chat-box');
+      if (chatBox) {
+        const attachFeedback = () => {
+          chatBox.querySelectorAll('.msg-row.model .msg-bubble:not([data-zfb="1"])').forEach((node) => {
+            node.dataset.zfb = '1';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'zimil-down-btn';
+            btn.textContent = '👎 بلّغ مدققكو بخطأ';
+            btn.onclick = async () => {
+              const snippet = (node.innerText || '').slice(0, 180);
+              const r = await fetch('/api/feedback/message', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ vote: 'down', prompt: snippet, note: 'المستخدم أشار أن هذا الرد غير دقيق أو يحتاج تحسيناً' }),
+              });
+              if (r.ok) {
+                btn.textContent = 'تم الإرسال لمدققكو ✓';
+                btn.disabled = true;
+                zToast('تمام — مدققكو سجّل الملاحظة عشان يتجنبها المرات الجاية.');
+              }
+            };
+            node.appendChild(btn);
+          });
+        };
+        new MutationObserver(attachFeedback).observe(chatBox, { childList: true, subtree: true });
+        attachFeedback();
+      }
+
+      setTimeout(loadDigest, 1200);
     })();
   </script>
 </body>

@@ -1,8 +1,9 @@
-"""Dooz Mind Smart — clean, cloud-ready, zero-dependency HTTP/SSE server."""
+"""Zimil DooZ (زميل دوز) v2.0.0 — multi-agent, cloud-ready HTTP/SSE server."""
 
 from __future__ import annotations
 
 import hmac
+import base64
 import json
 import sys
 import time
@@ -134,9 +135,9 @@ class DoozAppState:
 def _manifest_json() -> dict[str, Any]:
     return {
         "name": config.APP_NAME,
-        "short_name": "Dooz Mind",
+        "short_name": "Zimil DooZ",
         "version": config.APP_VERSION,
-        "description": "مساعد ذكاء اصطناعي متعدد النماذج مع ذاكرة دائمة وأدوات قابلة للتوسعة.",
+        "description": "زميل دوز — فريق 8 وكلاء ذكي مع ذاكرة متعلّمة وأمان عالي ومصادر مجانية متعددة.",
         "start_url": "/",
         "display": "standalone",
         "background_color": "#070d18",
@@ -174,6 +175,9 @@ def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
         meta["usage"] = res["usage"]
     if res.get("cost_usd") is not None:
         meta["cost_usd"] = res["cost_usd"]
+    for key in ("agents", "confidence", "confirm_needed", "selftest", "profile_learned", "learning_nudge"):
+        if res.get(key) is not None:
+            meta[key] = res[key]
     return meta
 
 
@@ -657,6 +661,53 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
+            if path == "/api/agents":
+                from agents import AGENT_ROSTER
+                self._send_json({"ok": True, "agents": AGENT_ROSTER})
+                return
+
+            if path == "/api/decisions":
+                self._send_json({"ok": True, "items": app_state.memory.list_decision_log(40)})
+                return
+
+            if path == "/api/memory/digest":
+                self._send_json({"ok": True, **app_state.memory.learning_digest()})
+                return
+
+            if path == "/api/profile":
+                self._send_json({"ok": True, "user_id": uid, "items": app_state.memory.get_user_profile(uid)})
+                return
+
+            if path == "/api/models/radar":
+                self._send_json({"ok": True, "items": app_state.memory.list_discovered_models()})
+                return
+
+            if path == "/api/benchmark":
+                self._send_json({"ok": True, "items": app_state.memory.provider_benchmark(14)})
+                return
+
+            if path == "/api/user/connections":
+                self._send_json({"ok": True, "items": app_state.memory.get_user_connections(uid)})
+                return
+
+            if path == "/api/image/file":
+                import mimetypes
+                name = Path((query.get("name") or [""])[0]).name
+                gen_dir = config.get_generated_dir().resolve()
+                target = (gen_dir / name).resolve()
+                if not name or target.parent != gen_dir or not target.is_file():
+                    self._send_json({"ok": False, "error": "الصورة غير موجودة."}, 404)
+                    return
+                ctype = mimetypes.guess_type(target.name)[0] or "image/png"
+                raw = target.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "private, max-age=3600")
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+
             if path == "/api/settings":
                 cfg = app_state.runtime_cfg.get()
                 active_repo, active_branch = app_state.chats.get_chat_repo(None, uid, urole)
@@ -978,14 +1029,26 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": False, "needs_confirmation": True, "conflicts": conflicts}, 409)
                         return
 
+                prev_row = app_state.memory.get_lesson(lesson_id)
+                prev_status = str((prev_row or {}).get("status") or "candidate")
                 updated = app_state.memory.verify_lesson(lesson_id, merge_into_id=merge_into_id, replace_id=replace_id)
                 if not updated:
                     self._send_json({"ok": False, "error": "الدرس غير موجود."}, 404)
                     return
+                decision_id = app_state.memory.record_decision(
+                    action="verify_lesson",
+                    title=str(updated.get("title") or f"درس #{lesson_id}"),
+                    summary="تم اعتماد الدرس في الذاكرة الدائمة (متاح التراجع خلال 5 دقائق)",
+                    lesson_id=lesson_id,
+                    prev_status=prev_status,
+                    new_status="verified",
+                    user_id=uid,
+                )
                 self._send_json(
                     {
                         "ok": True,
                         "verified": updated,
+                        "decision_id": decision_id,
                         "conflicts": conflicts,
                         "items": app_state.memory.list_lessons(40),
                         "stats": app_state.memory.stats(),
@@ -1179,6 +1242,171 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "fallback": True, "error": str(exc)}, 503)
                 return
 
+            if path == "/api/decisions/undo":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "التراجع متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    did = int(body.get("id"))
+                except (TypeError, ValueError):
+                    self._send_json({"ok": False, "error": "معرّف القرار غير صالح."}, 400)
+                    return
+                res_u = app_state.memory.undo_decision(did)
+                self._send_json({**res_u, "decisions": app_state.memory.list_decision_log(40), "items": app_state.memory.list_lessons(40), "stats": app_state.memory.stats()}, status=200 if res_u.get("ok") else 400)
+                return
+
+            if path == "/api/memory/parse":
+                parsed = app_state.memory.parse_natural_lesson(str(body.get("text") or ""))
+                self._send_json(parsed, status=200 if parsed.get("ok") else 400)
+                return
+
+            if path == "/api/feedback/message":
+                vote = str(body.get("vote") or "").strip().lower()
+                if vote == "down":
+                    app_state.memory.record_mistake_pattern(
+                        uid,
+                        str(body.get("prompt") or ""),
+                        str(body.get("note") or "قيّم المستخدم هذا الرد بأنه غير دقيق أو غير مناسب (👎)"),
+                        str(body.get("model") or ""),
+                    )
+                self._send_json({"ok": True, "vote": vote})
+                return
+
+            if path == "/api/profile":
+                if not app_state.memory.upsert_profile_fact(
+                    uid,
+                    str(body.get("category") or "preference"),
+                    str(body.get("key") or "note"),
+                    str(body.get("value") or ""),
+                    source="manual",
+                    confidence=1.0,
+                ):
+                    self._send_json({"ok": False, "error": "بيانات الملاحظة غير مكتملة."}, 400)
+                    return
+                self._send_json({"ok": True, "items": app_state.memory.get_user_profile(uid)})
+                return
+
+            if path == "/api/profile/clear":
+                cleared = app_state.memory.clear_user_profile(uid)
+                self._send_json({"ok": True, "cleared": cleared, "items": []})
+                return
+
+            if path == "/api/models/radar/scan":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فحص الرادار متاح للمالك فقط."}, 403)
+                    return
+                from providers_extra import scan_free_models_radar
+                known = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
+                scan = scan_free_models_radar(existing_ids=known)
+                cands = []
+                for it in scan.get("candidates") or []:
+                    cands.append({
+                        "id": it.get("id"),
+                        "provider": it.get("provider"),
+                        "label": it.get("label"),
+                        "tier": it.get("tier") or "balanced",
+                        "summary": it.get("summary") or it.get("install_hint") or "",
+                        "install_steps": it.get("install_steps") or it.get("install_hint") or "",
+                        "auto_addable": it.get("auto_addable", True),
+                    })
+                added = app_state.memory.save_discovered_models(cands)
+                self._send_json({
+                    "ok": True,
+                    "new_count": added,
+                    "scanned_sources": scan.get("sources_checked") or [],
+                    "errors": scan.get("errors") or [],
+                    "items": app_state.memory.list_discovered_models(),
+                })
+                return
+
+            if path == "/api/models/radar/resolve":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "قرار النماذج متاح للمالك فقط."}, 403)
+                    return
+                mid = str(body.get("id") or "").strip()
+                action = str(body.get("action") or "").strip().lower()
+                res_m = app_state.memory.resolve_discovered_model(mid, action)
+                if res_m.get("ok") and action == "approve":
+                    cur_cfg = app_state.runtime_cfg.get()
+                    fbs = list(cur_cfg.get("fallback_models") or [])
+                    if mid not in fbs:
+                        fbs.append(mid)
+                        app_state.runtime_cfg.update({"fallback_models": fbs[:12]})
+                self._send_json({**res_m, "items": app_state.memory.list_discovered_models()}, status=200 if res_m.get("ok") else 400)
+                return
+
+            if path == "/api/image/generate":
+                from providers_extra import generate_image_cloudflare
+                prompt_img = str(body.get("prompt") or "").strip()
+                if not prompt_img:
+                    self._send_json({"ok": False, "error": "اكتب وصف الصورة المطلوبة أولاً."}, 400)
+                    return
+                try:
+                    img_res = generate_image_cloudflare(prompt_img, out_dir=config.get_generated_dir())
+                    self._send_json(img_res)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 503)
+                return
+
+            if path == "/api/media/analyze":
+                from providers_extra import analyze_media_gemini
+                prompt_m = str(body.get("prompt") or "حلّل هذا المرفق بدقة وبالعربية.").strip()
+                youtube_url = str(body.get("youtube_url") or "").strip()
+                mime_type = str(body.get("mime_type") or "").strip()
+                data_b64 = str(body.get("data_b64") or "").strip()
+                try:
+                    if youtube_url:
+                        ans = analyze_media_gemini(prompt_m, youtube_url=youtube_url)
+                    elif data_b64 and mime_type:
+                        base64.b64decode(data_b64, validate=True)
+                        ans = analyze_media_gemini(prompt_m, media_b64=data_b64, mime_type=mime_type)
+                    else:
+                        self._send_json({"ok": False, "error": "أرفق صورة/فيديو قصير أو رابط YouTube عام."}, 400)
+                        return
+                    self._send_json(ans)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/user/connections":
+                svc = str(body.get("service") or "").strip().lower()
+                label = str(body.get("label") or "").strip()
+                secret = str(body.get("token") or "").strip()
+                meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
+                saved = app_state.memory.save_user_connection(uid, svc, label=label, secret_value=secret, meta=meta)
+                self._send_json({**saved, "items": app_state.memory.get_user_connections(uid)}, status=200 if saved.get("ok") else 400)
+                return
+
+            if path == "/api/github/pr":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إنشاء Pull Request متاح للمالك فقط."}, 403)
+                    return
+                from tools.builtin import create_github_pr_safe
+                try:
+                    pr = create_github_pr_safe(
+                        str(body.get("repo") or ""),
+                        str(body.get("path") or ""),
+                        str(body.get("content") or ""),
+                        str(body.get("title") or ""),
+                        str(body.get("summary") or ""),
+                    )
+                    self._send_json(pr)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/tools/inspect":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فحص الأدوات الخارجية متاح للمالك فقط."}, 403)
+                    return
+                from tools.builtin import inspect_github_plugin
+                try:
+                    report = inspect_github_plugin(str(body.get("repo") or ""))
+                    self._send_json(report)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
             if path == "/api/settings":
                 try:
                     if not is_owner and any(k in body for k in ("system_directive", "auto_failover", "active_model")):
@@ -1320,6 +1548,24 @@ def make_handler(app_state: DoozAppState):
                 uid_del = (query.get("id") or [""])[0].strip()
                 deleted = app_state.auth.delete_user(uid_del)
                 self._send_json({"ok": deleted, "users": app_state.auth.list_users()}, status=200 if deleted else 404)
+                return
+
+            if path == "/api/decisions":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"ok": False, "error": "معرّف غير صالح."}, 400)
+                    return
+                deleted = app_state.memory.delete_decision(int(raw_id))
+                self._send_json({"ok": deleted, "items": app_state.memory.list_decision_log(40)}, status=200 if deleted else 404)
+                return
+
+            if path == "/api/profile":
+                fk = (query.get("key") or [""])[0].strip()
+                deleted = app_state.memory.delete_profile_fact(uid, fk)
+                self._send_json({"ok": deleted, "items": app_state.memory.get_user_profile(uid)}, status=200 if deleted else 404)
                 return
 
             if path == "/api/memory":

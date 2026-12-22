@@ -47,7 +47,7 @@ class TestTools(unittest.TestCase):
 
         res_ok = self.registry.execute("file_read", {"path": "system_directive.txt"}, ctx)
         self.assertTrue(res_ok["ok"])
-        self.assertIn("Dooz Mind Smart", res_ok["content"])
+        self.assertIn("Zimil DooZ", res_ok["content"])
 
     def test_write_permission_gating(self) -> None:
         res_denied = self.registry.execute(

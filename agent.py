@@ -1,4 +1,4 @@
-"""Dooz Mind Smart — guarded CLI agent wired to the shared router, memory, and tools."""
+"""Zimil DooZ (زميل دوز) — guarded CLI agent wired to the shared router, memory, and tools."""
 
 from __future__ import annotations
 
