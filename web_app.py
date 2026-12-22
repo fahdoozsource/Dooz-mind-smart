@@ -1386,6 +1386,31 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 503)
                 return
 
+            if path == "/api/media/local":
+                from tools.builtin import extract_document_bytes, extract_youtube_transcript, ocr_image_bytes_local
+
+                mode = str(body.get("mode") or "").strip().lower()
+                youtube_url = str(body.get("youtube_url") or "").strip()
+                filename = str(body.get("filename") or "upload.txt").strip()
+                data_b64 = str(body.get("data_b64") or "").strip()
+                lang = str(body.get("lang") or "").strip()
+                try:
+                    if mode == "youtube" or (not data_b64 and youtube_url):
+                        self._send_json(extract_youtube_transcript(youtube_url, lang=lang or "ar,en"))
+                        return
+                    if not data_b64:
+                        self._send_json({"ok": False, "error": "ارفع صورة أو ملف PDF/DOCX/TXT أو الصق رابط YouTube."}, 400)
+                        return
+                    raw_bytes = base64.b64decode(data_b64, validate=True)
+                    ext = Path(filename).suffix.lower()
+                    if mode == "ocr" or (mode != "document" and ext in (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff")):
+                        self._send_json(ocr_image_bytes_local(raw_bytes, lang=lang))
+                        return
+                    self._send_json(extract_document_bytes(filename, raw_bytes))
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)[:220]}, 400)
+                return
+
             if path == "/api/media/analyze":
                 from providers_extra import analyze_media_gemini
                 prompt_m = str(body.get("prompt") or "حلّل هذا المرفق بدقة وبالعربية.").strip()

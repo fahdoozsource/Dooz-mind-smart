@@ -4178,7 +4178,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-        <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil DooZ (زميل دوز) v2.0.1</h2>
+        <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil DooZ (زميل دوز) v2.1.0</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -4200,8 +4200,8 @@ ${url}`;
         <h2 style="font-size:1rem;color:var(--accent);">بصيرانجي • تحليل صورة / فيديو / YouTube</h2>
         <button class="icon-btn" type="button" data-close="modal-media">✕</button>
       </div>
-      <label class="field-label">ارفع صورة أو فيديو قصير (حتى 20MB)
-        <input class="field-input" id="media-file-input" type="file" accept="image/*,video/*">
+      <label class="field-label">ارفع صورة أو فيديو قصير أو ملف (PDF / DOCX / TXT حتى 20MB)
+        <input class="field-input" id="media-file-input" type="file" accept="image/*,video/*,.pdf,.docx,.txt,.md,.json,.csv">
       </label>
       <label class="field-label">أو رابط YouTube عام
         <input class="field-input" id="media-yt-input" type="url" placeholder="https://www.youtube.com/watch?v=..." dir="ltr">
@@ -4209,8 +4209,14 @@ ${url}`;
       <label class="field-label">ماذا تريد من بصيرانجي؟
         <input class="field-input" id="media-prompt-input" type="text" value="حلّل هذا المحتوى بدقة واختصار وبالعربية.">
       </label>
-      <button class="btn-primary" id="media-analyze-btn" type="button">تحليل عبر Gemini 4 Hydrogen</button>
-      <div id="media-result" class="small-muted" style="white-space:pre-wrap;"></div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <button class="btn-primary" id="media-analyze-btn" type="button">تحليل عبر Gemini 4 Hydrogen</button>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-secondary" id="media-local-btn" type="button" style="flex:1;font-size:0.78rem;">📄 OCR / قراءة محلية مجانية</button>
+          <button class="btn-secondary" id="media-yt-btn" type="button" style="flex:1;font-size:0.78rem;">🎬 ترجمة YouTube</button>
+        </div>
+      </div>
+      <div id="media-result" class="small-muted" style="white-space:pre-wrap;max-height:38vh;overflow-y:auto;"></div>
     </div>
   </div>
 
@@ -4622,6 +4628,62 @@ ${url}`;
             out.textContent = r.ok ? (r.text || r.reply || 'تم التحليل.') : (r.error || 'تعذر التحليل.');
           } catch (err) {
             out.textContent = 'خطأ أثناء التحليل: ' + (err && err.message ? err.message : String(err));
+          }
+        };
+      }
+      const readFileAsB64 = (file) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const s = String(reader.result || '');
+          const idx = s.indexOf(',');
+          resolve(idx >= 0 ? s.slice(idx + 1) : s);
+        };
+        reader.onerror = () => reject(new Error('تعذر قراءة الملف.'));
+        reader.readAsDataURL(file);
+      });
+      const localBtn = zEl('media-local-btn');
+      if (localBtn) {
+        localBtn.onclick = async () => {
+          const out = zEl('media-result');
+          const file = zEl('media-file-input')?.files?.[0];
+          if (!file) { out.textContent = 'اختر صورة أو ملف PDF/DOCX/TXT أولاً.'; return; }
+          if (file.size > 20 * 1024 * 1024) { out.textContent = 'حجم الملف أكبر من 20MB.'; return; }
+          out.textContent = 'جاري الاستخراج المحلي المجاني...';
+          try {
+            const data_b64 = await readFileAsB64(file);
+            const isImg = (file.type || '').startsWith('image/');
+            const res = await fetch('/api/media/local', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: isImg ? 'ocr' : 'document', filename: file.name || 'file.txt', data_b64 }),
+            });
+            const r = await res.json().catch(() => ({ ok: false, error: 'رد غير متوقع من السيرفر.' }));
+            if (!r.ok) { out.textContent = r.error || 'تعذر الاستخراج.'; return; }
+            const hdr = r.engine ? `[${r.engine}] ` : `[${r.format || 'ملف'}] `;
+            out.textContent = hdr + (r.text || '');
+          } catch (err) {
+            out.textContent = 'خطأ: ' + (err && err.message ? err.message : String(err));
+          }
+        };
+      }
+      const ytBtn = zEl('media-yt-btn');
+      if (ytBtn) {
+        ytBtn.onclick = async () => {
+          const out = zEl('media-result');
+          const yt = (zEl('media-yt-input')?.value || '').trim();
+          if (!yt) { out.textContent = 'الصق رابط YouTube أولاً.'; return; }
+          out.textContent = 'جاري سحب ترجمة وبيانات YouTube عبر yt-dlp...';
+          try {
+            const res = await fetch('/api/media/local', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: 'youtube', youtube_url: yt }),
+            });
+            const r = await res.json().catch(() => ({ ok: false, error: 'رد غير متوقع من السيرفر.' }));
+            if (!r.ok) { out.textContent = r.error || 'تعذر سحب الترجمة.'; return; }
+            out.textContent = `🎬 ${r.title || ''}\n${r.channel ? 'القناة: ' + r.channel + '\n' : ''}\n${r.transcript || ''}`;
+          } catch (err) {
+            out.textContent = 'خطأ: ' + (err && err.message ? err.message : String(err));
           }
         };
       }

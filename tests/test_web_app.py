@@ -94,6 +94,8 @@ class TestWebAppServer(unittest.TestCase):
         self.assertNotIn('id="calc-run-btn"', html)
         self.assertIn("if (m) m.classList.add('open');", html)
         self.assertNotIn("if (m) m.classList.add('show');", html)
+        self.assertIn('id="media-local-btn"', html)
+        self.assertIn('id="media-yt-btn"', html)
         self.assertNotIn("نطق مصري", html)
         self.assertIn("text/html", hdrs.get("Content-Type", ""))
 
@@ -109,7 +111,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.0.1")
+        self.assertEqual(health["version"], "2.1.0")
         self.assertIn("tools_count", health)
         self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)
@@ -174,6 +176,19 @@ class TestWebAppServer(unittest.TestCase):
         tool_names = [t["name"] for t in json.loads(tools_raw)["tools"]]
         self.assertIn("calc_eval", tool_names)
         self.assertIn("github_status", tool_names)
+
+        # 6) /api/media/local document extraction endpoint
+        import base64
+        b64_txt = base64.b64encode("اختبار قراءة محلية v2.1.0".encode("utf-8")).decode("ascii")
+        st, raw_m, _ = self._req(
+            "/api/media/local",
+            "POST",
+            {"mode": "document", "filename": "test.txt", "data_b64": b64_txt},
+        )
+        self.assertEqual(st, 200)
+        body_m = json.loads(raw_m)
+        self.assertTrue(body_m["ok"])
+        self.assertIn("قراءة محلية", body_m["text"])
 
         status, run_raw, _ = self._req("/api/tools/run", "POST", {"name": "calc_eval", "args": {"expression": "sqrt(81)"}})
         self.assertEqual(status, 200)

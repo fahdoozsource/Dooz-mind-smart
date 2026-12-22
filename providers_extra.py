@@ -335,27 +335,49 @@ def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[
     )
     per_try_timeout = max(4, min(int(timeout), 8))
 
-    # 1) DuckDuckGo Lite POST (clean markup, fewer bot blocks than /html)
+    # 0) DuckDuckGo Search library (`ddgs`) — fastest & most reliable when installed on Termux
     try:
-        body = urllib.parse.urlencode({"q": q}).encode("utf-8")
-        req = urllib.request.Request(
-            "https://lite.duckduckgo.com/lite/",
-            data=body,
-            headers={
-                "User-Agent": browser_ua,
-                "Content-Type": "application/x-www-form-urlencoded",
-                "Accept": "text/html,application/xhtml+xml",
-                "Accept-Language": "ar,en;q=0.8",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=per_try_timeout) as resp:
-            page = resp.read().decode("utf-8", errors="replace")
-        results = _extract_ddg_links(page, max_results)
+        from ddgs import DDGS  # type: ignore
+
+        with DDGS(timeout=per_try_timeout) as ddgs:
+            hits = list(ddgs.text(q, max_results=max(1, min(8, int(max_results)))))
+        for h in hits:
+            if not isinstance(h, dict):
+                continue
+            href = str(h.get("href") or h.get("url") or "").strip()
+            title = str(h.get("title") or "").strip()
+            snip = str(h.get("body") or h.get("snippet") or "").strip()
+            if title and href.startswith("http"):
+                results.append({"title": title[:160], "url": href[:400], "snippet": snip[:260]})
         if results:
-            source_used = "duckduckgo-lite"
+            source_used = "ddgs"
+    except ImportError:
+        pass
     except Exception as exc:
-        errors.append(f"ddg-lite: {str(exc)[:80]}")
+        errors.append(f"ddgs: {str(exc)[:80]}")
+
+    # 1) DuckDuckGo Lite POST (clean markup, fewer bot blocks than /html)
+    if not results:
+        try:
+            body = urllib.parse.urlencode({"q": q}).encode("utf-8")
+            req = urllib.request.Request(
+                "https://lite.duckduckgo.com/lite/",
+                data=body,
+                headers={
+                    "User-Agent": browser_ua,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "Accept": "text/html,application/xhtml+xml",
+                    "Accept-Language": "ar,en;q=0.8",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=per_try_timeout) as resp:
+                page = resp.read().decode("utf-8", errors="replace")
+            results = _extract_ddg_links(page, max_results)
+            if results:
+                source_used = "duckduckgo-lite"
+        except Exception as exc:
+            errors.append(f"ddg-lite: {str(exc)[:80]}")
 
     # 2) DuckDuckGo HTML fallback
     if not results:

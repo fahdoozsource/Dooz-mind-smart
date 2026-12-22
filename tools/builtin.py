@@ -762,6 +762,621 @@ def create_github_pr_safe(
     }
 
 
+
+
+# === Zimil DooZ v2.1.0 Power Tools (Termux-native, SSRF & secret-safe) ===
+
+_V21_SECRET_SCAN_RE = re.compile(
+    r"(AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}|"
+    r"github_pat_[0-9A-Za-z_]{20,}|gho_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z_-]{20,}|"
+    r"gsk_[0-9A-Za-z]{20,}|mstrl_[0-9A-Za-z]{16,}|cfut_[0-9A-Za-z]{16,})"
+)
+
+
+def _is_public_http_url(raw_url: str) -> tuple[bool, str]:
+    """Validate http/https URL and block private/loopback/link-local hosts (SSRF guard)."""
+    import ipaddress
+    import socket
+
+    url = (raw_url or "").strip()
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False, "يُسمح فقط بروابط http/https عامة صالحة."
+    host = parsed.hostname.strip().lower()
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        return False, "محظور الوصول إلى عناوين محلية داخلية."
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    except Exception:
+        return False, f"تعذر حل اسم النطاق: {host}"
+    if not infos:
+        return False, "لم يرجع النطاق أي عنوان IP صالح."
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            ip = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return False, "عنوان IP غير صالح."
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            return False, "محظور الوصول إلى الشبكات الخاصة أو المحلية (حماية SSRF)."
+    return True, url
+
+
+def _tool_fetch_webpage_clean(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Fetch a public web page safely and extract clean readable text (trafilatura -> html2text -> bs4)."""
+    import html as _html
+
+    raw_url = str(args.get("url") or "").strip()
+    max_chars = max(500, min(16000, int(args.get("max_chars") or 6000)))
+    ok_url, info = _is_public_http_url(raw_url)
+    if not ok_url:
+        return {"ok": False, "error": info}
+
+    req = urllib.request.Request(
+        info,
+        headers={
+            "User-Agent": f"Mozilla/5.0 (Linux; Android 14; Mobile) ZimilDooZ/{config.APP_VERSION}",
+            "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9",
+            "Accept-Language": "ar,en;q=0.8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=14) as resp:
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            raw_bytes = resp.read(2 * 1024 * 1024)
+            final_url = resp.geturl() or info
+    except Exception as exc:
+        return {"ok": False, "error": f"تعذر جلب الصفحة: {str(exc)[:180]}"}
+
+    if final_url != info:
+        ok_fin, fin_err = _is_public_http_url(final_url)
+        if not ok_fin:
+            return {"ok": False, "error": f"تم رفض إعادة توجيه غير آمنة: {fin_err}"}
+
+    html_text = raw_bytes.decode("utf-8", errors="replace")
+    if "text/plain" in ctype or "application/json" in ctype:
+        return {
+            "ok": True,
+            "url": final_url,
+            "extractor": "plain",
+            "text": html_text[:max_chars],
+            "truncated": len(html_text) > max_chars,
+        }
+
+    title = ""
+    extracted = ""
+    extractor = "regex"
+
+    # 1) trafilatura (cleanest article extraction)
+    try:
+        import trafilatura  # type: ignore
+
+        extracted = (trafilatura.extract(html_text, include_links=True, include_tables=True) or "").strip()
+        meta = trafilatura.extract_metadata(html_text)
+        if meta and getattr(meta, "title", None):
+            title = str(meta.title)[:180]
+        if extracted:
+            extractor = "trafilatura"
+    except Exception:
+        pass
+
+    # 2) html2text fallback
+    if not extracted:
+        try:
+            import html2text  # type: ignore
+
+            conv = html2text.HTML2Text()
+            conv.ignore_images = True
+            conv.body_width = 0
+            extracted = (conv.handle(html_text) or "").strip()
+            if extracted:
+                extractor = "html2text"
+        except Exception:
+            pass
+
+    # 3) BeautifulSoup fallback
+    if not extracted:
+        try:
+            from bs4 import BeautifulSoup  # type: ignore
+
+            soup = BeautifulSoup(html_text, "html.parser")
+            if not title and soup.title and soup.title.string:
+                title = soup.title.string.strip()[:180]
+            for tag in soup(["script", "style", "noscript", "svg"]):
+                tag.decompose()
+            extracted = re.sub(r"\n{3,}", "\n\n", soup.get_text("\n", strip=True)).strip()
+            extractor = "bs4"
+        except Exception:
+            pass
+
+    if not extracted:
+        m_title = re.search(r"<title[^>]*>(.*?)</title>", html_text, re.S | re.I)
+        if m_title:
+            title = re.sub(r"<[^>]+>", "", _html.unescape(m_title.group(1))).strip()[:180]
+        stripped = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html_text, flags=re.S | re.I)
+        extracted = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _html.unescape(stripped))).strip()
+
+    if not extracted:
+        return {"ok": False, "url": final_url, "error": "الصفحة لا تحتوي نصاً قابلاً للقراءة."}
+
+    return {
+        "ok": True,
+        "url": final_url,
+        "title": title,
+        "extractor": extractor,
+        "chars": len(extracted),
+        "truncated": len(extracted) > max_chars,
+        "text": extracted[:max_chars],
+    }
+
+
+def _detect_tesseract_langs(requested: str = "") -> str:
+    """Use requested langs, else auto-pick ara+eng when ara.traineddata exists."""
+    import os
+    import shutil
+
+    req = (requested or "").strip()
+    if req and re.match(r"^[a-z_+]{2,20}$", req):
+        return req
+    candidates = []
+    prefix = os.environ.get("PREFIX") or ""
+    if prefix:
+        candidates.append(Path(prefix) / "share" / "tessdata" / "ara.traineddata")
+    candidates.extend([
+        Path("/usr/share/tesseract-ocr/5/tessdata/ara.traineddata"),
+        Path("/usr/share/tesseract-ocr/4.00/tessdata/ara.traineddata"),
+        Path("/usr/share/tessdata/ara.traineddata"),
+    ])
+    if any(c.is_file() for c in candidates):
+        return "ara+eng"
+    if shutil.which("tesseract"):
+        try:
+            out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=5)
+            if "ara" in (out.stdout or "").splitlines():
+                return "ara+eng"
+        except Exception:
+            pass
+    return "eng"
+
+
+def ocr_image_bytes_local(raw_bytes: bytes, lang: str = "") -> dict[str, Any]:
+    """Run local free OCR on image bytes using Pillow preprocessing + Tesseract (ara+eng)."""
+    import io
+    import shutil
+    import tempfile
+
+    if not raw_bytes:
+        return {"ok": False, "error": "الصورة فارغة."}
+    if len(raw_bytes) > config.MAX_MEDIA_BYTES:
+        return {"ok": False, "error": "حجم الصورة يتجاوز الحد المسموح (20MB)."}
+    if not shutil.which("tesseract"):
+        return {"ok": False, "error": "أداة tesseract غير مثبّتة. نفّذ: pkg install -y tesseract"}
+
+    use_lang = _detect_tesseract_langs(lang)
+    with tempfile.TemporaryDirectory(prefix="zimil_ocr_") as td:
+        img_path = Path(td) / "input.png"
+        meta: dict[str, Any] = {}
+        try:
+            from PIL import Image, ImageOps  # type: ignore
+
+            with Image.open(io.BytesIO(raw_bytes)) as im:
+                meta = {"width": im.width, "height": im.height, "format": im.format or "IMG"}
+                gray = ImageOps.grayscale(im)
+                if gray.width < 900:
+                    scale = min(2.0, 1200 / max(1, gray.width))
+                    gray = gray.resize((int(gray.width * scale), int(gray.height * scale)))
+                gray = ImageOps.autocontrast(gray)
+                gray.save(img_path, format="PNG")
+        except Exception:
+            img_path = Path(td) / "input.img"
+            img_path.write_bytes(raw_bytes)
+
+        try:
+            proc = subprocess.run(
+                ["tesseract", str(img_path), "stdout", "-l", use_lang, "--oem", "1"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "انتهت مهلة قراءة الصورة (OCR)."}
+        if proc.returncode != 0:
+            return {"ok": False, "error": (proc.stderr or "فشل Tesseract").strip()[:240]}
+        text = (proc.stdout or "").strip()
+        return {
+            "ok": True,
+            "engine": f"tesseract ({use_lang})",
+            "image": meta,
+            "chars": len(text),
+            "text": text[:10000] if text else "(لم يُعثر على نص واضح داخل الصورة)",
+        }
+
+
+def _tool_ocr_image_local(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    rel = str(args.get("path") or "").strip()
+    lang = str(args.get("lang") or "").strip()
+    if not rel:
+        return {"ok": False, "error": "حدد مسار الصورة داخل المشروع."}
+    try:
+        target = _resolve_sandbox_path(rel)
+    except PermissionError as exc:
+        return {"ok": False, "error": str(exc)}
+    if not target.is_file():
+        return {"ok": False, "error": f"الصورة غير موجودة: {rel}"}
+    return ocr_image_bytes_local(target.read_bytes(), lang=lang)
+
+
+def extract_document_bytes(filename: str, raw_bytes: bytes, max_chars: int = 8000) -> dict[str, Any]:
+    """Extract readable text from PDF, DOCX, or UTF-8 text documents."""
+    import io
+
+    cap = max(500, min(20000, int(max_chars)))
+    suffix = Path(filename or "doc.txt").suffix.lower()
+    if not raw_bytes:
+        return {"ok": False, "error": "الملف فارغ."}
+    if len(raw_bytes) > config.MAX_MEDIA_BYTES:
+        return {"ok": False, "error": "حجم الملف يتجاوز 20MB."}
+
+    try:
+        if suffix == ".pdf":
+            from pypdf import PdfReader  # type: ignore
+
+            reader = PdfReader(io.BytesIO(raw_bytes))
+            pages = len(reader.pages)
+            chunks = []
+            total = 0
+            for idx, page in enumerate(reader.pages[:40], 1):
+                txt = (page.extract_text() or "").strip()
+                if txt:
+                    chunks.append(f"[صفحة {idx}]\n{txt}")
+                    total += len(txt)
+                    if total >= cap * 2:
+                        break
+            full = "\n\n".join(chunks).strip()
+            return {
+                "ok": True,
+                "format": "pdf",
+                "pages": pages,
+                "chars": len(full),
+                "truncated": len(full) > cap,
+                "text": full[:cap] if full else "(PDF بدون نص قابل للاستخراج — جرّب تحويله لصورة مع OCR)",
+            }
+        if suffix == ".docx":
+            from docx import Document  # type: ignore
+
+            doc = Document(io.BytesIO(raw_bytes))
+            paras = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+            full = "\n".join(paras)
+            return {
+                "ok": True,
+                "format": "docx",
+                "paragraphs": len(paras),
+                "chars": len(full),
+                "truncated": len(full) > cap,
+                "text": full[:cap],
+            }
+        if suffix in (".txt", ".md", ".json", ".csv", ".py", ".js", ".ts", ".html", ".css", ".sh", ".yml", ".yaml", ".log"):
+            full = raw_bytes.decode("utf-8", errors="replace")
+            return {
+                "ok": True,
+                "format": suffix.lstrip("."),
+                "chars": len(full),
+                "truncated": len(full) > cap,
+                "text": full[:cap],
+            }
+        return {"ok": False, "error": f"امتداد غير مدعوم حالياً: {suffix or 'بدون امتداد'} (المدعوم: pdf, docx, txt, md, json, csv, py, js, html)"}
+    except ImportError as exc:
+        return {"ok": False, "error": f"مكتبة قراءة المستند غير مثبّتة: {exc}"}
+    except Exception as exc:
+        return {"ok": False, "error": f"تعذر قراءة الملف: {str(exc)[:200]}"}
+
+
+def _tool_read_document(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    rel = str(args.get("path") or "").strip()
+    max_chars = int(args.get("max_chars") or 8000)
+    if not rel:
+        return {"ok": False, "error": "حدد مسار الملف داخل المشروع."}
+    try:
+        target = _resolve_sandbox_path(rel)
+    except PermissionError as exc:
+        return {"ok": False, "error": str(exc)}
+    if not target.is_file():
+        return {"ok": False, "error": f"الملف غير موجود: {rel}"}
+    return extract_document_bytes(target.name, target.read_bytes(), max_chars=max_chars)
+
+
+def _clean_vtt_text(raw_vtt: str) -> str:
+    lines: list[str] = []
+    last = ""
+    for line in (raw_vtt or "").splitlines():
+        s = line.strip()
+        if not s or s.startswith("WEBVTT") or s.startswith("Kind:") or s.startswith("Language:"):
+            continue
+        if "-->" in s or re.match(r"^\d+$", s):
+            continue
+        s = re.sub(r"<[^>]+>", "", s).strip()
+        if s and s != last:
+            lines.append(s)
+            last = s
+    return " ".join(lines)
+
+
+def extract_youtube_transcript(url: str, lang: str = "ar,en", max_chars: int = 8000) -> dict[str, Any]:
+    """Extract video metadata and clean subtitles via yt-dlp without downloading the video."""
+    import shutil
+    import tempfile
+
+    raw_url = (url or "").strip()
+    parsed = urllib.parse.urlparse(raw_url)
+    allowed_hosts = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
+    if parsed.scheme not in ("http", "https") or (parsed.hostname or "").lower() not in allowed_hosts:
+        return {"ok": False, "error": "أرسل رابط YouTube صالح فقط."}
+    if not shutil.which("yt-dlp"):
+        return {"ok": False, "error": "أداة yt-dlp غير مثبّتة. نفّذ: pip install yt-dlp"}
+
+    safe_langs = re.sub(r"[^a-zA-Z0-9,_-]", "", lang or "ar,en") or "ar,en"
+    with tempfile.TemporaryDirectory(prefix="zimil_yt_") as td:
+        out_tmpl = str(Path(td) / "vid.%(ext)s")
+        cmd = [
+            "yt-dlp",
+            "--no-playlist",
+            "--skip-download",
+            "--write-sub",
+            "--write-auto-sub",
+            "--sub-lang",
+            safe_langs,
+            "--sub-format",
+            "vtt",
+            "--print-json",
+            "-o",
+            out_tmpl,
+            raw_url,
+        ]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "انتهت مهلة جلب ترجمة YouTube."}
+        if proc.returncode != 0 and not list(Path(td).glob("*.vtt")):
+            return {"ok": False, "error": (proc.stderr or "تعذر جلب بيانات الفيديو.").strip()[:240]}
+
+        meta: dict[str, Any] = {}
+        first_json = (proc.stdout or "").strip().splitlines()
+        if first_json:
+            try:
+                info = json.loads(first_json[0])
+                meta = {
+                    "title": str(info.get("title") or "")[:180],
+                    "channel": str(info.get("channel") or info.get("uploader") or "")[:120],
+                    "duration_sec": info.get("duration") or 0,
+                    "description": str(info.get("description") or "")[:800],
+                }
+            except Exception:
+                pass
+
+        vtts = sorted(Path(td).glob("*.vtt"), key=lambda f: (0 if ".ar." in f.name else 1, f.name))
+        transcript = ""
+        sub_file = ""
+        if vtts:
+            sub_file = vtts[0].name
+            transcript = _clean_vtt_text(vtts[0].read_text(encoding="utf-8", errors="replace"))
+        if not transcript and not meta:
+            return {"ok": False, "error": "لا توجد ترجمة متاحة لهذا الفيديو."}
+        cap = max(500, min(16000, int(max_chars)))
+        return {
+            "ok": True,
+            "url": raw_url,
+            **meta,
+            "subtitle_file": sub_file,
+            "has_transcript": bool(transcript),
+            "truncated": len(transcript) > cap,
+            "transcript": transcript[:cap] if transcript else "(لا توجد ترجمة — أُعيد العنوان والوصف فقط)",
+        }
+
+
+def _tool_youtube_transcript(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    return extract_youtube_transcript(
+        str(args.get("url") or "").strip(),
+        lang=str(args.get("lang") or "ar,en").strip(),
+        max_chars=int(args.get("max_chars") or 8000),
+    )
+
+
+def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Owner-only isolated self-test lab: writes code to a temp dir, runs linters/syntax/pytest, cleans up."""
+    import shutil
+    import sys
+    import uuid
+
+    if ctx.user_role != "owner":
+        return {"ok": False, "error": "معمل الاختبار الذاتي متاح للمالك فقط."}
+
+    raw_name = Path(str(args.get("filename") or "snippet.py")).name
+    clean_name = re.sub(r"[^A-Za-z0-9._-]", "_", raw_name)
+    if not clean_name or _is_sensitive_path(clean_name):
+        return {"ok": False, "error": "اسم الملف غير مسموح."}
+    code = str(args.get("code") or "")
+    test_code = str(args.get("test_code") or "")
+    if not code.strip():
+        return {"ok": False, "error": "الكود فارغ."}
+    if len(code) > 100_000 or len(test_code) > 60_000:
+        return {"ok": False, "error": "حجم الكود أكبر من الحد المسموح للمعمل."}
+
+    runs_root = config.DATA_DIR / "sandbox_runs"
+    runs_root.mkdir(parents=True, exist_ok=True)
+    run_dir = runs_root / f"run_{uuid.uuid4().hex[:8]}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    checks: list[dict[str, Any]] = []
+    def _run_check(label: str, cmd: list[str], cwd: Path) -> None:
+        try:
+            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=15)
+            out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()[:600]
+            checks.append({"tool": label, "ok": proc.returncode == 0, "output": out or "OK"})
+        except subprocess.TimeoutExpired:
+            checks.append({"tool": label, "ok": False, "output": "انتهت المهلة (15ث)."})
+        except Exception as exc:
+            checks.append({"tool": label, "ok": False, "output": str(exc)[:200]})
+
+    try:
+        target = run_dir / clean_name
+        target.write_text(code, encoding="utf-8")
+        ext = target.suffix.lower()
+        if ext == ".py":
+            _run_check("py_compile", [sys.executable, "-m", "py_compile", str(target)], run_dir)
+            if shutil.which("ruff"):
+                _run_check("ruff", ["ruff", "check", "--no-fix", str(target)], run_dir)
+            if shutil.which("mypy"):
+                _run_check("mypy", ["mypy", "--ignore-missing-imports", "--no-color-output", str(target)], run_dir)
+            if test_code.strip():
+                tfile = run_dir / "test_sandbox.py"
+                tfile.write_text(test_code, encoding="utf-8")
+                if shutil.which("pytest"):
+                    _run_check("pytest", ["pytest", "-q", str(tfile)], run_dir)
+                else:
+                    _run_check("unittest", [sys.executable, "-m", "unittest", str(tfile)], run_dir)
+            elif clean_name.startswith("test_") and shutil.which("pytest"):
+                _run_check("pytest", ["pytest", "-q", str(target)], run_dir)
+        elif ext == ".js":
+            if shutil.which("node"):
+                _run_check("node --check", ["node", "--check", str(target)], run_dir)
+            else:
+                checks.append({"tool": "node --check", "ok": False, "output": "node غير مثبّت."})
+        elif ext == ".sh":
+            _run_check("bash -n", ["bash", "-n", str(target)], run_dir)
+            if shutil.which("shellcheck"):
+                _run_check("shellcheck", ["shellcheck", "-S", "warning", str(target)], run_dir)
+        elif ext == ".html":
+            scripts = re.findall(r"<script[^>]*>([\s\S]*?)</script>", code, re.I)
+            if not scripts:
+                checks.append({"tool": "html_check", "ok": True, "output": "لا توجد كتل JS."})
+            elif shutil.which("node"):
+                for idx, sc in enumerate(scripts):
+                    jf = run_dir / f"inline_{idx}.js"
+                    jf.write_text(sc, encoding="utf-8")
+                    _run_check(f"node script[{idx}]", ["node", "--check", str(jf)], run_dir)
+        elif ext == ".json":
+            try:
+                json.loads(code)
+                checks.append({"tool": "json_parse", "ok": True, "output": "JSON صالح"})
+            except json.JSONDecodeError as exc:
+                checks.append({"tool": "json_parse", "ok": False, "output": str(exc)})
+        else:
+            checks.append({"tool": "format", "ok": True, "output": f"تم حفظ وفحص الحجم ({len(code)} حرف)."})
+    finally:
+        shutil.rmtree(run_dir, ignore_errors=True)
+
+    all_ok = bool(checks) and all(c["ok"] for c in checks)
+    return {
+        "ok": all_ok,
+        "filename": clean_name,
+        "checks_count": len(checks),
+        "checks": checks,
+        "summary": "نجحت جميع فحوصات المعمل." if all_ok else "توجد ملاحظات أو أخطاء يجب إصلاحها قبل التسليم.",
+    }
+
+
+def _gh_cli_api(method: str, endpoint: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Invoke authenticated `gh api` safely without shell interpolation."""
+    cmd = ["gh", "api", "-X", method, endpoint, "--header", "Accept: application/vnd.github+json"]
+    input_data = None
+    if payload is not None:
+        cmd.extend(["--input", "-"])
+        input_data = json.dumps(payload)
+    proc = subprocess.run(cmd, input=input_data, capture_output=True, text=True, timeout=25)
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or f"gh api failed ({proc.returncode})").strip()[:260])
+    return json.loads(proc.stdout) if (proc.stdout or "").strip() else {}
+
+
+def _tool_github_branch_write(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Owner-only safe write to a NON-DEFAULT GitHub branch via `gh api` or GITHUB_TOKEN."""
+    import shutil
+
+    if ctx.user_role != "owner":
+        return {"ok": False, "error": "الكتابة على GitHub متاحة للمالك فقط."}
+
+    raw_repo = str(args.get("repo") or ctx.session_repo or "").strip()
+    rel_path = str(args.get("path") or "").strip().lstrip("/")
+    branch = str(args.get("branch") or "").strip()
+    content = str(args.get("content") or "")
+    commit_msg = str(args.get("message") or f"Zimil DooZ update {rel_path}").strip()[:120]
+
+    try:
+        ref = parse_github_ref(raw_repo)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    repo_slug = f"{ref['owner']}/{ref['repo']}"
+
+    if not rel_path or ".." in rel_path.split("/") or _is_sensitive_path(rel_path):
+        return {"ok": False, "error": "مسار الملف غير آمن أو محظور (مثل .env أو مفاتيح)."}
+    if not branch or branch.lower() in ("main", "master", "head", "trunk"):
+        return {"ok": False, "error": "ممنوع الكتابة مباشرة على main/master. استخدم فرعاً مستقلاً مثل zimil/fix-1."}
+    if not re.match(r"^[A-Za-z0-9._/-]{2,80}$", branch):
+        return {"ok": False, "error": "اسم الفرع غير صالح."}
+    if _V21_SECRET_SCAN_RE.search(content):
+        return {"ok": False, "error": "تم رفض الرفع: اكتشف الفحص مفتاح API أو توكن سري داخل المحتوى!"}
+
+    token = config.get_github_token()
+    use_gh = bool(shutil.which("gh")) and not token
+
+    def _api(method: str, api_path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        if use_gh:
+            return _gh_cli_api(method, api_path.lstrip("/"), payload)
+        if not token:
+            raise PermissionError("سجّل دخول `gh auth login` أو أضف GITHUB_TOKEN في .env.")
+        if method == "GET":
+            return _github_api_get(api_path)
+        return _github_api_write(method, api_path, payload or {}, token)
+
+    try:
+        repo_meta = _api("GET", f"/repos/{repo_slug}")
+        default_branch = str(repo_meta.get("default_branch") or "main")
+        if branch == default_branch:
+            return {"ok": False, "error": f"ممنوع الكتابة مباشرة على الفرع الافتراضي ({default_branch})."}
+
+        # Ensure target branch exists (branch off default branch if missing)
+        try:
+            _api("GET", f"/repos/{repo_slug}/git/ref/heads/{urllib.parse.quote(branch, safe='/')}")
+        except Exception:
+            base_ref = _api("GET", f"/repos/{repo_slug}/git/ref/heads/{urllib.parse.quote(default_branch, safe='/')}")
+            base_sha = (base_ref.get("object") or {}).get("sha")
+            if not base_sha:
+                raise RuntimeError("تعذر قراءة SHA للفرع الافتراضي.")
+            _api("POST", f"/repos/{repo_slug}/git/refs", {"ref": f"refs/heads/{branch}", "sha": base_sha})
+
+        # Check existing file sha if updating
+        existing_sha = ""
+        enc_path = _encode_repo_path(rel_path)
+        try:
+            cur = _api("GET", f"/repos/{repo_slug}/contents/{enc_path}?ref={urllib.parse.quote(branch, safe='')}")
+            if isinstance(cur, dict):
+                existing_sha = str(cur.get("sha") or "")
+        except Exception:
+            pass
+
+        put_body: dict[str, Any] = {
+            "message": commit_msg,
+            "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
+            "branch": branch,
+        }
+        if existing_sha:
+            put_body["sha"] = existing_sha
+        res = _api("PUT", f"/repos/{repo_slug}/contents/{enc_path}", put_body)
+        commit_url = ((res.get("commit") or {}).get("html_url") or "")
+        return {
+            "ok": True,
+            "repo": repo_slug,
+            "branch": branch,
+            "path": rel_path,
+            "updated": bool(existing_sha),
+            "commit_url": commit_url,
+            "compare_url": f"https://github.com/{repo_slug}/compare/{default_branch}...{branch}?expand=1",
+        }
+    except Exception as exc:
+        return {"ok": False, "error": f"تعذر الحفظ على GitHub: {str(exc)[:260]}"}
+
+
+
 def register_builtin_tools(registry: ToolRegistry) -> None:
     """Register all safe built-in tools."""
     registry.register(
@@ -911,5 +1526,59 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
                 "fix": "الحل المعتمد",
             },
             handler=_tool_memory_save,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="fetch_webpage_clean",
+            description="جلب وقراءة المحتوى الصافي لأي صفحة ويب عامة بدون إعلانات (trafilatura / html2text / bs4) مع حماية SSRF.",
+            permission="read_only",
+            parameters={"url": "رابط http/https عام", "max_chars": "الحد الأقصى للأحرف (اختياري)"},
+            handler=_tool_fetch_webpage_clean,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="ocr_image_local",
+            description="قراءة النصوص العربية والإنجليزية من صورة محلية مجاناً باستخدام Tesseract وPillow بدون استهلاك حصة Gemini.",
+            permission="read_only",
+            parameters={"path": "مسار الصورة داخل المشروع", "lang": "ara+eng (اختياري)"},
+            handler=_tool_ocr_image_local,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="youtube_transcript",
+            description="سحب عنوان وترجمة فيديو YouTube عام عبر yt-dlp بدون تحميل الفيديو لتلخيصه في ثوانٍ.",
+            permission="read_only",
+            parameters={"url": "رابط YouTube", "lang": "ar,en (اختياري)"},
+            handler=_tool_youtube_transcript,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="read_document",
+            description="قراءة واستخراج نص ملفات PDF وDOCX والنصوص الآمنة داخل المشروع (يحظر .env والمفاتيح).",
+            permission="read_only",
+            parameters={"path": "مسار الملف داخل المشروع", "max_chars": "الحد الأقصى للأحرف (اختياري)"},
+            handler=_tool_read_document,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="sandbox_verify",
+            description="معمل الاختبار الذاتي المعزول (للمالك فقط): يفحص الكود بـ py_compile/ruff/mypy/pytest/node/shellcheck قبل تسليمه.",
+            permission="workspace_write",
+            parameters={"filename": "اسم الملف مع الامتداد", "code": "الكود", "test_code": "كود اختبار اختياري"},
+            handler=_tool_sandbox_verify,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="github_branch_write",
+            description="تعديل أو حفظ ملف على فرع مستقل في GitHub عبر gh أو GITHUB_TOKEN (يحظر main/master و.env والأسرار).",
+            permission="workspace_write",
+            parameters={"repo": "owner/repo", "branch": "اسم فرع جديد مثل zimil/fix-1", "path": "مسار الملف", "content": "المحتوى", "message": "وصف التعديل"},
+            handler=_tool_github_branch_write,
         )
     )

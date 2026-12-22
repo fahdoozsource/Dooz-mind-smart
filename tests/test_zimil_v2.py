@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.0.1")
+        self.assertEqual(config.APP_VERSION, "2.1.0")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -124,6 +124,94 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(res_b[0]["title"], "Title B")
         self.assertFalse(providers_extra.safe_web_search("")["ok"])
 
+    def test_v210_power_tools_security_and_sandbox(self) -> None:
+        import base64
+        from tools.builtin import (
+            extract_document_bytes,
+            extract_youtube_transcript,
+            register_builtin_tools,
+        )
+        from tools.registry import ToolContext, ToolRegistry
+
+        reg = ToolRegistry()
+        register_builtin_tools(reg)
+        names = {t["name"] for t in reg.list_tools()}
+        for expected in (
+            "fetch_webpage_clean",
+            "ocr_image_local",
+            "youtube_transcript",
+            "read_document",
+            "sandbox_verify",
+            "github_branch_write",
+        ):
+            self.assertIn(expected, names)
+        self.assertEqual(len(names), 22)
+
+        owner_ctx = ToolContext(allow_write=True, user_role="owner")
+        user_ctx = ToolContext(allow_write=False, user_role="user")
+
+        # 1) SSRF guard blocks loopback & file:// URLs
+        self.assertFalse(reg.execute("fetch_webpage_clean", {"url": "http://127.0.0.1:8080/"}, owner_ctx)["ok"])
+        self.assertFalse(reg.execute("fetch_webpage_clean", {"url": "http://localhost/secret"}, owner_ctx)["ok"])
+        self.assertFalse(reg.execute("fetch_webpage_clean", {"url": "file:///etc/passwd"}, owner_ctx)["ok"])
+
+        # 2) read_document blocks .env & extracts plain text cleanly
+        self.assertFalse(reg.execute("read_document", {"path": ".env"}, owner_ctx)["ok"])
+        doc = extract_document_bytes("note.md", "مرحباً زميل دوز v2.1.0".encode("utf-8"))
+        self.assertTrue(doc["ok"])
+        self.assertIn("زميل دوز", doc["text"])
+
+        # 3) youtube_transcript rejects non-YouTube URLs
+        self.assertFalse(extract_youtube_transcript("https://example.com/video")["ok"])
+
+        # 4) sandbox_verify: owner-only, catches syntax error, passes valid code
+        self.assertFalse(reg.execute("sandbox_verify", {"filename": "a.py", "code": "x = 1"}, user_ctx)["ok"])
+        bad_py = reg.execute("sandbox_verify", {"filename": "bad.py", "code": "def broken(:\n pass\n"}, owner_ctx)
+        self.assertFalse(bad_py["ok"])
+        good_json = reg.execute("sandbox_verify", {"filename": "ok.json", "code": '{"v":"2.1.0"}'}, owner_ctx)
+        self.assertTrue(good_json["ok"])
+        good_py = reg.execute(
+            "sandbox_verify",
+            {"filename": "calc_demo.py", "code": "def add(a: int, b: int) -> int:\n    return a + b\n"},
+            owner_ctx,
+        )
+        self.assertTrue(good_py["ok"])
+
+        # 5) github_branch_write: owner-only, hard-blocks main/master, .env, and secrets
+        self.assertFalse(
+            reg.execute(
+                "github_branch_write",
+                {"repo": "fahdoozsource/Dooz-mind-smart", "branch": "zimil/t", "path": "a.txt", "content": "hi"},
+                user_ctx,
+            )["ok"]
+        )
+        self.assertFalse(
+            reg.execute(
+                "github_branch_write",
+                {"repo": "fahdoozsource/Dooz-mind-smart", "branch": "main", "path": "a.txt", "content": "hi"},
+                owner_ctx,
+            )["ok"]
+        )
+        self.assertFalse(
+            reg.execute(
+                "github_branch_write",
+                {"repo": "fahdoozsource/Dooz-mind-smart", "branch": "zimil/t", "path": ".env", "content": "X=1"},
+                owner_ctx,
+            )["ok"]
+        )
+        self.assertFalse(
+            reg.execute(
+                "github_branch_write",
+                {
+                    "repo": "fahdoozsource/Dooz-mind-smart",
+                    "branch": "zimil/t",
+                    "path": "a.txt",
+                    "content": "KEY=" + "ghp_" + "1234567890abcdefghij123456",
+                },
+                owner_ctx,
+            )["ok"]
+        )
+
 
 class TestZimilDooZV2HTTP(unittest.TestCase):
     def setUp(self) -> None:
@@ -156,7 +244,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.0.1")
+        self.assertEqual(health["version"], "2.1.0")
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
