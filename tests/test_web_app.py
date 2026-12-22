@@ -111,7 +111,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.1.1")
+        self.assertEqual(health["version"], "2.1.2")
         self.assertIn("tools_count", health)
         self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)
@@ -189,6 +189,34 @@ class TestWebAppServer(unittest.TestCase):
         body_m = json.loads(raw_m)
         self.assertTrue(body_m["ok"])
         self.assertIn("قراءة محلية", body_m["text"])
+
+        # 7) /api/memory/audit endpoint (محقّقكو) rejects unmeasured perf claims and explains simply
+        st_add, raw_add, _ = self._req(
+            "/api/memory",
+            "POST",
+            {
+                "kind": "lesson",
+                "title": "Cache Locality vs Big O",
+                "root_cause": "Hash Map causes cache misses",
+                "fix": "Use Sorted Array because it is faster in practice",
+                "status": "candidate",
+            },
+        )
+        self.assertEqual(st_add, 200)
+        cand_list = json.loads(self._req("/api/memory?status=candidate")[1])["items"]
+        target_id = next(it["id"] for it in cand_list if it["title"] == "Cache Locality vs Big O")
+        st_aud, raw_aud, _ = self._req(
+            "/api/memory/audit",
+            "POST",
+            {"id": target_id, "max_rounds": 1, "allow_web": False},
+        )
+        self.assertEqual(st_aud, 200)
+        aud = json.loads(raw_aud)
+        self.assertTrue(aud["ok"])
+        self.assertEqual(aud["verdict"], "reject")
+        self.assertLessEqual(aud["confidence"], 50)
+        self.assertFalse(aud["auto_approved"])
+        self.assertTrue(aud["item"]["plain_summary"])
 
         status, run_raw, _ = self._req("/api/tools/run", "POST", {"name": "calc_eval", "args": {"expression": "sqrt(81)"}})
         self.assertEqual(status, 200)

@@ -731,6 +731,7 @@ def make_handler(app_state: DoozAppState):
                         "thinking_levels": list(config.VALID_THINKING_LEVELS),
                         "include_thoughts": bool(cfg.get("include_thoughts", True)),
                         "auto_failover": bool(cfg.get("auto_failover", True)),
+                        "auto_approve_audited_lessons": bool(cfg.get("auto_approve_audited_lessons", False)),
                         "max_history": int(cfg.get("max_history", 20)),
                         "voice_enabled": bool(cfg.get("voice_enabled", False)),
                         "tts_model": cfg.get("tts_model") or config.DEFAULT_TTS_MODELS[0]["id"],
@@ -1093,6 +1094,27 @@ def make_handler(app_state: DoozAppState):
                         "tags": app_state.memory.list_tags(),
                     }
                 )
+                return
+
+            if path == "/api/memory/audit":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فحص محقّقكو متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    lesson_id = int(body.get("id"))
+                except (TypeError, ValueError):
+                    self._send_json({"ok": False, "error": "معرّف الدرس غير صالح."}, 400)
+                    return
+                try:
+                    max_rounds = max(1, min(5, int(body.get("max_rounds") or 5)))
+                except (TypeError, ValueError):
+                    max_rounds = 5
+                allow_web = body.get("allow_web", True) is not False
+                res = app_state.router.audit_lesson(lesson_id, max_rounds=max_rounds, allow_web=allow_web)
+                if not res.get("ok"):
+                    self._send_json(res, 404)
+                    return
+                self._send_json({**res, "stats": app_state.memory.stats()})
                 return
 
             if path == "/api/memory/feedback":
@@ -1472,12 +1494,12 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/settings":
                 try:
-                    if not is_owner and any(k in body for k in ("system_directive", "auto_failover", "active_model")):
+                    if not is_owner and any(k in body for k in ("system_directive", "auto_failover", "active_model", "auto_approve_audited_lessons")):
                         self._send_json({"error": "هذه الإعدادات متاحة للمالك فقط."}, 403)
                         return
                     patch = {}
                     for field in (
-                        "thinking_level", "include_thoughts", "auto_failover", "max_history",
+                        "thinking_level", "include_thoughts", "auto_failover", "auto_approve_audited_lessons", "max_history",
                         "voice_enabled", "active_model", "tts_model", "tts_voice", "tts_style",
                     ):
                         if field in body:
@@ -1500,6 +1522,7 @@ def make_handler(app_state: DoozAppState):
                             "thinking_level": cfg["thinking_level"],
                             "include_thoughts": bool(cfg.get("include_thoughts", True)),
                             "auto_failover": bool(cfg.get("auto_failover", True)),
+                            "auto_approve_audited_lessons": bool(cfg.get("auto_approve_audited_lessons", False)),
                             "max_history": int(cfg.get("max_history", 20)),
                             "voice_enabled": bool(cfg.get("voice_enabled", False)),
                             "tts_model": cfg.get("tts_model"),

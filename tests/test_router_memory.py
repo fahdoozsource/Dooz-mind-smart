@@ -170,7 +170,8 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(classify_prompt("اشرح الفرق بين الخوارزميات")["tier"], "balanced")
         self.assertEqual(classify_prompt("راجع https://github.com/fahdoozsource/Dooz-mind-smart")["tier"], "deep")
         self.assertEqual(classify_prompt("ا" * 520)["tier"], "deep")
-        self.assertEqual(classify_prompt("```python\nprint(1)\n```")["thinking_level"], "high")
+        self.assertEqual(classify_prompt("```python\nprint(1)\n```")["thinking_level"], "medium")
+        self.assertEqual(classify_prompt("فكر بعمق وحلل برهان كامل")["thinking_level"], "high")
         # v1.5.1 regressions from Termux screenshots:
         repo_route = classify_prompt("ابحث كدة وقولي المفيد والمشروع شغال ازاي", session_repo="fahdoozsource/Zimil")
         self.assertEqual(repo_route["tier"], "deep")
@@ -289,7 +290,7 @@ class TestMemoryAndChats(unittest.TestCase):
 
         def fake_invoke(model_id, messages, system_prompt, thinking_level, include_thoughts=True):
             self.assertEqual(model_id, "gemini-3.8-flash")
-            self.assertEqual(thinking_level, "high")
+            self.assertEqual(thinking_level, "medium")
             self.assertTrue(include_thoughts)
             return raw_reply, "فحصت الكود واكتشفت تعارض الاختصار."
 
@@ -301,7 +302,7 @@ class TestMemoryAndChats(unittest.TestCase):
                     ctx,
                 )
         self.assertNotIn("<<LEARN>>", res["reply"])
-        self.assertEqual(res["routing_reason"], "deep: code/analysis")
+        self.assertEqual(res["routing_reason"], "deep: code/analysis (fast-medium)")
         self.assertEqual(res["thinking"], "فحصت الكود واكتشفت تعارض الاختصار.")
         self.assertEqual(res["learned_candidates"], 1)
         self.assertEqual(self.memory.stats()["candidates"], 1)

@@ -75,6 +75,14 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#60a5fa",
         "description": "يدير ربط GitHub وGoogle Drive والتطبيقات (مثل فتح روابط البحث على Chrome عبر termux-open-url).",
     },
+    {
+        "id": "mohaqqeqko",
+        "name": "محقّقكو",
+        "role": "مدقق الدروس والبحث العميق (حتى 5 جولات)",
+        "icon": "🔍",
+        "color": "#2dd4bf",
+        "description": "يفحص كل درس يقترحه ذكرياتو حتى 5 جولات بحث وتحقق مستقل، يترجمه لشرح مصري بسيط، ويوصي بالاعتماد أو الرفض أو ينتظر قرارك (ولا يعتمد أي معلومة أقل من 100%).",
+    },
 ]
 
 _AGENT_MAP = {a["id"]: a for a in AGENT_ROSTER}

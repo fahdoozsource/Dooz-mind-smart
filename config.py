@@ -21,7 +21,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Zimil DooZ"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.1.2"
 
 DEFAULT_STALE_DAYS = 60
 UNDO_WINDOW_SECONDS = 300         # 5-minute undo window after approve/reject/vote

@@ -58,8 +58,14 @@ _GREETING_RE = re.compile(
 )
 
 
+_EXPLICIT_HIGH_THINK_RE = re.compile(
+    r"(?:فك[ّ]?ر\s*بعمق|تفكير\s*عميق|تحليل\s*عميق|برهان\s*كامل|إثبات\s*رياضي|اثبات\s*رياضي|أمان\s*حرج|مراجعة\s*عميقة|deep\s*think|formal\s*proof)",
+    re.IGNORECASE,
+)
+
+
 def classify_prompt(prompt: str, session_repo: str = "") -> dict[str, str]:
-    """Deterministic zero-cost prompt router choosing tier & thinking level."""
+    """Deterministic zero-cost prompt router prioritizing snappy speed with targeted depth."""
     text = (prompt or "").strip()
     low = text.lower()
     if _GREETING_RE.match(text):
@@ -70,8 +76,11 @@ def classify_prompt(prompt: str, session_repo: str = "") -> dict[str, str]:
     # Simple capability/access check questions should answer fast, not burn 20s in high thinking.
     if _CAPABILITY_RE.search(text) and not any(k in low for k in ("```", "كود", "أصلح", "اصلح", "عدل", "راجع", "حلل")):
         return {"tier": "balanced", "thinking_level": "low", "reason": "balanced: capability check"}
+    # Only engage slow `high` thinking when the user explicitly requests deep reasoning / formal proof.
+    if _EXPLICIT_HIGH_THINK_RE.search(text):
+        return {"tier": "deep", "thinking_level": "high", "reason": "deep: explicit proof/analysis"}
     if any(k in low for k in _DEEP_KEYWORDS) or len(text) > 500:
-        return {"tier": "deep", "thinking_level": "high", "reason": "deep: code/analysis"}
+        return {"tier": "deep", "thinking_level": "medium", "reason": "deep: code/analysis (fast-medium)"}
     # When a GitHub repo is linked to this session and the user asks to explore/explain it,
     # upgrade off flash-lite so tool calls & code reading succeed cleanly on the first try.
     if session_repo and (any(k in low for k in _REPO_INSPECT_KEYWORDS) or any(k in low for k in _BALANCED_KEYWORDS)):
@@ -118,6 +127,7 @@ def _extract_learn_items(text: str) -> list[dict[str, Any]]:
                 {
                     "kind": str(parsed.get("kind") or "lesson").strip()[:40],
                     "title": str(parsed["title"]).strip()[:160],
+                    "plain_summary": str(parsed.get("plain_summary") or "").strip()[:420],
                     "root_cause": str(parsed.get("root_cause") or "").strip()[:400],
                     "fix": str(parsed["fix"]).strip()[:800],
                     "tags": normalize_tags(parsed.get("tags")),
@@ -241,7 +251,14 @@ def init_db(db_path: Path | None = None) -> None:
                     unhelpful_count INTEGER NOT NULL DEFAULT 0,
                     last_used_at REAL NOT NULL DEFAULT 0,
                     updated_at REAL NOT NULL DEFAULT 0,
-                    reviewed_at REAL NOT NULL DEFAULT 0
+                    reviewed_at REAL NOT NULL DEFAULT 0,
+                    plain_summary TEXT NOT NULL DEFAULT '',
+                    audit_verdict TEXT NOT NULL DEFAULT '',
+                    audit_confidence INTEGER NOT NULL DEFAULT 0,
+                    audit_reason TEXT NOT NULL DEFAULT '',
+                    audit_rounds INTEGER NOT NULL DEFAULT 0,
+                    audit_sources TEXT NOT NULL DEFAULT '[]',
+                    audited_at REAL NOT NULL DEFAULT 0
                 )
                 """
             )
@@ -259,6 +276,13 @@ def init_db(db_path: Path | None = None) -> None:
                 ("last_used_at", "REAL NOT NULL DEFAULT 0"),
                 ("updated_at", "REAL NOT NULL DEFAULT 0"),
                 ("reviewed_at", "REAL NOT NULL DEFAULT 0"),
+                ("plain_summary", "TEXT NOT NULL DEFAULT ''"),
+                ("audit_verdict", "TEXT NOT NULL DEFAULT ''"),
+                ("audit_confidence", "INTEGER NOT NULL DEFAULT 0"),
+                ("audit_reason", "TEXT NOT NULL DEFAULT ''"),
+                ("audit_rounds", "INTEGER NOT NULL DEFAULT 0"),
+                ("audit_sources", "TEXT NOT NULL DEFAULT '[]'"),
+                ("audited_at", "REAL NOT NULL DEFAULT 0"),
             ]
             for col_name, col_def in migrations:
                 if col_name not in existing_cols:
@@ -392,7 +416,8 @@ def _tokenize_query(text: str) -> list[str]:
 _MEMORY_COLS = (
     "id, kind, title, root_cause, fix, created_at, status, source_model, "
     "confidence, evidence, uses, tags, helpful_count, unhelpful_count, "
-    "last_used_at, updated_at, reviewed_at"
+    "last_used_at, updated_at, reviewed_at, plain_summary, audit_verdict, "
+    "audit_confidence, audit_reason, audit_rounds, audit_sources, audited_at"
 )
 
 _NEG_CUES = (
@@ -442,6 +467,21 @@ def _enrich_lesson_row(row: dict[str, Any], now: float | None = None, stale_days
     item["age_days"] = age_days
     item["is_stale"] = is_stale
     item["needs_review"] = bool(is_stale or low_quality)
+    raw_src = item.get("audit_sources") or "[]"
+    if isinstance(raw_src, str):
+        try:
+            parsed_src = json.loads(raw_src)
+            item["audit_sources"] = parsed_src if isinstance(parsed_src, list) else []
+        except json.JSONDecodeError:
+            item["audit_sources"] = []
+    elif not isinstance(raw_src, list):
+        item["audit_sources"] = []
+    item["audit_confidence"] = int(item.get("audit_confidence") or 0)
+    item["audit_rounds"] = int(item.get("audit_rounds") or 0)
+    item["audited_at"] = float(item.get("audited_at") or 0)
+    item["plain_summary"] = str(item.get("plain_summary") or "")
+    item["audit_verdict"] = str(item.get("audit_verdict") or "")
+    item["audit_reason"] = str(item.get("audit_reason") or "")
     return item
 
 
@@ -464,13 +504,17 @@ class MemoryStore:
         confidence: float = 1.0,
         evidence: str = "",
         tags: str | list[str] = "",
+        plain_summary: str = "",
     ) -> bool:
-        """Persist a deduplicated lesson. Verified lessons are mirrored to Markdown and recalled into prompts."""
+        """Persist a deduplicated lesson (exact + near-duplicate title guard). Verified lessons are mirrored to Markdown."""
+        import difflib
+
         init_db(self.db_path)
         clean_kind = (kind or "lesson").strip().lower()[:40]
         clean_title = (title or "").strip()[:160]
         clean_cause = (root_cause or "").strip()[:400]
         clean_fix = (fix or "").strip()[:800]
+        clean_plain = (plain_summary or "").strip()[:420]
         clean_status = status if status in ("verified", "candidate") else "candidate"
         clean_source = (source_model or "user").strip()[:80]
         clean_conf = max(0.0, min(1.0, float(confidence)))
@@ -479,6 +523,12 @@ class MemoryStore:
         if not clean_title or not clean_fix:
             raise ValueError("عنوان الدرس والحل مطلوبان.")
 
+        norm_title = _normalize_compare_text(clean_title)
+        try:
+            from rapidfuzz import fuzz as _rf_fuzz  # type: ignore
+        except ImportError:
+            _rf_fuzz = None
+
         record = {"title": clean_title, "root_cause": clean_cause, "fix": clean_fix}
         raw = json.dumps(record, ensure_ascii=False, sort_keys=True)
         key_hash = hashlib.sha256(f"{clean_kind}:{raw}".encode("utf-8")).hexdigest()
@@ -486,19 +536,55 @@ class MemoryStore:
         now = time.time()
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
+                # Smart near-duplicate guard: blocks re-saving the same lesson while still allowing
+                # genuine contradictions (opposite polarity) or distinct fixes to enter conflict review.
+                if norm_title:
+                    norm_fix = _normalize_compare_text(clean_fix)
+                    new_pol = _polarity_sign(clean_fix)
+                    existing_rows = conn.execute(
+                        "SELECT title, fix, status FROM memory ORDER BY created_at DESC LIMIT 150"
+                    ).fetchall()
+                    for er in existing_rows:
+                        other_norm = _normalize_compare_text(str(er[0] or ""))
+                        if not other_norm:
+                            continue
+                        t_sim = (
+                            1.0
+                            if other_norm == norm_title
+                            else (
+                                float(_rf_fuzz.ratio(norm_title, other_norm)) / 100.0
+                                if _rf_fuzz is not None
+                                else difflib.SequenceMatcher(None, norm_title, other_norm).ratio()
+                            )
+                        )
+                        if t_sim < 0.88:
+                            continue
+                        other_fix = _normalize_compare_text(str(er[1] or ""))
+                        other_pol = _polarity_sign(str(er[1] or ""))
+                        if new_pol != 0 and other_pol != 0 and new_pol != other_pol:
+                            continue
+                        f_sim = (
+                            float(_rf_fuzz.ratio(norm_fix, other_fix)) / 100.0
+                            if (_rf_fuzz is not None and norm_fix and other_fix)
+                            else difflib.SequenceMatcher(None, norm_fix, other_fix).ratio()
+                        )
+                        if f_sim >= 0.55 or (str(er[2]) == clean_status and other_norm == norm_title):
+                            return False
+
                 cur = conn.execute(
                     """
                     INSERT OR IGNORE INTO memory(
                         kind, key_hash, title, root_cause, fix, payload, created_at,
                         status, source_model, confidence, evidence, uses, tags,
-                        helpful_count, unhelpful_count, last_used_at, updated_at, reviewed_at
+                        helpful_count, unhelpful_count, last_used_at, updated_at, reviewed_at,
+                        plain_summary
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 0, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 0, ?, ?, ?)
                     """,
                     (
                         clean_kind, key_hash, clean_title, clean_cause, clean_fix, raw, now,
                         clean_status, clean_source, clean_conf, clean_ev, clean_tags,
-                        now, now if clean_status == "verified" else 0.0,
+                        now, now if clean_status == "verified" else 0.0, clean_plain,
                     ),
                 )
                 inserted = cur.rowcount > 0
@@ -515,6 +601,49 @@ class MemoryStore:
         if inserted and clean_status == "verified":
             self._sync_markdown_log(clean_kind, clean_title, clean_cause, clean_fix, clean_tags)
         return inserted
+
+    def update_lesson_audit(
+        self,
+        lesson_id: int,
+        *,
+        plain_summary: str,
+        verdict: str,
+        confidence: int,
+        reason: str,
+        rounds: int,
+        sources: list[dict[str, str]] | None = None,
+    ) -> dict[str, Any] | None:
+        """Persist محقّقكو's audit report for a lesson without altering approval status."""
+        init_db(self.db_path)
+        clean_verdict = verdict if verdict in ("approve", "reject", "unsure", "pending") else "unsure"
+        clean_conf = max(0, min(100, int(confidence)))
+        clean_rounds = max(1, min(5, int(rounds)))
+        clean_plain = (plain_summary or "").strip()[:480]
+        clean_reason = (reason or "").strip()[:600]
+        clean_sources = json.dumps((sources or [])[:8], ensure_ascii=False)
+        now = time.time()
+        with _DB_LOCK:
+            with contextlib.closing(_connect_db(self.db_path)) as conn:
+                conn.execute(
+                    """
+                    UPDATE memory SET
+                        plain_summary = CASE WHEN ? != '' THEN ? ELSE plain_summary END,
+                        audit_verdict = ?,
+                        audit_confidence = ?,
+                        audit_reason = ?,
+                        audit_rounds = ?,
+                        audit_sources = ?,
+                        audited_at = ?,
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        clean_plain, clean_plain, clean_verdict, clean_conf,
+                        clean_reason, clean_rounds, clean_sources, now, now, int(lesson_id),
+                    ),
+                )
+                conn.commit()
+        return self.get_lesson(int(lesson_id))
 
     def get_lesson(self, lesson_id: int, stale_days: int = config.DEFAULT_STALE_DAYS) -> dict[str, Any] | None:
         init_db(self.db_path)
@@ -1980,6 +2109,7 @@ class RuntimeConfigStore:
             "github_repo": config.get_default_github_repo(),
             "github_username": config.get_github_username(),
             "disabled_tools": [],
+            "auto_approve_audited_lessons": False,
         }
 
     def _load(self) -> dict[str, Any]:
@@ -2030,6 +2160,8 @@ class RuntimeConfigStore:
                 self._cfg["auto_failover"] = bool(patch["auto_failover"])
             if "include_thoughts" in patch:
                 self._cfg["include_thoughts"] = bool(patch["include_thoughts"])
+            if "auto_approve_audited_lessons" in patch:
+                self._cfg["auto_approve_audited_lessons"] = bool(patch["auto_approve_audited_lessons"])
             if "voice_enabled" in patch:
                 self._cfg["voice_enabled"] = bool(patch["voice_enabled"])
             if "tts_model" in patch:
@@ -3245,7 +3377,11 @@ class ModelRouter:
                         tool_name = call["name"]
                         call_sig = f"{tool_name}:{json.dumps(call['args'], sort_keys=True, ensure_ascii=False)}"
                         tool = self.registry.get(tool_name)
-                        if not tool or tool.permission != "read_only":
+                        allow_auto_tool = bool(tool) and (
+                            tool.permission == "read_only"
+                            or (tool_name == "sandbox_verify" and ctx.user_role == "owner")
+                        )
+                        if not allow_auto_tool:
                             _emit_step("tool", "error", f"رفض أداة غير مصرّح بها: {tool_name}", tool=tool_name)
                             working_messages.append({"role": "model", "content": raw_reply})
                             working_messages.append({"role": "user", "content": f"مرفوض: الأداة {tool_name} غير مسموح بتشغيلها تلقائياً. أكمل إجابتك بدونها."})
@@ -3295,21 +3431,28 @@ class ModelRouter:
                                 kind=item["kind"], title=item["title"], root_cause=item["root_cause"], fix=item["fix"],
                                 status="candidate", source_model=model_id, confidence=0.8 if tools_used else 0.65,
                                 evidence=",".join(tools_used)[:120] or "ai_extracted", tags=item.get("tags") or "",
+                                plain_summary=item.get("plain_summary") or "",
                             )
                             if saved:
                                 learned_candidates += 1
                                 try:
-                                    newest = self.memory.list_lessons(status="candidate", limit=1)
-                                    lid = int(newest[0]["id"]) if newest and newest[0].get("title") == item["title"] else None
+                                    newest = self.memory.list_lessons(status="candidate", limit=3)
+                                    lid = next((int(r["id"]) for r in newest if r.get("title") == item["title"]), None)
                                     self.memory.record_decision(
                                         action="ai_candidate",
                                         title=item["title"],
-                                        summary="درس مقترح من ذكرياتو بانتظار موافقتك (أو تراجع خلال 5 دقائق)",
+                                        summary="درس مقترح من ذكرياتو — محقّقكو يراجعه الآن بالخلفية حتى 5 جولات",
                                         lesson_id=lid,
                                         prev_status="",
                                         new_status="candidate",
                                         user_id=ctx.user_id,
                                     )
+                                    if lid is not None and not os.environ.get("DOOZ_DISABLE_BG_AUDIT"):
+                                        threading.Thread(
+                                            target=self._safe_bg_audit,
+                                            args=(lid,),
+                                            daemon=True,
+                                        ).start()
                                 except Exception:
                                     pass
                         except Exception:
@@ -3400,6 +3543,213 @@ class ModelRouter:
                         time.sleep(min(0.6 * (2 ** attempt) + random.uniform(0.05, 0.25), 2.5))
 
         raise RuntimeError("تعذر الوصول لكل النماذج المفعّلة: " + " | ".join(errors))
+
+    def _safe_bg_audit(self, lesson_id: int) -> None:
+        try:
+            self.audit_lesson(lesson_id, max_rounds=5)
+        except Exception:
+            pass
+
+    def audit_lesson(self, lesson_id: int, max_rounds: int = 5, allow_web: bool = True) -> dict[str, Any]:
+        """Independent agent محقّقكو: verifies a lesson across up to 5 rounds, explains it simply in Arabic, and never blindly approves <100%."""
+        from providers_extra import safe_web_search
+
+        lesson = self.memory.get_lesson(int(lesson_id))
+        if not lesson:
+            return {"ok": False, "error": "الدرس غير موجود."}
+
+        cap_rounds = max(1, min(5, int(max_rounds)))
+        title = str(lesson.get("title") or "").strip()
+        cause = str(lesson.get("root_cause") or "").strip()
+        fix = str(lesson.get("fix") or "").strip()
+        evidence = str(lesson.get("evidence") or "").strip()
+        existing_plain = str(lesson.get("plain_summary") or "").strip()
+        combined_low = f"{title} {cause} {fix}".lower()
+
+        rounds_done = 0
+        sources: list[dict[str, str]] = []
+        seen_urls: set[str] = set()
+        flags: list[str] = []
+
+        # Round 1: Internal memory conflicts + heuristic unmeasured-claim audit
+        rounds_done += 1
+        conflicts = self.memory.detect_conflicts(lesson)
+        conflict_status = str(conflicts.get("status") or "clean")
+        if conflict_status in ("duplicate", "conflict"):
+            flags.append("تعارض أو تكرار محتمل مع درس موجود في الذاكرة.")
+
+        unmeasured_perf_terms = (
+            "cache miss", "cache misses", "cache locality", "أسرع عملياً", "اسرع عمليا",
+            "always faster", "faster in practice", "أفضل دائماً", "sorted array", "sorted vector",
+            "o(1) query", "الوحيد", "only solution",
+        )
+        has_unmeasured_perf = any(t in combined_low for t in unmeasured_perf_terms) and not any(
+            m in combined_low for m in ("benchmark", "قياس فعلي", "ms ", "ثانية", "ملي ثانية")
+        )
+        if has_unmeasured_perf:
+            flags.append("يحتوي على فرضية أداء أو تعميم يحتاج Benchmark وقياس فعلي قبل الاعتماد.")
+
+        # Rounds 2..5: Independent web verification searches (when online/enabled)
+        if allow_web and cap_rounds > 1:
+            queries = [
+                f"{title} correctness edge cases",
+                f"{title} {fix[:60]}".strip(),
+                f"{title} benchmark trade-offs",
+                f"{title} common bugs",
+            ]
+            for q in queries[: cap_rounds - 1]:
+                rounds_done += 1
+                try:
+                    sr = safe_web_search(q, max_results=3)
+                    for item in (sr.get("results") or [])[:2]:
+                        u = str(item.get("url") or "").strip()
+                        if u and u not in seen_urls and u.startswith(("https://", "http://")):
+                            seen_urls.add(u)
+                            sources.append({
+                                "title": str(item.get("title") or u)[:120],
+                                "url": u,
+                                "snippet": str(item.get("snippet") or "")[:200],
+                            })
+                except Exception:
+                    pass
+                # Stop early once we have rich multi-source evidence and no unmeasured claim flags
+                if len(sources) >= 4 and rounds_done >= 3 and not flags:
+                    break
+
+        # Build plain Arabic explanation + verdict (via live model when configured, or careful local rule auditor)
+        plain_summary = existing_plain or f"الدرس «{title}» بيقترح باختصار: {fix[:180]}"
+        verdict = "unsure"
+        confidence = 55
+        reason = "الفحص المحلي لسه مش حاسم — الأفضل تراجعه بنفسك قبل الاعتماد."
+
+        cfg = self.runtime_cfg.get()
+        live_models = [
+            m for m in self._candidate_models(tier="balanced")
+            if m != "demo-local" and self._provider_is_configured(config.infer_provider(m))
+        ]
+        if live_models and str(cfg.get("active_model") or "") != "demo-local":
+            audit_prompt = (
+                "أنت `محقّقكو`، مدقق دروس مستقل وصارم.\n"
+                "مهمتك: اشرح الدرس بلهجة مصرية واضحة وبسيطة يفهمها شخص عادي في 5 ثواني، واحكم عليه بأمانة بدون مجاملة.\n"
+                "أرجع JSON فقط بالشكل:\n"
+                '{"plain_summary":"ببساطة، الدرس ده بيقول إيه وإيه فايدته لو وافقت أو خطورته لو غلط؟",'
+                '"verdict":"approve|reject|unsure","confidence":0-100,"reason":"السبب المختصر الواضح"}\n'
+                "قواعد صارمة:\n"
+                "- لو الدرس فرضية أداء غير مقاسة بـ Benchmark أو تعميم غير دقيق -> verdict='reject' أو 'unsure' وconfidence<=65.\n"
+                "- لا تعطي confidence=100 إلا لحقيقة رياضية أو تقنية مؤكدة تماماً ومطابقة للمصادر.\n"
+            )
+            evidence_blob = json.dumps(
+                {
+                    "title": title,
+                    "root_cause": cause,
+                    "fix": fix,
+                    "source_evidence": evidence,
+                    "conflict_status": conflict_status,
+                    "flags": flags,
+                    "rounds_checked": rounds_done,
+                    "web_sources": sources[:6],
+                },
+                ensure_ascii=False,
+            )
+            try:
+                raw_audit, _ = self._invoke_model_once(
+                    live_models[0],
+                    [{"role": "user", "content": f"افحص هذا الدرس:\n{evidence_blob}"}],
+                    audit_prompt,
+                    thinking_level="low",
+                    include_thoughts=False,
+                )
+                m_json = re.search(r"\{[\s\S]*\}", raw_audit or "")
+                if m_json:
+                    parsed = json.loads(m_json.group(0))
+                    if isinstance(parsed, dict):
+                        plain_summary = str(parsed.get("plain_summary") or plain_summary).strip()[:480]
+                        pv = str(parsed.get("verdict") or "unsure").strip().lower()
+                        if pv in ("approve", "reject", "unsure"):
+                            verdict = pv
+                        confidence = max(0, min(100, int(parsed.get("confidence") or 50)))
+                        reason = str(parsed.get("reason") or reason).strip()[:500]
+            except Exception:
+                pass
+        else:
+            # Conservative deterministic local auditor (never claims 100% without verified proof!)
+            if conflict_status in ("duplicate", "conflict"):
+                verdict = "reject"
+                confidence = 30
+                reason = "الدرس مكرر أو متعارض مع درس موجود فعلياً في الذاكرة."
+                plain_summary = f"ببساطة، ده درس قريب جداً من درس عندك بالفعل ({title}) — الأفضل ترفضه عشان الذاكرة ما تتكررش."
+            elif has_unmeasured_perf:
+                verdict = "reject"
+                confidence = 35
+                reason = "بيقول قاعدة أداء أو مقارنة سرعة من غير Benchmark أو قياس فعلي؛ دي فرضية مش حقيقة ثابتة."
+                plain_summary = f"ببساطة، الدرس «{title}» بيفترض إن طريقة أسرع من التانية من غير ما يجرّب ويقيس فعلياً — أنصحك ترفضه."
+            elif len(sources) >= 3 and "sandbox_verify" in evidence:
+                verdict = "approve"
+                confidence = 92
+                reason = f"اجتاز {rounds_done} جولات بحث واختبار فعلي بالمعمل بدون تعارضات."
+                plain_summary = f"ببساطة، الدرس «{title}» بيحل المشكلة دي: {fix[:180]} — وتأكد من مصادر البحث والمعمل."
+            else:
+                verdict = "unsure"
+                confidence = min(80, 45 + len(sources) * 8)
+                reason = f"تم فحص {rounds_done} جولات ({len(sources)} مصدر). الدليل غير كافٍ للقطع 100% — مستني قرارك."
+                plain_summary = f"ببساطة، الدرس «{title}» معناه: {fix[:180]} — بس الأدلة مش قاطعة 100% فالقرار ليك."
+
+        # Hard safety guard: heuristic flags ALWAYS cap verdict/confidence so bad lessons can't auto-approve.
+        if has_unmeasured_perf or conflict_status in ("duplicate", "conflict"):
+            if verdict == "approve":
+                verdict = "reject"
+            confidence = min(confidence, 50)
+            if flags and flags[0] not in reason:
+                reason = (reason + " — " + " ".join(flags)).strip()[:550]
+
+        updated = self.memory.update_lesson_audit(
+            int(lesson_id),
+            plain_summary=plain_summary,
+            verdict=verdict,
+            confidence=confidence,
+            reason=reason,
+            rounds=rounds_done,
+            sources=sources,
+        )
+
+        auto_approved = False
+        if (
+            updated
+            and updated.get("status") == "candidate"
+            and bool(cfg.get("auto_approve_audited_lessons", False))
+            and verdict == "approve"
+            and confidence == 100
+            and rounds_done >= 3
+            and conflict_status == "clean"
+            and not flags
+        ):
+            verified_row = self.memory.verify_lesson(int(lesson_id))
+            if verified_row:
+                updated = verified_row
+                auto_approved = True
+                try:
+                    self.memory.record_decision(
+                        action="auto_verify",
+                        title=title,
+                        summary="تم الاعتماد تلقائياً بعد تحقق 100% من محقّقكو (متاح التراجع خلال 5 دقائق)",
+                        lesson_id=int(lesson_id),
+                        prev_status="candidate",
+                        new_status="verified",
+                        user_id="owner",
+                    )
+                except Exception:
+                    pass
+
+        return {
+            "ok": True,
+            "item": updated,
+            "auto_approved": auto_approved,
+            "verdict": verdict,
+            "confidence": confidence,
+            "rounds": rounds_done,
+            "sources": sources,
+            "flags": flags,
+        }
 
     def stream_chunks(self, result: dict[str, Any]) -> Iterator[str]:
         """Yield readable chunks for SSE streaming without breaking UTF-8 or Markdown fences."""

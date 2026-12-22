@@ -1447,7 +1447,10 @@
     <div id="status-line"></div>
     <div class="zimil-digest-banner" id="zimil-digest-banner">
       <span id="zimil-digest-text"></span>
-      <button class="mini-btn" id="zimil-digest-open" type="button">مراجعة الآن</button>
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+        <button class="mini-btn" id="zimil-digest-open" type="button">مراجعة الآن</button>
+        <button class="mini-btn" id="zimil-digest-close" type="button" aria-label="إخفاء التنبيه">✕</button>
+      </div>
     </div>
     <section id="owner-mem-panel" aria-label="لوحة اعتماد ذاكرة المالك">
       <div class="owner-mem-head">
@@ -1776,6 +1779,11 @@
         <input type="checkbox" id="set-include-thoughts" style="width:18px;height:18px;">
       </div>
 
+      <div class="toggle-row">
+        <span>اعتماد تلقائي للدروس المؤكّدة 100% فقط (محقّقكو)</span>
+        <input type="checkbox" id="set-auto-approve-audit" style="width:18px;height:18px;">
+      </div>
+
       <div class="card">
         <div class="card-row">
           <strong style="font-size:0.86rem;">الصوت العصبي الحديث (Gemini TTS)</strong>
@@ -1925,7 +1933,7 @@
         hasOwner: false,
         authMode: 'local_open',
         currentUser: null,
-        ownerPanelCollapsed: false,
+        ownerPanelCollapsed: true,
         pendingLessons: 0,
         staleLessons: 0,
         includeThoughts: true,
@@ -2961,6 +2969,103 @@
         }
       }
 
+      function buildAuditBox(item, onUpdated) {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(45,212,191,0.08);border:1px solid rgba(45,212,191,0.28);font-size:0.78rem;line-height:1.5;display:flex;flex-direction:column;gap:4px;';
+
+        if (item.plain_summary) {
+          const ps = document.createElement('div');
+          ps.style.color = '#e2f1ff';
+          const lbl = document.createElement('strong');
+          lbl.textContent = '💡 ببساطة: ';
+          ps.appendChild(lbl);
+          ps.appendChild(document.createTextNode(item.plain_summary));
+          wrap.appendChild(ps);
+        }
+
+        const verdictMap = {
+          approve: { text: '✅ أوصي بالاعتماد', cls: 'badge ok' },
+          reject: { text: '⛔ أوصي بالرفض', cls: 'badge danger' },
+          unsure: { text: '⚠️ مش متأكد — قرارك', cls: 'badge pending' },
+          pending: { text: '⏳ جاري الفحص...', cls: 'badge' },
+        };
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between;';
+        const left = document.createElement('div');
+        left.style.cssText = 'display:flex;align-items:center;gap:5px;flex-wrap:wrap;';
+        if (item.audit_verdict && verdictMap[item.audit_verdict]) {
+          const vb = document.createElement('span');
+          vb.className = verdictMap[item.audit_verdict].cls;
+          const pct = item.audit_confidence ? ' ' + item.audit_confidence + '%' : '';
+          const rds = item.audit_rounds ? ' • ' + item.audit_rounds + ' جولات' : '';
+          vb.textContent = 'محقّقكو: ' + verdictMap[item.audit_verdict].text + pct + rds;
+          left.appendChild(vb);
+        } else {
+          const nb = document.createElement('span');
+          nb.className = 'badge';
+          nb.textContent = 'محقّقكو: لم يُفحص بعد';
+          left.appendChild(nb);
+        }
+        head.appendChild(left);
+
+        if (state.isOwner) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mini-btn';
+          btn.textContent = item.audit_verdict ? '🔍 إعادة الفحص' : '🔍 افحص (5 جولات)';
+          btn.onclick = async () => {
+            btn.disabled = true;
+            btn.textContent = 'جاري الفحص...';
+            try {
+              const r = await apiFetch('/api/memory/audit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: item.id, max_rounds: 5 }),
+              });
+              const d = await r.json().catch(() => ({}));
+              if (!r.ok || !d.ok) {
+                toast(d.error || 'تعذر الفحص');
+              } else {
+                toast(d.auto_approved ? 'تم الفحص والاعتماد تلقائياً (تحقق 100%)' : 'انتهى فحص محقّقكو (' + (d.rounds || 1) + ' جولات)');
+                if (typeof onUpdated === 'function') await onUpdated();
+              }
+            } catch (_) {
+              toast('تعذر الاتصال بخادم الفحص');
+            } finally {
+              btn.disabled = false;
+            }
+          };
+          head.appendChild(btn);
+        }
+        wrap.appendChild(head);
+
+        if (item.audit_reason) {
+          const rs = document.createElement('div');
+          rs.className = 'small-muted';
+          rs.textContent = 'السبب: ' + item.audit_reason;
+          wrap.appendChild(rs);
+        }
+
+        if (Array.isArray(item.audit_sources) && item.audit_sources.length) {
+          const srcRow = document.createElement('div');
+          srcRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:2px;';
+          for (const s of item.audit_sources.slice(0, 4)) {
+            const u = String(s && s.url || '');
+            if (!/^https?:\/\//i.test(u)) continue;
+            const a = document.createElement('a');
+            a.href = u;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'badge';
+            a.style.textDecoration = 'none';
+            a.textContent = '🔗 ' + String(s.title || u).slice(0, 32);
+            srcRow.appendChild(a);
+          }
+          if (srcRow.childNodes.length) wrap.appendChild(srcRow);
+        }
+        return wrap;
+      }
+
       async function loadOwnerMemoryPanel() {
         const panel = el('owner-mem-panel');
         if (!panel) return;
@@ -3037,6 +3142,7 @@
 
             card.appendChild(row);
             card.appendChild(fix);
+            card.appendChild(buildAuditBox(item, () => Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()])));
             const cBoxInline = buildConflictBox(item);
             if (cBoxInline) card.appendChild(cBoxInline);
             if (item.tags) {
@@ -3226,6 +3332,7 @@
             card.appendChild(row);
             card.appendChild(badges);
             card.appendChild(fix);
+            card.appendChild(buildAuditBox(item, () => Promise.all([loadMemory(), loadOwnerMemoryPanel()])));
 
             if (state.isOwner && item.status === 'candidate') {
               const cBox = buildConflictBox(item);
@@ -3438,6 +3545,7 @@
           el('set-thinking').value = data.thinking_level || 'medium';
           el('set-max-history').value = data.max_history || 20;
           el('set-failover').checked = Boolean(data.auto_failover);
+          if (el('set-auto-approve-audit')) el('set-auto-approve-audit').checked = Boolean(data.auto_approve_audited_lessons);
           state.includeThoughts = data.include_thoughts !== false;
           el('set-include-thoughts').checked = state.includeThoughts;
           el('set-directive').value = data.system_directive || '';
@@ -4095,6 +4203,7 @@ ${url}`;
           thinking_level: el('set-thinking').value,
           max_history: parseInt(el('set-max-history').value, 10) || 20,
           auto_failover: el('set-failover').checked,
+          auto_approve_audited_lessons: el('set-auto-approve-audit') ? el('set-auto-approve-audit').checked : false,
           include_thoughts: el('set-include-thoughts').checked,
           tts_model: el('set-tts-model').value,
           tts_voice: el('set-tts-voice').value,
@@ -4178,7 +4287,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-        <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil DooZ (زميل دوز) v2.1.1</h2>
+        <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil DooZ (زميل دوز) v2.1.2</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -4329,7 +4438,9 @@ ${url}`;
         };
       }
 
-      // Quiet digest banner (ذكرياتو)
+      // Quiet auto-hiding digest banner (ذكرياتو / محقّقكو)
+      let _digestHideTimer = null;
+      let _digestDismissedKey = '';
       async function loadDigest() {
         try {
           const r = await fetch('/api/memory/digest');
@@ -4339,18 +4450,43 @@ ${url}`;
           const t = zEl('zimil-digest-text');
           if (!b || !t) return;
           if (d.has_updates) {
+            const key = `${d.candidate_count || 0}:${d.pending_models_count || 0}`;
+            if (key === _digestDismissedKey) {
+              b.classList.remove('show');
+              return;
+            }
             const parts = [];
-            if (d.candidate_count > 0) parts.push(`${d.candidate_count} درس بانتظار المراجعة`);
+            if (d.candidate_count > 0) parts.push(`${d.candidate_count} درس للمراجعة (افتح الذاكرة)`);
             if (d.pending_models_count > 0) parts.push(`${d.pending_models_count} نموذج مجاني جديد بالرادار`);
             t.textContent = `ذكرياتو: ${parts.join(' • ')}`;
+            b.dataset.digestKey = key;
             b.classList.add('show');
+            if (_digestHideTimer) clearTimeout(_digestHideTimer);
+            _digestHideTimer = setTimeout(() => {
+              _digestDismissedKey = key;
+              b.classList.remove('show');
+            }, 12000);
           } else {
             b.classList.remove('show');
           }
         } catch (_) {}
       }
       const digestOpen = zEl('zimil-digest-open');
-      if (digestOpen) digestOpen.onclick = () => { const mb = zEl('btn-memory'); if (mb) mb.click(); };
+      if (digestOpen) digestOpen.onclick = () => {
+        const b = zEl('zimil-digest-banner');
+        if (b) b.classList.remove('show');
+        const mb = zEl('btn-memory');
+        if (mb) mb.click();
+      };
+      const digestClose = zEl('zimil-digest-close');
+      if (digestClose) digestClose.onclick = () => {
+        if (_digestHideTimer) clearTimeout(_digestHideTimer);
+        const b = zEl('zimil-digest-banner');
+        if (b) {
+          _digestDismissedKey = b.dataset.digestKey || _digestDismissedKey;
+          b.classList.remove('show');
+        }
+      };
 
       // 1-Box smart lesson parser
       const parseBtn = zEl('quick-lesson-parse-btn');

@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.1.1")
+        self.assertEqual(config.APP_VERSION, "2.1.2")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -39,7 +39,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 8)
+        self.assertEqual(len(agents.AGENT_ROSTER), 9)
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -212,6 +212,45 @@ class TestZimilDooZV2Core(unittest.TestCase):
             )["ok"]
         )
 
+    def test_v212_speed_dedup_and_mohaqqeqko(self) -> None:
+        from agents import AGENT_ROSTER
+        from router_memory import MemoryStore, ModelRouter, RuntimeConfigStore, classify_prompt
+        from tools.registry import ToolRegistry
+
+        # 9 agents including محقّقكو
+        self.assertEqual(len(AGENT_ROSTER), 9)
+        self.assertTrue(any(a["id"] == "mohaqqeqko" for a in AGENT_ROSTER))
+
+        # Faster smart routing: regular code/algorithm -> medium; explicit deep proof -> high
+        self.assertEqual(classify_prompt("اكتب كود خوارزمية prefix sum")["thinking_level"], "medium")
+        self.assertEqual(classify_prompt("حلل برهان كامل مع تفكير عميق")["thinking_level"], "high")
+        self.assertEqual(classify_prompt("أهلاً عامل إيه؟")["thinking_level"], "low")
+
+        # Anti-duplication inside MemoryStore.save_lesson
+        with tempfile.TemporaryDirectory() as tmp:
+            tpath = Path(tmp)
+            mem = MemoryStore(tpath / "mem.sqlite3", tpath / "log.md")
+            first = mem.save_lesson("lesson", "Zero-Sum Subarray Logic", "cause", "use prefix sum with hash map", status="verified", plain_summary="شرح بسيط")
+            dup_exact = mem.save_lesson("lesson", "Zero-Sum Subarray Logic", "other cause", "use prefix sum with hash map", status="candidate")
+            dup_near = mem.save_lesson("lesson", "Zero Sum Subarray Logic", "c2", "use prefix sum with a hash map", status="candidate")
+            self.assertTrue(first)
+            self.assertFalse(dup_exact)
+            self.assertFalse(dup_near)
+
+            # محقّقكو rejects unmeasured perf assumption and never auto-approves <100%
+            saved_perf = mem.save_lesson("lesson", "Cache Locality vs Big O", "Hash Map cache misses", "Sorted Array always faster", status="candidate")
+            self.assertTrue(saved_perf)
+            cand_id = mem.list_lessons(status="candidate", limit=1)[0]["id"]
+            rc = RuntimeConfigStore(tpath / "rt.json")
+            rc.update({"active_model": "demo-local", "auto_approve_audited_lessons": True})
+            router = ModelRouter(mem, rc, ToolRegistry())
+            res = router.audit_lesson(cand_id, max_rounds=1, allow_web=False)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["verdict"], "reject")
+            self.assertFalse(res["auto_approved"])
+            self.assertEqual(mem.get_lesson(cand_id)["status"], "candidate")
+            self.assertTrue(mem.get_lesson(cand_id)["plain_summary"])
+
 
 class TestZimilDooZV2HTTP(unittest.TestCase):
     def setUp(self) -> None:
@@ -244,11 +283,11 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.1.1")
+        self.assertEqual(health["version"], "2.1.2")
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 8)
+        self.assertEqual(len(ag["agents"]), 9)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
