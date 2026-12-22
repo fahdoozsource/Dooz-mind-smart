@@ -781,18 +781,29 @@ class MemoryStore:
         if not tokens:
             selected = lessons[: max(1, min(20, int(limit)))]
         else:
+            try:
+                from rapidfuzz import fuzz as _rf_fuzz  # type: ignore
+            except ImportError:
+                _rf_fuzz = None
+            q_low = (query or "").strip().lower()
             scored: list[tuple[int, float, dict[str, Any]]] = []
             for item in lessons:
                 tags_low = str(item.get("tags") or "").lower()
-                haystack = f"{item['kind']} {item['title']} {item['root_cause']} {item['fix']} {tags_low}".lower()
+                title_low = item["title"].lower()
+                haystack = f"{item['kind']} {title_low} {item['root_cause']} {item['fix']} {tags_low}".lower()
                 score = 0
                 for tok in tokens:
-                    if tok in item["title"].lower():
+                    if tok in title_low:
                         score += 3
                     elif tok in tags_low:
                         score += 2
                     elif tok in haystack:
                         score += 1
+                    elif _rf_fuzz is not None and len(tok) >= 4 and _rf_fuzz.partial_ratio(tok, title_low) >= 80:
+                        score += 2
+                if score == 0 and _rf_fuzz is not None and len(q_low) >= 4:
+                    if _rf_fuzz.partial_ratio(q_low, title_low) >= 78:
+                        score += 2
                 if score > 0:
                     helpful = int(item.get("helpful_count") or 0)
                     unhelpful = int(item.get("unhelpful_count") or 0)

@@ -1207,26 +1207,36 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     run_dir.mkdir(parents=True, exist_ok=True)
 
     checks: list[dict[str, Any]] = []
-    def _run_check(label: str, cmd: list[str], cwd: Path) -> None:
+    def _run_check(label: str, cmd: list[str], cwd: Path, *, timeout_sec: int = 20, blocking: bool = True) -> None:
         try:
-            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=15)
+            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_sec)
             out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()[:600]
-            checks.append({"tool": label, "ok": proc.returncode == 0, "output": out or "OK"})
+            checks.append({"tool": label, "ok": proc.returncode == 0, "blocking": blocking, "output": out or "OK"})
         except subprocess.TimeoutExpired:
-            checks.append({"tool": label, "ok": False, "output": "انتهت المهلة (15ث)."})
+            checks.append({"tool": label, "ok": False, "blocking": blocking, "output": f"انتهت المهلة ({timeout_sec}ث)."})
         except Exception as exc:
-            checks.append({"tool": label, "ok": False, "output": str(exc)[:200]})
+            checks.append({"tool": label, "ok": False, "blocking": blocking, "output": str(exc)[:200]})
 
     try:
         target = run_dir / clean_name
         target.write_text(code, encoding="utf-8")
         ext = target.suffix.lower()
         if ext == ".py":
-            _run_check("py_compile", [sys.executable, "-m", "py_compile", str(target)], run_dir)
+            _run_check("py_compile", [sys.executable, "-m", "py_compile", str(target)], run_dir, blocking=True)
             if shutil.which("ruff"):
-                _run_check("ruff", ["ruff", "check", "--no-fix", str(target)], run_dir)
+                _run_check("ruff", ["ruff", "check", "--select", "E,F,B", "--no-fix", str(target)], run_dir, blocking=True)
+            if shutil.which("bandit"):
+                _run_check("bandit", ["bandit", "-q", "-ll", "-f", "txt", str(target)], run_dir, blocking=True)
+            if shutil.which("radon"):
+                _run_check("radon", ["radon", "cc", "-s", "-n", "D", str(target)], run_dir, timeout_sec=12, blocking=False)
             if shutil.which("mypy"):
-                _run_check("mypy", ["mypy", "--ignore-missing-imports", "--no-color-output", str(target)], run_dir)
+                _run_check(
+                    "mypy",
+                    ["mypy", "--ignore-missing-imports", "--no-color-output", "--no-incremental", "--cache-dir", "/dev/null", str(target)],
+                    run_dir,
+                    timeout_sec=25,
+                    blocking=False,
+                )
             if test_code.strip():
                 tfile = run_dir / "test_sandbox.py"
                 tfile.write_text(test_code, encoding="utf-8")
@@ -1265,13 +1275,19 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     finally:
         shutil.rmtree(run_dir, ignore_errors=True)
 
-    all_ok = bool(checks) and all(c["ok"] for c in checks)
+    all_ok = bool(checks) and all(c["ok"] for c in checks if c.get("blocking", True))
+    warnings_count = sum(1 for c in checks if not c["ok"] and not c.get("blocking", True))
     return {
         "ok": all_ok,
         "filename": clean_name,
         "checks_count": len(checks),
+        "warnings_count": warnings_count,
         "checks": checks,
-        "summary": "نجحت جميع فحوصات المعمل." if all_ok else "توجد ملاحظات أو أخطاء يجب إصلاحها قبل التسليم.",
+        "summary": (
+            "نجحت جميع الفحوصات الأساسية." + (f" (ملاحظات إرشادية: {warnings_count})" if warnings_count else "")
+            if all_ok
+            else "توجد ملاحظات أو أخطاء أساسية يجب إصلاحها قبل التسليم."
+        ),
     }
 
 

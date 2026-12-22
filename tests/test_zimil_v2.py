@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.1.0")
+        self.assertEqual(config.APP_VERSION, "2.1.1")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -175,7 +175,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             {"filename": "calc_demo.py", "code": "def add(a: int, b: int) -> int:\n    return a + b\n"},
             owner_ctx,
         )
-        self.assertTrue(good_py["ok"])
+        self.assertTrue(good_py["ok"], msg=repr(good_py))
 
         # 5) github_branch_write: owner-only, hard-blocks main/master, .env, and secrets
         self.assertFalse(
@@ -244,7 +244,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.1.0")
+        self.assertEqual(health["version"], "2.1.1")
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
