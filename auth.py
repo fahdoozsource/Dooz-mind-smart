@@ -167,6 +167,57 @@ class AuthStore:
                 conn.commit()
                 return cur.rowcount > 0
 
+    def update_owner(
+        self,
+        owner_id: str,
+        current_password: str,
+        new_username: str = "",
+        new_password: str = "",
+        new_display_name: str = "",
+    ) -> dict[str, Any]:
+        """Update the owner account credentials after verifying the current password."""
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, username, display_name, password_hash, role, created_at FROM auth_users WHERE id = ? AND role = 'owner'",
+                    (owner_id,),
+                ).fetchone()
+                if not row:
+                    raise PermissionError("حساب المالك غير موجود.")
+                if not verify_password(current_password, row["password_hash"]):
+                    raise PermissionError("كلمة المرور الحالية غير صحيحة.")
+                uname = row["username"]
+                if (new_username or "").strip():
+                    uname = self._normalize_username(new_username)
+                    clash = conn.execute(
+                        "SELECT 1 FROM auth_users WHERE username = ? AND id != ?",
+                        (uname, owner_id),
+                    ).fetchone()
+                    if clash:
+                        raise ValueError("اسم المستخدم هذا مستخدم لحساب آخر بالفعل.")
+                pw_hash = row["password_hash"]
+                if new_password:
+                    pw_hash = hash_password(new_password)
+                disp = row["display_name"]
+                if (new_display_name or "").strip():
+                    disp = new_display_name.strip()[:60]
+                elif (new_username or "").strip() and row["display_name"] == row["username"]:
+                    disp = uname
+                conn.execute(
+                    "UPDATE auth_users SET username = ?, display_name = ?, password_hash = ? WHERE id = ?",
+                    (uname, disp, pw_hash, owner_id),
+                )
+                # Revoke old sessions after credential change (caller issues a fresh session).
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
+                conn.commit()
+                return {
+                    "id": row["id"],
+                    "username": uname,
+                    "display_name": disp,
+                    "role": "owner",
+                    "created_at": row["created_at"],
+                }
+
     def authenticate(self, username: str, password: str) -> tuple[str, dict[str, Any]] | None:
         """Verify credentials and issue a new opaque session token (only hash stored)."""
         uname = (username or "").strip().lower()

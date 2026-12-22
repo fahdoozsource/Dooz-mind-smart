@@ -1290,6 +1290,106 @@
       border-radius: 6px !important;
       opacity: 0.85;
     }
+
+    /* === Zimil DooZ v2.0.1 Owner/User Preview & Tools Catalog === */
+    #preview-mode-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      background: linear-gradient(90deg, rgba(245,158,11,0.22), rgba(14,165,233,0.18));
+      border-bottom: 1px solid rgba(251,191,36,0.55);
+      color: #fde68a;
+      font-size: 0.78rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    body.preview-as-user #preview-mode-bar { display: flex; }
+    body.preview-as-user #owner-mem-panel,
+    body.preview-as-user #zimil-digest-banner,
+    body.preview-as-user #btn-session-repo,
+    body.preview-as-user #btn-settings,
+    body.preview-as-user .meta-owner-only,
+    body.preview-as-user .zimil-down-btn,
+    body.preview-as-user .zimil-owner-only,
+    body.is-regular-user #owner-mem-panel,
+    body.is-regular-user #zimil-digest-banner,
+    body.is-regular-user #btn-session-repo,
+    body.is-regular-user #btn-settings,
+    body.is-regular-user #btn-preview-user,
+    body.is-regular-user .meta-owner-only,
+    body.is-regular-user .zimil-down-btn,
+    body.is-regular-user .zimil-owner-only {
+      display: none !important;
+    }
+    .preview-toggle-btn {
+      width: auto !important;
+      padding: 0 9px !important;
+      font-size: 0.73rem !important;
+      gap: 4px;
+      border-color: rgba(251,191,36,0.45) !important;
+      color: #fde68a !important;
+      white-space: nowrap;
+    }
+    body.preview-as-user .preview-toggle-btn {
+      background: rgba(245,158,11,0.22) !important;
+      border-color: rgba(251,191,36,0.85) !important;
+    }
+    .auth-adv-details {
+      border: 1px solid rgba(148,163,184,0.22);
+      border-radius: 10px;
+      padding: 7px 10px;
+      background: rgba(15,23,42,0.45);
+    }
+    .auth-adv-details > summary {
+      cursor: pointer;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
+      list-style: none;
+    }
+    .auth-adv-details[open] > summary { margin-bottom: 7px; color: var(--accent); }
+    .tools-filter-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .tools-filter-chip {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(30,41,59,0.55);
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tools-filter-chip.active {
+      background: rgba(14,165,233,0.22);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+    .tools-catalog-launch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(56,189,248,0.45);
+      background: linear-gradient(135deg, rgba(14,165,233,0.16), rgba(30,41,59,0.72));
+      color: #f1f5f9;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: right;
+    }
+    .tools-catalog-launch:hover, .tools-catalog-launch:active {
+      border-color: var(--accent);
+      background: rgba(14,165,233,0.26);
+    }
   </style>
 </head>
 <body>
@@ -1306,11 +1406,16 @@
         </div>
       </div>
       <div class="head-group">
+        <button class="icon-btn preview-toggle-btn" id="btn-preview-user" type="button" title="معاينة الصفحة كما يراها المستخدم العام" style="display:none;">👁 معاينة</button>
         <button class="icon-btn" id="btn-account" type="button" title="الحساب" style="display:none;">🔒</button>
         <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+ جديدة</button>
         <button class="icon-btn" id="btn-settings" type="button" title="الإعدادات" aria-label="الإعدادات"><svg class="svg-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg></button>
       </div>
     </header>
+    <div id="preview-mode-bar" role="status">
+      <span>👁 وضع معاينة المستخدم العام (عناصر المالك مخفية مؤقتاً)</span>
+      <button class="mini-btn" id="btn-exit-preview" type="button" style="border-color:rgba(251,191,36,0.7);color:#fde68a;">👑 رجوع للمالك</button>
+    </div>
 
     <div class="toolbar toolbar-clean">
       <select id="model-select" title="اختيار النموذج" style="flex:1;min-width:110px;max-width:168px;"></select>
@@ -1477,17 +1582,6 @@
         </div>
         <div class="small-muted" id="gh-status-note">يعمل مباشرة مع المستودعات العامة، ومع الخاصة عند إضافة GITHUB_TOKEN في .env.</div>
       </div>
-      <div class="card">
-        <div class="card-row">
-          <strong style="font-size:0.86rem;">تجربة الحاسبة الآمنة</strong>
-          <span class="badge">calc_eval</span>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <input class="field-input" id="calc-input" type="text" value="2**3**2 + sqrt(144)" dir="ltr">
-          <button class="btn-primary" id="calc-run-btn" type="button">احسب</button>
-        </div>
-        <div class="small-muted" id="calc-result"></div>
-      </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button class="btn-secondary" id="quick-health" type="button">فحص الصحة</button>
         <button class="btn-secondary" id="quick-git" type="button">حالة Git</button>
@@ -1497,8 +1591,31 @@
         <div class="code-head"><span>مخرج الأداة</span><button class="copy-btn" id="tools-output-copy" type="button">نسخ</button></div>
         <pre id="tools-output-pre"></pre>
       </div>
-      <div id="tools-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <button class="tools-catalog-launch" id="btn-open-tools-catalog" type="button">
+        <span>🧰 دليل الأدوات المثبّتة</span>
+        <span class="badge ok" id="tools-count-badge">عرض الكل ←</span>
+      </button>
       <p class="small-muted">لإضافة أدوات مستقبلية: ضع ملف إضافة داخل المجلد <span class="inline-code">tools/plugins/</span> وسيتم تحميلها تلقائياً مع فحص الصلاحيات.</p>
+    </div>
+  </aside>
+
+  <!-- Dedicated Installed Tools Catalog Drawer -->
+  <aside class="drawer left" id="drawer-tools-catalog">
+    <div class="drawer-head">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="icon-btn" id="btn-tools-catalog-back" type="button" title="رجوع للأدوات">→</button>
+        <h2>دليل الأدوات المثبّتة</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close="drawer-tools-catalog">✕</button>
+    </div>
+    <div class="drawer-body">
+      <input class="field-input" id="tools-search-input" type="search" placeholder="ابحث باسم الأداة أو وصفها...">
+      <div class="tools-filter-row" id="tools-filter-bar">
+        <button class="tools-filter-chip active" data-tfilter="all" type="button">الكل</button>
+        <button class="tools-filter-chip" data-tfilter="read_only" type="button">قراءة فقط</button>
+        <button class="tools-filter-chip" data-tfilter="write" type="button">كتابة / تعديل</button>
+      </div>
+      <div id="tools-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </aside>
 
@@ -1713,6 +1830,10 @@
           <input class="field-input" id="setup-pass-input" type="password" placeholder="كلمة المرور" dir="ltr">
           <button class="btn-primary" id="setup-owner-btn" type="button">تفعيل حساب المالك</button>
         </div>
+        <p class="small-muted" style="line-height:1.5;">
+          <strong>المالك:</strong> يتحكم بكل شيء (الذاكرة، التكلفة، الإعدادات، المفاتيح، GitHub، المستخدمين).<br>
+          <strong>المستخدم العادي:</strong> يدردش في محادثاته المعزولة فقط، ولا يرى الذاكرة الخاصة أو التكلفة أو الإعدادات.
+        </p>
         <div id="auth-users-box" style="display:none;flex-direction:column;gap:6px;">
           <div id="auth-users-list" style="display:flex;flex-direction:column;gap:4px;"></div>
           <div style="display:flex;gap:6px;">
@@ -1720,6 +1841,16 @@
             <input class="field-input" id="new-user-pass" type="password" placeholder="كلمة المرور" dir="ltr" style="flex:1;">
           </div>
           <button class="btn-secondary" id="add-user-btn" type="button">إضافة مستخدم عادي</button>
+          <details class="auth-adv-details" id="owner-edit-details">
+            <summary>تعديل اسم أو كلمة مرور المالك</summary>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <input class="field-input" id="owner-cur-pass" type="password" placeholder="كلمة المرور الحالية (مطلوبة)" dir="ltr" autocomplete="current-password">
+              <input class="field-input" id="owner-new-user" type="text" placeholder="اسم مستخدم جديد (اختياري)" dir="ltr" autocomplete="username">
+              <input class="field-input" id="owner-new-pass" type="password" placeholder="كلمة مرور جديدة (6 أحرف+، اختياري)" dir="ltr" autocomplete="new-password">
+              <button class="btn-primary" id="owner-update-btn" type="button">حفظ بيانات المالك</button>
+              <div class="small-muted" id="owner-update-msg"></div>
+            </div>
+          </details>
         </div>
         <div style="display:flex;gap:6px;">
           <button class="btn-secondary" id="open-login-btn" type="button" style="flex:1;">تبديل / دخول</button>
@@ -1745,7 +1876,11 @@
       <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول</h2>
       <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم" dir="ltr" autocomplete="username">
       <input class="field-input" id="auth-pass-input" type="password" placeholder="كلمة المرور" dir="ltr" autocomplete="current-password">
-      <input class="field-input" id="auth-token-input" type="password" placeholder="أو رمز الدخول (Token)" dir="ltr">
+      <details class="auth-adv-details" id="auth-token-details">
+        <summary>دخول متقدم برمز API (اختياري)</summary>
+        <input class="field-input" id="auth-token-input" type="password" placeholder="رمز DOOZ_ACCESS_TOKEN إن كان مفعّلاً في .env" dir="ltr" style="width:100%;margin-bottom:5px;">
+        <p class="small-muted">لا تحتاج هذا الحقل عند الدخول باسم المستخدم وكلمة المرور. يُستخدم فقط إذا فعّلت المتغير <span class="inline-code">DOOZ_ACCESS_TOKEN</span> داخل ملف <span class="inline-code">.env</span>.</p>
+      </details>
       <button class="btn-primary" id="auth-submit-btn" type="button">دخول</button>
       <div class="small-muted" id="auth-err" style="color:var(--danger);"></div>
     </div>
@@ -2203,27 +2338,27 @@
         group.style.alignItems = 'center';
         group.style.gap = '6px';
 
-        const parts = [];
-        if (meta.model) parts.push(meta.model);
-        if (meta.cached) parts.push('كاش');
-        if (meta.latency_ms !== undefined) parts.push(meta.latency_ms + 'ms');
-        if (meta.tools_used && meta.tools_used.length) parts.push('أدوات: ' + meta.tools_used.join(', '));
-        if (meta.cost_usd !== undefined && meta.cost_usd !== null && meta.cost_usd > 0) parts.push('$' + Number(meta.cost_usd).toFixed(5));
-        if (parts.length) {
+        if (meta.model && state.isOwner) {
           const info = document.createElement('span');
+          info.className = 'meta-owner-only';
+          const parts = [meta.model];
+          if (meta.cached) parts.push('كاش');
+          if (meta.latency_ms !== undefined) parts.push(meta.latency_ms + 'ms');
+          if (meta.tools_used && meta.tools_used.length) parts.push('أدوات: ' + meta.tools_used.join(', '));
+          if (meta.cost_usd !== undefined && meta.cost_usd !== null && meta.cost_usd > 0) parts.push('$' + Number(meta.cost_usd).toFixed(5));
           info.textContent = parts.join(' • ');
           group.appendChild(info);
         }
-        if (meta.routing_reason) {
+        if (meta.routing_reason && state.isOwner) {
           const rBadge = document.createElement('span');
-          rBadge.className = 'badge route';
+          rBadge.className = 'badge route meta-owner-only';
           rBadge.textContent = formatRoutingLabel(meta.routing_reason);
           group.appendChild(rBadge);
         }
-        if (meta.learned_candidates && meta.learned_candidates > 0) {
+        if (meta.learned_candidates && meta.learned_candidates > 0 && state.isOwner) {
           const lBtn = document.createElement('button');
           lBtn.type = 'button';
-          lBtn.className = 'meta-link';
+          lBtn.className = 'meta-link meta-owner-only';
           lBtn.textContent = '+' + meta.learned_candidates + ' درس للمراجعة';
           lBtn.onclick = async () => {
             state.memTab = 'candidate';
@@ -2590,14 +2725,28 @@
         } catch (err) {}
       }
 
-      async function loadTools() {
-        try {
-          const res = await apiFetch('/api/tools');
-          if (!res.ok) return;
-          const data = await res.json();
-          const list = el('tools-list');
-          list.innerHTML = '';
-          for (const t of data.tools || []) {
+      let cachedToolsList = [];
+      let toolsFilterMode = 'all';
+
+      function renderToolsCatalog() {
+        const list = el('tools-list');
+        if (!list) return;
+        const q = (el('tools-search-input')?.value || '').trim().toLowerCase();
+        const filtered = cachedToolsList.filter((t) => {
+          if (toolsFilterMode === 'read_only' && t.permission !== 'read_only') return false;
+          if (toolsFilterMode === 'write' && t.permission === 'read_only') return false;
+          if (!q) return true;
+          return (t.name || '').toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q);
+        });
+        list.innerHTML = '';
+        if (!filtered.length) {
+          const empty = document.createElement('p');
+          empty.className = 'small-muted';
+          empty.textContent = 'لا توجد أدوات مطابقة للبحث.';
+          list.appendChild(empty);
+          return;
+        }
+        for (const t of filtered) {
             const card = document.createElement('div');
             card.className = 'card';
             const row = document.createElement('div');
@@ -2641,7 +2790,18 @@
             card.appendChild(desc);
             card.appendChild(origin);
             list.appendChild(card);
-          }
+        }
+      }
+
+      async function loadTools() {
+        try {
+          const res = await apiFetch('/api/tools');
+          if (!res.ok) return;
+          const data = await res.json();
+          cachedToolsList = data.tools || [];
+          const cntBadge = el('tools-count-badge');
+          if (cntBadge) cntBadge.textContent = cachedToolsList.length + ' أداة ←';
+          renderToolsCatalog();
         } catch (err) {}
       }
 
@@ -3470,6 +3630,11 @@
           state.role = d.role || 'guest';
           state.currentUser = d.user || null;
           if (el('btn-usage')) el('btn-usage').style.display = state.isOwner ? '' : 'none';
+          document.body.classList.toggle('is-regular-user', !state.isOwner);
+          if (!state.isOwner) document.body.classList.remove('preview-as-user');
+          if (el('btn-preview-user')) {
+            el('btn-preview-user').style.display = state.isOwner ? '' : 'none';
+          }
           const accBtn = el('btn-account');
           if (accBtn) {
             if (d.has_owner || d.token_auth_enabled || !state.isOwner) {
@@ -3821,11 +3986,53 @@ ${url}`;
         el('gh-status-note').textContent = 'تم فك ارتباط المستودع من هذه الجلسة.';
         toast('تم فك الارتباط');
       };
-      el('calc-run-btn').onclick = async () => {
-        const expr = el('calc-input').value.trim();
-        const data = await runToolPreview('calc_eval', { expression: expr });
-        el('calc-result').textContent = data.ok ? ('الناتج: ' + data.result) : ('خطأ: ' + data.error);
-      };
+      if (el('btn-open-tools-catalog')) {
+        el('btn-open-tools-catalog').onclick = async () => {
+          await loadTools();
+          openDrawer('drawer-tools-catalog');
+        };
+      }
+      if (el('btn-tools-catalog-back')) {
+        el('btn-tools-catalog-back').onclick = () => openDrawer('drawer-tools');
+      }
+      if (el('tools-search-input')) {
+        el('tools-search-input').addEventListener('input', renderToolsCatalog);
+      }
+      document.querySelectorAll('#tools-filter-bar .tools-filter-chip').forEach((chip) => {
+        chip.onclick = () => {
+          toolsFilterMode = chip.dataset.tfilter || 'all';
+          document.querySelectorAll('#tools-filter-bar .tools-filter-chip').forEach((c) => c.classList.toggle('active', c === chip));
+          renderToolsCatalog();
+        };
+      });
+      if (el('owner-update-btn')) {
+        el('owner-update-btn').onclick = async () => {
+          const curPass = el('owner-cur-pass').value;
+          const newUser = el('owner-new-user').value.trim();
+          const newPass = el('owner-new-pass').value;
+          const msgEl = el('owner-update-msg');
+          if (!curPass) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب كلمة المرور الحالية أولاً.'; return; }
+          if (!newUser && !newPass) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب اسماً جديداً أو كلمة مرور جديدة.'; return; }
+          const r = await apiFetch('/api/auth/owner/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ current_password: curPass, new_username: newUser, new_password: newPass }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ok) {
+            el('owner-cur-pass').value = '';
+            el('owner-new-user').value = '';
+            el('owner-new-pass').value = '';
+            msgEl.style.color = 'var(--accent)';
+            msgEl.textContent = 'تم تحديث بيانات المالك بنجاح ✓ (' + (d.user?.username || '') + ')';
+            toast('تم تحديث بيانات المالك');
+            await loadAuthStatus();
+          } else {
+            msgEl.style.color = 'var(--danger)';
+            msgEl.textContent = d.error || 'تعذر تحديث بيانات المالك.';
+          }
+        };
+      }
       el('quick-health').onclick = () => runToolPreview('system_health', {});
       el('quick-git').onclick = () => runToolPreview('github_status', {});
       el('quick-files').onclick = () => runToolPreview('file_list', { path: '.' });
@@ -3962,7 +4169,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-        <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil DooZ (زميل دوز) v2.0</h2>
+        <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil DooZ (زميل دوز) v2.0.1</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -4435,25 +4642,29 @@ ${url}`;
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-copy-all">📋 <span>نسخ المحادثة كلها</span></button>
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-new-chat">➕ <span>محادثة جديدة</span></button>
           </div>
-          <div class="zimil-menu-group-title">العقل والذاكرة</div>
+          <div class="zimil-menu-group-title">شخصي والصوت</div>
           <div class="zimil-menu-grid">
-            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-memory">🧠 <span>الذاكرة والدروس</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="profile">✨ <span>أسلوبي التلقائي</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tts">🔊 <span>الصوت (TTS)</span></button>
+            <button class="zimil-menu-card-btn" type="button" id="menu-preview-toggle">👁 <span>معاينة كمستخدم</span></button>
+          </div>
+          <div class="zimil-menu-group-title zimil-owner-only">العقل والذاكرة (للمالك فقط)</div>
+          <div class="zimil-menu-grid zimil-owner-only">
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-memory">🧠 <span>الذاكرة والدروس</span></button>
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-usage">📊 <span>الاستهلاك والتكلفة</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="bench">⚡ <span>مقارنة الأداء</span></button>
           </div>
-          <div class="zimil-menu-group-title">الفريق والأدوات</div>
-          <div class="zimil-menu-grid">
+          <div class="zimil-menu-group-title zimil-owner-only">الفريق والأدوات (للمالك فقط)</div>
+          <div class="zimil-menu-grid zimil-owner-only">
             <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>فريق الوكلاء (8)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>رادار النماذج</span></button>
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tools">🛠️ <span>الأدوات والإضافات</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="plugin">🛡️ <span>فحص إضافة</span></button>
           </div>
-          <div class="zimil-menu-group-title">الحساب والربط والصوت</div>
-          <div class="zimil-menu-grid">
+          <div class="zimil-menu-group-title zimil-owner-only">الحساب والربط (للمالك فقط)</div>
+          <div class="zimil-menu-grid zimil-owner-only">
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-git">🔗 <span>مستودع GitHub</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="connect">🔐 <span>حساباتي المعزولة</span></button>
-            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tts">🔊 <span>الصوت (TTS)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-settings">⚙️ <span>الإعدادات</span></button>
           </div>
         </div>`;
@@ -4607,7 +4818,34 @@ ${url}`;
         attachFeedback();
       }
 
-      setTimeout(loadDigest, 1200);
+      // Owner <-> General User Preview Toggle (visual sandbox; real security is enforced server-side with HTTP 403)
+      const setPreviewMode = (on) => {
+        if (!document.body.classList.contains('is-regular-user')) {
+          document.body.classList.toggle('preview-as-user', Boolean(on));
+          const btn = zEl('btn-preview-user');
+          const mBtn = zEl('menu-preview-toggle');
+          if (btn) btn.textContent = on ? '👑 للمالك' : '👁 معاينة';
+          if (mBtn) mBtn.innerHTML = on ? '👑 <span>رجوع لوضع المالك</span>' : '👁 <span>معاينة كمستخدم</span>';
+          if (on) {
+            document.querySelectorAll('.drawer.open').forEach((d) => d.classList.remove('open'));
+            if (zEl('overlay')) zEl('overlay').classList.remove('open', 'show');
+            zToast('دخلت وضع معاينة المستخدم العام — اضغط "رجوع للمالك" بأي وقت.');
+          } else {
+            zToast('رجعت لوضع المالك الكامل.');
+          }
+        }
+      };
+      const pBtn = zEl('btn-preview-user');
+      const eBtn = zEl('btn-exit-preview');
+      const mpBtn = zEl('menu-preview-toggle');
+      if (pBtn) pBtn.onclick = () => setPreviewMode(!document.body.classList.contains('preview-as-user'));
+      if (eBtn) eBtn.onclick = () => setPreviewMode(false);
+      if (mpBtn) mpBtn.onclick = () => {
+        closeTopMenu();
+        setPreviewMode(!document.body.classList.contains('preview-as-user'));
+      };
+
+      setTimeout(() => { if (!document.body.classList.contains('is-regular-user')) loadDigest(); }, 1200);
     })();
   </script>
 </body>

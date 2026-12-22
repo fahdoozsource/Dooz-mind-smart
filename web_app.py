@@ -667,10 +667,16 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/decisions":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "سجل القرارات متاح للمالك فقط."}, 403)
+                    return
                 self._send_json({"ok": True, "items": app_state.memory.list_decision_log(40)})
                 return
 
             if path == "/api/memory/digest":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "ملخص التعلم متاح للمالك فقط."}, 403)
+                    return
                 self._send_json({"ok": True, **app_state.memory.learning_digest()})
                 return
 
@@ -679,10 +685,16 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/models/radar":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "رادار النماذج متاح للمالك فقط."}, 403)
+                    return
                 self._send_json({"ok": True, "items": app_state.memory.list_discovered_models()})
                 return
 
             if path == "/api/benchmark":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "مقارنة الأداء متاحة للمالك فقط."}, 403)
+                    return
                 self._send_json({"ok": True, "items": app_state.memory.provider_benchmark(14)})
                 return
 
@@ -845,6 +857,32 @@ def make_handler(app_state: DoozAppState):
                 return
 
             uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
+
+            if path == "/api/auth/owner/update":
+                if not is_owner or not app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "تعديل بيانات المالك متاح لحساب المالك فقط."}, 403)
+                    return
+                if uid == "owner":
+                    self._send_json({"ok": False, "error": "سجّل دخولك بحساب المالك أولاً."}, 401)
+                    return
+                try:
+                    updated = app_state.auth.update_owner(
+                        owner_id=uid,
+                        current_password=str(body.get("current_password") or ""),
+                        new_username=str(body.get("new_username") or ""),
+                        new_password=str(body.get("new_password") or ""),
+                        new_display_name=str(body.get("new_display_name") or ""),
+                    )
+                    fresh_token = app_state.auth.create_session_for_user(updated["id"])
+                    self._send_json(
+                        {"ok": True, "user": updated, "is_owner": True},
+                        extra_cookies=[self._session_cookie_header(fresh_token)],
+                    )
+                except PermissionError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 403)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
 
             if path == "/api/auth/users":
                 if not is_owner:

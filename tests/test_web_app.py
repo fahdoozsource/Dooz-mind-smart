@@ -85,6 +85,13 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIn('id="btn-plus-menu"', html)
         self.assertIn('id="btn-top-menu"', html)
         self.assertIn('id="composer-action-sheet"', html)
+        self.assertIn('id="btn-preview-user"', html)
+        self.assertIn('id="preview-mode-bar"', html)
+        self.assertIn('id="btn-open-tools-catalog"', html)
+        self.assertIn('id="drawer-tools-catalog"', html)
+        self.assertIn('id="owner-update-btn"', html)
+        self.assertIn('id="auth-token-details"', html)
+        self.assertNotIn('id="calc-run-btn"', html)
         self.assertNotIn("نطق مصري", html)
         self.assertIn("text/html", hdrs.get("Content-Type", ""))
 
@@ -508,6 +515,39 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(self._req("/api/backups", headers={"Cookie": user_cookie})[0], 403)
         self.assertEqual(self._req("/api/memory/export", headers={"Cookie": user_cookie})[0], 403)
         self.assertEqual(self._req("/api/auth/users", headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/decisions", headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/memory/digest", headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/models/radar", headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/benchmark", headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(
+            self._req(
+                "/api/auth/owner/update",
+                "POST",
+                {"current_password": "user-password-1", "new_username": "hacked"},
+                headers={"Cookie": user_cookie},
+            )[0],
+            403,
+        )
+
+        # Owner can update own username/password (wrong current password rejected, valid returns fresh cookie)
+        self.assertEqual(
+            self._req(
+                "/api/auth/owner/update",
+                "POST",
+                {"current_password": "wrong-password", "new_username": "fahd_v2"},
+                headers={"Cookie": owner_cookie},
+            )[0],
+            403,
+        )
+        upd_status, upd_raw, upd_hdrs = self._req(
+            "/api/auth/owner/update",
+            "POST",
+            {"current_password": "owner-password-1", "new_username": "fahd_v2", "new_password": "owner-password-2"},
+            headers={"Cookie": owner_cookie},
+        )
+        self.assertEqual(upd_status, 200)
+        self.assertEqual(json.loads(upd_raw)["user"]["username"], "fahd_v2")
+        owner_cookie = (upd_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
 
         # Owner deletes regular user
         self.assertEqual(self._req(f"/api/auth/users?id={guest_id}", "DELETE", headers={"Cookie": owner_cookie})[0], 200)

@@ -71,6 +71,19 @@ class TestAuthAndBackup(unittest.TestCase):
 
         # Owner cannot be deleted via delete_user
         self.assertFalse(self.auth.delete_user(owner["id"]))
+
+        # Owner credentials update requires valid current password and rotates sessions
+        old_tok, _ = self.auth.authenticate("fahd", "owner-secret-1") or ("", {})
+        with self.assertRaises(PermissionError):
+            self.auth.update_owner(owner["id"], "wrong-pass", new_username="fahd2")
+        with self.assertRaises(ValueError):
+            self.auth.update_owner(owner["id"], "owner-secret-1", new_username="member1")
+        updated = self.auth.update_owner(owner["id"], "owner-secret-1", new_username="fahd_new", new_password="new-owner-password")
+        self.assertEqual(updated["username"], "fahd_new")
+        self.assertIsNone(self.auth.get_session_user(old_tok))
+        self.assertIsNone(self.auth.authenticate("fahd", "owner-secret-1"))
+        self.assertIsNotNone(self.auth.authenticate("fahd_new", "new-owner-password"))
+
         self.assertTrue(self.auth.delete_user(user["id"]))
 
     def test_local_backups_and_safe_restore(self) -> None:
