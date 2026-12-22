@@ -92,6 +92,8 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIn('id="owner-update-btn"', html)
         self.assertIn('id="auth-token-details"', html)
         self.assertNotIn('id="calc-run-btn"', html)
+        self.assertIn("if (m) m.classList.add('open');", html)
+        self.assertNotIn("if (m) m.classList.add('show');", html)
         self.assertNotIn("نطق مصري", html)
         self.assertIn("text/html", hdrs.get("Content-Type", ""))
 

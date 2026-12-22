@@ -95,10 +95,19 @@
     }
 
     .brand-name {
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       font-weight: 700;
       color: var(--accent);
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    header .head-group:first-child { flex: 1 1 auto; min-width: 0; }
+    header .head-group:last-child { flex: 0 0 auto; gap: 5px; }
+    @media (max-width: 440px) {
+      .brand-name { font-size: 0.84rem; }
+      header .preview-toggle-btn { padding: 0 7px !important; font-size: 0.7rem !important; }
+      header #btn-new-chat { padding: 0 7px; font-size: 0.72rem; }
     }
 
     .mode-pill {
@@ -4269,15 +4278,15 @@ ${url}`;
       function openZModal(id) {
         const ov = zEl('overlay');
         const m = zEl(id);
-        if (ov) ov.classList.add('show');
-        if (m) m.classList.add('show');
+        if (ov) ov.classList.add('open');
+        if (m) m.classList.add('open');
       }
       function closeZModal(id) {
         const m = zEl(id);
-        if (m) m.classList.remove('show');
-        const anyOpen = document.querySelector('.modal.show, .drawer.show');
+        if (m) m.classList.remove('open');
+        const anyOpen = document.querySelector('.modal.open, .drawer.open');
         const ov = zEl('overlay');
-        if (!anyOpen && ov) ov.classList.remove('show');
+        if (!anyOpen && ov) ov.classList.remove('open');
       }
       document.querySelectorAll('[data-close="modal-zimil-hub"], [data-close="modal-media"], [data-close="modal-image-gen"]').forEach((btn) => {
         btn.addEventListener('click', () => closeZModal(btn.getAttribute('data-close')));
@@ -4287,7 +4296,7 @@ ${url}`;
         zOv.addEventListener('click', () => {
           ['modal-zimil-hub', 'modal-media', 'modal-image-gen'].forEach((id) => {
             const m = zEl(id);
-            if (m) m.classList.remove('show');
+            if (m) m.classList.remove('open');
           });
         });
       }
@@ -4592,22 +4601,28 @@ ${url}`;
           const file = zEl('media-file-input')?.files?.[0];
           const yt = (zEl('media-yt-input')?.value || '').trim();
           const prompt = (zEl('media-prompt-input')?.value || '').trim();
+          if (!file && !yt) { out.textContent = 'اختر صورة/فيديو قصير أو الصق رابط YouTube عام أولاً.'; return; }
           out.textContent = 'جاري التحليل عبر Gemini 4 Hydrogen...';
-          const payload = { prompt, youtube_url: yt };
-          if (file) {
-            if (file.size > 20 * 1024 * 1024) { out.textContent = 'حجم الملف أكبر من 20MB.'; return; }
-            const dataUrl = await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result || ''));
-              reader.onerror = () => reject(new Error('تعذر قراءة الملف.'));
-              reader.readAsDataURL(file);
-            });
-            const commaIdx = dataUrl.indexOf(',');
-            payload.data_b64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
-            payload.mime_type = file.type || 'image/jpeg';
+          try {
+            const payload = { prompt, youtube_url: yt };
+            if (file) {
+              if (file.size > 20 * 1024 * 1024) { out.textContent = 'حجم الملف أكبر من 20MB.'; return; }
+              const dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = () => reject(new Error('تعذر قراءة الملف.'));
+                reader.readAsDataURL(file);
+              });
+              const commaIdx = dataUrl.indexOf(',');
+              payload.data_b64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+              payload.mime_type = file.type || 'image/jpeg';
+            }
+            const res = await fetch('/api/media/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const r = await res.json().catch(() => ({ ok: false, error: 'رد غير متوقع من السيرفر.' }));
+            out.textContent = r.ok ? (r.text || r.reply || 'تم التحليل.') : (r.error || 'تعذر التحليل.');
+          } catch (err) {
+            out.textContent = 'خطأ أثناء التحليل: ' + (err && err.message ? err.message : String(err));
           }
-          const r = await (await fetch('/api/media/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).json();
-          out.textContent = r.ok ? (r.text || r.reply || 'تم التحليل.') : (r.error || 'تعذر التحليل.');
         };
       }
 
@@ -4672,9 +4687,9 @@ ${url}`;
 
       const topMenuBtn = zEl('btn-top-menu');
       const closeTopMenu = () => {
-        menuModal.classList.remove('show');
-        const anyOpen = document.querySelector('.modal.show, .drawer.show');
-        if (!anyOpen && zEl('overlay')) zEl('overlay').classList.remove('show');
+        menuModal.classList.remove('open');
+        const anyOpen = document.querySelector('.modal.open, .drawer.open');
+        if (!anyOpen && zEl('overlay')) zEl('overlay').classList.remove('open');
       };
       if (topMenuBtn) {
         topMenuBtn.onclick = () => openZModal('modal-top-menu');
@@ -4682,7 +4697,7 @@ ${url}`;
       zEl('top-menu-close').onclick = closeTopMenu;
       if (zEl('overlay')) {
         zEl('overlay').addEventListener('click', () => {
-          menuModal.classList.remove('show');
+          menuModal.classList.remove('open');
           const sh = zEl('composer-action-sheet');
           if (sh) sh.classList.remove('show');
           if (zEl('btn-plus-menu')) zEl('btn-plus-menu').classList.remove('open');
