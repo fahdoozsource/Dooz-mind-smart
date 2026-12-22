@@ -20,7 +20,7 @@ RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Dooz Mind Smart"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 
 DEFAULT_STALE_DAYS = 60
 

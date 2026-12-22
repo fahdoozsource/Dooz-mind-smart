@@ -97,7 +97,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "1.5.0")
+        self.assertEqual(health["version"], "1.5.1")
         self.assertIn("tools_count", health)
         self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)
@@ -220,7 +220,8 @@ class TestWebAppServer(unittest.TestCase):
         status, settings_raw, _ = self._req("/api/settings")
         self.assertEqual(status, 200)
         settings = json.loads(settings_raw)
-        self.assertIn("بوابة التحقق قبل الرد", settings["system_directive"])
+        self.assertIn("بوابة التحقق قبل أي رد", settings["system_directive"])
+        self.assertIn("بروتوكول المراجعة الثلاثية", settings["system_directive"])
 
         # Oversized Content-Length must return 413 cleanly
         import http.client

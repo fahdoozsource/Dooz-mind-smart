@@ -171,6 +171,39 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(classify_prompt("راجع https://github.com/fahdoozsource/Dooz-mind-smart")["tier"], "deep")
         self.assertEqual(classify_prompt("ا" * 520)["tier"], "deep")
         self.assertEqual(classify_prompt("```python\nprint(1)\n```")["thinking_level"], "high")
+        # v1.5.1 regressions from Termux screenshots:
+        repo_route = classify_prompt("ابحث كدة وقولي المفيد والمشروع شغال ازاي", session_repo="fahdoozsource/Zimil")
+        self.assertEqual(repo_route["tier"], "deep")
+        self.assertEqual(repo_route["thinking_level"], "medium")
+        cap_route = classify_prompt("عندك وصول دلوقتي ل اي ملفات في جيتهب أو وصول ل جيتهب ؟")
+        self.assertEqual(cap_route["tier"], "balanced")
+        self.assertEqual(cap_route["thinking_level"], "low")
+
+    def test_v151_tool_loop_guard_and_empty_recovery(self) -> None:
+        self.cfg.update({"active_model": "auto"})
+        ctx = ToolContext(source="web", allow_write=True, memory_api=self.memory, session_repo="fahdoozsource/Zimil")
+        calls = {"n": 0}
+
+        def fake_invoke(*_args, **_kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return '<<TOOL>>{"name":"github_read_file","args":{"repo":"fahdoozsource/Zimil"}}<</TOOL>>', ""
+            if calls["n"] == 2:
+                # Duplicate call should be blocked by loop guard without re-executing the tool!
+                return '<<TOOL>>{"name":"github_read_file","args":{"repo":"fahdoozsource/Zimil"}}<</TOOL>>', ""
+            if calls["n"] == 3:
+                # Empty intermediate text should be nudged cleanly instead of restarting loop.
+                return "", "thought only"
+            return "تم التلخيص من البيانات المتاحة بنجاح.", ""
+
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "dummy-key"}, clear=False):
+            with mock.patch.object(self.router, "_invoke_model_once", side_effect=fake_invoke):
+                res = self.router.generate([{"role": "user", "content": "ابحث كدة في المشروع"}], "ابحث كدة في المشروع", ctx)
+                self.assertEqual(res["reply"], "تم التلخيص من البيانات المتاحة بنجاح.")
+                self.assertEqual(calls["n"], 4)
+                # Tool executed only once despite two identical tool requests.
+                self.assertEqual(res["tools_used"].count("github_read_file"), 1)
+                self.assertTrue(any("إيقاف تكرار" in s.get("title", "") for s in res["steps"]))
 
     def test_legacy_db_migration(self) -> None:
         legacy_db = self.root / "legacy.sqlite3"

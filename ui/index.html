@@ -437,16 +437,17 @@
     }
 
     .inline-code {
-      display: inline-block;
+      display: inline;
       direction: ltr;
       unicode-bidi: isolate;
-      padding: 1px 6px;
+      padding: 1px 5px;
       border-radius: 6px;
       background: #0a1220;
       border: 1px solid #263b5e;
       color: #7dd3fc;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.84em;
+      overflow-wrap: anywhere;
     }
 
     .code-card {
@@ -745,6 +746,8 @@
       line-height: 1.55;
       max-height: 220px;
       overflow-y: auto;
+      text-align: start;
+      unicode-bidi: plaintext;
     }
 
     .mem-tabs {
@@ -1773,7 +1776,9 @@
           details.appendChild(body);
           row.insertBefore(details, bubble);
         }
-        details.querySelector('.thinking-body').textContent = text;
+        const bodyEl = details.querySelector('.thinking-body');
+        bodyEl.setAttribute('dir', 'auto');
+        bodyEl.textContent = String(text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
         return details;
       }
 

@@ -139,6 +139,21 @@ def handler(args, ctx):
             )
             self.assertTrue(res_file["ok"])
             self.assertEqual(res_file["content"], "مرحباً من GitHub")
+            # Alias `file_path` accepted
+            res_alias = self.registry.execute(
+                "github_read_file",
+                {"repo": "fahdoozsource/Dooz-mind-smart", "file_path": "README.md"},
+                ctx,
+            )
+            self.assertTrue(res_alias["ok"])
+            # Missing path returns actionable JSON example
+            res_missing = self.registry.execute(
+                "github_read_file",
+                {"repo": "fahdoozsource/Dooz-mind-smart"},
+                ctx,
+            )
+            self.assertFalse(res_missing["ok"])
+            self.assertIn("README.md", res_missing["error"])
 
     def test_clean_text_for_tts_strips_markdown_and_code(self) -> None:
         sample = "## عنوان\nمرحباً **فهد**!\n```python\nprint('x')\n```\nرابط: https://github.com/a/b\n---\n> ملاحظة"

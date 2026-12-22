@@ -381,7 +381,7 @@ def _tool_github_list_repo(args: dict[str, Any], ctx: ToolContext) -> dict[str, 
     raw_repo = str(args.get("repo") or ctx.session_repo or "").strip()
     if not raw_repo:
         return {"ok": False, "error": "لا يوجد مستودع GitHub مرتبط بهذه المحادثة. اربط واحداً أولاً."}
-    path = str(args.get("path") or "").strip()
+    path = str(args.get("path") or args.get("dir") or args.get("directory") or args.get("folder") or "").strip()
     branch = str(args.get("branch") or "").strip()
     ref = parse_github_ref(raw_repo, default_path=path, default_branch=branch)
     target_path = ref["path"]
@@ -434,12 +434,22 @@ def _tool_github_read_file(args: dict[str, Any], ctx: ToolContext) -> dict[str, 
     raw_repo = str(args.get("repo") or ctx.session_repo or "").strip()
     if not raw_repo:
         return {"ok": False, "error": "لا يوجد مستودع GitHub مرتبط بهذه المحادثة. اربط واحداً أولاً."}
-    path = str(args.get("path") or "").strip()
+    path = str(
+        args.get("path")
+        or args.get("file_path")
+        or args.get("filepath")
+        or args.get("file")
+        or args.get("filename")
+        or args.get("target_path")
+        or ""
+    ).strip()
     branch = str(args.get("branch") or "").strip()
     ref = parse_github_ref(raw_repo, default_path=path, default_branch=branch)
     target_path = ref["path"]
     if not target_path:
-        raise ValueError("يجب تحديد مسار الملف داخل المستودع.")
+        raise ValueError(
+            f'يجب تحديد مسار الملف داخل المستودع عبر معامل path، مثال: {{"repo":"{ref["full_name"]}","path":"README.md"}}'
+        )
     if _is_sensitive_path(target_path):
         raise PermissionError("غير مسموح بقراءة ملف حساس أو مفتاح اعتماد.")
 
