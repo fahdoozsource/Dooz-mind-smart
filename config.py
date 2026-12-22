@@ -20,7 +20,42 @@ RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Dooz Mind Smart"
-APP_VERSION = "2.4.1"
+APP_VERSION = "1.5.0"
+
+DEFAULT_STALE_DAYS = 60
+
+# Verified Dec 2026 Gemini Standard tier pricing (USD per 1M tokens).
+# Note: Gemini 3.6 Flash / 3.8 Flash promotional pricing applies through Dec 31, 2026.
+# Any model not listed here returns None ("غير متاح") — never fabricated.
+MODEL_PRICING_PER_1M_USD: dict[str, dict[str, float]] = {
+    "gemini-3.5-flash-lite": {"input": 0.30, "output": 2.50, "cached": 0.03},
+    "gemini-3.6-flash": {"input": 0.75, "output": 3.75, "cached": 0.075},
+    "gemini-3.8-flash": {"input": 0.75, "output": 3.75, "cached": 0.075},
+    "demo-local": {"input": 0.0, "output": 0.0, "cached": 0.0},
+}
+
+
+def estimate_model_cost(
+    model_id: str,
+    input_tokens: int,
+    output_tokens: int,
+    cached_tokens: int = 0,
+    thinking_tokens: int = 0,
+) -> float | None:
+    """Return estimated USD cost for known models, or None when official pricing is unavailable."""
+    rates = MODEL_PRICING_PER_1M_USD.get((model_id or "").strip().lower())
+    if rates is None:
+        return None
+    billable_in = max(0, int(input_tokens) - max(0, int(cached_tokens)))
+    billable_cached = max(0, int(cached_tokens))
+    # Gemini bills thinking tokens at the output token rate.
+    billable_out = max(0, int(output_tokens)) + max(0, int(thinking_tokens))
+    total = (
+        (billable_in * rates["input"])
+        + (billable_cached * rates["cached"])
+        + (billable_out * rates["output"])
+    ) / 1_000_000.0
+    return round(total, 8)
 
 MEMORY_CATEGORIES: list[dict[str, str]] = [
     {"id": "lesson", "label": "درس"},
@@ -184,6 +219,22 @@ def get_github_username() -> str:
 
 def get_default_github_repo() -> str:
     return (os.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
+
+
+def get_google_drive_config() -> dict[str, str]:
+    """Read optional Google Drive backup credentials from env without exposing values to clients."""
+    return {
+        "access_token": (os.environ.get("GOOGLE_DRIVE_ACCESS_TOKEN") or "").strip(),
+        "client_id": (os.environ.get("GOOGLE_DRIVE_CLIENT_ID") or "").strip(),
+        "client_secret": (os.environ.get("GOOGLE_DRIVE_CLIENT_SECRET") or "").strip(),
+        "refresh_token": (os.environ.get("GOOGLE_DRIVE_REFRESH_TOKEN") or "").strip(),
+        "folder_id": (os.environ.get("GOOGLE_DRIVE_FOLDER_ID") or "").strip(),
+    }
+
+
+def get_backups_dir(base_data_dir: Path | None = None) -> Path:
+    root = Path(base_data_dir).resolve() if base_data_dir is not None else DATA_DIR
+    return root / "backups"
 
 
 _ALLOWED_ENV_KEYS = {"GITHUB_TOKEN", "GITHUB_USERNAME"}

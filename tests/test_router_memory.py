@@ -222,7 +222,8 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(stats["candidates"], 1)
 
         # Prompt injection recalls ONLY verified lessons and increments uses.
-        sys_prompt = self.router._build_system_prompt("مشكلة موثّقة اقتراح غير مراجع")
+        sys_prompt, mem_hits, _ = self.router._build_system_prompt("مشكلة موثّقة اقتراح غير مراجع")
+        self.assertEqual(mem_hits, 1)
         self.assertIn("مشكلة موثّقة", sys_prompt)
         self.assertNotIn("اقتراح غير مراجع", sys_prompt)
         self.assertEqual(self.memory.stats()["total_uses"], 1)
@@ -393,6 +394,53 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertLessEqual(cand[0]["confidence"], 0.75)
         self.assertEqual(cand[0]["tags"], "termux,tests")
         self.assertTrue(cand[0]["evidence"].startswith("json_import"))
+
+    def test_v15_sessions_conflicts_feedback_usage_and_steps(self) -> None:
+        # Per-session repo isolation & cross-session search
+        self.chats.set_chat_repo("fahdoozsource/Dooz-mind-smart", chat_id=self.chats.summary_payload()["active_id"])
+        self.chats.append_message("user", "مراجعة ملف الذاكرة")
+        created = self.chats.create_chat("مشروع ثان")
+        s2_id = created["active_id"]
+        self.assertEqual(created["active_chat"]["github_repo"], "")
+        self.assertIn("Dooz-mind-smart", self.chats.other_sessions_context(exclude_chat_id=s2_id))
+        hits = self.chats.search_other_sessions("الذاكرة", exclude_chat_id=s2_id)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["github_repo"], "fahdoozsource/Dooz-mind-smart")
+
+        # Conflict / duplicate / clean detection
+        self.memory.save_lesson("security", "منع رفع ملف البيئة", "تسريب مفاتيح", "لا ترفع ملف .env إلى Git")
+        self.memory.save_lesson("security", "منع رفع ملف البيئة", "تجربة", "ارفع ملف .env دائماً مع الكود", status="candidate")
+        cand = self.memory.list_lessons(5, status="candidate")[0]
+        conf = self.memory.detect_conflicts(cand["id"])
+        self.assertEqual(conf["status"], "conflict")
+
+        # Stale review + feedback boost/demote
+        old_id = conf["matches"][0]["id"]
+        conn = sqlite3.connect(str(self.root / "mem.sqlite3"))
+        conn.execute("UPDATE memory SET created_at = 1000, updated_at = 1000, reviewed_at = 1000 WHERE id = ?", (old_id,))
+        conn.commit()
+        conn.close()
+        self.assertEqual(len(self.memory.list_lessons(10, status="stale")), 1)
+        self.memory.record_feedback(old_id, "reviewed")
+        self.assertEqual(len(self.memory.list_lessons(10, status="stale")), 0)
+
+        # Pricing (verified Gemini rates vs unpriced -> None)
+        self.assertIsNotNone(config.estimate_model_cost("gemini-3.5-flash-lite", 1_000_000, 1_000_000))
+        self.assertAlmostEqual(config.estimate_model_cost("gemini-3.5-flash-lite", 1_000_000, 1_000_000), 2.80, places=4)
+        self.assertIsNone(config.estimate_model_cost("custom-unknown-model", 1000, 1000))
+
+        self.memory.log_usage("gemini-3.8-flash", "gemini", "owner", 1000, 500, 0, 200, latency_ms=100)
+        self.memory.log_usage("custom-unknown-model", "openai", "owner", 500, 500, 0, 0, latency_ms=120)
+        summary = self.memory.usage_summary(days=7)
+        self.assertEqual(summary["totals"]["requests"], 2)
+        self.assertEqual(summary["totals"]["unpriced_requests"], 1)
+
+        # Live event_cb step emission during router.generate
+        events: list[tuple[str, dict]] = []
+        ctx = ToolContext(source="web", allow_write=True, memory_api=self.memory, chats_api=self.chats, chat_id=s2_id, session_repo="")
+        res = self.router.generate([{"role": "user", "content": "مرحبا"}], "مرحبا", ctx, event_cb=lambda ev, data: events.append((ev, data)))
+        self.assertTrue(any(ev == "step" for ev, _ in events))
+        self.assertTrue(len(res["steps"]) >= 1)
 
 
 if __name__ == "__main__":

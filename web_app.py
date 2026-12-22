@@ -12,7 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import backup
 import config
+from auth import SESSION_COOKIE_NAME, AuthStore
 from router_memory import (
     ChatStore,
     MemoryStore,
@@ -33,19 +35,27 @@ class DoozAppState:
         if data_dir is not None:
             resolved = Path(data_dir).resolve()
             resolved.mkdir(parents=True, exist_ok=True)
+            db_path = resolved / "mind_memory.sqlite3"
             self.memory = MemoryStore(
-                db_path=resolved / "mind_memory.sqlite3",
+                db_path=db_path,
                 md_log_path=resolved / "decisions_log.md",
             )
+            self.auth = AuthStore(db_path=db_path)
             self.chats = ChatStore(path=resolved / "chats_history.json")
             self.runtime_cfg = RuntimeConfigStore(path=resolved / "runtime_config.json")
+            self.backups_dir = config.get_backups_dir(resolved)
         else:
             config.ensure_data_dir()
             self.memory = MemoryStore()
+            self.auth = AuthStore(db_path=self.memory.db_path)
             self.chats = ChatStore()
             self.runtime_cfg = RuntimeConfigStore()
+            self.backups_dir = config.get_backups_dir()
 
         cfg = self.runtime_cfg.get()
+        # Migrate legacy single global repo once onto the lone legacy chat (never copied to new chats).
+        if cfg.get("github_repo"):
+            self.chats.migrate_legacy_repo_once(str(cfg["github_repo"]))
         self.registry = build_default_registry(disabled_names=cfg.get("disabled_tools"))
         self.router = ModelRouter(self.memory, self.runtime_cfg, self.registry)
         self.started_at = time.time()
@@ -63,15 +73,18 @@ class DoozAppState:
             "active_model": cfg["active_model"],
             "thinking_level": cfg["thinking_level"],
             "include_thoughts": bool(cfg.get("include_thoughts", True)),
-            "github_repo": cfg.get("github_repo") or "",
             "github_username": cfg.get("github_username") or config.get_github_username(),
             "tts_configured": bool((providers.get("gemini") or {}).get("configured")),
             "lessons": mem_stats["lessons"],
             "verified_lessons": mem_stats["verified"],
             "pending_lessons": mem_stats["candidates"],
+            "stale_lessons": mem_stats["stale_count"],
+            "needs_review_lessons": mem_stats["needs_review_count"],
             "total_memory_uses": mem_stats["total_uses"],
             "cache_entries": mem_stats["cache_entries"],
             "tools_count": len(self.registry.list_tools()),
+            "auth_setup_required": not self.auth.has_owner(),
+            "drive_backup_configured": backup.drive_status()["configured"],
             "providers_configured": [name for name, info in providers.items() if info["configured"]],
             "uptime_seconds": int(time.time() - self.started_at),
         }
@@ -82,7 +95,7 @@ class DoozAppState:
         return {
             **health,
             "python_version": sys.version.split()[0],
-            "auth_enabled": bool(config.get_access_token()),
+            "auth_enabled": bool(config.get_access_token()) or self.auth.has_owner(),
             "auto_failover": bool(cfg.get("auto_failover", True)),
             "fallback_models": cfg.get("fallback_models") or [],
             "max_history": cfg.get("max_history", 20),
@@ -95,12 +108,26 @@ class DoozAppState:
             "plugin_errors": list(self.registry.plugin_errors),
         }
 
-    def tool_context(self, allow_write: bool = False) -> ToolContext:
+    def tool_context(
+        self,
+        allow_write: bool = False,
+        chat_id: str | None = None,
+        session_repo: str = "",
+        user_id: str = "owner",
+        user_role: str = "owner",
+        event_cb: Any = None,
+    ) -> ToolContext:
         return ToolContext(
             source="web",
             allow_write=allow_write,
             memory_api=self.memory,
+            chats_api=self.chats,
             status_fn=self.build_health_payload,
+            chat_id=chat_id,
+            session_repo=session_repo,
+            user_id=user_id,
+            user_role=user_role,
+            event_cb=event_cb,
         )
 
 
@@ -108,6 +135,7 @@ def _manifest_json() -> dict[str, Any]:
     return {
         "name": config.APP_NAME,
         "short_name": "Dooz Mind",
+        "version": config.APP_VERSION,
         "description": "مساعد ذكاء اصطناعي متعدد النماذج مع ذاكرة دائمة وأدوات قابلة للتوسعة.",
         "start_url": "/",
         "display": "standalone",
@@ -126,6 +154,29 @@ def _manifest_json() -> dict[str, Any]:
     }
 
 
+def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
+    meta: dict[str, Any] = {
+        "model": res.get("model"),
+        "source": res.get("source"),
+        "cached": bool(res.get("cached")),
+        "latency_ms": res.get("latency_ms", 0),
+        "tools_used": res.get("tools_used") or [],
+    }
+    if res.get("thinking"):
+        meta["thinking"] = res["thinking"]
+    if res.get("routing_reason"):
+        meta["routing_reason"] = res["routing_reason"]
+    if res.get("learned_candidates"):
+        meta["learned_candidates"] = res["learned_candidates"]
+    if res.get("steps"):
+        meta["steps"] = res["steps"]
+    if res.get("usage"):
+        meta["usage"] = res["usage"]
+    if res.get("cost_usd") is not None:
+        meta["cost_usd"] = res["cost_usd"]
+    return meta
+
+
 def make_handler(app_state: DoozAppState):
     """Create a RequestHandler bound to the supplied DoozAppState."""
 
@@ -136,7 +187,6 @@ def make_handler(app_state: DoozAppState):
         protocol_version = "HTTP/1.1"
 
         def log_message(self, format: str, *args: Any) -> None:
-            # Suppress noisy per-request logs on Termux; print only critical errors.
             return
 
         def _safe_write(self, data: bytes) -> bool:
@@ -153,7 +203,7 @@ def make_handler(app_state: DoozAppState):
             if origin and ("*" in allowed or origin in allowed):
                 self.send_header("Access-Control-Allow-Origin", "*" if "*" in allowed else origin)
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Dooz-Token")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Dooz-Token, X-Dooz-Session")
                 self.send_header("Vary", "Origin")
 
         def _security_headers(self) -> None:
@@ -161,17 +211,26 @@ def make_handler(app_state: DoozAppState):
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 
-        def _send_json(self, payload: Any, status: int = 200) -> None:
+        def _send_json(self, payload: Any, status: int = 200, extra_cookies: list[str] | None = None) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            if extra_cookies:
+                for c in extra_cookies:
+                    self.send_header("Set-Cookie", c)
             self._cors_headers()
             self._security_headers()
             self.end_headers()
             self._safe_write(raw)
 
-        def _send_bytes(self, data: bytes, content_type: str, status: int = 200, extra_headers: dict[str, str] | None = None) -> None:
+        def _send_bytes(
+            self,
+            data: bytes,
+            content_type: str,
+            status: int = 200,
+            extra_headers: dict[str, str] | None = None,
+        ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
@@ -206,31 +265,114 @@ def make_handler(app_state: DoozAppState):
                 raise ValueError("يجب إرسال كائن JSON.")
             return parsed
 
-        def _is_authorized(self) -> bool:
+        def _cookie_value(self, name: str) -> str:
+            cookie_header = self.headers.get("Cookie") or ""
+            if not cookie_header:
+                return ""
+            cookie = SimpleCookie()
+            try:
+                cookie.load(cookie_header)
+            except Exception:
+                return ""
+            morsel = cookie.get(name)
+            return morsel.value.strip() if morsel else ""
+
+        def _session_cookie_header(self, token: str, clear: bool = False) -> str:
+            proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
+            secure_flag = "; Secure" if proto == "https" else ""
+            if clear:
+                return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_flag}"
+            return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={30 * 86400}{secure_flag}"
+
+        def _token_matches_access_token(self) -> bool:
             required = config.get_access_token()
             if not required:
-                return True
+                return False
             auth = (self.headers.get("Authorization") or "").strip()
-            candidate = ""
-            if auth.lower().startswith("bearer "):
-                candidate = auth[7:].strip()
+            candidate = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
             if not candidate:
                 candidate = (self.headers.get("X-Dooz-Token") or "").strip()
             if not candidate:
-                cookie_header = self.headers.get("Cookie") or ""
-                if cookie_header:
-                    cookie = SimpleCookie()
-                    cookie.load(cookie_header)
-                    morsel = cookie.get("dooz_token")
-                    if morsel:
-                        candidate = morsel.value.strip()
+                candidate = self._cookie_value("dooz_token")
             return bool(candidate) and hmac.compare_digest(candidate, required)
 
         def _is_local_or_authed(self) -> bool:
+            # Preserved for backward compatibility and unit-test patching.
             if config.get_access_token():
-                return self._is_authorized()
+                return self._token_matches_access_token()
             client_ip = (self.client_address[0] if self.client_address else "").strip()
             return client_ip in ("127.0.0.1", "::1", "localhost")
+
+        def _resolve_actor(self) -> dict[str, Any]:
+            has_owner = app_state.auth.has_owner()
+            tok_enabled = bool(config.get_access_token())
+            session_tok = (self.headers.get("X-Dooz-Session") or "").strip() or self._cookie_value(SESSION_COOKIE_NAME)
+            if session_tok:
+                s_user = app_state.auth.get_session_user(session_tok)
+                if s_user:
+                    return {
+                        "authenticated": True,
+                        "user_id": s_user["id"],
+                        "username": s_user["username"],
+                        "display_name": s_user["display_name"],
+                        "role": s_user["role"],
+                        "is_owner": s_user["role"] == "owner",
+                        "auth_mode": "session",
+                        "has_owner": has_owner,
+                        "token_auth_enabled": tok_enabled,
+                    }
+
+            if tok_enabled and self._token_matches_access_token():
+                return {
+                    "authenticated": True,
+                    "user_id": "owner",
+                    "username": "owner",
+                    "display_name": "المالك",
+                    "role": "owner",
+                    "is_owner": True,
+                    "auth_mode": "token",
+                    "has_owner": has_owner,
+                    "token_auth_enabled": tok_enabled,
+                }
+
+            if has_owner or tok_enabled:
+                return {
+                    "authenticated": False,
+                    "user_id": "",
+                    "username": "",
+                    "display_name": "",
+                    "role": "guest",
+                    "is_owner": False,
+                    "auth_mode": "required",
+                    "has_owner": has_owner,
+                    "token_auth_enabled": tok_enabled,
+                }
+
+            # Local open mode (no owner account created yet and no DOOZ_ACCESS_TOKEN).
+            if self._is_local_or_authed():
+                return {
+                    "authenticated": True,
+                    "user_id": "owner",
+                    "username": "owner",
+                    "display_name": "المالك (محلي)",
+                    "role": "owner",
+                    "is_owner": True,
+                    "auth_mode": "local_open",
+                    "has_owner": False,
+                    "token_auth_enabled": False,
+                }
+
+            return {
+                "authenticated": True,
+                "user_id": "guest",
+                "username": "guest",
+                "display_name": "زائر",
+                "role": "user",
+                "is_owner": False,
+                "auth_mode": "guest",
+                "has_owner": False,
+                "token_auth_enabled": False,
+            }
 
         def _parsed_url(self) -> tuple[str, dict[str, list[str]]]:
             parsed = urllib.parse.urlparse(self.path)
@@ -267,28 +409,60 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(app_state.build_health_payload())
                 return
 
-            if not self._is_authorized():
-                self._send_json({"error": "مطلوب رمز دخول صالح (DOOZ_ACCESS_TOKEN)."}, 401)
+            actor = self._resolve_actor()
+            if path == "/api/auth/status":
+                self._send_json(
+                    {
+                        "authenticated": actor["authenticated"],
+                        "is_owner": actor["is_owner"],
+                        "role": actor["role"],
+                        "has_owner": actor["has_owner"],
+                        "token_auth_enabled": actor["token_auth_enabled"],
+                        "auth_mode": actor["auth_mode"],
+                        "user": {
+                            "id": actor["user_id"],
+                            "username": actor["username"],
+                            "display_name": actor["display_name"],
+                            "role": actor["role"],
+                        }
+                        if actor["authenticated"] and actor["user_id"]
+                        else None,
+                    }
+                )
+                return
+
+            if not actor["authenticated"]:
+                self._send_json({"error": "مطلوب تسجيل الدخول أولاً.", "auth_mode": actor["auth_mode"]}, 401)
+                return
+
+            uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
+
+            if path == "/api/auth/users":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إدارة المستخدمين متاحة للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "users": app_state.auth.list_users()})
                 return
 
             if path == "/api/status":
+                if not is_owner:
+                    self._send_json(app_state.build_health_payload())
+                    return
                 self._send_json(app_state.build_status_payload())
                 return
 
             if path == "/api/chats":
-                self._send_json(app_state.chats.summary_payload())
+                self._send_json(app_state.chats.summary_payload(uid, urole))
                 return
 
             if path == "/api/chats/export":
                 cid = (query.get("id") or [None])[0]
-                filename, md = app_state.chats.export_markdown(cid)
+                filename, md = app_state.chats.export_markdown(cid, uid, urole)
                 quoted = urllib.parse.quote(filename)
                 self._send_bytes(
                     md.encode("utf-8"),
                     "text/markdown; charset=utf-8",
-                    extra_headers={
-                        "Content-Disposition": f"attachment; filename=\"dooz-chat.md\"; filename*=UTF-8''{quoted}"
-                    },
+                    extra_headers={"Content-Disposition": f'attachment; filename="dooz-chat.md"; filename*=UTF-8\'\'{quoted}'},
                 )
                 return
 
@@ -298,26 +472,24 @@ def make_handler(app_state: DoozAppState):
                 providers = config.detect_configured_providers()
                 has_live = config.has_live_provider()
                 for m in models:
-                    if m["provider"] == "auto":
-                        m["configured"] = has_live
-                    else:
-                        pinfo = providers.get(m["provider"]) or {}
-                        m["configured"] = bool(pinfo.get("configured"))
+                    m["configured"] = has_live if m["provider"] == "auto" else bool((providers.get(m["provider"]) or {}).get("configured"))
                 self._send_json(
                     {
                         "active_model": cfg["active_model"],
                         "fallback_models": cfg.get("fallback_models") or [],
                         "auto_failover": bool(cfg.get("auto_failover", True)),
                         "models": models,
-                        "providers": providers,
+                        "providers": providers if is_owner else {},
                     }
                 )
                 return
 
             if path == "/api/github/status":
-                res = app_state.registry.execute("github_status", {}, app_state.tool_context())
+                active_repo, active_branch = app_state.chats.get_chat_repo(None, uid, urole)
+                res = app_state.registry.execute("github_status", {}, app_state.tool_context(session_repo=active_repo, user_id=uid, user_role=urole))
                 cfg = app_state.runtime_cfg.get()
-                res["linked_repo"] = cfg.get("github_repo") or ""
+                res["linked_repo"] = active_repo
+                res["linked_branch"] = active_branch
                 res["github_username"] = cfg.get("github_username") or config.get_github_username()
                 res["token_configured"] = bool(config.get_github_token())
                 self._send_json(res)
@@ -329,55 +501,53 @@ def make_handler(app_state: DoozAppState):
                 res = app_state.registry.execute(
                     "github_list_account_repos",
                     {"username": username},
-                    app_state.tool_context(),
+                    app_state.tool_context(user_id=uid, user_role=urole),
                 )
                 res["token_configured"] = bool(config.get_github_token())
                 self._send_json(res, status=200 if res.get("ok") else 400)
                 return
 
             if path == "/api/github/file":
-                cfg = app_state.runtime_cfg.get()
-                repo = (query.get("repo") or [cfg.get("github_repo") or ""])[0].strip()
+                active_repo, active_branch = app_state.chats.get_chat_repo(None, uid, urole)
+                repo = (query.get("repo") or [active_repo])[0].strip()
                 sub_path = (query.get("path") or [""])[0].strip()
-                branch = (query.get("branch") or [""])[0].strip()
+                branch = (query.get("branch") or [active_branch])[0].strip()
                 if not repo or not sub_path:
                     self._send_json({"ok": False, "error": "حدد المستودع ومسار الملف."}, 400)
                     return
                 res = app_state.registry.execute(
                     "github_read_file",
                     {"repo": repo, "path": sub_path, "branch": branch},
-                    app_state.tool_context(),
+                    app_state.tool_context(session_repo=active_repo, user_id=uid, user_role=urole),
                 )
                 self._send_json(res, status=200 if res.get("ok") else 400)
                 return
 
             if path == "/api/github/repo":
-                cfg = app_state.runtime_cfg.get()
-                repo = (query.get("repo") or [cfg.get("github_repo") or ""])[0].strip()
+                active_repo, active_branch = app_state.chats.get_chat_repo(None, uid, urole)
+                repo = (query.get("repo") or [active_repo])[0].strip()
                 sub_path = (query.get("path") or [""])[0].strip()
-                branch = (query.get("branch") or [""])[0].strip()
+                branch = (query.get("branch") or [active_branch])[0].strip()
                 if not repo:
-                    self._send_json({"ok": False, "error": "لا يوجد مستودع محدد أو مرتبط."}, 400)
+                    self._send_json({"ok": False, "error": "لا يوجد مستودع محدد أو مرتبط بهذه الجلسة."}, 400)
                     return
                 res = app_state.registry.execute(
                     "github_list_repo",
                     {"repo": repo, "path": sub_path, "branch": branch},
-                    app_state.tool_context(),
+                    app_state.tool_context(session_repo=active_repo, user_id=uid, user_role=urole),
                 )
                 self._send_json(res, status=200 if res.get("ok") else 400)
                 return
 
             if path == "/api/memory":
-                is_owner = self._is_local_or_authed()
                 q = (query.get("q") or [""])[0]
                 raw_status = (query.get("status") or [""])[0].strip().lower()
                 kind_filter = (query.get("kind") or [""])[0].strip().lower() or None
                 tag_filter = (query.get("tag") or [""])[0].strip().lower() or None
                 if not is_owner:
-                    # Non-owner visitors only ever see verified trusted memory.
                     status_filter = "verified"
                 else:
-                    status_filter = raw_status if raw_status in ("verified", "candidate") else None
+                    status_filter = raw_status if raw_status in ("verified", "candidate", "stale") else None
                 try:
                     limit = int((query.get("limit") or ["40"])[0])
                 except ValueError:
@@ -387,19 +557,34 @@ def make_handler(app_state: DoozAppState):
                     if q
                     else app_state.memory.list_lessons(limit=limit, status=status_filter, kind=kind_filter, tag=tag_filter)
                 )
+                if is_owner and status_filter == "candidate":
+                    for item in items:
+                        item["conflicts"] = app_state.memory.detect_conflicts(int(item["id"]))
                 self._send_json(
                     {
                         "items": items,
                         "stats": app_state.memory.stats(),
                         "categories": config.MEMORY_CATEGORIES,
-                        "tags": app_state.memory.list_tags(status=status_filter),
+                        "tags": app_state.memory.list_tags(status=None if status_filter == "stale" else status_filter),
                         "is_owner": is_owner,
+                        "stale_days": config.DEFAULT_STALE_DAYS,
                     }
                 )
                 return
 
+            if path == "/api/memory/conflicts":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فحص التعارضات متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"ok": False, "error": "معرّف الدرس غير صالح."}, 400)
+                    return
+                self._send_json({"ok": True, **app_state.memory.detect_conflicts(int(raw_id))})
+                return
+
             if path == "/api/memory/export":
-                if not self._is_local_or_authed():
+                if not is_owner:
                     self._send_json({"ok": False, "error": "تصدير الذاكرة متاح للمالك فقط."}, 403)
                     return
                 payload = app_state.memory.export_memory()
@@ -407,10 +592,60 @@ def make_handler(app_state: DoozAppState):
                 self._send_bytes(
                     raw,
                     "application/json; charset=utf-8",
-                    extra_headers={
-                        "Content-Disposition": 'attachment; filename="dooz-memory.json"'
-                    },
+                    extra_headers={"Content-Disposition": 'attachment; filename="dooz-memory.json"'},
                 )
+                return
+
+            if path == "/api/backups":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "النسخ الاحتياطي متاح للمالك فقط."}, 403)
+                    return
+                d_stat = backup.drive_status()
+                d_files: list[dict[str, Any]] = []
+                d_err = ""
+                if d_stat["configured"]:
+                    try:
+                        d_files = backup.drive_list_backups()
+                    except Exception as exc:
+                        d_err = sanitize_output(str(exc))
+                self._send_json(
+                    {
+                        "ok": True,
+                        "local": backup.list_local_backups(app_state.backups_dir),
+                        "drive": {**d_stat, "files": d_files, "error": d_err},
+                    }
+                )
+                return
+
+            if path == "/api/backups/local/download":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                fname = (query.get("filename") or [""])[0].strip()
+                try:
+                    raw = backup.read_local_backup_bytes(fname, app_state.backups_dir)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                except FileNotFoundError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 404)
+                    return
+                self._send_bytes(
+                    raw,
+                    "application/json; charset=utf-8",
+                    extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+                )
+                return
+
+            if path == "/api/usage":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "لوحة الاستهلاك والتكلفة متاحة للمالك فقط."}, 403)
+                    return
+                try:
+                    days = int((query.get("days") or ["7"])[0])
+                except ValueError:
+                    days = 7
+                self._send_json({"ok": True, **app_state.memory.usage_summary(days=days)})
                 return
 
             if path == "/api/tools":
@@ -424,6 +659,7 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/settings":
                 cfg = app_state.runtime_cfg.get()
+                active_repo, active_branch = app_state.chats.get_chat_repo(None, uid, urole)
                 self._send_json(
                     {
                         "active_model": cfg["active_model"],
@@ -440,13 +676,24 @@ def make_handler(app_state: DoozAppState):
                         "tts_voices": config.DEFAULT_TTS_VOICES,
                         "tts_style": cfg.get("tts_style") or "msa_modern",
                         "tts_configured": bool((config.detect_configured_providers().get("gemini") or {}).get("configured")),
-                        "github_repo": cfg.get("github_repo") or "",
+                        "github_repo": active_repo,
+                        "github_branch": active_branch,
                         "github_username": cfg.get("github_username") or config.get_github_username(),
                         "github_token_configured": bool(config.get_github_token()),
                         "system_directive": config.load_system_directive(),
-                        "can_edit_directive": self._is_local_or_authed(),
-                        "is_owner": self._is_local_or_authed(),
+                        "can_edit_directive": is_owner,
+                        "is_owner": is_owner,
+                        "role": urole,
+                        "auth_mode": actor["auth_mode"],
+                        "has_owner": actor["has_owner"],
+                        "user": {
+                            "id": uid,
+                            "username": actor["username"],
+                            "display_name": actor["display_name"],
+                            "role": urole,
+                        },
                         "categories": config.MEMORY_CATEGORIES,
+                        "drive_backup_configured": backup.drive_status()["configured"],
                         "mode": "live" if config.has_live_provider() else "demo",
                     }
                 )
@@ -468,69 +715,164 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"error": str(exc)}, 400)
                 return
 
+            if path == "/api/auth/setup":
+                if app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "تم إعداد حساب المالك بالفعل."}, 409)
+                    return
+                if not self._is_local_or_authed():
+                    self._send_json({"ok": False, "error": "إعداد حساب المالك لأول مرة مسموح من الجهاز المحلي فقط."}, 403)
+                    return
+                try:
+                    owner = app_state.auth.setup_owner(
+                        str(body.get("username") or ""),
+                        str(body.get("password") or ""),
+                        str(body.get("display_name") or ""),
+                    )
+                    token = app_state.auth.create_session_for_user(owner["id"])
+                    self._send_json(
+                        {"ok": True, "user": owner, "is_owner": True},
+                        extra_cookies=[self._session_cookie_header(token)],
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except PermissionError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 409)
+                return
+
             if path == "/api/auth/login":
+                # Support username/password accounts AND legacy DOOZ_ACCESS_TOKEN login.
+                if body.get("username") or body.get("password"):
+                    res = app_state.auth.authenticate(
+                        str(body.get("username") or ""),
+                        str(body.get("password") or ""),
+                    )
+                    if not res:
+                        self._send_json({"ok": False, "error": "بيانات الدخول غير صحيحة."}, 401)
+                        return
+                    token, user = res
+                    self._send_json(
+                        {"ok": True, "user": user, "is_owner": user["role"] == "owner"},
+                        extra_cookies=[self._session_cookie_header(token)],
+                    )
+                    return
+
                 required = config.get_access_token()
                 if not required:
+                    if app_state.auth.has_owner():
+                        self._send_json({"ok": False, "error": "أدخل اسم المستخدم وكلمة المرور."}, 400)
+                        return
                     self._send_json({"ok": True, "auth_enabled": False})
                     return
                 provided = str(body.get("token") or "").strip()
                 if not provided or not hmac.compare_digest(provided, required):
                     self._send_json({"ok": False, "error": "رمز الدخول غير صحيح."}, 401)
                     return
-                raw = json.dumps({"ok": True, "auth_enabled": True}, ensure_ascii=False).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(raw)))
                 proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
                 secure_flag = "; Secure" if proto == "https" else ""
-                self.send_header("Set-Cookie", f"dooz_token={provided}; HttpOnly; SameSite=Lax; Path=/{secure_flag}")
-                self._cors_headers()
-                self._security_headers()
-                self.end_headers()
-                self._safe_write(raw)
+                self._send_json(
+                    {"ok": True, "auth_enabled": True, "is_owner": True},
+                    extra_cookies=[f"dooz_token={provided}; HttpOnly; SameSite=Lax; Path=/{secure_flag}"],
+                )
                 return
 
-            if not self._is_authorized():
-                self._send_json({"error": "مطلوب رمز دخول صالح (DOOZ_ACCESS_TOKEN)."}, 401)
+            if path == "/api/auth/logout":
+                tok = (self.headers.get("X-Dooz-Session") or "").strip() or self._cookie_value(SESSION_COOKIE_NAME)
+                if tok:
+                    app_state.auth.revoke_session(tok)
+                self._send_json(
+                    {"ok": True},
+                    extra_cookies=[
+                        self._session_cookie_header("", clear=True),
+                        "dooz_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+                    ],
+                )
+                return
+
+            actor = self._resolve_actor()
+            if not actor["authenticated"]:
+                self._send_json({"error": "مطلوب تسجيل الدخول أولاً.", "auth_mode": actor["auth_mode"]}, 401)
+                return
+
+            uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
+
+            if path == "/api/auth/users":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إضافة المستخدمين متاحة للمالك فقط."}, 403)
+                    return
+                try:
+                    created = app_state.auth.create_user(
+                        str(body.get("username") or ""),
+                        str(body.get("password") or ""),
+                        str(body.get("display_name") or ""),
+                        role="user",
+                    )
+                    self._send_json({"ok": True, "created": created, "users": app_state.auth.list_users()})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
             if path == "/reset":
-                payload = app_state.chats.clear_active_chat()
+                payload = app_state.chats.clear_active_chat(uid, urole)
                 self._send_json({"ok": True, **payload})
                 return
 
             if path == "/api/chats/new":
-                title = body.get("title")
-                self._send_json(app_state.chats.create_chat(str(title) if title else None))
+                try:
+                    title = body.get("title")
+                    repo = str(body.get("github_repo") or body.get("repo") or "").strip()
+                    branch = str(body.get("github_branch") or body.get("branch") or "").strip()
+                    self._send_json(
+                        app_state.chats.create_chat(
+                            str(title) if title else None,
+                            github_repo=repo,
+                            github_branch=branch,
+                            user_id=uid,
+                            user_role=urole,
+                        )
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
             if path == "/api/chats/switch":
                 cid = str(body.get("id") or "").strip()
-                self._send_json(app_state.chats.switch_chat(cid))
+                self._send_json(app_state.chats.switch_chat(cid, uid, urole))
+                return
+
+            if path == "/api/chats/repo":
+                try:
+                    cid = str(body.get("id") or "").strip() or None
+                    raw_repo = str(body.get("repo") or "").strip()
+                    branch = str(body.get("branch") or "").strip()
+                    updated = app_state.chats.set_chat_repo(raw_repo, branch=branch, chat_id=cid, user_id=uid, user_role=urole)
+                    self._send_json({"ok": True, **updated, **app_state.chats.summary_payload(uid, urole)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
             if path == "/api/chats/rename":
                 try:
                     cid = str(body.get("id") or "").strip()
                     title = str(body.get("title") or "").strip()
-                    self._send_json(app_state.chats.rename_chat(cid, title))
+                    self._send_json(app_state.chats.rename_chat(cid, title, uid, urole))
                 except ValueError as exc:
                     self._send_json({"error": str(exc)}, 400)
                 return
 
             if path == "/api/chats/delete":
                 cid = str(body.get("id") or "").strip()
-                self._send_json(app_state.chats.delete_chat(cid))
+                self._send_json(app_state.chats.delete_chat(cid, uid, urole))
                 return
 
             if path == "/api/models":
                 try:
                     new_custom = str(body.get("add_model") or "").strip()
                     if new_custom:
+                        if not is_owner:
+                            self._send_json({"error": "إضافة نماذج مخصصة متاح للمالك فقط."}, 403)
+                            return
                         app_state.runtime_cfg.add_custom_model(
-                            new_custom,
-                            provider=body.get("provider"),
-                            label=body.get("label"),
+                            new_custom, provider=body.get("provider"), label=body.get("label")
                         )
                     patch: dict[str, Any] = {}
                     if "active_model" in body:
@@ -538,12 +880,15 @@ def make_handler(app_state: DoozAppState):
                         if active_id:
                             known_ids = {m["id"] for m in config.build_available_models(app_state.runtime_cfg.get().get("custom_models"))}
                             if active_id not in known_ids:
+                                if not is_owner:
+                                    self._send_json({"error": "النموذج غير معروف."}, 400)
+                                    return
                                 app_state.runtime_cfg.add_custom_model(active_id)
                             else:
                                 patch["active_model"] = active_id
-                    if "fallback_models" in body:
+                    if "fallback_models" in body and is_owner:
                         patch["fallback_models"] = body["fallback_models"]
-                    if "auto_failover" in body:
+                    if "auto_failover" in body and is_owner:
                         patch["auto_failover"] = body["auto_failover"]
                     if patch:
                         app_state.runtime_cfg.update(patch)
@@ -552,10 +897,7 @@ def make_handler(app_state: DoozAppState):
                     providers = config.detect_configured_providers()
                     has_live = config.has_live_provider()
                     for m in models:
-                        if m["provider"] == "auto":
-                            m["configured"] = has_live
-                        else:
-                            m["configured"] = bool((providers.get(m["provider"]) or {}).get("configured"))
+                        m["configured"] = has_live if m["provider"] == "auto" else bool((providers.get(m["provider"]) or {}).get("configured"))
                     self._send_json(
                         {
                             "ok": True,
@@ -571,7 +913,6 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/memory":
                 try:
-                    is_owner = self._is_local_or_authed()
                     kind = str(body.get("kind") or "lesson").strip()
                     title = str(body.get("title") or "").strip()
                     root_cause = str(body.get("root_cause") or "").strip()
@@ -579,8 +920,9 @@ def make_handler(app_state: DoozAppState):
                     tags = body.get("tags") or ""
                     raw_status = str(body.get("status") or ("verified" if is_owner else "candidate")).strip().lower()
                     status_val = (raw_status if raw_status in ("verified", "candidate") else "verified") if is_owner else "candidate"
-                    source_model = str(body.get("source_model") or "user").strip()
+                    source_model = str(body.get("source_model") or (actor["username"] or "user")).strip()
                     evidence = str(body.get("evidence") or ("user_manual" if status_val == "verified" else "user_suggestion")).strip()
+                    conflicts = app_state.memory.detect_conflicts({"kind": kind, "title": title, "root_cause": root_cause, "fix": fix, "tags": tags})
                     saved = app_state.memory.save_lesson(
                         kind,
                         title,
@@ -596,9 +938,10 @@ def make_handler(app_state: DoozAppState):
                         {
                             "ok": True,
                             "saved": saved,
-                            "items": app_state.memory.list_lessons(40),
+                            "conflicts": conflicts,
+                            "items": app_state.memory.list_lessons(40, status=None if is_owner else "verified"),
                             "stats": app_state.memory.stats(),
-                            "tags": app_state.memory.list_tags(),
+                            "tags": app_state.memory.list_tags(status=None if is_owner else "verified"),
                         }
                     )
                 except ValueError as exc:
@@ -606,16 +949,36 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/memory/verify":
-                if not self._is_local_or_authed():
+                if not is_owner:
                     self._send_json({"ok": False, "error": "اعتماد الدروس متاح للمالك فقط."}, 403)
                     return
-                raw_id = body.get("id")
                 try:
-                    lesson_id = int(raw_id)
+                    lesson_id = int(body.get("id"))
                 except (TypeError, ValueError):
                     self._send_json({"ok": False, "error": "معرّف الدرس غير صالح."}, 400)
                     return
-                updated = app_state.memory.verify_lesson(lesson_id)
+                merge_into_id = None
+                if body.get("merge_into_id") is not None:
+                    try:
+                        merge_into_id = int(body["merge_into_id"])
+                    except (TypeError, ValueError):
+                        self._send_json({"ok": False, "error": "معرّف الدمج غير صالح."}, 400)
+                        return
+                replace_id = None
+                if body.get("replace_id") is not None:
+                    try:
+                        replace_id = int(body["replace_id"])
+                    except (TypeError, ValueError):
+                        self._send_json({"ok": False, "error": "معرّف الاستبدال غير صالح."}, 400)
+                        return
+
+                conflicts = app_state.memory.detect_conflicts(lesson_id)
+                if body.get("require_clean") and not body.get("force") and merge_into_id is None and replace_id is None:
+                    if conflicts["status"] in ("conflict", "duplicate"):
+                        self._send_json({"ok": False, "needs_confirmation": True, "conflicts": conflicts}, 409)
+                        return
+
+                updated = app_state.memory.verify_lesson(lesson_id, merge_into_id=merge_into_id, replace_id=replace_id)
                 if not updated:
                     self._send_json({"ok": False, "error": "الدرس غير موجود."}, 404)
                     return
@@ -623,6 +986,7 @@ def make_handler(app_state: DoozAppState):
                     {
                         "ok": True,
                         "verified": updated,
+                        "conflicts": conflicts,
                         "items": app_state.memory.list_lessons(40),
                         "stats": app_state.memory.stats(),
                         "tags": app_state.memory.list_tags(),
@@ -630,27 +994,92 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
+            if path == "/api/memory/feedback":
+                try:
+                    lesson_id = int(body.get("id"))
+                except (TypeError, ValueError):
+                    self._send_json({"ok": False, "error": "معرّف الدرس غير صالح."}, 400)
+                    return
+                vote = str(body.get("vote") or "").strip().lower()
+                if vote == "reviewed" and not is_owner:
+                    self._send_json({"ok": False, "error": "تأكيد صلاحية الدرس متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    updated = app_state.memory.record_feedback(lesson_id, vote)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                if not updated:
+                    self._send_json({"ok": False, "error": "الدرس غير موجود."}, 404)
+                    return
+                self._send_json({"ok": True, "item": updated, "stats": app_state.memory.stats()})
+                return
+
             if path == "/api/memory/import":
-                if not self._is_local_or_authed():
+                if not is_owner:
                     self._send_json({"ok": False, "error": "استيراد الذاكرة متاح للمالك فقط."}, 403)
                     return
                 try:
-                    # Accept Dooz export JSON directly, {"items": [...]}, or {"data": ...}.
                     target_payload = body.get("data") if "data" in body else body
                     result = app_state.memory.import_memory(target_payload)
-                    self._send_json(
-                        {
-                            "ok": True,
-                            **result,
-                            "stats": app_state.memory.stats(),
-                            "tags": app_state.memory.list_tags(),
-                        }
-                    )
+                    self._send_json({"ok": True, **result, "stats": app_state.memory.stats(), "tags": app_state.memory.list_tags()})
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
+            if path == "/api/backups/local":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                created = backup.create_local_backup(app_state.memory, app_state.backups_dir)
+                self._send_json({"ok": True, "backup": created, "local": backup.list_local_backups(app_state.backups_dir)})
+                return
+
+            if path == "/api/backups/local/restore":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                fname = str(body.get("filename") or "").strip()
+                try:
+                    res = backup.restore_local_backup(app_state.memory, fname, app_state.backups_dir)
+                    self._send_json({"ok": True, **res, "stats": app_state.memory.stats()})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except FileNotFoundError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 404)
+                return
+
+            if path == "/api/backups/drive/upload":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    res = backup.drive_upload_backup(app_state.memory)
+                    self._send_json(res)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            if path == "/api/backups/drive/restore":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                fid = str(body.get("file_id") or "").strip()
+                try:
+                    res = backup.drive_restore_backup(app_state.memory, fid)
+                    self._send_json({"ok": True, **res, "stats": app_state.memory.stats()})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
             if path == "/api/tools/toggle":
+                if not is_owner:
+                    self._send_json({"error": "تفعيل أو تعطيل الأدوات متاح للمالك فقط."}, 403)
+                    return
                 name = str(body.get("name") or "").strip()
                 enabled = bool(body.get("enabled", True))
                 if not app_state.registry.set_enabled(name, enabled):
@@ -668,23 +1097,37 @@ def make_handler(app_state: DoozAppState):
                 if not tool:
                     self._send_json({"error": f"الأداة غير موجودة: {name}"}, 404)
                     return
-                allow_write = tool.permission == "workspace_write" and self._is_local_or_authed()
-                res = app_state.registry.execute(name, args, app_state.tool_context(allow_write=allow_write))
+                active = app_state.chats.get_active_chat(uid, urole)
+                allow_write = tool.permission == "workspace_write" and is_owner
+                res = app_state.registry.execute(
+                    name,
+                    args,
+                    app_state.tool_context(
+                        allow_write=allow_write,
+                        chat_id=active["id"],
+                        session_repo=active.get("github_repo") or "",
+                        user_id=uid,
+                        user_role=urole,
+                    ),
+                )
                 self._send_json(res, status=200 if res.get("ok") else 400)
                 return
 
             if path == "/api/github/link":
+                # Binds ONLY to the active session/page — never leaks across sessions!
                 try:
                     raw_repo = str(body.get("repo") or "").strip()
-                    updated = app_state.runtime_cfg.update({"github_repo": raw_repo})
-                    self._send_json({"ok": True, "github_repo": updated.get("github_repo") or ""})
+                    branch = str(body.get("branch") or "").strip()
+                    cid = str(body.get("chat_id") or "").strip() or None
+                    updated = app_state.chats.set_chat_repo(raw_repo, branch=branch, chat_id=cid, user_id=uid, user_role=urole)
+                    self._send_json({"ok": True, **updated})
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
             if path == "/api/github/connect":
-                if not self._is_local_or_authed():
-                    self._send_json({"ok": False, "error": "ربط حساب GitHub مسموح محلياً أو برمز دخول فقط."}, 403)
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "ربط حساب GitHub مسموح للمالك فقط."}, 403)
                     return
                 try:
                     if "github_username" in body:
@@ -720,12 +1163,7 @@ def make_handler(app_state: DoozAppState):
                 tts_voice = str(body.get("voice") or cfg.get("tts_voice") or config.DEFAULT_TTS_VOICES[0]["id"]).strip()
                 tts_style = str(body.get("style") or cfg.get("tts_style") or "msa_modern").strip()
                 try:
-                    audio_bytes, mime, meta = synthesize_tts_gemini(
-                        text=text,
-                        model_id=tts_model,
-                        voice=tts_voice,
-                        style_key=tts_style,
-                    )
+                    audio_bytes, mime, meta = synthesize_tts_gemini(text=text, model_id=tts_model, voice=tts_voice, style_key=tts_style)
                     self._send_bytes(
                         audio_bytes,
                         mime,
@@ -743,29 +1181,27 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/settings":
                 try:
+                    if not is_owner and any(k in body for k in ("system_directive", "auto_failover", "active_model")):
+                        self._send_json({"error": "هذه الإعدادات متاحة للمالك فقط."}, 403)
+                        return
                     patch = {}
                     for field in (
-                        "thinking_level",
-                        "include_thoughts",
-                        "auto_failover",
-                        "max_history",
-                        "voice_enabled",
-                        "active_model",
-                        "tts_model",
-                        "tts_voice",
-                        "tts_style",
-                        "github_repo",
+                        "thinking_level", "include_thoughts", "auto_failover", "max_history",
+                        "voice_enabled", "active_model", "tts_model", "tts_voice", "tts_style",
                     ):
                         if field in body:
                             patch[field] = body[field]
+                    if "github_repo" in body:
+                        app_state.chats.set_chat_repo(str(body.get("github_repo") or ""), user_id=uid, user_role=urole)
                     if patch:
                         app_state.runtime_cfg.update(patch)
                     if "system_directive" in body:
-                        if not self._is_local_or_authed():
-                            self._send_json({"error": "تعديل التوجيه الأساسي مسموح محلياً أو برمز دخول فقط."}, 403)
+                        if not is_owner:
+                            self._send_json({"error": "تعديل التوجيه الأساسي مسموح للمالك فقط."}, 403)
                             return
                         config.save_system_directive(str(body["system_directive"] or ""))
                     cfg = app_state.runtime_cfg.get()
+                    active_repo, active_branch = app_state.chats.get_chat_repo(None, uid, urole)
                     self._send_json(
                         {
                             "ok": True,
@@ -778,7 +1214,8 @@ def make_handler(app_state: DoozAppState):
                             "tts_model": cfg.get("tts_model"),
                             "tts_voice": cfg.get("tts_voice"),
                             "tts_style": cfg.get("tts_style"),
-                            "github_repo": cfg.get("github_repo") or "",
+                            "github_repo": active_repo,
+                            "github_branch": active_branch,
                             "system_directive": config.load_system_directive(),
                         }
                     )
@@ -795,40 +1232,40 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": "الرسالة أطول من الحد المسموح (20,000 حرف)."}, 400)
                     return
 
-                app_state.chats.append_message("user", prompt)
+                active_chat = app_state.chats.get_active_chat(uid, urole)
+                chat_id = active_chat["id"]
+                session_repo = str(active_chat.get("github_repo") or "")
+
+                app_state.chats.append_message("user", prompt, chat_id=chat_id, user_id=uid, user_role=urole)
                 max_history = int(app_state.runtime_cfg.get().get("max_history") or 20)
-                window = app_state.chats.get_context_window(max_history)
-                ctx = app_state.tool_context(allow_write=self._is_local_or_authed())
+                window = app_state.chats.get_context_window(max_history, chat_id=chat_id, user_id=uid, user_role=urole)
 
                 if path == "/chat":
+                    ctx = app_state.tool_context(
+                        allow_write=is_owner,
+                        chat_id=chat_id,
+                        session_repo=session_repo,
+                        user_id=uid,
+                        user_role=urole,
+                    )
                     try:
                         res = app_state.router.generate(window, prompt, ctx)
-                        meta = {
-                            "model": res.get("model"),
-                            "source": res.get("source"),
-                            "cached": bool(res.get("cached")),
-                            "latency_ms": res.get("latency_ms", 0),
-                            "tools_used": res.get("tools_used") or [],
-                        }
-                        if res.get("thinking"):
-                            meta["thinking"] = res["thinking"]
-                        if res.get("routing_reason"):
-                            meta["routing_reason"] = res["routing_reason"]
-                        if res.get("learned_candidates"):
-                            meta["learned_candidates"] = res["learned_candidates"]
-                        app_state.chats.append_message("model", res["reply"], meta=meta)
+                        meta = _meta_from_result(res)
+                        app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
+                        updated_repo, _ = app_state.chats.get_chat_repo(chat_id, uid, urole)
                         self._send_json(
                             {
                                 "reply": res["reply"],
                                 "meta": meta,
-                                "active_id": app_state.chats.summary_payload()["active_id"],
+                                "active_id": chat_id,
+                                "github_repo": updated_repo,
                             }
                         )
                     except Exception as exc:
                         self._send_json({"error": f"خطأ أثناء المعالجة: {sanitize_output(str(exc))}"}, 502)
                     return
 
-                # Server-Sent Events streaming endpoint (/chat/stream)
+                # Server-Sent Events streaming endpoint (/chat/stream) with live step & thinking events
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Connection", "close")
@@ -841,37 +1278,27 @@ def make_handler(app_state: DoozAppState):
                     packet = f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
                     return self._safe_write(packet.encode("utf-8"))
 
+                ctx = app_state.tool_context(
+                    allow_write=is_owner,
+                    chat_id=chat_id,
+                    session_repo=session_repo,
+                    user_id=uid,
+                    user_role=urole,
+                    event_cb=_emit,
+                )
                 try:
-                    _emit("status", {"message": "جاري التحليل والمراجعة..."})
-                    res = app_state.router.generate(window, prompt, ctx)
+                    _emit("status", {"message": "جاري التحليل والتنفيذ..."})
+                    res = app_state.router.generate(window, prompt, ctx, event_cb=_emit)
                     if res.get("thinking"):
                         if not _emit("thinking", {"text": res["thinking"]}):
                             return
                     for piece in app_state.router.stream_chunks(res):
                         if not _emit("delta", {"text": piece}):
                             return
-                    meta = {
-                        "model": res.get("model"),
-                        "source": res.get("source"),
-                        "cached": bool(res.get("cached")),
-                        "latency_ms": res.get("latency_ms", 0),
-                        "tools_used": res.get("tools_used") or [],
-                    }
-                    if res.get("thinking"):
-                        meta["thinking"] = res["thinking"]
-                    if res.get("routing_reason"):
-                        meta["routing_reason"] = res["routing_reason"]
-                    if res.get("learned_candidates"):
-                        meta["learned_candidates"] = res["learned_candidates"]
-                    app_state.chats.append_message("model", res["reply"], meta=meta)
-                    _emit(
-                        "done",
-                        {
-                            "reply": res["reply"],
-                            "meta": meta,
-                            "active_id": app_state.chats.summary_payload()["active_id"],
-                        },
-                    )
+                    meta = _meta_from_result(res)
+                    app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
+                    updated_repo, _ = app_state.chats.get_chat_repo(chat_id, uid, urole)
+                    _emit("done", {"reply": res["reply"], "meta": meta, "active_id": chat_id, "github_repo": updated_repo})
                 except Exception as exc:
                     _emit("error", {"error": f"خطأ أثناء المعالجة: {sanitize_output(str(exc))}"})
                 return
@@ -880,11 +1307,23 @@ def make_handler(app_state: DoozAppState):
 
         def do_DELETE(self) -> None:
             path, query = self._parsed_url()
-            if not self._is_authorized():
-                self._send_json({"error": "مطلوب رمز دخول صالح (DOOZ_ACCESS_TOKEN)."}, 401)
+            actor = self._resolve_actor()
+            if not actor["authenticated"]:
+                self._send_json({"error": "مطلوب تسجيل الدخول أولاً."}, 401)
                 return
+            is_owner = bool(actor["is_owner"])
+
+            if path == "/api/auth/users":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                uid_del = (query.get("id") or [""])[0].strip()
+                deleted = app_state.auth.delete_user(uid_del)
+                self._send_json({"ok": deleted, "users": app_state.auth.list_users()}, status=200 if deleted else 404)
+                return
+
             if path == "/api/memory":
-                if not self._is_local_or_authed():
+                if not is_owner:
                     self._send_json({"ok": False, "error": "حذف أو رفض الدروس متاح للمالك فقط."}, 403)
                     return
                 raw_id = (query.get("id") or [""])[0]
@@ -893,11 +1332,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 deleted = app_state.memory.delete_lesson(int(raw_id))
                 self._send_json(
-                    {
-                        "ok": deleted,
-                        "items": app_state.memory.list_lessons(40),
-                        "stats": app_state.memory.stats(),
-                    },
+                    {"ok": deleted, "items": app_state.memory.list_lessons(40), "stats": app_state.memory.stats()},
                     status=200 if deleted else 404,
                 )
                 return
@@ -925,11 +1360,11 @@ def main() -> None:
     server, state = create_server()
     host, port = server.server_address[:2]
     mode_label = "الذكاء الاصطناعي الحي" if config.has_live_provider() else "وضع المعاينة المحلي (بدون مفتاح API)"
-    auth_label = "مفعّل" if config.get_access_token() else "غير مفعّل"
+    auth_label = "حسابات مالك/مستخدمين" if state.auth.has_owner() else ("رمز دخول مفعّل" if config.get_access_token() else "مفتوح محلياً (قابل لتفعيل حساب مالك)")
     print(f"\n✅ {config.APP_NAME} v{config.APP_VERSION}")
     print(f"🌐 الرابط: http://{host}:{port}")
     print(f"🧠 الوضع: {mode_label}")
-    print(f"🔒 رمز الدخول: {auth_label}")
+    print(f"🔒 الحماية: {auth_label}")
     print(f"🧰 الأدوات المسجّلة: {len(state.registry.list_tools())}\n")
     try:
         server.serve_forever()

@@ -1,0 +1,249 @@
+"""Owner vs User authentication backed by SQLite with PBKDF2 password hashing."""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import hashlib
+import hmac
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import config
+
+_AUTH_LOCK = threading.RLock()
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
+_PBKDF2_ROUNDS = 200_000
+SESSION_TTL_SECONDS = 30 * 86400  # 30 days
+SESSION_COOKIE_NAME = "dooz_session"
+
+
+def hash_password(password: str) -> str:
+    """Hash a password using PBKDF2-HMAC-SHA256 with a random salt."""
+    raw = (password or "").encode("utf-8")
+    if len(password or "") < 6:
+        raise ValueError("كلمة المرور يجب أن تكون 6 أحرف على الأقل.")
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", raw, salt, _PBKDF2_ROUNDS)
+    salt_b64 = base64.b64encode(salt).decode("ascii")
+    dk_b64 = base64.b64encode(dk).decode("ascii")
+    return f"pbkdf2_sha256${_PBKDF2_ROUNDS}${salt_b64}${dk_b64}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Verify a password against a stored PBKDF2 hash using constant-time comparison."""
+    try:
+        scheme, rounds_s, salt_b64, dk_b64 = (stored_hash or "").split("$", 3)
+        if scheme != "pbkdf2_sha256":
+            return False
+        rounds = int(rounds_s)
+        salt = base64.b64decode(salt_b64.encode("ascii"))
+        expected = base64.b64decode(dk_b64.encode("ascii"))
+    except Exception:
+        return False
+    actual = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"), salt, rounds)
+    return hmac.compare_digest(actual, expected)
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
+
+
+def _connect(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=5000;")
+    return conn
+
+
+class AuthStore:
+    """Manages owner/user accounts and server-side hashed session tokens."""
+
+    def __init__(self, db_path: Path | None = None) -> None:
+        self.db_path = db_path or config.DB_PATH
+        self._init_db()
+
+    def _init_db(self) -> None:
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS auth_users (
+                        id TEXT PRIMARY KEY,
+                        username TEXT UNIQUE NOT NULL,
+                        display_name TEXT NOT NULL DEFAULT '',
+                        password_hash TEXT NOT NULL,
+                        role TEXT NOT NULL CHECK(role IN ('owner', 'user')),
+                        created_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS auth_sessions (
+                        token_hash TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        created_at REAL NOT NULL,
+                        expires_at REAL NOT NULL,
+                        FOREIGN KEY(user_id) REFERENCES auth_users(id) ON DELETE CASCADE
+                    )
+                    """
+                )
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_sessions_exp ON auth_sessions(expires_at)")
+                conn.commit()
+
+    def has_owner(self) -> bool:
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute("SELECT 1 FROM auth_users WHERE role = 'owner' LIMIT 1").fetchone()
+                return row is not None
+
+    def _normalize_username(self, username: str) -> str:
+        clean = (username or "").strip().lower()
+        if not _USERNAME_RE.match(clean):
+            raise ValueError("اسم المستخدم يجب أن يكون 3 إلى 32 حرفاً إنجليزياً أو رقماً (بدون مسافات).")
+        return clean
+
+    def setup_owner(self, username: str, password: str, display_name: str = "") -> dict[str, Any]:
+        """Create the single owner account (only allowed when no owner exists yet)."""
+        uname = self._normalize_username(username)
+        disp = (display_name or uname).strip()[:60]
+        pw_hash = hash_password(password)
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                existing = conn.execute("SELECT 1 FROM auth_users WHERE role = 'owner' LIMIT 1").fetchone()
+                if existing:
+                    raise PermissionError("حساب المالك موجود بالفعل.")
+                uid = f"u_{secrets.token_hex(8)}"
+                now = time.time()
+                conn.execute(
+                    "INSERT INTO auth_users(id, username, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'owner', ?)",
+                    (uid, uname, disp, pw_hash, now),
+                )
+                conn.commit()
+        return {"id": uid, "username": uname, "display_name": disp, "role": "owner", "created_at": now}
+
+    def create_user(self, username: str, password: str, display_name: str = "", role: str = "user") -> dict[str, Any]:
+        """Create a regular user account (owner privilege required at handler layer)."""
+        if role not in ("user",):
+            raise ValueError("يمكن إضافة حسابات مستخدمين عاديين فقط (حساب المالك واحد).")
+        uname = self._normalize_username(username)
+        disp = (display_name or uname).strip()[:60]
+        pw_hash = hash_password(password)
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                if conn.execute("SELECT 1 FROM auth_users WHERE username = ?", (uname,)).fetchone():
+                    raise ValueError("اسم المستخدم مستخدم بالفعل.")
+                uid = f"u_{secrets.token_hex(8)}"
+                now = time.time()
+                conn.execute(
+                    "INSERT INTO auth_users(id, username, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'user', ?)",
+                    (uid, uname, disp, pw_hash, now),
+                )
+                conn.commit()
+        return {"id": uid, "username": uname, "display_name": disp, "role": "user", "created_at": now}
+
+    def list_users(self) -> list[dict[str, Any]]:
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                rows = conn.execute(
+                    "SELECT id, username, display_name, role, created_at FROM auth_users ORDER BY (role = 'owner') DESC, created_at ASC"
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_user(self, user_id: str) -> bool:
+        """Delete a regular user account (owner account cannot be deleted here)."""
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (user_id,))
+                cur = conn.execute("DELETE FROM auth_users WHERE id = ? AND role != 'owner'", (user_id,))
+                conn.commit()
+                return cur.rowcount > 0
+
+    def authenticate(self, username: str, password: str) -> tuple[str, dict[str, Any]] | None:
+        """Verify credentials and issue a new opaque session token (only hash stored)."""
+        uname = (username or "").strip().lower()
+        if not uname or not password:
+            return None
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, username, display_name, password_hash, role, created_at FROM auth_users WHERE username = ?",
+                    (uname,),
+                ).fetchone()
+                if not row or not verify_password(password, row["password_hash"]):
+                    return None
+                token = secrets.token_urlsafe(32)
+                now = time.time()
+                conn.execute("DELETE FROM auth_sessions WHERE expires_at < ?", (now,))
+                conn.execute(
+                    "INSERT INTO auth_sessions(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                    (_hash_token(token), row["id"], now, now + SESSION_TTL_SECONDS),
+                )
+                conn.commit()
+        user = {
+            "id": row["id"],
+            "username": row["username"],
+            "display_name": row["display_name"],
+            "role": row["role"],
+            "created_at": row["created_at"],
+        }
+        return token, user
+
+    def create_session_for_user(self, user_id: str) -> str:
+        """Issue a fresh session token for an already-created user."""
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT INTO auth_sessions(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                    (_hash_token(token), user_id, now, now + SESSION_TTL_SECONDS),
+                )
+                conn.commit()
+        return token
+
+    def get_session_user(self, token: str) -> dict[str, Any] | None:
+        if not token:
+            return None
+        th = _hash_token(token)
+        now = time.time()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    """
+                    SELECT u.id, u.username, u.display_name, u.role, u.created_at, s.expires_at
+                    FROM auth_sessions s
+                    JOIN auth_users u ON u.id = s.user_id
+                    WHERE s.token_hash = ?
+                    """,
+                    (th,),
+                ).fetchone()
+                if not row:
+                    return None
+                if float(row["expires_at"]) < now:
+                    conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (th,))
+                    conn.commit()
+                    return None
+        return {
+            "id": row["id"],
+            "username": row["username"],
+            "display_name": row["display_name"],
+            "role": row["role"],
+            "created_at": row["created_at"],
+        }
+
+    def revoke_session(self, token: str) -> None:
+        if not token:
+            return
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (_hash_token(token),))
+                conn.commit()

@@ -191,7 +191,7 @@ def _github_api_get(api_path: str) -> Any:
     url = "https://api.github.com" + api_path
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "DoozMindSmart/2.2",
+        "User-Agent": "DoozMindSmart/1.5",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     token = config.get_github_token()
@@ -262,8 +262,10 @@ def _tool_github_list_account_repos(args: dict[str, Any], _ctx: ToolContext) -> 
     }
 
 
-def _tool_github_repo_tree(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
-    raw_repo = str(args.get("repo") or config.get_default_github_repo()).strip()
+def _tool_github_repo_tree(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or ctx.session_repo or "").strip()
+    if not raw_repo:
+        return {"ok": False, "error": "لا يوجد مستودع GitHub مرتبط بهذه المحادثة. اربط واحداً أولاً."}
     branch = str(args.get("branch") or "").strip()
     ref = parse_github_ref(raw_repo, default_branch=branch)
     use_branch = ref["branch"]
@@ -343,8 +345,10 @@ def _tool_github_status(_args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
         return {"ok": False, "error": f"تعذر قراءة حالة Git: {exc}"}
 
 
-def _tool_github_repo_info(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
-    raw_repo = str(args.get("repo") or config.get_default_github_repo()).strip()
+def _tool_github_repo_info(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or ctx.session_repo or "").strip()
+    if not raw_repo:
+        return {"ok": False, "error": "لا يوجد مستودع GitHub مرتبط بهذه المحادثة. اربط واحداً أولاً."}
     ref = parse_github_ref(raw_repo)
     info = _github_api_get(f"/repos/{ref['owner']}/{ref['repo']}")
     commits_raw = []
@@ -373,8 +377,10 @@ def _tool_github_repo_info(args: dict[str, Any], _ctx: ToolContext) -> dict[str,
     }
 
 
-def _tool_github_list_repo(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
-    raw_repo = str(args.get("repo") or config.get_default_github_repo()).strip()
+def _tool_github_list_repo(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or ctx.session_repo or "").strip()
+    if not raw_repo:
+        return {"ok": False, "error": "لا يوجد مستودع GitHub مرتبط بهذه المحادثة. اربط واحداً أولاً."}
     path = str(args.get("path") or "").strip()
     branch = str(args.get("branch") or "").strip()
     ref = parse_github_ref(raw_repo, default_path=path, default_branch=branch)
@@ -424,8 +430,10 @@ def _tool_github_list_repo(args: dict[str, Any], _ctx: ToolContext) -> dict[str,
     }
 
 
-def _tool_github_read_file(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
-    raw_repo = str(args.get("repo") or config.get_default_github_repo()).strip()
+def _tool_github_read_file(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    raw_repo = str(args.get("repo") or ctx.session_repo or "").strip()
+    if not raw_repo:
+        return {"ok": False, "error": "لا يوجد مستودع GitHub مرتبط بهذه المحادثة. اربط واحداً أولاً."}
     path = str(args.get("path") or "").strip()
     branch = str(args.get("branch") or "").strip()
     ref = parse_github_ref(raw_repo, default_path=path, default_branch=branch)
@@ -481,6 +489,21 @@ def _tool_memory_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         return {"ok": False, "error": "واجهة الذاكرة غير متصلة."}
     items = ctx.memory_api.search_lessons(query=query, limit=limit)
     return {"ok": True, "query": query, "count": len(items), "items": items}
+
+
+def _tool_sessions_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    if ctx.chats_api is None:
+        return {"ok": False, "error": "واجهة المحادثات غير متصلة."}
+    query = str(args.get("query") or "").strip()
+    limit = max(1, min(10, int(args.get("limit") or 5)))
+    hits = ctx.chats_api.search_other_sessions(
+        query=query,
+        exclude_chat_id=ctx.chat_id,
+        user_id=ctx.user_id,
+        user_role=ctx.user_role,
+        limit=limit,
+    )
+    return {"ok": True, "query": query, "count": len(hits), "sessions": hits}
 
 
 def _tool_memory_save(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -633,6 +656,15 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={"path": "المسار النسبي للملف"},
             handler=_tool_file_read,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="sessions_search",
+            description="البحث في الجلسات/الصفحات الأخرى المحفوظة (للقراءة فقط ومع احترام خصوصية المستخدم) لتذكر سياق أو مستودع ذُكر في جلسة ثانية.",
+            permission="read_only",
+            parameters={"query": "كلمات البحث (فارغ لعرض أحدث الجلسات)", "limit": "عدد النتائج (اختياري)"},
+            handler=_tool_sessions_search,
         )
     )
     registry.register(

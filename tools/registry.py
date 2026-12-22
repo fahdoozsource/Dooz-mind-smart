@@ -19,7 +19,13 @@ class ToolContext:
     source: str = "web"  # "web", "cli", "agent"
     allow_write: bool = False
     memory_api: Any = None
+    chats_api: Any = None
     status_fn: Callable[[], dict[str, Any]] | None = None
+    chat_id: str | None = None
+    session_repo: str = ""
+    user_id: str = "owner"
+    user_role: str = "owner"
+    event_cb: Callable[[str, dict[str, Any]], None] | None = None
 
 
 @dataclass

@@ -860,6 +860,130 @@
     }
     .toast.show { display: block; }
 
+
+    .steps-box {
+      margin-bottom: 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      background: rgba(11, 20, 36, 0.86);
+      overflow: hidden;
+      font-size: 0.78rem;
+    }
+    .steps-box summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 11px;
+      cursor: pointer;
+      color: var(--accent);
+      font-weight: 700;
+      list-style: none;
+      user-select: none;
+    }
+    .steps-box summary::-webkit-scrollbar, .steps-box summary::-webkit-details-marker { display: none; }
+    .steps-box[open] summary { border-bottom: 1px solid rgba(56, 189, 248, 0.16); }
+    .steps-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px;
+    }
+    .step-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 6px;
+      border-radius: 8px;
+      background: rgba(24, 39, 66, 0.45);
+      font-size: 0.74rem;
+      line-height: 1.4;
+    }
+    .step-item-main { display: flex; gap: 6px; align-items: flex-start; min-width: 0; }
+    .step-detail { color: var(--muted); font-size: 0.7rem; word-break: break-word; }
+    .step-ms { color: var(--muted); font-size: 0.68rem; white-space: nowrap; direction: ltr; }
+    .conflict-box {
+      padding: 7px 9px;
+      border-radius: 9px;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(127, 29, 29, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.73rem;
+    }
+    .conflict-box.similar {
+      border-color: rgba(251, 191, 36, 0.42);
+      background: rgba(120, 53, 15, 0.18);
+    }
+    .vote-btn {
+      padding: 2px 7px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.7rem;
+      cursor: pointer;
+    }
+    .vote-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .badge.danger { background: rgba(248, 113, 113, 0.18); color: var(--danger); }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .kpi-card {
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kpi-label { font-size: 0.7rem; color: var(--muted); }
+    .kpi-val { font-size: 1rem; font-weight: 800; color: var(--accent); direction: ltr; text-align: right; }
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+    }
+    .bar-track {
+      flex: 1;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent-dark), var(--accent-2));
+    }
+    .session-repo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 190px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      direction: ltr;
+    }
+    .backup-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 0.72rem;
+    }
+
     @media (min-width: 760px) {
       header, .toolbar, #composer { padding-inline: 24px; }
       #chat-box { padding-inline: 28px; }
@@ -881,6 +1005,7 @@
         </div>
       </div>
       <div class="head-group">
+        <button class="icon-btn" id="btn-account" type="button" title="الحساب" style="display:none;">🔒</button>
         <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+ جديدة</button>
         <button class="icon-btn" id="btn-settings" type="button" title="الإعدادات">⚙️</button>
       </div>
@@ -888,8 +1013,10 @@
 
     <div class="toolbar">
       <select id="model-select" title="اختيار النموذج"></select>
+      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة">📁 ربط مستودع</button>
       <button class="tool-chip" id="btn-tools" type="button">الأدوات</button>
       <button class="tool-chip" id="btn-memory" type="button">الذاكرة</button>
+      <button class="tool-chip" id="btn-usage" type="button" style="display:none;">الاستهلاك</button>
       <button class="tool-chip" id="btn-tts" type="button">الصوت</button>
       <button class="tool-chip" id="btn-git" type="button">GitHub</button>
     </div>
@@ -962,8 +1089,13 @@
 
       <div class="card" id="gh-repos-card">
         <div class="card-row">
-          <strong style="font-size:0.86rem;">مشاريعك على GitHub</strong>
-          <button class="btn-secondary" id="gh-refresh-repos-btn" type="button" style="padding:3px 8px;font-size:0.72rem;">تحديث</button>
+          <strong style="font-size:0.86rem;">مستودع هذه الجلسة فقط</strong>
+          <span class="badge" id="gh-session-badge">غير مرتبط</span>
+        </div>
+        <p class="small-muted" id="gh-session-hint">اختيار مشروع بالأسفل يربطه بهذه الصفحة فقط ولا يؤثر على المحادثات الأخرى.</p>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-secondary" id="gh-refresh-repos-btn" type="button" style="flex:1;padding:5px 8px;font-size:0.74rem;">تحديث القائمة</button>
+          <button class="btn-danger" id="gh-session-unlink-btn" type="button" style="display:none;">فك من الجلسة</button>
         </div>
         <div id="gh-repos-list" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
@@ -1067,6 +1199,7 @@
       <div class="mem-tabs">
         <button class="mem-tab active" id="mem-tab-verified" type="button">موثّقة <span class="tab-count" id="mem-count-verified">0</span></button>
         <button class="mem-tab" id="mem-tab-candidate" type="button">بانتظار الاعتماد <span class="tab-count" id="mem-count-candidate">0</span></button>
+        <button class="mem-tab" id="mem-tab-stale" type="button">تحتاج مراجعة <span class="tab-count" id="mem-count-stale">0</span></button>
       </div>
       <div style="display:flex;gap:6px;">
         <input class="field-input" id="mem-search" type="search" placeholder="بحث..." style="flex:1;">
@@ -1087,6 +1220,48 @@
         <button class="btn-secondary" id="mem-export-btn" type="button" style="flex:1;">تصدير الذاكرة</button>
       </div>
       <div id="memory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div class="card" id="mem-backup-card" style="display:none;margin-top:6px;">
+        <div class="card-row">
+          <strong style="font-size:0.86rem;">النسخ الاحتياطي للذاكرة</strong>
+          <span class="badge" id="drive-status-badge">Drive غير مربوط</span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-secondary" id="bak-local-btn" type="button" style="flex:1;">نسخة محلية الآن</button>
+          <button class="btn-primary" id="bak-drive-btn" type="button" style="flex:1;">رفع لـ Google Drive</button>
+        </div>
+        <div id="bak-local-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+        <div id="bak-drive-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+        <p class="small-muted" id="bak-note">كل استعادة تمر عبر قائمة «بانتظار الاعتماد» أولاً لحماية الذاكرة الموثّقة.</p>
+      </div>
+    </div>
+  </aside>
+
+
+  <!-- Usage & Cost Dashboard Drawer (Owner-only) -->
+  <aside class="drawer left" id="drawer-usage">
+    <div class="drawer-head">
+      <h2>الاستهلاك والتكلفة اليومية</h2>
+      <button class="icon-btn" type="button" data-close="drawer-usage">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div style="display:flex;gap:6px;align-items:center;">
+        <select class="field-select" id="usage-days-select" style="flex:1;">
+          <option value="1">اليوم فقط</option>
+          <option value="7" selected>آخر 7 أيام</option>
+          <option value="30">آخر 30 يوماً</option>
+        </select>
+        <button class="btn-secondary" id="usage-refresh-btn" type="button">تحديث</button>
+      </div>
+      <div class="kpi-grid" id="usage-kpis"></div>
+      <div class="card">
+        <strong style="font-size:0.84rem;">الاستهلاك حسب اليوم</strong>
+        <div id="usage-days-chart" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+      <div class="card">
+        <strong style="font-size:0.84rem;">التفصيل حسب النموذج</strong>
+        <div id="usage-models-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+      <p class="small-muted" id="usage-note"></p>
     </div>
   </aside>
 
@@ -1175,6 +1350,31 @@
         </div>
       </div>
 
+      <div class="card" id="settings-auth-card">
+        <div class="card-row">
+          <strong style="font-size:0.86rem;">الحساب والصلاحيات (مالك / مستخدم)</strong>
+          <span class="badge" id="auth-role-badge">محلي</span>
+        </div>
+        <div id="auth-setup-box" style="display:none;flex-direction:column;gap:6px;">
+          <p class="small-muted">فعّل حساب المالك لحماية لوحة الذاكرة والتكلفة والنسخ الاحتياطي قبل أي نشر عام.</p>
+          <input class="field-input" id="setup-user-input" type="text" placeholder="اسم المستخدم" dir="ltr">
+          <input class="field-input" id="setup-pass-input" type="password" placeholder="كلمة المرور" dir="ltr">
+          <button class="btn-primary" id="setup-owner-btn" type="button">تفعيل حساب المالك</button>
+        </div>
+        <div id="auth-users-box" style="display:none;flex-direction:column;gap:6px;">
+          <div id="auth-users-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+          <div style="display:flex;gap:6px;">
+            <input class="field-input" id="new-user-name" type="text" placeholder="اسم المستخدم" dir="ltr" style="flex:1;">
+            <input class="field-input" id="new-user-pass" type="password" placeholder="كلمة المرور" dir="ltr" style="flex:1;">
+          </div>
+          <button class="btn-secondary" id="add-user-btn" type="button">إضافة مستخدم عادي</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-secondary" id="open-login-btn" type="button" style="flex:1;">تبديل / دخول</button>
+          <button class="btn-danger" id="logout-btn" type="button" style="display:none;">خروج</button>
+        </div>
+      </div>
+
       <label class="field-label">
         التوجيه الأساسي للوكيل (system_directive.txt)
         <textarea class="field-textarea" id="set-directive" style="min-height:150px;"></textarea>
@@ -1190,9 +1390,10 @@
   <!-- Auth Modal -->
   <div class="modal" id="modal-auth">
     <div class="modal-card">
-      <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول مطلوب</h2>
-      <p class="small-muted">هذا السيرفر محمي برمز وصول خاص. أدخل قيمة رمز الدخول للمتابعة.</p>
-      <input class="field-input" id="auth-token-input" type="password" placeholder="رمز الدخول">
+      <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول</h2>
+      <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم" dir="ltr" autocomplete="username">
+      <input class="field-input" id="auth-pass-input" type="password" placeholder="كلمة المرور" dir="ltr" autocomplete="current-password">
+      <input class="field-input" id="auth-token-input" type="password" placeholder="أو رمز الدخول (Token)" dir="ltr">
       <button class="btn-primary" id="auth-submit-btn" type="button">دخول</button>
       <div class="small-muted" id="auth-err" style="color:var(--danger);"></div>
     </div>
@@ -1224,8 +1425,13 @@
         memTagFilter: '',
         memCategories: {},
         isOwner: true,
+        role: 'owner',
+        hasOwner: false,
+        authMode: 'local_open',
+        currentUser: null,
         ownerPanelCollapsed: false,
         pendingLessons: 0,
+        staleLessons: 0,
         includeThoughts: true,
         sending: false,
         mode: 'demo',
@@ -1571,6 +1777,67 @@
         return details;
       }
 
+      function stepIcon(status) {
+        if (status === 'done') return '✅';
+        if (status === 'error') return '⚠️';
+        return '⏳';
+      }
+
+      function upsertStepsBox(row, bubble, steps, running) {
+        const list = Array.isArray(steps) ? steps : [];
+        if (!list.length && !running) return null;
+        let box = row.querySelector('.steps-box');
+        if (!box) {
+          box = document.createElement('details');
+          box.className = 'steps-box';
+          box.open = Boolean(running);
+          const summary = document.createElement('summary');
+          const listEl = document.createElement('div');
+          listEl.className = 'steps-list';
+          box.appendChild(summary);
+          box.appendChild(listEl);
+          const thinkEl = row.querySelector('.thinking-box');
+          row.insertBefore(box, thinkEl || bubble);
+        }
+        const sumEl = box.querySelector('summary');
+        const listEl = box.querySelector('.steps-list');
+        const totalMs = list.reduce((acc, s) => acc + (s.duration_ms || 0), 0);
+        sumEl.textContent = running
+          ? ('⏳ جاري التفكير والتنفيذ... (' + list.length + ')')
+          : ('✅ خطوات التفكير والتنفيذ (' + list.length + (totalMs ? (' • ' + totalMs + 'ms') : '') + ')');
+        listEl.innerHTML = '';
+        for (const s of list) {
+          const item = document.createElement('div');
+          item.className = 'step-item';
+          const main = document.createElement('div');
+          main.className = 'step-item-main';
+          const ic = document.createElement('span');
+          ic.textContent = stepIcon(s.status);
+          const txtWrap = document.createElement('div');
+          const t = document.createElement('div');
+          t.style.fontWeight = '600';
+          t.textContent = s.title || s.phase || 'خطوة';
+          txtWrap.appendChild(t);
+          if (s.detail) {
+            const d = document.createElement('div');
+            d.className = 'step-detail';
+            d.textContent = s.detail;
+            txtWrap.appendChild(d);
+          }
+          main.appendChild(ic);
+          main.appendChild(txtWrap);
+          item.appendChild(main);
+          if (s.duration_ms !== undefined) {
+            const ms = document.createElement('span');
+            ms.className = 'step-ms';
+            ms.textContent = s.duration_ms + 'ms';
+            item.appendChild(ms);
+          }
+          listEl.appendChild(item);
+        }
+        return box;
+      }
+
       function populateMetaFooter(footer, meta) {
         if (!meta) return;
         const old = footer.querySelector('.meta-info-group');
@@ -1587,6 +1854,7 @@
         if (meta.cached) parts.push('كاش');
         if (meta.latency_ms !== undefined) parts.push(meta.latency_ms + 'ms');
         if (meta.tools_used && meta.tools_used.length) parts.push('أدوات: ' + meta.tools_used.join(', '));
+        if (meta.cost_usd !== undefined && meta.cost_usd !== null && meta.cost_usd > 0) parts.push('$' + Number(meta.cost_usd).toFixed(5));
         if (parts.length) {
           const info = document.createElement('span');
           info.textContent = parts.join(' • ');
@@ -1630,6 +1898,9 @@
         if (role !== 'user' && meta && meta.thinking) {
           attachThinkingBox(row, bubble, meta.thinking);
         }
+        if (role !== 'user' && meta && Array.isArray(meta.steps) && meta.steps.length) {
+          upsertStepsBox(row, bubble, meta.steps, false);
+        }
 
         const footer = document.createElement('div');
         footer.className = 'msg-meta';
@@ -1664,20 +1935,25 @@
         chatBox.innerHTML = '';
         const card = document.createElement('div');
         card.className = 'welcome-card';
-        const modeHint = state.mode === 'live'
-          ? 'الذكاء الاصطناعي الحي مفعّل مع الذاكرة الدائمة، وربط مستودعات GitHub، والصوت العربي العصبي.'
-          : 'السيرفر يعمل في وضع المعاينة المحلي بدون مفتاح API — يمكنك اختبار الواجهة، الحاسبة الآمنة، الذاكرة، الأدوات، واستعراض مستودعات GitHub العامة.';
+        const repoLine = state.githubRepo
+          ? ('المستودع المرتبط بهذه الجلسة: ' + state.githubRepo)
+          : 'جلسة جديدة مستقلة (بدون مستودع مرتبط • ذاكرة محادثة 0 • مطّلعة على ملخصات الجلسات الأخرى).';
+        const modeHint = (state.mode === 'live'
+          ? 'الذكاء الاصطناعي الحي مفعّل. '
+          : 'وضع المعاينة المحلي (بدون مفتاح API). ') + repoLine;
         card.innerHTML = `
           <h1>مرحباً فهد في Dooz Mind Smart</h1>
           <p>${escapeHtml(modeHint)}</p>
           <div class="quick-grid">
+            <button class="quick-btn" type="button" id="welcome-link-repo">📁 ربط مستودع لهذه الصفحة</button>
+            <button class="quick-btn" type="button" data-prompt="/sessions">الجلسات الأخرى</button>
             <button class="quick-btn" type="button" data-prompt="/health">فحص الصحة</button>
-            <button class="quick-btn" type="button" data-prompt="/gh fahdoozsource/Dooz-mind-smart">استعراض GitHub</button>
             <button class="quick-btn" type="button" data-prompt="/calc 2**3**2 + sqrt(144)">اختبار الحاسبة</button>
-            <button class="quick-btn" type="button" data-prompt="/tools">عرض الأدوات</button>
             <button class="quick-btn" type="button" data-prompt="/help">دليل الأوامر</button>
           </div>
         `;
+        const wLink = card.querySelector('#welcome-link-repo');
+        if (wLink) wLink.onclick = () => el('btn-git').click();
         card.querySelectorAll('.quick-btn').forEach((btn) => {
           btn.onclick = () => {
             promptInput.value = btn.dataset.prompt;
@@ -1717,8 +1993,10 @@
         autoGrow();
 
         addMessageElement('user', text);
-        const botRef = addMessageElement('model', 'جاري التحليل والمراجعة...');
+        const botRef = addMessageElement('model', 'جاري التفكير والتنفيذ...');
+        const liveSteps = [];
         let accumulated = '';
+        upsertStepsBox(botRef.row, botRef.bubble, liveSteps, true);
 
         try {
           const res = await apiFetch('/chat/stream', {
@@ -1751,8 +2029,15 @@
               }
               if (!dataLine) continue;
               const payload = JSON.parse(dataLine);
-              if (eventName === 'thinking') {
-                attachThinkingBox(botRef.row, botRef.bubble, payload.text || '');
+              if (eventName === 'step') {
+                const idx = liveSteps.findIndex((s) => s.id === payload.id);
+                if (idx >= 0) liveSteps[idx] = payload;
+                else liveSteps.push(payload);
+                upsertStepsBox(botRef.row, botRef.bubble, liveSteps, true);
+                chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'thinking') {
+                const tb = attachThinkingBox(botRef.row, botRef.bubble, payload.text || '');
+                if (tb) tb.open = true;
                 chatBox.scrollTop = chatBox.scrollHeight;
               } else if (eventName === 'delta') {
                 accumulated += payload.text || '';
@@ -1764,6 +2049,14 @@
                 finalMeta = payload.meta || null;
                 botRef.bubble.dataset.raw = accumulated;
                 renderMarkdownSafe(botRef.bubble, accumulated);
+                if (payload.github_repo !== undefined) {
+                  state.githubRepo = payload.github_repo || '';
+                  updateGithubBadge();
+                }
+                const doneSteps = (finalMeta && Array.isArray(finalMeta.steps) && finalMeta.steps.length) ? finalMeta.steps : liveSteps;
+                if (doneSteps.length) {
+                  upsertStepsBox(botRef.row, botRef.bubble, doneSteps, false);
+                }
                 if (finalMeta) {
                   if (finalMeta.thinking) {
                     attachThinkingBox(botRef.row, botRef.bubble, finalMeta.thinking);
@@ -1816,7 +2109,11 @@
           const data = await res.json();
           state.activeId = data.active_id;
           state.chats = data.chats || [];
-          state.activeMessages = (data.active_chat && data.active_chat.messages) || [];
+          const act = data.active_chat || {};
+          state.activeMessages = act.messages || [];
+          state.githubRepo = act.github_repo || '';
+          state.ghBrowseBranch = act.github_branch || '';
+          updateGithubBadge();
           renderChatsList();
           if (rerender) renderActiveMessages();
         } catch (err) {}
@@ -1854,7 +2151,7 @@
           row.className = 'card-row';
           const meta = document.createElement('span');
           meta.className = 'small-muted';
-          meta.textContent = (c.message_count || 0) + ' رسالة';
+          meta.textContent = (c.message_count || 0) + ' رسالة' + (c.github_repo ? (' • 📁 ' + c.github_repo) : '');
           const actions = document.createElement('div');
           actions.style.display = 'flex';
           actions.style.gap = '4px';
@@ -1907,9 +2204,16 @@
           headers: { 'Content-Type': 'application/json' },
           body: '{}',
         });
+        state.githubRepo = '';
+        state.ghBrowsePath = '';
+        state.ghBrowseBranch = '';
+        state.ghActiveFilePath = '';
+        if (el('gh-browser-card')) el('gh-browser-card').style.display = 'none';
+        if (el('gh-file-card')) el('gh-file-card').style.display = 'none';
+        if (el('gh-repo-input')) el('gh-repo-input').value = '';
         await loadChats(true);
         closeAll();
-        toast('تم حفظ المحادثة القديمة وفتح جلسة جديدة');
+        toast('تم فتح صفحة جديدة مستقلة (بدون مستودع مرتبط)');
       }
 
       async function loadModels() {
@@ -2025,10 +2329,13 @@
       function updateMemStatsUI(stats) {
         const verifiedCount = stats.verified !== undefined ? stats.verified : (stats.lessons || 0);
         const candidateCount = stats.candidates || 0;
+        const staleCount = stats.needs_review_count !== undefined ? stats.needs_review_count : (stats.stale_count || 0);
         const usesCount = stats.total_uses || 0;
         state.pendingLessons = candidateCount;
+        state.staleLessons = staleCount;
         el('mem-count-verified').textContent = String(verifiedCount);
         el('mem-count-candidate').textContent = String(candidateCount);
+        if (el('mem-count-stale')) el('mem-count-stale').textContent = String(staleCount);
         el('mem-stats-badge').textContent = verifiedCount + ' موثّق • ' + (stats.cache_entries || 0) + ' كاش';
         el('btn-memory').textContent = candidateCount > 0 ? ('الذاكرة (' + candidateCount + ')') : 'الذاكرة';
         el('om-verified').textContent = verifiedCount + ' موثّق';
@@ -2039,23 +2346,85 @@
       function updateMemTabUI() {
         el('mem-tab-verified').classList.toggle('active', state.memTab === 'verified');
         el('mem-tab-candidate').classList.toggle('active', state.memTab === 'candidate');
+        if (el('mem-tab-stale')) {
+          el('mem-tab-stale').classList.toggle('active', state.memTab === 'stale');
+          el('mem-tab-stale').style.display = state.isOwner ? '' : 'none';
+        }
         const candTab = el('mem-tab-candidate');
         if (candTab) candTab.style.display = state.isOwner ? '' : 'none';
+        if (el('mem-backup-card')) el('mem-backup-card').style.display = state.isOwner ? 'flex' : 'none';
       }
 
-      async function verifyMemoryLesson(id) {
+      async function verifyMemoryLesson(id, opts) {
+        const body = Object.assign({ id }, opts || {});
         const vRes = await apiFetch('/api/memory/verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id }),
+          body: JSON.stringify(body),
         });
         if (vRes.ok) {
-          toast('تم اعتماد الدرس في الذاكرة الموثّقة');
+          toast(body.merge_into_id ? 'تم دمج الدرس مع الموثّق القديم' : (body.replace_id ? 'تم استبدال الدرس القديم' : 'تم اعتماد الدرس في الذاكرة الموثّقة'));
           await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
         } else {
           const err = await vRes.json().catch(() => ({}));
           toast(err.error || 'تعذر اعتماد الدرس');
         }
+      }
+
+      async function voteMemoryLesson(id, vote) {
+        const res = await apiFetch('/api/memory/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, vote }),
+        });
+        if (res.ok) {
+          toast(vote === 'reviewed' ? 'تم تأكيد صلاحية الدرس' : 'تم تسجيل تقييمك');
+          await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast(err.error || 'تعذر تسجيل التقييم');
+        }
+      }
+
+      function buildConflictBox(item) {
+        const conf = item && item.conflicts;
+        if (!conf || conf.status === 'clean' || !Array.isArray(conf.matches) || !conf.matches.length) return null;
+        const top = conf.matches[0];
+        const box = document.createElement('div');
+        box.className = 'conflict-box' + (conf.status === 'similar' ? ' similar' : '');
+        const head = document.createElement('div');
+        head.style.fontWeight = '700';
+        const lbl = conf.status === 'conflict' ? '⚠️ تعارض محتمل مع درس موثّق' : (conf.status === 'duplicate' ? '⚠️ درس مكرر تقريباً' : 'ℹ️ درس مشابه موجود');
+        head.textContent = lbl + ' (' + Math.round((top.similarity || 0) * 100) + '%)';
+        const desc = document.createElement('div');
+        desc.className = 'small-muted';
+        desc.textContent = 'القديم: «' + top.title + '» — ' + (top.reasons ? top.reasons.join('، ') : '') + ' | الحل القديم: ' + top.fix;
+        const btns = document.createElement('div');
+        btns.style.display = 'flex';
+        btns.style.flexWrap = 'wrap';
+        btns.style.gap = '4px';
+        const mergeBtn = document.createElement('button');
+        mergeBtn.type = 'button';
+        mergeBtn.className = 'mini-btn';
+        mergeBtn.textContent = 'دمج مع القديم';
+        mergeBtn.onclick = () => verifyMemoryLesson(item.id, { merge_into_id: top.id });
+        const repBtn = document.createElement('button');
+        repBtn.type = 'button';
+        repBtn.className = 'mini-btn';
+        repBtn.textContent = 'استبدال القديم';
+        repBtn.onclick = () => verifyMemoryLesson(item.id, { replace_id: top.id });
+        const forceBtn = document.createElement('button');
+        forceBtn.type = 'button';
+        forceBtn.className = 'btn-ok';
+        forceBtn.textContent = 'اعتماد رغم ذلك';
+        forceBtn.onclick = () => verifyMemoryLesson(item.id, { force: true });
+        btns.appendChild(mergeBtn);
+        btns.appendChild(repBtn);
+        btns.appendChild(forceBtn);
+        box.appendChild(head);
+        box.appendChild(desc);
+        box.appendChild(btns);
+        return box;
       }
 
       async function deleteMemoryLesson(id, isCandidate) {
@@ -2145,6 +2514,8 @@
 
             card.appendChild(row);
             card.appendChild(fix);
+            const cBoxInline = buildConflictBox(item);
+            if (cBoxInline) card.appendChild(cBoxInline);
             if (item.tags) {
               const tRow = document.createElement('div');
               tRow.className = 'tag-row';
@@ -2251,7 +2622,7 @@
             p.className = 'small-muted';
             p.textContent = state.memTab === 'candidate'
               ? 'لا توجد دروس مقترحة بانتظار الاعتماد.'
-              : 'لا توجد دروس موثّقة مطابقة.';
+              : (state.memTab === 'stale' ? 'لا توجد دروس قديمة أو ضعيفة التقييم حالياً.' : 'لا توجد دروس موثّقة مطابقة.');
             list.appendChild(p);
             return;
           }
@@ -2322,9 +2693,50 @@
             fix.className = 'small-muted';
             fix.textContent = (item.root_cause ? 'السبب: ' + item.root_cause + ' — ' : '') + 'الحل: ' + item.fix;
 
+            if (item.needs_review) {
+              const stB = document.createElement('span');
+              stB.className = 'badge danger';
+              stB.textContent = item.is_stale ? ('قديم ' + item.age_days + ' يوم') : 'تقييم منخفض';
+              badges.appendChild(stB);
+            }
+
             card.appendChild(row);
             card.appendChild(badges);
             card.appendChild(fix);
+
+            if (state.isOwner && item.status === 'candidate') {
+              const cBox = buildConflictBox(item);
+              if (cBox) card.appendChild(cBox);
+            }
+
+            if (item.status === 'verified') {
+              const fbRow = document.createElement('div');
+              fbRow.style.display = 'flex';
+              fbRow.style.gap = '6px';
+              fbRow.style.flexWrap = 'wrap';
+              fbRow.style.alignItems = 'center';
+              const upBtn = document.createElement('button');
+              upBtn.type = 'button';
+              upBtn.className = 'vote-btn';
+              upBtn.textContent = '👍 ' + (item.helpful_count || 0);
+              upBtn.onclick = () => voteMemoryLesson(item.id, 'helpful');
+              const dnBtn = document.createElement('button');
+              dnBtn.type = 'button';
+              dnBtn.className = 'vote-btn';
+              dnBtn.textContent = '👎 ' + (item.unhelpful_count || 0);
+              dnBtn.onclick = () => voteMemoryLesson(item.id, 'unhelpful');
+              fbRow.appendChild(upBtn);
+              fbRow.appendChild(dnBtn);
+              if (state.isOwner && item.needs_review) {
+                const rvBtn = document.createElement('button');
+                rvBtn.type = 'button';
+                rvBtn.className = 'btn-ok';
+                rvBtn.textContent = 'تأكيد صلاحيته ✓';
+                rvBtn.onclick = () => voteMemoryLesson(item.id, 'reviewed');
+                fbRow.appendChild(rvBtn);
+              }
+              card.appendChild(fbRow);
+            }
 
             if (item.tags) {
               const tRow = document.createElement('div');
@@ -2356,13 +2768,25 @@
       }
 
       function updateGithubBadge() {
+        const sBtn = el('btn-session-repo');
+        if (sBtn) {
+          sBtn.textContent = state.githubRepo ? ('📁 ' + state.githubRepo) : '📁 ربط مستودع';
+          sBtn.classList.toggle('active', Boolean(state.githubRepo));
+        }
+        const sBadge = el('gh-session-badge');
+        if (sBadge) {
+          sBadge.textContent = state.githubRepo || 'غير مرتبط';
+          sBadge.classList.toggle('ok', Boolean(state.githubRepo));
+        }
+        const uBtn = el('gh-session-unlink-btn');
+        if (uBtn) uBtn.style.display = state.githubRepo ? '' : 'none';
         const badge = el('gh-linked-badge');
         if (badge) {
           badge.textContent = state.githubRepo || 'غير مرتبط';
           badge.classList.toggle('ok', Boolean(state.githubRepo));
         }
         const input = el('gh-repo-input');
-        if (input && !input.value && state.githubRepo) input.value = state.githubRepo;
+        if (input) input.value = state.githubRepo || '';
         const uInput = el('gh-user-input');
         if (uInput && !uInput.value && state.githubUsername) uInput.value = state.githubUsername;
         const authBadge = el('gh-auth-badge');
@@ -2418,7 +2842,8 @@
               state.ghBrowsePath = '';
               state.ghBrowseBranch = repo.default_branch || '';
               updateGithubBadge();
-              setStatus('GitHub: ' + repo.full_name);
+              await loadChats(false);
+              setStatus('GitHub (هذه الجلسة): ' + repo.full_name);
               await browseGithubRepo(repo.full_name, '', repo.default_branch || '');
             };
             list.appendChild(btn);
@@ -2513,6 +2938,232 @@
         } catch (err) {}
       }
 
+      function fmtBytes(n) {
+        const num = Number(n || 0);
+        if (num < 1024) return num + 'B';
+        return (num / 1024).toFixed(1) + 'KB';
+      }
+
+      async function loadBackups() {
+        if (!state.isOwner || !el('mem-backup-card')) return;
+        try {
+          const res = await apiFetch('/api/backups');
+          if (!res.ok) return;
+          const data = await res.json();
+          const d = data.drive || {};
+          const dBadge = el('drive-status-badge');
+          if (dBadge) {
+            dBadge.textContent = d.configured ? 'Drive مربوط' : 'Drive غير مربوط';
+            dBadge.classList.toggle('ok', Boolean(d.configured));
+          }
+          const lList = el('bak-local-list');
+          lList.innerHTML = '';
+          for (const b of (data.local || []).slice(0, 5)) {
+            const row = document.createElement('div');
+            row.className = 'backup-item';
+            const lbl = document.createElement('span');
+            lbl.style.overflow = 'hidden';
+            lbl.style.textOverflow = 'ellipsis';
+            lbl.style.whiteSpace = 'nowrap';
+            lbl.dir = 'ltr';
+            lbl.textContent = b.filename + ' (' + (b.verified_count ?? '?') + '/' + (b.candidate_count ?? '?') + ')';
+            const acts = document.createElement('div');
+            acts.style.display = 'flex';
+            acts.style.gap = '4px';
+            const dl = document.createElement('button');
+            dl.type = 'button';
+            dl.className = 'mini-btn';
+            dl.textContent = 'تنزيل';
+            dl.onclick = () => { window.location.href = '/api/backups/local/download?filename=' + encodeURIComponent(b.filename); };
+            const rs = document.createElement('button');
+            rs.type = 'button';
+            rs.className = 'mini-btn';
+            rs.textContent = 'استعادة';
+            rs.onclick = async () => {
+              const r = await apiFetch('/api/backups/local/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: b.filename }) });
+              const rd = await r.json().catch(() => ({}));
+              toast(r.ok ? ('تم استعادة ' + (rd.imported || 0) + ' للمراجعة') : (rd.error || 'تعذرت الاستعادة'));
+              if (r.ok) { state.memTab = 'candidate'; await Promise.all([loadMemory(), loadOwnerMemoryPanel()]); }
+            };
+            acts.appendChild(dl);
+            acts.appendChild(rs);
+            row.appendChild(lbl);
+            row.appendChild(acts);
+            lList.appendChild(row);
+          }
+          const dList = el('bak-drive-list');
+          dList.innerHTML = '';
+          if (d.error) {
+            const pe = document.createElement('p');
+            pe.className = 'small-muted';
+            pe.textContent = 'Drive: ' + d.error;
+            dList.appendChild(pe);
+          }
+          for (const f of (d.files || []).slice(0, 5)) {
+            const row = document.createElement('div');
+            row.className = 'backup-item';
+            const lbl = document.createElement('span');
+            lbl.dir = 'ltr';
+            lbl.textContent = '☁️ ' + f.name + ' (' + fmtBytes(f.size) + ')';
+            const rs = document.createElement('button');
+            rs.type = 'button';
+            rs.className = 'mini-btn';
+            rs.textContent = 'استعادة';
+            rs.onclick = async () => {
+              const r = await apiFetch('/api/backups/drive/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: f.id }) });
+              const rd = await r.json().catch(() => ({}));
+              toast(r.ok ? ('تم استعادة ' + (rd.imported || 0) + ' من Drive للمراجعة') : (rd.error || 'تعذرت الاستعادة'));
+              if (r.ok) { state.memTab = 'candidate'; await Promise.all([loadMemory(), loadOwnerMemoryPanel()]); }
+            };
+            row.appendChild(lbl);
+            row.appendChild(rs);
+            dList.appendChild(row);
+          }
+        } catch (err) {}
+      }
+
+      function fmtUsd(v) {
+        if (v === null || v === undefined) return 'غير متاح';
+        return '$' + Number(v).toFixed(Number(v) < 0.01 ? 5 : 4);
+      }
+
+      async function loadUsage() {
+        if (!state.isOwner) return;
+        const days = parseInt((el('usage-days-select') && el('usage-days-select').value) || '7', 10) || 7;
+        try {
+          const res = await apiFetch('/api/usage?days=' + days);
+          if (!res.ok) return;
+          const d = await res.json();
+          const t = d.totals || {};
+          const td = d.today || {};
+          const kpis = el('usage-kpis');
+          kpis.innerHTML = '';
+          const cards = [
+            ['طلبات اليوم', String(td.requests || 0)],
+            ['تكلفة اليوم', fmtUsd(td.cost_usd)],
+            ['إجمالي الطلبات', String(t.requests || 0) + ' (' + (t.cached_hits || 0) + ' كاش)'],
+            ['التكلفة الإجمالية', fmtUsd(t.total_cost_usd)],
+          ];
+          for (const [label, val] of cards) {
+            const c = document.createElement('div');
+            c.className = 'kpi-card';
+            const l = document.createElement('span');
+            l.className = 'kpi-label';
+            l.textContent = label;
+            const v = document.createElement('span');
+            v.className = 'kpi-val';
+            v.textContent = val;
+            c.appendChild(l);
+            c.appendChild(v);
+            kpis.appendChild(c);
+          }
+          const dChart = el('usage-days-chart');
+          dChart.innerHTML = '';
+          const byDay = d.by_day || [];
+          const maxReq = Math.max(1, ...byDay.map((x) => x.requests || 0));
+          if (!byDay.length) {
+            dChart.innerHTML = '<p class="small-muted">لا يوجد استهلاك مسجّل بعد.</p>';
+          } else {
+            for (const entry of byDay) {
+              const row = document.createElement('div');
+              row.className = 'bar-row';
+              const dayS = document.createElement('span');
+              dayS.dir = 'ltr';
+              dayS.style.width = '78px';
+              dayS.textContent = entry.day.slice(5);
+              const track = document.createElement('div');
+              track.className = 'bar-track';
+              const fill = document.createElement('div');
+              fill.className = 'bar-fill';
+              fill.style.width = Math.max(4, Math.round(((entry.requests || 0) / maxReq) * 100)) + '%';
+              track.appendChild(fill);
+              const info = document.createElement('span');
+              info.dir = 'ltr';
+              info.textContent = (entry.requests || 0) + ' • ' + fmtUsd(entry.cost_usd);
+              row.appendChild(dayS);
+              row.appendChild(track);
+              row.appendChild(info);
+              dChart.appendChild(row);
+            }
+          }
+          const mList = el('usage-models-list');
+          mList.innerHTML = '';
+          for (const m of d.by_model || []) {
+            const row = document.createElement('div');
+            row.className = 'backup-item';
+            const nm = document.createElement('span');
+            nm.dir = 'ltr';
+            nm.textContent = m.model_id + ' (' + m.requests + ')';
+            const cst = document.createElement('span');
+            cst.dir = 'ltr';
+            cst.textContent = ((m.input_tokens || 0) + (m.output_tokens || 0) + (m.thinking_tokens || 0)) + ' tok • ' + fmtUsd(m.cost_usd);
+            row.appendChild(nm);
+            row.appendChild(cst);
+            mList.appendChild(row);
+          }
+          if (el('usage-note')) el('usage-note').textContent = d.pricing_note || '';
+        } catch (err) {}
+      }
+
+      async function loadAuthStatus() {
+        try {
+          const res = await fetch('/api/auth/status');
+          if (!res.ok) return;
+          const d = await res.json();
+          state.hasOwner = Boolean(d.has_owner);
+          state.authMode = d.auth_mode || 'local_open';
+          state.isOwner = Boolean(d.is_owner);
+          state.role = d.role || 'guest';
+          state.currentUser = d.user || null;
+          if (el('btn-usage')) el('btn-usage').style.display = state.isOwner ? '' : 'none';
+          const accBtn = el('btn-account');
+          if (accBtn) {
+            if (d.has_owner || d.token_auth_enabled || !state.isOwner) {
+              accBtn.style.display = '';
+              accBtn.textContent = state.currentUser ? (state.isOwner ? '👑' : '👤') : '🔒';
+              accBtn.title = state.currentUser ? state.currentUser.display_name : 'دخول';
+            } else {
+              accBtn.style.display = 'none';
+            }
+          }
+          if (el('auth-role-badge')) {
+            el('auth-role-badge').textContent = state.isOwner ? (d.has_owner ? 'مالك' : 'مالك (محلي)') : (state.role === 'user' ? 'مستخدم' : 'زائر');
+            el('auth-role-badge').classList.toggle('ok', state.isOwner);
+          }
+          if (el('auth-setup-box')) el('auth-setup-box').style.display = (!d.has_owner && state.isOwner) ? 'flex' : 'none';
+          if (el('auth-users-box')) el('auth-users-box').style.display = (d.has_owner && state.isOwner) ? 'flex' : 'none';
+          if (el('logout-btn')) el('logout-btn').style.display = (d.auth_mode === 'session' || d.auth_mode === 'token') ? '' : 'none';
+          if (d.has_owner && state.isOwner && el('auth-users-list')) {
+            const ur = await apiFetch('/api/auth/users');
+            if (ur.ok) {
+              const ud = await ur.json();
+              const ul = el('auth-users-list');
+              ul.innerHTML = '';
+              for (const u of ud.users || []) {
+                const row = document.createElement('div');
+                row.className = 'backup-item';
+                const sp = document.createElement('span');
+                sp.dir = 'ltr';
+                sp.textContent = u.username + ' (' + (u.role === 'owner' ? 'مالك' : 'مستخدم') + ')';
+                row.appendChild(sp);
+                if (u.role !== 'owner') {
+                  const del = document.createElement('button');
+                  del.type = 'button';
+                  del.className = 'btn-danger';
+                  del.textContent = 'حذف';
+                  del.onclick = async () => {
+                    await apiFetch('/api/auth/users?id=' + encodeURIComponent(u.id), { method: 'DELETE' });
+                    loadAuthStatus();
+                  };
+                  row.appendChild(del);
+                }
+                ul.appendChild(row);
+              }
+            }
+          }
+        } catch (err) {}
+      }
+
       function closeAll() {
         document.querySelectorAll('.drawer, .modal').forEach((node) => node.classList.remove('open'));
         overlay.classList.remove('open');
@@ -2538,8 +3189,68 @@
 
       el('btn-chats').onclick = async () => { await loadChats(false); openDrawer('drawer-chats'); };
       el('btn-tools').onclick = async () => { await loadTools(); openDrawer('drawer-tools'); };
-      el('btn-memory').onclick = async () => { await loadMemory(); openDrawer('drawer-memory'); };
-      el('btn-settings').onclick = async () => { await loadSettings(); openModal('modal-settings'); };
+      el('btn-session-repo').onclick = () => el('btn-git').click();
+      el('btn-memory').onclick = async () => { await Promise.all([loadMemory(), loadBackups()]); openDrawer('drawer-memory'); };
+      el('btn-usage').onclick = async () => { await loadUsage(); openDrawer('drawer-usage'); };
+      el('usage-days-select').onchange = loadUsage;
+      el('usage-refresh-btn').onclick = loadUsage;
+      el('btn-account').onclick = async () => { await loadAuthStatus(); openModal('modal-settings'); };
+      el('btn-settings').onclick = async () => { await Promise.all([loadSettings(), loadAuthStatus()]); openModal('modal-settings'); };
+      if (el('mem-tab-stale')) el('mem-tab-stale').onclick = () => { state.memTab = 'stale'; loadMemory(); };
+      el('bak-local-btn').onclick = async () => {
+        const r = await apiFetch('/api/backups/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        toast(r.ok ? 'تم إنشاء نسخة احتياطية محلية' : 'تعذر إنشاء النسخة');
+        if (r.ok) loadBackups();
+      };
+      el('bak-drive-btn').onclick = async () => {
+        const r = await apiFetch('/api/backups/drive/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const d = await r.json().catch(() => ({}));
+        toast(r.ok ? ('تم الرفع لـ Drive: ' + (d.name || '')) : (d.error || 'تعذر الرفع لـ Drive'));
+        if (r.ok) loadBackups();
+      };
+      el('gh-session-unlink-btn').onclick = async () => {
+        await apiFetch('/api/github/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: '' }) });
+        state.githubRepo = '';
+        state.ghBrowsePath = '';
+        el('gh-browser-card').style.display = 'none';
+        el('gh-file-card').style.display = 'none';
+        updateGithubBadge();
+        await loadChats(false);
+        toast('تم فك المستودع من هذه الجلسة');
+      };
+      el('setup-owner-btn').onclick = async () => {
+        const username = el('setup-user-input').value.trim();
+        const password = el('setup-pass-input').value;
+        const r = await fetch('/api/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) { toast(d.error || 'تعذر إنشاء حساب المالك'); return; }
+        el('setup-pass-input').value = '';
+        toast('تم تفعيل حساب المالك بنجاح');
+        await boot();
+      };
+      el('add-user-btn').onclick = async () => {
+        const username = el('new-user-name').value.trim();
+        const password = el('new-user-pass').value;
+        const r = await apiFetch('/api/auth/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) { toast(d.error || 'تعذر إضافة المستخدم'); return; }
+        el('new-user-name').value = '';
+        el('new-user-pass').value = '';
+        toast('تم إضافة المستخدم: ' + username);
+        loadAuthStatus();
+      };
+      el('open-login-btn').onclick = () => openModal('modal-auth');
+      el('logout-btn').onclick = async () => {
+        await fetch('/api/auth/logout', { method: 'POST' });
+        el('owner-mem-panel').classList.remove('show');
+        state.activeMessages = [];
+        state.chats = [];
+        state.githubRepo = '';
+        updateGithubBadge();
+        renderWelcome();
+        toast('تم تسجيل الخروج');
+        await boot();
+      };
       el('btn-new-chat').onclick = createNewChat;
       el('drawer-new-chat').onclick = createNewChat;
       el('chat-search').oninput = renderChatsList;
@@ -2727,7 +3438,8 @@ ${url}`;
           state.githubRepo = data.github_repo || '';
           el('gh-repo-input').value = state.githubRepo;
           updateGithubBadge();
-          el('gh-status-note').textContent = 'تم ربط المستودع بنجاح: ' + state.githubRepo;
+          await loadChats(false);
+          el('gh-status-note').textContent = 'تم ربط المستودع بهذه الجلسة: ' + state.githubRepo;
           toast('تم ربط ' + state.githubRepo);
         } else {
           el('gh-status-note').textContent = data.error || 'تعذر ربط المستودع';
@@ -2751,7 +3463,8 @@ ${url}`;
         state.githubRepo = '';
         el('gh-repo-input').value = '';
         updateGithubBadge();
-        el('gh-status-note').textContent = 'تم فك ارتباط المستودع.';
+        await loadChats(false);
+        el('gh-status-note').textContent = 'تم فك ارتباط المستودع من هذه الجلسة.';
         toast('تم فك الارتباط');
       };
       el('calc-run-btn').onclick = async () => {
@@ -2843,20 +3556,26 @@ ${url}`;
         window.location.href = '/api/chats/export?id=' + encodeURIComponent(state.activeId);
       };
 
-      // Auth login
+      // Auth login (supports owner/user account OR legacy DOOZ_ACCESS_TOKEN)
       el('auth-submit-btn').onclick = async () => {
+        const username = el('auth-user-input').value.trim();
+        const password = el('auth-pass-input').value;
         const token = el('auth-token-input').value.trim();
+        const payload = username ? { username, password } : { token };
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token }),
+          body: JSON.stringify(payload),
         });
-        if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok !== false) {
           el('auth-err').textContent = '';
+          el('auth-pass-input').value = '';
+          el('auth-token-input').value = '';
           closeAll();
           await boot();
         } else {
-          el('auth-err').textContent = 'رمز الدخول غير صحيح';
+          el('auth-err').textContent = data.error || 'بيانات الدخول غير صحيحة';
         }
       };
 
@@ -2871,6 +3590,13 @@ ${url}`;
 
       async function boot() {
         await loadHealth();
+        await loadAuthStatus();
+        if (state.authMode === 'required') {
+          el('owner-mem-panel').classList.remove('show');
+          renderWelcome();
+          openModal('modal-auth');
+          return;
+        }
         await Promise.all([loadModels(), loadChats(true), loadSettings(), loadOwnerMemoryPanel()]);
       }
 

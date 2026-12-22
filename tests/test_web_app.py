@@ -97,10 +97,13 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.4.1")
+        self.assertEqual(health["version"], "1.5.0")
         self.assertIn("tools_count", health)
+        self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)
         self.assertIn("pending_lessons", health)
+        self.assertIn("stale_lessons", health)
+        self.assertIn("auth_setup_required", health)
         self.assertIn("include_thoughts", health)
         self.assertIn("خطوات التفكير", html)
         self.assertIn("بانتظار الاعتماد", html)
@@ -109,6 +112,11 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIn("استيراد JSON", html)
         self.assertIn("تصدير JSON", html)
         self.assertIn("mem-filter-kind", html)
+        self.assertIn("btn-session-repo", html)
+        self.assertIn("drawer-usage", html)
+        self.assertIn("mem-tab-stale", html)
+        self.assertIn("mem-backup-card", html)
+        self.assertIn("settings-auth-card", html)
         self.assertIn('placeholder="وسوم..."', html)
         # Regression check: stopSpeaking must clear handlers before removing src (no double-voice echo)
         self.assertIn("oldAudio.onerror = null;", html)
@@ -387,6 +395,118 @@ class TestWebAppServer(unittest.TestCase):
             self.assertEqual(status, 403)
             status, d_forb, _ = self._req(f"/api/memory?id={cand_id}", "DELETE")
             self.assertEqual(status, 403)
+
+    def test_v15_per_session_repo_cross_session_and_live_steps(self) -> None:
+        # Link repo A on session 1
+        status, link1, _ = self._req("/api/github/link", "POST", {"repo": "fahdoozsource/Dooz-mind-smart"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(link1)["github_repo"], "fahdoozsource/Dooz-mind-smart")
+        self._req("/chat", "POST", {"prompt": "احكيلي عن مشروع الذاكرة"})
+
+        # Open session 2 -> MUST start empty with NO inherited repo!
+        status, new_raw, _ = self._req("/api/chats/new", "POST", {"title": "مشروع تاني"})
+        self.assertEqual(status, 200)
+        new_data = json.loads(new_raw)
+        self.assertEqual(new_data["active_chat"]["github_repo"], "")
+        self.assertEqual(new_data["active_chat"]["messages"], [])
+
+        # Link repo B on session 2 -> session 1 stays untouched
+        status, link2, _ = self._req("/api/chats/repo", "POST", {"repo": "fahdoozsource/dooz-fix-phone"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(link2)["github_repo"], "fahdoozsource/dooz-fix-phone")
+        chats = json.loads(self._req("/api/chats")[1])["chats"]
+        repos_by_title = {c["title"]: c["github_repo"] for c in chats}
+        self.assertEqual(repos_by_title["مشروع تاني"], "fahdoozsource/dooz-fix-phone")
+        self.assertIn("fahdoozsource/Dooz-mind-smart", repos_by_title.values())
+
+        # Cross-session lookup in session 2 finds session 1
+        status, sse_raw, _ = self._req("/chat/stream", "POST", {"prompt": "إيه اللي كان في الجلسة السابقة عن الذاكرة"})
+        self.assertEqual(status, 200)
+        self.assertIn("event: step", sse_raw)
+        self.assertIn("event: done", sse_raw)
+        self.assertIn("Dooz-mind-smart", sse_raw)
+
+        # /api/usage records demo-local requests
+        status, u_raw, _ = self._req("/api/usage?days=7")
+        self.assertEqual(status, 200)
+        u_data = json.loads(u_raw)
+        self.assertGreaterEqual(u_data["totals"]["requests"], 1)
+
+    def test_v15_conflicts_feedback_stale_backups_and_owner_user_auth(self) -> None:
+        # Conflict detection + merge
+        self._req("/api/memory", "POST", {"title": "استخدام UTF-8", "root_cause": "ترميز", "fix": "استخدم ترميز UTF-8 في الملفات"})
+        self._req("/api/memory", "POST", {"title": "استخدام UTF-8", "root_cause": "عربي", "fix": "تأكد من ضبط encoding=utf-8", "status": "candidate"})
+        cands = json.loads(self._req("/api/memory?status=candidate")[1])["items"]
+        self.assertEqual(len(cands), 1)
+        self.assertEqual(cands[0]["conflicts"]["status"], "conflict")
+        cid = cands[0]["id"]
+        old_id = cands[0]["conflicts"]["matches"][0]["id"]
+
+        # require_clean=True returns 409 without force/merge/replace
+        status, c409, _ = self._req("/api/memory/verify", "POST", {"id": cid, "require_clean": True})
+        self.assertEqual(status, 409)
+        self.assertTrue(json.loads(c409)["needs_confirmation"])
+
+        # Merge resolves candidate into verified lesson
+        status, m_ok, _ = self._req("/api/memory/verify", "POST", {"id": cid, "merge_into_id": old_id})
+        self.assertEqual(status, 200)
+        self.assertIn("encoding=utf-8", json.loads(m_ok)["verified"]["fix"])
+
+        # Feedback votes trigger needs_review
+        self._req("/api/memory/feedback", "POST", {"id": old_id, "vote": "unhelpful"})
+        self._req("/api/memory/feedback", "POST", {"id": old_id, "vote": "unhelpful"})
+        stale = json.loads(self._req("/api/memory?status=stale")[1])["items"]
+        self.assertEqual(len(stale), 1)
+        self.assertTrue(stale[0]["needs_review"])
+
+        # Local backup snapshot + restore strictly into candidate queue
+        status, bak_raw, _ = self._req("/api/backups/local", "POST", {})
+        self.assertEqual(status, 200)
+        fname = json.loads(bak_raw)["backup"]["filename"]
+        status, dl_raw, _ = self._req(f"/api/backups/local/download?filename={fname}")
+        self.assertEqual(status, 200)
+        self.assertIn("استخدام UTF-8", dl_raw)
+        status, b_list, _ = self._req("/api/backups")
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(b_list)["drive"]["configured"])
+        # Path traversal blocked
+        status, bad_dl, _ = self._req("/api/backups/local/download?filename=../config.py")
+        self.assertEqual(status, 400)
+
+        # Owner vs User auth setup & strict isolation
+        status, setup_raw, setup_hdrs = self._req("/api/auth/setup", "POST", {"username": "fahd", "password": "owner-password-1"})
+        self.assertEqual(status, 200)
+        owner_cookie = (setup_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
+        self.assertIn("dooz_session=", owner_cookie)
+
+        # Unauthenticated now gets 401
+        status, _, _ = self._req("/api/chats")
+        self.assertEqual(status, 401)
+
+        # Owner creates a regular user
+        status, cu_raw, _ = self._req("/api/auth/users", "POST", {"username": "guest1", "password": "user-password-1"}, headers={"Cookie": owner_cookie})
+        self.assertEqual(status, 200)
+        guest_id = next(u["id"] for u in json.loads(cu_raw)["users"] if u["username"] == "guest1")
+
+        # Owner saves a private chat
+        self._req("/chat", "POST", {"prompt": "سر المالك الخاص جدا"}, headers={"Cookie": owner_cookie})
+
+        # Regular user logs in
+        status, lg_raw, lg_hdrs = self._req("/api/auth/login", "POST", {"username": "guest1", "password": "user-password-1"})
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(lg_raw)["is_owner"])
+        user_cookie = (lg_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
+
+        # Regular user cannot see owner's chat or owner-only endpoints
+        u_chats = json.loads(self._req("/api/chats", headers={"Cookie": user_cookie})[1])["chats"]
+        self.assertTrue(all("سر المالك" not in (c.get("summary") or "") for c in u_chats))
+        self.assertEqual(self._req("/api/usage", headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/backups", headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/memory/export", headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/auth/users", headers={"Cookie": user_cookie})[0], 403)
+
+        # Owner deletes regular user
+        self.assertEqual(self._req(f"/api/auth/users?id={guest_id}", "DELETE", headers={"Cookie": owner_cookie})[0], 200)
 
     def test_access_token_auth_protection(self) -> None:
         with mock.patch.dict("os.environ", {"DOOZ_ACCESS_TOKEN": "secret-token-123"}, clear=False):
