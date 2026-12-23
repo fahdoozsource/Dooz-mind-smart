@@ -1599,7 +1599,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="Zimil Ai">
           <div class="brand-text">
             <span class="brand-name">Zimil Ai • زميل دوز</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.4</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.5</span></span>
           </div>
         </div>
       </div>
@@ -4617,7 +4617,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.4</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.5</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -5286,7 +5286,7 @@ ${url}`;
           return;
         }
         if (tab === 'bench') {
-          const [d, sav, pbs, regs, vp, lb, vpr] = await Promise.all([
+          const [d, sav, pbs, regs, vp, lb, vpr, docs, rts, tpls] = await Promise.all([
             fetch('/api/benchmark').then((r) => r.json()),
             fetch('/api/savings').then((r) => r.json()).catch(() => ({})),
             fetch('/api/playbooks').then((r) => r.json()).catch(() => ({ items: [] })),
@@ -5294,6 +5294,9 @@ ${url}`;
             fetch('/api/voice/profile').then((r) => r.json()).catch(() => ({ ok: false, settings: {}, samples: [] })),
             fetch('/api/agents/leaderboard').then((r) => r.json()).catch(() => ({ items: [], coaching_queue: [] })),
             fetch('/api/voice/presets').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/docs').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/routines').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/templates').then((r) => r.json()).catch(() => ({ items: [] })),
           ]);
           const rows = d.items || [];
           const pbItems = pbs.items || [];
@@ -5302,6 +5305,9 @@ ${url}`;
           const vpSamples = vp.samples || [];
           const lbItems = lb.items || [];
           const vprItems = vpr.items || [];
+          const docItems = docs.items || [];
+          const rtItems = rts.items || [];
+          const tplItems = tpls.items || [];
           body.innerHTML = `
             <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(52,211,153,0.38);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -5368,6 +5374,47 @@ ${url}`;
               <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
                 <div class="small-muted">الردود المسموعة تُحفظ في الكاش المحلي لتتكرر بصفر API، ومع متصفحك (Web Speech) أو <strong>Sherpa-ONNX</strong> السحابي المجاني تقدر تمتلك صوتك الخاص مستقبلاً. <em>ممنوع استنساخ صوت أي شخص بدون موافقته الصريحة.</em></div>
                 ${vprItems.map((v) => `<div class="small-muted">• <strong>${esc(v.name)}</strong> — <span class="badge ok">${esc(v.lang)}</span> (${esc(v.engine)})</div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(96,165,250,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#93c5fd;">🧾 ملفاتي الشخصية / Ask My PDFs (${docItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zdoc-name" type="text" placeholder="اسم الملف (مثال: عقد الشقة أو مذكرة الشبكات)">
+                <textarea class="field-input" id="zdoc-body" rows="2" placeholder="الصق نص الملف أو الـ PDF هنا لحفظه محلياً..."></textarea>
+                <button class="btn-primary" id="zdoc-add" type="button" style="padding:5px 10px;">+ فهرسة محلياً (0 API)</button>
+                <div style="display:flex;gap:6px;">
+                  <input class="field-input" id="zdoc-q" type="text" placeholder="اسأل جوه ملفاتك..." style="flex:1;">
+                  <button class="btn-secondary" id="zdoc-ask" type="button" style="padding:5px 10px;">اسأل</button>
+                </div>
+                <div id="zdoc-out" class="small-muted" style="white-space:pre-wrap;"></div>
+                ${docItems.map((d0) => `<div class="small-muted" style="display:flex;justify-content:space-between;"><span>• ${esc(d0.doc_name)} (${d0.chunks} فقرة)</span><button class="mini-btn" data-zdocdel="${esc(d0.doc_name)}" type="button">حذف</button></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">🎯 البروتوكولات الذكية / Smart Routines (${rtItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:5px;margin-top:8px;">
+                ${rtItems.map((rt) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>${esc(rt.title)} <span class="badge">${esc(rt.schedule_hint)}</span></strong><button class="btn-primary" data-zrtrun="${rt.id}" type="button" style="padding:3px 9px;font-size:.7rem;">▶️ شغّل</button></div>${rt.last_summary ? `<div class="small-muted">${esc(rt.last_summary)}</div>` : ''}</div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🔄 مقارنة النماذج (Arena Compare) + 📲 ملخص Telegram</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <div style="display:flex;gap:6px;">
+                  <input class="field-input" id="zar-q" type="text" placeholder="اكتب سؤال لمقارنة الذاكرة المحلية مع المحرك الأساسي..." style="flex:1;">
+                  <button class="btn-primary" id="zar-go" type="button" style="padding:5px 10px;">قارن</button>
+                </div>
+                <div id="zar-out" class="small-muted" style="white-space:pre-wrap;"></div>
+                <div style="display:flex;gap:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                  <button class="btn-secondary" id="ztg-prev" type="button" style="padding:5px 10px;">معاينة ملخص اليوم</button>
+                  <button class="btn-primary" id="ztg-send" type="button" style="padding:5px 10px;">📲 أرسل على Telegram</button>
+                </div>
+                <div id="ztg-out" class="small-muted" style="white-space:pre-wrap;"></div>
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(196,181,253,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#ddd6fe;">✨ قوالب Zimil الجاهزة (${tplItems.length})</summary>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+                ${tplItems.map((tp) => `<button class="mini-btn" data-ztpl="${esc(tp.prompt)}" type="button" style="padding:5px 9px;">${esc(tp.title)}</button>`).join('')}
               </div>
             </details>
             ${rows.length ? `
@@ -5509,6 +5556,54 @@ ${url}`;
             b.onclick = async () => {
               await fetch(`/api/voice/sample?id=${encodeURIComponent(b.dataset.zvpdel)}`, { method: 'DELETE' });
               renderHubTab('bench');
+            };
+          });
+          if (zEl('zdoc-add')) zEl('zdoc-add').onclick = async () => {
+            const doc_name = zEl('zdoc-name').value.trim();
+            const content = zEl('zdoc-body').value.trim();
+            if (!doc_name || !content) return;
+            const r = await (await fetch('/api/docs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc_name, content }) })).json();
+            zToast(r.ok ? `تمت فهرسة ${r.chunks_indexed} فقرة محلياً!` : (r.error || 'خطأ'));
+            renderHubTab('bench');
+          };
+          if (zEl('zdoc-ask')) zEl('zdoc-ask').onclick = async () => {
+            const out = zEl('zdoc-out');
+            const r = await (await fetch('/api/docs/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: zEl('zdoc-q').value.trim() }) })).json();
+            if (out) out.textContent = r.reply || 'لا نتائج.';
+          };
+          body.querySelectorAll('[data-zdocdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/docs?name=${encodeURIComponent(b.dataset.zdocdel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zrtrun]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await (await fetch('/api/routines/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zrtrun) }) })).json();
+              zToast(r.ok ? '✅ اكتمل البروتوكول!' : (r.error || 'خطأ'));
+              renderHubTab('bench');
+            };
+          });
+          if (zEl('zar-go')) zEl('zar-go').onclick = async () => {
+            const out = zEl('zar-out');
+            if (out) out.textContent = 'جاري مقارنة الإجابات...';
+            const r = await (await fetch('/api/arena/compare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: zEl('zar-q').value.trim() }) })).json();
+            if (out) out.textContent = r.ok ? `🏆 الفائز (مرصاد): ${r.winner}\n` + (r.candidates || []).map((c) => `• ${c.name} (${c.latency_ms}ms): ${c.reply.slice(0, 140)}`).join('\n') : (r.error || 'خطأ');
+          };
+          if (zEl('ztg-prev')) zEl('ztg-prev').onclick = async () => {
+            const r = await (await fetch('/api/digest/telegram/preview')).json();
+            if (zEl('ztg-out')) zEl('ztg-out').textContent = r.preview || '';
+          };
+          if (zEl('ztg-send')) zEl('ztg-send').onclick = async () => {
+            const r = await (await fetch('/api/digest/telegram/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            if (zEl('ztg-out')) zEl('ztg-out').textContent = r.ok ? '✅ تم إرسال الملخص إلى Telegram!' : (r.error || '') + '\n' + (r.preview || '');
+          };
+          body.querySelectorAll('[data-ztpl]').forEach((b) => {
+            b.onclick = () => {
+              const pr = zEl('prompt');
+              if (pr) pr.value = b.dataset.ztpl;
+              zEl('modal-zimil-hub')?.classList.remove('open');
+              zToast('✨ القالب جاهز في مربع الكتابة — عدّله ودوس إرسال!');
             };
           });
           return;
