@@ -1619,3 +1619,59 @@
       padding: 5px 8px;
       font-size: 0.74rem;
     }
+    /* Zimil Ai v2.4.3 — Interactive Full-Body 3D-Shaded SVG Companion (60 FPS, zero WebGL battery drain) */
+    .za-stage {
+      margin: 6px 10px 4px;
+      padding: 8px 12px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(15,23,42,0.88), rgba(8,47,73,0.48));
+      border: 1px solid rgba(56,189,248,0.28);
+      box-shadow: 0 6px 20px rgba(2,6,23,0.35);
+    }
+    .za-top-row { display:flex; align-items:center; justify-content:space-between; font-size:0.74rem; color:#cbd5e1; margin-bottom:4px; }
+    .za-cap strong { color:#38bdf8; }
+    .za-ctrl { display:flex; gap:6px; }
+    .za-ctrl button { background:rgba(30,41,59,0.75); color:#e2e8f0; border:1px solid rgba(148,163,184,0.25); border-radius:999px; padding:2px 9px; font-size:0.68rem; cursor:pointer; }
+    .za-alias-banner { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:0.73rem; padding:6px 8px; margin-bottom:6px; border-radius:10px; background:rgba(2,132,199,0.16); border:1px solid rgba(56,189,248,0.35); color:#e0f2fe; }
+    .za-pill-ok { background:#059669; color:#fff; border:0; border-radius:999px; padding:3px 10px; font-size:0.72rem; font-weight:700; cursor:pointer; }
+    .za-pill-sec { background:#1e293b; color:#e2e8f0; border:1px solid rgba(148,163,184,0.35); border-radius:999px; padding:3px 10px; font-size:0.72rem; cursor:pointer; }
+    .za-body-wrap { display:flex; align-items:center; gap:12px; }
+    .za-bot { width:84px; height:88px; flex-shrink:0; overflow:visible; filter:drop-shadow(0 6px 10px rgba(14,165,233,0.22)); }
+    .za-side-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+    .za-journey { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:0.69rem; color:#64748b; }
+    .za-journey i { font-style:normal; opacity:0.5; }
+    .za-journey span { padding:2px 6px; border-radius:999px; border:1px solid transparent; transition:all 0.25s ease; }
+    .za-journey span.active { color:#38bdf8; border-color:rgba(56,189,248,0.45); background:rgba(56,189,248,0.12); font-weight:700; }
+    .za-journey span.done { color:#6ee7b7; }
+    .za-proposal { background:rgba(15,23,42,0.72); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:6px 8px; }
+    .za-prop-h { font-size:0.71rem; color:#bae6fd; margin-bottom:4px; }
+    .za-prop-row { display:flex; flex-wrap:wrap; gap:5px; }
+    .za-prop-row button { background:#1e293b; color:#e2e8f0; border:1px solid rgba(148,163,184,0.28); border-radius:999px; padding:3px 9px; font-size:0.68rem; cursor:pointer; }
+    .za-prop-row button.rec { background:rgba(14,165,233,0.24); border-color:#38bdf8; color:#fff; font-weight:700; }
+    /* Companion keyframes */
+    @keyframes zaFloat { 0%,100% { transform:translateY(0px); } 50% { transform:translateY(-4px); } }
+    @keyframes zaBlink { 0%,92%,100% { transform:scaleY(1); } 96% { transform:scaleY(0.12); } }
+    @keyframes zaSpeak { 0%,100% { transform:scaleY(1); } 50% { transform:scaleY(2.2); } }
+    @keyframes zaWave { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-16deg); } }
+    @keyframes zaThink { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(6deg); } }
+    @keyframes zaRing { 0% { opacity:0.65; transform:scale(0.85); } 100% { opacity:0; transform:scale(1.32); } }
+    @keyframes zaType { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-5px); } }
+    .za-float { animation:zaFloat 3.4s ease-in-out infinite; transform-origin:90px 100px; }
+    .za-eye { animation:zaBlink 4.6s ease-in-out infinite; transform-origin:center; transform-box:fill-box; }
+    .za-mouth { transform-origin:center; transform-box:fill-box; }
+    .za-arm-l, .za-arm-r, .za-head, .za-ring { transform-box:fill-box; }
+    .za-arm-r { transform-origin:top center; }
+    .za-arm-l { transform-origin:top center; }
+    .za-head { transform-origin:bottom center; }
+    .za-ring { transform-origin:center; }
+    .za-stage.state-speaking .za-mouth { animation:zaSpeak 0.24s ease-in-out infinite; fill:#38bdf8; }
+    .za-stage.state-speaking .za-arm-r { animation:zaWave 0.6s ease-in-out infinite; }
+    .za-stage.state-listening .za-ring.r1 { animation:zaRing 1.4s ease-out infinite; }
+    .za-stage.state-listening .za-ring.r2 { animation:zaRing 1.4s ease-out 0.5s infinite; }
+    .za-stage.state-thinking .za-head, .za-stage.state-reviewing .za-head { animation:zaThink 1.2s ease-in-out infinite; }
+    .za-stage.state-thinking .za-arm-r { transform:rotate(-132deg); }
+    .za-stage.state-thinking .za-core { fill:#fbbf24; }
+    .za-stage.state-reviewing .za-core { fill:#a78bfa; }
+    .za-stage.state-writing .za-arm-l { animation:zaType 0.28s ease-in-out infinite; }
+    .za-stage.state-writing .za-arm-r { animation:zaType 0.28s ease-in-out 0.14s infinite; }
+    .za-stage.state-done .za-core { fill:#34d399; }

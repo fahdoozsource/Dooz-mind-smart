@@ -181,6 +181,10 @@ case "$CMD" in
     chmod +x scripts/termux_boot_install.sh
     bash scripts/termux_boot_install.sh
     ;;
+  tg-hook)
+    shift || true
+    python3 scripts/tg_setup.py "$@"
+    ;;
   help|-h|--help)
     cat << 'EOF'
 dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
@@ -192,6 +196,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
+  dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice notes) & print t.me link
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server
