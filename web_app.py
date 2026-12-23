@@ -73,6 +73,27 @@ from privacy_packs import (
     get_live_file_activity,
     import_brain_pack,
 )
+from goal_hub import (
+    advance_goal_step,
+    create_goal_plan,
+    delete_goal_plan,
+    install_hub_pack,
+    list_goal_plans,
+    list_hub_packs,
+    vote_hub_pack,
+)
+from phone_actions import (
+    add_note,
+    add_task,
+    delete_note,
+    delete_task,
+    execute_phone_intent,
+    list_notes,
+    list_phone_permissions,
+    list_tasks,
+    set_phone_permission,
+    toggle_task,
+)
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
@@ -876,6 +897,39 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/live/files":
                 self._send_json(get_live_file_activity(Path(__file__).resolve().parent))
+                return
+
+            if path == "/api/goals":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "محرك الأهداف متاح للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "items": list_goal_plans(app_state.memory.db_path)})
+                return
+
+            if path == "/api/hub/packs":
+                self._send_json({"ok": True, "items": list_hub_packs(app_state.memory.db_path, user_id=uid)})
+                return
+
+            if path == "/api/phone/permissions":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إدارة أذونات الهاتف متاحة للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "items": list_phone_permissions(app_state.memory.db_path, owner_id=uid)})
+                return
+
+            if path == "/api/notes":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "الملاحظات متاحة للمالك فقط."}, 403)
+                    return
+                nq = (query.get("q") or [""])[0]
+                self._send_json({"ok": True, "items": list_notes(app_state.memory.db_path, owner_id=uid, query=nq)})
+                return
+
+            if path == "/api/tasks":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "المهام متاحة للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "items": list_tasks(app_state.memory.db_path, owner_id=uid)})
                 return
 
             if path == "/api/savings/cost":
@@ -2153,6 +2207,105 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
+            if path == "/api/goals":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "محرك الأهداف متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    created = create_goal_plan(app_state.memory.db_path, str(body.get("goal") or ""), owner_id=uid)
+                    self._send_json({"ok": True, "item": created, "items": list_goal_plans(app_state.memory.db_path)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/goals/advance":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "اعتماد خطوات الأهداف متاح للمالك فقط."}, 403)
+                    return
+                raw_gid = str(body.get("id") or "")
+                if not raw_gid.isdigit():
+                    self._send_json({"ok": False, "error": "معرّف الهدف غير صالح."}, 400)
+                    return
+                try:
+                    adv = advance_goal_step(app_state.memory.db_path, int(raw_gid), approve=bool(body.get("approve")), note=str(body.get("note") or ""))
+                    self._send_json(adv)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 404)
+                return
+
+            if path == "/api/hub/packs/vote":
+                try:
+                    vres = vote_hub_pack(app_state.memory.db_path, str(body.get("id") or ""), user_id=uid)
+                    self._send_json({**vres, "items": list_hub_packs(app_state.memory.db_path, user_id=uid)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/hub/packs/install":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تثبيت حزم المعرفة متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    ires = install_hub_pack(app_state.memory, app_state.memory.db_path, str(body.get("id") or ""))
+                    self._send_json(ires)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/phone/permissions":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تعديل أذونات الهاتف متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    pres = set_phone_permission(app_state.memory.db_path, uid, str(body.get("scope") or ""), str(body.get("status") or ""))
+                    self._send_json(pres)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/phone/intent":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "أوامر الهاتف متاحة للمالك فقط."}, 403)
+                    return
+                res_pi = execute_phone_intent(app_state.memory.db_path, uid, str(body.get("text") or ""), dry_run=bool(body.get("dry_run")))
+                self._send_json(res_pi)
+                return
+
+            if path == "/api/notes":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "الملاحظات متاحة للمالك فقط."}, 403)
+                    return
+                try:
+                    nitem = add_note(app_state.memory.db_path, uid, str(body.get("content") or ""), title=str(body.get("title") or ""))
+                    self._send_json({"ok": True, "item": nitem, "items": list_notes(app_state.memory.db_path, owner_id=uid)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/tasks":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "المهام متاحة للمالك فقط."}, 403)
+                    return
+                try:
+                    titem = add_task(app_state.memory.db_path, uid, str(body.get("title") or ""), due_hint=str(body.get("due_hint") or ""))
+                    self._send_json({"ok": True, "item": titem, "items": list_tasks(app_state.memory.db_path, owner_id=uid)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/tasks/toggle":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "المهام متاحة للمالك فقط."}, 403)
+                    return
+                raw_tid = str(body.get("id") or "")
+                if not raw_tid.isdigit():
+                    self._send_json({"ok": False, "error": "معرّف المهمة غير صالح."}, 400)
+                    return
+                done_val = body.get("done") if isinstance(body.get("done"), bool) else None
+                tupdated = toggle_task(app_state.memory.db_path, uid, int(raw_tid), done=done_val)
+                self._send_json({"ok": tupdated is not None, "item": tupdated, "items": list_tasks(app_state.memory.db_path, owner_id=uid)}, status=200 if tupdated else 404)
+                return
+
             if path == "/api/media/video":
                 prompt_v = str(body.get("prompt") or "").strip()
                 dur_v = int(body.get("duration_sec") or 5)
@@ -2491,6 +2644,42 @@ def make_handler(app_state: DoozAppState):
                     return
                 ok_del = delete_routine(app_state.memory.db_path, int(raw_id))
                 self._send_json({"ok": ok_del, "items": list_routines(app_state.memory.db_path)}, status=200 if ok_del else 404)
+                return
+
+            if path == "/api/goals":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"error": "معرّف غير صالح."}, 400)
+                    return
+                ok_del = delete_goal_plan(app_state.memory.db_path, int(raw_id))
+                self._send_json({"ok": ok_del, "items": list_goal_plans(app_state.memory.db_path)}, status=200 if ok_del else 404)
+                return
+
+            if path == "/api/notes":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"error": "معرّف غير صالح."}, 400)
+                    return
+                ok_del = delete_note(app_state.memory.db_path, uid, int(raw_id))
+                self._send_json({"ok": ok_del, "items": list_notes(app_state.memory.db_path, owner_id=uid)}, status=200 if ok_del else 404)
+                return
+
+            if path == "/api/tasks":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"error": "معرّف غير صالح."}, 400)
+                    return
+                ok_del = delete_task(app_state.memory.db_path, uid, int(raw_id))
+                self._send_json({"ok": ok_del, "items": list_tasks(app_state.memory.db_path, owner_id=uid)}, status=200 if ok_del else 404)
                 return
 
             if path == "/api/memory":

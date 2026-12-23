@@ -1599,7 +1599,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="Zimil Ai">
           <div class="brand-text">
             <span class="brand-name">Zimil Ai • زميل دوز</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.6</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.7</span></span>
           </div>
         </div>
       </div>
@@ -4617,7 +4617,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.6</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.7</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -5286,7 +5286,7 @@ ${url}`;
           return;
         }
         if (tab === 'bench') {
-          const [d, sav, pbs, regs, vp, lb, vpr, docs, rts, tpls, cost, lf] = await Promise.all([
+          const [d, sav, pbs, regs, vp, lb, vpr, docs, rts, tpls, cost, lf, goalsRes, hubRes, permsRes, notesRes, tasksRes] = await Promise.all([
             fetch('/api/benchmark').then((r) => r.json()),
             fetch('/api/savings').then((r) => r.json()).catch(() => ({})),
             fetch('/api/playbooks').then((r) => r.json()).catch(() => ({ items: [] })),
@@ -5299,7 +5299,17 @@ ${url}`;
             fetch('/api/templates').then((r) => r.json()).catch(() => ({ items: [] })),
             fetch('/api/savings/cost').then((r) => r.json()).catch(() => ({})),
             fetch('/api/live/files').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/goals').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/hub/packs').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/phone/permissions').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/notes').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/tasks').then((r) => r.json()).catch(() => ({ items: [] })),
           ]);
+          const goalItems = goalsRes.items || [];
+          const hubItems = hubRes.items || [];
+          const permItems = permsRes.items || [];
+          const noteItems = notesRes.items || [];
+          const taskItems = tasksRes.items || [];
           const rows = d.items || [];
           const pbItems = pbs.items || [];
           const regItems = regs.items || [];
@@ -5328,6 +5338,34 @@ ${url}`;
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">📂 الملفات النشطة والتعديلات لايف (${lf.total_files || 0} ملف • <span dir="ltr" style="color:#4ade80;">+${lf.total_added || 0}</span> <span dir="ltr" style="color:#f87171;">-${lf.total_deleted || 0}</span>)</summary>
               <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
                 ${lfItems.length ? lfItems.map((f) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:8px;font-family:monospace;font-size:0.72rem;" dir="ltr"><span>${esc(f.path)}</span><span><strong style="color:#4ade80;">+${f.added}</strong> <strong style="color:#f87171;">-${f.deleted}</strong></span></div>`).join('') : '<div class="small-muted">لا توجد تغييرات مسجلة بعد.</div>'}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.34);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🎯 محرك الأهداف المتعددة / Goal Engine (${goalItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zgoal-in" type="text" placeholder="مثال: بحث منافسين + صمّم صفحة + اختبرها + جهّز PR">
+                <button class="btn-primary" id="zgoal-add" type="button" style="padding:5px 10px;">+ تقسيم الهدف على الـ 13 وكيلاً</button>
+                ${goalItems.map((g) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;"><strong>${esc(g.goal_text)} <span class="badge ${g.status === 'done' ? 'ok' : g.status === 'awaiting_approval' ? 'danger' : ''}">${g.progress_pct}%</span></strong><div style="display:flex;gap:4px;">${g.status !== 'done' ? `<button class="btn-primary" data-zgoaladv="${g.id}" data-zgoalapp="${g.status === 'awaiting_approval' ? '1' : '0'}" type="button" style="padding:3px 9px;font-size:.7rem;">${g.status === 'awaiting_approval' ? '✅ اعتماد وتنفيذ' : '▶️ الخطوة التالية'}</button>` : ''}<button class="mini-btn" data-zgoaldel="${g.id}" type="button">حذف</button></div></div><div class="small-muted" style="margin-top:4px;">${(g.steps || []).map((st) => `<div>${st.status === 'done' ? '✅' : st.status === 'awaiting_approval' ? '⏸️' : '•'} <strong>${esc(st.agent)}:</strong> ${esc(st.title)}${st.requires_approval ? ' <span class="badge">موافقة</span>' : ''}</div>`).join('')}</div></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.34);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🏆 سوق حزم المعرفة / Zimil Hub (${hubItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <div class="small-muted">كل حزمة بتتراجع أمنياً عبر <strong>حارس + غربال</strong> وتدخل كمقترحات لمراجعتك قبل التفعيل.</div>
+                ${hubItems.map((hp) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;"><strong>${esc(hp.title)} <span class="badge ok">${hp.safety && hp.safety.safe ? '🛡️ آمنة' : '⚠️ مرفوضة'}</span></strong><div style="display:flex;gap:4px;"><button class="mini-btn" data-zhubvote="${esc(hp.id)}" type="button">${hp.voted ? '⭐' : '☆'} ${hp.votes || 0}</button><button class="btn-primary" data-zhubinst="${esc(hp.id)}" type="button" style="padding:3px 9px;font-size:.7rem;">تثبيت آمن</button></div></div><div class="small-muted">${esc(hp.category)} • ${esc(hp.summary)} (${hp.lessons_count} درس، ${hp.playbooks_count} وصفة)</div></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(192,132,252,0.34);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#d8b4fe;">📱 تحكم الهاتف + الأذونات + الملاحظات (${noteItems.length}) والمهام (${taskItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+                <div style="display:flex;gap:6px;"><input class="field-input" id="zphone-cmd" type="text" placeholder="أمر صوتي/نصي: اعمل ملاحظة... / ضيف مهمة... / افتح يوتيوب" style="flex:1;"><button class="btn-primary" id="zphone-run" type="button" style="padding:5px 10px;">نفّذ</button></div>
+                <div id="zphone-out" class="small-muted"></div>
+                <div class="small-muted"><strong>🔐 الأذونات (مرة واحدة لكل نوع):</strong></div>
+                <div style="display:flex;flex-direction:column;gap:4px;">
+                  ${permItems.map((pm) => `<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:0.74rem;"><span>${esc(pm.label)} ${pm.available ? '' : '<span class="badge">تثبيت: ' + esc(pm.setup_cmd) + '</span>'}</span><button class="mini-btn" data-zperm="${esc(pm.scope)}" data-zpermst="${pm.status === 'granted' ? 'ask' : 'granted'}" type="button">${pm.status === 'granted' ? '✅ مسموح' : '🔒 اسمح مرة'}</button></div>`).join('')}
+                </div>
+                <div class="small-muted"><strong>📝 الملاحظات السريعة:</strong> ${noteItems.slice(0, 6).map((n) => `<div style="display:flex;justify-content:space-between;gap:6px;"><span>• ${esc(n.title)}</span><button class="mini-btn" data-znotedel="${n.id}" type="button">حذف</button></div>`).join('') || 'لا توجد ملاحظات بعد.'}</div>
+                <div class="small-muted"><strong>☑️ المهام:</strong> ${taskItems.slice(0, 8).map((t) => `<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><span style="text-decoration:${t.done ? 'line-through' : 'none'};">${t.done ? '✅' : '⬜'} ${esc(t.title)}</span><div style="display:flex;gap:4px;"><button class="mini-btn" data-ztasktog="${t.id}" type="button">${t.done ? 'إعادة' : 'تم'}</button><button class="mini-btn" data-ztaskdel="${t.id}" type="button">حذف</button></div></div>`).join('') || 'لا توجد مهام بعد.'}</div>
               </div>
             </details>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.25);">
@@ -5454,6 +5492,79 @@ ${url}`;
             zToast('تم حفظ الوصفة المجربة في دفتر Zimil!');
             renderHubTab('bench');
           };
+          if (zEl('zgoal-add')) zEl('zgoal-add').onclick = async () => {
+            const goal = zEl('zgoal-in').value.trim();
+            if (!goal) return;
+            const r = await (await fetch('/api/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal }) })).json();
+            zToast(r.ok ? '🎯 تم تقسيم الهدف على الفريق!' : (r.error || 'تعذر إنشاء الهدف'));
+            renderHubTab('bench');
+          };
+          body.querySelectorAll('[data-zgoaladv]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await (await fetch('/api/goals/advance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zgoaladv), approve: b.dataset.zgoalapp === '1' }) })).json();
+              zToast(r.awaiting_approval ? (r.message || '⏸️ خطوة حساسة بانتظار موافقتك') : (r.completed ? '✅ اكتمل الهدف بالكامل!' : '▶️ تم تنفيذ الخطوة!'));
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zgoaldel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/goals?id=${encodeURIComponent(b.dataset.zgoaldel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zhubvote]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/hub/packs/vote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zhubvote }) });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zhubinst]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await (await fetch('/api/hub/packs/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zhubinst }) })).json();
+              zToast(r.ok ? `🛡️ تم تثبيت +${r.lessons_imported || 0} درس و+${r.playbooks_imported || 0} وصفة للمراجعة!` : (r.error || 'تم رفض الحزمة'));
+            };
+          });
+          if (zEl('zphone-run')) zEl('zphone-run').onclick = async () => {
+            const text = zEl('zphone-cmd').value.trim();
+            if (!text) return;
+            const r = await (await fetch('/api/phone/intent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })).json();
+            const out = zEl('zphone-out');
+            if (r.needs_permission) {
+              if (out) out.innerHTML = `<div style="color:#fde68a;">${esc(r.prompt_ar)}</div><button class="btn-primary" id="zphone-grant" type="button" style="margin-top:4px;padding:3px 10px;">✅ اسمح مرة واحدة</button>`;
+              if (zEl('zphone-grant')) zEl('zphone-grant').onclick = async () => {
+                await fetch('/api/phone/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: r.scope, status: 'granted' }) });
+                zToast('✅ تم تفعيل الإذن — أعد الضغط على «نفّذ»!');
+                renderHubTab('bench');
+              };
+            } else {
+              if (out) out.textContent = r.message || r.error || 'تم';
+              if (r.executed) { zEl('zphone-cmd').value = ''; setTimeout(() => renderHubTab('bench'), 400); }
+            }
+          };
+          body.querySelectorAll('[data-zperm]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/phone/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: b.dataset.zperm, status: b.dataset.zpermst }) });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-znotedel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/notes?id=${encodeURIComponent(b.dataset.znotedel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-ztasktog]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/tasks/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.ztasktog) }) });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-ztaskdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/tasks?id=${encodeURIComponent(b.dataset.ztaskdel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
           body.querySelectorAll('[data-zpbuse]').forEach((b) => {
             b.onclick = async () => {
               const r = await (await fetch('/api/playbooks/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zpbuse) }) })).json();

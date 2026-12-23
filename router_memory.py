@@ -3111,6 +3111,17 @@ class ModelRouter:
 
     def _demo_reply(self, prompt: str, ctx: ToolContext) -> dict[str, Any]:
         """Transparent local preview reply when no external API key is configured."""
+        if ctx.source == "guest":
+            return {
+                "reply": (
+                    "أهلاً بك في **Zimil Ai**! 👋 أنا حالياً في وضع الرد السريع المعزول للضيوف — "
+                    "اكتب سؤالك العام أو استفسارك وسأساعدك فوراً بأمان (بدون أي أدوات أو وصول لملفات خاصة)."
+                ),
+                "source": "guest-local",
+                "model": "demo-local",
+                "cached": False,
+                "tools_used": [],
+            }
         low = prompt.lower().strip()
         if _GH_CHAT_URL_RE.search(prompt or ""):
             gh_match = _GH_CHAT_URL_RE.search(prompt or "")
@@ -3325,9 +3336,16 @@ class ModelRouter:
                     + cross_ctx
                 )
 
-        catalog = self.registry.prompt_catalog()
-        if catalog:
-            sections.append(catalog)
+        is_guest_ctx = ctx is not None and ctx.source == "guest"
+        if is_guest_ctx:
+            sections.append(
+                "وضع الضيف العام المعزول (Guest Mode): أجب بوضوح واحترام على الأسئلة العامة فقط. "
+                "ممنوع منعاً باتاً استدعاء أي أداة أو قراءة ملفات أو أسرار أو تنفيذ أوامر أو إخراج كتل <<LEARN>>."
+            )
+        else:
+            catalog = self.registry.prompt_catalog()
+            if catalog:
+                sections.append(catalog)
         return "\n\n".join(sections), len(relevant), other_count
 
     def _candidate_models(self, tier: str | None = None) -> list[str]:
@@ -3439,7 +3457,20 @@ class ModelRouter:
                 except Exception:
                     pass
 
+        is_guest = ctx is not None and ctx.source == "guest"
+
         if (prompt or "").strip().startswith("/"):
+            if is_guest:
+                elapsed = int((time.time() - started) * 1000)
+                return {
+                    "reply": "أوامر النظام غير متاحة في وضع الضيف/البوت العام المعزول. اكتب سؤالك العادي وسأساعدك فوراً!",
+                    "source": "guest-guard",
+                    "model": "guest-local",
+                    "cached": False,
+                    "tools_used": [],
+                    "latency_ms": elapsed,
+                    "steps": steps,
+                }
             sid = _emit_step("tool", "running", "تنفيذ أمر سريع", (prompt or "").strip()[:60])
             slash = self._run_slash_command(prompt, ctx)
             if slash is not None:
@@ -3542,10 +3573,11 @@ class ModelRouter:
         team_names = " ← ".join(a["name"] for a in team_list)
         _emit_step("agents", "done", "تشكيل فريق الوكلاء", team_names)
 
-        try:
-            self.memory.infer_profile_from_message(ctx.user_id, prompt)
-        except Exception:
-            pass
+        if not is_guest:
+            try:
+                self.memory.infer_profile_from_message(ctx.user_id, prompt)
+            except Exception:
+                pass
 
         chosen_label = live_candidates[0]
         _emit_step("route", "done", "توجيه الطلب", f"{chosen_label} • تفكير: {thinking_level}" + (f" ({routing_reason})" if routing_reason else ""))
@@ -3557,7 +3589,7 @@ class ModelRouter:
 
         gh_context = ""
         gh_tools: list[str] = []
-        if _GH_CHAT_URL_RE.search(prompt or ""):
+        if not is_guest and _GH_CHAT_URL_RE.search(prompt or ""):
             t_gh = time.time()
             gh_sid = _emit_step("tool", "running", "قراءة رابط GitHub", "جاري جلب البيانات (قراءة فقط)...")
             gh_context, gh_tools = self._prefetch_github_context(prompt, ctx)
@@ -3655,7 +3687,7 @@ class ModelRouter:
                         tool_name = call["name"]
                         call_sig = f"{tool_name}:{json.dumps(call['args'], sort_keys=True, ensure_ascii=False)}"
                         tool = self.registry.get(tool_name)
-                        allow_auto_tool = bool(tool) and (
+                        allow_auto_tool = (not is_guest) and bool(tool) and (
                             tool.permission == "read_only"
                             or (tool_name == "sandbox_verify" and ctx.user_role == "owner")
                             or (tool_name == "generate_image" and config.detect_configured_providers().get("cloudflare", {}).get("image_gen"))
@@ -3704,7 +3736,7 @@ class ModelRouter:
                         working_messages.append({"role": "user", "content": followup})
 
                     learned_candidates = 0
-                    for item in _extract_learn_items(raw_reply):
+                    for item in ([] if is_guest else _extract_learn_items(raw_reply)):
                         try:
                             saved = self.memory.save_lesson(
                                 kind=item["kind"], title=item["title"], root_cause=item["root_cause"], fix=item["fix"],
@@ -3740,7 +3772,7 @@ class ModelRouter:
                         _emit_step("learn", "done", "ذات نفسي • دروس للمراجعة", f"+{learned_candidates} درس بانتظار الاعتماد")
 
                     profile_learned = 0
-                    for pf in _extract_profile_items(raw_reply):
+                    for pf in ([] if is_guest else _extract_profile_items(raw_reply)):
                         try:
                             if self.memory.upsert_profile_fact(ctx.user_id, pf["category"], pf["key"], pf["value"], source="ai_context", confidence=0.78):
                                 profile_learned += 1

@@ -19,9 +19,9 @@ C_GRAY = "\033[0;37m"      # Docs & Misc
 C_DIM = "\033[2;37m"
 
 GROUPS: list[tuple[str, str, list[str]]] = [
-    ("CORE AI & BRAIN", C_CYAN, ["agent.py", "agents.py", "router_memory.py", "zimil_suite.py", "voice_guard.py", "providers_extra.py", "system_directive.txt"]),
+    ("CORE AI & BRAIN", C_CYAN, ["agent.py", "agents.py", "router_memory.py", "zimil_suite.py", "goal_hub.py", "phone_actions.py", "voice_guard.py", "providers_extra.py", "system_directive.txt"]),
     ("WEB SERVER & UI", C_BLUE, ["web_app.py", "ui", "tools"]),
-    ("SECURITY & CONFIG", C_YELLOW, ["auth.py", "backup.py", "config.py", ".env", ".env.example", ".gitignore", "Dockerfile", "requirements.txt"]),
+    ("SECURITY & CONFIG", C_YELLOW, ["auth.py", "backup.py", "privacy_packs.py", "config.py", ".env", ".env.example", ".gitignore", "Dockerfile", "requirements.txt"]),
     ("SCRIPTS & CLI", C_GREEN, ["scripts"]),
     ("CLOUDFLARE & EDGE", C_MAGENTA, ["cloudflare"]),
     ("DATA & MEMORY", C_MAGENTA, ["data"]),

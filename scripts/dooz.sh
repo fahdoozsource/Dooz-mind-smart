@@ -129,12 +129,17 @@ case "$CMD" in
   ls|map)
     python3 scripts/zimil_tree.py
     ;;
+  key|keys|env)
+    shift || true
+    python3 scripts/dooz_key.py "$@"
+    ;;
   help|-h|--help)
     cat << 'EOF'
 dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
   dooz              Auto-update from GitHub and start server on http://127.0.0.1:8080/
   dooz panel        Start server and open the Arabic RTL web panel in Android browser
   dooz map          Show color-coded grouped map of Zimil project files
+  dooz key          Quick safe .env key manager (set/gen/list/check - hidden input)
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Pull updates + run tests + restart server
   dooz restart      Restart server with update check

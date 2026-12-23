@@ -1,0 +1,378 @@
+"""Zimil Ai v2.3.7 Modular Engine:
+Permission-Gated Phone Actions, Voice/Text Intent Parser, Local Notes & Tasks.
+
+Honest Android/Termux boundary:
+- Notes & Tasks work 100% offline inside local SQLite (no OS permission needed).
+- Opening apps/URLs, storage, mic, notifications, and clipboard use Termux:API
+  (`pkg install termux-api` + Android Termux:API app) ONLY after one-time owner approval
+  per permission scope.
+- Destructive requests (delete/wipe/format) always require explicit confirmation.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import re
+import shutil
+import sqlite3
+import subprocess
+import time
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+PERMISSION_SCOPES: dict[str, dict[str, Any]] = {
+    "notes_tasks": {
+        "label": "الملاحظات والمهام المحلية (داخل Zimil)",
+        "default": "granted",
+        "binary": "",
+        "setup_cmd": "مدمج بدون أي تثبيت",
+        "why": "حفظ وقراءة وتعديل ملاحظاتك ومهامك أوفلاين.",
+    },
+    "apps_browser": {
+        "label": "فتح التطبيقات والروابط والمتصفح",
+        "default": "ask",
+        "binary": "termux-open-url",
+        "setup_cmd": "pkg install termux-api",
+        "why": "فتح روابط المواقع والتطبيقات والبحث على المتصفح بأمرك.",
+    },
+    "storage": {
+        "label": "الوصول لملفات الهاتف (قراءة وحفظ وتعديل)",
+        "default": "ask",
+        "binary": "termux-setup-storage",
+        "setup_cmd": "termux-setup-storage",
+        "why": "قراءة وحفظ الملفات داخل مجلد ~/storage/shared بعد إذنك مرة واحدة.",
+    },
+    "microphone": {
+        "label": "الميكروفون والأوامر الصوتية",
+        "default": "ask",
+        "binary": "termux-speech-to-text",
+        "setup_cmd": "pkg install termux-api",
+        "why": "تحويل كلامك لصيغة تنفيذية مباشرة.",
+    },
+    "notifications": {
+        "label": "الإشعارات والتذكيرات",
+        "default": "ask",
+        "binary": "termux-notification",
+        "setup_cmd": "pkg install termux-api",
+        "why": "إرسال تنبيهات للمهام والمواعيد على الهاتف.",
+    },
+    "clipboard": {
+        "label": "الحافظة (نسخ ولصق سريع)",
+        "default": "ask",
+        "binary": "termux-clipboard-set",
+        "setup_cmd": "pkg install termux-api",
+        "why": "نسخ النصوص أو قراءتها بأمرك لتوفير وقتك.",
+    },
+}
+
+_APP_SHORTCUTS: list[tuple[tuple[str, ...], str, str]] = [
+    (("يوتيوب", "youtube"), "YouTube", "https://www.youtube.com/"),
+    (("جوجل", "google", "كروم", "chrome", "المتصفح"), "Google", "https://www.google.com/"),
+    (("تليجرام", "تيليجرام", "telegram"), "Telegram", "https://web.telegram.org/"),
+    (("واتساب", "واتس", "whatsapp"), "WhatsApp", "https://web.whatsapp.com/"),
+    (("جيت هاب", "جيتهب", "github"), "GitHub", "https://github.com/"),
+    (("خرائط", "خريطة", "maps", "ماب"), "Google Maps", "https://maps.google.com/"),
+    (("جي ميل", "ايميل", "gmail"), "Gmail", "https://mail.google.com/"),
+]
+
+_DESTRUCTIVE_RE = re.compile(r"(?:\bdelete\b|\brm\b|\bformat\b|\bwipe\b|احذف|امسح|فرمت|ازالة|إزالة)", re.I)
+
+
+def _ensure_tables(db_path: Path) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS phone_permissions (
+                    owner_id TEXT NOT NULL,
+                    scope TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'ask',
+                    updated_at INTEGER NOT NULL,
+                    PRIMARY KEY (owner_id, scope)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS zimil_notes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    owner_id TEXT NOT NULL DEFAULT 'owner',
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS zimil_tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    owner_id TEXT NOT NULL DEFAULT 'owner',
+                    title TEXT NOT NULL,
+                    due_hint TEXT NOT NULL DEFAULT '',
+                    done INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL
+                )
+                """
+            )
+
+
+def list_phone_permissions(db_path: Path, owner_id: str = "owner") -> list[dict[str, Any]]:
+    _ensure_tables(db_path)
+    uid = str(owner_id or "owner")
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        rows = conn.execute("SELECT scope, status, updated_at FROM phone_permissions WHERE owner_id = ?", (uid,)).fetchall()
+    saved = {r[0]: (r[1], int(r[2])) for r in rows}
+    items: list[dict[str, Any]] = []
+    for scope, meta in PERMISSION_SCOPES.items():
+        status, updated_at = saved.get(scope, (meta["default"], 0))
+        bin_name = meta["binary"]
+        available = True if not bin_name else bool(shutil.which(bin_name))
+        items.append(
+            {
+                "scope": scope,
+                "label": meta["label"],
+                "why": meta["why"],
+                "status": status,
+                "available": available,
+                "binary": bin_name,
+                "setup_cmd": meta["setup_cmd"],
+                "updated_at": updated_at,
+            }
+        )
+    return items
+
+
+def get_permission_status(db_path: Path, owner_id: str, scope: str) -> str:
+    if scope not in PERMISSION_SCOPES:
+        return "denied"
+    _ensure_tables(db_path)
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        row = conn.execute(
+            "SELECT status FROM phone_permissions WHERE owner_id = ? AND scope = ?",
+            (str(owner_id or "owner"), scope),
+        ).fetchone()
+    return str(row[0]) if row else PERMISSION_SCOPES[scope]["default"]
+
+
+def set_phone_permission(db_path: Path, owner_id: str, scope: str, status: str) -> dict[str, Any]:
+    sc = str(scope or "").strip()
+    st = str(status or "").strip().lower()
+    if sc not in PERMISSION_SCOPES:
+        raise ValueError("نوع الإذن غير معروف.")
+    if st not in ("granted", "denied", "ask"):
+        raise ValueError("حالة الإذن يجب أن تكون granted أو denied أو ask.")
+    _ensure_tables(db_path)
+    now = int(time.time())
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO phone_permissions (owner_id, scope, status, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(owner_id, scope) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at
+                """,
+                (str(owner_id or "owner"), sc, st, now),
+            )
+    return {"ok": True, "scope": sc, "status": st, "permissions": list_phone_permissions(db_path, owner_id)}
+
+
+def add_note(db_path: Path, owner_id: str, content: str, title: str = "") -> dict[str, Any]:
+    body = str(content or "").strip()
+    if not body:
+        raise ValueError("اكتب محتوى الملاحظة أولاً.")
+    ttl = str(title or "").strip() or body[:40]
+    _ensure_tables(db_path)
+    now = int(time.time())
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO zimil_notes (owner_id, title, content, created_at) VALUES (?, ?, ?, ?)",
+                (str(owner_id or "owner"), ttl[:120], body[:4000], now),
+            )
+            nid = int(cur.lastrowid)
+    return {"id": nid, "title": ttl[:120], "content": body[:4000], "created_at": now}
+
+
+def list_notes(db_path: Path, owner_id: str = "owner", query: str = "", limit: int = 50) -> list[dict[str, Any]]:
+    _ensure_tables(db_path)
+    q = str(query or "").strip()
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        if q:
+            like = f"%{q}%"
+            rows = conn.execute(
+                "SELECT id, title, content, created_at FROM zimil_notes WHERE owner_id = ? AND (title LIKE ? OR content LIKE ?) ORDER BY id DESC LIMIT ?",
+                (str(owner_id or "owner"), like, like, max(1, min(200, int(limit)))),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, title, content, created_at FROM zimil_notes WHERE owner_id = ? ORDER BY id DESC LIMIT ?",
+                (str(owner_id or "owner"), max(1, min(200, int(limit)))),
+            ).fetchall()
+    return [{"id": r[0], "title": r[1], "content": r[2], "created_at": r[3]} for r in rows]
+
+
+def delete_note(db_path: Path, owner_id: str, note_id: int) -> bool:
+    _ensure_tables(db_path)
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            cur = conn.execute("DELETE FROM zimil_notes WHERE id = ? AND owner_id = ?", (int(note_id), str(owner_id or "owner")))
+            return cur.rowcount > 0
+
+
+def add_task(db_path: Path, owner_id: str, title: str, due_hint: str = "") -> dict[str, Any]:
+    ttl = str(title or "").strip()
+    if not ttl:
+        raise ValueError("اكتب اسم المهمة أولاً.")
+    _ensure_tables(db_path)
+    now = int(time.time())
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO zimil_tasks (owner_id, title, due_hint, done, created_at) VALUES (?, ?, ?, 0, ?)",
+                (str(owner_id or "owner"), ttl[:200], str(due_hint or "")[:80], now),
+            )
+            tid = int(cur.lastrowid)
+    return {"id": tid, "title": ttl[:200], "due_hint": str(due_hint or "")[:80], "done": False, "created_at": now}
+
+
+def list_tasks(db_path: Path, owner_id: str = "owner", limit: int = 80) -> list[dict[str, Any]]:
+    _ensure_tables(db_path)
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        rows = conn.execute(
+            "SELECT id, title, due_hint, done, created_at FROM zimil_tasks WHERE owner_id = ? ORDER BY done ASC, id DESC LIMIT ?",
+            (str(owner_id or "owner"), max(1, min(200, int(limit)))),
+        ).fetchall()
+    return [{"id": r[0], "title": r[1], "due_hint": r[2], "done": bool(r[3]), "created_at": r[4]} for r in rows]
+
+
+def toggle_task(db_path: Path, owner_id: str, task_id: int, done: bool | None = None) -> dict[str, Any] | None:
+    _ensure_tables(db_path)
+    uid = str(owner_id or "owner")
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        row = conn.execute("SELECT id, title, due_hint, done, created_at FROM zimil_tasks WHERE id = ? AND owner_id = ?", (int(task_id), uid)).fetchone()
+        if not row:
+            return None
+        new_done = (not bool(row[3])) if done is None else bool(done)
+        with conn:
+            conn.execute("UPDATE zimil_tasks SET done = ? WHERE id = ? AND owner_id = ?", (1 if new_done else 0, int(task_id), uid))
+    return {"id": row[0], "title": row[1], "due_hint": row[2], "done": new_done, "created_at": row[4]}
+
+
+def delete_task(db_path: Path, owner_id: str, task_id: int) -> bool:
+    _ensure_tables(db_path)
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            cur = conn.execute("DELETE FROM zimil_tasks WHERE id = ? AND owner_id = ?", (int(task_id), str(owner_id or "owner")))
+            return cur.rowcount > 0
+
+
+def _try_open_url(url: str) -> dict[str, Any]:
+    if not url.startswith("https://"):
+        return {"opened": False, "error": "مسموح بروابط https:// فقط للأمان."}
+    opener = shutil.which("termux-open-url")
+    if not opener:
+        return {"opened": False, "url": url, "note": "افتح الرابط مباشرة — أو ثبّت pkg install termux-api على الهاتف."}
+    try:
+        subprocess.run([opener, url], timeout=5, check=False)
+        return {"opened": True, "url": url}
+    except Exception as exc:
+        return {"opened": False, "url": url, "error": str(exc)[:120]}
+
+
+def _need_perm_reply(scope: str, action_preview: str) -> dict[str, Any]:
+    meta = PERMISSION_SCOPES[scope]
+    return {
+        "ok": True,
+        "executed": False,
+        "needs_permission": True,
+        "scope": scope,
+        "scope_label": meta["label"],
+        "setup_cmd": meta["setup_cmd"],
+        "prompt_ar": f"الطلب ده محتاج إذن «{meta['label']}» مرة واحدة بس ({meta['why']}). توافق أسمح بيه للطلبات الجاية؟",
+        "pending_action": action_preview,
+    }
+
+
+def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool = False) -> dict[str, Any]:
+    """Parse a natural Arabic/English voice/text command and execute safely with one-time permission gates."""
+    raw = str(text or "").strip()
+    if not raw:
+        return {"ok": False, "error": "اكتب أو قل طلبك أولاً."}
+    low = raw.lower()
+
+    if _DESTRUCTIVE_RE.search(raw):
+        return {
+            "ok": True,
+            "executed": False,
+            "needs_confirmation": True,
+            "message": "⚠️ الطلب ده فيه حذف/تغيير حساس — لتأمين ملفاتك لازم تأكد بنفسك من زر الحذف جوه القائمة.",
+        }
+
+    # 1) Create note
+    m_note = re.match(r"^(?:اعمل|اكتب|سجل|سجّل|ضيف|حفظ|احفظ)?\s*(?:ملاحظة|ملاحظه|نوت|note)\s*[:\-]?\s*(.+)$", raw, re.I)
+    if m_note:
+        content = m_note.group(1).strip()
+        if dry_run:
+            return {"ok": True, "executed": False, "action": "add_note", "content": content}
+        saved = add_note(db_path, owner_id, content)
+        return {"ok": True, "executed": True, "action": "add_note", "item": saved, "message": f"✅ تم حفظ الملاحظة: {saved['title']}"}
+
+    # 2) Create task / reminder
+    m_task = re.match(r"^(?:اعمل|ضيف|أضف|سجل|سجّل|فكرني\s*(?:ب|ان)?|ذكرني\s*(?:ب)?|task|todo)\s*(?:مهمة|مهمه)?\s*[:\-]?\s*(.+)$", raw, re.I)
+    if m_task and any(k in low for k in ("مهمة", "مهمه", "فكرني", "ذكرني", "task", "todo")):
+        ttl = m_task.group(1).strip()
+        if dry_run:
+            return {"ok": True, "executed": False, "action": "add_task", "title": ttl}
+        saved = add_task(db_path, owner_id, ttl)
+        return {"ok": True, "executed": True, "action": "add_task", "item": saved, "message": f"✅ تم إضافة المهمة: {saved['title']}"}
+
+    # 3) Search local notes / show tasks
+    m_sn = re.match(r"^(?:ابحث|دور|فتش)\s*(?:في|فى)\s*(?:ملاحظات[يى]|الملاحظات|notes)\s*(?:عن)?\s*(.*)$", raw, re.I)
+    if m_sn:
+        q = m_sn.group(1).strip()
+        hits = list_notes(db_path, owner_id, query=q)
+        return {"ok": True, "executed": True, "action": "search_notes", "items": hits, "message": f"لقيت {len(hits)} ملاحظة مطابقة."}
+
+    if any(k in low for k in ("وريني مهامي", "المهام", "list tasks", "show tasks")):
+        tasks = list_tasks(db_path, owner_id)
+        return {"ok": True, "executed": True, "action": "list_tasks", "items": tasks, "message": f"عندك {len(tasks)} مهمة حالياً."}
+
+    # 4) Web search on browser (one-time apps_browser permission!)
+    m_ws = re.match(r"^(?:ابحث|دور|سرش|search)\s*(?:في\s*(?:جوجل|النت|المتصفح|google)|عن)?\s+(.+)$", raw, re.I)
+    if m_ws:
+        q = m_ws.group(1).strip()
+        url = "https://www.google.com/search?q=" + urllib.parse.quote(q)
+        if get_permission_status(db_path, owner_id, "apps_browser") != "granted":
+            return _need_perm_reply("apps_browser", f"بحث في المتصفح عن: {q}")
+        opened = {"opened": False, "url": url} if dry_run else _try_open_url(url)
+        return {"ok": True, "executed": True, "action": "web_search", "url": url, "open_result": opened, "message": f"🔎 جاهز للبحث عن «{q}»."}
+
+    # 5) Open app/site shortcut (one-time apps_browser permission!)
+    if any(k in low for k in ("افتح", "شغل", "open ")):
+        for keys, name, url in _APP_SHORTCUTS:
+            if any(k in low for k in keys):
+                if get_permission_status(db_path, owner_id, "apps_browser") != "granted":
+                    return _need_perm_reply("apps_browser", f"فتح {name}")
+                opened = {"opened": False, "url": url} if dry_run else _try_open_url(url)
+                return {"ok": True, "executed": True, "action": "open_app", "app": name, "url": url, "open_result": opened, "message": f"🚀 فتح {name}: {url}"}
+
+    # 6) Save file / storage hint (one-time storage permission!)
+    if any(k in low for k in ("ملفات الهاتف", "ذاكرة الهاتف", "حفظ ملف", "عدل ملف", "shared storage")):
+        if get_permission_status(db_path, owner_id, "storage") != "granted":
+            return _need_perm_reply("storage", "الوصول الآمن لمجلد ~/storage/shared")
+        return {
+            "ok": True,
+            "executed": True,
+            "action": "storage_ready",
+            "message": "📁 إذن ملفات الهاتف مفعّل! استخدم ~/storage/shared أو ارفع الملف من زر + في Zimil.",
+        }
+
+    return {
+        "ok": True,
+        "executed": False,
+        "action": "unmatched",
+        "message": "مفهوم! لو قصدك أمر هاتف جرّب مثل: «اعمل ملاحظة ...» أو «ضيف مهمة ...» أو «افتح يوتيوب» أو «ابحث في جوجل عن ...».",
+    }
