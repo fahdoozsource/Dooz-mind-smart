@@ -1,0 +1,2513 @@
+    (function () {
+      const state = {
+        activeId: null,
+        chats: [],
+        activeMessages: [],
+        models: [],
+        activeModel: '',
+        voiceOut: false,
+        ttsModel: 'gemini-3.8-flash-lite-tts',
+        ttsVoice: 'Kore',
+        ttsStyle: 'msa_modern',
+        ttsConfigured: false,
+        githubRepo: '',
+        githubUsername: '',
+        githubTokenSet: false,
+        ghBrowsePath: '',
+        ghBrowseBranch: '',
+        ghActiveFilePath: '',
+        memTab: 'verified',
+        memKindFilter: '',
+        memTagFilter: '',
+        memCategories: {},
+        isOwner: true,
+        role: 'owner',
+        hasOwner: false,
+        authMode: 'local_open',
+        currentUser: null,
+        ownerPanelCollapsed: true,
+        pendingLessons: 0,
+        staleLessons: 0,
+        includeThoughts: true,
+        sending: false,
+        mode: 'demo',
+      };
+      let activeAudio = null;
+      let activeAudioUrl = null;
+      let activeSpeakBtn = null;
+      let ttsSeq = 0;
+
+      const el = (id) => document.getElementById(id);
+      const chatBox = el('chat-box');
+      const promptInput = el('prompt');
+      const sendBtn = el('send-btn');
+      const statusLine = el('status-line');
+      const overlay = el('overlay');
+      const toastEl = el('toast');
+      let toastTimer = null;
+
+      function toast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      function setStatus(msg) {
+        statusLine.textContent = msg || '';
+        statusLine.classList.toggle('show', Boolean(msg));
+      }
+
+      async function apiFetch(url, options) {
+        const opts = options || {};
+        const res = await fetch(url, opts);
+        if (res.status === 401 && url !== '/api/auth/login') {
+          openModal('modal-auth');
+          throw new Error('مطلوب تسجيل الدخول');
+        }
+        return res;
+      }
+
+      function escapeHtml(text) {
+        return String(text || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      async function copyText(text, btn) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const tmp = document.createElement('textarea');
+            tmp.value = text;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            tmp.remove();
+          }
+          if (btn) {
+            const old = btn.textContent;
+            btn.textContent = 'تم النسخ';
+            setTimeout(() => { btn.textContent = old; }, 1200);
+          } else {
+            toast('تم النسخ');
+          }
+        } catch (err) {
+          toast('تعذر النسخ');
+        }
+      }
+
+      function formatInline(raw) {
+        let html = escapeHtml(raw);
+        // Safe local generated FLUX.1 images inside chat bubbles
+        html = html.replace(
+          /!\[([^\]]*)\]\((\/generated\/[a-zA-Z0-9._-]+)\)/g,
+          (_, alt, src) => `<a href="${src}" target="_blank" rel="noopener noreferrer"><img class="chat-gen-img" src="${src}" alt="${alt}"></a>`
+        );
+        html = html.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        html = html.replace(
+          /(https?:\/\/[^\s<]+)/g,
+          (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer" dir="ltr">${url}</a>`
+        );
+        return html;
+      }
+
+      function renderMarkdownSafe(container, markdown) {
+        container.innerHTML = '';
+        const text = String(markdown || '');
+        const segments = text.split(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g);
+        // segments pattern: [plain, lang, code, plain, lang, code, ...]
+        for (let i = 0; i < segments.length; i += 3) {
+          const plain = segments[i] || '';
+          renderPlainBlock(container, plain);
+          if (i + 2 < segments.length) {
+            const lang = (segments[i + 1] || 'text').trim();
+            const code = (segments[i + 2] || '').replace(/\n$/, '');
+            const card = document.createElement('div');
+            card.className = 'code-card';
+            const head = document.createElement('div');
+            head.className = 'code-head';
+            const label = document.createElement('span');
+            label.textContent = lang || 'code';
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'copy-btn';
+            copyBtn.textContent = 'نسخ';
+            copyBtn.onclick = () => copyText(code, copyBtn);
+            head.appendChild(label);
+            head.appendChild(copyBtn);
+            const pre = document.createElement('pre');
+            pre.textContent = code;
+            card.appendChild(head);
+            card.appendChild(pre);
+            container.appendChild(card);
+          }
+        }
+      }
+
+      function renderPlainBlock(container, plain) {
+        const lines = plain.split('\n');
+        let listEl = null;
+        let listTag = '';
+        let quoteLines = [];
+        let paraLines = [];
+
+        const flushPara = () => {
+          if (!paraLines.length) return;
+          const p = document.createElement('p');
+          p.innerHTML = paraLines.map(formatInline).join('<br>');
+          container.appendChild(p);
+          paraLines = [];
+        };
+
+        const flushQuote = () => {
+          if (!quoteLines.length) return;
+          const bq = document.createElement('blockquote');
+          bq.innerHTML = quoteLines.map(formatInline).join('<br>');
+          container.appendChild(bq);
+          quoteLines = [];
+        };
+
+        const flushList = () => {
+          if (!listEl) return;
+          container.appendChild(listEl);
+          listEl = null;
+          listTag = '';
+        };
+
+        const flushAll = () => { flushPara(); flushQuote(); flushList(); };
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) {
+            flushAll();
+            continue;
+          }
+          if (/^([-*_])\1{2,}$/.test(trimmed)) {
+            flushAll();
+            container.appendChild(document.createElement('hr'));
+          } else if (/^>\s?/.test(trimmed)) {
+            flushPara(); flushList();
+            quoteLines.push(trimmed.replace(/^>\s?/, ''));
+          } else if (/^###\s+/.test(trimmed)) {
+            flushAll();
+            const h = document.createElement('h3');
+            h.innerHTML = formatInline(trimmed.replace(/^###\s+/, ''));
+            container.appendChild(h);
+          } else if (/^##?\s+/.test(trimmed)) {
+            flushAll();
+            const h = document.createElement('h2');
+            h.innerHTML = formatInline(trimmed.replace(/^##?\s+/, ''));
+            container.appendChild(h);
+          } else if (/^[-*+]\s+/.test(trimmed)) {
+            flushPara(); flushQuote();
+            if (listTag !== 'ul') { flushList(); listEl = document.createElement('ul'); listTag = 'ul'; }
+            const li = document.createElement('li');
+            li.innerHTML = formatInline(trimmed.replace(/^[-*+]\s+/, ''));
+            listEl.appendChild(li);
+          } else if (/^\d+[.)]\s+/.test(trimmed)) {
+            flushPara(); flushQuote();
+            if (listTag !== 'ol') { flushList(); listEl = document.createElement('ol'); listTag = 'ol'; }
+            const li = document.createElement('li');
+            li.innerHTML = formatInline(trimmed.replace(/^\d+[.)]\s+/, ''));
+            listEl.appendChild(li);
+          } else {
+            flushQuote(); flushList();
+            paraLines.push(line);
+          }
+        }
+        flushAll();
+      }
+
+      function stripCodeForSpeech(text) {
+        const parts = String(text || '').split('```');
+        return parts
+          .filter((_, idx) => idx % 2 === 0)
+          .join(' يوجد كود جاهز للنسخ. ')
+          .replace(/https?:\/\/\S+/g, ' ')
+          .replace(/[#>*_`~]/g, '')
+          .replace(/^\s*[-*_]{3,}\s*$/gm, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function stopSpeaking() {
+        ttsSeq += 1;
+        if (activeAudio) {
+          const oldAudio = activeAudio;
+          activeAudio = null;
+          // Clear handlers BEFORE clearing src so Chrome doesn't fire onerror after onended/stop.
+          oldAudio.onended = null;
+          oldAudio.onerror = null;
+          try {
+            oldAudio.pause();
+            oldAudio.removeAttribute('src');
+            oldAudio.load();
+          } catch (err) {}
+        }
+        if (activeAudioUrl) {
+          try { URL.revokeObjectURL(activeAudioUrl); } catch (err) {}
+          activeAudioUrl = null;
+        }
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (err) {}
+        }
+        if (activeSpeakBtn) {
+          activeSpeakBtn.textContent = activeSpeakBtn.dataset.idleLabel || 'استماع';
+          activeSpeakBtn = null;
+        }
+      }
+
+      function speakBrowserFallback(clean, btn, reqId) {
+        if (reqId !== undefined && reqId !== ttsSeq) return;
+        if (!('speechSynthesis' in window)) {
+          toast('النطق غير مدعوم في هذا المتصفح');
+          return;
+        }
+        const utt = new SpeechSynthesisUtterance(clean.slice(0, 700));
+        const voices = window.speechSynthesis.getVoices() || [];
+        const preferEgy = state.ttsStyle === 'egyptian_soft';
+        utt.voice = preferEgy
+          ? (voices.find((v) => /ar[-_]?EG/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null)
+          : (voices.find((v) => /ar[-_]?SA/i.test(v.lang)) || voices.find((v) => /^ar(?![-_]?EG)/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null);
+        utt.lang = preferEgy ? 'ar-EG' : 'ar-SA';
+        utt.rate = 0.98;
+        utt.onend = () => { if (reqId === undefined || reqId === ttsSeq) stopSpeaking(); };
+        utt.onerror = () => { if (reqId === undefined || reqId === ttsSeq) stopSpeaking(); };
+        if (btn) { btn.textContent = 'إيقاف'; activeSpeakBtn = btn; }
+        window.speechSynthesis.speak(utt);
+      }
+
+      async function speakEgyptian(text, force, btn) {
+        if (!force && !state.voiceOut) return;
+        if (btn && activeSpeakBtn === btn) {
+          stopSpeaking();
+          return;
+        }
+        const clean = stripCodeForSpeech(text).slice(0, 900);
+        if (!clean) return;
+        stopSpeaking();
+        const reqId = ttsSeq;
+        let finished = false;
+        let audioRef = null;
+        if (btn) { btn.textContent = 'جاري...'; activeSpeakBtn = btn; }
+
+        try {
+          const res = await apiFetch('/api/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text: clean,
+              model: state.ttsModel,
+              voice: state.ttsVoice,
+              style: state.ttsStyle,
+            }),
+          });
+          if (reqId !== ttsSeq) return;
+          if (!res.ok) {
+            throw new Error('fallback');
+          }
+          const blob = await res.blob();
+          if (reqId !== ttsSeq) return;
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audioRef = audio;
+          activeAudioUrl = url;
+          activeAudio = audio;
+          audio.onended = () => {
+            if (finished || reqId !== ttsSeq) return;
+            finished = true;
+            stopSpeaking();
+          };
+          audio.onerror = () => {
+            if (finished || reqId !== ttsSeq) return;
+            finished = true;
+            stopSpeaking();
+            const fallbackReq = ttsSeq;
+            speakBrowserFallback(clean, btn, fallbackReq);
+          };
+          if (btn) btn.textContent = 'إيقاف';
+          await audio.play();
+        } catch (err) {
+          if (finished || reqId !== ttsSeq) return;
+          if (err && err.name === 'AbortError') return;
+          finished = true;
+          if (audioRef && activeAudio === audioRef) {
+            stopSpeaking();
+          } else if (activeSpeakBtn === btn && btn) {
+            btn.textContent = btn.dataset.idleLabel || 'استماع';
+            activeSpeakBtn = null;
+          }
+          if (force && !state.ttsConfigured) {
+            toast('استخدام صوت المتصفح الاحتياطي (فعّل GEMINI_API_KEY للصوت العصبي)');
+          }
+          speakBrowserFallback(clean, btn, ttsSeq);
+        }
+      }
+
+      function formatRoutingLabel(reason) {
+        const map = {
+          'deep: code/analysis': 'توجيه تلقائي: عميق',
+          'balanced: explanation': 'توجيه تلقائي: متوازن',
+          'fast: chat': 'توجيه تلقائي: سريع',
+        };
+        return map[reason] || ('توجيه: ' + reason);
+      }
+
+      function attachThinkingBox(row, bubble, thinkingText) {
+        const text = String(thinkingText || '').trim();
+        if (!text) return null;
+        let details = row.querySelector('.thinking-box');
+        if (!details) {
+          details = document.createElement('details');
+          details.className = 'thinking-box';
+          const summary = document.createElement('summary');
+          summary.textContent = '🧠 خطوات التفكير';
+          const body = document.createElement('div');
+          body.className = 'thinking-body';
+          details.appendChild(summary);
+          details.appendChild(body);
+          row.insertBefore(details, bubble);
+        }
+        const bodyEl = details.querySelector('.thinking-body');
+        bodyEl.setAttribute('dir', 'auto');
+        bodyEl.textContent = String(text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+        return details;
+      }
+
+      function stepIcon(status) {
+        if (status === 'done') return '✅';
+        if (status === 'error') return '⚠️';
+        return '⏳';
+      }
+
+      function getUiLang() {
+        const pref = localStorage.getItem('zimil_lang_mode') || 'auto';
+        if (pref === 'ar' || pref === 'en') return pref;
+        const nav = String(navigator.language || 'ar').toLowerCase();
+        return nav.startsWith('en') ? 'en' : 'ar';
+      }
+
+      const STEP_PHASE_MAP_AR = {
+        agents: 'تشكيل فريق الوكلاء',
+        route: 'اختيار أسرع وأدق نموذج',
+        memory: 'مراجعة الذاكرة والخبرات السابقة',
+        model: 'تفكير وتحليل',
+        tool: 'تشغيل أداة بحث أو فحص',
+        selftest: 'اختبار الكود تلقائياً',
+        compress: 'تنظيم السياق لتوفير السرعة',
+        synthesize: 'تجهيز الإجابة النهائية',
+      };
+      const STEP_PHASE_MAP_EN = {
+        agents: 'Assigned agent team',
+        route: 'Selected best model',
+        memory: 'Reviewed verified memory',
+        model: 'Thought & analyzed',
+        tool: 'Ran verification/search tool',
+        selftest: 'Self-tested code',
+        compress: 'Compressed context',
+        synthesize: 'Prepared final answer',
+      };
+
+      function upsertStepsBox(row, bubble, steps, running) {
+        const list = Array.isArray(steps) ? steps : [];
+        if (!list.length && !running) return null;
+        const lang = getUiLang();
+        const isEn = lang === 'en';
+        let box = row.querySelector('.steps-box');
+        if (!box) {
+          box = document.createElement('details');
+          box.className = 'steps-box';
+          box.open = Boolean(running);
+          const summary = document.createElement('summary');
+          const listEl = document.createElement('div');
+          listEl.className = 'steps-list';
+          box.appendChild(summary);
+          box.appendChild(listEl);
+          const thinkEl = row.querySelector('.thinking-box');
+          row.insertBefore(box, thinkEl || bubble);
+        } else if (running && box.dataset.wasRunning !== '1') {
+          box.open = true;
+        } else if (!running && box.dataset.wasRunning === '1') {
+          // Arena-style auto-collapse: tuck the entire live trace into ONE neat capsule once the answer arrives!
+          box.open = false;
+        }
+        box.dataset.wasRunning = running ? '1' : '0';
+
+        const sumEl = box.querySelector('summary');
+        const listEl = box.querySelector('.steps-list');
+        const totalMs = list.reduce((acc, s) => acc + (s.duration_ms || 0), 0);
+        const durTxt = totalMs ? (totalMs >= 1000 ? (totalMs / 1000).toFixed(1) + (isEn ? 's' : 'ث') : totalMs + 'ms') : '';
+        sumEl.textContent = running
+          ? (isEn ? `◈ Working... • ${list.length} step(s)` : `◈ جاري العمل الحي... • ${list.length} خطوات`)
+          : (isEn
+              ? `✦ Thought & worked • ${list.length} steps${durTxt ? ' • ' + durTxt : ''}`
+              : `✦ فكّر ونفّذ • ${list.length} خطوة${durTxt ? ' • ' + durTxt : ''}`);
+        listEl.innerHTML = '';
+        for (const s of list) {
+          const item = document.createElement('div');
+          const stClass = s.status === 'done' ? 'is-done' : (s.status === 'error' ? 'is-error' : 'is-running');
+          item.className = 'step-item ' + stClass;
+          const main = document.createElement('div');
+          main.className = 'step-item-main';
+          const orb = document.createElement('span');
+          orb.className = 'step-orb';
+          orb.setAttribute('aria-hidden', 'true');
+          const txtWrap = document.createElement('div');
+          const t = document.createElement('div');
+          t.style.fontWeight = '700';
+          t.style.color = s.status === 'error' ? '#fde68a' : '#e2f1ff';
+          const phaseKey = String(s.phase || '').toLowerCase();
+          // Role-safe step rendering: regular users see clean translated summaries without internal IDs/raw errors!
+          const labelSafe = state.isOwner
+            ? (s.title || (isEn ? STEP_PHASE_MAP_EN[phaseKey] : STEP_PHASE_MAP_AR[phaseKey]) || (isEn ? 'Step' : 'خطوة'))
+            : ((isEn ? STEP_PHASE_MAP_EN[phaseKey] : STEP_PHASE_MAP_AR[phaseKey]) || (isEn ? 'Processing step' : 'خطوة تنفيذ'));
+          t.textContent = labelSafe;
+          txtWrap.appendChild(t);
+          if (s.detail && state.isOwner) {
+            const d = document.createElement('div');
+            d.className = 'step-detail';
+            d.textContent = s.detail;
+            txtWrap.appendChild(d);
+          }
+          main.appendChild(orb);
+          main.appendChild(txtWrap);
+          item.appendChild(main);
+          if (s.duration_ms !== undefined && s.duration_ms !== null) {
+            const ms = document.createElement('span');
+            ms.className = 'step-ms';
+            ms.textContent = s.duration_ms >= 1000 ? ((s.duration_ms / 1000).toFixed(1) + (isEn ? 's' : 'ث')) : (s.duration_ms + 'ms');
+            item.appendChild(ms);
+          }
+          listEl.appendChild(item);
+        }
+        return box;
+      }
+
+      function populateMetaFooter(footer, meta) {
+        if (!meta) return;
+        const old = footer.querySelector('.meta-info-group');
+        if (old) old.remove();
+        const group = document.createElement('span');
+        group.className = 'meta-info-group';
+        group.style.display = 'inline-flex';
+        group.style.flexWrap = 'wrap';
+        group.style.alignItems = 'center';
+        group.style.gap = '6px';
+
+        if (meta.model && state.isOwner) {
+          const info = document.createElement('span');
+          info.className = 'meta-owner-only';
+          const parts = [meta.model];
+          if (meta.cached) parts.push('كاش');
+          if (meta.latency_ms !== undefined) parts.push(meta.latency_ms + 'ms');
+          if (meta.tools_used && meta.tools_used.length) parts.push('أدوات: ' + meta.tools_used.join(', '));
+          if (meta.cost_usd !== undefined && meta.cost_usd !== null && meta.cost_usd > 0) parts.push('$' + Number(meta.cost_usd).toFixed(5));
+          info.textContent = parts.join(' • ');
+          group.appendChild(info);
+        }
+        if (meta.routing_reason && state.isOwner) {
+          const rBadge = document.createElement('span');
+          rBadge.className = 'badge route meta-owner-only';
+          rBadge.textContent = formatRoutingLabel(meta.routing_reason);
+          group.appendChild(rBadge);
+        }
+        if (meta.learned_candidates && meta.learned_candidates > 0 && state.isOwner) {
+          const lBtn = document.createElement('button');
+          lBtn.type = 'button';
+          lBtn.className = 'meta-link meta-owner-only';
+          lBtn.textContent = '+' + meta.learned_candidates + ' درس للمراجعة';
+          lBtn.onclick = async () => {
+            state.memTab = 'candidate';
+            updateMemTabUI();
+            await loadMemory();
+            openDrawer('drawer-memory');
+          };
+          group.appendChild(lBtn);
+        }
+        footer.prepend(group);
+      }
+
+      function addMessageElement(role, content, meta) {
+        const row = document.createElement('div');
+        row.className = 'msg-row ' + (role === 'user' ? 'user' : 'model');
+
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble';
+        if (role === 'user') {
+          bubble.textContent = content;
+        } else {
+          renderMarkdownSafe(bubble, content);
+        }
+        row.appendChild(bubble);
+
+        if (role !== 'user' && meta && meta.thinking) {
+          attachThinkingBox(row, bubble, meta.thinking);
+        }
+        if (role !== 'user' && meta && Array.isArray(meta.steps) && meta.steps.length) {
+          upsertStepsBox(row, bubble, meta.steps, false);
+        }
+
+        const footer = document.createElement('div');
+        footer.className = 'msg-meta';
+        if (role !== 'user' && meta) {
+          populateMetaFooter(footer, meta);
+        }
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'meta-action';
+        copyBtn.textContent = 'نسخ';
+        copyBtn.onclick = () => copyText(bubble.dataset.raw || content, copyBtn);
+        footer.appendChild(copyBtn);
+
+        if (role !== 'user') {
+          const spkBtn = document.createElement('button');
+          spkBtn.type = 'button';
+          spkBtn.className = 'meta-action';
+          spkBtn.textContent = 'استماع';
+          spkBtn.onclick = () => speakEgyptian(bubble.dataset.raw || content, true, spkBtn);
+          footer.appendChild(spkBtn);
+        }
+
+        bubble.dataset.raw = content;
+        row.appendChild(footer);
+
+        // Zimil Ai v2.4.2: sleek, non-intrusive post-reply check-in bar (distinctive Zimil UX)
+        if (role !== 'user' && state.isOwner && String(content || '').trim().length > 15) {
+          const checkin = document.createElement('div');
+          checkin.className = 'zimil-checkin';
+          const qLbl = document.createElement('span');
+          qLbl.className = 'zc-q';
+          qLbl.textContent = 'الخطوة الجاية:';
+          const bOk = document.createElement('button');
+          bOk.type = 'button';
+          bOk.className = 'zc-ok';
+          bOk.textContent = 'تمام كده ✓';
+          const bEdit = document.createElement('button');
+          bEdit.type = 'button';
+          bEdit.textContent = 'عدّلها ✎';
+          const bAlt = document.createElement('button');
+          bAlt.type = 'button';
+          bAlt.textContent = 'بديل أدق ↻';
+          const tweakBox = document.createElement('div');
+          tweakBox.className = 'zc-tweak';
+          const tweakInp = document.createElement('input');
+          tweakInp.type = 'text';
+          tweakInp.placeholder = 'إيه اللي تحب نعدّله أو نوضّحه أكتر؟';
+          const tweakSend = document.createElement('button');
+          tweakSend.type = 'button';
+          tweakSend.textContent = 'نفّذ';
+          tweakBox.appendChild(tweakInp);
+          tweakBox.appendChild(tweakSend);
+
+          const logFb = async (verdict, note) => {
+            try {
+              await apiFetch('/api/logic/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ verdict, pattern_key: 'reply_quality', note: note || '' }),
+              });
+            } catch (_) {}
+          };
+          bOk.onclick = async () => {
+            bOk.classList.add('picked');
+            bOk.textContent = 'اتحفظ رضاك ✓';
+            bEdit.style.display = 'none';
+            bAlt.style.display = 'none';
+            tweakBox.classList.remove('open');
+            await logFb('approved', 'مناسب');
+          };
+          bEdit.onclick = () => {
+            tweakBox.classList.toggle('open');
+            if (tweakBox.classList.contains('open')) tweakInp.focus();
+          };
+          tweakSend.onclick = async () => {
+            const note = tweakInp.value.trim();
+            if (!note) return;
+            await logFb('tweak', note.slice(0, 60));
+            promptInput.value = 'عدّل الرد السابق بهذا الشكل: ' + note;
+            autoGrow();
+            tweakBox.classList.remove('open');
+            sendMessage();
+          };
+          bAlt.onclick = async () => {
+            await logFb('alternative', 'بديل أدق');
+            promptInput.value = 'اعرض لي بديلاً أدق وأفضل مع ذكر ليه هو الأفضل.';
+            autoGrow();
+            sendMessage();
+          };
+          checkin.appendChild(qLbl);
+          checkin.appendChild(bOk);
+          checkin.appendChild(bEdit);
+          checkin.appendChild(bAlt);
+          checkin.appendChild(tweakBox);
+          row.appendChild(checkin);
+        }
+
+        chatBox.appendChild(row);
+        chatBox.scrollTop = chatBox.scrollHeight;
+        return { row, bubble, footer };
+      }
+
+      function renderWelcome() {
+        chatBox.innerHTML = '';
+        const card = document.createElement('div');
+        card.className = 'welcome-card';
+        const repoLine = state.githubRepo
+          ? ('المستودع المرتبط بهذه الجلسة: ' + state.githubRepo)
+          : 'جلسة جديدة مستقلة (بدون مستودع مرتبط • ذاكرة محادثة 0 • مطّلعة على ملخصات الجلسات الأخرى).';
+        const modeHint = (state.mode === 'live'
+          ? 'الذكاء الاصطناعي الحي مفعّل. '
+          : 'وضع المعاينة المحلي (بدون مفتاح API). ') + repoLine;
+        card.innerHTML = `
+          <h1>أهلاً بيك في Zimil DooZ — زميل دوز</h1>
+          <p>${escapeHtml(modeHint)}</p>
+          <div class="quick-grid">
+            <button class="quick-btn" type="button" id="welcome-link-repo">📁 ربط مستودع لهذه الصفحة</button>
+            <button class="quick-btn" type="button" data-prompt="/sessions">الجلسات الأخرى</button>
+            <button class="quick-btn" type="button" data-prompt="/health">فحص الصحة</button>
+            <button class="quick-btn" type="button" data-prompt="/calc 2**3**2 + sqrt(144)">اختبار الحاسبة</button>
+            <button class="quick-btn" type="button" data-prompt="/help">دليل الأوامر</button>
+          </div>
+        `;
+        const wLink = card.querySelector('#welcome-link-repo');
+        if (wLink) wLink.onclick = () => el('btn-git').click();
+        card.querySelectorAll('.quick-btn').forEach((btn) => {
+          btn.onclick = () => {
+            promptInput.value = btn.dataset.prompt;
+            autoGrow();
+            sendMessage();
+          };
+        });
+        chatBox.appendChild(card);
+      }
+
+      function renderActiveMessages() {
+        if (!state.activeMessages.length) {
+          renderWelcome();
+          return;
+        }
+        chatBox.innerHTML = '';
+        for (const msg of state.activeMessages) {
+          addMessageElement(msg.role, msg.content, msg.meta);
+        }
+      }
+
+      function autoGrow() {
+        promptInput.style.height = 'auto';
+        promptInput.style.height = Math.min(promptInput.scrollHeight, window.innerHeight * 0.4) + 'px';
+      }
+
+      async function sendMessage() {
+        const text = promptInput.value.trim();
+        if (!text || state.sending) return;
+        if (chatBox.querySelector('.welcome-card')) {
+          chatBox.innerHTML = '';
+        }
+
+        state.sending = true;
+        sendBtn.disabled = true;
+        promptInput.value = '';
+        autoGrow();
+
+        addMessageElement('user', text);
+        const botRef = addMessageElement('model', 'جاري التفكير والتنفيذ...');
+        const liveSteps = [];
+        let accumulated = '';
+        upsertStepsBox(botRef.row, botRef.bubble, liveSteps, true);
+
+        try {
+          const res = await apiFetch('/chat/stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: text }),
+          });
+          if (!res.ok || !res.body) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || 'فشل الاتصال بالسيرفر');
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+          let finalMeta = null;
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() || '';
+            for (const block of blocks) {
+              let eventName = 'message';
+              let dataLine = '';
+              for (const line of block.split('\n')) {
+                if (line.startsWith('event:')) eventName = line.slice(6).trim();
+                else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+              }
+              if (!dataLine) continue;
+              const payload = JSON.parse(dataLine);
+              if (eventName === 'step') {
+                const idx = liveSteps.findIndex((s) => s.id === payload.id);
+                if (idx >= 0) liveSteps[idx] = payload;
+                else liveSteps.push(payload);
+                upsertStepsBox(botRef.row, botRef.bubble, liveSteps, true);
+                chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'thinking') {
+                const tb = attachThinkingBox(botRef.row, botRef.bubble, payload.text || '');
+                if (tb) tb.open = true;
+                chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'delta') {
+                accumulated += payload.text || '';
+                botRef.bubble.dataset.raw = accumulated;
+                renderMarkdownSafe(botRef.bubble, accumulated);
+                chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'done') {
+                accumulated = payload.reply || accumulated;
+                finalMeta = payload.meta || null;
+                botRef.bubble.dataset.raw = accumulated;
+                renderMarkdownSafe(botRef.bubble, accumulated);
+                if (payload.github_repo !== undefined) {
+                  state.githubRepo = payload.github_repo || '';
+                  updateGithubBadge();
+                }
+                const doneSteps = (finalMeta && Array.isArray(finalMeta.steps) && finalMeta.steps.length) ? finalMeta.steps : liveSteps;
+                if (doneSteps.length) {
+                  upsertStepsBox(botRef.row, botRef.bubble, doneSteps, false);
+                }
+                if (finalMeta) {
+                  if (finalMeta.thinking) {
+                    attachThinkingBox(botRef.row, botRef.bubble, finalMeta.thinking);
+                  }
+                  populateMetaFooter(botRef.footer, finalMeta);
+                  if (finalMeta.learned_candidates) {
+                    loadHealth();
+                    loadOwnerMemoryPanel();
+                    toast('تعلّم النظام ' + finalMeta.learned_candidates + ' درساً جديداً بانتظار اعتمادك');
+                  }
+                }
+                speakEgyptian(accumulated, false);
+              } else if (eventName === 'error') {
+                throw new Error(payload.error || 'خطأ غير متوقع');
+              }
+            }
+          }
+          await loadChats(false);
+        } catch (err) {
+          botRef.bubble.textContent = err.message || 'حصل خطأ في الاتصال بالسيرفر.';
+          botRef.bubble.dataset.raw = botRef.bubble.textContent;
+        } finally {
+          state.sending = false;
+          sendBtn.disabled = false;
+          chatBox.scrollTop = chatBox.scrollHeight;
+        }
+      }
+
+      async function loadHealth() {
+        try {
+          const res = await fetch('/health/mind');
+          if (!res.ok) return;
+          const data = await res.json();
+          state.mode = data.mode || 'demo';
+          el('mode-dot').classList.toggle('live', state.mode === 'live');
+          const ver = data.version ? (' • v' + data.version) : '';
+          el('mode-label').textContent = (state.mode === 'live' ? 'حي' : 'معاينة') + ver;
+          state.pendingLessons = data.pending_lessons || 0;
+          el('mem-stats-badge').textContent = (data.verified_lessons !== undefined ? data.verified_lessons : (data.lessons || 0)) + ' موثّق';
+          el('btn-memory').textContent = state.pendingLessons > 0 ? ('الذاكرة (' + state.pendingLessons + ')') : 'الذاكرة';
+        } catch (err) {
+          el('mode-label').textContent = 'غير متصل';
+        }
+      }
+
+      async function loadChats(rerender = true) {
+        try {
+          const res = await apiFetch('/api/chats');
+          if (!res.ok) return;
+          const data = await res.json();
+          state.activeId = data.active_id;
+          state.chats = data.chats || [];
+          const act = data.active_chat || {};
+          state.activeMessages = act.messages || [];
+          state.githubRepo = act.github_repo || '';
+          state.ghBrowseBranch = act.github_branch || '';
+          updateGithubBadge();
+          renderChatsList();
+          if (rerender) renderActiveMessages();
+        } catch (err) {}
+      }
+
+      function renderChatsList() {
+        const list = el('chats-list');
+        const q = (el('chat-search').value || '').trim().toLowerCase();
+        list.innerHTML = '';
+        const filtered = state.chats.filter((c) => !q || String(c.title || '').toLowerCase().includes(q));
+        if (!filtered.length) {
+          const empty = document.createElement('p');
+          empty.className = 'small-muted';
+          empty.textContent = 'لا توجد محادثات مطابقة.';
+          list.appendChild(empty);
+          return;
+        }
+        for (const c of filtered) {
+          const card = document.createElement('div');
+          card.className = 'card' + (c.id === state.activeId ? ' active' : '');
+          card.style.cursor = 'pointer';
+          card.onclick = async () => {
+            await apiFetch('/api/chats/switch', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: c.id }),
+            });
+            await loadChats(true);
+            closeAll();
+          };
+          const title = document.createElement('strong');
+          title.style.cssText = 'font-size:0.88rem;color:#f1f5f9;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;';
+          title.textContent = (c.id === state.activeId ? '● ' : '') + (c.title || 'محادثة');
+          const row = document.createElement('div');
+          row.className = 'card-row';
+          row.style.cssText = 'align-items:center;gap:6px;flex-wrap:wrap;';
+          const metaWrap = document.createElement('div');
+          metaWrap.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;align-items:center;min-width:0;';
+          const cntPill = document.createElement('span');
+          cntPill.className = 'chat-card-meta-pill';
+          cntPill.textContent = '💬 ' + (c.message_count || 0);
+          metaWrap.appendChild(cntPill);
+          if (c.github_repo) {
+            const repoPill = document.createElement('span');
+            repoPill.className = 'chat-card-meta-pill repo';
+            repoPill.dir = 'ltr';
+            repoPill.textContent = '📁 ' + c.github_repo;
+            metaWrap.appendChild(repoPill);
+          }
+          const actions = document.createElement('div');
+          actions.style.cssText = 'display:flex;gap:5px;flex-shrink:0;';
+
+          const renameBtn = document.createElement('button');
+          renameBtn.type = 'button';
+          renameBtn.className = 'chat-card-ico-btn';
+          renameBtn.title = 'إعادة تسمية';
+          renameBtn.setAttribute('aria-label', 'إعادة تسمية');
+          renameBtn.textContent = '✎';
+          renameBtn.onclick = async (ev) => {
+            ev.stopPropagation();
+            const next = prompt('اكتب الاسم الجديد للمحادثة:', c.title || '');
+            if (!next || !next.trim()) return;
+            await apiFetch('/api/chats/rename', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: c.id, title: next.trim() }),
+            });
+            await loadChats(false);
+          };
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'chat-card-ico-btn danger';
+          delBtn.title = 'حذف المحادثة';
+          delBtn.setAttribute('aria-label', 'حذف المحادثة');
+          delBtn.textContent = '🗑';
+          delBtn.onclick = async (ev) => {
+            ev.stopPropagation();
+            await apiFetch('/api/chats/delete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: c.id }),
+            });
+            await loadChats(true);
+          };
+
+          actions.appendChild(renameBtn);
+          actions.appendChild(delBtn);
+          row.appendChild(metaWrap);
+          row.appendChild(actions);
+          card.appendChild(title);
+          card.appendChild(row);
+          list.appendChild(card);
+        }
+      }
+
+      async function createNewChat() {
+        await apiFetch('/api/chats/new', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        state.githubRepo = '';
+        state.ghBrowsePath = '';
+        state.ghBrowseBranch = '';
+        state.ghActiveFilePath = '';
+        if (el('gh-browser-card')) el('gh-browser-card').style.display = 'none';
+        if (el('gh-file-card')) el('gh-file-card').style.display = 'none';
+        if (el('gh-repo-input')) el('gh-repo-input').value = '';
+        await loadChats(true);
+        closeAll();
+        toast('تم فتح صفحة جديدة مستقلة (بدون مستودع مرتبط)');
+      }
+
+      async function loadModels() {
+        try {
+          const res = await apiFetch('/api/models');
+          if (!res.ok) return;
+          const data = await res.json();
+          state.models = data.models || [];
+          state.activeModel = data.active_model || '';
+          const sel = el('model-select');
+          sel.innerHTML = '';
+          for (const m of state.models) {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            const flag = m.configured ? '● ' : '○ ';
+            opt.textContent = flag + (m.label || m.id);
+            if (m.id === state.activeModel) opt.selected = true;
+            sel.appendChild(opt);
+          }
+        } catch (err) {}
+      }
+
+      let cachedToolsList = [];
+      let toolsFilterMode = 'all';
+
+      function renderToolsCatalog() {
+        const list = el('tools-list');
+        if (!list) return;
+        const q = (el('tools-search-input')?.value || '').trim().toLowerCase();
+        const filtered = cachedToolsList.filter((t) => {
+          if (toolsFilterMode === 'read_only' && t.permission !== 'read_only') return false;
+          if (toolsFilterMode === 'write' && t.permission === 'read_only') return false;
+          if (!q) return true;
+          return (t.name || '').toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q);
+        });
+        list.innerHTML = '';
+        if (!filtered.length) {
+          const empty = document.createElement('p');
+          empty.className = 'small-muted';
+          empty.textContent = 'لا توجد أدوات مطابقة للبحث.';
+          list.appendChild(empty);
+          return;
+        }
+        for (const t of filtered) {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const row = document.createElement('div');
+            row.className = 'card-row';
+            const nameEl = document.createElement('strong');
+            nameEl.style.fontSize = '0.84rem';
+            nameEl.dir = 'ltr';
+            nameEl.textContent = t.name;
+
+            const right = document.createElement('div');
+            right.style.display = 'flex';
+            right.style.alignItems = 'center';
+            right.style.gap = '6px';
+            const badge = document.createElement('span');
+            badge.className = 'badge' + (t.permission !== 'read_only' ? ' write' : '');
+            badge.textContent = t.permission === 'read_only' ? 'قراءة' : 'كتابة';
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = Boolean(t.enabled);
+            chk.onchange = async () => {
+              await apiFetch('/api/tools/toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: t.name, enabled: chk.checked }),
+              });
+              toast(chk.checked ? 'تم تفعيل ' + t.name : 'تم تعطيل ' + t.name);
+            };
+            right.appendChild(badge);
+            right.appendChild(chk);
+            row.appendChild(nameEl);
+            row.appendChild(right);
+
+            const desc = document.createElement('p');
+            desc.className = 'small-muted';
+            desc.textContent = t.description;
+            const origin = document.createElement('span');
+            origin.className = 'small-muted';
+            origin.style.fontSize = '0.7rem';
+            origin.textContent = 'المصدر: ' + t.origin;
+            card.appendChild(row);
+            card.appendChild(desc);
+            card.appendChild(origin);
+            list.appendChild(card);
+        }
+      }
+
+      async function loadTools() {
+        try {
+          const res = await apiFetch('/api/tools');
+          if (!res.ok) return;
+          const data = await res.json();
+          cachedToolsList = data.tools || [];
+          const cntBadge = el('tools-count-badge');
+          if (cntBadge) cntBadge.textContent = cachedToolsList.length + ' أداة ←';
+          renderToolsCatalog();
+        } catch (err) {}
+      }
+
+      async function runToolPreview(name, args) {
+        const res = await apiFetch('/api/tools/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, args: args || {} }),
+        });
+        const data = await res.json();
+        el('tools-output').style.display = 'block';
+        el('tools-output-pre').textContent = JSON.stringify(data, null, 2);
+        return data;
+      }
+
+      function categoryLabel(kind) {
+        if (state.memCategories && state.memCategories[kind]) return state.memCategories[kind];
+        const fallback = {
+          lesson: 'درس',
+          bug: 'خطأ وإصلاح',
+          github: 'GitHub',
+          architecture: 'معمارية',
+          prompt: 'برومبت',
+          security: 'أمان',
+          tool: 'أداة',
+        };
+        return fallback[kind] || kind || 'درس';
+      }
+
+      function applyCategories(cats) {
+        if (!Array.isArray(cats)) return;
+        const map = {};
+        for (const c of cats) {
+          if (c && c.id) map[c.id] = c.label || c.id;
+        }
+        state.memCategories = map;
+      }
+
+      function updateMemStatsUI(stats) {
+        const verifiedCount = stats.verified !== undefined ? stats.verified : (stats.lessons || 0);
+        const candidateCount = stats.candidates || 0;
+        const staleCount = stats.needs_review_count !== undefined ? stats.needs_review_count : (stats.stale_count || 0);
+        const usesCount = stats.total_uses || 0;
+        state.pendingLessons = candidateCount;
+        state.staleLessons = staleCount;
+        el('mem-count-verified').textContent = String(verifiedCount);
+        el('mem-count-candidate').textContent = String(candidateCount);
+        if (el('mem-count-stale')) el('mem-count-stale').textContent = String(staleCount);
+        el('mem-stats-badge').textContent = verifiedCount + ' موثّق • ' + (stats.cache_entries || 0) + ' كاش';
+        el('btn-memory').textContent = candidateCount > 0 ? ('الذاكرة (' + candidateCount + ')') : 'الذاكرة';
+        el('om-verified').textContent = verifiedCount + ' موثّق';
+        el('om-pending').textContent = candidateCount + ' للمراجعة';
+        el('om-uses').textContent = usesCount + ' استخدام';
+      }
+
+      function updateMemTabUI() {
+        el('mem-tab-verified').classList.toggle('active', state.memTab === 'verified');
+        el('mem-tab-candidate').classList.toggle('active', state.memTab === 'candidate');
+        if (el('mem-tab-stale')) {
+          el('mem-tab-stale').classList.toggle('active', state.memTab === 'stale');
+          el('mem-tab-stale').style.display = state.isOwner ? '' : 'none';
+        }
+        const candTab = el('mem-tab-candidate');
+        if (candTab) candTab.style.display = state.isOwner ? '' : 'none';
+        if (el('mem-backup-card')) el('mem-backup-card').style.display = state.isOwner ? 'flex' : 'none';
+      }
+
+      async function verifyMemoryLesson(id, opts) {
+        const body = Object.assign({ id }, opts || {});
+        const vRes = await apiFetch('/api/memory/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (vRes.ok) {
+          toast(body.merge_into_id ? 'تم دمج الدرس مع الموثّق القديم' : (body.replace_id ? 'تم استبدال الدرس القديم' : 'تم اعتماد الدرس في الذاكرة الموثّقة'));
+          await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
+        } else {
+          const err = await vRes.json().catch(() => ({}));
+          toast(err.error || 'تعذر اعتماد الدرس');
+        }
+      }
+
+      async function voteMemoryLesson(id, vote) {
+        const res = await apiFetch('/api/memory/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, vote }),
+        });
+        if (res.ok) {
+          toast(vote === 'reviewed' ? 'تم تأكيد صلاحية الدرس' : 'تم تسجيل تقييمك');
+          await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast(err.error || 'تعذر تسجيل التقييم');
+        }
+      }
+
+      function buildConflictBox(item) {
+        const conf = item && item.conflicts;
+        if (!conf || conf.status === 'clean' || !Array.isArray(conf.matches) || !conf.matches.length) return null;
+        const top = conf.matches[0];
+        const box = document.createElement('div');
+        box.className = 'conflict-box' + (conf.status === 'similar' ? ' similar' : '');
+        const head = document.createElement('div');
+        head.style.fontWeight = '700';
+        const lbl = conf.status === 'conflict' ? '⚠️ تعارض محتمل مع درس موثّق' : (conf.status === 'duplicate' ? '⚠️ درس مكرر تقريباً' : 'ℹ️ درس مشابه موجود');
+        head.textContent = lbl + ' (' + Math.round((top.similarity || 0) * 100) + '%)';
+        const desc = document.createElement('div');
+        desc.className = 'small-muted';
+        desc.textContent = 'القديم: «' + top.title + '» — ' + (top.reasons ? top.reasons.join('، ') : '') + ' | الحل القديم: ' + top.fix;
+        const btns = document.createElement('div');
+        btns.style.display = 'flex';
+        btns.style.flexWrap = 'wrap';
+        btns.style.gap = '4px';
+        const mergeBtn = document.createElement('button');
+        mergeBtn.type = 'button';
+        mergeBtn.className = 'mini-btn';
+        mergeBtn.textContent = 'دمج مع القديم';
+        mergeBtn.onclick = () => verifyMemoryLesson(item.id, { merge_into_id: top.id });
+        const repBtn = document.createElement('button');
+        repBtn.type = 'button';
+        repBtn.className = 'mini-btn';
+        repBtn.textContent = 'استبدال القديم';
+        repBtn.onclick = () => verifyMemoryLesson(item.id, { replace_id: top.id });
+        const forceBtn = document.createElement('button');
+        forceBtn.type = 'button';
+        forceBtn.className = 'btn-ok';
+        forceBtn.textContent = 'اعتماد رغم ذلك';
+        forceBtn.onclick = () => verifyMemoryLesson(item.id, { force: true });
+        btns.appendChild(mergeBtn);
+        btns.appendChild(repBtn);
+        btns.appendChild(forceBtn);
+        box.appendChild(head);
+        box.appendChild(desc);
+        box.appendChild(btns);
+        return box;
+      }
+
+      async function deleteMemoryLesson(id, isCandidate) {
+        const dRes = await apiFetch('/api/memory?id=' + id, { method: 'DELETE' });
+        if (dRes.ok) {
+          toast(isCandidate ? 'تم رفض الدرس المقترح' : 'تم حذف الدرس');
+          await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
+        } else {
+          const err = await dRes.json().catch(() => ({}));
+          toast(err.error || 'تعذر الحذف');
+        }
+      }
+
+      function buildAuditBox(item, onUpdated) {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(45,212,191,0.08);border:1px solid rgba(45,212,191,0.28);font-size:0.78rem;line-height:1.5;display:flex;flex-direction:column;gap:4px;';
+
+        if (item.plain_summary) {
+          const ps = document.createElement('div');
+          ps.style.color = '#e2f1ff';
+          const lbl = document.createElement('strong');
+          lbl.textContent = '💡 ببساطة: ';
+          ps.appendChild(lbl);
+          ps.appendChild(document.createTextNode(item.plain_summary));
+          wrap.appendChild(ps);
+        }
+
+        const verdictMap = {
+          approve: { text: '✅ أوصي بالاعتماد', cls: 'badge ok' },
+          reject: { text: '⛔ أوصي بالرفض', cls: 'badge danger' },
+          unsure: { text: '⚠️ مش متأكد — قرارك', cls: 'badge pending' },
+          pending: { text: '⏳ جاري الفحص...', cls: 'badge' },
+        };
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between;';
+        const left = document.createElement('div');
+        left.style.cssText = 'display:flex;align-items:center;gap:5px;flex-wrap:wrap;';
+        if (item.audit_verdict && verdictMap[item.audit_verdict]) {
+          const vb = document.createElement('span');
+          vb.className = verdictMap[item.audit_verdict].cls;
+          const pct = item.audit_confidence ? ' ' + item.audit_confidence + '%' : '';
+          const rds = item.audit_rounds ? ' • ' + item.audit_rounds + ' جولات' : '';
+          vb.textContent = 'المِستر: ' + verdictMap[item.audit_verdict].text + pct + rds;
+          left.appendChild(vb);
+        } else {
+          const nb = document.createElement('span');
+          nb.className = 'badge';
+          nb.textContent = 'المِستر: لم يُفحص بعد';
+          left.appendChild(nb);
+        }
+        head.appendChild(left);
+
+        if (state.isOwner) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mini-btn';
+          btn.textContent = item.audit_verdict ? '🔍 إعادة الفحص' : '🔍 افحص (5 جولات)';
+          btn.onclick = async () => {
+            btn.disabled = true;
+            btn.textContent = 'جاري الفحص...';
+            try {
+              const r = await apiFetch('/api/memory/audit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: item.id, max_rounds: 5 }),
+              });
+              const d = await r.json().catch(() => ({}));
+              if (!r.ok || !d.ok) {
+                toast(d.error || 'تعذر الفحص');
+              } else {
+                toast(d.auto_approved ? 'تم الفحص والاعتماد تلقائياً (تحقق 100%)' : 'انتهى فحص المِستر (' + (d.rounds || 1) + ' جولات)');
+                if (typeof onUpdated === 'function') await onUpdated();
+              }
+            } catch (_) {
+              toast('تعذر الاتصال بخادم الفحص');
+            } finally {
+              btn.disabled = false;
+            }
+          };
+          head.appendChild(btn);
+        }
+        wrap.appendChild(head);
+
+        if (item.audit_reason) {
+          const rs = document.createElement('div');
+          rs.className = 'small-muted';
+          rs.textContent = 'السبب: ' + item.audit_reason;
+          wrap.appendChild(rs);
+        }
+
+        if (Array.isArray(item.audit_sources) && item.audit_sources.length) {
+          const srcRow = document.createElement('div');
+          srcRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:2px;';
+          for (const s of item.audit_sources.slice(0, 4)) {
+            const u = String(s && s.url || '');
+            if (!/^https?:\/\//i.test(u)) continue;
+            const a = document.createElement('a');
+            a.href = u;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'badge';
+            a.style.textDecoration = 'none';
+            a.textContent = '🔗 ' + String(s.title || u).slice(0, 32);
+            srcRow.appendChild(a);
+          }
+          if (srcRow.childNodes.length) wrap.appendChild(srcRow);
+        }
+        return wrap;
+      }
+
+      async function loadOwnerMemoryPanel() {
+        const panel = el('owner-mem-panel');
+        if (!panel) return;
+        try {
+          const res = await apiFetch('/api/memory?status=candidate&limit=5');
+          if (!res.ok) return;
+          const data = await res.json();
+          state.isOwner = data.is_owner !== false;
+          applyCategories(data.categories);
+          const stats = data.stats || {};
+          updateMemStatsUI(stats);
+          panel.classList.toggle('show', state.isOwner);
+          if (!state.isOwner) return;
+
+          const items = data.items || [];
+          const hasPending = (stats.candidates || 0) > 0;
+          panel.classList.toggle('has-pending', hasPending);
+          const toggleBtn = el('om-toggle-btn');
+          toggleBtn.style.display = hasPending ? '' : 'none';
+          toggleBtn.textContent = state.ownerPanelCollapsed ? 'عرض المراجعة' : 'إخفاء';
+
+          const list = el('owner-pending-list');
+          list.innerHTML = '';
+          if (!hasPending || state.ownerPanelCollapsed) return;
+
+          for (const item of items) {
+            const card = document.createElement('div');
+            card.className = 'pending-inline-card';
+            const row = document.createElement('div');
+            row.className = 'card-row';
+
+            const titleWrap = document.createElement('div');
+            titleWrap.style.display = 'flex';
+            titleWrap.style.alignItems = 'center';
+            titleWrap.style.gap = '6px';
+            titleWrap.style.minWidth = '0';
+            titleWrap.style.flexWrap = 'wrap';
+            const title = document.createElement('strong');
+            title.style.fontSize = '0.82rem';
+            title.textContent = item.title;
+            const cat = document.createElement('span');
+            cat.className = 'badge';
+            cat.textContent = categoryLabel(item.kind);
+            const src = document.createElement('span');
+            src.className = 'badge pending';
+            src.textContent = (item.source_model || 'ai') + ' • ' + Math.round((item.confidence !== undefined ? item.confidence : 0.7) * 100) + '%';
+            titleWrap.appendChild(title);
+            titleWrap.appendChild(cat);
+            titleWrap.appendChild(src);
+
+            const actions = document.createElement('div');
+            actions.style.display = 'flex';
+            actions.style.gap = '4px';
+            actions.style.flexShrink = '0';
+            const okBtn = document.createElement('button');
+            okBtn.type = 'button';
+            okBtn.className = 'btn-ok';
+            okBtn.textContent = 'اعتماد ✓';
+            okBtn.onclick = () => verifyMemoryLesson(item.id);
+            const noBtn = document.createElement('button');
+            noBtn.type = 'button';
+            noBtn.className = 'btn-danger';
+            noBtn.textContent = 'رفض ✕';
+            noBtn.onclick = () => deleteMemoryLesson(item.id, true);
+            actions.appendChild(okBtn);
+            actions.appendChild(noBtn);
+
+            row.appendChild(titleWrap);
+            row.appendChild(actions);
+
+            const fix = document.createElement('p');
+            fix.className = 'small-muted';
+            fix.textContent = (item.root_cause ? 'السبب: ' + item.root_cause + ' — ' : '') + 'الحل: ' + item.fix;
+
+            card.appendChild(row);
+            card.appendChild(fix);
+            card.appendChild(buildAuditBox(item, () => Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()])));
+            const cBoxInline = buildConflictBox(item);
+            if (cBoxInline) card.appendChild(cBoxInline);
+            if (item.tags) {
+              const tRow = document.createElement('div');
+              tRow.className = 'tag-row';
+              for (const t of String(item.tags).split(',').filter(Boolean)) {
+                const chip = document.createElement('span');
+                chip.className = 'tag-chip';
+                chip.textContent = '#' + t;
+                tRow.appendChild(chip);
+              }
+              card.appendChild(tRow);
+            }
+            list.appendChild(card);
+          }
+
+          if ((stats.candidates || 0) > items.length) {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'mini-btn';
+            more.textContent = 'عرض كل الدروس المنتظرة (' + stats.candidates + ')';
+            more.onclick = async () => {
+              state.memTab = 'candidate';
+              await loadMemory();
+              openDrawer('drawer-memory');
+            };
+            list.appendChild(more);
+          }
+        } catch (err) {}
+      }
+
+      async function handleMemoryImportFile(file) {
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const payload = Array.isArray(parsed) ? { items: parsed } : parsed;
+          const res = await apiFetch('/api/memory/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            toast(data.error || 'تعذر استيراد ملف الذاكرة');
+            return;
+          }
+          toast('تم استيراد ' + (data.imported || 0) + ' درساً للمراجعة (تخطّى ' + (data.skipped_duplicates || 0) + ' مكرر)');
+          state.memTab = 'candidate';
+          state.ownerPanelCollapsed = false;
+          await Promise.all([loadOwnerMemoryPanel(), el('drawer-memory').classList.contains('open') ? loadMemory() : Promise.resolve()]);
+        } catch (err) {
+          toast('ملف JSON غير صالح');
+        } finally {
+          el('mem-import-file').value = '';
+        }
+      }
+
+      function renderTagChips(tags) {
+        const container = el('mem-tag-chips');
+        if (!container) return;
+        container.innerHTML = '';
+        const list = Array.isArray(tags) ? tags : [];
+        if (!list.length && !state.memTagFilter) return;
+        if (state.memTagFilter) {
+          const clearChip = document.createElement('button');
+          clearChip.type = 'button';
+          clearChip.className = 'tag-chip active';
+          clearChip.textContent = '✕ #' + state.memTagFilter;
+          clearChip.onclick = () => { state.memTagFilter = ''; loadMemory(); };
+          container.appendChild(clearChip);
+        }
+        for (const t of list) {
+          if (t === state.memTagFilter) continue;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'tag-chip';
+          chip.textContent = '#' + t;
+          chip.onclick = () => { state.memTagFilter = t; loadMemory(); };
+          container.appendChild(chip);
+        }
+      }
+
+      async function loadMemory() {
+        const q = (el('mem-search').value || '').trim();
+        const params = new URLSearchParams({ status: state.memTab });
+        if (q) params.set('q', q);
+        if (state.memKindFilter) params.set('kind', state.memKindFilter);
+        if (state.memTagFilter) params.set('tag', state.memTagFilter);
+        try {
+          const res = await apiFetch('/api/memory?' + params.toString());
+          if (!res.ok) return;
+          const data = await res.json();
+          state.isOwner = data.is_owner !== false;
+          if (!state.isOwner && state.memTab === 'candidate') state.memTab = 'verified';
+          applyCategories(data.categories);
+          updateMemStatsUI(data.stats || {});
+          updateMemTabUI();
+          renderTagChips(data.tags || []);
+
+          const list = el('memory-list');
+          list.innerHTML = '';
+          const items = data.items || [];
+          if (!items.length) {
+            const p = document.createElement('p');
+            p.className = 'small-muted';
+            p.textContent = state.memTab === 'candidate'
+              ? 'لا توجد دروس مقترحة بانتظار الاعتماد.'
+              : (state.memTab === 'stale' ? 'لا توجد دروس قديمة أو ضعيفة التقييم حالياً.' : 'لا توجد دروس موثّقة مطابقة.');
+            list.appendChild(p);
+            return;
+          }
+          for (const item of items) {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const row = document.createElement('div');
+            row.className = 'card-row';
+            const title = document.createElement('strong');
+            title.style.fontSize = '0.84rem';
+            title.textContent = item.title;
+
+            const actions = document.createElement('div');
+            actions.style.display = 'flex';
+            actions.style.gap = '4px';
+            actions.style.flexShrink = '0';
+
+            if (state.isOwner && item.status === 'candidate') {
+              const okBtn = document.createElement('button');
+              okBtn.type = 'button';
+              okBtn.className = 'btn-ok';
+              okBtn.textContent = 'اعتماد ✓';
+              okBtn.onclick = () => verifyMemoryLesson(item.id);
+              actions.appendChild(okBtn);
+            }
+
+            if (state.isOwner) {
+              const del = document.createElement('button');
+              del.type = 'button';
+              del.className = 'btn-danger';
+              del.textContent = item.status === 'candidate' ? 'رفض ✕' : 'حذف';
+              del.onclick = () => deleteMemoryLesson(item.id, item.status === 'candidate');
+              actions.appendChild(del);
+            }
+
+            row.appendChild(title);
+            row.appendChild(actions);
+
+            const badges = document.createElement('div');
+            badges.style.display = 'flex';
+            badges.style.flexWrap = 'wrap';
+            badges.style.gap = '5px';
+
+            const catBadge = document.createElement('span');
+            catBadge.className = 'badge';
+            catBadge.textContent = categoryLabel(item.kind);
+            badges.appendChild(catBadge);
+
+            const srcBadge = document.createElement('span');
+            srcBadge.className = 'badge' + (item.status === 'candidate' ? ' pending' : ' ok');
+            srcBadge.textContent = item.source_model || 'user';
+            badges.appendChild(srcBadge);
+
+            const confPct = Math.round(((item.confidence !== undefined ? item.confidence : 1) * 100));
+            const confBadge = document.createElement('span');
+            confBadge.className = 'badge';
+            confBadge.textContent = 'ثقة ' + confPct + '%';
+            badges.appendChild(confBadge);
+
+            if (item.uses && item.uses > 0) {
+              const useBadge = document.createElement('span');
+              useBadge.className = 'badge';
+              useBadge.textContent = 'استُخدم ' + item.uses;
+              badges.appendChild(useBadge);
+            }
+
+            const fix = document.createElement('p');
+            fix.className = 'small-muted';
+            fix.textContent = (item.root_cause ? 'السبب: ' + item.root_cause + ' — ' : '') + 'الحل: ' + item.fix;
+
+            if (item.needs_review) {
+              const stB = document.createElement('span');
+              stB.className = 'badge danger';
+              stB.textContent = item.is_stale ? ('قديم ' + item.age_days + ' يوم') : 'تقييم منخفض';
+              badges.appendChild(stB);
+            }
+
+            card.appendChild(row);
+            card.appendChild(badges);
+            card.appendChild(fix);
+            card.appendChild(buildAuditBox(item, () => Promise.all([loadMemory(), loadOwnerMemoryPanel()])));
+
+            if (state.isOwner && item.status === 'candidate') {
+              const cBox = buildConflictBox(item);
+              if (cBox) card.appendChild(cBox);
+            }
+
+            if (item.status === 'verified') {
+              const fbRow = document.createElement('div');
+              fbRow.style.display = 'flex';
+              fbRow.style.gap = '6px';
+              fbRow.style.flexWrap = 'wrap';
+              fbRow.style.alignItems = 'center';
+              const upBtn = document.createElement('button');
+              upBtn.type = 'button';
+              upBtn.className = 'vote-btn';
+              upBtn.textContent = '👍 ' + (item.helpful_count || 0);
+              upBtn.onclick = () => voteMemoryLesson(item.id, 'helpful');
+              const dnBtn = document.createElement('button');
+              dnBtn.type = 'button';
+              dnBtn.className = 'vote-btn';
+              dnBtn.textContent = '👎 ' + (item.unhelpful_count || 0);
+              dnBtn.onclick = () => voteMemoryLesson(item.id, 'unhelpful');
+              fbRow.appendChild(upBtn);
+              fbRow.appendChild(dnBtn);
+              if (state.isOwner && item.needs_review) {
+                const rvBtn = document.createElement('button');
+                rvBtn.type = 'button';
+                rvBtn.className = 'btn-ok';
+                rvBtn.textContent = 'تأكيد صلاحيته ✓';
+                rvBtn.onclick = () => voteMemoryLesson(item.id, 'reviewed');
+                fbRow.appendChild(rvBtn);
+              }
+              card.appendChild(fbRow);
+            }
+
+            if (item.tags) {
+              const tRow = document.createElement('div');
+              tRow.className = 'tag-row';
+              for (const t of String(item.tags).split(',').filter(Boolean)) {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'tag-chip' + (state.memTagFilter === t ? ' active' : '');
+                chip.textContent = '#' + t;
+                chip.onclick = () => {
+                  state.memTagFilter = state.memTagFilter === t ? '' : t;
+                  loadMemory();
+                };
+                tRow.appendChild(chip);
+              }
+              card.appendChild(tRow);
+            }
+
+            if (item.evidence && item.status === 'candidate') {
+              const ev = document.createElement('span');
+              ev.className = 'small-muted';
+              ev.style.fontSize = '0.7rem';
+              ev.textContent = 'الدليل: ' + item.evidence;
+              card.appendChild(ev);
+            }
+            list.appendChild(card);
+          }
+        } catch (err) {}
+      }
+
+      function updateGithubBadge() {
+        const sBtn = el('btn-session-repo');
+        if (sBtn) {
+          sBtn.textContent = state.githubRepo ? ('📁 ' + state.githubRepo) : '📁 ربط مستودع';
+          sBtn.classList.toggle('active', Boolean(state.githubRepo));
+        }
+        const sBadge = el('gh-session-badge');
+        if (sBadge) {
+          sBadge.textContent = state.githubRepo || 'غير مرتبط';
+          sBadge.classList.toggle('ok', Boolean(state.githubRepo));
+        }
+        const uBtn = el('gh-session-unlink-btn');
+        if (uBtn) uBtn.style.display = state.githubRepo ? '' : 'none';
+        const badge = el('gh-linked-badge');
+        if (badge) {
+          badge.textContent = state.githubRepo || 'غير مرتبط';
+          badge.classList.toggle('ok', Boolean(state.githubRepo));
+        }
+        const input = el('gh-repo-input');
+        if (input) input.value = state.githubRepo || '';
+        const uInput = el('gh-user-input');
+        if (uInput && !uInput.value && state.githubUsername) uInput.value = state.githubUsername;
+        const authBadge = el('gh-auth-badge');
+        if (authBadge) {
+          authBadge.textContent = state.githubTokenSet ? 'مربوط بتوكن' : 'عام فقط';
+          authBadge.classList.toggle('ok', state.githubTokenSet);
+        }
+      }
+
+      async function loadGithubRepos() {
+        const list = el('gh-repos-list');
+        list.innerHTML = '<p class="small-muted">جاري تحميل المشاريع...</p>';
+        const user = (el('gh-user-input').value || state.githubUsername || '').trim();
+        try {
+          const qs = user ? ('?user=' + encodeURIComponent(user)) : '';
+          const res = await apiFetch('/api/github/repos' + qs);
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            list.innerHTML = '';
+            const p = document.createElement('p');
+            p.className = 'small-muted';
+            p.textContent = data.error || 'أدخل اسم مستخدم GitHub أولاً.';
+            list.appendChild(p);
+            return;
+          }
+          state.githubTokenSet = Boolean(data.token_configured);
+          updateGithubBadge();
+          list.innerHTML = '';
+          const repos = data.repos || [];
+          if (!repos.length) {
+            list.innerHTML = '<p class="small-muted">لا توجد مشاريع مطابقة.</p>';
+            return;
+          }
+          for (const repo of repos) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'gh-item';
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'gh-item-name';
+            nameSpan.textContent = repo.full_name;
+            const meta = document.createElement('span');
+            meta.className = 'badge' + (repo.private ? ' write' : ' ok');
+            meta.textContent = repo.private ? 'خاص' : (repo.language || 'عام');
+            btn.appendChild(nameSpan);
+            btn.appendChild(meta);
+            btn.onclick = async () => {
+              await apiFetch('/api/github/link', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ repo: repo.full_name }),
+              });
+              state.githubRepo = repo.full_name;
+              state.ghBrowsePath = '';
+              state.ghBrowseBranch = repo.default_branch || '';
+              updateGithubBadge();
+              await loadChats(false);
+              setStatus('GitHub (هذه الجلسة): ' + repo.full_name);
+              await browseGithubRepo(repo.full_name, '', repo.default_branch || '');
+            };
+            list.appendChild(btn);
+          }
+        } catch (err) {
+          list.innerHTML = '<p class="small-muted">تعذر الاتصال بـ GitHub.</p>';
+        }
+      }
+
+      async function browseGithubRepo(repo, subPath, branch) {
+        const card = el('gh-browser-card');
+        const list = el('gh-browser-list');
+        card.style.display = 'flex';
+        el('gh-browser-title').textContent = repo + (subPath ? ('/' + subPath) : '');
+        list.innerHTML = '<p class="small-muted">جاري القراءة...</p>';
+        const params = new URLSearchParams({ repo });
+        if (subPath) params.set('path', subPath);
+        if (branch) params.set('branch', branch);
+        const res = await apiFetch('/api/github/repo?' + params.toString());
+        const data = await res.json();
+        list.innerHTML = '';
+        if (!res.ok || !data.ok) {
+          const p = document.createElement('p');
+          p.className = 'small-muted';
+          p.textContent = data.error || 'تعذر فتح المجلد.';
+          list.appendChild(p);
+          return;
+        }
+        state.ghBrowsePath = subPath || '';
+        for (const item of data.entries || []) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'gh-item';
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'gh-item-name';
+          nameSpan.textContent = (item.type === 'dir' ? '📁 ' : '📄 ') + item.name;
+          btn.appendChild(nameSpan);
+          btn.onclick = () => {
+            if (item.type === 'dir') {
+              browseGithubRepo(repo, item.path, branch);
+            } else {
+              viewGithubFile(repo, item.path, branch);
+            }
+          };
+          list.appendChild(btn);
+        }
+      }
+
+      async function viewGithubFile(repo, filePath, branch) {
+        const params = new URLSearchParams({ repo, path: filePath });
+        if (branch) params.set('branch', branch);
+        const res = await apiFetch('/api/github/file?' + params.toString());
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          toast(data.error || 'تعذر قراءة الملف');
+          return;
+        }
+        state.ghActiveFilePath = filePath;
+        el('gh-file-card').style.display = 'block';
+        el('gh-file-title').textContent = filePath;
+        el('gh-file-pre').textContent = data.content || '';
+      }
+
+      async function loadSettings() {
+        try {
+          const res = await apiFetch('/api/settings');
+          if (!res.ok) return;
+          const data = await res.json();
+          el('set-thinking').value = data.thinking_level || 'medium';
+          el('set-max-history').value = data.max_history || 20;
+          el('set-failover').checked = Boolean(data.auto_failover);
+          if (el('set-auto-approve-audit')) el('set-auto-approve-audit').checked = Boolean(data.auto_approve_audited_lessons);
+          state.includeThoughts = data.include_thoughts !== false;
+          el('set-include-thoughts').checked = state.includeThoughts;
+          el('set-directive').value = data.system_directive || '';
+          el('set-directive').readOnly = !data.can_edit_directive;
+          state.voiceOut = Boolean(data.voice_enabled);
+          state.ttsModel = data.tts_model || 'gemini-3.8-flash-lite-tts';
+          state.ttsVoice = data.tts_voice || 'Kore';
+          state.ttsStyle = data.tts_style || 'msa_modern';
+          state.ttsConfigured = Boolean(data.tts_configured);
+          state.githubRepo = data.github_repo || '';
+          state.githubUsername = data.github_username || '';
+          state.githubTokenSet = Boolean(data.github_token_configured);
+          el('set-tts-model').value = state.ttsModel;
+          el('set-tts-voice').value = state.ttsVoice;
+          el('set-tts-style').value = state.ttsStyle;
+          el('tts-status-badge').textContent = state.ttsConfigured ? 'صوت عصبي جاهز' : 'احتياطي متصفح';
+          el('tts-status-badge').classList.toggle('ok', state.ttsConfigured);
+          el('btn-tts').classList.toggle('active', state.voiceOut);
+          el('btn-tts').textContent = state.voiceOut ? 'الصوت: شغال' : 'الصوت';
+          updateGithubBadge();
+        } catch (err) {}
+      }
+
+      function fmtBytes(n) {
+        const num = Number(n || 0);
+        if (num < 1024) return num + 'B';
+        return (num / 1024).toFixed(1) + 'KB';
+      }
+
+      async function loadBackups() {
+        if (!state.isOwner || !el('mem-backup-card')) return;
+        try {
+          const res = await apiFetch('/api/backups');
+          if (!res.ok) return;
+          const data = await res.json();
+          const d = data.drive || {};
+          const dBadge = el('drive-status-badge');
+          if (dBadge) {
+            dBadge.textContent = d.configured ? 'Drive مربوط' : 'Drive غير مربوط';
+            dBadge.classList.toggle('ok', Boolean(d.configured));
+          }
+          const lList = el('bak-local-list');
+          lList.innerHTML = '';
+          for (const b of (data.local || []).slice(0, 5)) {
+            const row = document.createElement('div');
+            row.className = 'backup-item';
+            const lbl = document.createElement('span');
+            lbl.style.overflow = 'hidden';
+            lbl.style.textOverflow = 'ellipsis';
+            lbl.style.whiteSpace = 'nowrap';
+            lbl.dir = 'ltr';
+            lbl.textContent = b.filename + ' (' + (b.verified_count ?? '?') + '/' + (b.candidate_count ?? '?') + ')';
+            const acts = document.createElement('div');
+            acts.style.display = 'flex';
+            acts.style.gap = '4px';
+            const dl = document.createElement('button');
+            dl.type = 'button';
+            dl.className = 'mini-btn';
+            dl.textContent = 'تنزيل';
+            dl.onclick = () => { window.location.href = '/api/backups/local/download?filename=' + encodeURIComponent(b.filename); };
+            const rs = document.createElement('button');
+            rs.type = 'button';
+            rs.className = 'mini-btn';
+            rs.textContent = 'استعادة';
+            rs.onclick = async () => {
+              const r = await apiFetch('/api/backups/local/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: b.filename }) });
+              const rd = await r.json().catch(() => ({}));
+              toast(r.ok ? ('تم استعادة ' + (rd.imported || 0) + ' للمراجعة') : (rd.error || 'تعذرت الاستعادة'));
+              if (r.ok) { state.memTab = 'candidate'; await Promise.all([loadMemory(), loadOwnerMemoryPanel()]); }
+            };
+            acts.appendChild(dl);
+            acts.appendChild(rs);
+            row.appendChild(lbl);
+            row.appendChild(acts);
+            lList.appendChild(row);
+          }
+          const dList = el('bak-drive-list');
+          dList.innerHTML = '';
+          if (d.error) {
+            const pe = document.createElement('p');
+            pe.className = 'small-muted';
+            pe.textContent = 'Drive: ' + d.error;
+            dList.appendChild(pe);
+          }
+          for (const f of (d.files || []).slice(0, 5)) {
+            const row = document.createElement('div');
+            row.className = 'backup-item';
+            const lbl = document.createElement('span');
+            lbl.dir = 'ltr';
+            lbl.textContent = '☁️ ' + f.name + ' (' + fmtBytes(f.size) + ')';
+            const rs = document.createElement('button');
+            rs.type = 'button';
+            rs.className = 'mini-btn';
+            rs.textContent = 'استعادة';
+            rs.onclick = async () => {
+              const r = await apiFetch('/api/backups/drive/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: f.id }) });
+              const rd = await r.json().catch(() => ({}));
+              toast(r.ok ? ('تم استعادة ' + (rd.imported || 0) + ' من Drive للمراجعة') : (rd.error || 'تعذرت الاستعادة'));
+              if (r.ok) { state.memTab = 'candidate'; await Promise.all([loadMemory(), loadOwnerMemoryPanel()]); }
+            };
+            row.appendChild(lbl);
+            row.appendChild(rs);
+            dList.appendChild(row);
+          }
+        } catch (err) {}
+      }
+
+      function fmtUsd(v) {
+        if (v === null || v === undefined) return 'غير متاح';
+        return '$' + Number(v).toFixed(Number(v) < 0.01 ? 5 : 4);
+      }
+
+      async function loadUsage() {
+        if (!state.isOwner) return;
+        const days = parseInt((el('usage-days-select') && el('usage-days-select').value) || '7', 10) || 7;
+        try {
+          const res = await apiFetch('/api/usage?days=' + days);
+          if (!res.ok) return;
+          const d = await res.json();
+          const t = d.totals || {};
+          const td = d.today || {};
+          const kpis = el('usage-kpis');
+          kpis.innerHTML = '';
+          const cards = [
+            ['طلبات اليوم', String(td.requests || 0)],
+            ['تكلفة اليوم', fmtUsd(td.cost_usd)],
+            ['إجمالي الطلبات', String(t.requests || 0) + ' (' + (t.cached_hits || 0) + ' كاش)'],
+            ['التكلفة الإجمالية', fmtUsd(t.total_cost_usd)],
+          ];
+          for (const [label, val] of cards) {
+            const c = document.createElement('div');
+            c.className = 'kpi-card';
+            const l = document.createElement('span');
+            l.className = 'kpi-label';
+            l.textContent = label;
+            const v = document.createElement('span');
+            v.className = 'kpi-val';
+            v.textContent = val;
+            c.appendChild(l);
+            c.appendChild(v);
+            kpis.appendChild(c);
+          }
+          const dChart = el('usage-days-chart');
+          dChart.innerHTML = '';
+          const byDay = d.by_day || [];
+          const maxReq = Math.max(1, ...byDay.map((x) => x.requests || 0));
+          if (!byDay.length) {
+            dChart.innerHTML = '<p class="small-muted">لا يوجد استهلاك مسجّل بعد.</p>';
+          } else {
+            for (const entry of byDay) {
+              const row = document.createElement('div');
+              row.className = 'bar-row';
+              const dayS = document.createElement('span');
+              dayS.dir = 'ltr';
+              dayS.style.width = '78px';
+              dayS.textContent = entry.day.slice(5);
+              const track = document.createElement('div');
+              track.className = 'bar-track';
+              const fill = document.createElement('div');
+              fill.className = 'bar-fill';
+              fill.style.width = Math.max(4, Math.round(((entry.requests || 0) / maxReq) * 100)) + '%';
+              track.appendChild(fill);
+              const info = document.createElement('span');
+              info.dir = 'ltr';
+              info.textContent = (entry.requests || 0) + ' • ' + fmtUsd(entry.cost_usd);
+              row.appendChild(dayS);
+              row.appendChild(track);
+              row.appendChild(info);
+              dChart.appendChild(row);
+            }
+          }
+          const mList = el('usage-models-list');
+          mList.innerHTML = '';
+          for (const m of d.by_model || []) {
+            const row = document.createElement('div');
+            row.className = 'backup-item';
+            const nm = document.createElement('span');
+            nm.dir = 'ltr';
+            nm.textContent = m.model_id + ' (' + m.requests + ')';
+            const cst = document.createElement('span');
+            cst.dir = 'ltr';
+            cst.textContent = ((m.input_tokens || 0) + (m.output_tokens || 0) + (m.thinking_tokens || 0)) + ' tok • ' + fmtUsd(m.cost_usd);
+            row.appendChild(nm);
+            row.appendChild(cst);
+            mList.appendChild(row);
+          }
+          if (el('usage-note')) el('usage-note').textContent = d.pricing_note || '';
+        } catch (err) {}
+      }
+
+      async function loadAuthStatus() {
+        try {
+          const res = await fetch('/api/auth/status');
+          if (!res.ok) return;
+          const d = await res.json();
+          state.hasOwner = Boolean(d.has_owner);
+          state.authMode = d.auth_mode || 'local_open';
+          state.isOwner = Boolean(d.is_owner);
+          state.role = d.role || 'guest';
+          state.currentUser = d.user || null;
+          if (el('btn-usage')) el('btn-usage').style.display = state.isOwner ? '' : 'none';
+          document.body.classList.toggle('is-regular-user', !state.isOwner);
+          if (!state.isOwner) document.body.classList.remove('preview-as-user');
+          if (el('btn-preview-user')) {
+            el('btn-preview-user').style.display = state.isOwner ? '' : 'none';
+          }
+          const accBtn = el('btn-account');
+          if (accBtn) {
+            if (d.has_owner || d.token_auth_enabled || !state.isOwner) {
+              accBtn.style.display = '';
+              accBtn.textContent = state.currentUser ? (state.isOwner ? '👑' : '👤') : '🔒';
+              accBtn.title = state.currentUser ? state.currentUser.display_name : 'دخول';
+            } else {
+              accBtn.style.display = 'none';
+            }
+          }
+          if (el('auth-role-badge')) {
+            el('auth-role-badge').textContent = state.isOwner ? (d.has_owner ? 'مالك' : 'مالك (محلي)') : (state.role === 'user' ? 'مستخدم' : 'زائر');
+            el('auth-role-badge').classList.toggle('ok', state.isOwner);
+          }
+          if (el('auth-setup-box')) el('auth-setup-box').style.display = (!d.has_owner && state.isOwner) ? 'flex' : 'none';
+          if (el('auth-users-box')) el('auth-users-box').style.display = (d.has_owner && state.isOwner) ? 'flex' : 'none';
+          if (el('logout-btn')) el('logout-btn').style.display = (d.auth_mode === 'session' || d.auth_mode === 'token') ? '' : 'none';
+          if (d.has_owner && state.isOwner && el('auth-users-list')) {
+            const ur = await apiFetch('/api/auth/users');
+            if (ur.ok) {
+              const ud = await ur.json();
+              const ul = el('auth-users-list');
+              ul.innerHTML = '';
+              for (const u of ud.users || []) {
+                const row = document.createElement('div');
+                row.className = 'backup-item';
+                const sp = document.createElement('span');
+                sp.dir = 'ltr';
+                sp.textContent = u.username + ' (' + (u.role === 'owner' ? 'مالك' : 'مستخدم') + ')';
+                row.appendChild(sp);
+                if (u.role !== 'owner') {
+                  const del = document.createElement('button');
+                  del.type = 'button';
+                  del.className = 'btn-danger';
+                  del.textContent = 'حذف';
+                  del.onclick = async () => {
+                    await apiFetch('/api/auth/users?id=' + encodeURIComponent(u.id), { method: 'DELETE' });
+                    loadAuthStatus();
+                  };
+                  row.appendChild(del);
+                }
+                ul.appendChild(row);
+              }
+            }
+          }
+        } catch (err) {}
+      }
+
+      function closeAll() {
+        document.querySelectorAll('.drawer, .modal').forEach((node) => node.classList.remove('open'));
+        overlay.classList.remove('open');
+      }
+
+      function openDrawer(id) {
+        closeAll();
+        el(id).classList.add('open');
+        overlay.classList.add('open');
+      }
+
+      function openModal(id) {
+        closeAll();
+        el(id).classList.add('open');
+        overlay.classList.add('open');
+      }
+
+      // Wire events
+      overlay.onclick = closeAll;
+      document.querySelectorAll('[data-close]').forEach((btn) => {
+        btn.onclick = closeAll;
+      });
+
+      el('btn-chats').onclick = async () => { await loadChats(false); openDrawer('drawer-chats'); };
+      el('btn-tools').onclick = async () => { await loadTools(); openDrawer('drawer-tools'); };
+      el('btn-session-repo').onclick = () => el('btn-git').click();
+      el('btn-memory').onclick = async () => { await Promise.all([loadMemory(), loadBackups()]); openDrawer('drawer-memory'); };
+      el('btn-usage').onclick = async () => { await loadUsage(); openDrawer('drawer-usage'); };
+      el('usage-days-select').onchange = loadUsage;
+      el('usage-refresh-btn').onclick = loadUsage;
+      el('btn-account').onclick = async () => { await loadAuthStatus(); openModal('modal-settings'); };
+      el('btn-settings').onclick = async () => { await Promise.all([loadSettings(), loadAuthStatus()]); openModal('modal-settings'); };
+      if (el('mem-tab-stale')) el('mem-tab-stale').onclick = () => { state.memTab = 'stale'; loadMemory(); };
+      el('bak-local-btn').onclick = async () => {
+        const r = await apiFetch('/api/backups/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        toast(r.ok ? 'تم إنشاء نسخة احتياطية محلية' : 'تعذر إنشاء النسخة');
+        if (r.ok) loadBackups();
+      };
+      el('bak-drive-btn').onclick = async () => {
+        const r = await apiFetch('/api/backups/drive/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const d = await r.json().catch(() => ({}));
+        toast(r.ok ? ('تم الرفع لـ Drive: ' + (d.name || '')) : (d.error || 'تعذر الرفع لـ Drive'));
+        if (r.ok) loadBackups();
+      };
+      el('gh-session-unlink-btn').onclick = async () => {
+        await apiFetch('/api/github/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: '' }) });
+        state.githubRepo = '';
+        state.ghBrowsePath = '';
+        el('gh-browser-card').style.display = 'none';
+        el('gh-file-card').style.display = 'none';
+        updateGithubBadge();
+        await loadChats(false);
+        toast('تم فك المستودع من هذه الجلسة');
+      };
+      el('setup-owner-btn').onclick = async () => {
+        const username = el('setup-user-input').value.trim();
+        const password = el('setup-pass-input').value;
+        const r = await fetch('/api/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) { toast(d.error || 'تعذر إنشاء حساب المالك'); return; }
+        el('setup-pass-input').value = '';
+        toast('تم تفعيل حساب المالك بنجاح');
+        await boot();
+      };
+      el('add-user-btn').onclick = async () => {
+        const username = el('new-user-name').value.trim();
+        const password = el('new-user-pass').value;
+        const r = await apiFetch('/api/auth/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) { toast(d.error || 'تعذر إضافة المستخدم'); return; }
+        el('new-user-name').value = '';
+        el('new-user-pass').value = '';
+        toast('تم إضافة المستخدم: ' + username);
+        loadAuthStatus();
+      };
+      el('open-login-btn').onclick = () => openModal('modal-auth');
+      el('logout-btn').onclick = async () => {
+        await fetch('/api/auth/logout', { method: 'POST' });
+        el('owner-mem-panel').classList.remove('show');
+        state.activeMessages = [];
+        state.chats = [];
+        state.githubRepo = '';
+        updateGithubBadge();
+        renderWelcome();
+        toast('تم تسجيل الخروج');
+        await boot();
+      };
+      el('btn-new-chat').onclick = createNewChat;
+      el('drawer-new-chat').onclick = createNewChat;
+      el('chat-search').oninput = renderChatsList;
+      el('mem-search').oninput = loadMemory;
+      el('mem-tab-verified').onclick = () => { state.memTab = 'verified'; loadMemory(); };
+      el('mem-tab-candidate').onclick = () => { state.memTab = 'candidate'; loadMemory(); };
+      el('mem-filter-kind').onchange = (ev) => { state.memKindFilter = ev.target.value; loadMemory(); };
+      el('mem-export-btn').onclick = () => { window.location.href = '/api/memory/export'; };
+      el('om-export-btn').onclick = () => { window.location.href = '/api/memory/export'; };
+      el('mem-import-btn').onclick = () => el('mem-import-file').click();
+      el('om-import-btn').onclick = () => el('mem-import-file').click();
+      el('mem-import-file').onchange = (ev) => handleMemoryImportFile(ev.target.files && ev.target.files[0]);
+      el('om-manage-btn').onclick = async () => {
+        if (state.pendingLessons > 0) state.memTab = 'candidate';
+        await loadMemory();
+        openDrawer('drawer-memory');
+      };
+      el('om-toggle-btn').onclick = () => {
+        state.ownerPanelCollapsed = !state.ownerPanelCollapsed;
+        loadOwnerMemoryPanel();
+      };
+
+      el('model-select').onchange = async (ev) => {
+        const val = ev.target.value;
+        await apiFetch('/api/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ active_model: val }),
+        });
+        state.activeModel = val;
+        setStatus('النموذج: ' + val);
+        toast('تم التحويل إلى ' + val);
+      };
+
+      el('btn-tts').onclick = async () => {
+        state.voiceOut = !state.voiceOut;
+        el('btn-tts').classList.toggle('active', state.voiceOut);
+        el('btn-tts').textContent = state.voiceOut ? 'الصوت: شغال' : 'الصوت';
+        apiFetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ voice_enabled: state.voiceOut }),
+        }).catch(() => {});
+        if (state.voiceOut) {
+          speakEgyptian('مرحباً فهد، الصوت العربي الحديث جاهز للعمل معك الآن.', true);
+        } else {
+          stopSpeaking();
+        }
+      };
+
+      el('test-tts-btn').onclick = () => {
+        state.ttsModel = el('set-tts-model').value;
+        state.ttsVoice = el('set-tts-voice').value;
+        state.ttsStyle = el('set-tts-style').value;
+        const sample = state.ttsStyle === 'egyptian_soft'
+          ? 'أهلاً يا فهد، دي تجربة للصوت المصري الهادئ.'
+          : 'مرحباً فهد، هذه تجربة للصوت العربي الحديث باللغة الفصحى الواضحة.';
+        speakEgyptian(sample, true, el('test-tts-btn'));
+      };
+
+      el('btn-git').onclick = async () => {
+        try {
+          const res = await apiFetch('/api/github/status');
+          const d = await res.json();
+          if (d.linked_repo) state.githubRepo = d.linked_repo;
+          if (d.github_username) state.githubUsername = d.github_username;
+          state.githubTokenSet = Boolean(d.token_configured);
+          updateGithubBadge();
+        } catch (err) {}
+        openDrawer('drawer-github');
+        if (state.githubUsername || state.githubTokenSet) {
+          loadGithubRepos();
+        }
+        if (state.githubRepo) {
+          browseGithubRepo(state.githubRepo, state.ghBrowsePath || '', state.ghBrowseBranch || '');
+        }
+      };
+
+      el('gh-connect-btn').onclick = async () => {
+        const uname = el('gh-user-input').value.trim();
+        const tok = el('gh-token-input').value.trim();
+        const payload = { github_username: uname };
+        if (tok) payload.github_token = tok;
+        const res = await apiFetch('/api/github/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          el('gh-account-note').textContent = data.error || 'تعذر حفظ الاتصال.';
+          return;
+        }
+        el('gh-token-input').value = '';
+        state.githubUsername = data.github_username || '';
+        state.githubTokenSet = Boolean(data.token_configured);
+        updateGithubBadge();
+        el('gh-account-note').textContent = state.githubTokenSet
+          ? 'تم الربط بتوكن قراءة فقط بنجاح.'
+          : 'تم حفظ اسم المستخدم للمشاريع العامة.';
+        await loadGithubRepos();
+      };
+
+      el('gh-clear-token-btn').onclick = async () => {
+        await apiFetch('/api/github/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clear_token: true }),
+        });
+        state.githubTokenSet = false;
+        el('gh-token-input').value = '';
+        updateGithubBadge();
+        toast('تم مسح رمز GitHub المحلي');
+      };
+
+      el('gh-refresh-repos-btn').onclick = loadGithubRepos;
+      el('gh-up-btn').onclick = () => {
+        if (!state.githubRepo) return;
+        const parts = (state.ghBrowsePath || '').split('/').filter(Boolean);
+        parts.pop();
+        browseGithubRepo(state.githubRepo, parts.join('/'), state.ghBrowseBranch || '');
+      };
+      el('gh-file-copy-btn').onclick = () => copyText(el('gh-file-pre').textContent, el('gh-file-copy-btn'));
+      el('gh-file-ask-btn').onclick = () => {
+        if (!state.githubRepo || !state.ghActiveFilePath) return;
+        const url = `https://github.com/${state.githubRepo}/blob/${state.ghBrowseBranch || 'main'}/${state.ghActiveFilePath}`;
+        promptInput.value = `راجع هذا الملف واشرح وظيفته وأي ملاحظات فيه:
+${url}`;
+        closeAll();
+        autoGrow();
+        promptInput.focus();
+      };
+
+      // Voice recognition (ar-EG)
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let recognition = null;
+      let listening = false;
+      el('btn-mic').onclick = () => {
+        if (!SR) {
+          toast('المايك يحتاج Chrome على رابط آمن أو 127.0.0.1');
+          return;
+        }
+        if (listening && recognition) {
+          recognition.stop();
+          return;
+        }
+        recognition = new SR();
+        recognition.lang = 'ar-EG';
+        recognition.interimResults = true;
+        recognition.onstart = () => {
+          listening = true;
+          el('btn-mic').classList.add('recording');
+          setStatus('جاري الاستماع...');
+        };
+        recognition.onresult = (ev) => {
+          let transcript = '';
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            transcript += ev.results[i][0].transcript;
+          }
+          promptInput.value = transcript;
+          autoGrow();
+        };
+        recognition.onerror = () => {
+          toast('تعذر التقاط الصوت — تأكد من إذن المايك');
+        };
+        recognition.onend = () => {
+          listening = false;
+          el('btn-mic').classList.remove('recording');
+          setStatus('');
+        };
+        recognition.start();
+      };
+
+      // Tools actions & GitHub connector
+      el('gh-link-btn').onclick = async () => {
+        const raw = el('gh-repo-input').value.trim();
+        if (!raw) { toast('اكتب owner/repo أو رابط المستودع'); return; }
+        const res = await apiFetch('/api/github/link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo: raw }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          state.githubRepo = data.github_repo || '';
+          el('gh-repo-input').value = state.githubRepo;
+          updateGithubBadge();
+          await loadChats(false);
+          el('gh-status-note').textContent = 'تم ربط المستودع بهذه الجلسة: ' + state.githubRepo;
+          toast('تم ربط ' + state.githubRepo);
+        } else {
+          el('gh-status-note').textContent = data.error || 'تعذر ربط المستودع';
+          toast('تعذر الربط');
+        }
+      };
+      el('gh-browse-btn').onclick = async () => {
+        const target = el('gh-repo-input').value.trim() || state.githubRepo;
+        if (!target) { toast('أدخل رابط مستودع GitHub أولاً'); return; }
+        const data = await runToolPreview('github_list_repo', { repo: target });
+        el('gh-status-note').textContent = data.ok
+          ? ('تم استعراض ' + data.repo + ' (' + (data.count || 0) + ' عنصر)')
+          : (data.error || 'تعذر الاستعراض');
+      };
+      el('gh-unlink-btn').onclick = async () => {
+        await apiFetch('/api/github/link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo: '' }),
+        });
+        state.githubRepo = '';
+        el('gh-repo-input').value = '';
+        updateGithubBadge();
+        await loadChats(false);
+        el('gh-status-note').textContent = 'تم فك ارتباط المستودع من هذه الجلسة.';
+        toast('تم فك الارتباط');
+      };
+      if (el('btn-open-tools-catalog')) {
+        el('btn-open-tools-catalog').onclick = async () => {
+          await loadTools();
+          openDrawer('drawer-tools-catalog');
+        };
+      }
+      if (el('btn-tools-catalog-back')) {
+        el('btn-tools-catalog-back').onclick = () => openDrawer('drawer-tools');
+      }
+      if (el('tools-search-input')) {
+        el('tools-search-input').addEventListener('input', renderToolsCatalog);
+      }
+      document.querySelectorAll('#tools-filter-bar .tools-filter-chip').forEach((chip) => {
+        chip.onclick = () => {
+          toolsFilterMode = chip.dataset.tfilter || 'all';
+          document.querySelectorAll('#tools-filter-bar .tools-filter-chip').forEach((c) => c.classList.toggle('active', c === chip));
+          renderToolsCatalog();
+        };
+      });
+      if (el('owner-update-btn')) {
+        el('owner-update-btn').onclick = async () => {
+          const curPass = el('owner-cur-pass').value;
+          const newUser = el('owner-new-user').value.trim();
+          const newPass = el('owner-new-pass').value;
+          const msgEl = el('owner-update-msg');
+          if (!curPass) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب كلمة المرور الحالية أولاً.'; return; }
+          if (!newUser && !newPass) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب اسماً جديداً أو كلمة مرور جديدة.'; return; }
+          const r = await apiFetch('/api/auth/owner/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ current_password: curPass, new_username: newUser, new_password: newPass }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ok) {
+            el('owner-cur-pass').value = '';
+            el('owner-new-user').value = '';
+            el('owner-new-pass').value = '';
+            msgEl.style.color = 'var(--accent)';
+            msgEl.textContent = 'تم تحديث بيانات المالك بنجاح ✓ (' + (d.user?.username || '') + ')';
+            toast('تم تحديث بيانات المالك');
+            await loadAuthStatus();
+          } else {
+            msgEl.style.color = 'var(--danger)';
+            msgEl.textContent = d.error || 'تعذر تحديث بيانات المالك.';
+          }
+        };
+      }
+      el('quick-health').onclick = () => runToolPreview('system_health', {});
+      el('quick-git').onclick = () => runToolPreview('github_status', {});
+      el('quick-files').onclick = () => runToolPreview('file_list', { path: '.' });
+      el('tools-output-copy').onclick = () => copyText(el('tools-output-pre').textContent, el('tools-output-copy'));
+
+      // Memory save
+      el('mem-save-btn').onclick = async () => {
+        const kind = el('mem-kind').value || 'lesson';
+        const tags = el('mem-tags').value.trim();
+        const title = el('mem-title').value.trim();
+        const root_cause = el('mem-cause').value.trim();
+        const fix = el('mem-fix').value.trim();
+        if (!title || !fix) {
+          toast('اكتب العنوان والحل أولاً');
+          return;
+        }
+        const res = await apiFetch('/api/memory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind, tags, title, root_cause, fix }),
+        });
+        if (res.ok) {
+          el('mem-title').value = '';
+          el('mem-cause').value = '';
+          el('mem-fix').value = '';
+          el('mem-tags').value = '';
+          await Promise.all([loadMemory(), loadOwnerMemoryPanel()]);
+          toast(state.isOwner ? 'تم حفظ الدرس في الذاكرة' : 'تم إرسال الدرس للمراجعة');
+        }
+      };
+
+      // Settings save
+      el('add-model-btn').onclick = async () => {
+        const id = el('custom-model-id').value.trim();
+        const provider = el('custom-model-provider').value.trim();
+        if (!id) { toast('اكتب اسم النموذج أولاً'); return; }
+        const res = await apiFetch('/api/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ add_model: id, provider: provider || undefined }),
+        });
+        if (res.ok) {
+          el('custom-model-id').value = '';
+          await loadModels();
+          toast('تمت إضافة وتفعيل النموذج: ' + id);
+        }
+      };
+
+      el('save-settings-btn').onclick = async () => {
+        const payload = {
+          thinking_level: el('set-thinking').value,
+          max_history: parseInt(el('set-max-history').value, 10) || 20,
+          auto_failover: el('set-failover').checked,
+          auto_approve_audited_lessons: el('set-auto-approve-audit') ? el('set-auto-approve-audit').checked : false,
+          include_thoughts: el('set-include-thoughts').checked,
+          tts_model: el('set-tts-model').value,
+          tts_voice: el('set-tts-voice').value,
+          tts_style: el('set-tts-style').value,
+        };
+        if (!el('set-directive').readOnly) {
+          payload.system_directive = el('set-directive').value;
+        }
+        const res = await apiFetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          state.includeThoughts = payload.include_thoughts;
+          state.ttsModel = payload.tts_model;
+          state.ttsVoice = payload.tts_voice;
+          state.ttsStyle = payload.tts_style;
+          closeAll();
+          toast('تم حفظ الإعدادات');
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast(err.error || 'تعذر الحفظ');
+        }
+      };
+
+      el('btn-export-chat').onclick = () => {
+        if (!state.activeId) return;
+        window.location.href = '/api/chats/export?id=' + encodeURIComponent(state.activeId);
+      };
+
+      // Auth login (supports owner/user account OR legacy DOOZ_ACCESS_TOKEN)
+      el('auth-submit-btn').onclick = async () => {
+        const username = el('auth-user-input').value.trim();
+        const password = el('auth-pass-input').value;
+        const token = el('auth-token-input').value.trim();
+        const payload = username ? { username, password } : { token };
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok !== false) {
+          el('auth-err').textContent = '';
+          el('auth-pass-input').value = '';
+          el('auth-token-input').value = '';
+          closeAll();
+          await boot();
+        } else {
+          el('auth-err').textContent = data.error || 'بيانات الدخول غير صحيحة';
+        }
+      };
+
+      promptInput.addEventListener('input', autoGrow);
+      promptInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+          ev.preventDefault();
+          sendMessage();
+        }
+      });
+      sendBtn.onclick = sendMessage;
+
+      async function boot() {
+        await loadHealth();
+        await loadAuthStatus();
+        if (state.authMode === 'required') {
+          el('owner-mem-panel').classList.remove('show');
+          renderWelcome();
+          openModal('modal-auth');
+          return;
+        }
+        await Promise.all([loadModels(), loadChats(true), loadSettings(), loadOwnerMemoryPanel()]);
+      }
+
+      boot();
+    })();

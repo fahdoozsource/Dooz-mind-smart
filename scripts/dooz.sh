@@ -94,14 +94,51 @@ case "$CMD" in
     open_browser_hint
     ;;
   update)
+    shift || true
     DOOZ_NO_PULL=0 auto_update
-    python3 -m unittest discover -s tests -q
+    if [ "${1:-}" = "full" ] || [ "${1:-}" = "--full" ]; then
+      python3 -m unittest discover -s tests -q
+    else
+      echo "[FAST] Running quick syntax check (use 'dooz test' or 'dooz update full' for all tests)..."
+      python3 -m py_compile *.py && bash -n scripts/*.sh
+      echo "[OK] Quick check passed."
+    fi
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
     open_browser_hint
     ;;
+  test)
+    python3 -W default -m unittest discover -s tests -q
+    ;;
   stop)
+    touch data/.stopped
+    pkill -f '[z]imil_watchdog.sh' 2>/dev/null || true
+    pkill -f '[c]loudflared tunnel' 2>/dev/null || true
+    termux-wake-unlock 2>/dev/null || true
     bash scripts/stop.sh
+    echo "[OK] Stopped Zimil server, cloudflared tunnel, watchdog & released wake-lock."
+    ;;
+  eco)
+    mkdir -p data
+    touch data/.eco_mode
+    pkill -f '[c]loudflared tunnel' 2>/dev/null || true
+    termux-wake-unlock 2>/dev/null || true
+    echo "[ECO] Tunnel stopped & wake-lock released to save battery. Local Zimil stays ready at http://127.0.0.1:${PORT}/"
+    echo "[TIP] Run 'dooz turbo' whenever you want public cloudflared access back."
+    ;;
+  turbo)
+    mkdir -p data
+    rm -f data/.eco_mode data/.stopped
+    termux-wake-lock 2>/dev/null || true
+    if ! pgrep -f '[p]ython3 web_app.py' >/dev/null 2>&1; then
+      DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    fi
+    if command -v cloudflared >/dev/null 2>&1 && ! pgrep -f '[c]loudflared tunnel' >/dev/null 2>&1; then
+      nohup cloudflared tunnel --retries 999 --url "http://127.0.0.1:${PORT}" > data/tunnel.log 2>&1 &
+      sleep 3
+      grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' data/tunnel.log | tail -n 1 || true
+    fi
+    echo "[TURBO] Full auto-reconnect mode active."
     ;;
   status)
     bash scripts/status.sh
@@ -144,6 +181,10 @@ case "$CMD" in
     chmod +x scripts/termux_boot_install.sh
     bash scripts/termux_boot_install.sh
     ;;
+  tg-hook)
+    shift || true
+    python3 scripts/tg_setup.py "$@"
+    ;;
   help|-h|--help)
     cat << 'EOF'
 dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
@@ -155,11 +196,16 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
+  dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice notes) & print t.me link
   dooz no-pull      Start immediately without checking GitHub
-  dooz update       Pull updates + run tests + restart server
+  dooz update       Fast update from GitHub + syntax check (<2s) + restart server
+  dooz update full  Pull updates + run full test suite + restart server
+  dooz test         Run full offline unit test suite
   dooz restart      Restart server with update check
   dooz status       Show server status and recent logs
-  dooz stop         Stop server and free port 8080
+  dooz eco          Battery saver: stop tunnel & wake-lock (keeps local Zimil ready)
+  dooz turbo        Resume public cloudflared tunnel + wake-lock + auto-reconnect
+  dooz stop         Stop server, tunnel, watchdog & free port 8080
   dooz logs         Follow live server logs
   dooz ask "..."    Translate plain English/Arabic request into a safe Termux command
   dooz safe-pip X   Safe wheel-only pip install (blocks heavy native pkgs like numpy)
