@@ -1617,6 +1617,22 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             handler=_tool_generate_image,
         )
     )
+    def _tool_generate_video(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+        from zimil_suite import generate_video_storyboard
+
+        prompt_v = str(args.get("prompt") or "").strip()
+        dur = int(args.get("duration_sec") or 5)
+        return generate_video_storyboard(prompt_v, out_dir=config.get_generated_videos_dir(), duration_sec=dur)
+
+    registry.register(
+        ToolDefinition(
+            name="generate_video",
+            description="توليد فيديو MP4 متحرك HD (يستخدم FLUX.1 + حركة كاميرا ffmpeg عند توفر Cloudflare أو كانفاس متحرك محلي بـ ffmpeg فوراً بدون كرت شاشة).",
+            permission="workspace_write",
+            parameters={"prompt": "وصف الفيديو المطلوب", "duration_sec": "المدة بالثواني (3 إلى 15)"},
+            handler=_tool_generate_video,
+        )
+    )
     registry.register(
         ToolDefinition(
             name="github_branch_write",

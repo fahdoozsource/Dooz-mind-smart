@@ -354,6 +354,11 @@ def get_generated_dir(base_data_dir: Path | None = None) -> Path:
     return root / "generated"
 
 
+def get_generated_videos_dir(base_data_dir: Path | None = None) -> Path:
+    root = Path(base_data_dir).resolve() if base_data_dir is not None else DATA_DIR
+    return root / "generated_videos"
+
+
 _ALLOWED_ENV_KEYS = {"GITHUB_TOKEN", "GITHUB_USERNAME"}
 
 

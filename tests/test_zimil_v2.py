@@ -39,13 +39,16 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 9)
+        self.assertEqual(len(agents.AGENT_ROSTER), 12)
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
         self.assertEqual(code_task["specialist"]["id"], "mohandisko")
         self.assertIsNotNone(code_task["reviewer"])
         self.assertEqual(code_task["reviewer"]["id"], "modakikko")
+        self.assertEqual(agents.assign_agents("حلل لغة جسد شخص في الفيديو ده")["specialist"]["id"], "nafsangy")
+        self.assertEqual(agents.assign_agents("تقييم الوكلاء وتأهيل وكيل جديد HR")["specialist"]["id"], "hr_modarreb")
+        self.assertEqual(agents.assign_agents("شغل مراجعة دورية على نموذج ميت")["specialist"]["id"], "moragaa")
         amb = agents.assign_agents("اعمل لي مشروع كامل", tier="balanced")
         self.assertTrue(amb["confirm_needed"])
 
@@ -145,7 +148,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 23)
+        self.assertEqual(len(names), 24)
         self.assertIn("generate_image", names)
 
         owner_ctx = ToolContext(allow_write=True, user_role="owner")
@@ -218,9 +221,10 @@ class TestZimilDooZV2Core(unittest.TestCase):
         from router_memory import MemoryStore, ModelRouter, RuntimeConfigStore, classify_prompt
         from tools.registry import ToolRegistry
 
-        # 9 agents including محقّقكو
-        self.assertEqual(len(AGENT_ROSTER), 9)
-        self.assertTrue(any(a["id"] == "mohaqqeqko" for a in AGENT_ROSTER))
+        # 12 agents including محقّقكو, Behavioral Analyst, HR, and Periodic Auditor
+        self.assertEqual(len(AGENT_ROSTER), 12)
+        for aid in ("mohaqqeqko", "nafsangy", "hr_modarreb", "moragaa"):
+            self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
         # Faster smart routing: regular code/algorithm -> medium; explicit deep proof -> high
         self.assertEqual(classify_prompt("اكتب كود خوارزمية prefix sum")["thinking_level"], "medium")
@@ -285,11 +289,11 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
         self.assertEqual(health["version"], "2.3.0")
-        self.assertEqual(health["tools_count"], 23)
+        self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 9)
+        self.assertEqual(len(ag["agents"]), 12)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -466,6 +470,71 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.state.chats.append_message(c2_id, "user", "أهلاً كيف حالك")
         s_hits = self.state.chats.search_other_sessions("numpy termux", exclude_chat_id=c2_id)
         self.assertEqual(s_hits[0]["id"], c1_id)
+
+    def test_v230_suite_practice_agents_audit_providers_and_safe_pip(self) -> None:
+        # 1) Free provider guide (beyond Gemini & OpenRouter)
+        st, pg = self._req("GET", "/api/providers/guide")
+        self.assertEqual(st, 200)
+        pids = {p["id"] for p in pg["providers"]}
+        self.assertTrue({"groq", "mistral", "cloudflare", "cohere", "cerebras", "sambanova", "huggingface"}.issubset(pids))
+
+        # 2) Practice Mode records session & creates candidate lesson with plain_summary
+        st, pr = self._req("POST", "/api/practice/submit", {
+            "platform": "codeforces",
+            "problem_title": "4A Watermelon",
+            "verdict": "accepted",
+            "problem_url": "https://codeforces.com/problemset/problem/4/A",
+            "notes": "Remember w > 2 and w % 2 == 0 edge case (w=2 -> NO).",
+        })
+        self.assertEqual(st, 200)
+        self.assertEqual(pr["item"]["platform"], "codeforces")
+        self.assertIsNotNone(pr["item"]["lesson_id"])
+
+        # 3) Per-agent private memory + majority-vote peer correction
+        st, am = self._req("POST", "/api/agents/memories", {
+            "agent_id": "mohandisko",
+            "note": "Always test w=2 edge case in even-split math problems.",
+            "rounds": 3,
+        })
+        self.assertEqual(st, 200)
+        self.assertEqual(am["counts"]["mohandisko"], 1)
+
+        for voter, vote in (("modakikko", "agree"), ("mohaqqeqko", "agree"), ("bahthangy", "disagree")):
+            st, vt = self._req("POST", "/api/agents/votes", {
+                "proposal_id": "prop_edge_1",
+                "target_agent": "mohandisko",
+                "proposer_agent": "modakikko",
+                "issue": "Forgot w=2 boundary",
+                "proposed_fix": "Add w > 2 guard",
+                "voter_agent": voter,
+                "vote": vote,
+            })
+            self.assertEqual(st, 200)
+        self.assertEqual(vt["status"], "approved")
+        self.assertEqual(vt["agree"], 2)
+
+        # 4) Periodic Auditor respects 72h interval, detects dead/alias models & requires owner approval
+        self.state.runtime_cfg.update({"fallback_models": ["gemini-flash-latest"]})
+        st, ar = self._req("POST", "/api/audit/run", {"force": True, "interval_hours": 72})
+        self.assertEqual(st, 200)
+        self.assertGreaterEqual(ar["new_findings"], 1)
+        fid = ar["findings"][0]["id"]
+        # Skips if run again immediately without force
+        st_skip, ar_skip = self._req("POST", "/api/audit/run", {"force": False, "interval_hours": 72})
+        self.assertEqual(st_skip, 200)
+        self.assertTrue(ar_skip["skipped"])
+        # Approve removes alias model
+        st_res, _ = self._req("POST", "/api/audit/resolve", {"id": fid, "action": "approve"})
+        self.assertEqual(st_res, 200)
+        self.assertNotIn("gemini-flash-latest", self.state.runtime_cfg.get()["fallback_models"])
+
+        # 5) Video path-traversal guard + safe_install.sh blocks numpy
+        st_bad, _ = self._req("GET", "/media/video/../../secret.mp4")
+        self.assertIn(st_bad, (400, 404))
+        import subprocess
+        chk = subprocess.run(["bash", "scripts/safe_install.sh", "numpy"], capture_output=True, text=True)
+        self.assertEqual(chk.returncode, 2)
+        self.assertIn("numpy", chk.stdout)
 
 
 if __name__ == "__main__":

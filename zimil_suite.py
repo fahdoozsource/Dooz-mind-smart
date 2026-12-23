@@ -1,0 +1,769 @@
+"""Zimil Ai v2.3.0 Suite: Multi-provider free guide, model quality benchmark, per-agent memory & voting, Practice Mode, Periodic Auditor, and Video Storyboard generator."""
+
+from __future__ import annotations
+
+import contextlib
+import difflib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any
+
+import config
+
+_SUITE_LOCK = threading.RLock()
+
+# Free / trial LLM providers beyond Gemini & OpenRouter (user-connectable in 1 minute).
+FREE_PROVIDER_GUIDE: list[dict[str, str]] = [
+    {
+        "id": "groq",
+        "name": "Groq Cloud",
+        "env_key": "GROQ_API_KEY",
+        "signup_url": "https://console.groq.com/keys",
+        "free_note": "سرعة خارقة + حصة يومية مجانية سخية (Llama 3.3 / Qwen / DeepSeek)",
+        "best_for": "الدردشة الفورية والمحادثة المباشرة الصوتية",
+    },
+    {
+        "id": "mistral",
+        "name": "Mistral La Plateforme",
+        "env_key": "MISTRAL_API_KEY",
+        "signup_url": "https://console.mistral.ai/api-keys/",
+        "free_note": "باقة Experiment مجانية ممتازة لـ Codestral وMistral Small",
+        "best_for": "كتابة ومراجعة الكود والتحليل المنطقي",
+    },
+    {
+        "id": "cloudflare",
+        "name": "Cloudflare Workers AI",
+        "env_key": "CLOUDFLARE_API_TOKEN",
+        "signup_url": "https://dash.cloudflare.com/profile/api-tokens",
+        "free_note": "10,000 Neurons يومياً مجاناً (يدعم Llama + توليد الصور FLUX.1!)",
+        "best_for": "توليد الصور المجاني + احتياطي طوارئ",
+    },
+    {
+        "id": "cohere",
+        "name": "Cohere Trial",
+        "env_key": "COHERE_API_KEY",
+        "signup_url": "https://dashboard.cohere.com/api-keys",
+        "free_note": "حصة تجربة مجانية شهرية لـ Command-A / Command-R",
+        "best_for": "التلخيص والبحث واستخراج الحقائق",
+    },
+    {
+        "id": "cerebras",
+        "name": "Cerebras Inference",
+        "env_key": "CEREBRAS_API_KEY",
+        "signup_url": "https://cloud.cerebras.ai/",
+        "free_note": "أسرع Inference متاح مجاناً (حصة يومية مجانية عالية)",
+        "best_for": "الردود الفورية السريعة والتحليل البرمجي",
+    },
+    {
+        "id": "sambanova",
+        "name": "SambaNova Cloud",
+        "env_key": "SAMBANOVA_API_KEY",
+        "signup_url": "https://cloud.sambanova.ai/apis",
+        "free_note": "رصيد مجاني لتجربة Llama 3.3 70B وDeepSeek R1",
+        "best_for": "التفكير العميق وحل المسائل المعقدة",
+    },
+    {
+        "id": "huggingface",
+        "name": "Hugging Face Inference",
+        "env_key": "HF_TOKEN",
+        "signup_url": "https://huggingface.co/settings/tokens",
+        "free_note": "توكن مجاني لتجربة مئات النماذج المفتوحة (Qwen / Gemma / FLUX)",
+        "best_for": "تجربة نماذج مفتوحة المصدر وصور/فيديو سحابي",
+    },
+]
+
+
+def get_providers_setup_guide() -> list[dict[str, Any]]:
+    """Return free-provider connection guide enriched with live configured status (no secrets exposed!)."""
+    out: list[dict[str, Any]] = []
+    for item in FREE_PROVIDER_GUIDE:
+        env_key = item["env_key"]
+        configured = bool((os.environ.get(env_key) or "").strip())
+        if item["id"] == "cloudflare":
+            configured = configured and bool((os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip())
+        out.append({**item, "configured": configured})
+    return out
+
+
+PRACTICE_PLATFORMS: list[dict[str, str]] = [
+    {"id": "codeforces", "name": "Codeforces", "url": "https://codeforces.com/problemset", "focus": "خوارزميات ومسابقات برمجية مجانية 100%"},
+    {"id": "leetcode", "name": "LeetCode", "url": "https://leetcode.com/problemset/", "focus": "مقابلات العمل وهياكل البيانات"},
+    {"id": "hackerrank", "name": "HackerRank", "url": "https://www.hackerrank.com/domains/python", "focus": "تدريب عملي من الصفر في Python/SQL/Linux"},
+    {"id": "cses", "name": "CSES Problem Set", "url": "https://cses.fi/problemset/", "focus": "300 مسألة أساسية نظيفة بدون تعقيد"},
+    {"id": "atcoder", "name": "AtCoder", "url": "https://atcoder.jp/", "focus": "مسائل رياضيات وبرمجة واضحة ومنظمة"},
+    {"id": "exercism", "name": "Exercism", "url": "https://exercism.org/tracks", "focus": "تمارين لغات برمجة متعددة + مراجعة مجانية"},
+    {"id": "projecteuler", "name": "Project Euler", "url": "https://projecteuler.net/archives", "focus": "رياضيات × برمجة عميقة"},
+]
+
+
+def _call_single_model_text(model_id: str, prompt: str, timeout: int = 15) -> tuple[bool, str, int, str]:
+    """Run one lightweight completion against a model ID without touching chat history."""
+    from providers_extra import call_cloudflare_chat, call_cohere_chat, call_mistral_chat
+    from router_memory import _call_gemini, _call_openai_compatible
+
+    t0 = time.monotonic()
+    mid = (model_id or "").strip()
+    prov = config.infer_provider(mid)
+    try:
+        if prov == "gemini":
+            key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+            if not key:
+                return False, "", 0, "GEMINI_API_KEY غير مضبوط"
+            res = _call_gemini(mid, "Reply concisely.", [], prompt, 0.0, 220, key, None, "minimal", False, [], [], timeout)
+            txt = str(res.get("text") or "")
+        elif prov == "groq":
+            key = (os.environ.get("GROQ_API_KEY") or "").strip()
+            if not key:
+                return False, "", 0, "GROQ_API_KEY غير مضبوط"
+            res = _call_openai_compatible("https://api.groq.com/openai/v1/chat/completions", key, mid, "Reply concisely.", [], prompt, 0.0, 220, timeout)
+            txt = str(res.get("text") or "")
+        elif prov == "openrouter":
+            key = (os.environ.get("OPENROUTER_API_KEY") or "").strip()
+            if not key:
+                return False, "", 0, "OPENROUTER_API_KEY غير مضبوط"
+            res = _call_openai_compatible("https://openrouter.ai/api/v1/chat/completions", key, mid, "Reply concisely.", [], prompt, 0.0, 220, timeout)
+            txt = str(res.get("text") or "")
+        elif prov == "mistral":
+            res = call_mistral_chat(mid, "Reply concisely.", [], prompt, 0.0, 220, timeout=timeout)
+            txt = str(res.get("text") or "")
+        elif prov == "cohere":
+            res = call_cohere_chat(mid, "Reply concisely.", [], prompt, 0.0, 220, timeout=timeout)
+            txt = str(res.get("text") or "")
+        elif prov == "cloudflare":
+            res = call_cloudflare_chat(mid, "Reply concisely.", [], prompt, 0.0, 220, timeout=timeout)
+            txt = str(res.get("text") or "")
+        else:
+            return False, "", 0, f"مزود غير مدعوم بعد للاختبار: {prov}"
+        ms = int((time.monotonic() - t0) * 1000)
+        return True, txt.strip(), ms, ""
+    except Exception as exc:
+        ms = int((time.monotonic() - t0) * 1000)
+        return False, "", ms, str(exc)[:180]
+
+
+def benchmark_model_quality(model_id: str, timeout: int = 15) -> dict[str, Any]:
+    """Run a real 3-part quality card (speed, Arabic clarity, strict JSON/logic) before adding a model."""
+    mid = (model_id or "").strip()
+    if not mid:
+        return {"ok": False, "error": "model_id مطلوب"}
+
+    ok1, ar_txt, ms1, err1 = _call_single_model_text(
+        mid,
+        "اشرح في جملة عربية واحدة فقط ما الفرق بين القائمة List والمجموعة Set في بايثون.",
+        timeout=timeout,
+    )
+    if not ok1:
+        return {
+            "ok": False,
+            "id": mid,
+            "provider": config.infer_provider(mid),
+            "latency_ms": ms1,
+            "error": err1 or "فشل اختبار الاتصال",
+        }
+
+    # Arabic quality heuristic: actually replied in Arabic with core concepts.
+    has_arabic = bool(re.search(r"[\u0600-\u06FF]{4,}", ar_txt))
+    mentions_diff = any(w in ar_txt.lower() for w in ("مكرر", "تكرار", "ترتيب", "فريد", "مرتب", "duplicate", "unique", "order"))
+    arabic_score = 10 if (has_arabic and mentions_diff and len(ar_txt) >= 20) else (6 if has_arabic else 3)
+
+    ok2, json_txt, ms2, _err2 = _call_single_model_text(
+        mid,
+        'Return ONLY valid JSON with no markdown: {"sum": 17, "is_prime": true} for 9+8.',
+        timeout=timeout,
+    )
+    code_score = 0
+    if ok2 and json_txt:
+        cleaned = re.sub(r"^```[a-z]*\s*|\s*```$", "", json_txt.strip(), flags=re.I)
+        try:
+            parsed = json.loads(cleaned)
+            if parsed.get("sum") == 17 and parsed.get("is_prime") is True:
+                code_score = 10
+            elif parsed.get("sum") == 17:
+                code_score = 7
+            else:
+                code_score = 4
+        except Exception:
+            code_score = 6 if ("17" in json_txt and "true" in json_txt.lower()) else 2
+
+    avg_ms = int((ms1 + (ms2 or ms1)) / 2)
+    speed_score = 10 if avg_ms <= 1200 else (8 if avg_ms <= 2800 else (6 if avg_ms <= 5500 else 4))
+    speed_label = "سريع جداً ⚡" if avg_ms <= 1200 else ("سريع 👍" if avg_ms <= 2800 else ("متوسط ⏱" if avg_ms <= 5500 else "بطيء 🐢"))
+    overall = round((arabic_score * 0.4) + (code_score * 0.4) + (speed_score * 0.2), 1)
+    verdict = (
+        "ممتاز — مناسب كاحتياطي أول!" if overall >= 8.5
+        else ("جيد — مناسب كاحتياطي تاني" if overall >= 6.5 else "ضعيف — الأفضل تجاهله")
+    )
+    return {
+        "ok": True,
+        "id": mid,
+        "provider": config.infer_provider(mid),
+        "latency_ms": avg_ms,
+        "speed_label": speed_label,
+        "arabic_score": arabic_score,
+        "code_score": code_score,
+        "speed_score": speed_score,
+        "overall_score": overall,
+        "verdict": verdict,
+        "sample_ar": ar_txt[:160],
+    }
+
+
+def _connect(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), timeout=20.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=15000")
+    return conn
+
+
+class AgentMemoryHub:
+    """SQLite store for per-agent private memories, majority-vote peer review, Practice Mode, and Periodic Audit."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+        self._init_schema()
+
+    def _init_schema(self) -> None:
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS agent_memories (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        agent_id TEXT NOT NULL,
+                        kind TEXT NOT NULL DEFAULT 'lesson',
+                        note TEXT NOT NULL,
+                        correction TEXT NOT NULL DEFAULT '',
+                        rounds INTEGER NOT NULL DEFAULT 1,
+                        source TEXT NOT NULL DEFAULT 'self-review',
+                        rolled_up INTEGER NOT NULL DEFAULT 0,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS agent_votes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        proposal_id TEXT NOT NULL,
+                        target_agent TEXT NOT NULL,
+                        proposer_agent TEXT NOT NULL,
+                        issue TEXT NOT NULL,
+                        proposed_fix TEXT NOT NULL DEFAULT '',
+                        voter_agent TEXT NOT NULL,
+                        vote TEXT NOT NULL,
+                        evidence TEXT NOT NULL DEFAULT '',
+                        created_at REAL NOT NULL,
+                        UNIQUE(proposal_id, voter_agent)
+                    );
+                    CREATE TABLE IF NOT EXISTS practice_sessions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        platform TEXT NOT NULL,
+                        problem_title TEXT NOT NULL,
+                        problem_url TEXT NOT NULL DEFAULT '',
+                        verdict TEXT NOT NULL DEFAULT 'pending',
+                        notes TEXT NOT NULL DEFAULT '',
+                        solution_snippet TEXT NOT NULL DEFAULT '',
+                        lesson_id INTEGER,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS audit_findings (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        kind TEXT NOT NULL,
+                        target_ref TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        proposed_action TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'pending',
+                        created_at REAL NOT NULL,
+                        resolved_at REAL
+                    );
+                    """
+                )
+                conn.commit()
+
+    # ---- Per-agent private memory ----
+    def add_agent_memory(
+        self,
+        agent_id: str,
+        note: str,
+        kind: str = "lesson",
+        correction: str = "",
+        rounds: int = 1,
+        source: str = "self-review",
+    ) -> dict[str, Any]:
+        clean_agent = re.sub(r"[^a-z0-9_]", "", (agent_id or "bashmodeer").lower())[:32] or "bashmodeer"
+        clean_note = (note or "").strip()[:500]
+        if not clean_note:
+            raise ValueError("نص الملاحظة مطلوب")
+        now = time.time()
+        clamped_rounds = max(1, min(5, int(rounds)))
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                cur = conn.execute(
+                    "INSERT INTO agent_memories (agent_id, kind, note, correction, rounds, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (clean_agent, (kind or "lesson")[:32], clean_note, (correction or "")[:500], clamped_rounds, (source or "self-review")[:48], now),
+                )
+                conn.commit()
+                return {
+                    "id": cur.lastrowid,
+                    "agent_id": clean_agent,
+                    "kind": kind,
+                    "note": clean_note,
+                    "correction": correction,
+                    "rounds": clamped_rounds,
+                    "source": source,
+                    "created_at": now,
+                }
+
+    def list_agent_memories(self, agent_id: str | None = None, limit: int = 60) -> list[dict[str, Any]]:
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                if agent_id:
+                    rows = conn.execute(
+                        "SELECT * FROM agent_memories WHERE agent_id = ? ORDER BY created_at DESC LIMIT ?",
+                        (agent_id, max(1, min(200, int(limit)))),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM agent_memories ORDER BY created_at DESC LIMIT ?",
+                        (max(1, min(200, int(limit))),),
+                    ).fetchall()
+                return [dict(r) for r in rows]
+
+    def agent_memory_counts(self) -> dict[str, int]:
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                rows = conn.execute("SELECT agent_id, COUNT(*) AS cnt FROM agent_memories GROUP BY agent_id").fetchall()
+                return {str(r["agent_id"]): int(r["cnt"]) for r in rows}
+
+    # ---- Majority-vote peer error review ----
+    def cast_peer_vote(
+        self,
+        proposal_id: str,
+        target_agent: str,
+        proposer_agent: str,
+        issue: str,
+        proposed_fix: str,
+        voter_agent: str,
+        vote: str,
+        evidence: str = "",
+        quorum: int = 3,
+    ) -> dict[str, Any]:
+        pid = (proposal_id or "").strip()[:64] or f"prop_{uuid.uuid4().hex[:8]}"
+        v = "agree" if str(vote).lower() in ("agree", "yes", "approve", "موافق", "1", "true") else "disagree"
+        now = time.time()
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO agent_votes (proposal_id, target_agent, proposer_agent, issue, proposed_fix, voter_agent, vote, evidence, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(proposal_id, voter_agent) DO UPDATE SET vote=excluded.vote, evidence=excluded.evidence, created_at=excluded.created_at
+                    """,
+                    (pid, target_agent[:32], proposer_agent[:32], issue[:300], proposed_fix[:400], voter_agent[:32], v, evidence[:300], now),
+                )
+                conn.commit()
+                rows = conn.execute("SELECT vote FROM agent_votes WHERE proposal_id = ?", (pid,)).fetchall()
+        agree = sum(1 for r in rows if r["vote"] == "agree")
+        disagree = sum(1 for r in rows if r["vote"] == "disagree")
+        total = agree + disagree
+        status = "pending"
+        if total >= max(1, quorum):
+            status = "approved" if agree > disagree else "rejected"
+        return {
+            "proposal_id": pid,
+            "agree": agree,
+            "disagree": disagree,
+            "total": total,
+            "quorum": quorum,
+            "status": status,
+        }
+
+    def list_peer_votes(self, limit: int = 30) -> list[dict[str, Any]]:
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                rows = conn.execute(
+                    """
+                    SELECT proposal_id, target_agent, proposer_agent, issue, proposed_fix,
+                           SUM(CASE WHEN vote='agree' THEN 1 ELSE 0 END) AS agree,
+                           SUM(CASE WHEN vote='disagree' THEN 1 ELSE 0 END) AS disagree,
+                           MAX(created_at) AS updated_at
+                    FROM agent_votes
+                    GROUP BY proposal_id
+                    ORDER BY updated_at DESC
+                    LIMIT ?
+                    """,
+                    (max(1, min(100, int(limit))),),
+                ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            total = int(d["agree"] or 0) + int(d["disagree"] or 0)
+            d["status"] = "pending" if total < 3 else ("approved" if d["agree"] > d["disagree"] else "rejected")
+            out.append(d)
+        return out
+
+    # ---- Practice Mode ----
+    def record_practice(
+        self,
+        platform: str,
+        problem_title: str,
+        verdict: str,
+        problem_url: str = "",
+        notes: str = "",
+        solution_snippet: str = "",
+        memory_store: Any = None,
+    ) -> dict[str, Any]:
+        clean_plat = (platform or "codeforces").strip().lower()[:32]
+        clean_title = (problem_title or "").strip()[:160]
+        if not clean_title:
+            raise ValueError("عنوان المسألة مطلوب")
+        clean_verdict = (verdict or "pending").strip().lower()[:24]
+        if clean_verdict not in ("accepted", "wrong_answer", "time_limit", "runtime_error", "pending"):
+            clean_verdict = "pending"
+        lesson_id: int | None = None
+        if memory_store is not None and clean_verdict != "pending":
+            kind = "pattern" if clean_verdict == "accepted" else "mistake"
+            plain = (
+                f"في مسألة ({clean_title}) على {clean_plat}: النتيجة كانت {clean_verdict}. "
+                + (f"السبب/الملاحظة: {notes[:180]}" if notes else "راجع الحل وحالات الحدّ القصوى قبل التقديم.")
+            )
+            saved = memory_store.save_lesson(
+                kind=kind,
+                title=f"[{clean_plat}] {clean_title} ({clean_verdict})",
+                root_cause=(notes or f"Practice judge verdict: {clean_verdict}")[:350],
+                fix=(solution_snippet or notes or "Verify edge cases & time complexity in sandbox_verify.")[:700],
+                status="candidate",
+                source_model="practice-mode",
+                confidence=0.9 if clean_verdict == "accepted" else 0.75,
+                evidence=problem_url or clean_plat,
+                tags=f"practice,{clean_plat},{clean_verdict}",
+                plain_summary=plain[:400],
+            )
+            if saved:
+                latest = memory_store.list_lessons(limit=1, status="candidate")
+                if latest:
+                    lesson_id = int(latest[0]["id"])
+        now = time.time()
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                cur = conn.execute(
+                    """
+                    INSERT INTO practice_sessions (platform, problem_title, problem_url, verdict, notes, solution_snippet, lesson_id, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (clean_plat, clean_title, (problem_url or "")[:300], clean_verdict, (notes or "")[:600], (solution_snippet or "")[:1200], lesson_id, now),
+                )
+                conn.commit()
+                pid = int(cur.lastrowid)
+        return {
+            "id": pid,
+            "platform": clean_plat,
+            "problem_title": clean_title,
+            "problem_url": problem_url,
+            "verdict": clean_verdict,
+            "lesson_id": lesson_id,
+            "created_at": now,
+        }
+
+    def list_practice(self, limit: int = 25) -> list[dict[str, Any]]:
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                rows = conn.execute(
+                    "SELECT * FROM practice_sessions ORDER BY created_at DESC LIMIT ?",
+                    (max(1, min(100, int(limit))),),
+                ).fetchall()
+                return [dict(r) for r in rows]
+
+    # ---- Periodic Auditor (dead models & duplicate/conflicting General Memory lessons) ----
+    def list_audit_findings(self, status: str | None = "pending", limit: int = 50) -> list[dict[str, Any]]:
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                if status:
+                    rows = conn.execute(
+                        "SELECT * FROM audit_findings WHERE status = ? ORDER BY created_at DESC LIMIT ?",
+                        (status, max(1, min(100, int(limit)))),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM audit_findings ORDER BY created_at DESC LIMIT ?",
+                        (max(1, min(100, int(limit))),),
+                    ).fetchall()
+                return [dict(r) for r in rows]
+
+    def _add_finding_once(self, kind: str, target_ref: str, title: str, reason: str, proposed_action: str) -> bool:
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                exists = conn.execute(
+                    "SELECT id FROM audit_findings WHERE kind = ? AND target_ref = ? AND status = 'pending' LIMIT 1",
+                    (kind, target_ref),
+                ).fetchone()
+                if exists:
+                    return False
+                conn.execute(
+                    "INSERT INTO audit_findings (kind, target_ref, title, reason, proposed_action, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+                    (kind, target_ref[:160], title[:180], reason[:400], proposed_action[:120], time.time()),
+                )
+                conn.commit()
+                return True
+
+    def run_periodic_audit(
+        self,
+        memory_store: Any,
+        model_health: dict[str, dict[str, Any]],
+        fallback_models: list[str],
+        interval_hours: int = 72,
+        last_run_at: float = 0.0,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Audit dead models + duplicate/conflicting General Memory lessons only when due (default every 72h / 3 days)."""
+        now = time.time()
+        elapsed_h = (now - float(last_run_at or 0.0)) / 3600.0
+        if not force and last_run_at and elapsed_h < max(1, int(interval_hours)):
+            return {
+                "ok": True,
+                "skipped": True,
+                "next_due_hours": round(max(0.0, interval_hours - elapsed_h), 1),
+                "new_findings": 0,
+                "findings": self.list_audit_findings("pending"),
+            }
+
+        new_cnt = 0
+        # 1) Underperforming / dead models (requires owner approval before removing!)
+        for mid in list(fallback_models or []):
+            st = model_health.get(mid) or {}
+            reqs = int(st.get("requests") or 0)
+            if "success_rate" in st:
+                rate = float(st.get("success_rate") or 0.0)
+            else:
+                ok_cnt = int(st.get("successes") or st.get("ok") or 0)
+                rate = (ok_cnt / reqs * 100.0) if reqs else 100.0
+            if reqs >= 5 and rate < 35.0:
+                if self._add_finding_once(
+                    "dead_model",
+                    mid,
+                    f"نموذج ضعيف أو متعطل: {mid}",
+                    f"نسبة النجاح {rate:.0f}% فقط خلال آخر {reqs} محاولة — بيبطّئ الرد ويزوّد الأخطاء.",
+                    "remove_fallback",
+                ):
+                    new_cnt += 1
+            elif any(tok in mid.lower() for tok in ("-latest", "exp-", "preview-0")):
+                if self._add_finding_once(
+                    "dead_model",
+                    mid,
+                    f"اسم مكرر/مؤقت: {mid}",
+                    "الأسماء اللي بتنتهي بـ latest أو exp بتتغير أو تتوقف فجأة وتستهلك مساحة من الاحتياطي.",
+                    "remove_fallback",
+                ):
+                    new_cnt += 1
+
+        # 2) Duplicate or conflicting lessons in General Memory (verified)
+        verified = memory_store.list_lessons(limit=200, status="verified")
+        for i in range(len(verified)):
+            a = verified[i]
+            ta = str(a.get("title") or "").strip().lower()
+            for j in range(i + 1, min(len(verified), i + 40)):
+                b = verified[j]
+                tb = str(b.get("title") or "").strip().lower()
+                if not ta or not tb:
+                    continue
+                sim = difflib.SequenceMatcher(None, ta, tb).ratio()
+                if sim >= 0.80:
+                    target = f"lesson:{b['id']}"
+                    if self._add_finding_once(
+                        "duplicate_lesson",
+                        target,
+                        f"درس مكرر بنسبة {sim*100:.0f}%: {b.get('title','')[:60]}",
+                        f"يشبه كثيراً الدرس #{a['id']} ({a.get('title','')[:60]}) — يُنصح بدمجه أو حذف النسخة المكررة بعد موافقتك.",
+                        f"delete_lesson:{b['id']}",
+                    ):
+                        new_cnt += 1
+        return {
+            "ok": True,
+            "skipped": False,
+            "ran_at": now,
+            "interval_hours": interval_hours,
+            "new_findings": new_cnt,
+            "findings": self.list_audit_findings("pending"),
+        }
+
+    def resolve_finding(
+        self,
+        finding_id: int,
+        action: str,
+        memory_store: Any = None,
+        runtime_cfg: Any = None,
+    ) -> dict[str, Any]:
+        """Apply owner-approved cleanup (remove dead model / delete duplicate lesson) or reject safely."""
+        act = (action or "").strip().lower()
+        if act not in ("approve", "reject"):
+            return {"ok": False, "error": "action يجب أن يكون approve أو reject"}
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute("SELECT * FROM audit_findings WHERE id = ?", (int(finding_id),)).fetchone()
+                if not row:
+                    return {"ok": False, "error": "العنصر غير موجود"}
+                item = dict(row)
+                if act == "approve":
+                    if item["kind"] == "dead_model" and runtime_cfg is not None:
+                        cur = list(runtime_cfg.get().get("fallback_models") or [])
+                        new_fb = [m for m in cur if m != item["target_ref"]]
+                        runtime_cfg.update({"fallback_models": new_fb})
+                    elif item["kind"] == "duplicate_lesson" and memory_store is not None:
+                        m = re.match(r"delete_lesson:(\d+)", str(item.get("proposed_action") or ""))
+                        if m:
+                            memory_store.delete_lesson(int(m.group(1)))
+                new_status = "approved" if act == "approve" else "rejected"
+                conn.execute(
+                    "UPDATE audit_findings SET status = ?, resolved_at = ? WHERE id = ?",
+                    (new_status, time.time(), int(finding_id)),
+                )
+                conn.commit()
+        return {"ok": True, "id": int(finding_id), "status": new_status}
+
+
+def generate_video_storyboard(
+    prompt: str,
+    out_dir: Path | None = None,
+    duration_sec: int = 5,
+    image_path: str | None = None,
+) -> dict[str, Any]:
+    """Generate a lightweight MP4 video (via Veo API if enabled, else instant local ffmpeg HD animated storyboard)."""
+    clean_prompt = (prompt or "").strip()
+    if not clean_prompt:
+        return {"ok": False, "error": "اكتب وصف الفيديو المطلوب أولاً."}
+    target_dir = Path(out_dir) if out_dir else (config.DATA_DIR / "generated_videos")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dur = max(3, min(15, int(duration_sec)))
+    fname = f"zimil_{int(time.time())}_{uuid.uuid4().hex[:6]}.mp4"
+    out_path = target_dir / fname
+
+    # Optional: try Cloudflare FLUX.1 hero frame so ffmpeg animates a real AI-generated visual (Ken Burns zoom!)
+    frame_path: Path | None = Path(image_path) if (image_path and Path(image_path).is_file()) else None
+    used_mode = "ffmpeg-gradient"
+    if frame_path is None and os.environ.get("CLOUDFLARE_API_TOKEN") and os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
+        try:
+            from providers_extra import generate_image_cloudflare
+            img_res = generate_image_cloudflare(clean_prompt, out_dir=config.get_generated_dir())
+            candidate = config.get_generated_dir() / str(img_res.get("filename") or "")
+            if candidate.is_file():
+                frame_path = candidate
+                used_mode = "flux+ffmpeg-kenburns"
+        except Exception:
+            frame_path = None
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"ok": False, "error": "أداة ffmpeg غير متاحة — شغّل: pkg install -y ffmpeg"}
+
+    if frame_path is not None and frame_path.is_file():
+        frames = dur * 25
+        vf = (
+            f"scale=1280:720:force_original_aspect_ratio=increase,"
+            f"crop=1280:720,"
+            f"zoompan=z='min(zoom+0.0012,1.18)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1280x720:fps=25"
+        )
+        cmd = [
+            ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+            "-loop", "1", "-i", str(frame_path),
+            "-vf", vf, "-t", str(dur),
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            str(out_path),
+        ]
+    else:
+        # Instant pure-ffmpeg sleek animated dark-cyan motion canvas (zero GPU / zero API cost!)
+        cmd = [
+            ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi",
+            "-i", f"color=c=#081221:s=1280x720:d={dur}:r=25",
+            "-vf", "geq=r='10+18*sin(2*PI*(X/W+T/3))':g='22+48*sin(2*PI*(Y/H+T/4))':b='48+90*cos(2*PI*(X/W-T/5))'",
+            "-t", str(dur),
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            str(out_path),
+        ]
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0 or not out_path.is_file():
+            return {"ok": False, "error": f"فشل إنشاء الفيديو عبر ffmpeg: {(proc.stderr or '')[:180]}"}
+    except Exception as exc:
+        return {"ok": False, "error": f"تعذر تشغيل ffmpeg: {exc}"}
+
+    return {
+        "ok": True,
+        "filename": fname,
+        "url": f"/media/video/{fname}",
+        "mode": used_mode,
+        "duration_sec": dur,
+        "size_bytes": out_path.stat().st_size,
+        "note": (
+            "تم توليد فيديو متحرك HD باستخدام صورة FLUX.1 + حركة كاميرا ffmpeg!"
+            if used_mode == "flux+ffmpeg-kenburns"
+            else "تم توليد فيديو تجريبي متحرك بـ ffmpeg محلياً (لتحريك صور AI فعلياً اضبط مفتاح Cloudflare FLUX.1 أو أضف صورة مرفقة)."
+        ),
+    }
+
+
+def get_github_diff_summary(repo: str, branch: str = "") -> dict[str, Any]:
+    """Fetch live branch diff stats (+adds/-dels & changed files) for the sleek GitHub bar."""
+    clean_repo = (repo or "").strip()
+    if not clean_repo or "/" not in clean_repo:
+        return {"ok": False, "error": "repo غير صالح"}
+    gh_bin = shutil.which("gh")
+    base_branch = "main"
+    if not gh_bin:
+        return {"ok": False, "repo": clean_repo, "branch": branch or base_branch, "error": "gh غير مثبت"}
+    try:
+        if not branch:
+            proc_b = subprocess.run([gh_bin, "api", f"repos/{clean_repo}", "--jq", ".default_branch"], capture_output=True, text=True, timeout=10)
+            if proc_b.returncode == 0 and proc_b.stdout.strip():
+                branch = proc_b.stdout.strip()
+        if branch == base_branch:
+            return {"ok": True, "repo": clean_repo, "branch": branch, "additions": 0, "deletions": 0, "files": [], "pr_url": ""}
+        proc = subprocess.run(
+            [gh_bin, "api", f"repos/{clean_repo}/compare/{base_branch}...{branch}"],
+            capture_output=True, text=True, timeout=15,
+        )
+        if proc.returncode != 0:
+            return {"ok": False, "repo": clean_repo, "branch": branch, "error": (proc.stderr or "")[:160]}
+        data = json.loads(proc.stdout or "{}")
+        files_out = []
+        adds = 0
+        dels = 0
+        for f in (data.get("files") or [])[:40]:
+            a = int(f.get("additions") or 0)
+            d = int(f.get("deletions") or 0)
+            adds += a
+            dels += d
+            files_out.append({"filename": f.get("filename", ""), "status": f.get("status", "modified"), "additions": a, "deletions": d})
+        pr_url = ""
+        proc_pr = subprocess.run(
+            [gh_bin, "pr", "list", "--repo", clean_repo, "--head", branch, "--state", "open", "--json", "url,number"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if proc_pr.returncode == 0:
+            prs = json.loads(proc_pr.stdout or "[]")
+            if prs:
+                pr_url = str(prs[0].get("url") or "")
+        return {
+            "ok": True,
+            "repo": clean_repo,
+            "branch": branch,
+            "base": base_branch,
+            "additions": adds,
+            "deletions": dels,
+            "files": files_out,
+            "pr_url": pr_url,
+            "compare_url": f"https://github.com/{clean_repo}/compare/{base_branch}...{branch}",
+        }
+    except Exception as exc:
+        return {"ok": False, "repo": clean_repo, "branch": branch, "error": str(exc)[:160]}

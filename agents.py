@@ -83,14 +83,41 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#2dd4bf",
         "description": "يبحث في مصادر موثوقة متعددة (StackOverflow, HackerNews, GitHub, OpenAlex, Wikipedia) ويجرّب الكود بـ sandbox_verify ويشرح ببساطة.",
     },
+    {
+        "id": "nafsangy",
+        "name": "محلل السلوك (اسم مؤقت)",
+        "role": "تحليل السلوك ولغة الجسد والتواصل (غير طبي)",
+        "icon": "🧩",
+        "color": "#c084fc",
+        "description": "يحلّل أسلوب الكلام والنبرة وإشارات الوجه والعينين ولغة الجسد في الصور والفيديو (إنسان أو حيوان) بتعاطف ودون أي تشخيص طبي أو نفسي قاطع.",
+    },
+    {
+        "id": "hr_modarreb",
+        "name": "تدريب وجودة HR (اسم مؤقت)",
+        "role": "تأهيل وتقييم الوكلاء تحت المدير العام",
+        "icon": "🎓",
+        "color": "#f59e0b",
+        "description": "تحت المدير مباشرة: يدرّب أي وكيل جديد على قواعد المشروع وحدود اختصاصه، يقيّم شغل الكل بمعيار 100% (يرفض ما دون ذلك حتى 3 مراجعات).",
+    },
+    {
+        "id": "moragaa",
+        "name": "مراجع الذاكرة والنماذج (اسم مؤقت)",
+        "role": "مراجعة دورية كل 3 أيام (بموافقة المالك)",
+        "icon": "🗂️",
+        "color": "#fb923c",
+        "description": "يفحص دورياً (كل 72 ساعة وليس كل رسالة) النماذج الميتة/الضعيفة والدروس المكررة أو المتعارضة في الذاكرة العامة — ولا يحذف شيئاً إلا بموافقتك.",
+    },
 ]
 
 _AGENT_MAP = {a["id"]: a for a in AGENT_ROSTER}
 _CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```")
 
-_CODE_WORDS = ("كود", "برمج", "عدل", "تعديل", "اكتب", "أصلح", "اصلح", "خطأ", "خطا", "traceback", "bug", "error", "refactor", "```")
+_CODE_WORDS = ("كود", "برمج", "عدل", "تعديل", "اكتب", "أصلح", "اصلح", "خطأ", "خطا", "traceback", "bug", "error", "refactor", "```", "leetcode", "codeforces", "خوارزم")
 _SEARCH_WORDS = ("ابحث", "بحث", "github", "جيتهب", "مستودع", "ملف", "المشروع", "شغال ازاي", "ويب", "انترنت", "نت", "search", "repo")
-_MEDIA_WORDS = ("صورة", "صور", "ارسم", "ولد صورة", "ولّد صورة", "فيديو", "image", "draw", "generate image", "video", "youtube")
+_MEDIA_WORDS = ("صورة", "صور", "ارسم", "ولد صورة", "ولّد صورة", "فيديو", "image", "draw", "generate image", "video", "youtube", "مونتاج", "توليد فيديو")
+_BEHAVIOR_WORDS = ("سلوك", "لغة جسد", "ملامح", "حركة عين", "نفسي", "شخصية", "حيوان", "قطة", "كلب", "مشاعر", "نبرة", "body language", "behavior", "emotion", "expression")
+_HR_WORDS = ("hr", "تقييم الوكلاء", "وكيل جديد", "تدريب وكيل", "تأهيل", "مهام الوكلاء", "تداخل الاختصاصات")
+_AUDIT_WORDS = ("نموذج ميت", "نماذج بايظة", "مراجعة دورية", "دروس مكررة", "مراجعة الذاكرة", "audit models", "dead model")
 _MEMORY_WORDS = ("ذاكرة", "تفتكر", "تعلم", "اتعلم", "درس", "تذكر", "memory", "lesson", "remember")
 _SEC_WORDS = ("أمان", "امان", "نسخ احتياطي", "درايف", "drive", "backup", "ثغرة", "مفتاح", "توكن", "token", "security", "حساب")
 _LINK_WORDS = ("افتح", "شغل", "اربط", "تطبيق", "أداة", "اداة", "تثبيت", "open", "install", "plugin", "termux")
@@ -107,7 +134,13 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
     text = (prompt or "").strip()
     low = text.lower()
 
-    if has_media or any(w in low for w in _MEDIA_WORDS):
+    if any(w in low for w in _HR_WORDS):
+        specialist = "hr_modarreb"
+    elif any(w in low for w in _AUDIT_WORDS):
+        specialist = "moragaa"
+    elif any(w in low for w in _BEHAVIOR_WORDS):
+        specialist = "nafsangy"
+    elif has_media or any(w in low for w in _MEDIA_WORDS):
         specialist = "baseerangy"
     elif any(w in low for w in _SEC_WORDS):
         specialist = "mahmeeko"

@@ -2400,7 +2400,11 @@ class RuntimeConfigStore:
                 self._cfg["max_history"] = max(4, min(60, val))
             if "fallback_models" in patch and isinstance(patch["fallback_models"], list):
                 cleaned = [str(m).strip()[:120] for m in patch["fallback_models"] if str(m).strip()]
-                self._cfg["fallback_models"] = list(dict.fromkeys(cleaned))[:10]
+                self._cfg["fallback_models"] = list(dict.fromkeys(cleaned))[: int(getattr(config, "MAX_FALLBACK_MODELS", 20))]
+            if "audit_interval_hours" in patch:
+                self._cfg["audit_interval_hours"] = max(24, min(720, int(patch["audit_interval_hours"])))
+            if "last_model_audit_at" in patch:
+                self._cfg["last_model_audit_at"] = float(patch["last_model_audit_at"])
             if "disabled_tools" in patch and isinstance(patch["disabled_tools"], list):
                 self._cfg["disabled_tools"] = list(
                     dict.fromkeys(str(t).strip() for t in patch["disabled_tools"] if str(t).strip())

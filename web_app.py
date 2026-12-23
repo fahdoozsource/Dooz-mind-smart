@@ -26,6 +26,14 @@ from router_memory import (
     synthesize_tts_gemini,
 )
 from tools import ToolContext, build_default_registry
+from zimil_suite import (
+    PRACTICE_PLATFORMS,
+    AgentMemoryHub,
+    benchmark_model_quality,
+    generate_video_storyboard,
+    get_github_diff_summary,
+    get_providers_setup_guide,
+)
 
 
 class DoozAppState:
@@ -55,6 +63,8 @@ class DoozAppState:
             self.backups_dir = config.get_backups_dir()
 
         cfg = self.runtime_cfg.get()
+        self.suite = AgentMemoryHub(db_path=self.memory.db_path)
+        self.videos_dir = config.get_generated_videos_dir(Path(data_dir).resolve() if data_dir is not None else None)
         # Migrate legacy single global repo once onto the lone legacy chat (never copied to new chats).
         if cfg.get("github_repo"):
             self.chats.migrate_legacy_repo_once(str(cfg["github_repo"]))
@@ -427,6 +437,18 @@ def make_handler(app_state: DoozAppState):
                 self._send_bytes(png_path.read_bytes(), "image/png", extra_headers={"Cache-Control": "public, max-age=86400"})
                 return
 
+            if path.startswith("/media/video/"):
+                fname = path.split("/media/video/", 1)[1]
+                if "/" in fname or "\\" in fname or ".." in fname or not fname.endswith(".mp4"):
+                    self._send_json({"error": "مسار غير صالح."}, 400)
+                    return
+                vid_path = (app_state.videos_dir / fname).resolve()
+                if not str(vid_path).startswith(str(app_state.videos_dir.resolve())) or not vid_path.is_file():
+                    self._send_json({"error": "الفيديو غير موجود."}, 404)
+                    return
+                self._send_bytes(vid_path.read_bytes(), "video/mp4", extra_headers={"Cache-Control": "public, max-age=3600"})
+                return
+
             if path == "/manifest.json":
                 self._send_json(_manifest_json())
                 return
@@ -685,7 +707,60 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/agents":
                 from agents import AGENT_ROSTER
-                self._send_json({"ok": True, "agents": AGENT_ROSTER})
+                counts = app_state.suite.agent_memory_counts()
+                enriched = [{**a, "memory_count": counts.get(a["id"], 0)} for a in AGENT_ROSTER]
+                self._send_json({"ok": True, "agents": enriched, "total": len(enriched), "votes": app_state.suite.list_peer_votes(10)})
+                return
+
+            if path == "/api/providers/guide":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إعداد المزودين متاح للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "providers": get_providers_setup_guide()})
+                return
+
+            if path == "/api/github/diff":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "ملخص diff متاح للمالك فقط."}, 403)
+                    return
+                repo_q = (query.get("repo") or [""])[0].strip()
+                br_q = (query.get("branch") or [""])[0].strip()
+                self._send_json(get_github_diff_summary(repo_q, br_q))
+                return
+
+            if path == "/api/practice/history":
+                self._send_json({"ok": True, "platforms": PRACTICE_PLATFORMS, "items": app_state.suite.list_practice(25)})
+                return
+
+            if path == "/api/agents/memories":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "ذاكرة الوكلاء الخاصة متاحة للمالك فقط."}, 403)
+                    return
+                aid = (query.get("agent_id") or [""])[0].strip() or None
+                self._send_json({"ok": True, "items": app_state.suite.list_agent_memories(aid, 60), "counts": app_state.suite.agent_memory_counts()})
+                return
+
+            if path == "/api/agents/votes":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "التصويت الداخلي متاح للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "items": app_state.suite.list_peer_votes(30)})
+                return
+
+            if path == "/api/audit/status":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "المراجعة الدورية متاحة للمالك فقط."}, 403)
+                    return
+                cfg = app_state.runtime_cfg.get()
+                interval_h = int(cfg.get("audit_interval_hours") or 72)
+                last_at = float(cfg.get("last_model_audit_at") or 0.0)
+                self._send_json({
+                    "ok": True,
+                    "interval_hours": interval_h,
+                    "last_run_at": last_at,
+                    "pending": app_state.suite.list_audit_findings("pending", 40),
+                    "history": app_state.suite.list_audit_findings(None, 40),
+                })
                 return
 
             if path == "/api/decisions":
@@ -1500,6 +1575,109 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "اختر نموذجاً أولاً."}, 400)
                     return
                 self._send_json(ping_model_quick(mid))
+                return
+
+            if path == "/api/models/radar/benchmark":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "اختبار الجودة متاح للمالك فقط."}, 403)
+                    return
+                mid = str(body.get("id") or "").strip()
+                if not mid:
+                    self._send_json({"ok": False, "error": "اختر نموذجاً أولاً."}, 400)
+                    return
+                self._send_json(benchmark_model_quality(mid))
+                return
+
+            if path == "/api/practice/submit":
+                try:
+                    rec = app_state.suite.record_practice(
+                        platform=str(body.get("platform") or "codeforces"),
+                        problem_title=str(body.get("problem_title") or ""),
+                        verdict=str(body.get("verdict") or "pending"),
+                        problem_url=str(body.get("problem_url") or ""),
+                        notes=str(body.get("notes") or ""),
+                        solution_snippet=str(body.get("solution_snippet") or ""),
+                        memory_store=app_state.memory,
+                    )
+                    self._send_json({"ok": True, "item": rec, "items": app_state.suite.list_practice(25)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/agents/memories":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "ذاكرة الوكلاء متاحة للمالك فقط."}, 403)
+                    return
+                try:
+                    rec = app_state.suite.add_agent_memory(
+                        agent_id=str(body.get("agent_id") or "bashmodeer"),
+                        note=str(body.get("note") or ""),
+                        kind=str(body.get("kind") or "lesson"),
+                        correction=str(body.get("correction") or ""),
+                        rounds=int(body.get("rounds") or 1),
+                        source=str(body.get("source") or "self-review"),
+                    )
+                    self._send_json({"ok": True, "item": rec, "counts": app_state.suite.agent_memory_counts()})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/agents/votes":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "التصويت الداخلي متاح للمالك فقط."}, 403)
+                    return
+                res_v = app_state.suite.cast_peer_vote(
+                    proposal_id=str(body.get("proposal_id") or ""),
+                    target_agent=str(body.get("target_agent") or ""),
+                    proposer_agent=str(body.get("proposer_agent") or "modakikko"),
+                    issue=str(body.get("issue") or ""),
+                    proposed_fix=str(body.get("proposed_fix") or ""),
+                    voter_agent=str(body.get("voter_agent") or "bashmodeer"),
+                    vote=str(body.get("vote") or "agree"),
+                    evidence=str(body.get("evidence") or ""),
+                )
+                self._send_json({"ok": True, **res_v, "items": app_state.suite.list_peer_votes(30)})
+                return
+
+            if path == "/api/audit/run":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "المراجعة الدورية متاحة للمالك فقط."}, 403)
+                    return
+                cfg = app_state.runtime_cfg.get()
+                interval_h = int(body.get("interval_hours") or cfg.get("audit_interval_hours") or 72)
+                force = bool(body.get("force", True))
+                mh = {b["model_id"]: b for b in app_state.memory.provider_benchmark(14)}
+                res_a = app_state.suite.run_periodic_audit(
+                    memory_store=app_state.memory,
+                    model_health=mh,
+                    fallback_models=list(cfg.get("fallback_models") or []),
+                    interval_hours=interval_h,
+                    last_run_at=float(cfg.get("last_model_audit_at") or 0.0),
+                    force=force,
+                )
+                if not res_a.get("skipped"):
+                    app_state.runtime_cfg.update({"last_model_audit_at": res_a["ran_at"], "audit_interval_hours": interval_h})
+                self._send_json(res_a)
+                return
+
+            if path == "/api/audit/resolve":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "قرار المراجعة متاح للمالك فقط."}, 403)
+                    return
+                res_r = app_state.suite.resolve_finding(
+                    finding_id=int(body.get("id") or 0),
+                    action=str(body.get("action") or ""),
+                    memory_store=app_state.memory,
+                    runtime_cfg=app_state.runtime_cfg,
+                )
+                self._send_json({**res_r, "pending": app_state.suite.list_audit_findings("pending", 40)}, status=200 if res_r.get("ok") else 400)
+                return
+
+            if path == "/api/media/video":
+                prompt_v = str(body.get("prompt") or "").strip()
+                dur_v = int(body.get("duration_sec") or 5)
+                res_vid = generate_video_storyboard(prompt_v, out_dir=app_state.videos_dir, duration_sec=dur_v)
+                self._send_json(res_vid, status=200 if res_vid.get("ok") else 400)
                 return
 
             if path == "/api/skills/install":
