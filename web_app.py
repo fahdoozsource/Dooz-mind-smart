@@ -35,16 +35,22 @@ from zimil_suite import (
     delete_playbook,
     export_brain_jsonl,
     generate_video_storyboard,
+    get_connector_guide,
     get_github_diff_summary,
     get_missing_tool_helper,
     get_providers_setup_guide,
     increment_playbook_use,
     list_knowledge_graph,
     list_playbooks,
+    list_regression_checks,
     run_deep_maintenance,
+    run_regression_checks,
     save_playbook,
+    save_regression_check,
     scan_knowledge_graph,
+    set_relation_context,
 )
+from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
@@ -78,6 +84,7 @@ class DoozAppState:
 
         cfg = self.runtime_cfg.get()
         self.suite = AgentMemoryHub(db_path=self.memory.db_path)
+        self.voice = VoiceProfileStore(db_path=self.memory.db_path)
         self.videos_dir = config.get_generated_videos_dir(Path(data_dir).resolve() if data_dir is not None else None)
         # Migrate legacy single global repo once onto the lone legacy chat (never copied to new chats).
         if cfg.get("github_repo"):
@@ -796,6 +803,27 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "خريطة المعرفة متاحة للمالك فقط."}, 403)
                     return
                 self._send_json({"ok": True, "items": list_knowledge_graph(app_state.memory.db_path, 80)})
+                return
+
+            if path == "/api/regression":
+                self._send_json({"ok": True, "items": list_regression_checks(app_state.memory.db_path, 60)})
+                return
+
+            if path == "/api/connectors/guide":
+                q_conn = (query.get("q") or [""])[0]
+                self._send_json(get_connector_guide(q_conn))
+                return
+
+            if path == "/api/voice/profile":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إعدادات بصمة الصوت متاحة للمالك فقط."}, 403)
+                    return
+                self._send_json({
+                    "ok": True,
+                    "settings": app_state.voice.get_settings(uid),
+                    "samples": app_state.voice.list_samples(uid),
+                    "moods": MOOD_LABELS_AR,
+                })
                 return
 
             if path == "/api/savings":
@@ -1819,6 +1847,90 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(scan_knowledge_graph(app_state.memory, app_state.memory.db_path))
                 return
 
+            if path == "/api/memory/graph/context":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تعديل سياق التعارض متاح للمالك فقط."}, 403)
+                    return
+                raw_rid = body.get("id")
+                if not str(raw_rid or "").isdigit():
+                    self._send_json({"ok": False, "error": "معرّف الرابط غير صالح."}, 400)
+                    return
+                updated = set_relation_context(app_state.memory.db_path, int(raw_rid), str(body.get("context_note") or ""))
+                self._send_json({"ok": bool(updated), "item": updated}, 200 if updated else 404)
+                return
+
+            if path == "/api/regression":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إضافة اختبارات عدم التكرار متاحة للمالك فقط."}, 403)
+                    return
+                try:
+                    item = save_regression_check(
+                        app_state.memory.db_path,
+                        str(body.get("title") or ""),
+                        str(body.get("query") or ""),
+                        str(body.get("must_contain") or ""),
+                        str(body.get("must_not_contain") or ""),
+                    )
+                    self._send_json({"ok": True, "item": item, "items": list_regression_checks(app_state.memory.db_path, 60)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/regression/run":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تشغيل اختبارات عدم التكرار متاح للمالك فقط."}, 403)
+                    return
+                self._send_json(run_regression_checks(app_state.memory.db_path, app_state.memory))
+                return
+
+            if path == "/api/voice/enroll":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تسجيل بصمة الصوت متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    feats = body.get("features")
+                    if not feats and body.get("wav_b64"):
+                        feats = extract_wav_features(base64.b64decode(str(body["wav_b64"]), validate=True))
+                    if not isinstance(feats, dict):
+                        self._send_json({"ok": False, "error": "أرسل features أو wav_b64."}, 400)
+                        return
+                    rec = app_state.voice.enroll(
+                        feats,
+                        mood=str(body.get("mood") or "normal"),
+                        label=str(body.get("label") or ""),
+                        owner_id=uid,
+                    )
+                    self._send_json({"ok": True, "item": rec, "samples": app_state.voice.list_samples(uid)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/voice/verify":
+                try:
+                    feats = body.get("features")
+                    if not feats and body.get("wav_b64"):
+                        feats = extract_wav_features(base64.b64decode(str(body["wav_b64"]), validate=True))
+                    if not isinstance(feats, dict):
+                        self._send_json({"ok": False, "error": "أرسل features أو wav_b64."}, 400)
+                        return
+                    self._send_json(app_state.voice.verify(feats, owner_id=uid))
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/voice/lock":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "قفل صوت المالك متاح للمالك فقط."}, 403)
+                    return
+                thr = body.get("threshold")
+                st_v = app_state.voice.set_lock(
+                    enabled=bool(body.get("enabled", False)),
+                    threshold=float(thr) if thr is not None else None,
+                    owner_id=uid,
+                )
+                self._send_json({"ok": True, "settings": st_v})
+                return
+
             if path == "/api/media/video":
                 prompt_v = str(body.get("prompt") or "").strip()
                 dur_v = int(body.get("duration_sec") or 5)
@@ -2085,6 +2197,7 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"error": "مطلوب تسجيل الدخول أولاً."}, 401)
                 return
             is_owner = bool(actor["is_owner"])
+            uid = str(actor["user_id"])
 
             if path == "/api/auth/users":
                 if not is_owner:
@@ -2123,6 +2236,18 @@ def make_handler(app_state: DoozAppState):
                     return
                 ok_del = delete_playbook(app_state.memory.db_path, int(raw_id))
                 self._send_json({"ok": ok_del, "items": list_playbooks(app_state.memory.db_path, 60)}, status=200 if ok_del else 404)
+                return
+
+            if path == "/api/voice/sample":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "حذف عينة الصوت متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"error": "معرّف غير صالح."}, 400)
+                    return
+                ok_del = app_state.voice.delete_sample(int(raw_id), owner_id=uid)
+                self._send_json({"ok": ok_del, "samples": app_state.voice.list_samples(uid)}, status=200 if ok_del else 404)
                 return
 
             if path == "/api/memory":

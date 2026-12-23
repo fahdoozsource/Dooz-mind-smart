@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.2")
+        self.assertEqual(config.APP_VERSION, "2.3.3")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -307,7 +307,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.2")
+        self.assertEqual(health["version"], "2.3.3")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -685,6 +685,68 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st_sr, res_sr = self._req("POST", "/api/audit/run", {"force": True, "interval_hours": 72})
         self.assertEqual(st_sr, 200)
         self.assertTrue(any(f["kind"] == "stale_review" for f in res_sr["findings"]))
+
+    def test_v233_voice_guard_regression_context_and_connectors(self) -> None:
+        import base64, io, math, struct, wave
+        from voice_guard import extract_wav_features
+
+        def _make_sine_wav(freq: float, amp: float = 0.4, sr: int = 8000, secs: float = 1.0) -> bytes:
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                frames = [int(max(-32767, min(32767, amp * 32767 * math.sin(2 * math.pi * freq * i / sr)))) for i in range(int(sr * secs))]
+                wf.writeframes(struct.pack(f"<{len(frames)}h", *frames))
+            return buf.getvalue()
+
+        # 1) Voiceprint enrollment + Owner Voice Lock matching vs rejecting different speaker
+        owner_wav = _make_sine_wav(135.0, 0.35)
+        owner_tired_wav = _make_sine_wav(128.0, 0.12)
+        stranger_wav = _make_sine_wav(290.0, 0.45)
+        feat_owner = extract_wav_features(owner_wav)
+        self.assertGreater(feat_owner["f0_hz"], 100.0)
+        st_e, en = self._req("POST", "/api/voice/enroll", {"mood": "normal", "wav_b64": base64.b64encode(owner_wav).decode("ascii")})
+        self.assertEqual(st_e, 200)
+        self._req("POST", "/api/voice/enroll", {"mood": "tired", "wav_b64": base64.b64encode(owner_tired_wav).decode("ascii")})
+        st_lk, lk = self._req("POST", "/api/voice/lock", {"enabled": True, "threshold": 0.78})
+        self.assertTrue(lk["settings"]["lock_enabled"])
+        _, v_same = self._req("POST", "/api/voice/verify", {"wav_b64": base64.b64encode(owner_tired_wav).decode("ascii")})
+        self.assertTrue(v_same["matched"])
+        _, v_diff = self._req("POST", "/api/voice/verify", {"wav_b64": base64.b64encode(stranger_wav).decode("ascii")})
+        self.assertFalse(v_diff["matched"])
+        st_d, _ = self._req("DELETE", f"/api/voice/sample?id={en['item']['id']}")
+        self.assertEqual(st_d, 200)
+
+        # 2) Auto-Regression checks run at zero API against local brain
+        self.state.memory.save_lesson(
+            "pattern", "SSL HTTPS redirect rule", "http mixed", "فعّل Always Use HTTPS في Cloudflare SSL",
+            status="verified", plain_summary="لتحويل الزوار تلقائياً فعّل Always Use HTTPS من لوحة SSL.", tags="ssl https cloudflare",
+        )
+        st_rg, rg = self._req("POST", "/api/regression", {"title": "HTTPS redirect", "query": "ssl https cloudflare redirect", "must_contain": "Always Use HTTPS"})
+        self.assertEqual(st_rg, 200)
+        st_rr, rr = self._req("POST", "/api/regression/run", {})
+        self.assertEqual(st_rr, 200)
+        self.assertEqual(rr["passed"], 1)
+
+        # 3) Contextual conflict note ("When to use A vs B")
+        self.state.memory.save_lesson("pattern", "Cache rule mode alpha", "x", "استخدم الكاش دايماً", status="verified", plain_summary="استخدم الكاش للبيانات الثابتة.", tags="cache mode rule")
+        self.state.memory.save_lesson("pattern", "Cache rule mode beta", "y", "ممنوع استخدام الكاش", status="verified", plain_summary="لا تستخدم الكاش للبيانات الحية.", tags="cache mode rule")
+        _, gr = self._req("POST", "/api/memory/graph/scan", {})
+        rel_id = gr["items"][0]["id"]
+        st_ctx, ctx_res = self._req("POST", "/api/memory/graph/context", {"id": rel_id, "context_note": "استخدم الأول للثابت والثاني للحي."})
+        self.assertEqual(st_ctx, 200)
+        self.assertIn("للثابت", ctx_res["item"]["context_note"])
+
+        # 4) Universal platform connector blueprint (known + custom fallback)
+        st_c1, c1 = self._req("GET", "/api/connectors/guide?q=notion")
+        self.assertEqual(st_c1, 200)
+        self.assertTrue(c1["exact"])
+        self.assertEqual(c1["items"][0]["id"], "notion")
+        st_c2, c2 = self._req("GET", "/api/connectors/guide?q=MyCustomERP")
+        self.assertEqual(st_c2, 200)
+        self.assertFalse(c2["exact"])
+        self.assertIn("MYCUSTOMERP_API_TOKEN", c2["items"][0]["env_key"])
 
 
 if __name__ == "__main__":
