@@ -47,6 +47,7 @@ from sync_reminders import (
     sync_reminders_since,
     update_reminder,
 )
+from v260_routes import handle_v260_get, handle_v260_post
 
 
 def handle_v250_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
@@ -118,6 +119,9 @@ def handle_v250_get(handler: Any, app_state: Any, path: str, query: dict[str, li
             handler._send_json({"ok": False, "error": "لوحة الصحة متاحة للمالك فقط."}, 403)
             return True
         handler._send_json({"ok": True, **get_provider_health_report(db_path)})
+        return True
+
+    if handle_v260_get(handler, app_state, path, query, uid, is_owner):
         return True
 
     return False
@@ -270,6 +274,9 @@ def handle_v250_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             handler._send_json({"ok": True, **digest_text_or_url(str(body.get("text") or ""), str(body.get("url") or ""))})
         except Exception as exc:
             handler._send_json({"ok": False, "error": f"تعذر التلخيص: {exc}"}, 400)
+        return True
+
+    if handle_v260_post(handler, app_state, path, body, uid, is_owner):
         return True
 
     return False
