@@ -29,12 +29,15 @@ from tools import ToolContext, build_default_registry
 from zimil_suite import (
     HR_COACHING_TOOLS,
     PRACTICE_PLATFORMS,
+    VOICE_PRESET_CATALOG,
     AgentMemoryHub,
     benchmark_model_quality,
+    check_memory_drift,
     compute_quota_savings,
     delete_playbook,
     export_brain_jsonl,
     generate_video_storyboard,
+    get_agent_leaderboard,
     get_connector_guide,
     get_github_diff_summary,
     get_missing_tool_helper,
@@ -43,6 +46,7 @@ from zimil_suite import (
     list_knowledge_graph,
     list_playbooks,
     list_regression_checks,
+    record_agent_attempt,
     run_deep_maintenance,
     run_regression_checks,
     save_playbook,
@@ -812,6 +816,19 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/connectors/guide":
                 q_conn = (query.get("q") or [""])[0]
                 self._send_json(get_connector_guide(q_conn))
+                return
+
+            if path == "/api/drift/scan":
+                days = int((query.get("days") or ["14"])[0] or "14")
+                self._send_json(check_memory_drift(app_state.memory, max_age_days=days))
+                return
+
+            if path == "/api/agents/leaderboard":
+                self._send_json(get_agent_leaderboard(app_state.memory.db_path))
+                return
+
+            if path == "/api/voice/presets":
+                self._send_json({"ok": True, "items": VOICE_PRESET_CATALOG})
                 return
 
             if path == "/api/voice/profile":
@@ -1929,6 +1946,25 @@ def make_handler(app_state: DoozAppState):
                     owner_id=uid,
                 )
                 self._send_json({"ok": True, "settings": st_v})
+                return
+
+            if path == "/api/agents/attempt":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تسجيل تقييم الوكلاء متاح للمالك فقط."}, 403)
+                    return
+                res_a = record_agent_attempt(
+                    app_state.memory.db_path,
+                    str(body.get("agent_id") or "bashmodeer"),
+                    bool(body.get("ok_first_try", True)),
+                    int(body.get("attempts") or 1),
+                    str(body.get("task_kind") or "general"),
+                )
+                self._send_json(res_a)
+                return
+
+            if path == "/api/drift/scan":
+                days = int(body.get("days") or 14)
+                self._send_json(check_memory_drift(app_state.memory, max_age_days=days))
                 return
 
             if path == "/api/media/video":

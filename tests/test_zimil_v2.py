@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.3")
+        self.assertEqual(config.APP_VERSION, "2.3.4")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -307,7 +307,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.3")
+        self.assertEqual(health["version"], "2.3.4")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -747,6 +747,44 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(st_c2, 200)
         self.assertFalse(c2["exact"])
         self.assertIn("MYCUSTOMERP_API_TOKEN", c2["items"][0]["env_key"])
+
+    def test_v234_drift_guard_leaderboard_edge_worker_and_voice_presets(self) -> None:
+        import contextlib, sqlite3, time
+
+        # 1) Live Drift Guard catches fast-changing AI/pricing lesson older than 14 days
+        self.state.memory.save_lesson(
+            "pattern", "Gemini free tier pricing snapshot", "quota", "راقب حدود Gemini المجانية",
+            status="verified", plain_summary="حدود Gemini API المجانية تتغيّر دورياً.", tags="gemini api pricing",
+        )
+        lid = self.state.memory.list_lessons(limit=5, status="verified")[0]["id"]
+        with contextlib.closing(sqlite3.connect(self.state.memory.db_path)) as c:
+            old_ts = time.time() - (20 * 86400)
+            c.execute("UPDATE memory SET created_at = ?, reviewed_at = ? WHERE id = ?", (old_ts, old_ts, lid))
+            c.commit()
+        st_dr, dr = self._req("POST", "/api/drift/scan", {"days": 14})
+        self.assertEqual(st_dr, 200)
+        self.assertGreaterEqual(dr["flagged_count"], 1)
+
+        # 2) Agent Leaderboard tracks all 13 official agents & flags low first-try rate for HR أفندي
+        self._req("POST", "/api/agents/attempt", {"agent_id": "bahthangy", "ok_first_try": False, "attempts": 3})
+        self._req("POST", "/api/agents/attempt", {"agent_id": "bahthangy", "ok_first_try": False, "attempts": 2})
+        self._req("POST", "/api/agents/attempt", {"agent_id": "mohandisko", "ok_first_try": True, "attempts": 1})
+        st_lb, lb = self._req("GET", "/api/agents/leaderboard")
+        self.assertEqual(st_lb, 200)
+        self.assertEqual(len(lb["items"]), 13)
+        self.assertGreaterEqual(len(lb["coaching_queue"]), 1)
+
+        # 3) Multi-gender Arabic/English voice preset catalog incl. Sherpa-ONNX option
+        st_vp, vp = self._req("GET", "/api/voice/presets")
+        self.assertEqual(st_vp, 200)
+        genders = {v["gender"] for v in vp["items"]}
+        self.assertTrue({"male", "female", "custom"}.issubset(genders))
+
+        # 4) Public FAQ Edge Cache Cloudflare Worker template exists & validates cleanly
+        worker = Path("cloudflare/zimil-faq-edge-worker.js")
+        self.assertTrue(worker.is_file())
+        self.assertIn("ZIMIL_GUEST_URL", worker.read_text(encoding="utf-8"))
+        self.assertIn("caches.default", worker.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

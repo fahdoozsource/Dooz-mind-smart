@@ -21,7 +21,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Zimil DooZ"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.3.3"
+APP_VERSION = "2.3.4"
 
 SKILLS_DIR = DATA_DIR / "skills"
 MAX_FALLBACK_MODELS = 20
