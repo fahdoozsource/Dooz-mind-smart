@@ -78,15 +78,29 @@ def _tg_call(token: str, method: str, payload: dict | None = None) -> dict:
         return {"ok": False, "description": str(exc)}
 
 
-def _host_resolves(url: str) -> bool:
+def _host_resolves(url: str, retries: int = 4, delay: float = 3.0) -> bool:
+    import time
     host = urllib.parse.urlparse(url).hostname or ""
     if not host:
         return False
+    for attempt in range(retries):
+        try:
+            socket.getaddrinfo(host, 443)
+            return True
+        except Exception:
+            if attempt + 1 < retries:
+                time.sleep(delay)
+    # Fallback check via Cloudflare DoH (in case local mobile ISP DNS lags on fresh trycloudflare URLs)
     try:
-        socket.getaddrinfo(host, 443)
-        return True
+        doh_url = f"https://1.1.1.1/dns-query?name={urllib.parse.quote(host)}&type=A"
+        req = urllib.request.Request(doh_url, headers={"Accept": "application/dns-json"})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if data.get("Answer"):
+            return True
     except Exception:
-        return False
+        pass
+    return False
 
 
 def _print_bot_banner(bot_user: str, link_file: Path, show_qr: bool = False) -> None:
@@ -146,10 +160,8 @@ def main() -> int:
         return 1
 
     if not _host_resolves(base_url):
-        print(f"[ERR] Tunnel hostname does NOT resolve yet: {base_url}")
-        print("[TIP] This is usually an OLD/expired trycloudflare.com URL in data/tunnel.log.")
-        print("[FIX] Run 'dooz turbo' (it clears stale log & starts a fresh tunnel), then run 'dooz tg-hook'.")
-        return 2
+        if not quiet:
+            print(f"[WARN] Local DNS did not resolve {base_url} yet — trying Telegram servers directly anyway...")
 
     hook_url = base_url.rstrip("/") + "/api/telegram/webhook"
     res = _tg_call(token, "setWebhook", {
@@ -162,7 +174,8 @@ def main() -> int:
         desc = str(res.get("description") or "unknown")
         print(f"[ERR] Telegram setWebhook rejected URL ({res.get('error_code', '?')}): {desc}")
         if "resolve host" in desc.lower():
-            print("[FIX] Run 'dooz turbo' to create a FRESH live tunnel URL, then wait 5s and retry 'dooz tg-hook'.")
+            print("[FIX] Option A: wait 15s and retry 'dooz tg-hook'.")
+            print("[FIX] Option B (ZERO tunnel / works on ANY network!): run 'dooz tg-poll'")
         return 1
 
     # Save last linked URL so watchdog avoids redundant calls
