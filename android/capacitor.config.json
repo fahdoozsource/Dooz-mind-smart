@@ -1,0 +1,12 @@
+{
+  "appId": "ai.zimil.app",
+  "appName": "Zimil Ai",
+  "webDir": "../ui",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

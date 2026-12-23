@@ -1,0 +1,207 @@
+/* Zimil Ai v2.5.0 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+    return res.json();
+  }
+
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== 'pane-' + btn.dataset.tab));
+      const t = btn.dataset.tab;
+      if (t === 'matrix') loadMatrices();
+      if (t === 'hyp') loadHypotheses();
+      if (t === 'rem') loadReminders();
+      if (t === 'ws') { loadWorkspaces(); loadFlashcards(); }
+      if (t === 'health') loadHealth();
+    });
+  });
+
+  // #1 Weighted Decision Matrix
+  async function loadMatrices() {
+    const d = await api('/api/decision/matrix');
+    const el = $('mx-list');
+    if (!d.ok || !d.items?.length) { el.innerHTML = '<span class="muted">لسه مفيش مقارنات محفوظة.</span>'; return; }
+    el.innerHTML = d.items.map((m) => `
+      <div class="item">
+        <div><strong>${esc(m.title)}</strong><div class="muted">${esc(m.summary || '')}</div></div>
+        <button class="btn bad" data-del-mx="${m.id}">حذف</button>
+      </div>`).join('');
+    el.querySelectorAll('[data-del-mx]').forEach((b) => b.onclick = async () => { await api('/api/decision/matrix?id=' + b.dataset.delMx, { method: 'DELETE' }); loadMatrices(); });
+  }
+  $('btn-mx-run').onclick = async () => {
+    const criteria = $('mx-crit').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const [name, w] = l.split(':');
+      return { name: (name || '').trim(), weight: Number(w || 1) };
+    });
+    const options = $('mx-opts').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const [name, rest] = l.split('|');
+      const scores = {};
+      (rest || '').split(',').forEach((kv) => {
+        const [k, v] = kv.split('=');
+        if (k) scores[k.trim()] = Number(v || 5);
+      });
+      return { name: (name || '').trim(), scores };
+    });
+    const d = await api('/api/decision/matrix', { method: 'POST', body: JSON.stringify({ title: $('mx-title').value, criteria, options }) });
+    $('mx-out').innerHTML = d.ok
+      ? `<div class="pill ok">${esc(d.summary)}</div>` + (d.ranked || []).map((r, i) => `<div class="item"><span>#${i + 1} <strong>${esc(r.name)}</strong></span><span class="pill">${r.total}/10</span></div>`).join('')
+      : `<div class="pill bad">${esc(d.error)}</div>`;
+    if (d.ok) loadMatrices();
+  };
+
+  // #2 Hypothesis Log
+  async function loadHypotheses() {
+    const d = await api('/api/hypotheses');
+    if (!d.ok) return;
+    const c = d.calibration || {};
+    $('hy-cal-box').innerHTML = `<h3>مقياس صدق توقعاتك</h3>
+      <div class="row3">
+        <div><div class="kpi">${c.resolved_count || 0}</div><div class="muted">فرضيات مراجعة</div></div>
+        <div><div class="kpi">${c.hit_rate_pct ?? '—'}%</div><div class="muted">نسبة النجاح الفعلية</div></div>
+        <div><div class="kpi">${c.brier_accuracy_pct ?? '—'}%</div><div class="muted">دقة المعايرة</div></div>
+      </div><div class="muted" style="margin-top:6px;">${esc(c.bias_note || '')}</div>`;
+    const el = $('hy-list');
+    el.innerHTML = (d.items || []).map((h) => `
+      <div class="item">
+        <div>
+          <strong>${esc(h.statement)}</strong>
+          <div class="muted">ثقة: ${h.confidence_pct}% ${h.review_date ? '• مراجعة: ' + esc(h.review_date) : ''} ${h.status === 'resolved' ? '• <span class="pill ok">' + esc(h.outcome) + '</span>' : ''}</div>
+        </div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+          ${h.status === 'open' ? `<button class="btn ok" data-res="${h.id}:hit">صح ✓</button><button class="btn sec" data-res="${h.id}:partial">جزئي</button><button class="btn bad" data-res="${h.id}:miss">غلط ✕</button>` : ''}
+        </div>
+      </div>`).join('') || '<span class="muted">مفيش فرضيات لسه.</span>';
+    el.querySelectorAll('[data-res]').forEach((b) => b.onclick = async () => {
+      const [id, outcome] = b.dataset.res.split(':');
+      await api('/api/hypotheses/resolve', { method: 'POST', body: JSON.stringify({ id: Number(id), outcome }) });
+      loadHypotheses();
+    });
+  }
+  $('btn-hy-add').onclick = async () => {
+    const d = await api('/api/hypotheses', {
+      method: 'POST',
+      body: JSON.stringify({ statement: $('hy-stmt').value, reason: $('hy-reason').value, confidence_pct: Number($('hy-conf').value || 70), review_date: $('hy-date').value }),
+    });
+    if (d.ok) { $('hy-stmt').value = ''; $('hy-reason').value = ''; loadHypotheses(); }
+  };
+
+  // #10 Synced Reminders
+  async function loadReminders() {
+    const d = await api('/api/reminders/sync');
+    if (!d.ok) return;
+    $('rm-ver').textContent = 'v' + (d.sync_version || 0);
+    const el = $('rm-list');
+    el.innerHTML = (d.items || []).map((r) => `
+      <div class="item">
+        <div>
+          <strong style="${r.status === 'done' ? 'text-decoration:line-through;opacity:.6;' : ''}">${esc(r.title)}</strong>
+          <div class="muted">${esc(r.due_date)} ${esc(r.due_time)} ${r.amount ? '• ' + esc(r.amount) : ''} • <span class="pill">v${r.version}</span> • <span class="pill">${esc(r.source_channel)}</span></div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          ${r.status !== 'done' ? `<button class="btn ok" data-rm-done="${esc(r.uid)}" data-rm-v="${r.version}">تم ✓</button>` : ''}
+          <button class="btn bad" data-rm-del="${esc(r.uid)}">حذف</button>
+        </div>
+      </div>`).join('') || '<span class="muted">لا توجد تذكيرات بعد.</span>';
+    el.querySelectorAll('[data-rm-done]').forEach((b) => b.onclick = async () => {
+      await api('/api/reminders', { method: 'POST', body: JSON.stringify({ uid: b.dataset.rmDone, status: 'done', expected_version: Number(b.dataset.rmV), source_channel: 'web' }) });
+      loadReminders();
+    });
+    el.querySelectorAll('[data-rm-del]').forEach((b) => b.onclick = async () => {
+      await api('/api/reminders?uid=' + encodeURIComponent(b.dataset.rmDel), { method: 'DELETE' });
+      loadReminders();
+    });
+  }
+  $('btn-rm-add').onclick = async () => {
+    const d = await api('/api/reminders', {
+      method: 'POST',
+      body: JSON.stringify({ title: $('rm-title').value, due_date: $('rm-date').value, due_time: $('rm-time').value, amount: $('rm-amt').value, category: $('rm-cat').value, source_channel: 'web' }),
+    });
+    if (d.ok) { $('rm-title').value = ''; $('rm-amt').value = ''; loadReminders(); }
+  };
+  $('btn-rm-alerts').onclick = async () => {
+    const d = await api('/api/reminders/alerts');
+    $('rm-alerts').innerHTML = (d.alerts || []).length
+      ? d.alerts.map((a) => `<div class="pill warn">${esc(a.message)}</div>`).join(' ')
+      : '<span class="pill ok">مفيش فواتير أو مواعيد قريبة في الـ 3 أيام الجاية!</span>';
+  };
+
+  // #8 Workspaces + #9 Flashcards
+  async function loadWorkspaces() {
+    const d = await api('/api/workspaces');
+    const el = $('ws-list');
+    el.innerHTML = (d.items || []).map((w) => `<button class="tab ${w.is_active ? 'active' : ''}" data-ws="${w.id}">${esc(w.name)}</button>`).join('');
+    el.querySelectorAll('[data-ws]').forEach((b) => b.onclick = async () => {
+      await api('/api/workspaces/activate', { method: 'POST', body: JSON.stringify({ id: Number(b.dataset.ws) }) });
+      loadWorkspaces();
+    });
+  }
+  $('btn-ws-add').onclick = async () => {
+    const d = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: $('ws-name').value, description: $('ws-desc').value }) });
+    if (d.ok) { $('ws-name').value = ''; $('ws-desc').value = ''; loadWorkspaces(); }
+  };
+  async function loadFlashcards() {
+    const d = await api('/api/flashcards');
+    const el = $('fc-list');
+    el.innerHTML = `<div class="muted" style="margin-bottom:6px;">مستحق الآن للمراجعة: <strong>${d.due_count || 0}</strong> من ${d.total_count || 0}</div>` +
+      (d.items || []).map((f) => `
+        <div class="item">
+          <div><strong>${esc(f.front)}</strong><div class="muted">${esc(f.back)} • كل ${f.interval_days} يوم</div></div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button class="btn bad" data-fc="${f.id}:again">أعد</button>
+            <button class="btn ok" data-fc="${f.id}:good">تمام ✓</button>
+            <button class="btn sec" data-fc="${f.id}:easy">سهل</button>
+          </div>
+        </div>`).join('');
+    el.querySelectorAll('[data-fc]').forEach((b) => b.onclick = async () => {
+      const [id, quality] = b.dataset.fc.split(':');
+      await api('/api/flashcards/review', { method: 'POST', body: JSON.stringify({ id: Number(id), quality }) });
+      loadFlashcards();
+    });
+  }
+  $('btn-fc-add').onclick = async () => {
+    const d = await api('/api/flashcards', { method: 'POST', body: JSON.stringify({ front: $('fc-front').value, back: $('fc-back').value }) });
+    if (d.ok) { $('fc-front').value = ''; $('fc-back').value = ''; loadFlashcards(); }
+  };
+
+  // #7 Action Plan + #11 Digest
+  $('btn-ap-run').onclick = async () => {
+    const d = await api('/api/action-plan', { method: 'POST', body: JSON.stringify({ text: $('ap-txt').value }) });
+    $('ap-out').innerHTML = d.ok
+      ? (d.tasks || []).map((t) => `<div class="item"><span class="pill warn">${esc(t.priority)}</span><span style="flex:1;">${esc(t.task)}</span></div>`).join('') +
+        (d.dates?.length ? `<div class="muted" style="margin-top:6px;">📅 المواعيد: ${esc(d.dates.join('، '))}</div>` : '')
+      : `<div class="pill bad">${esc(d.error)}</div>`;
+  };
+  $('btn-dg-run').onclick = async () => {
+    const d = await api('/api/digest', { method: 'POST', body: JSON.stringify({ url: $('dg-url').value, text: $('dg-txt').value }) });
+    $('dg-out').innerHTML = d.ok
+      ? `<div class="pill ok">${esc(d.core_idea)}</div>` + (d.bullets || []).map((b) => `<div class="item">${esc(b)}</div>`).join('')
+      : `<div class="pill bad">${esc(d.error)}</div>`;
+  };
+
+  // #12 Provider Health + Clear Telegram Bot Link
+  async function loadHealth() {
+    const d = await api('/api/providers/health');
+    if (!d.ok) return;
+    $('tg-banner').innerHTML = `
+      <div>
+        <strong>البوت:</strong> ${d.telegram_link ? `<a href="${esc(d.telegram_link)}" target="_blank">${esc(d.telegram_link)}</a>` : '<span class="muted">شغّل dooz tg-link أو dooz tg-hook لعرض الرابط</span>'}
+        <div class="muted">وضع النفق: <strong>${d.tunnel_mode === 'named_tunnel' ? 'ثابت (Named Tunnel)' : 'مجاني تلقائي (trycloudflare.com)'}</strong> • سر الحماية: ${d.telegram_secret_set ? 'مفعل ✓' : 'غير مفعل'}</div>
+      </div>
+      <span class="pill ${d.telegram_configured ? 'ok' : 'warn'}">${d.telegram_configured ? 'التوكن جاهز' : 'ناقص توكن'}</span>`;
+    $('ph-list').innerHTML = (d.providers || []).map((p) => {
+      const cls = p.health === 'healthy' ? 'ok' : (p.health === 'rate_limited' || p.health === 'slow' ? 'warn' : (p.health === 'error' ? 'bad' : ''));
+      return `<div class="item">
+        <div><strong>${esc(p.provider)}</strong> <div class="muted">${esc(p.note)}</div></div>
+        <div><span class="pill ${cls}">${esc(p.health)}</span> <span class="pill">اليوم: ${p.calls}</span> <span class="pill">${p.avg_ms}ms</span></div>
+      </div>`;
+    }).join('');
+  }
+
+  loadMatrices();
+})();

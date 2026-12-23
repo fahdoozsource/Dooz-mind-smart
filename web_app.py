@@ -591,7 +591,15 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": "logic-lab.html missing"}, 404)
                 return
 
-            if path in ("/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js"):
+            if path == "/hub":
+                hub_path = index_path.parent / "v250-hub.html"
+                if hub_path.is_file():
+                    self._send_bytes(hub_path.read_bytes(), "text/html; charset=utf-8")
+                else:
+                    self._send_json({"error": "v250-hub.html missing"}, 404)
+                return
+
+            if path in ("/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js", "/v250-hub.js"):
                 asset_path = index_path.parent / path.lstrip("/")
                 if asset_path.is_file():
                     ctype = "text/css; charset=utf-8" if path.endswith(".css") else "application/javascript; charset=utf-8"
@@ -1208,7 +1216,13 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/telegram/webhook":
                 # Public sandboxed Telegram Bot webhook (text + FREE voice note transcription, read-only, zero tools)
                 import os as _os
-                from telegram_bot import extract_telegram_input, send_telegram_reply
+                from telegram_bot import (
+                    extract_telegram_input,
+                    get_chat_prefs,
+                    handle_bot_command,
+                    send_telegram_reply,
+                )
+                from provider_health import record_provider_call
                 expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
                 got_sec = str(self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
                 if expected_sec and got_sec != expected_sec:
@@ -1226,6 +1240,17 @@ def make_handler(app_state: DoozAppState):
                     return
                 txt_tg = str(parsed_tg["text"])
                 chat_id_tg = str(parsed_tg["chat_id"])
+                cmd_res = handle_bot_command(txt_tg, chat_id_tg, app_state.memory.db_path)
+                if cmd_res is not None:
+                    send_telegram_reply(tok_tg, chat_id_tg, cmd_res["reply"])
+                    self._send_json({
+                        "ok": True,
+                        "chat_id": chat_id_tg,
+                        "input_type": "command",
+                        "command": cmd_res["command"],
+                        "reply": cmd_res["reply"],
+                    })
+                    return
                 now_ts = time.time()
                 bkey = f"tg:{chat_id_tg}"
                 with _GUEST_RATE_LOCK:
@@ -1235,17 +1260,23 @@ def make_handler(app_state: DoozAppState):
                         return
                     bucket.append(now_ts)
                     _GUEST_RATE_BUCKETS[bkey] = bucket
+                t0_tg = time.time()
                 tg_ctx = ToolContext(source="guest", allow_write=False, memory_api=None, chats_api=None, session_repo="", user_id=bkey, user_role="user")
                 res_tg = app_state.router.generate([{"role": "user", "content": txt_tg}], txt_tg, tg_ctx, allow_cache=True)
+                ms_tg = int((time.time() - t0_tg) * 1000)
+                src_tg = str(res_tg.get("source") or res_tg.get("model") or "local").split(":")[0]
+                record_provider_call(app_state.memory.db_path, src_tg, ok=True, latency_ms=ms_tg)
                 reply_tg = str(res_tg.get("reply") or "")[:3800]
                 if parsed_tg.get("input_type") == "voice":
                     reply_tg = f"🎙️ سمعتك: «{txt_tg[:140]}»\n\n{reply_tg}"[:3800]
+                prefs_tg = get_chat_prefs(app_state.memory.db_path, chat_id_tg)
                 send_telegram_reply(tok_tg, chat_id_tg, reply_tg)
                 self._send_json({
                     "ok": True,
                     "chat_id": chat_id_tg,
                     "input_type": parsed_tg.get("input_type", "text"),
                     "stt": parsed_tg.get("stt", "none"),
+                    "voice_reply_pref": prefs_tg["voice_reply"],
                     "reply": reply_tg,
                     "source": str(res_tg.get("source") or res_tg.get("model") or "local"),
                 })
