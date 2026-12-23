@@ -685,7 +685,7 @@ class MemoryStore:
         rounds: int,
         sources: list[dict[str, str]] | None = None,
     ) -> dict[str, Any] | None:
-        """Persist محقّقكو's audit report for a lesson without altering approval status."""
+        """Persist المِستر's audit report for a lesson without altering approval status."""
         init_db(self.db_path)
         clean_verdict = verdict if verdict in ("approve", "reject", "unsure", "pending") else "unsure"
         clean_conf = max(0, min(100, int(confidence)))
@@ -1546,7 +1546,7 @@ class MemoryStore:
                 updated.append("explicit_note")
         return updated
 
-    # ---------------- Zimil DooZ v2.0.0: Mistake Patterns (👎 -> مدققكو Loop) ----------------
+    # ---------------- Zimil DooZ v2.0.0: Mistake Patterns (👎 -> مرصاد Loop) ----------------
 
     def record_mistake_pattern(self, user_id: str, prompt_snippet: str, issue_note: str, model_id: str = "") -> int:
         init_db(self.db_path)
@@ -1756,7 +1756,7 @@ class MemoryStore:
             "reminders": reminders,
             "note": "" if has_updates else "لا توجد تحديثات جديدة حقيقية للمراجعة الآن — كله هادي.",
             "summary": (
-                f"ذكرياتو: {len(candidates)} درس للمراجعة"
+                f"ذات نفسي: {len(candidates)} درس للمراجعة"
                 + (f" • {len(pending_models)} نموذج مجاني جديد" if pending_models else "")
                 + (f" • {len(reminders)} تنبيه ذكي" if reminders else "")
             )
@@ -1805,7 +1805,7 @@ class MemoryStore:
                     "id": "pending-lessons",
                     "level": "info",
                     "title": f"{st['candidates']} دروس تنتظر مراجعتك",
-                    "detail": "افتح «الذاكرة طويلة المدى» لمراجعة توصيات محقّقكو وحذف غير المؤكد.",
+                    "detail": "افتح «الذاكرة طويلة المدى» لمراجعة توصيات المِستر وحذف غير المؤكد.",
                 })
         except Exception:
             pass
@@ -2405,6 +2405,10 @@ class RuntimeConfigStore:
                 self._cfg["audit_interval_hours"] = max(24, min(720, int(patch["audit_interval_hours"])))
             if "last_model_audit_at" in patch:
                 self._cfg["last_model_audit_at"] = float(patch["last_model_audit_at"])
+            if "cleanup_interval_hours" in patch:
+                self._cfg["cleanup_interval_hours"] = max(24, min(1440, int(patch["cleanup_interval_hours"])))
+            if "last_cleanup_at" in patch:
+                self._cfg["last_cleanup_at"] = float(patch["last_cleanup_at"])
             if "disabled_tools" in patch and isinstance(patch["disabled_tools"], list):
                 self._cfg["disabled_tools"] = list(
                     dict.fromkeys(str(t).strip() for t in patch["disabled_tools"] if str(t).strip())
@@ -3304,7 +3308,7 @@ class ModelRouter:
         mistakes = self.memory.list_mistake_patterns(limit=4)
         if mistakes:
             m_text = "\n".join(f"- تجنّب تكرار: {m['issue_note']} (في سياق: {m['prompt_snippet'][:70]})" for m in mistakes)
-            sections.append("قائمة مدققكو للأخطاء السابقة التي قيّمها المستخدم بـ 👎 (راجع ردك ضدها):\n" + m_text)
+            sections.append("قائمة مرصاد للأخطاء السابقة التي قيّمها المستخدم بـ 👎 (راجع ردك ضدها):\n" + m_text)
 
         other_count = 0
         if ctx is not None and ctx.chats_api is not None:
@@ -3675,7 +3679,7 @@ class ModelRouter:
                                     self.memory.record_decision(
                                         action="ai_candidate",
                                         title=item["title"],
-                                        summary="درس مقترح من ذكرياتو — محقّقكو يراجعه الآن بالخلفية حتى 5 جولات",
+                                        summary="درس مقترح من ذات نفسي — المِستر يراجعه الآن بالخلفية حتى 5 جولات",
                                         lesson_id=lid,
                                         prev_status="",
                                         new_status="candidate",
@@ -3692,7 +3696,7 @@ class ModelRouter:
                         except Exception:
                             pass
                     if learned_candidates:
-                        _emit_step("learn", "done", "ذكرياتو • دروس للمراجعة", f"+{learned_candidates} درس بانتظار الاعتماد")
+                        _emit_step("learn", "done", "ذات نفسي • دروس للمراجعة", f"+{learned_candidates} درس بانتظار الاعتماد")
 
                     profile_learned = 0
                     for pf in _extract_profile_items(raw_reply):
@@ -3714,7 +3718,7 @@ class ModelRouter:
                         _emit_step(
                             "selftest",
                             "done" if st_ok else "error",
-                            "مدققكو • فحص الكود تلقائياً",
+                            "مرصاد • فحص الكود تلقائياً",
                             f"{selftest['passed']}/{selftest['checked']} سليم" + ("" if st_ok else f" • {selftest['errors'][0][:80]}"),
                         )
                     conf = score_confidence(
@@ -3788,7 +3792,7 @@ class ModelRouter:
             pass
 
     def audit_lesson(self, lesson_id: int, max_rounds: int = 5, allow_web: bool = True) -> dict[str, Any]:
-        """Independent agent محقّقكو: verifies a lesson across up to 5 rounds, explains it simply in Arabic, and never blindly approves <100%."""
+        """Independent agent المِستر: verifies a lesson across up to 5 rounds, explains it simply in Arabic, and never blindly approves <100%."""
         from providers_extra import safe_web_search
 
         lesson = self.memory.get_lesson(int(lesson_id))
@@ -3889,7 +3893,7 @@ class ModelRouter:
         ]
         if live_models and str(cfg.get("active_model") or "") != "demo-local":
             audit_prompt = (
-                "أنت `محقّقكو`، مدقق دروس مستقل وصارم.\n"
+                "أنت `المِستر`، مدقق دروس مستقل وصارم.\n"
                 "مهمتك: اشرح الدرس بلهجة مصرية واضحة وبسيطة يفهمها شخص عادي في 5 ثواني، واحكم عليه بأمانة بدون مجاملة.\n"
                 "أرجع JSON فقط بالشكل:\n"
                 '{"plain_summary":"ببساطة، الدرس ده بيقول إيه وإيه فايدته لو وافقت أو خطورته لو غلط؟",'
@@ -3991,7 +3995,7 @@ class ModelRouter:
                     self.memory.record_decision(
                         action="auto_verify",
                         title=title,
-                        summary="تم الاعتماد تلقائياً بعد تحقق 100% من محقّقكو (متاح التراجع خلال 5 دقائق)",
+                        summary="تم الاعتماد تلقائياً بعد تحقق 100% من المِستر (متاح التراجع خلال 5 دقائق)",
                         lesson_id=int(lesson_id),
                         prev_status="candidate",
                         new_status="verified",

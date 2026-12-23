@@ -524,7 +524,7 @@ def inspect_and_install_github_skill(repo: str, skills_dir: Path | None = None, 
         if re.search(pat, md_text, flags=re.IGNORECASE):
             danger_hits.append(label)
     if danger_hits:
-        return {"ok": False, "error": "محميكو رفض التثبيت لوجود محتوى مشبوه: " + "، ".join(danger_hits)}
+        return {"ok": False, "error": "حارس رفض التثبيت لوجود محتوى مشبوه: " + "، ".join(danger_hits)}
 
     target_root = Path(skills_dir or config.SKILLS_DIR).resolve()
     skill_dir = target_root / slug

@@ -1611,7 +1611,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="generate_image",
-            description="توليد صورة مجانية عالية الجودة مباشرة داخل الشات عبر Cloudflare FLUX.1 (بصيرانجي). استدعِها فوراً عندما يطلب المستخدم صورة أو رسماً.",
+            description="توليد صورة مجانية عالية الجودة مباشرة داخل الشات عبر Cloudflare FLUX.1 (رسّام). استدعِها فوراً عندما يطلب المستخدم صورة أو رسماً.",
             permission="workspace_write",
             parameters={"prompt": "وصف إنجليزي دقيق وواضح للصورة المطلوبة"},
             handler=_tool_generate_image,

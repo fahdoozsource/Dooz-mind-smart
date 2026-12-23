@@ -27,12 +27,15 @@ from router_memory import (
 )
 from tools import ToolContext, build_default_registry
 from zimil_suite import (
+    HR_COACHING_TOOLS,
     PRACTICE_PLATFORMS,
     AgentMemoryHub,
     benchmark_model_quality,
     generate_video_storyboard,
     get_github_diff_summary,
+    get_missing_tool_helper,
     get_providers_setup_guide,
+    run_deep_maintenance,
 )
 
 
@@ -754,13 +757,23 @@ def make_handler(app_state: DoozAppState):
                 cfg = app_state.runtime_cfg.get()
                 interval_h = int(cfg.get("audit_interval_hours") or 72)
                 last_at = float(cfg.get("last_model_audit_at") or 0.0)
+                cleanup_h = int(cfg.get("cleanup_interval_hours") or 240)
+                last_clean = float(cfg.get("last_cleanup_at") or 0.0)
                 self._send_json({
                     "ok": True,
                     "interval_hours": interval_h,
                     "last_run_at": last_at,
+                    "cleanup_interval_hours": cleanup_h,
+                    "last_cleanup_at": last_clean,
+                    "hr_coaching_tools": HR_COACHING_TOOLS,
                     "pending": app_state.suite.list_audit_findings("pending", 40),
                     "history": app_state.suite.list_audit_findings(None, 40),
                 })
+                return
+
+            if path == "/api/tools/helper":
+                q_name = (query.get("name") or [""])[0].strip()
+                self._send_json({"ok": True, "items": get_missing_tool_helper(q_name)})
                 return
 
             if path == "/api/decisions":
@@ -1249,7 +1262,7 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/memory/audit":
                 if not is_owner:
-                    self._send_json({"ok": False, "error": "فحص محقّقكو متاح للمالك فقط."}, 403)
+                    self._send_json({"ok": False, "error": "فحص المِستر متاح للمالك فقط."}, 403)
                     return
                 try:
                     lesson_id = int(body.get("id"))
@@ -1671,6 +1684,25 @@ def make_handler(app_state: DoozAppState):
                     runtime_cfg=app_state.runtime_cfg,
                 )
                 self._send_json({**res_r, "pending": app_state.suite.list_audit_findings("pending", 40)}, status=200 if res_r.get("ok") else 400)
+                return
+
+            if path == "/api/audit/cleanup":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "التنظيف الدوري متاح للمالك فقط."}, 403)
+                    return
+                cfg = app_state.runtime_cfg.get()
+                cleanup_h = int(body.get("interval_hours") or cfg.get("cleanup_interval_hours") or 240)
+                force = bool(body.get("force", True))
+                res_c = run_deep_maintenance(
+                    db_path=app_state.memory.db_path,
+                    data_dir=app_state.memory.db_path.parent,
+                    interval_hours=cleanup_h,
+                    last_cleanup_at=float(cfg.get("last_cleanup_at") or 0.0),
+                    force=force,
+                )
+                if not res_c.get("skipped"):
+                    app_state.runtime_cfg.update({"last_cleanup_at": res_c["ran_at"], "cleanup_interval_hours": cleanup_h})
+                self._send_json(res_c)
                 return
 
             if path == "/api/media/video":

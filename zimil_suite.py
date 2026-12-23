@@ -767,3 +767,204 @@ def get_github_diff_summary(repo: str, branch: str = "") -> dict[str, Any]:
         }
     except Exception as exc:
         return {"ok": False, "repo": clean_repo, "branch": branch, "error": str(exc)[:160]}
+
+
+# ==== 🧰 Tool & Cloud Connection Helper (جسر) + HR أفندي Coaching Toolkit ====
+HR_COACHING_TOOLS: list[str] = [
+    "sandbox_verify",
+    "auto_selftest_code_blocks",
+    "benchmark_model_quality",
+    "search_lessons",
+    "audit_lesson",
+    "github_search_repos",
+    "fetch_webpage_clean",
+    "web_search_safe",
+]
+
+TOOL_HELPER_CATALOG: list[dict[str, str]] = [
+    {
+        "id": "poppler",
+        "name": "قراءة ملفات PDF (poppler)",
+        "kind": "termux",
+        "command": "pkg install -y poppler",
+        "why": "يخلي Zimil يقرأ الكتب والمستندات بصيغة PDF بسرعة بدون تجميد.",
+        "auth_needed": "none",
+        "link": "",
+    },
+    {
+        "id": "tesseract",
+        "name": "قراءة الكلام من الصور OCR (tesseract)",
+        "kind": "termux",
+        "command": "pkg install -y tesseract",
+        "why": "يستخرج النص المكتوب جوه الصور والمستندات المصوّرة بالكاميرا.",
+        "auth_needed": "none",
+        "link": "",
+    },
+    {
+        "id": "imagemagick",
+        "name": "تعديل وتحويل الصور (imagemagick)",
+        "kind": "termux",
+        "command": "pkg install -y imagemagick",
+        "why": "تغيير حجم الصور وقصّها وتحويل صيغها فوراً على الموبايل.",
+        "auth_needed": "none",
+        "link": "",
+    },
+    {
+        "id": "yt-dlp",
+        "name": "تفريغ روابط YouTube (yt-dlp)",
+        "kind": "termux",
+        "command": "pkg install -y yt-dlp",
+        "why": "يسحب النص/المعلومات من فيديوهات يوتيوب عشان رسّام يلخّصها لك.",
+        "auth_needed": "none",
+        "link": "",
+    },
+    {
+        "id": "pandoc",
+        "name": "تحويل الملفات (pandoc)",
+        "kind": "termux",
+        "command": "pkg install -y pandoc",
+        "why": "يحوّل بين Word وHTML وMarkdown وPDF بضغطة واحدة.",
+        "auth_needed": "none",
+        "link": "",
+    },
+    {
+        "id": "rclone",
+        "name": "النسخ الاحتياطي السحابي (rclone)",
+        "kind": "termux",
+        "command": "pkg install -y rclone && rclone config",
+        "why": "يرفع نسخة احتياطية آمنة من ذاكرة Zimil لحساب Google Drive الخاص بيك.",
+        "auth_needed": "login",
+        "link": "https://rclone.org/drive/",
+    },
+    {
+        "id": "python-numpy",
+        "name": "حسابات numpy الجاهزة (pkg لا pip!)",
+        "kind": "termux",
+        "command": "pkg install -y python-numpy",
+        "why": "لو احتجت numpy في مشروعك، النسخة الجاهزة من pkg بتنزل في ثواني بدون خطأ cmake.",
+        "auth_needed": "none",
+        "link": "",
+    },
+    {
+        "id": "remotion",
+        "name": "فيديوهات موشن بالكود (Remotion)",
+        "kind": "github_cloud",
+        "command": "git clone https://github.com/remotion-dev/remotion",
+        "why": "صناعة فيديوهات أنيميشن احترافية بالكود (يفضّل تشغيله على سيرفر أو GitHub Codespaces مش معالج الموبايل).",
+        "auth_needed": "github",
+        "link": "https://github.com/remotion-dev/remotion",
+    },
+    {
+        "id": "huggingface-video",
+        "name": "توليد فيديو AI سحابي (Wan2.1 / LTX-Video / CogVideoX)",
+        "kind": "cloud_key",
+        "command": "HF_TOKEN=ضع_التوكن_في_ملف_.env",
+        "why": "نماذج فيديو قوية بتشتغل على كروت سحابية (Hugging Face) ببلاش/تجربة بدون تحميل على هاتفك.",
+        "auth_needed": "login",
+        "link": "https://huggingface.co/settings/tokens",
+    },
+    {
+        "id": "cloudflare-flux",
+        "name": "توليد صور وفيديو FLUX.1 مجاناً (Cloudflare)",
+        "kind": "cloud_key",
+        "command": "CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID",
+        "why": "يدّي رسّام 10,000 Neurons يومياً مجاناً لتوليد صور عالية الجودة وتحويلها لفيديو HD بـ ffmpeg.",
+        "auth_needed": "login",
+        "link": "https://dash.cloudflare.com/profile/api-tokens",
+    },
+]
+
+
+def get_missing_tool_helper(name: str = "") -> list[dict[str, Any]]:
+    """Return friendly Termux/GitHub/Cloud install helper cards (with login guidance when needed)."""
+    q = (name or "").strip().lower()
+    items = []
+    for item in TOOL_HELPER_CATALOG:
+        if q and q not in item["id"] and q not in item["name"].lower() and q not in item["why"].lower():
+            continue
+        installed = bool(shutil.which(item["id"])) if item["kind"] == "termux" and item["id"] != "python-numpy" else False
+        if item["id"] == "huggingface-video":
+            installed = bool((os.environ.get("HF_TOKEN") or "").strip())
+        elif item["id"] == "cloudflare-flux":
+            installed = bool((os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip() and (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip())
+        items.append({**item, "ready": installed})
+    return items
+
+
+def run_deep_maintenance(
+    db_path: Path,
+    data_dir: Path | None = None,
+    interval_hours: int = 240,
+    last_cleanup_at: float = 0.0,
+    force: bool = False,
+) -> dict[str, Any]:
+    """غربال 10-day (240h) safe deep cleanup: optimizes SQLite, trims expired cache & temp files.
+    NEVER deletes user chats, owner config, or verified lessons!
+    """
+    now = time.time()
+    elapsed_h = (now - float(last_cleanup_at or 0.0)) / 3600.0
+    if not force and last_cleanup_at and elapsed_h < max(24, int(interval_hours)):
+        return {
+            "ok": True,
+            "skipped": True,
+            "next_due_hours": round(max(0.0, interval_hours - elapsed_h), 1),
+            "interval_hours": interval_hours,
+        }
+
+    size_before = Path(db_path).stat().st_size if Path(db_path).exists() else 0
+    expired_cache_removed = 0
+    temp_files_removed = 0
+    tags_normalized = 0
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            # 1) Prune expired response cache entries (safe — re-fetched automatically if needed)
+            try:
+                cur = conn.execute("DELETE FROM response_cache WHERE expires_at IS NOT NULL AND expires_at < ?", (now,))
+                expired_cache_removed = int(cur.rowcount or 0)
+            except Exception:
+                expired_cache_removed = 0
+            # 2) Clean whitespace/duplicates in memory tags without touching lesson content
+            try:
+                rows = conn.execute("SELECT id, tags FROM memory WHERE tags IS NOT NULL AND tags != ''").fetchall()
+                for r in rows:
+                    parts = [p.strip().lower() for p in str(r["tags"]).split(",") if p.strip()]
+                    dedup = ",".join(dict.fromkeys(parts))
+                    if dedup != r["tags"]:
+                        conn.execute("UPDATE memory SET tags = ? WHERE id = ?", (dedup, r["id"]))
+                        tags_normalized += 1
+            except Exception:
+                pass
+            conn.commit()
+            try:
+                conn.execute("PRAGMA optimize")
+                conn.execute("VACUUM")
+            except Exception:
+                pass
+
+    # 3) Remove stale temp files older than 10 days inside data/tmp only
+    if data_dir is not None:
+        tmp_dir = Path(data_dir) / "tmp"
+        if tmp_dir.is_dir():
+            cutoff = now - (10 * 86400)
+            for p in tmp_dir.glob("*"):
+                try:
+                    if p.is_file() and p.stat().st_mtime < cutoff:
+                        p.unlink()
+                        temp_files_removed += 1
+                except OSError:
+                    pass
+
+    size_after = Path(db_path).stat().st_size if Path(db_path).exists() else 0
+    return {
+        "ok": True,
+        "skipped": False,
+        "ran_at": now,
+        "interval_hours": interval_hours,
+        "expired_cache_removed": expired_cache_removed,
+        "tags_normalized": tags_normalized,
+        "temp_files_removed": temp_files_removed,
+        "db_bytes_before": size_before,
+        "db_bytes_after": size_after,
+        "saved_bytes": max(0, size_before - size_after),
+    }
+
