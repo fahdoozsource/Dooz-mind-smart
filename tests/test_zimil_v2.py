@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.9")
+        self.assertEqual(config.APP_VERSION, "2.4.0")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -308,7 +308,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.9")
+        self.assertEqual(health["version"], "2.4.0")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -850,7 +850,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.3.9", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-ai-v2.4.0", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1024,7 +1024,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.3.9")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.0")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1187,6 +1187,46 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st_sb2, sb2 = self._req("GET", "/api/brain/starter")
         self.assertEqual(st_sb2, 200)
         self.assertTrue(any(e["id"] == eid for e in sb2["shared_brain"]))
+
+    def test_v240_interview_fields_autosync_qr_analytics_and_boot(self) -> None:
+        from pathlib import Path
+        from coaches_hub import list_interview_fields
+
+        # 1) 20 comprehensive interview fields including custom role interpolation
+        fields = list_interview_fields()
+        self.assertGreaterEqual(len(fields), 20)
+        st_f, fi = self._req("GET", "/api/coaches/interview")
+        self.assertEqual(st_f, 200)
+        self.assertGreaterEqual(len(fi["fields"]), 20)
+
+        st_cs, cs = self._req("POST", "/api/coaches/interview/start", {"field_key": "custom", "target_role": "مهندس ديكور"})
+        self.assertEqual(st_cs, 200)
+        self.assertIn("مهندس ديكور", cs["session"]["next_question"])
+
+        # 2) Auto-Sync SSRF guard rejects http:// & loopback URLs cleanly
+        st_bad1, r_b1 = self._req("POST", "/api/brain/shared/pull-url", {"url": "http://example.com/api/brain/starter"})
+        self.assertEqual(st_bad1, 400)
+        self.assertFalse(r_b1["ok"])
+        st_bad2, r_b2 = self._req("POST", "/api/brain/shared/pull-url", {"url": "https://127.0.0.1:8080/api/brain/starter"})
+        self.assertEqual(st_bad2, 400)
+        self.assertFalse(r_b2["ok"])
+
+        # 3) Partner QR endpoint returns honest join link (plus real SVG if qrencode is installed)
+        st_qr, qr = self._req("GET", "/api/coaches/partner/qr?code=ZN-TEST")
+        self.assertEqual(st_qr, 200)
+        self.assertIn("ZN-TEST", qr["join_url"])
+
+        # 4) Anonymous aggregate analytics records counts only (zero user IDs / raw text)
+        st_an, an = self._req("GET", "/api/analytics/summary")
+        self.assertEqual(st_an, 200)
+        self.assertGreaterEqual(an["total_hits"], 1)
+        self.assertNotIn("مهندس ديكور", json.dumps(an, ensure_ascii=False))
+
+        # 5) scripts/dooz.sh is 100% clean ~/zimil (no legacy dooz_mind_smart fallback) & boot script exists
+        dooz_txt = Path("scripts/dooz.sh").read_text(encoding="utf-8")
+        self.assertNotIn("dooz_mind_smart", dooz_txt)
+        self.assertIn("boot-install", dooz_txt)
+        self.assertTrue(Path("scripts/termux_boot_install.sh").is_file())
 
 
 if __name__ == "__main__":

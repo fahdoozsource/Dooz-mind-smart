@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Resolve repository directory safely even when invoked through a symlink or renamed folder (e.g. ~/zimil_dooz).
+# Resolve repository directory safely even when invoked through a symlink (canonical folder: ~/zimil).
 SOURCE_PATH="${BASH_SOURCE[0]}"
 while [ -L "$SOURCE_PATH" ]; do
   LINK_DIR="$(cd -P "$(dirname "$SOURCE_PATH")" && pwd)"
@@ -9,14 +9,8 @@ while [ -L "$SOURCE_PATH" ]; do
   [[ "$SOURCE_PATH" != /* ]] && SOURCE_PATH="$LINK_DIR/$SOURCE_PATH"
 done
 REPO_DIR="${DOOZ_HOME:-$(cd -P "$(dirname "$SOURCE_PATH")/.." && pwd)}"
-if [ ! -f "$REPO_DIR/web_app.py" ]; then
-  if [ -f "$HOME/zimil/web_app.py" ]; then
-    REPO_DIR="$HOME/zimil"
-  elif [ -f "$HOME/zimil_dooz/web_app.py" ]; then
-    REPO_DIR="$HOME/zimil_dooz"
-  elif [ -f "$HOME/dooz_mind_smart/web_app.py" ]; then
-    REPO_DIR="$HOME/dooz_mind_smart"
-  fi
+if [ ! -f "$REPO_DIR/web_app.py" ] && [ -f "$HOME/zimil/web_app.py" ]; then
+  REPO_DIR="$HOME/zimil"
 fi
 cd "$REPO_DIR"
 
@@ -146,6 +140,10 @@ case "$CMD" in
     chmod +x "$HOME/.shortcuts/Zimil_Voice"
     echo "[OK] Installed Termux:Widget shortcut: ~/.shortcuts/Zimil_Voice"
     ;;
+  boot-install)
+    chmod +x scripts/termux_boot_install.sh
+    bash scripts/termux_boot_install.sh
+    ;;
   help|-h|--help)
     cat << 'EOF'
 dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
@@ -156,6 +154,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz mcp          Run Zimil stdio MCP server (for VS Code / Cursor)
   dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
+  dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Pull updates + run tests + restart server
   dooz restart      Restart server with update check
