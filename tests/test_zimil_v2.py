@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.5")
+        self.assertEqual(config.APP_VERSION, "2.3.6")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -307,7 +307,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.5")
+        self.assertEqual(health["version"], "2.3.6")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -827,6 +827,59 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         tr = subprocess.run(["python3", "scripts/zimil_tree.py"], capture_output=True, text=True)
         self.assertEqual(tr.returncode, 0)
         self.assertIn("CORE AI & BRAIN", tr.stdout)
+
+    def test_v236_redactor_snapshot_cost_packs_live_files_pwa_and_tg_webhook(self) -> None:
+        import io, zipfile
+        from privacy_packs import redact_secrets_live
+
+        # 1) Secret Redactor Live scrubs API keys, passwords, cards & phone numbers
+        sample = "password=supersecret123 card 4532 1234 5678 9012 phone 01012345678 key gsk_1234567890abcdefghij1234567890"
+        cleaned, counts = redact_secrets_live(sample)
+        self.assertNotIn("supersecret123", cleaned)
+        self.assertNotIn("01012345678", cleaned)
+        self.assertNotIn("gsk_1234567890", cleaned)
+        self.assertGreaterEqual(sum(counts.values()), 3)
+
+        # 2) Live File Activity card + Cost Tracker + PWA service worker (/sw.js)
+        st_lf, lf = self._req("GET", "/api/live/files")
+        self.assertEqual(st_lf, 200)
+        self.assertTrue(lf["ok"])
+        st_ct, ct = self._req("GET", "/api/savings/cost")
+        self.assertEqual(st_ct, 200)
+        self.assertIn("estimated_usd_saved", ct)
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
+            self.assertEqual(rsw.status, 200)
+            self.assertIn("zimil-ai-v2.3.6", rsw.read().decode("utf-8"))
+
+        # 3) Workspace Snapshot ZIP strictly excludes .env and data/
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
+            self.assertEqual(rzp.status, 200)
+            names = zipfile.ZipFile(io.BytesIO(rzp.read())).namelist()
+        self.assertIn("config.py", names)
+        self.assertNotIn(".env", names)
+        self.assertFalse(any(n.startswith("data/") or n.endswith(".sqlite3") for n in names))
+
+        # 4) Shareable Brain Pack export & safe import
+        self.state.memory.save_lesson("pattern", "Mobile screen replacement tip", "heat", "سخّن الإطار بدرجة معتدلة", status="verified", plain_summary="فك الشاشة بحذر.", tags="mobile repair")
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/brain/pack/export?tag=mobile", timeout=5) as rpk:
+            pack = json.loads(rpk.read().decode("utf-8"))
+        self.assertEqual(pack["pack_format"], "zimil-brain-pack/v1")
+        self.assertGreaterEqual(len(pack["lessons"]), 1)
+        st_im, imp = self._req("POST", "/api/brain/pack/import", pack)
+        self.assertEqual(st_im, 200)
+        self.assertTrue(imp["ok"])
+
+        # 5) Public sandboxed Telegram Bot Webhook works without owner cookie
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/telegram/webhook",
+            data=json.dumps({"message": {"chat": {"id": 99999}, "text": "مرحبا"}}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as rtg:
+            tgres = json.loads(rtg.read().decode("utf-8"))
+        self.assertTrue(tgres["ok"])
+        self.assertEqual(tgres["chat_id"], "99999")
 
 
 if __name__ == "__main__":
