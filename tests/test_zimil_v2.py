@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.4")
+        self.assertEqual(config.APP_VERSION, "2.3.5")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -307,7 +307,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.4")
+        self.assertEqual(health["version"], "2.3.5")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -785,6 +785,48 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(worker.is_file())
         self.assertIn("ZIMIL_GUEST_URL", worker.read_text(encoding="utf-8"))
         self.assertIn("caches.default", worker.read_text(encoding="utf-8"))
+
+    def test_v235_docs_routines_digest_arena_templates_and_color_tree(self) -> None:
+        # 1) Ask My PDFs / Docs zero-API local indexing & search
+        st_i, ix = self._req("POST", "/api/docs", {
+            "doc_name": "عقد صيانة المكتب",
+            "content": "مدة الضمان سنة كاملة تشمل قطع الغيار الأصلية فقط. الدفع على دفعتين الأولى عند التعاقد والثانية عند التسليم.",
+        })
+        self.assertEqual(st_i, 200)
+        self.assertGreaterEqual(ix["chunks_indexed"], 1)
+        st_q, ans = self._req("POST", "/api/docs/ask", {"query": "مدة الضمان الدفع"})
+        self.assertEqual(st_q, 200)
+        self.assertGreaterEqual(len(ans["hits"]), 1)
+        self.assertIn("سنة كاملة", ans["reply"])
+        import urllib.parse
+        st_del, _ = self._req("DELETE", "/api/docs?name=" + urllib.parse.quote("عقد صيانة المكتب"))
+        self.assertEqual(st_del, 200)
+
+        # 2) Smart Routines (seeded + run)
+        st_rt, rts = self._req("GET", "/api/routines")
+        self.assertEqual(st_rt, 200)
+        self.assertGreaterEqual(len(rts["items"]), 2)
+        st_rr, rr = self._req("POST", "/api/routines/run", {"id": rts["items"][0]["id"]})
+        self.assertEqual(st_rr, 200)
+        self.assertIn("توفير API", rr["summary"])
+
+        # 3) Telegram Daily Digest preview + Arena Compare + Templates
+        st_dg, dg = self._req("GET", "/api/digest/telegram/preview")
+        self.assertEqual(st_dg, 200)
+        self.assertIn("ملخص Zimil Ai اليومي", dg["preview"])
+        st_ar, ar = self._req("POST", "/api/arena/compare", {"prompt": "مرحبا"})
+        self.assertEqual(st_ar, 200)
+        self.assertEqual(len(ar["candidates"]), 2)
+        self.assertEqual(ar["judge"], "مرصاد")
+        st_tp, tp = self._req("GET", "/api/templates")
+        self.assertEqual(st_tp, 200)
+        self.assertGreaterEqual(len(tp["items"]), 8)
+
+        # 4) Color-coded Termux map script runs cleanly
+        import subprocess
+        tr = subprocess.run(["python3", "scripts/zimil_tree.py"], capture_output=True, text=True)
+        self.assertEqual(tr.returncode, 0)
+        self.assertIn("CORE AI & BRAIN", tr.stdout)
 
 
 if __name__ == "__main__":

@@ -325,6 +325,22 @@ class AgentMemoryHub:
                         task_kind TEXT NOT NULL DEFAULT 'general',
                         created_at REAL NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS doc_chunks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        doc_name TEXT NOT NULL,
+                        chunk_index INTEGER NOT NULL DEFAULT 0,
+                        content TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS smart_routines (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        title TEXT NOT NULL,
+                        action_kind TEXT NOT NULL,
+                        schedule_hint TEXT NOT NULL DEFAULT 'يدوي أو أسبوعي',
+                        last_run_at REAL NOT NULL DEFAULT 0.0,
+                        last_summary TEXT NOT NULL DEFAULT '',
+                        created_at REAL NOT NULL
+                    );
                     """
                 )
                 # Lightweight migration for older v2.3.2 DBs missing context_note
@@ -1504,5 +1520,259 @@ VOICE_PRESET_CATALOG: list[dict[str, Any]] = [
     {"id": "en-us-aria", "name": "Aria (English — Female)", "gender": "female", "lang": "en-US", "engine": "browser/edge-tts", "zero_api": True},
     {"id": "en-us-guy", "name": "Guy (English — Male)", "gender": "male", "lang": "en-US", "engine": "browser/edge-tts", "zero_api": True},
     {"id": "sherpa-onnx-selfhost", "name": "Sherpa-ONNX (صوتك الخاص مفتوح المصدر على سيرفر سحابي مجاني)", "gender": "custom", "lang": "multi", "engine": "sherpa-onnx", "zero_api": True},
+]
+
+
+# ==== v2.3.5: Ask My PDFs/Docs, Smart Routines, Telegram Daily Digest, Arena Compare & Zimil Templates ====
+def _chunk_text(text: str, size: int = 550, overlap: int = 80) -> list[str]:
+    clean = re.sub(r"\r\n?", "\n", text or "").strip()
+    if not clean:
+        return []
+    chunks: list[str] = []
+    pos = 0
+    while pos < len(clean) and len(chunks) < 120:
+        end = min(len(clean), pos + size)
+        seg = clean[pos:end].strip()
+        if seg:
+            chunks.append(seg)
+        if end >= len(clean):
+            break
+        pos = max(pos + 1, end - overlap)
+    return chunks
+
+
+def index_personal_doc(db_path: Path, doc_name: str, content: str) -> dict[str, Any]:
+    name = (doc_name or "").strip()[:120]
+    chunks = _chunk_text(content)
+    if not name or not chunks:
+        raise ValueError("اكتب اسم الملف ومحتواه النصي أولاً.")
+    now = time.time()
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            conn.execute("DELETE FROM doc_chunks WHERE lower(doc_name) = lower(?)", (name,))
+            for i, ch in enumerate(chunks):
+                conn.execute(
+                    "INSERT INTO doc_chunks (doc_name, chunk_index, content, created_at) VALUES (?, ?, ?, ?)",
+                    (name, i, ch, now),
+                )
+            conn.commit()
+    return {"ok": True, "doc_name": name, "chunks_indexed": len(chunks)}
+
+
+def list_personal_docs(db_path: Path) -> list[dict[str, Any]]:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            try:
+                rows = conn.execute(
+                    "SELECT doc_name, COUNT(*) AS chunks, MAX(created_at) AS updated_at FROM doc_chunks GROUP BY doc_name ORDER BY updated_at DESC"
+                ).fetchall()
+                return [dict(r) for r in rows]
+            except Exception:
+                return []
+
+
+def delete_personal_doc(db_path: Path, doc_name: str) -> bool:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            cur = conn.execute("DELETE FROM doc_chunks WHERE lower(doc_name) = lower(?)", ((doc_name or "").strip(),))
+            conn.commit()
+            return bool(cur.rowcount)
+
+
+def ask_personal_docs(db_path: Path, query: str, limit: int = 3) -> dict[str, Any]:
+    """Zero-API local search across indexed PDFs/Word/notes/contracts."""
+    from router_memory import _tokenize_query
+
+    q_toks = set(_tokenize_query(query or ""))
+    if not q_toks:
+        return {"ok": True, "hits": [], "reply": "اكتب سؤالاً واضحاً للبحث داخل ملفاتك."}
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            rows = conn.execute("SELECT doc_name, chunk_index, content FROM doc_chunks LIMIT 500").fetchall()
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for r in rows:
+        txt = str(r["content"] or "")
+        t_toks = set(_tokenize_query(txt))
+        overlap = len(q_toks & t_toks)
+        if overlap <= 0:
+            continue
+        score = overlap / max(1, len(q_toks))
+        scored.append((score, {"doc_name": r["doc_name"], "chunk_index": int(r["chunk_index"]), "score": round(score, 3), "excerpt": txt[:420]}))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    hits = [x[1] for x in scored[: max(1, min(6, int(limit)))]]
+    if not hits:
+        return {"ok": True, "hits": [], "reply": "لم أجد فقرة مطابقة داخل ملفاتك المفهرسة."}
+    reply = "🧾 **من ملفاتك المحلية مباشرة (صفر API):**\n\n" + "\n\n".join(
+        f"• **{h['doc_name']}** (فقرة #{h['chunk_index'] + 1} — {int(h['score'] * 100)}%):\n{h['excerpt']}" for h in hits
+    )
+    return {"ok": True, "hits": hits, "reply": reply}
+
+
+_DEFAULT_ROUTINES = [
+    ("فحص صحة شامل أسبوعي", "health_full", "كل أسبوع"),
+    ("مراجعة وتجديد الذاكرة (Drift + Graph)", "memory_refresh", "كل أسبوعين"),
+]
+
+
+def _ensure_default_routines(db_path: Path) -> None:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            cnt = int(conn.execute("SELECT COUNT(*) FROM smart_routines").fetchone()[0] or 0)
+            if cnt == 0:
+                now = time.time()
+                for t, ak, sh in _DEFAULT_ROUTINES:
+                    conn.execute(
+                        "INSERT INTO smart_routines (title, action_kind, schedule_hint, created_at) VALUES (?, ?, ?, ?)",
+                        (t, ak, sh, now),
+                    )
+                conn.commit()
+
+
+def list_routines(db_path: Path) -> list[dict[str, Any]]:
+    _ensure_default_routines(db_path)
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            rows = conn.execute("SELECT * FROM smart_routines ORDER BY id ASC").fetchall()
+            return [dict(r) for r in rows]
+
+
+def save_routine(db_path: Path, title: str, action_kind: str = "health_full", schedule_hint: str = "أسبوعي") -> dict[str, Any]:
+    t = (title or "").strip()[:120]
+    ak = action_kind if action_kind in ("health_full", "memory_refresh", "regression") else "health_full"
+    if not t:
+        raise ValueError("اكتب اسم البروتوكول أولاً.")
+    now = time.time()
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            cur = conn.execute(
+                "INSERT INTO smart_routines (title, action_kind, schedule_hint, created_at) VALUES (?, ?, ?, ?)",
+                (t, ak, (schedule_hint or "أسبوعي").strip()[:50], now),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM smart_routines WHERE id = ?", (int(cur.lastrowid or 0),)).fetchone()
+            return dict(row)
+
+
+def delete_routine(db_path: Path, routine_id: int) -> bool:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            cur = conn.execute("DELETE FROM smart_routines WHERE id = ?", (int(routine_id),))
+            conn.commit()
+            return bool(cur.rowcount)
+
+
+def run_routine(db_path: Path, memory_store: Any, routine_id: int) -> dict[str, Any] | None:
+    _ensure_default_routines(db_path)
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            row = conn.execute("SELECT * FROM smart_routines WHERE id = ?", (int(routine_id),)).fetchone()
+    if not row:
+        return None
+    ak = str(row["action_kind"])
+    parts: list[str] = []
+    if ak in ("health_full", "memory_refresh"):
+        gr = scan_knowledge_graph(memory_store, db_path)
+        dr = check_memory_drift(memory_store, 14)
+        parts.append(f"خريطة المعرفة: {gr['links_added']} روابط جديدة / {gr['contradictions_found']} تعارض")
+        parts.append(f"رادار التحديث: {dr['flagged_count']} درس يحتاج تجديد")
+    if ak in ("health_full", "regression"):
+        rg = run_regression_checks(db_path, memory_store)
+        parts.append(f"اختبارات عدم التكرار: {rg['passed']}/{rg['total']}")
+    sav = compute_quota_savings(memory_store, db_path)
+    parts.append(f"توفير API: {sav['estimated_api_calls_saved']} استدعاء")
+    summary = " • ".join(parts)
+    now = time.time()
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            conn.execute("UPDATE smart_routines SET last_run_at = ?, last_summary = ? WHERE id = ?", (now, summary, int(routine_id)))
+            conn.commit()
+    return {"ok": True, "id": int(routine_id), "title": str(row["title"]), "summary": summary, "ran_at": now}
+
+
+def build_daily_digest_text(memory_store: Any, db_path: Path) -> str:
+    sav = compute_quota_savings(memory_store, db_path)
+    dr = check_memory_drift(memory_store, 14)
+    lb = get_agent_leaderboard(db_path)
+    docs = list_personal_docs(db_path)
+    coach = ", ".join(lb["coaching_queue"]) if lb["coaching_queue"] else "الجميع ممتاز"
+    return (
+        "📊 ملخص Zimil Ai اليومي\n"
+        f"• دروس موثّقة: {sav['verified_lessons']} | وصفات مجربة: {sav['playbooks_count']}\n"
+        f"• ملفات مفهرسة محلياً: {len(docs)}\n"
+        f"• استدعاءات API موفّرة: {sav['estimated_api_calls_saved']} (~{sav['estimated_tokens_saved']} توكن)\n"
+        f"• دروس تحتاج تحديث (>14 يوم): {dr['flagged_count']}\n"
+        f"• وكلاء يُحوّلون للتدريب (HR أفندي): {coach}"
+    )
+
+
+def send_telegram_digest(memory_store: Any, db_path: Path) -> dict[str, Any]:
+    import os as _os
+    import urllib.request
+
+    text = build_daily_digest_text(memory_store, db_path)
+    token = (_os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat_id = (_os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
+    if not token or not chat_id:
+        return {
+            "ok": False,
+            "configured": False,
+            "preview": text,
+            "error": "أضف TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID في ملف .env لتفعيل الإرسال التلقائي.",
+        }
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            ok = 200 <= resp.status < 300
+        return {"ok": ok, "configured": True, "preview": text}
+    except Exception as exc:
+        return {"ok": False, "configured": True, "preview": text, "error": str(exc)[:200]}
+
+
+def run_arena_compare(prompt: str, router: Any, user_id: str = "owner") -> dict[str, Any]:
+    """Compare local Zimil brain vs primary live router (or strategy B) with مرصاد scoring."""
+    from tools.registry import ToolContext
+
+    q = (prompt or "").strip()
+    if not q:
+        raise ValueError("اكتب السؤال المراد مقارنته أولاً.")
+    t0 = time.time()
+    local_hit = find_local_brain_answer(q, router.memory, router.memory.db_path)
+    t_local = int((time.time() - t0) * 1000)
+
+    t1 = time.time()
+    ctx = ToolContext(source="web", allow_write=False, user_id=user_id, user_role="user", session_repo="")
+    live_res = router.generate([{"role": "user", "content": q}], q, ctx, allow_cache=False)
+    t_live = int((time.time() - t1) * 1000)
+
+    cand_a = {
+        "name": "ذاكرة Zimil المحلية (0 API)",
+        "reply": (local_hit or {}).get("reply") or "لا يوجد تطابق موثّق كافٍ في الذاكرة المحلية لهذا السؤال.",
+        "latency_ms": t_local,
+        "has_answer": bool(local_hit),
+    }
+    cand_b = {
+        "name": f"المحرك الأساسي ({live_res.get('model') or 'router'})",
+        "reply": str(live_res.get("reply") or ""),
+        "latency_ms": t_live,
+        "has_answer": bool(live_res.get("reply")),
+    }
+    winner = cand_a["name"] if (cand_a["has_answer"] and t_local <= t_live) else cand_b["name"]
+    return {"ok": True, "winner": winner, "candidates": [cand_a, cand_b], "judge": "مرصاد"}
+
+
+ZIMIL_TEMPLATES: list[dict[str, str]] = [
+    {"id": "cv", "title": "سيرة ذاتية (CV) احترافية", "category": "عمل", "prompt": "ساعدني أكتب سيرة ذاتية (CV) عصرية ومتوافقة مع أنظمة ATS باللغة العربية والإنجليزية بناءً على مهاراتي اللي هكتبها لك الآن."},
+    {"id": "budget", "title": "ميزانية شهرية وجدول Excel", "category": "مال", "prompt": "صمم لي خطة ميزانية شهرية منظمة مع معادلات Excel/Google Sheets لحساب المصاريف والادخار."},
+    {"id": "marketing", "title": "خطة تسويق وتسعير مشروع صغير", "category": "بيزنس", "prompt": "اعمل لي خطة تسويق عملية لـ 30 يوم ونصائح تسعير واضحة لمشروعي الصغير بأقل تكلفة."},
+    {"id": "contract", "title": "تبسيط ومراجعة بنود عقد", "category": "مستندات", "prompt": "اشرح لي بنود العقد ده بالعامية المصرية البسيطة وحدد أي بنود محتاجة انتباه (توضيح عام وليس استشارة قانونية)."},
+    {"id": "travel", "title": "خطة سفر وميزانية يوم بيوم", "category": "سفر", "prompt": "رتب لي خطة سفر كاملة وميزانية تقديرية يوم بيوم وقائمة تجهيزات ضرورية."},
+    {"id": "study", "title": "مذاكرة وبطاقات مراجعة + اختبار", "category": "تعليم", "prompt": "حول الدرس ده لملخص سهل وبطاقات مراجعة (Flashcards) واختبار تدريبي تفاعلي قصير."},
+    {"id": "landing", "title": "موقع هبوط حديث على Cloudflare", "category": "برمجة", "prompt": "صمم لي صفحة هبوط عصرية سريعة ومتجاوبة مع الموبايل جاهزة للنشر على Cloudflare Pages."},
+    {"id": "game3d", "title": "فكرة وكود لعبة 3D بـ Three.js", "category": "3D وألعاب", "prompt": "ابني لي لعبة 3D خفيفة وسلسة للموبايل باستخدام Three.js وإضاءة حديثة وتحكم لمس سهل."},
 ]
 

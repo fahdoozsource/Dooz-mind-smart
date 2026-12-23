@@ -30,11 +30,16 @@ from zimil_suite import (
     HR_COACHING_TOOLS,
     PRACTICE_PLATFORMS,
     VOICE_PRESET_CATALOG,
+    ZIMIL_TEMPLATES,
     AgentMemoryHub,
+    ask_personal_docs,
     benchmark_model_quality,
+    build_daily_digest_text,
     check_memory_drift,
     compute_quota_savings,
+    delete_personal_doc,
     delete_playbook,
+    delete_routine,
     export_brain_jsonl,
     generate_video_storyboard,
     get_agent_leaderboard,
@@ -43,15 +48,22 @@ from zimil_suite import (
     get_missing_tool_helper,
     get_providers_setup_guide,
     increment_playbook_use,
+    index_personal_doc,
     list_knowledge_graph,
+    list_personal_docs,
     list_playbooks,
     list_regression_checks,
+    list_routines,
     record_agent_attempt,
+    run_arena_compare,
     run_deep_maintenance,
     run_regression_checks,
+    run_routine,
     save_playbook,
     save_regression_check,
+    save_routine,
     scan_knowledge_graph,
+    send_telegram_digest,
     set_relation_context,
 )
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
@@ -829,6 +841,22 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/voice/presets":
                 self._send_json({"ok": True, "items": VOICE_PRESET_CATALOG})
+                return
+
+            if path == "/api/templates":
+                self._send_json({"ok": True, "items": ZIMIL_TEMPLATES})
+                return
+
+            if path == "/api/docs":
+                self._send_json({"ok": True, "items": list_personal_docs(app_state.memory.db_path)})
+                return
+
+            if path == "/api/routines":
+                self._send_json({"ok": True, "items": list_routines(app_state.memory.db_path)})
+                return
+
+            if path == "/api/digest/telegram/preview":
+                self._send_json({"ok": True, "preview": build_daily_digest_text(app_state.memory, app_state.memory.db_path)})
                 return
 
             if path == "/api/voice/profile":
@@ -1967,6 +1995,58 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(check_memory_drift(app_state.memory, max_age_days=days))
                 return
 
+            if path == "/api/docs":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فهرسة الملفات الشخصية متاحة للمالك فقط."}, 403)
+                    return
+                try:
+                    res_d = index_personal_doc(app_state.memory.db_path, str(body.get("doc_name") or ""), str(body.get("content") or ""))
+                    self._send_json({**res_d, "items": list_personal_docs(app_state.memory.db_path)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/docs/ask":
+                self._send_json(ask_personal_docs(app_state.memory.db_path, str(body.get("query") or "")))
+                return
+
+            if path == "/api/routines":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إضافة البروتوكولات متاحة للمالك فقط."}, 403)
+                    return
+                try:
+                    it = save_routine(app_state.memory.db_path, str(body.get("title") or ""), str(body.get("action_kind") or "health_full"), str(body.get("schedule_hint") or "أسبوعي"))
+                    self._send_json({"ok": True, "item": it, "items": list_routines(app_state.memory.db_path)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/routines/run":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تشغيل البروتوكولات متاح للمالك فقط."}, 403)
+                    return
+                raw_id = body.get("id")
+                if not str(raw_id or "").isdigit():
+                    self._send_json({"ok": False, "error": "معرّف غير صالح."}, 400)
+                    return
+                ran = run_routine(app_state.memory.db_path, app_state.memory, int(raw_id))
+                self._send_json(ran or {"ok": False, "error": "البروتوكول غير موجود."}, 200 if ran else 404)
+                return
+
+            if path == "/api/digest/telegram/send":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إرسال الملخص متاح للمالك فقط."}, 403)
+                    return
+                self._send_json(send_telegram_digest(app_state.memory, app_state.memory.db_path))
+                return
+
+            if path == "/api/arena/compare":
+                try:
+                    self._send_json(run_arena_compare(str(body.get("prompt") or ""), app_state.router, user_id=uid))
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
             if path == "/api/media/video":
                 prompt_v = str(body.get("prompt") or "").strip()
                 dur_v = int(body.get("duration_sec") or 5)
@@ -2284,6 +2364,27 @@ def make_handler(app_state: DoozAppState):
                     return
                 ok_del = app_state.voice.delete_sample(int(raw_id), owner_id=uid)
                 self._send_json({"ok": ok_del, "samples": app_state.voice.list_samples(uid)}, status=200 if ok_del else 404)
+                return
+
+            if path == "/api/docs":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                dn = (query.get("name") or [""])[0]
+                ok_del = delete_personal_doc(app_state.memory.db_path, dn)
+                self._send_json({"ok": ok_del, "items": list_personal_docs(app_state.memory.db_path)}, status=200 if ok_del else 404)
+                return
+
+            if path == "/api/routines":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"error": "معرّف غير صالح."}, 400)
+                    return
+                ok_del = delete_routine(app_state.memory.db_path, int(raw_id))
+                self._send_json({"ok": ok_del, "items": list_routines(app_state.memory.db_path)}, status=200 if ok_del else 404)
                 return
 
             if path == "/api/memory":
