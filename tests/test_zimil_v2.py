@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.1")
+        self.assertEqual(config.APP_VERSION, "2.4.2")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -328,7 +328,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.1")
+        self.assertEqual(health["version"], "2.4.2")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -870,7 +870,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.4.1", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-ai-v2.4.2", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1044,7 +1044,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.1")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.2")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1306,6 +1306,51 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         # 6) Local OCR handles missing/invalid gracefully (never crashes)
         st_ocr, _ocr = self._req("POST", "/api/ocr", {"image_b64": ""})
         self.assertIn(st_ocr, (400,))
+
+    def test_v242_concept_graph_contradictions_predictor_and_cohere(self) -> None:
+        # 1) Domain-agnostic concept graph traces root causes & impacts (business/software/security/etc.)
+        st_e, ed = self._req("POST", "/api/logic/edge", {
+            "cause": "تاخير التوصيل",
+            "effect": "الغاء الطلب",
+            "domain": "business",
+            "note": "العميل يحتاج التزام بالميعاد",
+        })
+        self.assertEqual(st_e, 200)
+        st_an, an = self._req("POST", "/api/logic/analyze", {"question": "ليه بيحصل الغاء الطلب عندي؟"})
+        self.assertEqual(st_an, 200)
+        self.assertTrue(len(an["concept_graph"]["root_causes"]) >= 1)
+
+        # 2) Contradiction checker flags conflicting rules and returns ranked options
+        st_cf, cf = self._req("POST", "/api/logic/rule", {
+            "title": "قاعدة متعارضة",
+            "conditions": "موبايل,فاصل,شاحن",
+            "conclusion": "لا تفحص الشحن بل غير المعالج فوراً",
+        })
+        self.assertEqual(st_cf, 200)
+        self.assertTrue(cf["rule"]["requires_decision"])
+        self.assertTrue(cf["rule"]["has_conflicts"])
+        self.assertEqual(len(cf["rule"]["conflicts"][0]["options"]), 2)
+
+        # 3) Evidence-gated predictor stays silent below 3 hits, speaks honestly capped <= 99% after 3/3
+        st_p0, p0 = self._req("GET", "/api/logic/predict?key=test_pat")
+        self.assertEqual(st_p0, 200)
+        self.assertTrue(p0["silent"])
+        for _ in range(3):
+            self._req("POST", "/api/logic/feedback", {"verdict": "approved", "pattern_key": "test_pat", "note": "ملخص قصير"})
+        st_p1, p1 = self._req("GET", "/api/logic/predict?key=test_pat")
+        self.assertEqual(st_p1, 200)
+        self.assertFalse(p1["silent"])
+        self.assertLessEqual(p1["predictions"][0]["honest_probability_pct"], 99)
+
+        # 4) COHERE_API_KEY present in dooz_key menu + eco/turbo/stop present in dooz.sh
+        dk_txt = Path("scripts/dooz_key.py").read_text(encoding="utf-8")
+        self.assertIn("COHERE_API_KEY", dk_txt)
+        dz_txt = Path("scripts/dooz.sh").read_text(encoding="utf-8")
+        for cmd in ("eco)", "turbo)", "stop)"):
+            self.assertIn(cmd, dz_txt)
+        boot_txt = Path("scripts/termux_boot_install.sh").read_text(encoding="utf-8")
+        self.assertIn("--retries 999", boot_txt)
+        self.assertIn(".eco_mode", boot_txt)
 
 
 if __name__ == "__main__":

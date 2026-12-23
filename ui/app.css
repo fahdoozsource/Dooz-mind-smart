@@ -1576,3 +1576,46 @@
       border-color: var(--accent);
       background: rgba(14,165,233,0.26);
     }
+    /* Zimil Ai v2.4.2 sleek post-reply check-in bar */
+    .zimil-checkin {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 6px 10px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      max-width: 92%;
+    }
+    .zimil-checkin .zc-q { color: #94a3b8; margin-inline-end: 2px; }
+    .zimil-checkin button {
+      background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 0.71rem;
+      cursor: pointer;
+    }
+    .zimil-checkin button:hover { border-color: var(--accent); color: #fff; }
+    .zimil-checkin button.zc-ok.picked { background: rgba(16, 185, 129, 0.22); border-color: #10b981; color: #a7f3d0; }
+    .zimil-checkin .zc-tweak {
+      display: none;
+      width: 100%;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .zimil-checkin .zc-tweak.open { display: flex; }
+    .zimil-checkin .zc-tweak input {
+      flex: 1;
+      background: #0b1220;
+      color: #f1f5f9;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 0.74rem;
+    }

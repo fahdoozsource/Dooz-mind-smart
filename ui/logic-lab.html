@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>مختبر المنطق والأدوات — Zimil Ai v2.4.1</title>
+  <title>مختبر المنطق والأدوات — Zimil Ai v2.4.2</title>
   <style>
     :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
     * { box-sizing:border-box; }
@@ -34,7 +34,7 @@
 </head>
 <body>
   <header>
-    <h1>🧠 مختبر المنطق والأدوات <span class="muted">v2.4.1</span></h1>
+    <h1>🧠 مختبر المنطق والأدوات <span class="muted">v2.4.2</span></h1>
     <nav>
       <a href="/">الرئيسية</a>
       <a href="/coaches">المدرّبون</a>
@@ -68,7 +68,27 @@
         </div>
         <textarea id="rule-conc" rows="2" placeholder="الاستنتاج المنطقي عند تحقق الشروط..."></textarea>
         <input id="rule-adv" placeholder="الخطوة العملية المقترحة (اختياري)" />
-        <button class="btn sec" id="btn-rule-add">حفظ القاعدة في مخ زميل</button>
+        <button class="btn sec" id="btn-rule-add">فحص التعارض ثم حفظ القاعدة</button>
+        <div id="rule-conflict-box" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>🕸️ خريطة العلاقات (السبب ← النتيجة) في كل المجالات</h3>
+        <div class="row">
+          <input id="edge-cause" placeholder="السبب (مثال: بطء الرد على العملاء)" />
+          <input id="edge-effect" placeholder="النتيجة (مثال: خسارة الطلب)" />
+        </div>
+        <div class="row">
+          <input id="edge-domain" placeholder="المجال (business / software / security / ...)" value="general" />
+          <input id="edge-note" placeholder="ليه؟ (تفسير مختصر)" />
+        </div>
+        <button class="btn sec" id="btn-edge-add">ربط السبب بالنتيجة</button>
+        <div id="edge-list" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>🔮 توقعات مبنية على دليل حقيقي فقط (صمت عند نقص الدليل)</h3>
+        <div id="pred-box" class="muted">جارٍ الفحص...</div>
       </div>
 
       <div class="card">
@@ -183,24 +203,70 @@
       out.innerHTML = `
         <div class="step"><strong>الخلاصة (ثقة ${cLabel}):</strong><br/>${esc(d.synthesis).replace(/\n/g,'<br/>')}</div>
         ${(d.reasoning_chain || []).map(s => `<div class="step"><strong>جولة ${s.round} — ${esc(s.title)}</strong><div class="muted">شروط تحققت: ${s.matched_conditions.map(esc).join('، ')}</div><div>${esc(s.conclusion)}</div></div>`).join('')}
+        ${((d.concept_graph||{}).root_causes||[]).length ? `<div class="step"><strong>🕸️ أصل السبب (تحليل عكسي):</strong><ul>${d.concept_graph.root_causes.map(c => `<li><span class="pill">${esc(c.domain)}</span> ${esc(c.cause)} ← ${esc(c.leads_to)}</li>`).join('')}</ul></div>` : ''}
+        ${((d.concept_graph||{}).downstream_impacts||[]).length ? `<div class="step"><strong>⚡ الأثر المترتب (تحليل للأمام):</strong><ul>${d.concept_graph.downstream_impacts.map(c => `<li><span class="pill warn">${esc(c.domain)}</span> ${esc(c.from)} ← ${esc(c.effect)}</li>`).join('')}</ul></div>` : ''}
         ${(d.missing_gaps || []).length ? `<div class="muted"><strong>نقاط ناقصة للتأكد:</strong><ul>${d.missing_gaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
+        ${(d.prediction && !d.prediction.silent) ? `<div class="step"><strong>🔮 توقع مدعوم بدليل حقيقي:</strong> ${d.prediction.predictions.map(p => `${esc(p.predicted_outcome)} (دليل ${esc(p.evidence)} — احتمالية واقعية ${p.honest_probability_pct}%)`).join(' • ')}</div>` : ''}
         <p class="muted">${esc(d.honest_note)}</p>
       `;
     };
 
-    document.getElementById('btn-rule-add').onclick = async () => {
-      const d = await api('/api/logic/rule', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: document.getElementById('rule-title').value,
-          conditions: document.getElementById('rule-conds').value,
-          conclusion: document.getElementById('rule-conc').value,
-          advice: document.getElementById('rule-adv').value,
-        })
-      });
-      if (!d.ok) { alert(d.error || 'خطأ'); return; }
+    async function submitRule(force = false) {
+      const payload = {
+        title: document.getElementById('rule-title').value,
+        conditions: document.getElementById('rule-conds').value,
+        conclusion: document.getElementById('rule-conc').value,
+        advice: document.getElementById('rule-adv').value,
+        force,
+      };
+      const d = await api('/api/logic/rule', { method: 'POST', body: JSON.stringify(payload) });
+      const cbox = document.getElementById('rule-conflict-box');
+      if (!d.ok) { cbox.innerHTML = `<p style="color:var(--bad)">${esc(d.error || 'خطأ')}</p>`; return; }
+      if (d.rule && d.rule.requires_decision) {
+        cbox.innerHTML = (d.rule.conflicts || []).map(cf => `
+          <div class="step">
+            <strong>⚠️ ${esc(cf.conflict_type)} مع «${esc(cf.existing_title)}»</strong>
+            <div class="muted">${esc(cf.recommendation_reason)}</div>
+            ${(cf.options||[]).map(o => `<div class="muted">• ${esc(o.label)} (درجة: <strong>${o.score}</strong>) — ${esc(o.why)} ${o.choice===cf.recommended?'<span class="pill ok">الأفضل حالياً</span>':''}</div>`).join('')}
+          </div>
+        `).join('') + `<button class="btn sec" onclick="submitRule(true)">احفظ الجديدة رغم الاختلاف</button>`;
+        return;
+      }
+      cbox.innerHTML = '<span class="pill ok">تم الحفظ بدون تعارض ✓</span>';
       ['rule-title','rule-conds','rule-conc','rule-adv'].forEach(i => document.getElementById(i).value = '');
       loadKB();
+    }
+    window.submitRule = submitRule;
+    document.getElementById('btn-rule-add').onclick = () => submitRule(false);
+
+    document.getElementById('btn-edge-add').onclick = async () => {
+      const d = await api('/api/logic/edge', {
+        method: 'POST',
+        body: JSON.stringify({
+          cause: document.getElementById('edge-cause').value,
+          effect: document.getElementById('edge-effect').value,
+          domain: document.getElementById('edge-domain').value,
+          note: document.getElementById('edge-note').value,
+        }),
+      });
+      if (!d.ok) { alert(d.error || 'خطأ'); return; }
+      ['edge-cause','edge-effect','edge-note'].forEach(i => document.getElementById(i).value = '');
+      loadKB();
+    };
+
+    const _origLoadKB = loadKB;
+    loadKB = async function() {
+      await _origLoadKB();
+      try {
+        const g = await api('/api/logic/graph');
+        document.getElementById('edge-list').innerHTML = (g.edges || []).slice(0, 18).map(e =>
+          `<div class="muted" style="margin:3px 0;"><span class="pill">${esc(e.domain)}</span> <strong>${esc(e.cause)}</strong> ← ${esc(e.effect)}</div>`
+        ).join('');
+        const p = await api('/api/logic/predict');
+        document.getElementById('pred-box').innerHTML = p.silent
+          ? `زميل صامت حالياً — ${esc(p.gate_rule)}`
+          : p.predictions.map(x => `<div class="step">${esc(x.pattern_key)} → <strong>${esc(x.predicted_outcome)}</strong> (دليل ${esc(x.evidence)} • احتمالية واقعية ${x.honest_probability_pct}%)</div>`).join('');
+      } catch (_) {}
     };
 
     async function loadBrief() {

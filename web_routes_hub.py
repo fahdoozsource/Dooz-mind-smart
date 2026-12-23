@@ -53,11 +53,16 @@ from goal_hub import (
 )
 from privacy_packs import export_brain_pack, import_brain_pack
 from logic_brain import (
+    add_concept_edge,
     add_logic_fact,
     add_logic_rule,
     analyze_problem_locally,
+    check_rule_contradictions,
     delete_logic_rule,
+    list_concept_edges,
     list_logic_knowledge,
+    predict_next_action,
+    record_user_pattern,
 )
 from phone_actions import (
     execute_phone_intent,
@@ -195,6 +200,15 @@ def handle_hub_get(handler: Any, app_state: Any, path: str, query: dict[str, lis
 
     if path == "/api/logic/knowledge":
         handler._send_json({"ok": True, **list_logic_knowledge(db_path, uid)})
+        return True
+
+    if path == "/api/logic/graph":
+        handler._send_json({"ok": True, "edges": list_concept_edges(db_path, uid)})
+        return True
+
+    if path == "/api/logic/predict":
+        pkey = (query.get("key") or [""])[0].strip()
+        handler._send_json({"ok": True, **predict_next_action(db_path, uid, pattern_key=pkey)})
         return True
 
     return False
@@ -492,10 +506,54 @@ def handle_hub_post(handler: Any, app_state: Any, path: str, body: dict[str, Any
                 conclusion=str(body.get("conclusion") or ""),
                 advice=str(body.get("advice") or ""),
                 domain=str(body.get("domain") or "general"),
+                force=bool(body.get("force")),
             )
             handler._send_json({"ok": True, "rule": r, **list_logic_knowledge(db_path, uid)})
         except ValueError as exc:
             handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/logic/check-conflicts":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+            return True
+        handler._send_json({
+            "ok": True,
+            **check_rule_contradictions(db_path, uid, str(body.get("conditions") or ""), str(body.get("conclusion") or "")),
+        })
+        return True
+
+    if path == "/api/logic/edge":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "إضافة علاقات السبب والنتيجة متاحة للمالك فقط."}, 403)
+            return True
+        try:
+            ed = add_concept_edge(
+                db_path, uid,
+                cause=str(body.get("cause") or ""),
+                effect=str(body.get("effect") or ""),
+                domain=str(body.get("domain") or "general"),
+                note=str(body.get("note") or ""),
+            )
+            handler._send_json({"ok": True, "edge": ed, "edges": list_concept_edges(db_path, uid)})
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/logic/feedback":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+            return True
+        verdict = str(body.get("verdict") or "ok").strip()
+        pkey = str(body.get("pattern_key") or "reply_style").strip()
+        note = str(body.get("note") or "").strip()
+        rec = record_user_pattern(
+            db_path, uid,
+            pattern_key=pkey,
+            outcome_label=note if note else verdict,
+            matched=(verdict == "approved"),
+        )
+        handler._send_json({"ok": True, "pattern": rec})
         return True
 
     if path == "/api/logic/fact":

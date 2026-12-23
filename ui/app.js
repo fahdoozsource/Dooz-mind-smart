@@ -577,6 +577,79 @@
 
         bubble.dataset.raw = content;
         row.appendChild(footer);
+
+        // Zimil Ai v2.4.2: sleek, non-intrusive post-reply check-in bar (distinctive Zimil UX)
+        if (role !== 'user' && state.isOwner && String(content || '').trim().length > 15) {
+          const checkin = document.createElement('div');
+          checkin.className = 'zimil-checkin';
+          const qLbl = document.createElement('span');
+          qLbl.className = 'zc-q';
+          qLbl.textContent = 'الخطوة الجاية:';
+          const bOk = document.createElement('button');
+          bOk.type = 'button';
+          bOk.className = 'zc-ok';
+          bOk.textContent = 'تمام كده ✓';
+          const bEdit = document.createElement('button');
+          bEdit.type = 'button';
+          bEdit.textContent = 'عدّلها ✎';
+          const bAlt = document.createElement('button');
+          bAlt.type = 'button';
+          bAlt.textContent = 'بديل أدق ↻';
+          const tweakBox = document.createElement('div');
+          tweakBox.className = 'zc-tweak';
+          const tweakInp = document.createElement('input');
+          tweakInp.type = 'text';
+          tweakInp.placeholder = 'إيه اللي تحب نعدّله أو نوضّحه أكتر؟';
+          const tweakSend = document.createElement('button');
+          tweakSend.type = 'button';
+          tweakSend.textContent = 'نفّذ';
+          tweakBox.appendChild(tweakInp);
+          tweakBox.appendChild(tweakSend);
+
+          const logFb = async (verdict, note) => {
+            try {
+              await apiFetch('/api/logic/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ verdict, pattern_key: 'reply_quality', note: note || '' }),
+              });
+            } catch (_) {}
+          };
+          bOk.onclick = async () => {
+            bOk.classList.add('picked');
+            bOk.textContent = 'اتحفظ رضاك ✓';
+            bEdit.style.display = 'none';
+            bAlt.style.display = 'none';
+            tweakBox.classList.remove('open');
+            await logFb('approved', 'مناسب');
+          };
+          bEdit.onclick = () => {
+            tweakBox.classList.toggle('open');
+            if (tweakBox.classList.contains('open')) tweakInp.focus();
+          };
+          tweakSend.onclick = async () => {
+            const note = tweakInp.value.trim();
+            if (!note) return;
+            await logFb('tweak', note.slice(0, 60));
+            promptInput.value = 'عدّل الرد السابق بهذا الشكل: ' + note;
+            autoGrow();
+            tweakBox.classList.remove('open');
+            sendMessage();
+          };
+          bAlt.onclick = async () => {
+            await logFb('alternative', 'بديل أدق');
+            promptInput.value = 'اعرض لي بديلاً أدق وأفضل مع ذكر ليه هو الأفضل.';
+            autoGrow();
+            sendMessage();
+          };
+          checkin.appendChild(qLbl);
+          checkin.appendChild(bOk);
+          checkin.appendChild(bEdit);
+          checkin.appendChild(bAlt);
+          checkin.appendChild(tweakBox);
+          row.appendChild(checkin);
+        }
+
         chatBox.appendChild(row);
         chatBox.scrollTop = chatBox.scrollHeight;
         return { row, bubble, footer };

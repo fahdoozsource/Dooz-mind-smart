@@ -111,7 +111,34 @@ case "$CMD" in
     python3 -W default -m unittest discover -s tests -q
     ;;
   stop)
+    touch data/.stopped
+    pkill -f '[z]imil_watchdog.sh' 2>/dev/null || true
+    pkill -f '[c]loudflared tunnel' 2>/dev/null || true
+    termux-wake-unlock 2>/dev/null || true
     bash scripts/stop.sh
+    echo "[OK] Stopped Zimil server, cloudflared tunnel, watchdog & released wake-lock."
+    ;;
+  eco)
+    mkdir -p data
+    touch data/.eco_mode
+    pkill -f '[c]loudflared tunnel' 2>/dev/null || true
+    termux-wake-unlock 2>/dev/null || true
+    echo "[ECO] Tunnel stopped & wake-lock released to save battery. Local Zimil stays ready at http://127.0.0.1:${PORT}/"
+    echo "[TIP] Run 'dooz turbo' whenever you want public cloudflared access back."
+    ;;
+  turbo)
+    mkdir -p data
+    rm -f data/.eco_mode data/.stopped
+    termux-wake-lock 2>/dev/null || true
+    if ! pgrep -f '[p]ython3 web_app.py' >/dev/null 2>&1; then
+      DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    fi
+    if command -v cloudflared >/dev/null 2>&1 && ! pgrep -f '[c]loudflared tunnel' >/dev/null 2>&1; then
+      nohup cloudflared tunnel --retries 999 --url "http://127.0.0.1:${PORT}" > data/tunnel.log 2>&1 &
+      sleep 3
+      grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' data/tunnel.log | tail -n 1 || true
+    fi
+    echo "[TURBO] Full auto-reconnect mode active."
     ;;
   status)
     bash scripts/status.sh
@@ -171,7 +198,9 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz test         Run full offline unit test suite
   dooz restart      Restart server with update check
   dooz status       Show server status and recent logs
-  dooz stop         Stop server and free port 8080
+  dooz eco          Battery saver: stop tunnel & wake-lock (keeps local Zimil ready)
+  dooz turbo        Resume public cloudflared tunnel + wake-lock + auto-reconnect
+  dooz stop         Stop server, tunnel, watchdog & free port 8080
   dooz logs         Follow live server logs
   dooz ask "..."    Translate plain English/Arabic request into a safe Termux command
   dooz safe-pip X   Safe wheel-only pip install (blocks heavy native pkgs like numpy)

@@ -30,8 +30,13 @@ COMMON_KEYS: list[tuple[str, str]] = [
     ("GROQ_API_KEY", "Groq API key"),
     ("OPENROUTER_API_KEY", "OpenRouter API key"),
     ("MISTRAL_API_KEY", "Mistral API key"),
-    ("CLOUDFLARE_API_TOKEN", "Cloudflare API token (Workers / FLUX images)"),
+    ("COHERE_API_KEY", "Cohere API key (Command free trial)"),
+    ("CLOUDFLARE_API_TOKEN", "Cloudflare API token (Workers AI Read+Write)"),
     ("CLOUDFLARE_ACCOUNT_ID", "Cloudflare Account ID"),
+    ("GITHUB_TOKEN", "GitHub personal token (optional, private repos/PRs)"),
+    ("OPENAI_API_KEY", "OpenAI API key (optional)"),
+    ("ANTHROPIC_API_KEY", "Anthropic Claude API key (optional)"),
+    ("DOOZ_ACCESS_TOKEN", "Optional extra API access token (use gen)"),
 ]
 
 _KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
