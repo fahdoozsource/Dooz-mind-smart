@@ -437,6 +437,36 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(st_time, 200)
         self.assertTrue(t_res["ok"])
 
+        # Pure-Python Okapi BM25 + fuzzy search (zero numpy / rank-bm25) + /health/mind search_engine
+        from router_memory import _bm25_score_docs, _tokenize_terms, get_search_engine_label
+
+        self.assertTrue(get_search_engine_label().startswith("bm25-okapi-pure"))
+        st_h, h_data = self._req("GET", "/health/mind")
+        self.assertEqual(st_h, 200)
+        self.assertTrue(h_data["search_engine"].startswith("bm25-okapi-pure"))
+
+        docs = [
+            _tokenize_terms("تجنب خطأ numpy على Termux باستخدام BM25 نقي"),
+            _tokenize_terms("حل مشكلة التوثيق في github action deploy"),
+            _tokenize_terms("دليل عام للبرمجة بلغة python"),
+        ]
+        scores = _bm25_score_docs(["numpy", "bm25"], docs)
+        self.assertGreater(scores[0], scores[1])
+        self.assertGreater(scores[0], scores[2])
+
+        # Verify search_lessons ranks Arabic + English rare keyword & typo tolerance cleanly
+        self.assertTrue(self.state.memory.save_lesson("fix", "تجنب تعليق numpy في Termux", "تجميد بناء المصدر", "استخدم Okapi BM25 المدمج بدون numpy", tags="termux,bm25"))
+        self.assertTrue(self.state.memory.save_lesson("fix", "ملاحظة عامة عن بايثون", "عام", "كتابة كود منظم", tags="python"))
+        hits = self.state.memory.search_lessons("numpi termux")
+        self.assertEqual(hits[0]["title"], "تجنب تعليق numpy في Termux")
+        # Exercise BM25 cross-session search as well
+        c1_id = self.state.chats.create_chat(title="مشكلة Termux numpy")["active_id"]
+        self.state.chats.append_message(c1_id, "user", "rank-bm25 علق بسبب numpy build")
+        c2_id = self.state.chats.create_chat(title="نقاش عام")["active_id"]
+        self.state.chats.append_message(c2_id, "user", "أهلاً كيف حالك")
+        s_hits = self.state.chats.search_other_sessions("numpy termux", exclude_chat_id=c2_id)
+        self.assertEqual(s_hits[0]["id"], c1_id)
+
 
 if __name__ == "__main__":
     unittest.main()

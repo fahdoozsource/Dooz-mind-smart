@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import base64
+from collections import Counter
 import contextlib
+import difflib
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -402,8 +405,13 @@ def init_db(db_path: Path | None = None) -> None:
             conn.commit()
 
 
+def _tokenize_terms(text: str) -> list[str]:
+    """Tokenize Arabic/English text preserving term frequency for pure-Python Okapi BM25."""
+    return re.findall(r"[\w\u0600-\u06FF]{2,}", (text or "").lower())
+
+
 def _tokenize_query(text: str) -> list[str]:
-    words = re.findall(r"[\w\u0600-\u06FF]{2,}", (text or "").lower())
+    words = _tokenize_terms(text)
     seen: set[str] = set()
     unique: list[str] = []
     for w in words:
@@ -411,6 +419,70 @@ def _tokenize_query(text: str) -> list[str]:
             seen.add(w)
             unique.append(w)
     return unique[:12]
+
+
+def _bm25_score_docs(
+    query_tokens: list[str],
+    docs_tokens: list[list[str]],
+    k1: float = 1.5,
+    b: float = 0.75,
+) -> list[float]:
+    """Pure-Python Okapi BM25 scorer (zero numpy / zero C compilation — instant on Termux)."""
+    n_docs = len(docs_tokens)
+    if n_docs == 0 or not query_tokens:
+        return [0.0] * n_docs
+    tfs = [Counter(dt) for dt in docs_tokens]
+    doc_lens = [len(dt) for dt in docs_tokens]
+    avgdl = (sum(doc_lens) / n_docs) or 1.0
+    df: dict[str, int] = {
+        q: sum(1 for tf in tfs if tf.get(q, 0) > 0) for q in query_tokens
+    }
+    scores: list[float] = []
+    for i, tf in enumerate(tfs):
+        dl = doc_lens[i]
+        s = 0.0
+        for q in query_tokens:
+            freq = tf.get(q, 0)
+            if freq <= 0:
+                continue
+            n_q = df.get(q, 0)
+            idf = math.log(1.0 + (n_docs - n_q + 0.5) / (n_q + 0.5))
+            denom = freq + k1 * (1.0 - b + b * (dl / avgdl))
+            s += idf * ((freq * (k1 + 1.0)) / (denom or 1.0))
+        scores.append(s)
+    return scores
+
+
+_FTS5_AVAILABLE: bool | None = None
+
+
+def has_sqlite_fts5() -> bool:
+    """Detect built-in SQLite FTS5 + bm25() support without external packages."""
+    global _FTS5_AVAILABLE
+    if _FTS5_AVAILABLE is None:
+        try:
+            with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+                conn.execute("CREATE VIRTUAL TABLE _fts_chk USING fts5(t, tokenize='unicode61')")
+                _FTS5_AVAILABLE = True
+        except Exception:
+            _FTS5_AVAILABLE = False
+    return _FTS5_AVAILABLE
+
+
+def get_search_engine_label() -> str:
+    return "bm25-okapi-pure+fts5" if has_sqlite_fts5() else "bm25-okapi-pure"
+
+
+def _fuzzy_hits_title(token: str, title_low: str, title_words: list[str], rf_fuzz: Any) -> bool:
+    """Check typo tolerance via rapidfuzz if already installed, else stdlib difflib (zero-dep)."""
+    if len(token) < 4:
+        return False
+    if rf_fuzz is not None:
+        return bool(rf_fuzz.partial_ratio(token, title_low) >= 80)
+    for w in title_words:
+        if len(w) >= 4 and difflib.SequenceMatcher(None, token, w).ratio() >= 0.80:
+            return True
+    return False
 
 
 _MEMORY_COLS = (
@@ -904,7 +976,7 @@ class MemoryStore:
         tag: str | None = None,
         count_use: bool = False,
     ) -> list[dict[str, Any]]:
-        """Score lessons by keyword & tag overlap. Defaults to verified memory only so unreviewed drafts never pollute prompts."""
+        """Rank lessons using pure-Python Okapi BM25 + Arabic/English substring & stdlib fuzzy matching (zero numpy)."""
         lessons = self.list_lessons(limit=200, status=status, kind=kind, tag=tag)
         tokens = _tokenize_query(query)
         if not tokens:
@@ -915,31 +987,44 @@ class MemoryStore:
             except ImportError:
                 _rf_fuzz = None
             q_low = (query or "").strip().lower()
-            scored: list[tuple[int, float, dict[str, Any]]] = []
+            doc_bags: list[list[str]] = []
+            meta_rows: list[tuple[str, str, str, str, list[str]]] = []
             for item in lessons:
                 tags_low = str(item.get("tags") or "").lower()
-                title_low = item["title"].lower()
-                haystack = f"{item['kind']} {title_low} {item['root_cause']} {item['fix']} {tags_low}".lower()
-                score = 0
+                title_low = str(item.get("title") or "").lower()
+                plain_low = str(item.get("plain_summary") or "").lower()
+                haystack = f"{item['kind']} {title_low} {plain_low} {item['root_cause']} {item['fix']} {tags_low}".lower()
+                weighted = f"{title_low} {title_low} {title_low} {plain_low} {plain_low} {tags_low} {tags_low} {haystack}"
+                doc_bags.append(_tokenize_terms(weighted))
+                meta_rows.append((title_low, plain_low, tags_low, haystack, _tokenize_terms(title_low)))
+
+            bm25_scores = _bm25_score_docs(tokens, doc_bags)
+            scored: list[tuple[float, float, dict[str, Any]]] = []
+            for idx, item in enumerate(lessons):
+                title_low, plain_low, tags_low, haystack, title_words = meta_rows[idx]
+                score = bm25_scores[idx] * 2.5
+                # Substring boost handles Arabic definite articles/affixes (e.g. التخزين ↔ تخزين).
                 for tok in tokens:
                     if tok in title_low:
-                        score += 3
-                    elif tok in tags_low:
-                        score += 2
+                        score += 1.2
+                    elif tok in plain_low or tok in tags_low:
+                        score += 0.8
                     elif tok in haystack:
-                        score += 1
-                    elif _rf_fuzz is not None and len(tok) >= 4 and _rf_fuzz.partial_ratio(tok, title_low) >= 80:
-                        score += 2
-                if score == 0 and _rf_fuzz is not None and len(q_low) >= 4:
-                    if _rf_fuzz.partial_ratio(q_low, title_low) >= 78:
-                        score += 2
-                if score > 0:
+                        score += 0.4
+                    elif _fuzzy_hits_title(tok, title_low, title_words, _rf_fuzz):
+                        score += 0.9
+                if score == 0.0 and len(q_low) >= 4:
+                    if _rf_fuzz is not None and _rf_fuzz.partial_ratio(q_low, title_low) >= 78:
+                        score += 1.0
+                    elif _rf_fuzz is None and q_low in title_low:
+                        score += 1.0
+                if score > 0.0:
                     helpful = int(item.get("helpful_count") or 0)
                     unhelpful = int(item.get("unhelpful_count") or 0)
                     if helpful > unhelpful:
-                        score += 1
+                        score += 0.6
                     elif unhelpful > helpful:
-                        score = max(1, score - 1)
+                        score = max(0.1, score - 0.5)
                     scored.append((score, float(item["created_at"]), item))
             scored.sort(key=lambda pair: (pair[0], pair[1]), reverse=True)
             selected = [item for _, _, item in scored[: max(1, min(20, int(limit)))]]
@@ -2130,8 +2215,9 @@ class ChatStore:
         limit: int = 5,
     ) -> list[dict[str, Any]]:
         tokens = _tokenize_query(query)
+        candidates: list[dict[str, Any]] = []
+        doc_bags: list[list[str]] = []
         with self._lock:
-            scored: list[tuple[int, float, dict[str, Any]]] = []
             for c in self._visible_chats(user_id, user_role):
                 if exclude_chat_id and c["id"] == exclude_chat_id:
                     continue
@@ -2141,29 +2227,43 @@ class ChatStore:
                 summary = str(c.get("summary") or "")
                 if not msgs and not repo:
                     continue
-                if not tokens:
-                    scored.append((1, float(c.get("updated_at") or 0), {"id": c["id"], "title": title, "github_repo": repo, "message_count": len(msgs), "summary": summary, "snippet": summary}))
-                    continue
-                best_snippet = summary
-                score = 0
-                for tok in tokens:
-                    if tok in title.lower():
-                        score += 3
-                    if tok in repo.lower():
-                        score += 3
-                    if tok in summary.lower():
-                        score += 2
-                for m in reversed(msgs[-30:]):
-                    content = str(m.get("content") or "")
-                    low = content.lower()
-                    hit = sum(1 for tok in tokens if tok in low)
-                    if hit > 0:
-                        score += hit
-                        if best_snippet == summary:
-                            best_snippet = " ".join(content.split())[:220]
-                        break
-                if score > 0:
-                    scored.append((score, float(c.get("updated_at") or 0), {"id": c["id"], "title": title, "github_repo": repo, "message_count": len(msgs), "summary": summary, "snippet": best_snippet}))
+                recent_text = " ".join(str(m.get("content") or "")[:400] for m in msgs[-12:])
+                candidates.append({
+                    "id": c["id"],
+                    "title": title,
+                    "github_repo": repo,
+                    "message_count": len(msgs),
+                    "summary": summary,
+                    "updated_at": float(c.get("updated_at") or 0),
+                    "msgs": msgs,
+                })
+                doc_bags.append(_tokenize_terms(f"{title} {title} {repo} {repo} {summary} {recent_text}"))
+        if not tokens:
+            candidates.sort(key=lambda x: x["updated_at"], reverse=True)
+            return [
+                {"id": x["id"], "title": x["title"], "github_repo": x["github_repo"], "message_count": x["message_count"], "summary": x["summary"], "snippet": x["summary"]}
+                for x in candidates[: max(1, min(10, int(limit)))]
+            ]
+        bm25_scores = _bm25_score_docs(tokens, doc_bags)
+        scored: list[tuple[float, float, dict[str, Any]]] = []
+        for idx, x in enumerate(candidates):
+            score = bm25_scores[idx] * 2.5
+            best_snippet = x["summary"]
+            for tok in tokens:
+                if tok in x["title"].lower() or tok in x["github_repo"].lower():
+                    score += 1.0
+                elif tok in x["summary"].lower():
+                    score += 0.5
+            for m in reversed(x["msgs"][-30:]):
+                content = str(m.get("content") or "")
+                low = content.lower()
+                if any(tok in low for tok in tokens):
+                    if best_snippet == x["summary"]:
+                        best_snippet = " ".join(content.split())[:220]
+                    score += 0.25
+                    break
+            if score > 0.0:
+                scored.append((score, x["updated_at"], {"id": x["id"], "title": x["title"], "github_repo": x["github_repo"], "message_count": x["message_count"], "summary": x["summary"], "snippet": best_snippet}))
         scored.sort(key=lambda pair: (pair[0], pair[1]), reverse=True)
         return [item for _, _, item in scored[: max(1, min(10, int(limit)))]]
 

@@ -1,3 +1,10 @@
-# Zimil DooZ (زميل دوز) works with Python standard library out of the box (zero mandatory deps).
-# Install google-genai optionally on Termux/Cloud for native SDK support alongside REST fallback.
+# Zimil Ai (زميل الذكاء الاصطناعي) works with Python standard library out of the box (zero mandatory deps).
+# Built-in pure-Python Okapi BM25 + SQLite FTS5 + stdlib difflib fuzzy search need NO numpy/rank-bm25/rapidfuzz!
+#
+# Optional Termux-safe pure-Python packages (NO C/Rust/Fortran compilation — install with --only-binary=:all:):
+#   pip install --only-binary=:all: json-repair tenacity httpx feedparser
+#
+# Avoid installing compiled-source packages via pip on Termux Python 3.14 (they hang compiling tarballs):
+#   rank-bm25 (pulls numpy), numpy, scipy, rapidfuzz, lxml, pillow, cryptography
+# For native tools on Termux, use prebuilt ARM64 packages via: pkg install -y ripgrep jq ffmpeg gh sqlite
 google-genai>=1.0.0

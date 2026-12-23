@@ -21,6 +21,7 @@ from router_memory import (
     MemoryStore,
     ModelRouter,
     RuntimeConfigStore,
+    get_search_engine_label,
     sanitize_output,
     synthesize_tts_gemini,
 )
@@ -84,6 +85,7 @@ class DoozAppState:
             "total_memory_uses": mem_stats["total_uses"],
             "cache_entries": mem_stats["cache_entries"],
             "tools_count": len(self.registry.list_tools()),
+            "search_engine": get_search_engine_label(),
             "auth_setup_required": not self.auth.has_owner(),
             "drive_backup_configured": backup.drive_status()["configured"],
             "providers_configured": [name for name, info in providers.items() if info["configured"]],
