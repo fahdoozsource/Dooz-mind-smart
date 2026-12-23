@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.2.0")
+        self.assertEqual(config.APP_VERSION, "2.3.0")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -284,7 +284,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.2.0")
+        self.assertEqual(health["version"], "2.3.0")
         self.assertEqual(health["tools_count"], 23)
 
         st, ag = self._req("GET", "/api/agents")
@@ -392,6 +392,50 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st_t, tools_data = self._req("GET", "/api/tools")
         self.assertEqual(st_t, 200)
         self.assertIn("generate_image", [t["name"] for t in tools_data["tools"]])
+
+    def test_v230_ranked_radar_cleanup_and_time_sync(self) -> None:
+        from providers_extra import classify_and_enrich_model, get_synced_time_info
+
+        # Enriched model ranking: stable Gemini ranks above alias / tiny OpenRouter models
+        top_m = classify_and_enrich_model("gemini-3.7-flash", "gemini", context_length=1_000_000, supports_vision=True)
+        alias_m = classify_and_enrich_model("gemini-flash-latest", "gemini")
+        tiny_m = classify_and_enrich_model("liquid/lfm-3-1.7b:free", "openrouter", context_length=32_000)
+        self.assertGreater(top_m["score"], alias_m["score"])
+        self.assertGreater(top_m["score"], tiny_m["score"])
+        self.assertTrue(alias_m["is_alias"])
+        self.assertIn("تجاهله", alias_m["role_hint"])
+
+        # Radar separates pending / approved / dismissed and `remove` drops from fallback_models
+        self.state.memory.save_discovered_models([
+            {"id": "gemini-flash-latest", "provider": "gemini", "label": "Latest Alias"},
+            {"id": "gemini-3.7-flash", "provider": "gemini", "label": "Gemini 3.7 Flash"},
+        ])
+        st, r1 = self._req("GET", "/api/models/radar")
+        self.assertEqual(st, 200)
+        self.assertEqual(r1["pending"][0]["id"], "gemini-3.7-flash")  # Strongest ranked first!
+
+        st, _ = self._req("POST", "/api/models/radar/resolve", {"id": "gemini-3.7-flash", "action": "approve"})
+        self.assertEqual(st, 200)
+        self.assertIn("gemini-3.7-flash", self.state.runtime_cfg.get()["fallback_models"])
+
+        st, r2 = self._req("GET", "/api/models/radar")
+        self.assertEqual(st, 200)
+        # Approved model disappears from default `pending` list!
+        self.assertNotIn("gemini-3.7-flash", [m["id"] for m in r2["items"]])
+        self.assertIn("gemini-3.7-flash", [m["id"] for m in r2["approved"]])
+
+        # Removing a broken model cleans fallback_models too
+        st, r3 = self._req("POST", "/api/models/radar/resolve", {"id": "gemini-3.7-flash", "action": "remove"})
+        self.assertEqual(st, 200)
+        self.assertNotIn("gemini-3.7-flash", self.state.runtime_cfg.get()["fallback_models"])
+
+        # Synced time endpoint (offline-safe via env flag)
+        with unittest.mock.patch.dict("os.environ", {"DOOZ_DISABLE_NET_TIME": "1"}):
+            ti = get_synced_time_info(force=True)
+            self.assertGreaterEqual(ti["year"], 2026)
+        st_time, t_res = self._req("GET", "/api/time")
+        self.assertEqual(st_time, 200)
+        self.assertTrue(t_res["ok"])
 
 
 if __name__ == "__main__":

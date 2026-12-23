@@ -708,14 +708,38 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "رادار النماذج متاح للمالك فقط."}, 403)
                     return
+                all_items = app_state.memory.list_discovered_models()
+                bench_map = {b["model_id"]: b for b in app_state.memory.provider_benchmark(14)}
+                for m in all_items:
+                    bm = bench_map.get(m["id"])
+                    if bm:
+                        m["requests"] = bm["requests"]
+                        m["success_rate"] = bm["success_rate"]
+                        m["is_broken"] = bool(bm["requests"] >= 5 and bm["success_rate"] < 35.0)
+                    else:
+                        m["is_broken"] = False
+                pending = [m for m in all_items if m.get("status") == "pending"]
+                approved = [m for m in all_items if m.get("status") == "approved"]
+                dismissed = [m for m in all_items if m.get("status") == "dismissed"]
                 cur_fb = list(app_state.runtime_cfg.get().get("fallback_models") or [])
                 self._send_json({
                     "ok": True,
-                    "items": app_state.memory.list_discovered_models(),
+                    "items": pending,
+                    "all_items": all_items,
+                    "pending": pending,
+                    "approved": approved,
+                    "dismissed": dismissed,
+                    "counts": {"pending": len(pending), "approved": len(approved), "dismissed": len(dismissed)},
                     "fallback_count": len(cur_fb),
                     "fallback_max": config.MAX_FALLBACK_MODELS,
                     "fallback_models": cur_fb,
                 })
+                return
+
+            if path == "/api/time":
+                from providers_extra import get_synced_time_info
+                force = (query.get("force") or ["0"])[0] == "1"
+                self._send_json({"ok": True, **get_synced_time_info(force=force)})
                 return
 
             if path == "/api/reminders":
@@ -1436,22 +1460,44 @@ def make_handler(app_state: DoozAppState):
                 mid = str(body.get("id") or "").strip()
                 action = str(body.get("action") or "").strip().lower()
                 res_m = app_state.memory.resolve_discovered_model(mid, action)
+                cur_cfg = app_state.runtime_cfg.get()
+                fbs = list(cur_cfg.get("fallback_models") or [])
                 if res_m.get("ok") and action == "approve":
-                    cur_cfg = app_state.runtime_cfg.get()
-                    fbs = list(cur_cfg.get("fallback_models") or [])
                     if mid not in fbs:
                         if len(fbs) >= config.MAX_FALLBACK_MODELS:
-                            self._send_json({"ok": False, "error": f"وصلت للحد الأقصى ({config.MAX_FALLBACK_MODELS} نموذج احتياطي). احذف واحداً أولاً من الإعدادات."}, 400)
+                            self._send_json({"ok": False, "error": f"وصلت للحد الأقصى ({config.MAX_FALLBACK_MODELS} نموذج احتياطي). احذف واحداً أولاً من المضافة."}, 400)
                             return
                         fbs.append(mid)
                         app_state.runtime_cfg.update({"fallback_models": fbs})
+                elif res_m.get("ok") and action in ("remove", "dismiss"):
+                    if mid in fbs:
+                        fbs = [x for x in fbs if x != mid]
+                        app_state.runtime_cfg.update({"fallback_models": fbs})
                 cur_fb = list(app_state.runtime_cfg.get().get("fallback_models") or [])
+                all_items = app_state.memory.list_discovered_models()
                 self._send_json({
                     **res_m,
-                    "items": app_state.memory.list_discovered_models(),
+                    "items": [m for m in all_items if m.get("status") == "pending"],
+                    "counts": {
+                        "pending": sum(1 for m in all_items if m.get("status") == "pending"),
+                        "approved": sum(1 for m in all_items if m.get("status") == "approved"),
+                        "dismissed": sum(1 for m in all_items if m.get("status") == "dismissed"),
+                    },
                     "fallback_count": len(cur_fb),
                     "fallback_max": config.MAX_FALLBACK_MODELS,
                 }, status=200 if res_m.get("ok") else 400)
+                return
+
+            if path == "/api/models/radar/ping":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "اختبار النماذج متاح للمالك فقط."}, 403)
+                    return
+                from providers_extra import ping_model_quick
+                mid = str(body.get("id") or "").strip()
+                if not mid:
+                    self._send_json({"ok": False, "error": "اختر نموذجاً أولاً."}, 400)
+                    return
+                self._send_json(ping_model_quick(mid))
                 return
 
             if path == "/api/skills/install":

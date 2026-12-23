@@ -1599,7 +1599,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="Zimil Ai">
           <div class="brand-text">
             <span class="brand-name">Zimil Ai • زميل دوز</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.2.0</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.0</span></span>
           </div>
         </div>
       </div>
@@ -2483,9 +2483,39 @@
         return '⏳';
       }
 
+      function getUiLang() {
+        const pref = localStorage.getItem('zimil_lang_mode') || 'auto';
+        if (pref === 'ar' || pref === 'en') return pref;
+        const nav = String(navigator.language || 'ar').toLowerCase();
+        return nav.startsWith('en') ? 'en' : 'ar';
+      }
+
+      const STEP_PHASE_MAP_AR = {
+        agents: 'تشكيل فريق الوكلاء',
+        route: 'اختيار أسرع وأدق نموذج',
+        memory: 'مراجعة الذاكرة والخبرات السابقة',
+        model: 'تفكير وتحليل',
+        tool: 'تشغيل أداة بحث أو فحص',
+        selftest: 'اختبار الكود تلقائياً',
+        compress: 'تنظيم السياق لتوفير السرعة',
+        synthesize: 'تجهيز الإجابة النهائية',
+      };
+      const STEP_PHASE_MAP_EN = {
+        agents: 'Assigned agent team',
+        route: 'Selected best model',
+        memory: 'Reviewed verified memory',
+        model: 'Thought & analyzed',
+        tool: 'Ran verification/search tool',
+        selftest: 'Self-tested code',
+        compress: 'Compressed context',
+        synthesize: 'Prepared final answer',
+      };
+
       function upsertStepsBox(row, bubble, steps, running) {
         const list = Array.isArray(steps) ? steps : [];
         if (!list.length && !running) return null;
+        const lang = getUiLang();
+        const isEn = lang === 'en';
         let box = row.querySelector('.steps-box');
         if (!box) {
           box = document.createElement('details');
@@ -2498,14 +2528,23 @@
           box.appendChild(listEl);
           const thinkEl = row.querySelector('.thinking-box');
           row.insertBefore(box, thinkEl || bubble);
+        } else if (running && box.dataset.wasRunning !== '1') {
+          box.open = true;
+        } else if (!running && box.dataset.wasRunning === '1') {
+          // Arena-style auto-collapse: tuck the entire live trace into ONE neat capsule once the answer arrives!
+          box.open = false;
         }
+        box.dataset.wasRunning = running ? '1' : '0';
+
         const sumEl = box.querySelector('summary');
         const listEl = box.querySelector('.steps-list');
         const totalMs = list.reduce((acc, s) => acc + (s.duration_ms || 0), 0);
-        const sumTxt = running
-          ? ('جاري التفكير والتنفيذ • ' + list.length + ' خطوات')
-          : ('خطوات التفكير والتنفيذ • ' + list.length + (totalMs ? (' خطوة • ' + (totalMs >= 1000 ? (totalMs / 1000).toFixed(1) + 's' : totalMs + 'ms')) : ''));
-        sumEl.textContent = (running ? '◈ ' : '✦ ') + sumTxt;
+        const durTxt = totalMs ? (totalMs >= 1000 ? (totalMs / 1000).toFixed(1) + (isEn ? 's' : 'ث') : totalMs + 'ms') : '';
+        sumEl.textContent = running
+          ? (isEn ? `◈ Working... • ${list.length} step(s)` : `◈ جاري العمل الحي... • ${list.length} خطوات`)
+          : (isEn
+              ? `✦ Thought & worked • ${list.length} steps${durTxt ? ' • ' + durTxt : ''}`
+              : `✦ فكّر ونفّذ • ${list.length} خطوة${durTxt ? ' • ' + durTxt : ''}`);
         listEl.innerHTML = '';
         for (const s of list) {
           const item = document.createElement('div');
@@ -2520,9 +2559,14 @@
           const t = document.createElement('div');
           t.style.fontWeight = '700';
           t.style.color = s.status === 'error' ? '#fde68a' : '#e2f1ff';
-          t.textContent = s.title || s.phase || 'خطوة';
+          const phaseKey = String(s.phase || '').toLowerCase();
+          // Role-safe step rendering: regular users see clean translated summaries without internal IDs/raw errors!
+          const labelSafe = state.isOwner
+            ? (s.title || (isEn ? STEP_PHASE_MAP_EN[phaseKey] : STEP_PHASE_MAP_AR[phaseKey]) || (isEn ? 'Step' : 'خطوة'))
+            : ((isEn ? STEP_PHASE_MAP_EN[phaseKey] : STEP_PHASE_MAP_AR[phaseKey]) || (isEn ? 'Processing step' : 'خطوة تنفيذ'));
+          t.textContent = labelSafe;
           txtWrap.appendChild(t);
-          if (s.detail) {
+          if (s.detail && state.isOwner) {
             const d = document.createElement('div');
             d.className = 'step-detail';
             d.textContent = s.detail;
@@ -2534,7 +2578,7 @@
           if (s.duration_ms !== undefined && s.duration_ms !== null) {
             const ms = document.createElement('span');
             ms.className = 'step-ms';
-            ms.textContent = s.duration_ms >= 1000 ? ((s.duration_ms / 1000).toFixed(2) + 's') : (s.duration_ms + 'ms');
+            ms.textContent = s.duration_ms >= 1000 ? ((s.duration_ms / 1000).toFixed(1) + (isEn ? 's' : 'ث')) : (s.duration_ms + 'ms');
             item.appendChild(ms);
           }
           listEl.appendChild(item);
@@ -4497,7 +4541,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.2.0</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.0</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -4926,42 +4970,86 @@ ${url}`;
         }
         if (tab === 'radar') {
           const d = await (await fetch('/api/models/radar')).json();
-          const items = d.items || [];
+          const counts = d.counts || { pending: (d.items || []).length, approved: 0, dismissed: 0 };
+          const activeFilter = window._radarFilter || 'pending';
+          const listToShow = activeFilter === 'approved' ? (d.approved || []) : (activeFilter === 'dismissed' ? (d.dismissed || []) : (d.pending || d.items || []));
           const fbCnt = d.fallback_count || 0;
           const fbMax = d.fallback_max || 20;
           body.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="small-muted">لا ينزّل ملفات على هاتفك — يضيف أسماء API فقط لقائمة الاحتياطي (<strong dir="ltr">${fbCnt}/${fbMax}</strong>).</span>
+              <span class="small-muted">النماذج المضافة بالاحتياطي (<strong dir="ltr">${fbCnt}/${fbMax}</strong>) — مرتّبة الأقوى والأهم أولاً.</span>
               <button class="btn-primary" id="zr-scan" type="button">فحص الآن</button>
             </div>
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              ${items.length ? items.map((m) => `
-                <div class="zimil-decision-item">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="zimil-tab ${activeFilter === 'pending' ? 'active' : ''}" data-rf="pending" type="button">جديدة (${counts.pending})</button>
+              <button class="zimil-tab ${activeFilter === 'approved' ? 'active' : ''}" data-rf="approved" type="button">المضافة (${counts.approved})</button>
+              <button class="zimil-tab ${activeFilter === 'dismissed' ? 'active' : ''}" data-rf="dismissed" type="button">المتجاهلة (${counts.dismissed})</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${listToShow.length ? listToShow.map((m) => `
+                <div class="zimil-decision-item" style="${m.is_broken ? 'border-color:rgba(248,113,113,0.65);' : ''}">
                   <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;">
                     <strong dir="ltr">${esc(m.id)}</strong>
-                    <div style="display:flex;gap:4px;">
-                      <span class="badge ${m.provider === 'gemini' ? 'ok' : ''}">${m.provider === 'gemini' ? 'Gemini مباشر' : esc(m.provider)}</span>
-                      <span class="badge">${esc(m.status)}</span>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                      <span class="badge ${m.is_alias ? 'danger' : 'ok'}">${esc(m.role_hint || m.provider)}</span>
+                      ${m.is_broken ? `<span class="badge danger">⚠️ بايظ (${m.success_rate}%)</span>` : (m.requests ? `<span class="badge">${m.success_rate}% (${m.requests})</span>` : '')}
                     </div>
                   </div>
-                  <div class="small-muted">${esc(m.summary || m.install_steps || m.provider)}</div>
-                  ${m.status === 'pending' ? `<div style="display:flex;gap:6px;">
-                    <button class="btn-primary" data-zr="approve" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">موافق وإضافة</button>
-                    <button class="btn-secondary" data-zr="dismiss" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">تجاهل</button>
-                  </div>` : ''}
-                </div>`).join('') : '<div class="small-muted">اضغط «فحص الآن» للبحث عن نماذج مجانية جديدة موثوقة.</div>'}
+                  <div class="small-muted" style="line-height:1.45;">
+                    <div>💪 <strong>أقوى ما فيه:</strong> ${esc(m.strength || m.summary || m.provider)}</div>
+                    <div>🎯 <strong>هينفعنا في:</strong> ${esc(m.best_for || 'احتياطي عام')}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    ${m.status === 'pending' ? `
+                      <button class="btn-primary" data-zr="approve" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">موافق وإضافة</button>
+                      <button class="btn-secondary" data-zr="dismiss" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">تجاهل</button>
+                    ` : ''}
+                    ${m.status === 'approved' ? `
+                      <button class="btn-secondary" data-zr="remove" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;border-color:rgba(248,113,113,0.5);color:#fca5a5;">${m.is_broken ? '⚠️ إزالة البايظ' : 'إزالة من الاحتياطي'}</button>
+                    ` : ''}
+                    ${m.status === 'dismissed' ? `
+                      <button class="btn-secondary" data-zr="reopen" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">إرجاع للمراجعة</button>
+                    ` : ''}
+                    <button class="mini-btn" data-zping="${esc(m.id)}" type="button">⚡ اختبار</button>
+                    <span class="small-muted" data-zping-out="${esc(m.id)}" dir="ltr"></span>
+                  </div>
+                </div>`).join('') : '<div class="small-muted">✅ القائمة نظيفة — لا توجد نماذج في هذا القسم حالياً.</div>'}
             </div>`;
+          body.querySelectorAll('[data-rf]').forEach((b) => {
+            b.onclick = () => { window._radarFilter = b.dataset.rf; renderHubTab('radar'); };
+          });
           zEl('zr-scan').onclick = async () => {
             zToast('جاري فحص الرادار من المزودين...');
             const sr = await (await fetch('/api/models/radar/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
             zToast(sr.ok ? `تم الفحص • ${sr.new_count || 0} نموذج جديد.` : (sr.error || 'تعذر الفحص.'));
+            window._radarFilter = 'pending';
             renderHubTab('radar');
             loadDigest();
           };
+          body.querySelectorAll('[data-zping]').forEach((b) => {
+            b.onclick = async () => {
+              const mid = b.dataset.zping;
+              const outEl = body.querySelector(`[data-zping-out="${CSS.escape(mid)}"]`);
+              if (outEl) outEl.textContent = '...';
+              b.disabled = true;
+              try {
+                const pr = await (await fetch('/api/models/radar/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: mid }) })).json();
+                if (outEl) outEl.textContent = pr.ok ? `OK ${pr.latency_ms}ms` : `ERR: ${String(pr.error || '').slice(0, 40)}`;
+              } catch (e) {
+                if (outEl) outEl.textContent = 'ERR';
+              } finally {
+                b.disabled = false;
+              }
+            };
+          });
           body.querySelectorAll('[data-zr]').forEach((b) => {
             b.onclick = async () => {
-              const rr = await (await fetch('/api/models/radar/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zmid, action: b.dataset.zr }) })).json();
-              zToast(rr.ok ? (b.dataset.zr === 'approve' ? 'تمت إضافة النموذج للاحتياطي تلقائياً!' : 'تم تجاهل النموذج.') : (rr.error || 'خطأ'));
+              const act = b.dataset.zr;
+              const rr = await (await fetch('/api/models/radar/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zmid, action: act }) })).json();
+              const msg = act === 'approve'
+                ? 'تمت إضافة النموذج للاحتياطي ونُقل لقسم المضافة!'
+                : (act === 'remove' ? 'تمت إزالة النموذج من الاحتياطي.' : (act === 'reopen' ? 'تم إرجاع النموذج للمراجعة.' : 'تم تجاهل النموذج وإخفاؤه.'));
+              zToast(rr.ok ? msg : (rr.error || 'خطأ'));
               renderHubTab('radar');
               loadDigest();
             };
@@ -5166,6 +5254,7 @@ ${url}`;
           <div class="zimil-menu-grid">
             <button class="zimil-menu-card-btn" type="button" data-zhub="profile">✨ <span>أسلوبي التلقائي</span></button>
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tts">🔊 <span>الصوت (TTS)</span></button>
+            <button class="zimil-menu-card-btn" type="button" id="menu-lang-toggle">🌐 <span id="menu-lang-label">اللغة: تلقائي</span></button>
             <button class="zimil-menu-card-btn" type="button" id="menu-preview-toggle">👁 <span>معاينة كمستخدم</span></button>
           </div>
           <div class="zimil-menu-group-title zimil-owner-only">العقل والذاكرة (للمالك فقط)</div>
@@ -5210,6 +5299,32 @@ ${url}`;
       }, { passive: true });
 
       const topMenuBtn = zEl('btn-top-menu');
+      function applyUiLanguage() {
+        const mode = localStorage.getItem('zimil_lang_mode') || 'auto';
+        const effective = (mode === 'ar' || mode === 'en') ? mode : (String(navigator.language || 'ar').toLowerCase().startsWith('en') ? 'en' : 'ar');
+        const isEn = effective === 'en';
+        document.documentElement.lang = effective;
+        document.documentElement.dir = isEn ? 'ltr' : 'rtl';
+        const lbl = zEl('menu-lang-label');
+        if (lbl) lbl.textContent = mode === 'auto' ? (isEn ? 'Lang: Auto' : 'اللغة: تلقائي') : (mode === 'en' ? 'Lang: English' : 'اللغة: عربي');
+        const pr = zEl('prompt');
+        if (pr) pr.placeholder = isEn ? 'Message Zimil Ai...' : 'اكتب رسالتك';
+        const nc = zEl('btn-new-chat');
+        if (nc) nc.textContent = isEn ? '+ New' : '+ جديدة';
+        const mbTxt = zEl('btn-top-menu')?.querySelector('span');
+        if (mbTxt) mbTxt.textContent = isEn ? 'Menu ▾' : 'القائمة ▾';
+      }
+      applyUiLanguage();
+      const langToggleBtn = zEl('menu-lang-toggle');
+      if (langToggleBtn) {
+        langToggleBtn.onclick = () => {
+          const cur = localStorage.getItem('zimil_lang_mode') || 'auto';
+          const next = cur === 'auto' ? 'ar' : (cur === 'ar' ? 'en' : 'auto');
+          localStorage.setItem('zimil_lang_mode', next);
+          applyUiLanguage();
+          zToast(next === 'en' ? 'Language: English' : (next === 'ar' ? 'اللغة: العربية' : 'اللغة: تلقائي حسب الجهاز'));
+        };
+      }
       const closeTopMenu = () => {
         menuModal.classList.remove('open');
         const anyOpen = document.querySelector('.modal.open, .drawer.open');

@@ -756,9 +756,200 @@ def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[
     return {"ok": True, "query": q, "source": source_used, "count": len(results), "results": results}
 
 
+_NET_TIME_CACHE: dict[str, Any] = {"checked_at": 0.0, "drift_seconds": 0, "net_verified": False, "source": ""}
+
+
+def get_synced_time_info(force: bool = False, max_age_seconds: int = 21600) -> dict[str, Any]:
+    """Compare system clock against HTTP Date header from a trusted endpoint (cached 6h, zero API quota)."""
+    import datetime as _dt
+    import email.utils as _eu
+
+    now_dt = _dt.datetime.now(_dt.timezone.utc).astimezone()
+    now_ts = time.time()
+    disable_net = (os.environ.get("DOOZ_DISABLE_NET_TIME") or "").strip().lower() in ("1", "true", "yes")
+    if not disable_net and (force or (now_ts - float(_NET_TIME_CACHE["checked_at"])) >= max_age_seconds):
+        checked = False
+        for probe_url in ("https://openrouter.ai/api/v1/models", "https://api.github.com"):
+            try:
+                req = urllib.request.Request(
+                    probe_url,
+                    headers={"User-Agent": f"ZimilDooZ/{config.APP_VERSION}", "Range": "bytes=0-0"},
+                    method="GET",
+                )
+                with urllib.request.urlopen(req, timeout=4) as resp:
+                    hdr = resp.headers.get("Date") or ""
+                if hdr:
+                    net_dt = _eu.parsedate_to_datetime(hdr)
+                    drift = int(round((net_dt - _dt.datetime.now(_dt.timezone.utc)).total_seconds()))
+                    _NET_TIME_CACHE["drift_seconds"] = drift
+                    _NET_TIME_CACHE["net_verified"] = True
+                    _NET_TIME_CACHE["source"] = urllib.parse.urlparse(probe_url).hostname or "net"
+                    _NET_TIME_CACHE["checked_at"] = now_ts
+                    checked = True
+                    break
+            except Exception:
+                continue
+        if not checked:
+            _NET_TIME_CACHE["checked_at"] = now_ts
+            _NET_TIME_CACHE["net_verified"] = False
+
+    drift_sec = int(_NET_TIME_CACHE.get("drift_seconds") or 0)
+    adj_dt = now_dt + _dt.timedelta(seconds=drift_sec) if _NET_TIME_CACHE.get("net_verified") else now_dt
+    drift_min = int(round(abs(drift_sec) / 60))
+    return {
+        "now_iso": adj_dt.strftime("%Y-%m-%d %H:%M"),
+        "date": adj_dt.strftime("%Y-%m-%d"),
+        "year": adj_dt.year,
+        "timezone": str(adj_dt.tzname() or "UTC"),
+        "net_verified": bool(_NET_TIME_CACHE.get("net_verified")),
+        "source": str(_NET_TIME_CACHE.get("source") or "system"),
+        "drift_minutes": drift_min if _NET_TIME_CACHE.get("net_verified") else 0,
+        "drift_warning": bool(_NET_TIME_CACHE.get("net_verified") and abs(drift_sec) >= 600),
+    }
+
+
+def classify_and_enrich_model(
+    model_id: str,
+    provider: str,
+    label: str = "",
+    context_length: int = 0,
+    supports_vision: bool = False,
+    description: str = "",
+) -> dict[str, Any]:
+    """Compute honest ranking, strengths, use-case, and suggested role from real API metadata (zero fake claims)."""
+    mid = (model_id or "").strip()
+    low = mid.lower()
+    prov = (provider or "unknown").strip().lower()
+    score = 50
+
+    is_alias = any(tok in low for tok in ("-latest", "preview", "~"))
+    is_tiny = bool(re.search(r"-(1b|1\.5b|1\.7b|2b|3b)\b", low))
+    is_specialized = any(tok in low for tok in ("toolcall", "embed", "whisper", "guard", "tts", "audio-only"))
+    is_deep = any(tok in low for tok in ("pro", "ultra", "120b", "405b", "550b", "intellect", "reason", "r1", "3.8", "3.7", "hydrogen"))
+    is_fast = any(tok in low for tok in ("lite", "flash", "mini", "nano", "fast", "8b"))
+
+    # Provider reliability & quota priority (verified Dec 2026)
+    if prov == "gemini":
+        score += 35
+    elif prov == "groq":
+        score += 24
+    elif prov == "openrouter":
+        score += 12 if ":free" in low else 8
+    elif prov == "cloudflare":
+        score += 14
+
+    if context_length >= 500_000:
+        score += 14
+    elif context_length >= 100_000:
+        score += 8
+    if supports_vision:
+        score += 8
+    if is_deep:
+        score += 10
+    elif is_fast:
+        score += 6
+    if is_alias:
+        score -= 28
+    if is_tiny:
+        score -= 24
+    if is_specialized:
+        score -= 18
+
+    # Version recency bonus (e.g., gemini-4, gemini-3.7, gemma-4)
+    ver_m = re.search(r"(?:gemini|gemma|qwen|llama|nemotron|flint)[-/a-z]*(\d+(?:\.\d+)?)", low)
+    if ver_m:
+        try:
+            score += min(12, int(float(ver_m.group(1)) * 2.5))
+        except Exception:
+            pass
+
+    ctx_txt = f"{context_length // 1000}K سياق" if context_length >= 1000 else ""
+    parts_strength: list[str] = []
+    if prov == "gemini":
+        parts_strength.append("مباشر بمفتاح GEMINI_API_KEY (بدون سقف OpenRouter)")
+    elif prov == "groq":
+        parts_strength.append("استجابة فائقة السرعة عبر Groq")
+    elif prov == "openrouter" and ":free" in low:
+        parts_strength.append("مجاني OpenRouter (20 RPM / 50 RPD)")
+    if ctx_txt:
+        parts_strength.append(ctx_txt)
+    if supports_vision:
+        parts_strength.append("يدعم الصور/الوسائط")
+    if is_deep and not is_tiny:
+        parts_strength.append("قوي في الاستدلال والمراجعة")
+    elif is_fast and not is_tiny:
+        parts_strength.append("خفيف وسريع جداً")
+    if is_alias:
+        parts_strength.append("اسم متغيّر (alias/preview)")
+    if is_tiny:
+        parts_strength.append("حجم صغير جداً — دقة محدودة")
+    strength = " • ".join(parts_strength) or (description[:100] if description else "نموذج سحابي مجاني متاح")
+
+    if is_alias:
+        best_for = "لا يُنصح به — الأفضل تثبيت الإصدار المستقر بالرقم بدلاً منه"
+        role_hint = "مكرر — تجاهله"
+    elif is_tiny or is_specialized:
+        best_for = "مهام ضيقة أو خفيفة فقط (غير مناسب كبديل شات رئيسي)"
+        role_hint = "اختياري / تجاهله"
+    elif prov == "gemini" and score >= 95:
+        best_for = "البرمجة، التحليل، والردود الدقيقة كاحتياطي أول قوي"
+        role_hint = "احتياطي أول"
+    elif prov == "gemini":
+        best_for = "احتياطي ثابت عند ضغط حصص النماذج الأحدث (429)"
+        role_hint = "احتياطي تاني"
+    elif prov == "groq":
+        best_for = "ردود سريعة جداً وتنويع المزوّد لو Gemini مشغول"
+        role_hint = "احتياطي تاني"
+    elif supports_vision:
+        best_for = "طوارئ + دعم تحليل صور وسياق طويل"
+        role_hint = "طوارئ (:free)"
+    else:
+        best_for = "طوارئ احتياطية عند انقطاع المزودين الأساسيين"
+        role_hint = "طوارئ (:free)"
+
+    return {
+        "score": max(0, min(150, score)),
+        "role_hint": role_hint,
+        "strength": strength,
+        "best_for": best_for,
+        "is_alias": bool(is_alias),
+        "context_length": int(context_length or 0),
+        "supports_vision": bool(supports_vision),
+    }
+
+
+def ping_model_quick(model_id: str, timeout: int = 10) -> dict[str, Any]:
+    """Quick live availability check on a single model (zero bloat, honest latency/error)."""
+    started = time.time()
+    mid = (model_id or "").strip()
+    prov = config.infer_provider(mid)
+    try:
+        if prov == "gemini":
+            key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+            if not key:
+                return {"ok": False, "model_id": mid, "error": "GEMINI_API_KEY غير مضبوط."}
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{mid}:generateContent?key={key}"
+            _http_json(url, method="POST", payload={"contents": [{"parts": [{"text": "ok"}]}], "generationConfig": {"maxOutputTokens": 4}}, headers={"Content-Type": "application/json"}, timeout=timeout)
+        elif prov == "openrouter":
+            key = (os.environ.get("OPENROUTER_API_KEY") or "").strip()
+            if not key:
+                return {"ok": False, "model_id": mid, "error": "OPENROUTER_API_KEY غير مضبوط."}
+            _http_json("https://openrouter.ai/api/v1/chat/completions", method="POST", payload={"model": mid, "messages": [{"role": "user", "content": "ok"}], "max_tokens": 4}, headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"}, timeout=timeout)
+        elif prov == "groq":
+            key = (os.environ.get("GROQ_API_KEY") or "").strip()
+            if not key:
+                return {"ok": False, "model_id": mid, "error": "GROQ_API_KEY غير مضبوط."}
+            _http_json("https://api.groq.com/openai/v1/chat/completions", method="POST", payload={"model": mid.removeprefix("groq/"), "messages": [{"role": "user", "content": "ok"}], "max_tokens": 4}, headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"}, timeout=timeout)
+        else:
+            return {"ok": False, "model_id": mid, "error": f"اختبار مباشر غير مدعوم للمزود {prov}."}
+        return {"ok": True, "model_id": mid, "latency_ms": int((time.time() - started) * 1000)}
+    except Exception as exc:
+        return {"ok": False, "model_id": mid, "latency_ms": int((time.time() - started) * 1000), "error": str(exc)[:180]}
+
+
 def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[str, Any]:
-    """Poll configured real provider APIs for newly available free-tier models (zero fabricated entries)."""
-    found: list[dict[str, str]] = []
+    """Poll configured real provider APIs for newly available free-tier models (enriched & ranked, zero fabricated entries)."""
+    found: list[dict[str, Any]] = []
     sources_checked: list[str] = []
     errors: list[str] = []
 
@@ -780,13 +971,18 @@ def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[st
                     continue
                 if any(skip in name.lower() for skip in ("tts", "image", "embedding", "live", "preview-0")):
                     continue
+                ctx_len = int(m.get("inputTokenLimit") or 0)
+                desc = str(m.get("description") or "")[:180]
+                info = classify_and_enrich_model(name, "gemini", str(m.get("displayName") or name), context_length=ctx_len, supports_vision="gemini" in name.lower(), description=desc)
                 found.append(
                     {
                         "id": name,
                         "provider": "gemini",
                         "label": str(m.get("displayName") or name)[:80],
                         "tier": "balanced" if "hydrogen" in name or "flash" in name else "fast",
-                        "install_hint": "يعمل فوراً بنفس مفتاح GEMINI_API_KEY — اضغط «إضافة» لتفعيله.",
+                        "summary": f"{info['role_hint']} • {info['strength']} — {info['best_for']}"[:290],
+                        "install_hint": "يعمل فوراً بنفس مفتاح GEMINI_API_KEY — اضغط «موافق وإضافة» لتفعيله.",
+                        "score": info["score"],
                     }
                 )
         except Exception as exc:
@@ -801,17 +997,24 @@ def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[st
             mid = str(m.get("id") or "").strip()
             if not mid.endswith(":free") or mid in existing_ids:
                 continue
+            ctx_len = int(m.get("context_length") or 0)
+            modality = str(((m.get("architecture") or {}).get("modality") or "")).lower()
+            has_vis = "image" in modality or "-vl" in mid.lower() or "vision" in mid.lower()
+            desc = str(m.get("description") or "")[:180]
+            info = classify_and_enrich_model(mid, "openrouter", str(m.get("name") or mid), context_length=ctx_len, supports_vision=has_vis, description=desc)
             found.append(
                 {
                     "id": mid,
                     "provider": "openrouter",
                     "label": str(m.get("name") or mid)[:80],
                     "tier": "balanced",
+                    "summary": f"{info['role_hint']} • {info['strength']} — {info['best_for']}"[:290],
                     "install_hint": "مجاني عبر OPENROUTER_API_KEY في .env (20 RPM / 50 RPD).",
+                    "score": info["score"],
                 }
             )
             count_or += 1
-            if count_or >= 8:
+            if count_or >= 10:
                 break
     except Exception as exc:
         errors.append(f"openrouter: {str(exc)[:100]}")
@@ -832,13 +1035,17 @@ def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[st
                 mid = f"groq/{raw_id}"
                 if not raw_id or mid in existing_ids or "whisper" in raw_id.lower() or "guard" in raw_id.lower():
                     continue
+                ctx_len = int(m.get("context_window") or 0)
+                info = classify_and_enrich_model(mid, "groq", f"Groq {raw_id}", context_length=ctx_len, supports_vision="vision" in raw_id.lower())
                 found.append(
                     {
                         "id": mid,
                         "provider": "groq",
                         "label": f"Groq {raw_id}"[:80],
                         "tier": "balanced",
+                        "summary": f"{info['role_hint']} • {info['strength']} — {info['best_for']}"[:290],
                         "install_hint": "يعمل فوراً بنفس مفتاح GROQ_API_KEY.",
+                        "score": info["score"],
                     }
                 )
                 count_gq += 1
@@ -847,6 +1054,7 @@ def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[st
         except Exception as exc:
             errors.append(f"groq: {str(exc)[:100]}")
 
+    found.sort(key=lambda x: int(x.get("score") or 0), reverse=True)
     return {
         "ok": True,
         "checked_at": int(time.time()),

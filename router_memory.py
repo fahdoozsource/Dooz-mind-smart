@@ -1571,19 +1571,44 @@ class MemoryStore:
         return inserted
 
     def list_discovered_models(self, status: str | None = None) -> list[dict[str, Any]]:
+        from providers_extra import classify_and_enrich_model
+
         init_db(self.db_path)
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
                 if status in ("pending", "approved", "dismissed"):
-                    rows = conn.execute("SELECT * FROM discovered_models WHERE status = ? ORDER BY discovered_at DESC LIMIT 40", (status,)).fetchall()
+                    rows = conn.execute("SELECT * FROM discovered_models WHERE status = ? ORDER BY discovered_at DESC LIMIT 60", (status,)).fetchall()
                 else:
-                    rows = conn.execute("SELECT * FROM discovered_models ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, discovered_at DESC LIMIT 40").fetchall()
-        return [dict(r) for r in rows]
+                    rows = conn.execute("SELECT * FROM discovered_models ORDER BY discovered_at DESC LIMIT 60").fetchall()
+        enriched: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            info = classify_and_enrich_model(
+                d.get("id") or "",
+                d.get("provider") or "unknown",
+                d.get("label") or "",
+                description=d.get("summary") or "",
+            )
+            d["score"] = info["score"]
+            d["role_hint"] = info["role_hint"]
+            d["strength"] = info["strength"]
+            d["best_for"] = info["best_for"]
+            d["is_alias"] = info["is_alias"]
+            enriched.append(d)
+        # Always surface pending first, ranked strongest & most useful at the top!
+        enriched.sort(
+            key=lambda x: (
+                0 if x.get("status") == "pending" else (1 if x.get("status") == "approved" else 2),
+                -int(x.get("score") or 0),
+                -float(x.get("discovered_at") or 0),
+            )
+        )
+        return enriched
 
     def resolve_discovered_model(self, model_id: str, action: str) -> dict[str, Any]:
-        if action not in ("approve", "dismiss"):
+        if action not in ("approve", "dismiss", "remove", "reopen"):
             return {"ok": False, "error": "إجراء غير مدعوم."}
-        new_status = "approved" if action == "approve" else "dismissed"
+        new_status = {"approve": "approved", "dismiss": "dismissed", "remove": "dismissed", "reopen": "pending"}[action]
         init_db(self.db_path)
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
@@ -1708,6 +1733,20 @@ class MemoryStore:
                 "title": "النسخ السحابي لـ Google Drive غير مربوط",
                 "detail": "ربط rclone يضمن حفظ ذاكرة Zimil ومحادثاتك لو تعطل الجهاز.",
             })
+        # 5) System clock drift check (against cached net HTTP Date header)
+        try:
+            from providers_extra import get_synced_time_info
+
+            ti = get_synced_time_info(force=False)
+            if ti.get("drift_warning"):
+                out.append({
+                    "id": "clock-drift",
+                    "level": "warn",
+                    "title": f"ساعة الجهاز مختلفة عن وقت الإنترنت ({ti.get('drift_minutes', 0)} دقيقة)",
+                    "detail": f"تم اعتماد وقت النت تلقائياً ({ti.get('now_iso')}) لحسابات التاريخ والبحث بدقة.",
+                })
+        except Exception:
+            pass
         return out
 
     # ---------------- Zimil DooZ v2.0.0: Isolated Per-User Connections ----------------
@@ -3114,13 +3153,18 @@ class ModelRouter:
         }
 
     def _build_system_prompt(self, query: str, ctx: ToolContext | None = None) -> tuple[str, int, int]:
-        import datetime as _dt
+        from providers_extra import get_synced_time_info
 
         base = config.load_system_directive()
-        today_str = _dt.date.today().isoformat()
+        ti = get_synced_time_info(force=False)
+        drift_note = (
+            f" (مصحح تلقائياً بفرق {ti['drift_minutes']} دقيقة عن وقت الإنترنت)"
+            if ti.get("drift_warning")
+            else (" (مؤكّد من الإنترنت)" if ti.get("net_verified") else " (ساعة النظام)")
+        )
         sections = [
             base,
-            f"التاريخ الحالي هو **{today_str}** (سنة {_dt.date.today().year}). عند أي بحث ويب عن معلومات حديثة استخدم السنة الحالية ولا تبحث بسنوات قديمة مثل 2024 إلا إذا طلب المستخدم ذلك صراحة.",
+            f"الوقت والتاريخ الحالي: **{ti['now_iso']} ({ti['timezone']})**{drift_note}. سنة اليوم هي **{ti['year']}** — عند أي بحث ويب عن معلومات حديثة استخدم السنة الحالية ولا تبحث بسنوات قديمة مثل 2024 إلا إذا طلب المستخدم ذلك صراحة.",
         ]
         try:
             from providers_extra import active_skills_prompt_snippet
