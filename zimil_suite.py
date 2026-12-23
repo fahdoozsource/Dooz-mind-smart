@@ -286,6 +286,16 @@ class AgentMemoryHub:
                         created_at REAL NOT NULL,
                         resolved_at REAL
                     );
+                    CREATE TABLE IF NOT EXISTS playbooks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        title TEXT NOT NULL,
+                        domain TEXT NOT NULL DEFAULT 'general',
+                        steps TEXT NOT NULL,
+                        triggers TEXT NOT NULL DEFAULT '',
+                        verified_by TEXT NOT NULL DEFAULT 'owner',
+                        uses INTEGER NOT NULL DEFAULT 0,
+                        created_at REAL NOT NULL
+                    );
                     """
                 )
                 conn.commit()
@@ -872,6 +882,33 @@ TOOL_HELPER_CATALOG: list[dict[str, str]] = [
         "auth_needed": "login",
         "link": "https://dash.cloudflare.com/profile/api-tokens",
     },
+    {
+        "id": "threejs",
+        "name": "تصاميم ومشاهد 3D حديثة (Three.js / WebGL)",
+        "kind": "github_cloud",
+        "command": "npm install three (لمشاريع الويب فقط — لا يحتاج تثبيت في Termux)",
+        "why": "يمكّن خوارزمي ورسّام من بناء مشاهد وتصاميم 3D تفاعلية حديثة تشتغل داخل المتصفح على الموبايل.",
+        "auth_needed": "none",
+        "link": "https://github.com/mrdoob/three.js",
+    },
+    {
+        "id": "phaser",
+        "name": "محرك ألعاب 2D حديث (Phaser 3 / Canvas)",
+        "kind": "github_cloud",
+        "command": "npm install phaser (أو CDN مباشرة داخل ملف HTML)",
+        "why": "بناء ألعاب موبايل ومتصفح سريعة وحديثة بدون تثبيت برامج ثقيلة على الهاتف.",
+        "auth_needed": "none",
+        "link": "https://github.com/phaserjs/phaser",
+    },
+    {
+        "id": "godot",
+        "name": "محرك ألعاب 2D/3D متكامل مجاني (Godot Engine)",
+        "kind": "github_cloud",
+        "command": "يُستخدم على الكمبيوتر/سحابة لتصدير ألعاب APK/Web",
+        "why": "أقوى محرك ألعاب مجاني مفتوح المصدر لبناء ألعاب 3D احترافية ونشرها على Android وWeb.",
+        "auth_needed": "none",
+        "link": "https://github.com/godotengine/godot",
+    },
 ]
 
 
@@ -966,5 +1003,77 @@ def run_deep_maintenance(
         "db_bytes_before": size_before,
         "db_bytes_after": size_after,
         "saved_bytes": max(0, size_before - size_after),
+    }
+
+
+# ==== v2.3.1 Brain Upgrades: Playbooks, JSONL Training Export & Quota Savings Meter ====
+def save_playbook(db_path: Path, title: str, steps: str, domain: str = "general", triggers: str = "", verified_by: str = "owner") -> dict[str, Any]:
+    clean_title = (title or "").strip()[:140]
+    clean_steps = (steps or "").strip()[:2400]
+    if not clean_title or not clean_steps:
+        raise ValueError("عنوان الوصفة وخطواتها مطلوبان")
+    now = time.time()
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            cur = conn.execute(
+                "INSERT INTO playbooks (title, domain, steps, triggers, verified_by, uses, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
+                (clean_title, (domain or "general")[:40], clean_steps, (triggers or "")[:240], (verified_by or "owner")[:40], now),
+            )
+            conn.commit()
+            pid = int(cur.lastrowid)
+    return {"id": pid, "title": clean_title, "domain": domain, "steps": clean_steps, "triggers": triggers, "verified_by": verified_by, "uses": 0, "created_at": now}
+
+
+def list_playbooks(db_path: Path, limit: int = 40) -> list[dict[str, Any]]:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            rows = conn.execute("SELECT * FROM playbooks ORDER BY uses DESC, created_at DESC LIMIT ?", (max(1, min(200, int(limit))),)).fetchall()
+            return [dict(r) for r in rows]
+
+
+def delete_playbook(db_path: Path, playbook_id: int) -> bool:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            cur = conn.execute("DELETE FROM playbooks WHERE id = ?", (int(playbook_id),))
+            conn.commit()
+            return int(cur.rowcount or 0) > 0
+
+
+def export_brain_jsonl(memory_store: Any, db_path: Path) -> str:
+    """Export verified lessons + playbooks as OpenAI/LoRA-ready JSONL so future local models inherit Zimil's brain."""
+    lines: list[str] = []
+    for l in memory_store.list_lessons(limit=500, status="verified"):
+        user_q = f"[{l.get('kind','lesson')}] {l.get('title','')}"
+        ans_parts = []
+        if l.get("plain_summary"):
+            ans_parts.append(str(l["plain_summary"]))
+        if l.get("root_cause"):
+            ans_parts.append(f"السبب: {l['root_cause']}")
+        if l.get("fix"):
+            ans_parts.append(f"الحل: {l['fix']}")
+        lines.append(json.dumps({"messages": [{"role": "user", "content": user_q}, {"role": "assistant", "content": "\n".join(ans_parts)}]}, ensure_ascii=False))
+    for pb in list_playbooks(db_path, limit=200):
+        lines.append(json.dumps({"messages": [{"role": "user", "content": f"وصفة مجربة ({pb.get('domain','general')}): {pb.get('title','')}"}, {"role": "assistant", "content": str(pb.get("steps") or "")}]}, ensure_ascii=False))
+    return ("\n".join(lines) + ("\n" if lines else ""))
+
+
+def compute_quota_savings(memory_store: Any, db_path: Path) -> dict[str, Any]:
+    """Estimate API quota saved by Zimil's own verified memory, response cache, and playbooks."""
+    st = memory_store.stats()
+    verified = int(st.get("verified") or 0)
+    mem_uses = int(st.get("total_uses") or 0)
+    cache_cnt = int(st.get("cache_entries") or 0)
+    pbs = list_playbooks(db_path, limit=200)
+    pb_uses = sum(int(p.get("uses") or 0) for p in pbs)
+    est_calls = mem_uses + cache_cnt + pb_uses
+    est_tokens = (mem_uses * 650) + (cache_cnt * 900) + (pb_uses * 800)
+    return {
+        "verified_lessons": verified,
+        "playbooks_count": len(pbs),
+        "memory_hits": mem_uses,
+        "cache_entries": cache_cnt,
+        "playbook_hits": pb_uses,
+        "estimated_api_calls_saved": est_calls,
+        "estimated_tokens_saved": est_tokens,
     }
 

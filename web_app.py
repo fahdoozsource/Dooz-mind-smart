@@ -31,11 +31,16 @@ from zimil_suite import (
     PRACTICE_PLATFORMS,
     AgentMemoryHub,
     benchmark_model_quality,
+    compute_quota_savings,
+    delete_playbook,
+    export_brain_jsonl,
     generate_video_storyboard,
     get_github_diff_summary,
     get_missing_tool_helper,
     get_providers_setup_guide,
+    list_playbooks,
     run_deep_maintenance,
+    save_playbook,
 )
 
 
@@ -774,6 +779,26 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/tools/helper":
                 q_name = (query.get("name") or [""])[0].strip()
                 self._send_json({"ok": True, "items": get_missing_tool_helper(q_name)})
+                return
+
+            if path == "/api/playbooks":
+                self._send_json({"ok": True, "items": list_playbooks(app_state.memory.db_path, 60)})
+                return
+
+            if path == "/api/savings":
+                self._send_json({"ok": True, **compute_quota_savings(app_state.memory, app_state.memory.db_path)})
+                return
+
+            if path == "/api/memory/export/jsonl":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تصدير عقل Zimil متاح للمالك فقط."}, 403)
+                    return
+                jsonl_data = export_brain_jsonl(app_state.memory, app_state.memory.db_path)
+                self._send_bytes(
+                    jsonl_data.encode("utf-8"),
+                    "application/x-ndjson; charset=utf-8",
+                    extra_headers={"Content-Disposition": 'attachment; filename="zimil-brain-dataset.jsonl"'},
+                )
                 return
 
             if path == "/api/decisions":
@@ -1705,6 +1730,23 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(res_c)
                 return
 
+            if path == "/api/playbooks":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "حفظ الوصفات متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    rec = save_playbook(
+                        db_path=app_state.memory.db_path,
+                        title=str(body.get("title") or ""),
+                        steps=str(body.get("steps") or ""),
+                        domain=str(body.get("domain") or "general"),
+                        triggers=str(body.get("triggers") or ""),
+                    )
+                    self._send_json({"ok": True, "item": rec, "items": list_playbooks(app_state.memory.db_path, 60)})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
             if path == "/api/media/video":
                 prompt_v = str(body.get("prompt") or "").strip()
                 dur_v = int(body.get("duration_sec") or 5)
@@ -1997,6 +2039,18 @@ def make_handler(app_state: DoozAppState):
                 fk = (query.get("key") or [""])[0].strip()
                 deleted = app_state.memory.delete_profile_fact(uid, fk)
                 self._send_json({"ok": deleted, "items": app_state.memory.get_user_profile(uid)}, status=200 if deleted else 404)
+                return
+
+            if path == "/api/playbooks":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "حذف الوصفات متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"error": "معرّف الوصفة غير صالح."}, 400)
+                    return
+                ok_del = delete_playbook(app_state.memory.db_path, int(raw_id))
+                self._send_json({"ok": ok_del, "items": list_playbooks(app_state.memory.db_path, 60)}, status=200 if ok_del else 404)
                 return
 
             if path == "/api/memory":
