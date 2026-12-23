@@ -66,6 +66,13 @@ from zimil_suite import (
     send_telegram_digest,
     set_relation_context,
 )
+from privacy_packs import (
+    build_workspace_snapshot_zip,
+    compute_cost_tracker,
+    export_brain_pack,
+    get_live_file_activity,
+    import_brain_pack,
+)
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
@@ -490,6 +497,14 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(_manifest_json())
                 return
 
+            if path == "/sw.js":
+                sw_path = index_path.parent / "sw.js"
+                if sw_path.is_file():
+                    self._send_bytes(sw_path.read_bytes(), "application/javascript; charset=utf-8")
+                else:
+                    self._send_json({"error": "sw.js missing"}, 404)
+                return
+
             if path == "/health/mind":
                 self._send_json(app_state.build_health_payload())
                 return
@@ -859,6 +874,41 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "preview": build_daily_digest_text(app_state.memory, app_state.memory.db_path)})
                 return
 
+            if path == "/api/live/files":
+                self._send_json(get_live_file_activity(Path(__file__).resolve().parent))
+                return
+
+            if path == "/api/savings/cost":
+                self._send_json({"ok": True, **compute_cost_tracker(app_state.memory, app_state.memory.db_path)})
+                return
+
+            if path == "/api/workspace/snapshot":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تحميل نسخة المشروع متاح للمالك فقط."}, 403)
+                    return
+                zbytes = build_workspace_snapshot_zip(Path(__file__).resolve().parent)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", 'attachment; filename="zimil-snapshot.zip"')
+                self.send_header("Content-Length", str(len(zbytes)))
+                self._security_headers()
+                self.end_headers()
+                self._safe_write(zbytes)
+                return
+
+            if path == "/api/brain/pack/export":
+                tag_q = (query.get("tag") or [""])[0]
+                pack = export_brain_pack(app_state.memory, app_state.memory.db_path, tag=tag_q)
+                raw = json.dumps(pack, ensure_ascii=False, indent=2).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="zimil-brain-pack.json"')
+                self.send_header("Content-Length", str(len(raw)))
+                self._security_headers()
+                self.end_headers()
+                self._safe_write(raw)
+                return
+
             if path == "/api/voice/profile":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "إعدادات بصمة الصوت متاحة للمالك فقط."}, 403)
@@ -1052,6 +1102,51 @@ def make_handler(app_state: DoozAppState):
             except ValueError as exc:
                 self.close_connection = True
                 self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/api/telegram/webhook":
+                # Public sandboxed Telegram Bot webhook (read-only, zero tools, optional secret header check)
+                import os as _os
+                expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
+                got_sec = str(self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
+                if expected_sec and got_sec != expected_sec:
+                    self._send_json({"ok": False, "error": "Unauthorized webhook secret"}, 403)
+                    return
+                msg_obj = body.get("message") or body.get("edited_message") or {}
+                txt_tg = str(msg_obj.get("text") or "").strip()
+                chat_id_tg = str((msg_obj.get("chat") or {}).get("id") or "")
+                if not txt_tg or not chat_id_tg:
+                    self._send_json({"ok": True, "ignored": True})
+                    return
+                if len(txt_tg) > 600:
+                    txt_tg = txt_tg[:600]
+                now_ts = time.time()
+                bkey = f"tg:{chat_id_tg}"
+                with _GUEST_RATE_LOCK:
+                    bucket = [t for t in _GUEST_RATE_BUCKETS.get(bkey, []) if now_ts - t < 60.0]
+                    if len(bucket) >= 12:
+                        self._send_json({"ok": True, "rate_limited": True})
+                        return
+                    bucket.append(now_ts)
+                    _GUEST_RATE_BUCKETS[bkey] = bucket
+                tg_ctx = ToolContext(source="guest", allow_write=False, memory_api=None, chats_api=None, session_repo="", user_id=bkey, user_role="user")
+                res_tg = app_state.router.generate([{"role": "user", "content": txt_tg}], txt_tg, tg_ctx, allow_cache=True)
+                reply_tg = str(res_tg.get("reply") or "")[:3800]
+                tok_tg = (_os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+                if tok_tg and reply_tg:
+                    try:
+                        import urllib.request as _ur
+                        req_tg = _ur.Request(
+                            f"https://api.telegram.org/bot{tok_tg}/sendMessage",
+                            data=json.dumps({"chat_id": chat_id_tg, "text": reply_tg}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with _ur.urlopen(req_tg, timeout=6):
+                            pass
+                    except Exception:
+                        pass
+                self._send_json({"ok": True, "chat_id": chat_id_tg, "reply": reply_tg, "source": str(res_tg.get("source") or res_tg.get("model") or "local")})
                 return
 
             if path == "/api/guest/chat":
@@ -2043,6 +2138,17 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/arena/compare":
                 try:
                     self._send_json(run_arena_compare(str(body.get("prompt") or ""), app_state.router, user_id=uid))
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/brain/pack/import":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "استيراد حزم المعرفة متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    res_imp = import_brain_pack(app_state.memory, app_state.memory.db_path, body)
+                    self._send_json(res_imp)
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return

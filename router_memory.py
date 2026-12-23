@@ -3512,6 +3512,20 @@ class ModelRouter:
                 pass
             return res
 
+        # Secret Redactor Live: scrub API keys, passwords, cards & phone numbers BEFORE calling any external LLM!
+        try:
+            from privacy_packs import redact_secrets_live
+
+            clean_prompt, r_counts = redact_secrets_live(prompt)
+            if r_counts:
+                total_r = sum(r_counts.values())
+                prompt = clean_prompt
+                _emit_step("security", "done", f"🛡️ حارس الخصوصية حجب {total_r} بيانات حساسة", ", ".join(r_counts.keys()))
+                if messages and isinstance(messages[-1], dict) and messages[-1].get("role") == "user":
+                    messages = [*messages[:-1], {**messages[-1], "content": clean_prompt}]
+        except Exception:
+            pass
+
         from agents import assign_agents, auto_selftest_code_blocks, score_confidence
 
         agent_plan = assign_agents(

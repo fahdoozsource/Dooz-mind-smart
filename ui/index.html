@@ -1599,7 +1599,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="Zimil Ai">
           <div class="brand-text">
             <span class="brand-name">Zimil Ai • زميل دوز</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.5</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.6</span></span>
           </div>
         </div>
       </div>
@@ -4617,7 +4617,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.5</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.6</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -5286,7 +5286,7 @@ ${url}`;
           return;
         }
         if (tab === 'bench') {
-          const [d, sav, pbs, regs, vp, lb, vpr, docs, rts, tpls] = await Promise.all([
+          const [d, sav, pbs, regs, vp, lb, vpr, docs, rts, tpls, cost, lf] = await Promise.all([
             fetch('/api/benchmark').then((r) => r.json()),
             fetch('/api/savings').then((r) => r.json()).catch(() => ({})),
             fetch('/api/playbooks').then((r) => r.json()).catch(() => ({ items: [] })),
@@ -5297,6 +5297,8 @@ ${url}`;
             fetch('/api/docs').then((r) => r.json()).catch(() => ({ items: [] })),
             fetch('/api/routines').then((r) => r.json()).catch(() => ({ items: [] })),
             fetch('/api/templates').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/savings/cost').then((r) => r.json()).catch(() => ({})),
+            fetch('/api/live/files').then((r) => r.json()).catch(() => ({ items: [] })),
           ]);
           const rows = d.items || [];
           const pbItems = pbs.items || [];
@@ -5308,14 +5310,26 @@ ${url}`;
           const docItems = docs.items || [];
           const rtItems = rts.items || [];
           const tplItems = tpls.items || [];
+          const lfItems = lf.items || [];
           body.innerHTML = `
             <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(52,211,153,0.38);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <strong style="color:#6ee7b7;">💰 مقياس التوفير وبنك ذكاء Zimil</strong>
                 <a href="/api/memory/export/jsonl" class="mini-btn" style="text-decoration:none;color:#bae6fd;" download>⬇️ تصدير العقل (JSONL)</a>
               </div>
-              <div class="small-muted">دروس مؤكدة: <strong>${sav.verified_lessons || 0}</strong> • وصفات مجربة: <strong>${sav.playbooks_count || 0}</strong> • استدعاءات API موفّرة: <strong>${sav.estimated_api_calls_saved || 0}</strong> (~<strong dir="ltr">${sav.estimated_tokens_saved || 0}</strong> توكن)</div>
+              <div class="small-muted">دروس مؤكدة: <strong>${sav.verified_lessons || 0}</strong> • وصفات مجربة: <strong>${sav.playbooks_count || 0}</strong> • استدعاءات API موفّرة: <strong>${sav.estimated_api_calls_saved || 0}</strong> (~<strong dir="ltr">${sav.estimated_tokens_saved || 0}</strong> توكن • تقديراً <strong dir="ltr">$${cost.estimated_usd_saved || 0}</strong>)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                <a href="/api/workspace/snapshot" class="mini-btn" style="text-decoration:none;color:#a7f3d0;" download>📦 نسخة المشروع ZIP</a>
+                <a href="/api/brain/pack/export" class="mini-btn" style="text-decoration:none;color:#fde68a;" download>🤝 تصدير حزمة معرفة (.json)</a>
+                <span class="badge ok">🛡️ حارس الخصوصية Live مفعّل</span>
+              </div>
             </div>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">📂 الملفات النشطة والتعديلات لايف (${lf.total_files || 0} ملف • <span dir="ltr" style="color:#4ade80;">+${lf.total_added || 0}</span> <span dir="ltr" style="color:#f87171;">-${lf.total_deleted || 0}</span>)</summary>
+              <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
+                ${lfItems.length ? lfItems.map((f) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:8px;font-family:monospace;font-size:0.72rem;" dir="ltr"><span>${esc(f.path)}</span><span><strong style="color:#4ade80;">+${f.added}</strong> <strong style="color:#f87171;">-${f.deleted}</strong></span></div>`).join('') : '<div class="small-muted">لا توجد تغييرات مسجلة بعد.</div>'}
+              </div>
+            </details>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.25);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">📘 دفتر الوصفات المجربة / Playbooks (${pbItems.length})</summary>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
@@ -6284,6 +6298,13 @@ ${url}`;
       }
       setInterval(upgradeNeedToolCards, 1800);
     })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>
