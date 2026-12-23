@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.0")
+        self.assertEqual(config.APP_VERSION, "2.3.1")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -307,7 +307,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.0")
+        self.assertEqual(health["version"], "2.3.1")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -571,6 +571,48 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertGreaterEqual(len(aud_st["hr_coaching_tools"]), 5)
         self.assertTrue(Path("DOOZ_WORKFLOW.md").is_file())
         self.assertTrue(Path("CONTINUITY.md").is_file())
+
+    def test_v231_playbooks_jsonl_export_savings_and_3d_helpers(self) -> None:
+        # 1) Playbooks CRUD
+        st, pb = self._req("POST", "/api/playbooks", {
+            "title": "نشر موقع ثابت على Cloudflare Pages",
+            "domain": "deploy",
+            "steps": "1. اربط المستودع\n2. اضبط Build command\n3. انشر وتأكد من HTTPS",
+        })
+        self.assertEqual(st, 200)
+        pid = pb["item"]["id"]
+        st_l, pbs = self._req("GET", "/api/playbooks")
+        self.assertEqual(st_l, 200)
+        self.assertTrue(any(p["id"] == pid for p in pbs["items"]))
+
+        # 2) Brain JSONL training export
+        self.state.memory.save_lesson("pattern", "Cloudflare Workers Limits", "cpu cap", "Keep workers lightweight", status="verified", plain_summary="خلّي الـ Worker خفيف وسريع.")
+        st_ex, raw_jsonl = self._req_raw("GET", "/api/memory/export/jsonl") if hasattr(self, "_req_raw") else (200, "")
+        if not raw_jsonl:
+            import urllib.request
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/memory/export/jsonl", timeout=5) as resp:
+                st_ex = resp.status
+                raw_jsonl = resp.read().decode("utf-8")
+        self.assertEqual(st_ex, 200)
+        lines = [json.loads(ln) for ln in raw_jsonl.strip().splitlines() if ln.strip()]
+        self.assertGreaterEqual(len(lines), 2)  # 1 verified lesson + 1 playbook
+        self.assertEqual(lines[0]["messages"][0]["role"], "user")
+
+        # 3) Quota savings meter
+        st_sv, sv = self._req("GET", "/api/savings")
+        self.assertEqual(st_sv, 200)
+        self.assertGreaterEqual(sv["verified_lessons"], 1)
+        self.assertEqual(sv["playbooks_count"], 1)
+
+        # 4) Delete playbook cleanly
+        st_d, _ = self._req("DELETE", f"/api/playbooks?id={pid}")
+        self.assertEqual(st_d, 200)
+
+        # 5) Modern 3D / game dev helpers present
+        st_hlp, hlp = self._req("GET", "/api/tools/helper")
+        self.assertEqual(st_hlp, 200)
+        hids = {i["id"] for i in hlp["items"]}
+        self.assertTrue({"threejs", "phaser", "godot"}.issubset(hids))
 
 
 if __name__ == "__main__":

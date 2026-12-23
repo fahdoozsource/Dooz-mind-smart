@@ -1599,7 +1599,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="Zimil Ai">
           <div class="brand-text">
             <span class="brand-name">Zimil Ai • زميل دوز</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.0</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.1</span></span>
           </div>
         </div>
       </div>
@@ -4617,7 +4617,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.0</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.1</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -5255,9 +5255,31 @@ ${url}`;
           return;
         }
         if (tab === 'bench') {
-          const d = await (await fetch('/api/benchmark')).json();
+          const [d, sav, pbs] = await Promise.all([
+            fetch('/api/benchmark').then((r) => r.json()),
+            fetch('/api/savings').then((r) => r.json()).catch(() => ({})),
+            fetch('/api/playbooks').then((r) => r.json()).catch(() => ({ items: [] })),
+          ]);
           const rows = d.items || [];
-          body.innerHTML = rows.length ? `
+          const pbItems = pbs.items || [];
+          body.innerHTML = `
+            <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(52,211,153,0.38);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong style="color:#6ee7b7;">💰 مقياس التوفير وبنك ذكاء Zimil</strong>
+                <a href="/api/memory/export/jsonl" class="mini-btn" style="text-decoration:none;color:#bae6fd;" download>⬇️ تصدير العقل (JSONL)</a>
+              </div>
+              <div class="small-muted">دروس مؤكدة: <strong>${sav.verified_lessons || 0}</strong> • وصفات مجربة: <strong>${sav.playbooks_count || 0}</strong> • استدعاءات API موفّرة: <strong>${sav.estimated_api_calls_saved || 0}</strong> (~<strong dir="ltr">${sav.estimated_tokens_saved || 0}</strong> توكن)</div>
+            </div>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.25);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">📘 دفتر الوصفات المجربة / Playbooks (${pbItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zpb-title" type="text" placeholder="اسم الوصفة (مثال: نشر موقع على Cloudflare)">
+                <textarea class="field-input" id="zpb-steps" rows="2" placeholder="الخطوات المجربة باختصار..."></textarea>
+                <button class="btn-primary" id="zpb-save" type="button" style="padding:5px 10px;">حفظ وصفة مجربة</button>
+                ${pbItems.map((p) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;"><strong>${esc(p.title)}</strong><button class="mini-btn" data-zpbdel="${p.id}" type="button">حذف</button></div><div class="small-muted">${esc(p.steps)}</div></div>`).join('')}
+              </div>
+            </details>
+            ${rows.length ? `
             <table class="zimil-bench-table">
               <thead><tr><th>النموذج</th><th>الطلبات</th><th>النجاح</th><th>السرعة</th></tr></thead>
               <tbody>${rows.map((r) => `
@@ -5271,7 +5293,21 @@ ${url}`;
                   <td style="color:${r.success_rate >= 75 ? '#6ee7b7' : (r.success_rate >= 40 ? '#fde68a' : '#fca5a5')};font-weight:700;">${r.success_rate}%</td>
                   <td dir="ltr">${r.avg_latency_ms}ms</td>
                 </tr>`).join('')}</tbody>
-            </table>` : '<div class="small-muted">لم تتجمع بيانات أداء كافية بعد — جرّب عدة رسائل وارجع هنا.</div>';
+            </table>` : '<div class="small-muted">لم تتجمع بيانات أداء كافية بعد — جرّب عدة رسائل وارجع هنا.</div>'}`;
+          if (zEl('zpb-save')) zEl('zpb-save').onclick = async () => {
+            const t = zEl('zpb-title').value.trim();
+            const s = zEl('zpb-steps').value.trim();
+            if (!t || !s) return;
+            await fetch('/api/playbooks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: t, steps: s }) });
+            zToast('تم حفظ الوصفة المجربة في دفتر Zimil!');
+            renderHubTab('bench');
+          };
+          body.querySelectorAll('[data-zpbdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/playbooks?id=${encodeURIComponent(b.dataset.zpbdel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
           return;
         }
         if (tab === 'connect') {
@@ -5909,6 +5945,31 @@ ${url}`;
       }
       setTimeout(refreshGhStrip, 2000);
       setInterval(refreshGhStrip, 45000);
+
+      // Render any <<NEED_TOOL>>{...}<</NEED_TOOL>> inline free-tool approval cards automatically!
+      function upgradeNeedToolCards() {
+        const box = zEl('chat-box');
+        if (!box) return;
+        box.querySelectorAll('.bubble').forEach((el) => {
+          const raw = el.innerHTML || '';
+          if (!raw.includes('NEED_TOOL') || el.dataset.ntDone === '1') return;
+          el.dataset.ntDone = '1';
+          const re = /&lt;&lt;NEED_TOOL&gt;&gt;\s*(\{[\s\S]*?\})\s*&lt;&lt;\/NEED_TOOL&gt;&gt;/g;
+          el.innerHTML = raw.replace(re, (_, jsonTxt) => {
+            try {
+              const obj = JSON.parse(jsonTxt.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
+              const cmd = esc(obj.command || '');
+              const lnk = obj.link ? `<a href="${esc(obj.link)}" target="_blank" rel="noopener" style="font-size:.72rem;color:#38bdf8;">موافقة وربط / فتح ↗</a>` : '';
+              return `<div class="zimil-decision-item" style="margin:6px 0;border-color:rgba(52,211,153,.5);background:rgba(6,78,59,.22);">
+                <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><strong>🧰 طلب أداة: ${esc(obj.name || 'أداة')}</strong><span class="badge ok">${obj.free === false ? 'اختياري' : 'مجانية 100%'}</span></div>
+                <div class="small-muted">${esc(obj.why || '')}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${cmd ? `<code dir="ltr" style="font-size:.69rem;padding:2px 6px;border-radius:6px;background:rgba(2,6,23,.7);">${cmd}</code>` : ''}${lnk}</div>
+              </div>`;
+            } catch (_) { return ''; }
+          });
+        });
+      }
+      setInterval(upgradeNeedToolCards, 1800);
     })();
   </script>
 </body>
