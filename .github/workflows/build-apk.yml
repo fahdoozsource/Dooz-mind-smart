@@ -1,0 +1,27 @@
+name: Build Zimil Ai Android APK (Free Phase 1)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*-apk'
+
+permissions:
+  contents: write
+
+jobs:
+  validate-android-scaffold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check isolated Android scaffold files
+        run: |
+          test -f android/capacitor.config.json
+          test -f android/AndroidManifest.template.xml
+          test -f docs/ANDROID_APP_ROADMAP.md
+          python3 -m json.tool android/capacitor.config.json > /dev/null
+          echo "[OK] Android Phase-1 scaffold validated cleanly."
+      - name: Note next build step
+        run: |
+          echo "To compile a signed APK on GitHub Actions ($0), run Capacitor sync once Gradle wrapper files are generated:"
+          echo "npm install @capacitor/core @capacitor/cli @capacitor/android && npx cap add android && ./gradlew assembleDebug"

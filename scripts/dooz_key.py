@@ -26,6 +26,8 @@ from pathlib import Path
 COMMON_KEYS: list[tuple[str, str]] = [
     ("TELEGRAM_BOT_TOKEN", "Telegram Bot token from @BotFather"),
     ("TELEGRAM_WEBHOOK_SECRET", "Random secret header for Telegram webhook (use gen)"),
+    ("TELEGRAM_OWNER_CHAT_ID", "Optional owner Telegram chat_id (enables /remind)"),
+    ("PUBLIC_BASE_URL", "Optional fixed Named Tunnel URL (overrides free trycloudflare)"),
     ("GEMINI_API_KEY", "Google Gemini API key"),
     ("GROQ_API_KEY", "Groq API key"),
     ("OPENROUTER_API_KEY", "OpenRouter API key"),

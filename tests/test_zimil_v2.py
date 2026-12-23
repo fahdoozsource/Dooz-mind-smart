@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.3")
+        self.assertEqual(config.APP_VERSION, "2.5.0")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -328,7 +328,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.3")
+        self.assertEqual(health["version"], "2.5.0")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -870,7 +870,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.4.3", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-ai-v2.5.0", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1044,7 +1044,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.3")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.5.0")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1393,6 +1393,145 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         # 5) dooz tg-hook helper script wired in dooz.sh
         self.assertTrue(Path("scripts/tg_setup.py").is_file())
         self.assertIn("tg-hook)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
+
+    def test_v250_hub_sync_reminders_tg_commands_and_android_scaffold(self) -> None:
+        base = f"http://127.0.0.1:{self.port}"
+        # 1) Dedicated /hub page + /v250-hub.js served cleanly
+        with urllib.request.urlopen(base + "/hub", timeout=5) as r:
+            self.assertIn("مركز زميل الذكي", r.read().decode("utf-8"))
+        with urllib.request.urlopen(base + "/v250-hub.js", timeout=5) as r:
+            self.assertIn("/api/reminders/sync", r.read().decode("utf-8"))
+
+        # 2) Weighted Decision Matrix
+        req_mx = urllib.request.Request(
+            base + "/api/decision/matrix",
+            data=json.dumps({
+                "title": "شراء جهاز",
+                "criteria": [{"name": "السعر", "weight": 40}, {"name": "البطارية", "weight": 60}],
+                "options": [
+                    {"name": "A", "scores": {"السعر": 9, "البطارية": 6}},
+                    {"name": "B", "scores": {"السعر": 6, "البطارية": 9.5}},
+                ],
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_mx, timeout=5) as r:
+            mx = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(mx["ok"])
+        self.assertEqual(mx["winner"], "B")
+
+        # 3) Hypothesis Log & honest calibration (capped <= 99%)
+        req_hy = urllib.request.Request(
+            base + "/api/hypotheses",
+            data=json.dumps({"statement": "الرد السريع يرفع المبيعات", "confidence_pct": 150, "review_date": "2027-01-01"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_hy, timeout=5) as r:
+            hy = json.loads(r.read().decode("utf-8"))
+        self.assertEqual(hy["item"]["confidence_pct"], 99)
+        req_res = urllib.request.Request(
+            base + "/api/hypotheses/resolve",
+            data=json.dumps({"id": hy["item"]["id"], "outcome": "hit"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_res, timeout=5) as r:
+            hr = json.loads(r.read().decode("utf-8"))
+        self.assertEqual(hr["calibration"]["hit_rate_pct"], 100.0)
+
+        # 4) Unified Cross-Channel Synced Reminders + Optimistic Version Conflict + .ics Calendar Feed
+        req_rm = urllib.request.Request(
+            base + "/api/reminders",
+            data=json.dumps({"title": "تجديد الإنترنت", "due_date": "2026-12-24", "amount": "300 جنيه", "source_channel": "web"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_rm, timeout=5) as r:
+            rm = json.loads(r.read().decode("utf-8"))
+        uid_rm = rm["item"]["uid"]
+        self.assertEqual(rm["item"]["version"], 1)
+
+        # Update from telegram bumps version to 2
+        req_upd = urllib.request.Request(
+            base + "/api/reminders",
+            data=json.dumps({"uid": uid_rm, "status": "done", "expected_version": 1, "source_channel": "telegram"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_upd, timeout=5) as r:
+            up = json.loads(r.read().decode("utf-8"))
+        self.assertEqual(up["item"]["version"], 2)
+
+        # Stale edit (expected_version=1 < 2) MUST return 409 conflict instead of overwriting!
+        req_stale = urllib.request.Request(
+            base + "/api/reminders",
+            data=json.dumps({"uid": uid_rm, "status": "open", "expected_version": 1, "source_channel": "pwa"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req_stale, timeout=5)
+        self.assertEqual(ctx.exception.code, 409)
+        ctx.exception.close()
+
+        # Live .ics feed returns valid VCALENDAR
+        with urllib.request.urlopen(base + "/api/reminders/feed.ics", timeout=5) as r:
+            self.assertIn("BEGIN:VCALENDAR", r.read().decode("utf-8"))
+
+        # 5) Workspaces, Flashcards, Voice->Action Plan, SSRF-safe Digest, Provider Health
+        with urllib.request.urlopen(base + "/api/workspaces", timeout=5) as r:
+            ws = json.loads(r.read().decode("utf-8"))
+        self.assertGreaterEqual(len(ws["items"]), 4)
+
+        req_ap = urllib.request.Request(
+            base + "/api/action-plan",
+            data=json.dumps({"text": "لازم أراجع العميل بكرة وكمان أصلح الموبايل التاني"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_ap, timeout=5) as r:
+            ap = json.loads(r.read().decode("utf-8"))
+        self.assertGreaterEqual(len(ap["tasks"]), 1)
+
+        # SSRF block on localhost URL
+        req_ssrf = urllib.request.Request(
+            base + "/api/digest",
+            data=json.dumps({"url": "http://127.0.0.1:8080/health/mind"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx2:
+            urllib.request.urlopen(req_ssrf, timeout=5)
+        self.assertEqual(ctx2.exception.code, 400)
+        ctx2.exception.close()
+
+        with urllib.request.urlopen(base + "/api/providers/health", timeout=5) as r:
+            ph = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(ph["ok"])
+        self.assertIn("tunnel_mode", ph)
+
+        # 6) Telegram slash command /voice + isolated Android APK workflow scaffold
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "123:TESTTOKEN"}, clear=False), \
+             patch("telegram_bot.send_telegram_reply", return_value=True):
+            req_cmd = urllib.request.Request(
+                base + "/api/telegram/webhook",
+                data=json.dumps({"message": {"chat": {"id": 999888}, "text": "/voice"}}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_cmd, timeout=5) as r:
+                tc = json.loads(r.read().decode("utf-8"))
+        self.assertEqual(tc["input_type"], "command")
+        self.assertEqual(tc["command"], "voice")
+
+        self.assertTrue(Path("android/capacitor.config.json").is_file())
+        self.assertTrue(Path("android/AndroidManifest.template.xml").is_file())
+        self.assertTrue(Path(".github/workflows/build-apk.yml").is_file())
+        self.assertIn("tg-link)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
+        self.assertIn("PUBLIC_BASE_URL", Path("scripts/termux_boot_install.sh").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

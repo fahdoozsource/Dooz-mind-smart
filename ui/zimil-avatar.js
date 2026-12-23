@@ -224,24 +224,71 @@
         setTimeout(() => { setState('done'); setTimeout(() => setState('idle'), 2000); }, 4200);
       });
     }
-    // Sync speaking state whenever audio plays/stops
+    // Sync speaking state + lightweight Web Audio Analyser lip-sync (runs ONLY while audio plays)
+    let audioCtx = null, rafId = 0, srcMap = new WeakMap();
+    function stopMeter() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      const mouth = document.querySelector('#zimil-stage .za-mouth');
+      if (mouth) mouth.style.transform = '';
+    }
+    function startMeter(el) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        let node = srcMap.get(el);
+        if (!node) {
+          const src = audioCtx.createMediaElementSource(el);
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 64;
+          src.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          node = { analyser, buf: new Uint8Array(analyser.frequencyBinCount) };
+          srcMap.set(el, node);
+        }
+        const mouth = document.querySelector('#zimil-stage .za-mouth');
+        const tick = () => {
+          if (el.paused || el.ended) { stopMeter(); return; }
+          node.analyser.getByteFrequencyData(node.buf);
+          let sum = 0;
+          for (let i = 0; i < node.buf.length; i++) sum += node.buf[i];
+          const amp = Math.min(1, sum / (node.buf.length * 140));
+          if (mouth) mouth.style.transform = `scaleY(${(0.8 + amp * 1.4).toFixed(2)})`;
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      } catch (_err) { /* graceful fallback to CSS animation on cross-origin audio */ }
+    }
     document.addEventListener('play', (ev) => {
-      if (ev.target && ev.target.tagName === 'AUDIO') setState('speaking');
+      if (ev.target && ev.target.tagName === 'AUDIO') { setState('speaking'); startMeter(ev.target); }
     }, true);
     document.addEventListener('ended', (ev) => {
-      if (ev.target && ev.target.tagName === 'AUDIO') setState('idle');
+      if (ev.target && ev.target.tagName === 'AUDIO') { stopMeter(); setState('idle'); }
     }, true);
     document.addEventListener('pause', (ev) => {
-      if (ev.target && ev.target.tagName === 'AUDIO') setState('idle');
+      if (ev.target && ev.target.tagName === 'AUDIO') { stopMeter(); setState('idle'); }
     }, true);
   }
 
-  window.ZimilAvatar = { setState, applyBrand, maybeShowProposal };
+  // Optional device-local avatar accent theme (blue | emerald | violet | amber)
+  const THEMES = { blue: '#4f9cff', emerald: '#2ecc71', violet: '#a855f7', amber: '#f39c12' };
+  function setTheme(name) {
+    const col = THEMES[name] || THEMES.blue;
+    try { localStorage.setItem('zimil_avatar_theme', name in THEMES ? name : 'blue'); } catch (_e) {}
+    const stage = document.getElementById('zimil-stage');
+    if (stage) stage.style.setProperty('--za-accent', col);
+  }
+
+  window.ZimilAvatar = { setState, applyBrand, maybeShowProposal, setTheme };
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => { injectStage(); hookEvents(); });
+    document.addEventListener('DOMContentLoaded', () => {
+      injectStage(); hookEvents();
+      try { const th = localStorage.getItem('zimil_avatar_theme'); if (th) setTheme(th); } catch (_e) {}
+    });
   } else {
     injectStage();
     hookEvents();
+    try { const th = localStorage.getItem('zimil_avatar_theme'); if (th) setTheme(th); } catch (_e) {}
   }
 })();
