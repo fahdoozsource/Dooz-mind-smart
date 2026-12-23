@@ -81,6 +81,15 @@ def _ensure_tables(db_path: Path) -> None:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS zimil_topic_stats (
+                    bucket TEXT PRIMARY KEY,
+                    hit_count INTEGER NOT NULL DEFAULT 0,
+                    updated_at INTEGER NOT NULL
+                )
+                """
+            )
             cur = conn.execute("SELECT COUNT(*) FROM shared_brain_entries")
             if int(cur.fetchone()[0]) == 0:
                 now = int(time.time())
@@ -315,3 +324,93 @@ def merge_remote_starter_entries(db_path: Path, entries: list[dict[str, Any]]) -
         except ValueError:
             skipped += 1
     return {"added": added, "skipped": skipped}
+
+
+_ALLOWED_ANALYTICS_BUCKETS = {
+    "analyze_me": "حلّلني",
+    "partner": "توافق الشراكة",
+    "interview": "مُدرّب المقابلات",
+    "habits": "كوتش العادات",
+    "shared_brain": "العقل المشترك",
+    "starter_sync": "مزامنة التحديثات",
+    "general": "عام",
+}
+
+
+def record_topic_hit(db_path: Path, bucket: str) -> None:
+    """Increment an anonymous aggregate usage counter (ZERO user IDs or raw messages)."""
+    _ensure_tables(db_path)
+    bk = bucket if bucket in _ALLOWED_ANALYTICS_BUCKETS else "general"
+    now = int(time.time())
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO zimil_topic_stats (bucket, hit_count, updated_at)
+                VALUES (?, 1, ?)
+                ON CONFLICT(bucket) DO UPDATE SET hit_count = hit_count + 1, updated_at = excluded.updated_at
+                """,
+                (bk, now),
+            )
+
+
+def get_anonymous_analytics(db_path: Path) -> dict[str, Any]:
+    """Return privacy-preserving aggregate counts across features & shared brain status."""
+    _ensure_tables(db_path)
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
+        rows = conn.execute("SELECT bucket, hit_count, updated_at FROM zimil_topic_stats ORDER BY hit_count DESC").fetchall()
+        verified_n = int(conn.execute("SELECT COUNT(*) FROM shared_brain_entries WHERE status = 'verified'").fetchone()[0])
+        pending_n = int(conn.execute("SELECT COUNT(*) FROM shared_brain_entries WHERE status = 'pending'").fetchone()[0])
+    items = [
+        {"bucket": b, "label": _ALLOWED_ANALYTICS_BUCKETS.get(b, b), "count": int(c or 0), "updated_at": int(u or 0)}
+        for b, c, u in rows
+    ]
+    return {
+        "privacy_note": "إحصائيات مجمّعة ومجهولة الهوية تماماً (أعداد استخدام الفئات فقط — صفر أسماء أو نصوص خاصة).",
+        "total_hits": sum(x["count"] for x in items),
+        "verified_shared_entries": verified_n,
+        "pending_shared_entries": pending_n,
+        "buckets": items,
+    }
+
+
+def pull_remote_starter_bundle(db_path: Path, starter_url: str, timeout: int = 8) -> dict[str, Any]:
+    """Auto-Sync: pull verified shared-brain updates from an official HTTPS starter URL (anti-SSRF guarded)."""
+    import ipaddress
+    import json
+    import socket
+    import urllib.parse
+    import urllib.request
+
+    raw = str(starter_url or "").strip()
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("رابط المزامنة يجب أن يبدأ بـ https:// فقط.")
+    host = parsed.hostname.lower()
+    if host in ("localhost", "127.0.0.1", "::1") or host.endswith(".local"):
+        raise ValueError("غير مسموح بالمزامنة من عنوان محلي داخلي.")
+    try:
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        for info in infos:
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+                raise ValueError("عنوان السيرفر خاص/محلي — تم الحظر لحماية جهازك.")
+    except socket.gaierror as exc:
+        raise ValueError(f"تعذر الوصول لاسم السيرفر: {exc}") from exc
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            raise ValueError("تم منع إعادة التوجيه أثناء المزامنة لحماية جهازك.")
+
+    req = urllib.request.Request(raw, headers={"User-Agent": "ZimilAi-AutoSync/2.4.0"})
+    opener = urllib.request.build_opener(_NoRedirect())
+    with opener.open(req, timeout=max(3, min(15, int(timeout)))) as resp:
+        data = json.loads(resp.read(2_000_000).decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("صيغة حزمة المزامنة غير صالحة.")
+    entries = data.get("shared_brain")
+    if not isinstance(entries, list):
+        raise ValueError("الحزمة لا تحتوي على قائمة shared_brain صالحة.")
+    res = merge_remote_starter_entries(db_path, entries[:100])
+    record_topic_hit(db_path, "starter_sync")
+    return {"ok": True, "source": raw, **res}

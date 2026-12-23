@@ -90,8 +90,10 @@ from coaches_hub import (
     delete_partner_session,
     get_habit_dashboard,
     join_partner_session,
+    list_interview_fields,
     list_interview_sessions,
     list_partner_sessions,
+    render_partner_qr_svg,
     save_habit_profile,
     set_partner_raw_consent,
     start_interview_session,
@@ -101,9 +103,12 @@ from coaches_hub import (
 )
 from shared_brain import (
     format_shared_brain_hint,
+    get_anonymous_analytics,
     list_shared_entries,
     merge_remote_starter_entries,
+    pull_remote_starter_bundle,
     query_shared_brain,
+    record_topic_hit,
     review_shared_entry,
     submit_shared_entry,
     vote_shared_entry,
@@ -979,8 +984,24 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "items": list_partner_sessions(app_state.memory.db_path, uid)})
                 return
 
+            if path == "/api/coaches/partner/qr":
+                code_q = (query.get("code") or [""])[0].strip().upper()
+                host_hdr = str(self.headers.get("Host") or "127.0.0.1:8080")
+                scheme = "https" if (self.headers.get("X-Forwarded-Proto") == "https") else "http"
+                join_url = f"{scheme}://{host_hdr}/coaches?join={urllib.parse.quote(code_q)}"
+                self._send_json(render_partner_qr_svg(join_url))
+                return
+
+            if path == "/api/analytics/summary":
+                self._send_json({"ok": True, **get_anonymous_analytics(app_state.memory.db_path)})
+                return
+
             if path == "/api/coaches/interview":
-                self._send_json({"ok": True, "items": list_interview_sessions(app_state.memory.db_path, uid)})
+                self._send_json({
+                    "ok": True,
+                    "fields": list_interview_fields(),
+                    "items": list_interview_sessions(app_state.memory.db_path, uid),
+                })
                 return
 
             if path == "/api/coaches/habits":
@@ -2400,6 +2421,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "جلسات حلّلني خاصة بجهازك فقط."}, 403)
                     return
+                record_topic_hit(app_state.memory.db_path, "analyze_me")
                 sess = start_analysis_session(
                     app_state.memory.db_path,
                     owner_id=uid,
@@ -2482,7 +2504,18 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, **merge_remote_starter_entries(app_state.memory.db_path, entries_in)})
                 return
 
+            if path == "/api/brain/shared/pull-url":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "سحب التحديثات متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    self._send_json(pull_remote_starter_bundle(app_state.memory.db_path, str(body.get("url") or "")))
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 400)
+                return
+
             if path == "/api/coaches/partner/create":
+                record_topic_hit(app_state.memory.db_path, "partner")
                 ps = create_partner_session(app_state.memory.db_path, uid, creator_name=str(body.get("name") or "أنا"), title=str(body.get("title") or "توافق شراكة"))
                 self._send_json({"ok": True, "session": ps})
                 return
@@ -2512,6 +2545,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/coaches/interview/start":
+                record_topic_hit(app_state.memory.db_path, "interview")
                 ivs = start_interview_session(
                     app_state.memory.db_path, uid,
                     field_key=str(body.get("field_key") or "general"),
@@ -2548,6 +2582,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/coaches/habits/toggle":
+                record_topic_hit(app_state.memory.db_path, "habits")
                 dash = toggle_habit_today(app_state.memory.db_path, uid, str(body.get("habit_id") or ""))
                 self._send_json({"ok": True, **dash})
                 return
