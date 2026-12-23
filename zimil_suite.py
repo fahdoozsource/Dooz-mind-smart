@@ -303,12 +303,28 @@ class AgentMemoryHub:
                         relation TEXT NOT NULL,
                         score REAL NOT NULL DEFAULT 0.0,
                         note TEXT NOT NULL DEFAULT '',
+                        context_note TEXT NOT NULL DEFAULT '',
                         created_at REAL NOT NULL,
                         UNIQUE(from_id, to_id, relation)
                     );
+                    CREATE TABLE IF NOT EXISTS regression_checks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        title TEXT NOT NULL,
+                        query TEXT NOT NULL,
+                        must_contain TEXT NOT NULL DEFAULT '',
+                        must_not_contain TEXT NOT NULL DEFAULT '',
+                        last_status TEXT NOT NULL DEFAULT 'pending',
+                        last_run_at REAL NOT NULL DEFAULT 0.0,
+                        created_at REAL NOT NULL
+                    );
                     """
                 )
+                # Lightweight migration for older v2.3.2 DBs missing context_note
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(lesson_relations)").fetchall()}
+                if "context_note" not in cols:
+                    conn.execute("ALTER TABLE lesson_relations ADD COLUMN context_note TEXT NOT NULL DEFAULT ''")
                 conn.commit()
+                return
 
     # ---- Per-agent private memory ----
     def add_agent_memory(
@@ -1254,4 +1270,132 @@ def find_local_brain_answer(query: str, memory_store: Any, db_path: Path) -> dic
                 "reply": f"📘 **من دفتر الوصفات المجربة (صفر API):** **{pb['title']}**\n\n{pb['steps']}",
             }
     return None
+
+
+# ==== v2.3.3: Contextual Conflict Notes ("When to use A vs B"), Auto-Regression & Universal Platform Connectors ====
+def set_relation_context(db_path: Path, rel_id: int, context_note: str) -> dict[str, Any] | None:
+    clean = (context_note or "").strip()[:500]
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            conn.execute("UPDATE lesson_relations SET context_note = ? WHERE id = ?", (clean, int(rel_id)))
+            conn.commit()
+            row = conn.execute("SELECT * FROM lesson_relations WHERE id = ?", (int(rel_id),)).fetchone()
+            return dict(row) if row else None
+
+
+def save_regression_check(
+    db_path: Path,
+    title: str,
+    query: str,
+    must_contain: str = "",
+    must_not_contain: str = "",
+) -> dict[str, Any]:
+    t = (title or "").strip()[:140]
+    q = (query or "").strip()[:400]
+    if not t or not q:
+        raise ValueError("اكتب عنوان الاختبار والسؤال المرجعي.")
+    now = time.time()
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            cur = conn.execute(
+                "INSERT INTO regression_checks (title, query, must_contain, must_not_contain, created_at) VALUES (?, ?, ?, ?, ?)",
+                (t, q, (must_contain or "").strip()[:300], (must_not_contain or "").strip()[:300], now),
+            )
+            conn.commit()
+            rid = int(cur.lastrowid or 0)
+            row = conn.execute("SELECT * FROM regression_checks WHERE id = ?", (rid,)).fetchone()
+            return dict(row)
+
+
+def list_regression_checks(db_path: Path, limit: int = 50) -> list[dict[str, Any]]:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            try:
+                rows = conn.execute(
+                    "SELECT * FROM regression_checks ORDER BY created_at DESC LIMIT ?",
+                    (max(1, min(200, int(limit))),),
+                ).fetchall()
+                return [dict(r) for r in rows]
+            except Exception:
+                return []
+
+
+def run_regression_checks(db_path: Path, memory_store: Any) -> dict[str, Any]:
+    """Re-verify saved Auto-Regression checks against Zimil's current local brain (zero API)."""
+    checks = list_regression_checks(db_path, 100)
+    passed = 0
+    failed = 0
+    details: list[dict[str, Any]] = []
+    now = time.time()
+    for ch in checks:
+        hit = find_local_brain_answer(ch["query"], memory_store, db_path)
+        text = (hit or {}).get("reply") or ""
+        mc = (ch.get("must_contain") or "").strip().lower()
+        mnc = (ch.get("must_not_contain") or "").strip().lower()
+        ok = bool(hit)
+        if ok and mc:
+            ok = all(tok.strip() in text.lower() for tok in mc.split(",") if tok.strip())
+        if ok and mnc:
+            ok = all(tok.strip() not in text.lower() for tok in mnc.split(",") if tok.strip())
+        status = "pass" if ok else "fail"
+        if ok:
+            passed += 1
+        else:
+            failed += 1
+        details.append({"id": ch["id"], "title": ch["title"], "status": status, "matched_source": (hit or {}).get("kind") or "miss"})
+        with _SUITE_LOCK:
+            with contextlib.closing(_connect(Path(db_path))) as conn:
+                conn.execute("UPDATE regression_checks SET last_status = ?, last_run_at = ? WHERE id = ?", (status, now, int(ch["id"])))
+                conn.commit()
+    return {"ok": True, "total": len(checks), "passed": passed, "failed": failed, "details": details}
+
+
+PLATFORM_CONNECTOR_BLUEPRINTS: list[dict[str, Any]] = [
+    {"id": "github", "name": "GitHub", "env_key": "GITHUB_TOKEN", "scopes": "repo (أو Fine-grained Read/PR فقط)", "url": "https://github.com/settings/tokens", "capabilities": "قراءة المستودعات، فتح PR، قراءة/إنشاء Issues", "steps": "1) أنشئ Fine-grained Token. 2) اختر المستودع فقط بأقل صلاحية. 3) أضف GITHUB_TOKEN في .env ثم اختبر من تبويب الوكلاء/المستودع."},
+    {"id": "gdrive", "name": "Google Drive & Docs", "env_key": "rclone remote: gdrive", "scopes": "drive (OAuth عبر المتصفح)", "url": "https://drive.google.com", "capabilities": "نسخ احتياطي، قراءة ورفع مستندات وملفات", "steps": "1) نفّذ rclone config في Termux. 2) اختر n ← الاسم gdrive ← النوع drive. 3) سجّل الدخول من المتصفح."},
+    {"id": "cloudflare", "name": "Cloudflare", "env_key": "CLOUDFLARE_API_TOKEN", "scopes": "Workers / Pages / DNS Read (محدود)", "url": "https://dash.cloudflare.com/profile/api-tokens", "capabilities": "ربط Workers، صفحات Pages، فحص DNS، نماذج Workers AI", "steps": "1) Create Custom Token. 2) حدد الحساب والدومين فقط. 3) ضعه في .env ولا ترفعه على GitHub."},
+    {"id": "notion", "name": "Notion", "env_key": "NOTION_API_KEY", "scopes": "Read/Update content (للصفحات المشاركة فقط)", "url": "https://www.notion.so/my-integrations", "capabilities": "قراءة وتحديث صفحات وملاحظات وقواعد بيانات Notion", "steps": "1) أنشئ Internal Integration. 2) شارك الصفحة المطلوبة معها فقط. 3) احفظ NOTION_API_KEY في .env."},
+    {"id": "telegram", "name": "Telegram Bot", "env_key": "TELEGRAM_BOT_TOKEN", "scopes": "BotFather token", "url": "https://t.me/BotFather", "capabilities": "إرسال تنبيهات، استقبال أوامر المالك عبر بوت خاص", "steps": "1) افتح @BotFather ← /newbot. 2) انسخ التوكن إلى TELEGRAM_BOT_TOKEN في .env. 3) قيّد البوت على Chat ID الخاص بك فقط."},
+    {"id": "discord", "name": "Discord Bot / Webhook", "env_key": "DISCORD_WEBHOOK_URL", "scopes": "Webhook أو Bot محدود القنوات", "url": "https://discord.com/developers/applications", "capabilities": "قراءة وإرسال إشعارات أو ملخصات للقنوات", "steps": "1) أنشئ Webhook لقناة واحدة أو Bot بصلاحيات محدودة. 2) احفظ الرابط في .env."},
+    {"id": "slack", "name": "Slack", "env_key": "SLACK_BOT_TOKEN", "scopes": "channels:read, chat:write", "url": "https://api.slack.com/apps", "capabilities": "إشعارات وتحديثات فرق العمل", "steps": "1) أنشئ Slack App. 2) فعّل أقل صلاحيات. 3) ضع Bot Token في .env."},
+    {"id": "gmail", "name": "Gmail (App Password / OAuth)", "env_key": "GMAIL_APP_PASSWORD", "scopes": "App Password مع 2FA أو Google OAuth", "url": "https://myaccount.google.com/apppasswords", "capabilities": "قراءة وفرز الرسائل أو إرسال تنبيهات", "steps": "1) فعّل التحقق بخطوتين. 2) أنشئ App Password (ممنوع الباسورد الرئيسي!). 3) خزّنه في .env."},
+    {"id": "supabase", "name": "Supabase", "env_key": "SUPABASE_URL / SUPABASE_ANON_KEY", "scopes": "Anon key + RLS مفعّل", "url": "https://supabase.com/dashboard", "capabilities": "قاعدة بيانات PostgreSQL ومصادقة وتخزين ملفات", "steps": "1) فعّل Row Level Security دائماً. 2) اربط المشروع بـ URL والمفتاح المناسب في .env."},
+    {"id": "firebase", "name": "Firebase", "env_key": "FIREBASE_PROJECT_ID", "scopes": "Security Rules مقيّدة", "url": "https://console.firebase.google.com", "capabilities": "Firestore، Auth، Hosting، Push notifications", "steps": "1) استخدم قواعد أمان مقيدة للمالك/المستخدم. 2) خزّن الإعدادات الحساسة في .env فقط."},
+    {"id": "vercel", "name": "Vercel", "env_key": "VERCEL_TOKEN", "scopes": "Scoped project token", "url": "https://vercel.com/account/tokens", "capabilities": "متابعة النشر واللوجات ومتغيرات البيئة", "steps": "1) أنشئ Token محدود لمشروع واحد. 2) ضعه في VERCEL_TOKEN بـ .env."},
+    {"id": "wordpress", "name": "WordPress REST API", "env_key": "WP_APP_PASSWORD", "scopes": "Application Password لدور مقيّد", "url": "https://wordpress.org/documentation/", "capabilities": "إنشاء مسودات مقالات وقراءة وتعديل الصفحات", "steps": "1) من لوحة المستخدمين أنشئ Application Password. 2) ابدأ بمسودات (Drafts) قبل النشر التلقائي."},
+    {"id": "youtube", "name": "YouTube Data API", "env_key": "YOUTUBE_API_KEY", "scopes": "youtube.readonly", "url": "https://console.cloud.google.com/apis/library/youtube.googleapis.com", "capabilities": "البحث وجلب تفاصيل القنوات والفيديوهات والتعليقات", "steps": "1) فعّل YouTube Data API v3 مجاناً. 2) أنشئ مفتاح API مقيّد واحفظه في .env."},
+    {"id": "shopify", "name": "Shopify", "env_key": "SHOPIFY_ADMIN_TOKEN", "scopes": "read_products, read_orders", "url": "https://admin.shopify.com", "capabilities": "قراءة المنتجات والطلبات وتحديث المخزون", "steps": "1) أنشئ Custom App بصلاحيات قراءة أولاً. 2) خزّن التوكن في .env."},
+    {"id": "stripe", "name": "Stripe", "env_key": "STRIPE_RESTRICTED_KEY", "scopes": "Restricted key (Read-only أولاً)", "url": "https://dashboard.stripe.com/apikeys", "capabilities": "متابعة المدفوعات والفواتير (قراءة آمنة)", "steps": "1) استخدم Restricted Key وليس Secret Key الكامل. 2) ابدأ دائماً بوضع Test Mode."},
+]
+
+
+def get_connector_guide(query: str = "") -> dict[str, Any]:
+    q = (query or "").strip().lower()
+    if not q:
+        return {"ok": True, "exact": False, "items": PLATFORM_CONNECTOR_BLUEPRINTS}
+    matches = [
+        p for p in PLATFORM_CONNECTOR_BLUEPRINTS
+        if q in p["id"] or q in p["name"].lower() or q in p["capabilities"].lower()
+    ]
+    if matches:
+        return {"ok": True, "exact": True, "items": matches}
+    safe_env = re.sub(r"[^A-Z0-9]+", "_", q.upper()).strip("_")[:24] or "CUSTOM"
+    return {
+        "ok": True,
+        "exact": False,
+        "items": [{
+            "id": "custom",
+            "name": f"ربط مخصّص: {query.strip()[:60]}",
+            "env_key": f"{safe_env}_API_TOKEN",
+            "scopes": "أقل صلاحيات (Read-First قبل التعديل)",
+            "url": "",
+            "capabilities": "قراءة وجلب بيانات وتعديل بموافقتك بعد إضافة التوكن",
+            "steps": (
+                f"1) افتح إعدادات المطور/API داخل منصة ({query.strip()[:40]}).\n"
+                f"2) أنشئ API Token / OAuth (ممنوع كلمة السر الخام!) بصلاحية قراءة فقط أولاً.\n"
+                f"3) أضفه في ملف .env باسم {safe_env}_API_TOKEN (لن يُرفع على GitHub أبداً).\n"
+                f"4) ارجع هنا وقل لـ Zimil: «اختبر ربط {query.strip()[:40]}» ليبني جسر الأداة ويجربها."
+            ),
+        }],
+    }
 
