@@ -1,0 +1,285 @@
+"""13-Agent Non-Overlapping Team Orchestrator for Zimil Ai (زميل الذكاء الاصطناعي)."""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from typing import Any
+
+# Official 13 specialized agents — each strictly owns ONE office (zero overlap).
+AGENT_ROSTER: list[dict[str, str]] = [
+    {
+        "id": "bashmodeer",
+        "name": "القبطان",
+        "role": "القيادة والتوجيه العام فقط",
+        "office": "مكتب القيادة والتنسيق",
+        "boundaries": "يوجّه ويوضح المطلوب في المهام المهمة فقط — لا يكتب كوداً ولا يدقّق بنفسه.",
+        "icon": "👑",
+        "color": "#38bdf8",
+        "description": "يستقبل طلبك، يفهم السياق ويصحّح الحروف الغلط تلقائياً، يتأكد من فهمه في المهام الحساسة فقط، ويوجه الطلب للمكتب الصحيح.",
+    },
+    {
+        "id": "modakikko",
+        "name": "مرصاد",
+        "role": "مراجعة المهام والردود قبل التسليم فقط",
+        "office": "مكتب المراجعة المستقلة",
+        "boundaries": "اللي يكتب ≠ اللي يراجع — يراجع مخرجات المهمة الواحدة فقط ولا يقيم الموظفين.",
+        "icon": "🔎",
+        "color": "#a78bfa",
+        "description": "مراقب جودة مستقل يفحص اللغة والكود والأمان والدقة قبل وصول أي رد مهم إليك.",
+    },
+    {
+        "id": "mohandisko",
+        "name": "خوارزمي",
+        "role": "كتابة وتعديل الكود فقط",
+        "office": "مكتب الهندسة والبرمجة",
+        "boundaries": "يكتب الكود والتعديلات والحلول البرمجية فقط — لا يراجع نفسه ولا ينشر على main.",
+        "icon": "🛠️",
+        "color": "#22d3ee",
+        "description": "يبني الكود، يصلح الأخطاء، يحل مسائل التدريب، ويجهّز Pull Requests آمنة على فرع مستقل.",
+    },
+    {
+        "id": "bahthangy",
+        "name": "فتّاش",
+        "role": "جلب البيانات والمصادر فقط",
+        "office": "مكتب البحث وجمع الأدلة",
+        "boundaries": "يجمع الأدلة الخام من GitHub والويب والملفات فقط — لا يعدّل كوداً ولا يحكم على الدروس.",
+        "icon": "🧭",
+        "color": "#34d399",
+        "description": "يفتّش مستودعات GitHub والإنترنت والملفات المحلية ويجلب حقائق ومصادر موثّقة فقط.",
+    },
+    {
+        "id": "zekrayato",
+        "name": "ذات نفسي",
+        "role": "حفظ وتنظيم الذاكرة فقط",
+        "office": "مكتب الذاكرة وبنك الخبرات",
+        "boundaries": "يفصل أسلوبك الشخصي عن العقل العلمي ويحفظ الدروس الموثّقة فقط — لا يحذف ولا يراجع دورياً.",
+        "icon": "🧠",
+        "color": "#fbbf24",
+        "description": "يبني ذاكرة Zimil الخاصة في كل مجال لتوفير الكوتا وتقوية الذكاء المحلي، ويشرح كل درس بالعامية المبسّطة.",
+    },
+    {
+        "id": "baseerangy",
+        "name": "رسّام",
+        "role": "الإعلام البصري وتوليد الصور والفيديو فقط",
+        "office": "استوديو الصور والفيديو",
+        "boundaries": "يتعامل مع الصور والفيديو بصرياً فقط — لا يحلّل سلوكاً نفسياً أو لغة جسد.",
+        "icon": "👁️",
+        "color": "#f472b6",
+        "description": "يقرأ الصور ويلخّص الفيديوهات القصيرة، ويولّد صوراً (FLUX.1) وفيديوهات MP4 (ffmpeg/سحابي).",
+    },
+    {
+        "id": "mahmeeko",
+        "name": "حارس",
+        "role": "الأمان والحماية والنسخ الاحتياطي فقط",
+        "office": "مكتب الأمن والنسخ الاحتياطي",
+        "boundaries": "يحمي الأسرار والمستخدمين والمهارات والنسخ الاحتياطية فقط — لا يربط أدوات عامة خارج الأمان.",
+        "icon": "🛡️",
+        "color": "#fb7185",
+        "description": "يحمي `.env`، يعزل المستخدمين، يطلق تنبيهات استباقية أمنية، ويدير النسخ الاحتياطي لـ Google Drive.",
+    },
+    {
+        "id": "marbootko",
+        "name": "جسر",
+        "role": "الربط والأدوات والمهارات الخارجية فقط",
+        "office": "مكتب التكامل والربط",
+        "boundaries": "يربط التطبيقات والمهارات ومفاتيح API فقط — لا يغيّر منطق الكود الأساسي.",
+        "icon": "🔌",
+        "color": "#60a5fa",
+        "description": "يساعدك في ربط GitHub وDrive ومهارات SKILL.md ومزودي الذكاء السحابيين ويوجهك لأمر التثبيت الآمن أو تسجيل الدخول.",
+    },
+    {
+        "id": "mohaqqeqko",
+        "name": "المِستر",
+        "role": "التحقق العلمي وتبسيط الدروس حتى 5 جولات فقط",
+        "office": "مكتب التدقيق العلمي والتبسيط",
+        "boundaries": "يدقّق صحة الحقائق والدروس ويبسّط الشرح فقط — لا يجلب ملفات مستودعات غير مرتبطة ولا يقيّم الوكلاء.",
+        "icon": "🔍",
+        "color": "#2dd4bf",
+        "description": "يتحقق من الدروس حتى 5 جولات عبر مصادر موثوقة متعددة (StackOverflow, HN, GitHub, OpenAlex, Wikipedia) ويشرحها ببساطة يفهمها أي شخص.",
+    },
+    {
+        "id": "nafsangy",
+        "name": "مرايا",
+        "role": "تحليل السلوك ولغة الجسد والتواصل (غير طبي) فقط",
+        "office": "مكتب قراءة السلوك والإشارات",
+        "boundaries": "ملاحظات تواصلية وتعاطفية فقط — ممنوع أي تشخيص طبي أو نفسي قاطع وممنوع توليد ميديا.",
+        "icon": "🧩",
+        "color": "#c084fc",
+        "description": "يقرأ النبرة والكلام وإشارات الوجه والعينين ولغة الجسد في الصور والفيديو (للإنسان والحيوان) بأسلوب متعاطف وموضوعي.",
+    },
+    {
+        "id": "hr_modarreb",
+        "name": "HR أفندي",
+        "role": "تأهيل وتدريب وتقييم الوكلاء الجدد والقدامى فقط",
+        "office": "مكتب الموارد البشرية والتطوير (تحت القبطان)",
+        "boundaries": "يدرّب ويقيّم الفريق كله (الجدد والقدامى) ويمنع تداخل المكاتب — يرفض أي جودة أقل من 100% حتى 3 مراجعات.",
+        "icon": "🎓",
+        "color": "#f59e0b",
+        "description": "خارق الذكاء ومتعدد المجالات: معه حقيبة أدوات تحليل وتدريب شاملة، يعلّم كل وكيل اختصاصه ويراجع على أداء القدامى والجدد باستمرار.",
+    },
+    {
+        "id": "moragaa",
+        "name": "غربال",
+        "role": "الفحص الدوري (3 أيام) والتنظيف الشامل (10 أيام) فقط",
+        "office": "مكتب الصيانة والتنظيم الدوري",
+        "boundaries": "يفحص وينسّق دورياً فقط — ممنوع حذف محادثات أو دروس موثّقة أو نماذج إلا بموافقتك.",
+        "icon": "🗂️",
+        "color": "#fb923c",
+        "description": "كل 3 أيام (72 ساعة) يرصد النماذج الضعيفة والدروس المكررة، وكل 10 أيام (240 ساعة) ينظّف الكاش ويحسّن قاعدة البيانات ليظل الحمل خفيفاً.",
+    },
+    {
+        "id": "mokhtabargy",
+        "name": "مختبرجي",
+        "role": "اختبارات السرعة والجودة الفعلية فقط",
+        "office": "معمل القياس والاختبارات",
+        "boundaries": "يقيس السرعة والدقة والأخطاء النحوية وجودة النماذج فقط — لا يعدّل الكود الإنتاجي بنفسه.",
+        "icon": "⚗️",
+        "color": "#38ef7d",
+        "description": "يشغّل فحوصات الكود واختبارات الجودة للنماذج الجديدة (السرعة، العربي، الكود/JSON) قبل ما أي حاجة تتسلّم لك.",
+    },
+]
+
+_AGENT_MAP = {a["id"]: a for a in AGENT_ROSTER}
+_CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```")
+
+_CODE_WORDS = ("كود", "برمج", "عدل", "تعديل", "اكتب", "أصلح", "اصلح", "خطأ", "خطا", "traceback", "bug", "error", "refactor", "```", "leetcode", "codeforces", "خوارزم")
+_SEARCH_WORDS = ("ابحث", "بحث", "github", "جيتهب", "مستودع", "ملف", "المشروع", "شغال ازاي", "ويب", "انترنت", "نت", "search", "repo", "مقارنة", "مصادر")
+_MEDIA_WORDS = ("صورة", "صور", "ارسم", "ولد صورة", "ولّد صورة", "فيديو", "image", "draw", "generate image", "video", "youtube", "مونتاج", "توليد فيديو")
+_BEHAVIOR_WORDS = ("سلوك", "لغة جسد", "ملامح", "حركة عين", "نفسي", "شخصية", "حيوان", "قطة", "كلب", "مشاعر", "نبرة", "body language", "behavior", "emotion", "expression")
+_HR_WORDS = ("hr", "تقييم الوكلاء", "وكيل جديد", "تدريب وكيل", "تأهيل", "مهام الوكلاء", "تداخل الاختصاصات", "مكتب")
+_AUDIT_WORDS = ("نموذج ميت", "نماذج بايظة", "مراجعة دورية", "دروس مكررة", "مراجعة الذاكرة", "تنظيف", "غربال", "audit models", "dead model", "cleanup")
+_BENCH_WORDS = ("اختبار سرعة", "اختبار جودة", "benchmark", "قياس أداء", "مختبرجي", "فحص النموذج", "تقييم نموذج")
+_MEMORY_WORDS = ("ذاكرة", "تفتكر", "تعلم", "اتعلم", "درس", "تذكر", "memory", "lesson", "remember", "ذات نفسي")
+_SEC_WORDS = ("أمان", "امان", "نسخ احتياطي", "درايف", "drive", "backup", "ثغرة", "مفتاح", "توكن", "token", "security", "حساب")
+_LINK_WORDS = ("افتح", "شغل", "اربط", "تطبيق", "أداة", "اداة", "تثبيت", "open", "install", "plugin", "termux", "remotion", "huggingface")
+
+_AMBIGUOUS_HINTS = ("اعمل لي مشروع", "اعمل تطبيق", "طورلي كله", "غير كل حاجة", "ابنيلي نظام", "عدّل كله")
+
+
+def get_agent(agent_id: str) -> dict[str, str]:
+    return dict(_AGENT_MAP.get(agent_id) or _AGENT_MAP["bashmodeer"])
+
+
+def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_media: bool = False) -> dict[str, Any]:
+    """Dispatch strictly to the ONE matching office + assign independent reviewer مرصاد when warranted."""
+    text = (prompt or "").strip()
+    low = text.lower()
+
+    if any(w in low for w in _HR_WORDS):
+        specialist = "hr_modarreb"
+    elif any(w in low for w in _AUDIT_WORDS):
+        specialist = "moragaa"
+    elif any(w in low for w in _BENCH_WORDS):
+        specialist = "mokhtabargy"
+    elif any(w in low for w in _BEHAVIOR_WORDS):
+        specialist = "nafsangy"
+    elif has_media or any(w in low for w in _MEDIA_WORDS):
+        specialist = "baseerangy"
+    elif any(w in low for w in _SEC_WORDS):
+        specialist = "mahmeeko"
+    elif any(w in low for w in _CODE_WORDS):
+        specialist = "mohandisko"
+    elif session_repo or any(w in low for w in _SEARCH_WORDS):
+        specialist = "bahthangy"
+    elif any(w in low for w in _MEMORY_WORDS):
+        specialist = "zekrayato"
+    elif any(w in low for w in _LINK_WORDS):
+        specialist = "marbootko"
+    else:
+        specialist = "bashmodeer"
+
+    # Maker ≠ Checker rule: run independent reviewer مرصاد ONLY on substantive/risky turns
+    # (never triple-bill free quota on casual greetings or simple /calc).
+    needs_review = (
+        tier == "deep"
+        or specialist in ("mohandisko", "mahmeeko")
+        or any(w in low for w in ("راجع", "تحقق", "تأكد", "pr", "pull request", "ثغرة", "خطأ", "bug"))
+    )
+
+    # Confirm Intent check for very broad/underspecified build requests
+    confirm_needed = (
+        len(text) < 70
+        and any(h in low for h in _AMBIGUOUS_HINTS)
+        and not session_repo
+        and "؟" not in text
+    )
+
+    return {
+        "manager": get_agent("bashmodeer"),
+        "specialist": get_agent(specialist),
+        "reviewer": get_agent("modakikko") if needs_review else None,
+        "needs_review": needs_review,
+        "confirm_needed": confirm_needed,
+    }
+
+
+def auto_selftest_code_blocks(reply_text: str) -> dict[str, Any]:
+    """Run real syntax self-tests on Python & JavaScript fenced code blocks inside the reply."""
+    checked = 0
+    passed = 0
+    errors: list[str] = []
+    node_bin = shutil.which("node")
+
+    for match in _CODE_FENCE_RE.finditer(reply_text or ""):
+        lang = (match.group(1) or "").strip().lower()
+        code = match.group(2) or ""
+        if len(code.strip()) < 10:
+            continue
+        if lang in ("py", "python", "python3"):
+            checked += 1
+            try:
+                compile(code, "<zimil_selftest.py>", "exec")
+                passed += 1
+            except SyntaxError as exc:
+                errors.append(f"Python syntax line {exc.lineno}: {exc.msg}")
+        elif lang in ("js", "javascript", "node") and node_bin:
+            checked += 1
+            tmp_path = ""
+            try:
+                with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
+                    fh.write(code)
+                    tmp_path = fh.name
+                proc = subprocess.run([node_bin, "--check", tmp_path], capture_output=True, text=True, timeout=5)
+                if proc.returncode == 0:
+                    passed += 1
+                else:
+                    msg = (proc.stderr or proc.stdout or "syntax error").strip().splitlines()
+                    errors.append("JS syntax: " + (msg[-1][:140] if msg else "error"))
+            except Exception:
+                pass
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    try:
+                        os.unlink(tmp_path)
+                    except OSError:
+                        pass
+
+    return {
+        "checked": checked,
+        "passed": passed,
+        "errors": errors,
+        "ok": len(errors) == 0,
+    }
+
+
+def score_confidence(
+    reply_text: str,
+    tools_used: list[str],
+    selftest: dict[str, Any] | None = None,
+    source: str = "",
+) -> dict[str, str]:
+    """Produce an honest confidence badge for the response."""
+    low = (reply_text or "").lower()
+    if selftest and selftest.get("checked", 0) > 0 and not selftest.get("ok", True):
+        return {"level": "low", "badge": "🔴", "label": "يحتاج تصحيح (خطأ نحوي مكتشف)"}
+    if "غير مؤكد" in low or "غير متاح" in low or "تعذر" in low:
+        return {"level": "medium", "badge": "🟡", "label": "جزئي / به نقاط تحتاج تأكيد"}
+    if source == "demo-local" and not tools_used:
+        return {"level": "medium", "badge": "🟡", "label": "معاينة محلية (بدون API)"}
+    if tools_used or (selftest and selftest.get("checked", 0) > 0 and selftest.get("ok", True)):
+        return {"level": "high", "badge": "🟢", "label": "موثّق بأداة / فحص فعلي"}
+    return {"level": "medium", "badge": "🟡", "label": "تحليل عام (يُفضّل التحقق العملي)"}

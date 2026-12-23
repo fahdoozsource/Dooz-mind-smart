@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve repository directory safely even when invoked through a symlink or renamed folder (e.g. ~/zimil_dooz).
+SOURCE_PATH="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE_PATH" ]; do
+  LINK_DIR="$(cd -P "$(dirname "$SOURCE_PATH")" && pwd)"
+  SOURCE_PATH="$(readlink "$SOURCE_PATH")"
+  [[ "$SOURCE_PATH" != /* ]] && SOURCE_PATH="$LINK_DIR/$SOURCE_PATH"
+done
+REPO_DIR="${DOOZ_HOME:-$(cd -P "$(dirname "$SOURCE_PATH")/.." && pwd)}"
+if [ ! -f "$REPO_DIR/web_app.py" ]; then
+  if [ -f "$HOME/zimil/web_app.py" ]; then
+    REPO_DIR="$HOME/zimil"
+  elif [ -f "$HOME/zimil_dooz/web_app.py" ]; then
+    REPO_DIR="$HOME/zimil_dooz"
+  elif [ -f "$HOME/dooz_mind_smart/web_app.py" ]; then
+    REPO_DIR="$HOME/dooz_mind_smart"
+  fi
+fi
+cd "$REPO_DIR"
+
+CMD="${1:-start}"
+HOST="${DOOZ_HOST:-127.0.0.1}"
+PORT="${DOOZ_PORT:-8080}"
+URL="http://${HOST}:${PORT}/"
+
+auto_update() {
+  if [ "${DOOZ_NO_PULL:-0}" = "1" ]; then
+    return 0
+  fi
+  if ! command -v git >/dev/null 2>&1 || [ ! -d .git ]; then
+    return 0
+  fi
+  local branch
+  branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  if [ -z "$branch" ] || [ "$branch" = "HEAD" ]; then
+    return 0
+  fi
+  if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null || true)" ]; then
+    echo "[INFO] Local changes detected - skipping auto-pull to keep them safe."
+    return 0
+  fi
+  echo "[SYNC] Checking GitHub updates for branch: ${branch} ..."
+  local before after pull_err
+  before="$(git rev-parse HEAD 2>/dev/null || true)"
+  if pull_err="$(git pull --ff-only origin "$branch" 2>&1)"; then
+    after="$(git rev-parse HEAD 2>/dev/null || true)"
+    if [ -n "$before" ] && [ "$before" != "$after" ]; then
+      echo "[OK] Updated from GitHub (${after:0:7})."
+      chmod +x scripts/*.sh scripts/*.py 2>/dev/null || true
+      bash scripts/stop.sh >/dev/null 2>&1 || true
+    else
+      echo "[OK] Already up to date (${after:0:7})."
+    fi
+  else
+    echo "[WARN] GitHub pull skipped: ${pull_err}"
+    echo "[INFO] Starting with local version."
+  fi
+  if [ -f config.py ]; then
+    local ver
+    ver="$(python3 -c 'import config; print(config.APP_VERSION)' 2>/dev/null || true)"
+    [ -n "$ver" ] && echo "[VER] Local Zimil Ai: v${ver}"
+  fi
+}
+
+open_browser_hint() {
+  echo "[URL] Arabic RTL Web Panel: ${URL}"
+  if command -v termux-open-url >/dev/null 2>&1; then
+    echo "[TIP] Run 'dooz panel' to open the crisp Arabic RTL UI in your browser."
+    if [ "${DOOZ_OPEN_BROWSER:-0}" = "1" ]; then
+      termux-open-url "$URL" || true
+    fi
+  fi
+}
+
+case "$CMD" in
+  start)
+    auto_update
+    DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    open_browser_hint
+    ;;
+  panel|open)
+    DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    if command -v termux-open-url >/dev/null 2>&1; then
+      termux-open-url "$URL" || true
+      echo "[OK] Opened Arabic RTL panel in browser: ${URL}"
+    else
+      echo "[URL] Open in browser: ${URL}"
+    fi
+    ;;
+  no-pull)
+    DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    open_browser_hint
+    ;;
+  restart)
+    auto_update
+    bash scripts/stop.sh
+    DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    open_browser_hint
+    ;;
+  update)
+    DOOZ_NO_PULL=0 auto_update
+    python3 -m unittest discover -s tests -q
+    bash scripts/stop.sh
+    DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    open_browser_hint
+    ;;
+  stop)
+    bash scripts/stop.sh
+    ;;
+  status)
+    bash scripts/status.sh
+    ;;
+  logs)
+    tail -n 50 -f data/server.log
+    ;;
+  cli)
+    python3 agent.py
+    ;;
+  ask)
+    shift || true
+    python3 scripts/dooz_ask.py "$@"
+    ;;
+  safe-pip)
+    shift || true
+    bash scripts/safe_install.sh "$@"
+    ;;
+  ls|map)
+    python3 scripts/zimil_tree.py
+    ;;
+  key|keys|env)
+    shift || true
+    python3 scripts/dooz_key.py "$@"
+    ;;
+  mcp)
+    python3 scripts/mcp_server.py
+    ;;
+  backup)
+    bash scripts/daily_backup_rclone.sh
+    ;;
+  widget-install)
+    mkdir -p "$HOME/.shortcuts"
+    chmod +x scripts/termux_voice_shortcut.sh
+    cp scripts/termux_voice_shortcut.sh "$HOME/.shortcuts/Zimil_Voice"
+    chmod +x "$HOME/.shortcuts/Zimil_Voice"
+    echo "[OK] Installed Termux:Widget shortcut: ~/.shortcuts/Zimil_Voice"
+    ;;
+  help|-h|--help)
+    cat << 'EOF'
+dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
+  dooz              Auto-update from GitHub and start server on http://127.0.0.1:8080/
+  dooz panel        Start server and open the Arabic RTL web panel in Android browser
+  dooz map          Show color-coded grouped map of Zimil project files
+  dooz key          Quick safe .env key manager (set/gen/list/check - hidden input)
+  dooz mcp          Run Zimil stdio MCP server (for VS Code / Cursor)
+  dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
+  dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
+  dooz no-pull      Start immediately without checking GitHub
+  dooz update       Pull updates + run tests + restart server
+  dooz restart      Restart server with update check
+  dooz status       Show server status and recent logs
+  dooz stop         Stop server and free port 8080
+  dooz logs         Follow live server logs
+  dooz ask "..."    Translate plain English/Arabic request into a safe Termux command
+  dooz safe-pip X   Safe wheel-only pip install (blocks heavy native pkgs like numpy)
+  dooz cli          Run CLI agent (agent.py)
+EOF
+    ;;
+  *)
+    echo "[ERR] Unknown command: ${CMD}"
+    echo "Run: dooz help"
+    exit 1
+    ;;
+esac

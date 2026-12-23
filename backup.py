@@ -1,0 +1,270 @@
+"""Local JSON snapshot backups and optional Google Drive API v3 backup/restore."""
+
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import config
+from router_memory import MemoryStore, atomic_write_text
+
+_BACKUP_FILENAME_RE = re.compile(r"^dooz-memory-[A-Za-z0-9_-]{4,64}\.json$")
+_DRIVE_FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+_MAX_LOCAL_BACKUPS = 30
+
+
+def _stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+
+
+def create_local_backup(memory: MemoryStore, backups_dir: Path | None = None) -> dict[str, Any]:
+    """Save a timestamped JSON memory snapshot inside data/backups/."""
+    target_dir = backups_dir or config.get_backups_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    payload = memory.export_memory()
+    filename = f"dooz-memory-{_stamp()}-{secrets.token_hex(2)}.json"
+    path = target_dir / filename
+    raw = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    atomic_write_text(path, raw)
+
+    # Prune oldest snapshots beyond _MAX_LOCAL_BACKUPS.
+    files = sorted(
+        (p for p in target_dir.iterdir() if p.is_file() and _BACKUP_FILENAME_RE.match(p.name)),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for old in files[_MAX_LOCAL_BACKUPS:]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+    return {
+        "filename": filename,
+        "size": path.stat().st_size,
+        "created_at": path.stat().st_mtime,
+        "verified_count": len(payload.get("verified") or []),
+        "candidate_count": len(payload.get("candidates") or []),
+    }
+
+
+def list_local_backups(backups_dir: Path | None = None) -> list[dict[str, Any]]:
+    """List local JSON memory snapshots newest-first."""
+    target_dir = backups_dir or config.get_backups_dir()
+    if not target_dir.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    for p in sorted(target_dir.iterdir(), key=lambda f: f.stat().st_mtime if f.exists() else 0, reverse=True):
+        if not p.is_file() or not _BACKUP_FILENAME_RE.match(p.name):
+            continue
+        verified_count = None
+        candidate_count = None
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                verified_count = len(data.get("verified") or [])
+                candidate_count = len(data.get("candidates") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+        st = p.stat()
+        out.append(
+            {
+                "filename": p.name,
+                "size": st.st_size,
+                "created_at": st.st_mtime,
+                "verified_count": verified_count,
+                "candidate_count": candidate_count,
+            }
+        )
+    return out
+
+
+def read_local_backup_bytes(filename: str, backups_dir: Path | None = None) -> bytes:
+    """Safely read a validated local backup file (blocks path traversal)."""
+    clean = (filename or "").strip()
+    if not _BACKUP_FILENAME_RE.match(clean):
+        raise ValueError("اسم ملف النسخة الاحتياطية غير صالح.")
+    target_dir = (backups_dir or config.get_backups_dir()).resolve()
+    target = (target_dir / clean).resolve()
+    if target.parent != target_dir or not target.exists() or not target.is_file():
+        raise FileNotFoundError("النسخة الاحتياطية غير موجودة.")
+    return target.read_bytes()
+
+
+def restore_local_backup(memory: MemoryStore, filename: str, backups_dir: Path | None = None) -> dict[str, Any]:
+    """Restore a local snapshot strictly into the candidate review queue."""
+    raw = read_local_backup_bytes(filename, backups_dir=backups_dir)
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("ملف النسخة الاحتياطية تالف.") from exc
+    result = memory.import_memory(payload, max_items=200)
+    return {"filename": filename, **result}
+
+
+def drive_status() -> dict[str, Any]:
+    """Report Google Drive backup readiness without revealing secrets."""
+    cfg = config.get_google_drive_config()
+    has_refresh = bool(cfg["client_id"] and cfg["client_secret"] and cfg["refresh_token"])
+    has_access = bool(cfg["access_token"])
+    mode = "refresh_token" if has_refresh else ("access_token" if has_access else "none")
+    return {
+        "configured": has_refresh or has_access,
+        "auth_mode": mode,
+        "folder_id_set": bool(cfg["folder_id"]),
+    }
+
+
+def _drive_get_access_token(timeout: int = 15) -> str:
+    cfg = config.get_google_drive_config()
+    if cfg["client_id"] and cfg["client_secret"] and cfg["refresh_token"]:
+        form = urllib.parse.urlencode(
+            {
+                "client_id": cfg["client_id"],
+                "client_secret": cfg["client_secret"],
+                "refresh_token": cfg["refresh_token"],
+                "grant_type": "refresh_token",
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://oauth2.googleapis.com/token",
+            data=form,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            err_text = exc.read().decode("utf-8", errors="replace")[:240]
+            raise RuntimeError(f"فشل تجديد توكن Google Drive: HTTP {exc.code} {err_text}") from exc
+        token = str(data.get("access_token") or "").strip()
+        if not token:
+            raise RuntimeError("لم يُرجع Google OAuth رمز وصول صالحاً.")
+        return token
+    if cfg["access_token"]:
+        return cfg["access_token"]
+    raise ValueError(
+        "Google Drive غير مضبوط بعد. أضف GOOGLE_DRIVE_REFRESH_TOKEN مع CLIENT_ID وCLIENT_SECRET (أو GOOGLE_DRIVE_ACCESS_TOKEN) في ملف .env."
+    )
+
+
+def drive_upload_backup(memory: MemoryStore, timeout: int = 25) -> dict[str, Any]:
+    """Upload a JSON memory backup snapshot to Google Drive API v3."""
+    token = _drive_get_access_token(timeout=timeout)
+    cfg = config.get_google_drive_config()
+    payload = memory.export_memory()
+    filename = f"dooz-memory-{_stamp()}.json"
+    content_bytes = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+
+    meta: dict[str, Any] = {"name": filename, "mimeType": "application/json"}
+    if cfg["folder_id"]:
+        meta["parents"] = [cfg["folder_id"]]
+
+    boundary = f"dooz_{secrets.token_hex(12)}"
+    body = (
+        f"--{boundary}\r\n"
+        "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+        f"{json.dumps(meta, ensure_ascii=False)}\r\n"
+        f"--{boundary}\r\n"
+        "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+    ).encode("utf-8") + content_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime,size",
+        data=body,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": f"multipart/related; boundary={boundary}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            created = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read().decode("utf-8", errors="replace")[:240]
+        raise RuntimeError(f"فشل رفع النسخة إلى Google Drive: HTTP {exc.code} {err_text}") from exc
+    return {
+        "ok": True,
+        "file_id": created.get("id") or "",
+        "name": created.get("name") or filename,
+        "modified_time": created.get("modifiedTime") or "",
+        "size": int(created.get("size") or len(content_bytes)),
+        "verified_count": len(payload.get("verified") or []),
+        "candidate_count": len(payload.get("candidates") or []),
+        "uploaded_at": time.time(),
+    }
+
+
+def drive_list_backups(limit: int = 15, timeout: int = 20) -> list[dict[str, Any]]:
+    """List recent Dooz memory backups stored on Google Drive."""
+    token = _drive_get_access_token(timeout=timeout)
+    cfg = config.get_google_drive_config()
+    clauses = ["name contains 'dooz-memory-'", "mimeType = 'application/json'", "trashed = false"]
+    if cfg["folder_id"]:
+        safe_folder = cfg["folder_id"].replace("'", "")
+        clauses.append(f"'{safe_folder}' in parents")
+    params = urllib.parse.urlencode(
+        {
+            "q": " and ".join(clauses),
+            "pageSize": str(max(1, min(50, int(limit)))),
+            "orderBy": "modifiedTime desc",
+            "fields": "files(id,name,modifiedTime,size)",
+        }
+    )
+    req = urllib.request.Request(
+        f"https://www.googleapis.com/drive/v3/files?{params}",
+        headers={"Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read().decode("utf-8", errors="replace")[:240]
+        raise RuntimeError(f"فشل قراءة نسخ Google Drive: HTTP {exc.code} {err_text}") from exc
+    out: list[dict[str, Any]] = []
+    for f in data.get("files") or []:
+        out.append(
+            {
+                "id": f.get("id") or "",
+                "name": f.get("name") or "",
+                "modified_time": f.get("modifiedTime") or "",
+                "size": int(f.get("size") or 0),
+            }
+        )
+    return out
+
+
+def drive_restore_backup(memory: MemoryStore, file_id: str, timeout: int = 25) -> dict[str, Any]:
+    """Download a backup JSON from Google Drive and import strictly into candidate queue."""
+    clean_id = (file_id or "").strip()
+    if not _DRIVE_FILE_ID_RE.match(clean_id):
+        raise ValueError("معرّف ملف Google Drive غير صالح.")
+    token = _drive_get_access_token(timeout=timeout)
+    req = urllib.request.Request(
+        f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(clean_id, safe='')}?alt=media",
+        headers={"Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read().decode("utf-8", errors="replace")[:240]
+        raise RuntimeError(f"فشل تحميل النسخة من Google Drive: HTTP {exc.code} {err_text}") from exc
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("ملف النسخة الاحتياطية على Google Drive ليس JSON صالحاً.") from exc
+    result = memory.import_memory(payload, max_items=200)
+    return {"file_id": clean_id, **result}

@@ -1,0 +1,348 @@
+"""Lightweight, pure-Python Owner Voiceprint & Acoustic Prosody Engine (v2.3.3).
+
+Design goals:
+- ZERO heavy native dependencies (runs cleanly on Termux & low-RAM phones).
+- Supports BOTH browser-extracted WebAudio acoustic features AND raw 16-bit PCM WAV bytes.
+- Stores multiple voice-state samples per owner (normal, tired, happy, calm, loud) so
+  mood shifts, fatigue, or louder speech still match the owner accurately.
+- Provides a toggleable "Owner Voice Lock" (ON/OFF) convenience filter to ignore distant
+  chatter or different speakers while remaining honest that on-device acoustic matching
+  is a smart convenience filter — not bank-grade cryptographic biometrics.
+- Tone/prosody labels are strictly acoustic/behavioral (NEVER medical diagnosis).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import math
+import sqlite3
+import struct
+import threading
+import time
+import wave
+from pathlib import Path
+from typing import Any
+
+_VOICE_LOCK = threading.Lock()
+
+VALID_MOODS = ("normal", "tired", "happy", "calm", "loud")
+MOOD_LABELS_AR = {
+    "normal": "طبيعي ومتزن",
+    "tired": "تعبان أو مجهود",
+    "happy": "مبسوط أو متحمس",
+    "calm": "هادي أو حزين",
+    "loud": "بصوت عالي / سريع",
+}
+
+
+def _connect(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), timeout=15)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _norm_vec(vec: list[float]) -> list[float]:
+    if not vec:
+        return []
+    mag = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [float(v) / mag for v in vec]
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    n = min(len(a), len(b))
+    if n == 0:
+        return 0.0
+    na = _norm_vec(a[:n])
+    nb = _norm_vec(b[:n])
+    return max(0.0, min(1.0, sum(x * y for x, y in zip(na, nb))))
+
+
+def extract_wav_features(wav_bytes: bytes) -> dict[str, Any]:
+    """Extract real lightweight acoustic features from 16-bit PCM WAV bytes."""
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+        ch = wf.getnchannels()
+        sr = wf.getframerate()
+        sw = wf.getsampwidth()
+        nframes = wf.getnframes()
+        if sw != 2 or sr < 4000 or nframes < 400:
+            raise ValueError("أرسل مقطع WAV (16-bit PCM) بطول كافٍ (ثانية على الأقل).")
+        raw = wf.readframes(min(nframes, sr * 8))
+    samples_all = struct.unpack(f"<{len(raw) // 2}h", raw)
+    if ch > 1:
+        samples = [float(samples_all[i]) / 32768.0 for i in range(0, len(samples_all), ch)]
+    else:
+        samples = [float(x) / 32768.0 for x in samples_all]
+
+    n = len(samples)
+    rms = math.sqrt(sum(x * x for x in samples) / max(1, n))
+    # Zero-crossing rate (proxy for breathiness / sharpness / consonant energy)
+    zc = sum(1 for i in range(1, n) if (samples[i] >= 0) != (samples[i - 1] >= 0))
+    zcr = zc / max(1, n - 1)
+
+    # Fundamental pitch F0 via fast bounded autocorrelation on an active center window
+    win = min(n, max(1024, sr // 3))
+    start = max(0, (n - win) // 2)
+    seg = samples[start : start + win]
+    min_lag = max(16, int(sr / 380))
+    max_lag = min(len(seg) // 2, int(sr / 70))
+    best_lag = 0
+    best_corr = -1.0
+    step = 2 if len(seg) > 3000 else 1
+    for lag in range(min_lag, max(min_lag + 1, max_lag), 2):
+        c = 0.0
+        for i in range(0, len(seg) - lag, step):
+            c += seg[i] * seg[i + lag]
+        if c > best_corr:
+            best_corr = c
+            best_lag = lag
+    f0_hz = round(float(sr) / best_lag, 1) if best_lag > 0 and best_corr > 0 else 0.0
+
+    # 12-band energy envelope profile (rough timbre / vocal-tract signature via temporal stride Goertzel)
+    bands: list[float] = []
+    probe = seg[: min(len(seg), 1024)]
+    pn = len(probe)
+    for freq in (120, 220, 340, 500, 720, 1000, 1350, 1800, 2350, 3000, 3700, 4400):
+        if freq >= sr / 2:
+            bands.append(0.0)
+            continue
+        k = 2.0 * math.cos(2.0 * math.pi * freq / sr)
+        s1 = 0.0
+        s2 = 0.0
+        for x in probe:
+            s0 = x + k * s1 - s2
+            s2 = s1
+            s1 = s0
+        power = max(0.0, s1 * s1 + s2 * s2 - k * s1 * s2)
+        bands.append(round(math.log1p(power / max(1, pn)), 4))
+
+    total_b = sum(bands) or 1.0
+    freqs = (120, 220, 340, 500, 720, 1000, 1350, 1800, 2350, 3000, 3700, 4400)
+    centroid_hz = round(sum(f * b for f, b in zip(freqs, bands)) / total_b, 1)
+
+    # Syllable-rate proxy from short-window RMS peaks
+    chunk = max(160, sr // 25)
+    envs = [
+        math.sqrt(sum(samples[i + j] * samples[i + j] for j in range(min(chunk, n - i))) / chunk)
+        for i in range(0, n, chunk)
+    ]
+    thr = (sum(envs) / max(1, len(envs))) * 1.15
+    peaks = sum(1 for i in range(1, len(envs) - 1) if envs[i] > thr and envs[i] >= envs[i - 1] and envs[i] >= envs[i + 1])
+    dur = max(0.2, n / sr)
+    syllables_per_sec = round(peaks / dur, 2)
+
+    return {
+        "f0_hz": f0_hz,
+        "zcr": round(zcr, 4),
+        "rms": round(rms, 4),
+        "centroid_hz": centroid_hz,
+        "bands": bands,
+        "syllables_per_sec": syllables_per_sec,
+        "duration_s": round(dur, 2),
+    }
+
+
+def sanitize_features(raw: dict[str, Any]) -> dict[str, Any]:
+    bands_raw = raw.get("bands") or []
+    bands = [max(0.0, min(50.0, float(x))) for x in bands_raw[:16]]
+    if len(bands) < 4:
+        raise ValueError("بيانات البصمة الصوتية غير مكتملة.")
+    return {
+        "f0_hz": max(0.0, min(500.0, float(raw.get("f0_hz") or 0.0))),
+        "zcr": max(0.0, min(1.0, float(raw.get("zcr") or 0.0))),
+        "rms": max(0.0, min(2.0, float(raw.get("rms") or 0.0))),
+        "centroid_hz": max(0.0, min(12000.0, float(raw.get("centroid_hz") or 0.0))),
+        "bands": [round(b, 4) for b in bands],
+        "syllables_per_sec": max(0.0, min(15.0, float(raw.get("syllables_per_sec") or 0.0))),
+        "duration_s": max(0.1, min(60.0, float(raw.get("duration_s") or 1.0))),
+    }
+
+
+def classify_voice_state(feat: dict[str, Any]) -> dict[str, str]:
+    """Strictly non-medical acoustic tone & energy reading."""
+    rms = float(feat.get("rms") or 0.0)
+    rate = float(feat.get("syllables_per_sec") or 0.0)
+    cent = float(feat.get("centroid_hz") or 0.0)
+    if rms >= 0.22 or rate >= 5.2:
+        return {
+            "state": "loud",
+            "label": "طاقة صوت عالية / كلام سريع",
+            "tip": "نبرة متحمسة أو سريعة — هرد عليك مباشرة وبإيجاز.",
+        }
+    if rms <= 0.055 and rate <= 2.4:
+        return {
+            "state": "calm",
+            "label": "صوت هادئ أو إيقاع بطيء",
+            "tip": "ملاحظة صوتية غير طبية: النبرة هادئة أو فيها إجهاد خفيف — تحب أختصر الرد؟",
+        }
+    if cent >= 1750 and rate >= 3.2:
+        return {
+            "state": "happy",
+            "label": "نبرة واضحة ونشيطة",
+            "tip": "طاقة صوت متفائلة وواضحة.",
+        }
+    return {
+        "state": "normal",
+        "label": "نبرة طبيعية ومتزنة",
+        "tip": "قراءة صوتية مستقرة.",
+    }
+
+
+def compare_features(probe: dict[str, Any], ref: dict[str, Any]) -> float:
+    """Weighted acoustic similarity (0..1) comparing timbre bands, pitch, centroid & ZCR."""
+    band_sim = _cosine(list(probe.get("bands") or []), list(ref.get("bands") or []))
+    pf, rf = float(probe.get("f0_hz") or 0.0), float(ref.get("f0_hz") or 0.0)
+    if pf > 40 and rf > 40:
+        pitch_sim = max(0.0, 1.0 - abs(pf - rf) / max(rf, 100.0))
+    else:
+        pitch_sim = 0.65
+    pc, rc = float(probe.get("centroid_hz") or 0.0), float(ref.get("centroid_hz") or 0.0)
+    cent_sim = max(0.0, 1.0 - abs(pc - rc) / max(rc, 600.0)) if (pc > 0 and rc > 0) else 0.65
+    pz, rz = float(probe.get("zcr") or 0.0), float(ref.get("zcr") or 0.0)
+    zcr_sim = max(0.0, 1.0 - abs(pz - rz) / 0.25)
+    score = 0.45 * band_sim + 0.30 * pitch_sim + 0.15 * cent_sim + 0.10 * zcr_sim
+    return round(max(0.0, min(1.0, score)), 4)
+
+
+class VoiceProfileStore:
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+        self._init_db()
+
+    def _init_db(self) -> None:
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS voice_profiles (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        owner_id TEXT NOT NULL DEFAULT 'owner',
+                        mood TEXT NOT NULL DEFAULT 'normal',
+                        label TEXT NOT NULL DEFAULT '',
+                        features_json TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS voice_settings (
+                        owner_id TEXT PRIMARY KEY,
+                        lock_enabled INTEGER NOT NULL DEFAULT 0,
+                        threshold REAL NOT NULL DEFAULT 0.78,
+                        updated_at REAL NOT NULL
+                    );
+                    """
+                )
+                conn.commit()
+
+    def get_settings(self, owner_id: str = "owner") -> dict[str, Any]:
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute("SELECT * FROM voice_settings WHERE owner_id = ?", (owner_id,)).fetchone()
+                if not row:
+                    return {"owner_id": owner_id, "lock_enabled": False, "threshold": 0.78}
+                return {
+                    "owner_id": row["owner_id"],
+                    "lock_enabled": bool(row["lock_enabled"]),
+                    "threshold": float(row["threshold"]),
+                }
+
+    def set_lock(self, enabled: bool, threshold: float | None = None, owner_id: str = "owner") -> dict[str, Any]:
+        cur = self.get_settings(owner_id)
+        thr = max(0.55, min(0.95, float(threshold if threshold is not None else cur["threshold"])))
+        now = time.time()
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO voice_settings (owner_id, lock_enabled, threshold, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(owner_id) DO UPDATE SET
+                        lock_enabled = excluded.lock_enabled,
+                        threshold = excluded.threshold,
+                        updated_at = excluded.updated_at
+                    """,
+                    (owner_id, 1 if enabled else 0, thr, now),
+                )
+                conn.commit()
+        return self.get_settings(owner_id)
+
+    def enroll(self, features: dict[str, Any], mood: str = "normal", label: str = "", owner_id: str = "owner") -> dict[str, Any]:
+        clean = sanitize_features(features)
+        m = mood if mood in VALID_MOODS else "normal"
+        lbl = (label or MOOD_LABELS_AR.get(m, m)).strip()[:80]
+        now = time.time()
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                cur = conn.execute(
+                    "INSERT INTO voice_profiles (owner_id, mood, label, features_json, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (owner_id, m, lbl, json.dumps(clean), now),
+                )
+                conn.commit()
+                sid = int(cur.lastrowid or 0)
+        return {"id": sid, "mood": m, "label": lbl, "features": clean, "created_at": now}
+
+    def list_samples(self, owner_id: str = "owner") -> list[dict[str, Any]]:
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                rows = conn.execute(
+                    "SELECT id, mood, label, features_json, created_at FROM voice_profiles WHERE owner_id = ? ORDER BY created_at DESC LIMIT 30",
+                    (owner_id,),
+                ).fetchall()
+        out = []
+        for r in rows:
+            try:
+                f = json.loads(r["features_json"])
+            except Exception:
+                f = {}
+            out.append({"id": int(r["id"]), "mood": r["mood"], "label": r["label"], "features": f, "created_at": r["created_at"]})
+        return out
+
+    def delete_sample(self, sample_id: int, owner_id: str = "owner") -> bool:
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                cur = conn.execute("DELETE FROM voice_profiles WHERE id = ? AND owner_id = ?", (int(sample_id), owner_id))
+                conn.commit()
+                return bool(cur.rowcount)
+
+    def verify(self, probe_features: dict[str, Any], owner_id: str = "owner") -> dict[str, Any]:
+        clean = sanitize_features(probe_features)
+        settings = self.get_settings(owner_id)
+        samples = self.list_samples(owner_id)
+        tone = classify_voice_state(clean)
+        if not samples:
+            return {
+                "ok": True,
+                "enrolled": False,
+                "lock_enabled": settings["lock_enabled"],
+                "matched": True,
+                "score": 0.0,
+                "threshold": settings["threshold"],
+                "best_mood": None,
+                "tone": tone,
+                "note": "لسه ما سجّلتش بصمة صوتك — احفظ عينة واحدة على الأقل لتفعيل القفل.",
+            }
+        best_score = -1.0
+        best_sample = samples[0]
+        for s in samples:
+            sc = compare_features(clean, s["features"])
+            if sc > best_score:
+                best_score = sc
+                best_sample = s
+        matched = (not settings["lock_enabled"]) or (best_score >= settings["threshold"])
+        return {
+            "ok": True,
+            "enrolled": True,
+            "lock_enabled": settings["lock_enabled"],
+            "matched": matched,
+            "speaker_is_owner": best_score >= settings["threshold"],
+            "score": round(best_score, 3),
+            "threshold": settings["threshold"],
+            "best_mood": best_sample["mood"],
+            "best_label": best_sample["label"],
+            "tone": tone,
+            "note": (
+                f"تطابق {int(best_score * 100)}% مع حالة ({best_sample['label']})."
+                if best_score >= settings["threshold"]
+                else f"صوت غير مطابق للمالك ({int(best_score * 100)}%) — تم تجاهل الأمر لحماية الخصوصية."
+            ),
+        }

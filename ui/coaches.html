@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>الكوتش والعقل المشترك | Zimil Ai v2.3.9</title>
+  <style>
+    :root { --bg:#0b1220; --card:#111a2e; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; background:radial-gradient(circle at top,#172554,#0b1220 55%); color:var(--txt); min-height:100vh; padding:14px; }
+    .wrap { max-width:820px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
+    .card { background:rgba(17,26,46,.93); border:1px solid var(--border); border-radius:16px; padding:14px; }
+    .top, .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .row-left { justify-content:flex-start; }
+    h1 { margin:0; font-size:1.2rem; color:#7dd3fc; }
+    h3 { margin:0 0 8px 0; font-size:1rem; color:#bae6fd; }
+    .muted { color:var(--muted); font-size:.82rem; line-height:1.5; }
+    .btn { border:1px solid var(--border); background:#1e293b; color:var(--txt); border-radius:11px; padding:8px 12px; font-weight:700; cursor:pointer; font-size:.84rem; text-decoration:none; display:inline-flex; align-items:center; gap:5px; }
+    .btn-primary { background:linear-gradient(135deg,#0284c7,#2563eb); border-color:transparent; color:#fff; }
+    .btn-live { background:linear-gradient(135deg,#059669,#0ea5e9); border-color:transparent; color:#fff; }
+    .btn-tab.active { background:#0284c7; border-color:#38bdf8; color:#fff; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:.72rem; background:rgba(56,189,248,.16); color:#bae6fd; border:1px solid rgba(56,189,248,.35); }
+    .badge.ok { background:rgba(52,211,153,.15); color:#a7f3d0; border-color:rgba(52,211,153,.35); }
+    .badge.warn { background:rgba(251,191,36,.15); color:#fde68a; border-color:rgba(251,191,36,.35); }
+    input, select, textarea { width:100%; border-radius:10px; border:1px solid var(--border); background:#0f172a; color:var(--txt); padding:8px 10px; font-size:.9rem; font-family:inherit; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; }
+    .mini { background:#0f172a; border:1px solid var(--border); border-radius:12px; padding:10px; font-size:.84rem; line-height:1.5; }
+    .hidden { display:none !important; }
+    pre { white-space:pre-wrap; background:#020617; padding:10px; border-radius:10px; border:1px solid var(--border); font-size:.82rem; font-family:inherit; }
+    .habit-item { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#0f172a; border:1px solid var(--border); padding:10px; border-radius:12px; margin-top:8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card top">
+      <div>
+        <h1>🤝 مركز الكوتش والعقل المشترك <span class="badge">v2.3.9</span></h1>
+        <div class="muted">توافق شراكة + مُدرّب مقابلات (CV ورسالة تقديم) + كوتش عادات هادي + عقل زميل المشترك الآمن.</div>
+      </div>
+      <div class="row row-left">
+        <a class="btn" href="/analyze-me">🧠 حلّلني</a>
+        <a class="btn" href="/">← Zimil Ai</a>
+      </div>
+    </div>
+
+    <div class="card row row-left">
+      <button class="btn btn-tab active" data-tab="partner" type="button">🤝 توافق الشراكة</button>
+      <button class="btn btn-tab" data-tab="interview" type="button">💼 مُدرّب المقابلات</button>
+      <button class="btn btn-tab" data-tab="habits" type="button">🎯 كوتش العادات</button>
+      <button class="btn btn-tab" data-tab="shared" type="button">🧠 العقل المشترك الآمن</button>
+    </div>
+
+    <!-- 1. Partner Compatibility -->
+    <section id="tab-partner" class="card">
+      <h3>🤝 حلّل العلاقة / الشراكة (قراءة تواصل عملية غير طبية)</h3>
+      <div class="muted" style="margin-bottom:8px;">كل طرف يجاوب نفس الـ 8 أسئلة منفصل بكود دعوة. الإجابات الخام محمية ولا تظهر أبداً إلا بموافقة الطرفين معاً.</div>
+      <div class="grid">
+        <div class="mini">
+          <strong>إنشاء جلسة جديدة</strong>
+          <input id="p-title" placeholder="عنوان (مثلاً: شراكة شغل أو خطوبة)" style="margin-top:6px;">
+          <input id="p-name" placeholder="اسمك" style="margin-top:6px;">
+          <button class="btn btn-primary" id="btn-p-create" type="button" style="margin-top:8px;">إنشاء كود دعوة</button>
+        </div>
+        <div class="mini">
+          <strong>انضم بكود دعوة</strong>
+          <input id="p-code" placeholder="مثال: ZN-7K2M" style="margin-top:6px;">
+          <input id="p-jname" placeholder="اسمك" style="margin-top:6px;">
+          <button class="btn btn-live" id="btn-p-join" type="button" style="margin-top:8px;">دخول للجلسة</button>
+        </div>
+      </div>
+      <div id="p-list" style="margin-top:10px;"></div>
+    </section>
+
+    <!-- 2. Interview Coach -->
+    <section id="tab-interview" class="card hidden">
+      <h3>💼 مُدرّب المقابلات والتقديم للوظيفة (HR أفندي + مرايا)</h3>
+      <div class="grid">
+        <select id="iv-field">
+          <option value="mobile_repair">صيانة الموبايل والهاردوير</option>
+          <option value="software">برمجة وتطوير مواقع/تطبيقات</option>
+          <option value="sales">مبيعات وتسويق</option>
+          <option value="customer_support">خدمة عملاء</option>
+          <option value="general">مقابلة عامة لأي وظيفة</option>
+        </select>
+        <input id="iv-role" placeholder="المسمى الوظيفي (اختياري)">
+        <input id="iv-name" placeholder="اسمك للـ CV (اختياري)">
+      </div>
+      <button class="btn btn-primary" id="btn-iv-start" type="button" style="margin-top:8px;">ابدأ مقابلة تدريبية جديدة</button>
+      <div id="iv-active" class="hidden" style="margin-top:10px;">
+        <div class="mini" id="iv-q" style="font-weight:700;"></div>
+        <div class="row row-left" style="margin:6px 0;">
+          <button class="btn btn-live" id="btn-iv-mic" type="button">🎤 جاوب بالصوت / قاطع</button>
+          <button class="btn" id="btn-iv-stop" type="button">⏹️ اسكت</button>
+          <span class="muted" id="iv-vstatus"></span>
+        </div>
+        <textarea id="iv-ans" rows="3" placeholder="اكتب إجابتك أو استخدم المايك..."></textarea>
+        <button class="btn btn-primary" id="btn-iv-send" type="button" style="margin-top:6px;">تقييم الإجابة وإعادة الصياغة</button>
+      </div>
+      <div id="iv-results" style="margin-top:10px;"></div>
+    </section>
+
+    <!-- 3. Daily Habits Coach -->
+    <section id="tab-habits" class="card hidden">
+      <h3>🎯 كوتش يومك والعادات الهادية (حد أقصى 3 عادات بدون ضغط!)</h3>
+      <div id="hb-summary" class="mini"></div>
+      <div class="grid" style="margin-top:8px;">
+        <div class="mini" id="hb-morning"></div>
+        <div class="mini" id="hb-evening"></div>
+      </div>
+      <div id="hb-items" style="margin-top:8px;"></div>
+      <div class="mini" style="margin-top:10px;">
+        <strong>تخصيص الإيقاع والعادات الـ 3:</strong>
+        <div class="grid" style="margin-top:6px;">
+          <select id="hb-ct">
+            <option value="balanced">إيقاع متوازن</option>
+            <option value="morning">صباحي (مبكر)</option>
+            <option value="night">مسائي (ليلي)</option>
+          </select>
+          <input id="hb-h1" placeholder="عادة 1">
+          <input id="hb-h2" placeholder="عادة 2">
+          <input id="hb-h3" placeholder="عادة 3">
+        </div>
+        <button class="btn btn-primary" id="btn-hb-save" type="button" style="margin-top:8px;">حفظ العادات والروتين</button>
+      </div>
+    </section>
+
+    <!-- 4. Safe Shared Brain -->
+    <section id="tab-shared" class="card hidden">
+      <h3>🧠 العقل المشترك الآمن لزميل (تعلّم مع كل المستخدمين بصفر تسريب!)</h3>
+      <div class="muted" style="margin-bottom:8px;">أي معلومة عامة هنا تُمسح منها تلقائياً الأرقام والإيميلات والمفاتيح وتعدّي على حارس+غربال ومراجعة المالك — محادثاتك الخاصة بتفضل على موبايلك فقط.</div>
+      <div class="row row-left">
+        <input id="sb-query" placeholder="ابحث في المعرفة المشتركة الموثّقة..." style="flex:1;">
+        <button class="btn btn-primary" id="btn-sb-search" type="button">بحث</button>
+      </div>
+      <div class="mini" style="margin-top:8px;">
+        <strong>اقترح معلومة عامة يتعلمها زميل لكل المستخدمين:</strong>
+        <input id="sb-new-q" placeholder="السؤال العام" style="margin-top:6px;">
+        <textarea id="sb-new-a" rows="2" placeholder="الإجابة العملية العامة (بدون أي بيانات شخصية!)" style="margin-top:6px;"></textarea>
+        <button class="btn btn-live" id="btn-sb-add" type="button" style="margin-top:6px;">إرسال للمراجعة الآمنة</button>
+      </div>
+      <div id="sb-list" style="margin-top:10px;"></div>
+    </section>
+  </div>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const jpost = (url, body) => fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{}) }).then((r) => r.json());
+
+    document.querySelectorAll('.btn-tab').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.btn-tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['partner','interview','habits','shared'].forEach((t) => el('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
+        if (btn.dataset.tab === 'partner') loadPartners();
+        if (btn.dataset.tab === 'interview') loadInterviews();
+        if (btn.dataset.tab === 'habits') loadHabits();
+        if (btn.dataset.tab === 'shared') loadShared();
+      };
+    });
+
+    // ── Partner ────────────────────────────────────────────────────────
+    async function loadPartners() {
+      const d = await (await fetch('/api/coaches/partner')).json();
+      const box = el('p-list');
+      if (!d.items || !d.items.length) { box.innerHTML = '<div class="muted">لا توجد جلسات شراكة بعد — أنشئ كود دعوة أو انضم بكود!</div>'; return; }
+      box.innerHTML = d.items.map((p) => `
+        <div class="mini" style="margin-top:8px;">
+          <div class="top"><strong>${esc(p.title)}</strong> <span class="badge">${esc(p.invite_code)}</span></div>
+          <div class="muted">${esc(p.creator_name)} (${p.creator_progress}/${p.total_questions}) ↔ ${esc(p.partner_name)} (${p.partner_progress}/${p.total_questions})</div>
+          ${p.next_question ? `
+            <div style="margin-top:6px;"><strong>السؤال:</strong> ${esc(p.next_question.question)}</div>
+            <div class="row row-left" style="margin-top:6px;">
+              <input id="pans-${esc(p.invite_code)}" placeholder="إجابتك..." style="flex:1;">
+              <button class="btn btn-primary" onclick="sendPartnerAns('${esc(p.invite_code)}')">إرسال</button>
+            </div>` : ''}
+          <label class="muted" style="display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer;">
+            <input type="checkbox" ${((p.role==='creator'?p.creator_share_raw:p.partner_share_raw)?'checked':'')} onchange="togglePartnerConsent('${esc(p.invite_code)}', this.checked)">
+            <span>موافق على إظهار إجاباتي الخام للشريك (تظهر فقط لو الطرفين وافقوا!)</span>
+          </label>
+          ${p.report ? `
+            <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
+              <strong style="color:#6ee7b7;">توافق التواصل العملي: ${p.report.compatibility_score}%</strong>
+              <div><strong>نقط اتفاق:</strong> ${(p.report.agreements||[]).map(esc).join(' • ')}</div>
+              <div><strong>نقط اختلاف محتاجة تفاهم:</strong> ${(p.report.frictions||[]).map(esc).join(' • ')}</div>
+              <div><strong>قواعد تفاهم وقت الخلاف:</strong><br>${(p.report.disagreement_rules||[]).map((x)=>'• '+esc(x)).join('<br>')}</div>
+              <div class="muted">${esc(p.report.disclaimer)}</div>
+            </div>` : ''}
+          ${p.other_raw_answers ? `<pre>${p.other_raw_answers.map((x)=>'• '+esc(x.answer)).join('\n')}</pre>` : ''}
+        </div>`).join('');
+    }
+    window.sendPartnerAns = async (code) => {
+      const inp = el('pans-' + code); const val = inp ? inp.value.trim() : '';
+      if (!val) return;
+      const r = await jpost('/api/coaches/partner/answer', { invite_code: code, answer: val });
+      if (!r.ok) alert(r.error || 'خطأ'); else loadPartners();
+    };
+    window.togglePartnerConsent = async (code, allow) => {
+      await jpost('/api/coaches/partner/consent', { invite_code: code, allow });
+      loadPartners();
+    };
+    el('btn-p-create').onclick = async () => {
+      const r = await jpost('/api/coaches/partner/create', { title: el('p-title').value, name: el('p-name').value });
+      if (!r.ok) alert(r.error || 'خطأ'); else loadPartners();
+    };
+    el('btn-p-join').onclick = async () => {
+      const r = await jpost('/api/coaches/partner/join', { invite_code: el('p-code').value, name: el('p-jname').value });
+      if (!r.ok) alert(r.error || 'خطأ'); else loadPartners();
+    };
+
+    // ── Interview Coach ────────────────────────────────────────────────
+    let curIv = null, ivStartAt = 0, ivRec = null;
+    function renderIv(item) {
+      curIv = item;
+      el('iv-active').classList.toggle('hidden', !item.next_question);
+      if (item.next_question) el('iv-q').textContent = `(${item.answers_count+1}/${item.total_questions}) ${item.next_question}`;
+      const resHtml = (item.answers || []).map((a) => `
+        <div class="mini" style="margin-top:6px;">
+          <div class="top"><strong>${esc(a.question)}</strong> <span class="badge ok">وضوح: ${a.clarity_score}%</span></div>
+          <div>${esc(a.answer)}</div>
+          <div class="muted"><strong>ملاحظة:</strong> ${esc(a.tip)}</div>
+          <div style="color:#a7f3d0;margin-top:4px;">${esc(a.stronger_rephrase)}</div>
+        </div>`).join('');
+      const docsHtml = item.documents ? `
+        <div class="mini" style="margin-top:8px;">
+          <strong>📄 مسودة CV جاهزة:</strong><pre>${esc(item.documents.cv_markdown)}</pre>
+          <strong>✉️ رسالة التقديم الجاهزة:</strong><pre>${esc(item.documents.cover_letter)}</pre>
+        </div>` : '';
+      el('iv-results').innerHTML = resHtml + docsHtml;
+    }
+    async function loadInterviews() {
+      const d = await (await fetch('/api/coaches/interview')).json();
+      if (d.items && d.items.length) renderIv(d.items[0]);
+    }
+    el('btn-iv-start').onclick = async () => {
+      const r = await jpost('/api/coaches/interview/start', { field_key: el('iv-field').value, target_role: el('iv-role').value, candidate_name: el('iv-name').value });
+      if (r.ok) renderIv(r.session);
+    };
+    el('btn-iv-send').onclick = async () => {
+      if (!curIv) return;
+      const ans = el('iv-ans').value.trim(); if (!ans) return;
+      const dur = ivStartAt ? Math.max(1, (Date.now() - ivStartAt) / 1000) : 0;
+      const metrics = dur ? { duration_sec: dur, word_count: ans.split(/\s+/).length } : null;
+      const r = await jpost('/api/coaches/interview/answer', { id: curIv.id, answer: ans, speech_metrics: metrics });
+      if (r.ok) { el('iv-ans').value = ''; ivStartAt = 0; renderIv(r.session); }
+    };
+    el('btn-iv-mic').onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (!SR) { el('iv-vstatus').textContent = 'استخدم مايك الكيبورد أو اكتب.'; return; }
+      ivRec = new SR(); ivRec.lang = 'ar-EG'; ivStartAt = Date.now();
+      el('iv-vstatus').textContent = '🔴 بسمع إجابتك...';
+      ivRec.onresult = (ev) => { el('iv-ans').value = Array.from(ev.results).map((x) => x[0].transcript).join(' '); };
+      ivRec.onend = () => { el('iv-vstatus').textContent = 'انتهى التسجيل.'; };
+      ivRec.start();
+    };
+    el('btn-iv-stop').onclick = () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); if (ivRec) ivRec.abort(); };
+
+    // ── Habits Coach ───────────────────────────────────────────────────
+    async function loadHabits() {
+      const d = await (await fetch('/api/coaches/habits')).json();
+      el('hb-summary').innerHTML = `<strong>${esc(d.weekly_summary || '')}</strong>`;
+      el('hb-morning').innerHTML = `<strong>🌅 روتين الصباح (5 دقايق — ${esc(d.routine.label)}):</strong><br>` + d.routine.morning.map((x)=>'• '+esc(x)).join('<br>');
+      el('hb-evening').innerHTML = `<strong>🌙 روتين المساء (5 دقايق):</strong><br>` + d.routine.evening.map((x)=>'• '+esc(x)).join('<br>');
+      el('hb-ct').value = d.chronotype || 'balanced';
+      ['hb-h1','hb-h2','hb-h3'].forEach((id, i) => { el(id).value = (d.habits[i] && d.habits[i].label) || ''; });
+      el('hb-items').innerHTML = (d.habits || []).map((h) => `
+        <div class="habit-item">
+          <div><strong>${esc(h.label)}</strong><div class="muted">الأسبوع ده: ${h.week_count}/7 أيام</div></div>
+          <button class="btn ${h.done_today ? 'btn-live' : ''}" onclick="toggleHabit('${esc(h.id)}')">${h.done_today ? '✅ تم النهارده' : 'علّمها تم'}</button>
+        </div>`).join('');
+    }
+    window.toggleHabit = async (hid) => { await jpost('/api/coaches/habits/toggle', { habit_id: hid }); loadHabits(); };
+    el('btn-hb-save').onclick = async () => {
+      const habits = [el('hb-h1').value, el('hb-h2').value, el('hb-h3').value].filter((x)=>x.trim()).map((label,i)=>({id:'h'+(i+1), label}));
+      await jpost('/api/coaches/habits/save', { chronotype: el('hb-ct').value, habits });
+      loadHabits();
+    };
+
+    // ── Safe Shared Brain ──────────────────────────────────────────────
+    async function loadShared(q) {
+      const url = '/api/brain/shared' + (q ? '?q=' + encodeURIComponent(q) : '');
+      const d = await (await fetch(url)).json();
+      const box = el('sb-list');
+      const items = d.items || [];
+      box.innerHTML = items.map((e) => `
+        <div class="mini" style="margin-top:8px;">
+          <div class="top"><strong>س: ${esc(e.question)}</strong> <span class="badge ${e.status==='verified'?'ok':'warn'}">${e.status==='verified'?'موثّقة':'قيد المراجعة'}</span></div>
+          <div style="margin:4px 0;">ج: ${esc(e.answer)}</div>
+          <div class="row row-left muted">
+            <span>الوكيل: ${esc(e.source_agent)}</span>
+            ${e.status==='verified' ? `<button class="btn" onclick="voteShared(${e.id})">👍 مفيدة (${e.helpful_votes})</button>` : ''}
+            ${d.is_owner && e.status==='pending' ? `<button class="btn btn-live" onclick="reviewShared(${e.id},'approve')">✅ اعتماد</button><button class="btn" onclick="reviewShared(${e.id},'reject')">❌ رفض</button>` : ''}
+          </div>
+        </div>`).join('') || '<div class="muted">لا توجد نتائج مطابقة.</div>';
+    }
+    window.voteShared = async (id) => { await jpost('/api/brain/shared/vote', { id }); loadShared(el('sb-query').value); };
+    window.reviewShared = async (id, decision) => { await jpost('/api/brain/shared/review', { id, decision }); loadShared(el('sb-query').value); };
+    el('btn-sb-search').onclick = () => loadShared(el('sb-query').value);
+    el('btn-sb-add').onclick = async () => {
+      const r = await jpost('/api/brain/shared/contribute', { question: el('sb-new-q').value, answer: el('sb-new-a').value });
+      if (!r.ok) { alert(r.error || 'خطأ'); return; }
+      alert(`تم الإرسال بنجاح! (${r.redacted_count ? 'تم مسح ' + r.redacted_count + ' عنصر خاص تلقائياً' : 'نظيفة من البيانات الخاصة'})`);
+      el('sb-new-q').value = ''; el('sb-new-a').value = '';
+      loadShared();
+    };
+
+    loadPartners();
+  </script>
+</body>
+</html>
