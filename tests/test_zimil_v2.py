@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.1")
+        self.assertEqual(config.APP_VERSION, "2.3.2")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -307,7 +307,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.1")
+        self.assertEqual(health["version"], "2.3.2")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -625,6 +625,66 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(tr["command"], "pkg install -y poppler")
         tr_np = mod.translate_request("install numpy", allow_network=False)
         self.assertEqual(tr_np["command"], "pkg install -y python-numpy")
+
+    def test_v232_local_brain_graph_playbook_use_and_guest_widget(self) -> None:
+        from zimil_suite import find_local_brain_answer, scan_knowledge_graph
+
+        # 1) Save two contrasting lessons & verify contradiction detection + zero-API recall block
+        a = self.state.memory.save_lesson(
+            "pattern", "Termux cache install mode", "build failure", "استخدم --only-binary دائماً في Termux",
+            status="verified", plain_summary="استخدم --only-binary لتجنب أخطاء البناء في Termux.", tags="termux pip install",
+        )
+        b = self.state.memory.save_lesson(
+            "pattern", "Termux cache install mode override", "edge case", "لا تستخدم --only-binary مع حزم pure source",
+            status="verified", plain_summary="ممنوع استخدام --only-binary مع بعض السكربتات التجريبية.", tags="termux pip install",
+        )
+        self.assertTrue(a and b)
+        st_g, graph = self._req("POST", "/api/memory/graph/scan", {})
+        self.assertEqual(st_g, 200)
+        self.assertGreaterEqual(graph["contradictions_found"], 1)
+        # Contradicting lessons MUST NOT auto-answer blindly without context!
+        self.assertIsNone(find_local_brain_answer("Termux pip install mode", self.state.memory, self.state.memory.db_path))
+
+        # 2) Clean non-contradicting verified lesson triggers instant zero-API local recall (<5ms)
+        self.state.memory.save_lesson(
+            "pattern", "Cloudflare Pages DNS propagation", "dns ttl", "اضبط CNAME على pages.dev مع Proxy مفعّل",
+            status="verified", plain_summary="لربط دومين Cloudflare Pages اضبط سجل CNAME نحو pages.dev مع تفعيل السحابة البرتقالية.", tags="cloudflare pages dns cname",
+        )
+        local_hit = find_local_brain_answer("ربط دومين Cloudflare Pages dns cname", self.state.memory, self.state.memory.db_path)
+        self.assertIsNotNone(local_hit)
+        self.assertEqual(local_hit["kind"], "lesson")
+
+        # 3) One-tap Playbook use endpoint increments counter
+        _, pb = self._req("POST", "/api/playbooks", {"title": "فحص صحة الموقع", "steps": "1. ping\n2. curl -I", "triggers": "health check site"})
+        pid = pb["item"]["id"]
+        st_u, used = self._req("POST", "/api/playbooks/use", {"id": pid})
+        self.assertEqual(st_u, 200)
+        self.assertEqual(used["item"]["uses"], 1)
+
+        # 4) Sandboxed public Guest Widget works WITHOUT auth cookie & has ZERO tools
+        import urllib.request
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/guest/chat",
+            data=json.dumps({"message": "ربط دومين Cloudflare Pages dns cname"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            g_res = json.loads(resp.read().decode("utf-8"))
+        self.assertTrue(g_res["ok"])
+        self.assertEqual(g_res["source"], "zimil-local-brain")
+        self.assertIn("CNAME", g_res["reply"])
+
+        # 5) Spaced-Repetition flags verified lessons older than 60 days
+        import contextlib, sqlite3, time
+        first_id = self.state.memory.list_lessons(limit=5, status="verified")[0]["id"]
+        with contextlib.closing(sqlite3.connect(self.state.memory.db_path)) as c:
+            old_ts = time.time() - (70 * 86400)
+            c.execute("UPDATE memory SET created_at = ?, last_used_at = ?, reviewed_at = ? WHERE id = ?", (old_ts, old_ts, old_ts, first_id))
+            c.commit()
+        st_sr, res_sr = self._req("POST", "/api/audit/run", {"force": True, "interval_hours": 72})
+        self.assertEqual(st_sr, 200)
+        self.assertTrue(any(f["kind"] == "stale_review" for f in res_sr["findings"]))
 
 
 if __name__ == "__main__":

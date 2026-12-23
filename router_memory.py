@@ -3450,6 +3450,33 @@ class ModelRouter:
                 slash["steps"] = steps
                 return slash
 
+        # Zero-API Ultra-Fast Verified Brain Recall (<5ms, contradiction-guarded!)
+        if allow_cache and not (ctx.session_repo or "").strip() and "ابحث من النت" not in (prompt or ""):
+            try:
+                from zimil_suite import find_local_brain_answer
+
+                local_hit = find_local_brain_answer(prompt, self.memory, self.memory.db_path)
+                if local_hit is not None:
+                    elapsed = int((time.time() - started) * 1000)
+                    _emit_step("memory", "done", "🧠 استرجاع فوري من ذاكرة Zimil (0 API)", f"{local_hit['kind']} #{local_hit['id']}", duration_ms=elapsed)
+                    try:
+                        self.memory.log_usage("zimil-local-brain", "local", ctx.user_id, 0, 0, 0, 0, estimated=False, latency_ms=elapsed, ok=True, cached_hit=True)
+                    except Exception:
+                        pass
+                    return {
+                        "reply": sanitize_output(local_hit["reply"]),
+                        "model": "zimil-local-brain",
+                        "provider": "local",
+                        "source": "zimil-local-brain",
+                        "tools_used": [],
+                        "latency_ms": elapsed,
+                        "cached_hit": True,
+                        "steps": steps,
+                        "confidence": {"level": "high", "badge": "🧠", "label": "من ذاكرة Zimil الموثّقة مباشرة (0 API)"},
+                    }
+            except Exception:
+                pass
+
         cfg = self.runtime_cfg.get()
         include_thoughts = bool(cfg.get("include_thoughts", True))
         routing_reason = ""
