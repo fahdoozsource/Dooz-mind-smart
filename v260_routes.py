@@ -1,0 +1,106 @@
+"""Zimil Ai v2.6.0 Modular Route Dispatcher (`v260_routes.py`):
+- `GET  /api/search/all?q=...`   → Hybrid BM25 cross-tool knowledge linker
+- `POST /api/eval/reply`         → Local Self-Eval Rubric + 1-tap fix prompt
+- `GET  /api/router/plan?q=...`  → Smart Task Router provider selection plan
+- `POST /api/chat/stream`        → Live Streaming SSE (`text/event-stream`) with avatar stage events & Self-Eval
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import Any
+
+from memory_linker import search_all_knowledge
+from provider_health import record_provider_call
+from self_eval import evaluate_reply
+from smart_router import choose_provider_plan
+
+
+def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
+    db_path = app_state.memory.db_path
+    if path == "/api/search/all":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "البحث الموحّد متاح للمالك فقط."}, 403)
+            return True
+        q = (query.get("q") or [""])[0]
+        handler._send_json({"ok": True, **search_all_knowledge(db_path, uid, q)})
+        return True
+
+    if path == "/api/router/plan":
+        q = (query.get("q") or [""])[0]
+        handler._send_json({"ok": True, **choose_provider_plan(db_path, q)})
+        return True
+
+    return False
+
+
+def _sse_packet(event: str, payload: dict[str, Any]) -> bytes:
+    return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+
+
+def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool) -> bool:
+    db_path = app_state.memory.db_path
+
+    if path == "/api/eval/reply":
+        res = evaluate_reply(str(body.get("question") or ""), str(body.get("reply") or ""))
+        handler._send_json({"ok": True, **res})
+        return True
+
+    if path == "/api/chat/stream":
+        prompt = str(body.get("message") or body.get("prompt") or "").strip()
+        if not prompt:
+            handler._send_json({"ok": False, "error": "اكتب رسالتك أولاً."}, 400)
+            return True
+        from tools.registry import ToolContext
+
+        route_plan = choose_provider_plan(db_path, prompt)
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        handler.send_header("Cache-Control", "no-cache")
+        handler.send_header("X-Accel-Buffering", "no")
+        handler.end_headers()
+
+        def emit(ev: str, data: dict[str, Any]) -> None:
+            handler.wfile.write(_sse_packet(ev, data))
+            handler.wfile.flush()
+
+        try:
+            emit("stage", {"state": "thinking", "route": route_plan})
+            t0 = time.time()
+            ctx = ToolContext(
+                source="web-stream" if is_owner else "guest",
+                allow_write=False,
+                memory_api=app_state.memory if is_owner else None,
+                chats_api=None,
+                session_repo="",
+                user_id=uid,
+                user_role="owner" if is_owner else "user",
+            )
+            emit("stage", {"state": "reviewing"})
+            res = app_state.router.generate([{"role": "user", "content": prompt}], prompt, ctx, allow_cache=True)
+            ms = int((time.time() - t0) * 1000)
+            src = str(res.get("source") or res.get("model") or route_plan["primary"]).split(":")[0]
+            record_provider_call(db_path, src, ok=True, latency_ms=ms)
+            reply = str(res.get("reply") or "")
+
+            emit("stage", {"state": "writing"})
+            words = reply.split(" ")
+            step = max(1, min(6, len(words) // 16 or 1))
+            for i in range(0, len(words), step):
+                chunk = " ".join(words[i:i + step]) + (" " if i + step < len(words) else "")
+                emit("delta", {"text": chunk})
+
+            ev_res = evaluate_reply(prompt, reply)
+            emit("eval", ev_res)
+            emit("done", {"source": src, "latency_ms": ms, "reply": reply})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            try:
+                emit("error", {"error": str(exc)})
+            except Exception:
+                pass
+        return True
+
+    return False

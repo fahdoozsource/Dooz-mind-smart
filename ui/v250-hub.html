@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>مركز زميل الذكي — Zimil Ai v2.5.0</title>
+  <title>مركز زميل الذكي — Zimil Ai v2.6.0</title>
   <style>
     :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
     * { box-sizing:border-box; }
@@ -38,7 +38,7 @@
 </head>
 <body>
   <header>
-    <h1>🚀 مركز زميل الذكي <span class="muted">v2.5.0</span></h1>
+    <h1>🚀 مركز زميل الذكي <span class="muted">v2.6.0</span></h1>
     <nav>
       <a href="/">الرئيسية</a>
       <a href="/logic-lab">مختبر المنطق</a>
@@ -53,6 +53,7 @@
       <button class="tab" data-tab="rem">🔔 التذكيرات المتزامنة</button>
       <button class="tab" data-tab="ws">🗂️ المساحات والمراجعة</button>
       <button class="tab" data-tab="digest">🎙️ خطة عمل وتلخيص</button>
+      <button class="tab" data-tab="smart">🔎 بحث وتوجيه وتقييم</button>
       <button class="tab" data-tab="health">📊 المزودون والبوت</button>
     </div>
 
@@ -106,6 +107,7 @@
           <button class="btn" id="btn-rm-add">إضافة ومزامنة</button>
           <a class="btn sec" href="/api/reminders/feed.ics" target="_blank" style="text-decoration:none;display:inline-block;margin-top:8px;">📅 اشتراك تقويم (.ics)</a>
           <button class="btn sec" id="btn-rm-alerts">فحص تنبيهات الـ 3 أيام واليوم</button>
+          <button class="btn sec" id="btn-rm-notif">🔔 تفعيل إشعارات المتصفح/PWA</button>
         </div>
         <div id="rm-alerts" style="margin-top:8px;"></div>
       </div>
@@ -151,6 +153,25 @@
       </div>
     </section>
 
+    <!-- v2.6.0: Hybrid BM25 Search + Smart Task Router + Self-Eval Rubric + Live SSE Test -->
+    <section id="pane-smart" class="pane hidden">
+      <div class="card">
+        <h3>🔎 البحث الموحّد (BM25) في كل أدوات زميل</h3>
+        <input id="sr-q" placeholder="ابحث عن أي موضوع (إنترنت، مبيعات، شاحن، موبايل...)" />
+        <button class="btn" id="btn-sr-run">ابحث في كل الأدوات</button>
+        <div id="sr-out" style="margin-top:8px;"></div>
+      </div>
+      <div class="card">
+        <h3>🧭 الموجه الذكي للمزودين + بث SSE مباشر + تقييم ذاتي</h3>
+        <textarea id="rt-q" rows="2" placeholder="اكتب سؤالاً لتجربة اختيار المزود الأنسب والبث المباشر والتقييم الذاتي..."></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn sec" id="btn-rt-plan">إيه المزود الأنسب؟</button>
+          <button class="btn" id="btn-rt-stream">بث الرد مباشر (SSE) + تقييم</button>
+        </div>
+        <div id="rt-out" style="margin-top:8px;"></div>
+      </div>
+    </section>
+
     <!-- #12 Provider Health + Clear Telegram Bot Link -->
     <section id="pane-health" class="pane hidden">
       <div class="card">
@@ -163,6 +184,6 @@
       </div>
     </section>
   </main>
-  <script src="/v250-hub.js?v=2.5.0"></script>
+  <script src="/v250-hub.js?v=2.6.0"></script>
 </body>
 </html>

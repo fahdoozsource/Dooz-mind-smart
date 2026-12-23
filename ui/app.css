@@ -1656,22 +1656,40 @@
     @keyframes zaThink { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(6deg); } }
     @keyframes zaRing { 0% { opacity:0.65; transform:scale(0.85); } 100% { opacity:0; transform:scale(1.32); } }
     @keyframes zaType { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-5px); } }
+    @keyframes zaScan { 0%,100% { transform:rotate(-8deg); } 50% { transform:rotate(8deg); } }
+    @keyframes zaBounce { 0%,100% { transform:translateY(0); } 35% { transform:translateY(-10px); } 70% { transform:translateY(-4px); } }
+    @keyframes zaPulseAnt { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.45); opacity:0.65; } }
+    .za-stage { --za-accent: #38bdf8; border-color: color-mix(in srgb, var(--za-accent) 36%, transparent); }
+    .za-cap strong { color: var(--za-accent); }
+    .za-themes { display:inline-flex; gap:4px; align-items:center; margin-inline-end:4px; }
+    .za-dot { width:11px; height:11px; border-radius:999px; border:1px solid rgba(255,255,255,0.45); cursor:pointer; padding:0; }
     .za-float { animation:zaFloat 3.4s ease-in-out infinite; transform-origin:90px 100px; }
     .za-eye { animation:zaBlink 4.6s ease-in-out infinite; transform-origin:center; transform-box:fill-box; }
     .za-mouth { transform-origin:center; transform-box:fill-box; }
-    .za-arm-l, .za-arm-r, .za-head, .za-ring { transform-box:fill-box; }
-    .za-arm-r { transform-origin:top center; }
-    .za-arm-l { transform-origin:top center; }
+    .za-arm-l, .za-arm-r, .za-head, .za-ring, .za-ant { transform-box:fill-box; }
+    .za-arm-r { transform-origin:top center; transition:transform 0.3s ease; }
+    .za-arm-l { transform-origin:top center; transition:transform 0.3s ease; }
     .za-head { transform-origin:bottom center; }
     .za-ring { transform-origin:center; }
-    .za-stage.state-speaking .za-mouth { animation:zaSpeak 0.24s ease-in-out infinite; fill:#38bdf8; }
+    .za-ant { transform-origin:center; }
+    .za-stage.state-speaking .za-mouth { animation:zaSpeak 0.24s ease-in-out infinite; fill:var(--za-accent); }
     .za-stage.state-speaking .za-arm-r { animation:zaWave 0.6s ease-in-out infinite; }
-    .za-stage.state-listening .za-ring.r1 { animation:zaRing 1.4s ease-out infinite; }
+    .za-stage.state-listening .za-ring.r1 { animation:zaRing 1.4s ease-out infinite; stroke:var(--za-accent); }
     .za-stage.state-listening .za-ring.r2 { animation:zaRing 1.4s ease-out 0.5s infinite; }
-    .za-stage.state-thinking .za-head, .za-stage.state-reviewing .za-head { animation:zaThink 1.2s ease-in-out infinite; }
+    .za-stage.state-listening .za-head { transform:rotate(-5deg); }
+    .za-stage.state-thinking .za-head { animation:zaThink 1.1s ease-in-out infinite; }
     .za-stage.state-thinking .za-arm-r { transform:rotate(-132deg); }
     .za-stage.state-thinking .za-core { fill:#fbbf24; }
+    .za-stage.state-thinking .za-ant { animation:zaPulseAnt 0.7s ease-in-out infinite; fill:#fbbf24; }
+    .za-stage.state-searching .za-head { animation:zaScan 0.8s ease-in-out infinite; }
+    .za-stage.state-searching .za-ant { animation:zaPulseAnt 0.45s ease-in-out infinite; fill:#38bdf8; }
+    .za-stage.state-searching .za-core { fill:#38bdf8; }
+    .za-stage.state-reviewing .za-head { animation:zaThink 1.6s ease-in-out infinite; }
     .za-stage.state-reviewing .za-core { fill:#a78bfa; }
-    .za-stage.state-writing .za-arm-l { animation:zaType 0.28s ease-in-out infinite; }
-    .za-stage.state-writing .za-arm-r { animation:zaType 0.28s ease-in-out 0.14s infinite; }
+    .za-stage.state-reviewing .za-arm-l { transform:rotate(25deg); }
+    .za-stage.state-writing .za-arm-l { animation:zaType 0.26s ease-in-out infinite; }
+    .za-stage.state-writing .za-arm-r { animation:zaType 0.26s ease-in-out 0.13s infinite; }
+    .za-stage.state-writing .za-core { fill:var(--za-accent); }
+    .za-stage.state-done .za-float { animation:zaBounce 0.7s ease-out 2; }
     .za-stage.state-done .za-core { fill:#34d399; }
+    .za-stage.state-done .za-arm-r { transform:rotate(-145deg); }

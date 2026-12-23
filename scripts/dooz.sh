@@ -198,6 +198,9 @@ case "$CMD" in
   tg-link)
     python3 scripts/tg_setup.py --link-only
     ;;
+  tg-poll)
+    python3 scripts/tg_poll.py
+    ;;
   help|-h|--help)
     cat << 'EOF'
 dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
@@ -210,6 +213,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice + commands) & print t.me link
+  dooz tg-poll         ZERO-TUNNEL Telegram long-polling (works when ISP blocks webhooks!)
   dooz tg-link         Show clear Telegram Bot link + QR code immediately
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
