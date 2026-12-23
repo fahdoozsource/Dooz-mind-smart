@@ -3,51 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>حلّلني • مرايا | Zimil Ai v2.3.8</title>
+  <title>حلّلني • مرايا | Zimil Ai v2.3.9</title>
   <style>
-    :root { --bg:#0b1220; --card:#111a2e; --border:rgba(148,163,184,.2); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; }
+    :root { --bg:#0b1220; --card:#111a2e; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; background:radial-gradient(circle at top,#172554,#0b1220 55%); color:var(--txt); min-height:100vh; padding:14px; }
-    .wrap { max-width:760px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
-    .card { background:rgba(17,26,46,.92); border:1px solid var(--border); border-radius:16px; padding:14px; }
+    .wrap { max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
+    .card { background:rgba(17,26,46,.93); border:1px solid var(--border); border-radius:16px; padding:14px; }
     .top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
-    h1 { margin:0; font-size:1.25rem; color:#7dd3fc; }
-    .muted { color:var(--muted); font-size:.83rem; line-height:1.55; }
-    .btn { border:1px solid var(--border); background:#1e293b; color:var(--txt); border-radius:12px; padding:9px 14px; font-weight:700; cursor:pointer; font-size:.9rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+    h1 { margin:0; font-size:1.22rem; color:#7dd3fc; }
+    .muted { color:var(--muted); font-size:.82rem; line-height:1.55; }
+    .btn { border:1px solid var(--border); background:#1e293b; color:var(--txt); border-radius:12px; padding:8px 13px; font-weight:700; cursor:pointer; font-size:.86rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
     .btn-primary { background:linear-gradient(135deg,#0284c7,#2563eb); border-color:transparent; color:#fff; }
     .btn-live { background:linear-gradient(135deg,#059669,#0ea5e9); border-color:transparent; color:#fff; }
     .btn-warn { background:#7c2d12; border-color:#ea580c; color:#ffedd5; }
     .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:.74rem; background:rgba(56,189,248,.16); color:#bae6fd; border:1px solid rgba(56,189,248,.35); }
+    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:.73rem; background:rgba(56,189,248,.16); color:#bae6fd; border:1px solid rgba(56,189,248,.35); }
     .badge.ok { background:rgba(52,211,153,.15); color:#a7f3d0; border-color:rgba(52,211,153,.35); }
     .badge.warn { background:rgba(251,191,36,.15); color:#fde68a; border-color:rgba(251,191,36,.35); }
     .prog { height:8px; background:#0f172a; border-radius:999px; overflow:hidden; margin-top:6px; }
     .prog > i { display:block; height:100%; background:linear-gradient(90deg,#38bdf8,#34d399); transition:width .25s ease; }
-    .qbox { font-size:1.08rem; font-weight:700; line-height:1.6; padding:12px; background:#0f172a; border-radius:12px; border:1px solid rgba(56,189,248,.3); }
+    .qbox { font-size:1.06rem; font-weight:700; line-height:1.6; padding:12px; background:#0f172a; border-radius:12px; border:1px solid rgba(56,189,248,.3); }
+    .qbox.fu { border-color:rgba(251,191,36,.55); background:rgba(120,53,15,.18); }
     textarea { width:100%; border-radius:12px; border:1px solid var(--border); background:#0f172a; color:var(--txt); padding:10px; font-size:.95rem; resize:vertical; font-family:inherit; }
     .trait { margin:8px 0; }
-    .trait-head { display:flex; justify-content:space-between; font-size:.85rem; margin-bottom:4px; }
+    .trait-head { display:flex; justify-content:space-between; font-size:.84rem; margin-bottom:4px; }
     .bar { height:9px; border-radius:999px; background:#0f172a; overflow:hidden; }
     .bar > i { display:block; height:100%; border-radius:999px; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; }
-    .mini { background:#0f172a; border:1px solid var(--border); border-radius:12px; padding:10px; font-size:.84rem; line-height:1.5; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:8px; }
+    .mini { background:#0f172a; border:1px solid var(--border); border-radius:12px; padding:10px; font-size:.83rem; line-height:1.5; }
     video { width:100%; max-height:220px; border-radius:12px; background:#020617; object-fit:cover; transform:scaleX(-1); }
     .hidden { display:none !important; }
-    .disclaimer { font-size:.76rem; color:#fde68a; background:rgba(120,53,15,.25); border:1px solid rgba(251,191,36,.3); padding:8px 10px; border-radius:10px; }
+    .disclaimer { font-size:.75rem; color:#fde68a; background:rgba(120,53,15,.25); border:1px solid rgba(251,191,36,.3); padding:8px 10px; border-radius:10px; }
+    .meter { display:flex; align-items:flex-end; gap:4px; height:26px; padding:3px 8px; border-radius:10px; background:#0f172a; border:1px solid var(--border); }
+    .meter i { display:block; width:5px; height:4px; border-radius:99px; background:#38bdf8; transition:height .08s linear; }
+    .deltas { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+    canvas#share-canvas { max-width:100%; border-radius:12px; border:1px solid var(--border); margin-top:8px; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card top">
       <div>
-        <h1>🧠 حلّلني • مع مرايا</h1>
-        <div class="muted">جلسة سريعة لاكتشاف أسلوبك وطريقتك في الشغل والحياة — صوت لايف مع مقاطعة أو شات عادي.</div>
+        <h1>🧠 حلّلني • مع مرايا <span class="badge">v2.3.9</span></h1>
+        <div class="muted">صوت لايف بمقاطعة + عدّاد وقفات حقيقي بالمللي ثانية (`AudioContext`) + أسئلة متفرعة + متابعة التطور + بطاقة مشاركة!</div>
       </div>
-      <a class="btn" href="/">← الرجوع إلى Zimil Ai</a>
+      <div class="row">
+        <a class="btn" href="/coaches">🤝 الكوتش والعقل</a>
+        <a class="btn" href="/">← Zimil Ai</a>
+      </div>
     </div>
 
     <div class="disclaimer">
-      ملاحظة أمانة: التحليل ده رؤية سلوكية وتنظيمية للتوعية فقط — <strong>مش تشخيص طبي أو نفسي</strong>. الكاميرا والمايك اختياريين بموافقتك، والصورة لا تُحفظ ولا تُرفع لأي سيرفر.
+      ملاحظة أمانة: التحليل ده رؤية سلوكية وتنظيمية للتوعية فقط — <strong>مش تشخيص طبي أو نفسي</strong>. الصوت والكاميرا يعالجان محلياً على جهازك فقط ولا يُرفع أي تسجيل صوتي أو صورة.
+    </div>
+
+    <div class="card row" style="justify-content:space-between;">
+      <label class="muted" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+        <input type="checkbox" id="link-agents-toggle" checked>
+        <span><strong>ربط أسلوبي بباقي وكلاء زميل</strong> (القبطان/خوارزمي/المِستر يتكيفوا مع طبعك تلقائياً)</span>
+      </label>
+      <span class="badge ok" id="link-status">مفعّل</span>
     </div>
 
     <div class="card" id="start-card">
@@ -55,20 +71,19 @@
         <strong>اختر طريقتك المريحة للجلسة:</strong>
         <label class="muted" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="opt-cam">
-          <span>فتح الكاميرا محلياً بموافقتي (اختياري)</span>
+          <span>كاميرا محلية بموافقتي (اختياري)</span>
         </label>
       </div>
       <div class="row">
-        <button class="btn btn-live" id="btn-start-voice" type="button">🎙️ ابدأ صوت لايف (مع مقاطعة)</button>
+        <button class="btn btn-live" id="btn-start-voice" type="button">🎙️ ابدأ صوت لايف (مقاطعة + ms)</button>
         <button class="btn btn-primary" id="btn-start-chat" type="button">💬 ابدأ شات عادي</button>
       </div>
-      <div class="muted" style="margin-top:8px;">الموبايل بتاعك هو السيرفر الأساسي — كل إجاباتك ونتائجك بتتحفظ محلياً في جهازك فقط.</div>
     </div>
 
     <div class="card hidden" id="cam-card">
       <div class="row" style="justify-content:space-between;margin-bottom:6px;">
         <span class="badge ok">📷 الكاميرا شغّالة محلياً فقط (لا تُحفظ / لا تُرفع)</span>
-        <button class="btn btn-warn" id="btn-stop-cam" type="button">إيقاف الكاميرا فوراً</button>
+        <button class="btn btn-warn" id="btn-stop-cam" type="button">إيقاف فوراً</button>
       </div>
       <video id="cam-video" autoplay muted playsinline></video>
     </div>
@@ -81,10 +96,14 @@
       <div class="prog"><i id="prog-bar" style="width:0%"></i></div>
       <div class="qbox" id="q-text" style="margin:10px 0;">...</div>
 
-      <div id="voice-controls" class="row hidden" style="margin-bottom:8px;">
-        <button class="btn btn-live" id="btn-mic" type="button">🎤 اتكلم / قاطعني الآن</button>
-        <button class="btn" id="btn-stop-tts" type="button">⏹️ اسكت (مقاطعة)</button>
-        <span class="muted" id="voice-status">جاهز للاستماع...</span>
+      <div id="voice-controls" class="hidden" style="margin-bottom:8px;">
+        <div class="row">
+          <button class="btn btn-live" id="btn-mic" type="button">🎤 اتكلم / قاطعني الآن</button>
+          <button class="btn" id="btn-stop-tts" type="button">⏹️ اسكت</button>
+          <div class="meter" id="voice-meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="badge ok" id="ms-pause-badge">وقفات: 0 | 0ms</span>
+        </div>
+        <div class="muted" id="voice-status" style="margin-top:4px;">جاهز للاستماع... (قياس الوقفات يتم محلياً بالـ AudioContext)</div>
       </div>
 
       <textarea id="ans-input" rows="3" placeholder="اكتب إجابتك هنا أو استخدم زر الميكروفون..."></textarea>
@@ -97,8 +116,17 @@
 
     <div class="card hidden" id="report-card"></div>
 
+    <div class="card" id="progress-card">
+      <div class="top">
+        <strong style="color:#7dd3fc;">📈 متابعة التطور (جلسة بجلسة / شهر بشهر)</strong>
+        <span class="muted" id="prog-count">0 جلسة مكتملة</span>
+      </div>
+      <div id="progress-chart" class="muted" style="margin-top:8px;">أكمل أول جلستين عشان يظهر منحنى التطور ومقدار التغيّر لكل سمة.</div>
+      <div class="deltas" id="progress-deltas"></div>
+    </div>
+
     <div class="card">
-      <strong style="color:#7dd3fc;">🛠️ أدوات تطوير مرايا (مجانية وقابلة للتفعيل)</strong>
+      <strong style="color:#7dd3fc;">🛠️ أدوات تطوير مرايا (مجانية ومحلية)</strong>
       <div id="upgrades-list" class="grid" style="margin-top:8px;"></div>
     </div>
   </div>
@@ -112,41 +140,124 @@
     let rec = null;
     let listenStartedAt = 0;
     let wasInterrupted = false;
-    let lastPauses = 0;
+    let lastReport = null;
 
-    function stopTTS() {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    // Local-only AudioContext MS pause analyzer (never uploads audio!)
+    let audioCtx = null, analyser = null, micStream = null, meterTimer = null;
+    let pauseStats = { count: 0, durationsMs: [], silenceMs: 0, totalMs: 0, rmsSamples: [] };
+    let inSpeech = false, silentSince = 0, lastTick = 0;
+
+    function resetPauseStats() {
+      pauseStats = { count: 0, durationsMs: [], silenceMs: 0, totalMs: 0, rmsSamples: [] };
+      inSpeech = false; silentSince = 0; lastTick = performance.now();
+      el('ms-pause-badge').textContent = 'وقفات: 0 | 0ms';
     }
 
+    function stopAudioMonitor() {
+      if (meterTimer) { clearInterval(meterTimer); meterTimer = null; }
+      if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+      if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; }
+      analyser = null;
+      Array.from(el('voice-meter').children).forEach((b) => { b.style.height = '4px'; });
+    }
+
+    async function startAudioMonitor() {
+      resetPauseStats();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        audioCtx = new AC();
+        const src = audioCtx.createMediaStreamSource(micStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const buf = new Uint8Array(analyser.fftSize);
+        const bars = Array.from(el('voice-meter').children);
+        meterTimer = setInterval(() => {
+          if (!analyser) return;
+          const now = performance.now();
+          const dt = Math.max(10, Math.min(250, now - lastTick));
+          lastTick = now;
+          analyser.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / buf.length);
+          pauseStats.totalMs += dt;
+          pauseStats.rmsSamples.push(rms);
+          if (rms > 0.032) {
+            if (!inSpeech && silentSince > 0) {
+              const pDur = now - silentSince;
+              if (pDur >= 320 && pDur <= 12000) {
+                pauseStats.count += 1;
+                pauseStats.durationsMs.push(Math.round(pDur));
+              }
+            }
+            inSpeech = true; silentSince = 0;
+          } else {
+            pauseStats.silenceMs += dt;
+            if (inSpeech && silentSince === 0) silentSince = now;
+            if (silentSince > 0 && now - silentSince > 1500) inSpeech = false;
+          }
+          bars.forEach((b, i) => {
+            const h = Math.max(4, Math.min(24, Math.round(4 + rms * (180 + i * 25))));
+            b.style.height = h + 'px';
+          });
+          const avgMs = pauseStats.durationsMs.length
+            ? Math.round(pauseStats.durationsMs.reduce((a, b) => a + b, 0) / pauseStats.durationsMs.length)
+            : 0;
+          el('ms-pause-badge').textContent = `وقفات: ${pauseStats.count} | ${avgMs}ms`;
+        }, 70);
+      } catch (_) {}
+    }
+
+    function buildSpeechMetrics(ans) {
+      const dur = listenStartedAt ? Math.max(0.8, (Date.now() - listenStartedAt) / 1000) : 0;
+      const durs = pauseStats.durationsMs;
+      const avgMs = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0;
+      const maxMs = durs.length ? Math.max(...durs) : 0;
+      const silenceRatio = pauseStats.totalMs > 0 ? Number((pauseStats.silenceMs / pauseStats.totalMs).toFixed(2)) : 0;
+      let energyVar = 0;
+      if (pauseStats.rmsSamples.length > 2) {
+        const mean = pauseStats.rmsSamples.reduce((a, b) => a + b, 0) / pauseStats.rmsSamples.length;
+        energyVar = Number(Math.min(1, Math.sqrt(pauseStats.rmsSamples.reduce((s, v) => s + (v - mean) ** 2, 0) / pauseStats.rmsSamples.length) * 6).toFixed(3));
+      }
+      if (!dur && !pauseStats.count && !avgMs) return null;
+      return {
+        duration_sec: dur,
+        word_count: ans.split(/\s+/).filter(Boolean).length,
+        pause_count: pauseStats.count,
+        pause_ms_avg: avgMs,
+        pause_ms_max: maxMs,
+        silence_ratio: silenceRatio,
+        energy_var: energyVar,
+        filler_count: countFillers(ans),
+      };
+    }
+
+    function stopTTS() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
     function speakText(text) {
       if (!curSession || curSession.mode !== 'voice_live' || !('speechSynthesis' in window)) return;
       stopTTS();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ar-EG';
-      u.rate = 1.05;
+      u.lang = 'ar-EG'; u.rate = 1.05;
       window.speechSynthesis.speak(u);
     }
 
     async function toggleCamera(enable) {
       if (!enable) {
         if (camStream) camStream.getTracks().forEach((t) => t.stop());
-        camStream = null;
-        el('cam-video').srcObject = null;
-        el('cam-card').classList.add('hidden');
+        camStream = null; el('cam-video').srcObject = null; el('cam-card').classList.add('hidden');
         return;
       }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert('المتصفح لا يدعم الكاميرا المباشرة هنا.');
-        return;
-      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert('المتصفح لا يدعم الكاميرا.'); return; }
       try {
         camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
-        el('cam-video').srcObject = camStream;
-        el('cam-card').classList.remove('hidden');
-      } catch (e) {
-        el('opt-cam').checked = false;
-        alert('تم رفض إذن الكاميرا — تقدر تكمل بدونها عادي!');
-      }
+        el('cam-video').srcObject = camStream; el('cam-card').classList.remove('hidden');
+      } catch (_) { el('opt-cam').checked = false; alert('تم رفض إذن الكاميرا — تقدر تكمل بدونها.'); }
     }
 
     function countFillers(txt) {
@@ -156,30 +267,23 @@
 
     function startMicBargeIn() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (window.speechSynthesis && window.speechSynthesis.speaking) { wasInterrupted = true; stopTTS(); }
+      startAudioMonitor();
       if (!SR) {
-        el('voice-status').textContent = 'المتصفح لا يدعم تحويل الصوت — اكتب إجابتك تحت أو استخدم مايك الكيبورد.';
+        el('voice-status').textContent = 'عدّاد الوقفات (ms) شغّال محلياً! للتحويل لنص استخدم مايك الكيبورد أو اكتب.';
         return;
       }
-      if (window.speechSynthesis && window.speechSynthesis.speaking) {
-        wasInterrupted = true;
-        stopTTS();
-      }
       if (rec) { try { rec.abort(); } catch (_) {} }
-      rec = new SR();
-      rec.lang = 'ar-EG';
-      rec.interimResults = true;
-      rec.continuous = false;
+      rec = new SR(); rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = false;
       listenStartedAt = Date.now();
-      lastPauses = 0;
-      el('voice-status').textContent = '🔴 بسمعك دلوقتي...';
+      el('voice-status').textContent = '🔴 بسمعك دلوقتي وبقيس الوقفات بالـ ms...';
       rec.onresult = (ev) => {
         let txt = '';
         for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript + ' ';
         el('ans-input').value = txt.trim();
-        if (ev.results.length > 2) lastPauses = ev.results.length - 1;
       };
-      rec.onerror = () => { el('voice-status').textContent = 'حصل خطأ بسيط بالمايك — جرّب تاني أو اكتب.'; };
-      rec.onend = () => { el('voice-status').textContent = 'انتهى التسجيل — عدّل لو حابب واضغط إرسال.'; };
+      rec.onerror = () => { el('voice-status').textContent = 'خطأ بسيط بالمايك — جرّب تاني أو اكتب.'; };
+      rec.onend = () => { stopAudioMonitor(); el('voice-status').textContent = 'انتهى التسجيل — عدّل لو حابب واضغط إرسال.'; };
       rec.start();
     }
 
@@ -187,31 +291,62 @@
       curSession = s;
       el('start-card').classList.add('hidden');
       el('session-card').classList.remove('hidden');
-      el('mode-badge').textContent = s.mode === 'voice_live' ? '🎙️ صوت لايف + مقاطعة' : '💬 شات عادي';
+      el('mode-badge').textContent = s.mode === 'voice_live' ? '🎙️ صوت لايف + مقاطعة + ms' : '💬 شات عادي';
       el('voice-controls').classList.toggle('hidden', s.mode !== 'voice_live');
       el('prog-label').textContent = `${s.answers_count} / ${s.total_questions}`;
       el('prog-bar').style.width = `${s.progress_pct}%`;
 
       if (s.next_question) {
         el('report-card').classList.add('hidden');
-        el('q-text').textContent = s.next_question.question;
+        el('q-text').classList.toggle('fu', Boolean(s.next_question.is_followup));
+        el('q-text').textContent = (s.next_question.is_followup ? '💡 سؤال متابعة ذكي: ' : '') + s.next_question.question;
         speakText(s.next_question.question);
       } else {
-        stopTTS();
+        stopTTS(); stopAudioMonitor();
         el('session-card').classList.add('hidden');
         renderReport(s.report || {});
+        loadProgressAndStyle();
       }
-
       if (s.answers && s.answers.length) {
         const last = s.answers[s.answers.length - 1];
-        if (last.speech_cues && last.speech_cues.wpm) {
-          el('cue-live').textContent = `إشارة صوتية غير طبية: ~${last.speech_cues.wpm} كلمة/دقيقة (${last.speech_cues.pace_label}) — ${last.speech_cues.note}`;
+        const c = last.speech_cues || {};
+        if (c.wpm || c.pause_ms_avg) {
+          el('cue-live').textContent = `إشارة صوتية غير طبية: ~${c.wpm || 0} كلمة/دقيقة | متوسط الوقفة: ${c.pause_ms_avg || 0}ms (أطول: ${c.pause_ms_max || 0}ms) — ${c.note || ''}`;
         }
       }
       renderUpgrades(s.self_upgrades || []);
     }
 
+    function drawShareCard(r) {
+      const cv = el('share-canvas');
+      if (!cv) return;
+      const ctx = cv.getContext('2d');
+      const W = 720, H = 430;
+      cv.width = W; cv.height = H;
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, '#0f172a'); g.addColorStop(1, '#1e3a8a');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(56,189,248,.45)'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, W - 36, H - 36);
+      ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.fillText('بطاقة شخصيتي من Zimil Ai • مرايا', W - 40, 62);
+      ctx.fillStyle = '#6ee7b7'; ctx.font = 'bold 30px system-ui, sans-serif';
+      ctx.fillText(r.archetype || 'الشخصية المتوازنة', W - 40, 108);
+      let y = 160;
+      (r.traits || []).forEach((t) => {
+        ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 19px system-ui, sans-serif';
+        ctx.fillText(`${t.label} — ${t.score}%`, W - 40, y);
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(40, y - 16, 360, 18);
+        ctx.fillStyle = t.color || '#38bdf8'; ctx.fillRect(40 + (360 * (100 - t.score)) / 100, y - 16, (360 * t.score) / 100, 18);
+        y += 42;
+      });
+      ctx.fillStyle = '#fde68a'; ctx.font = '15px system-ui, sans-serif';
+      ctx.fillText('رؤية سلوكية للتوعية فقط — بدون أي بيانات خاصة أو تشخيص طبي.', W - 40, H - 34);
+      cv.classList.remove('hidden');
+    }
+
     function renderReport(r) {
+      lastReport = r;
       const box = el('report-card');
       box.classList.remove('hidden');
       const traitsHtml = (r.traits || []).map((t) => `
@@ -221,11 +356,15 @@
         </div>`).join('');
       const lf = r.lifestyle || {};
       const zHtml = r.zodiac_fun ? `<div class="mini"><strong>✨ لمسة ترفيهية (${esc(r.zodiac_fun.sign)}):</strong><br>${esc(r.zodiac_fun.style)} — توافق للمرح: ${esc(r.zodiac_fun.fun_match)}.<div class="muted">${esc(r.zodiac_fun.note)}</div></div>` : '';
-      const vHtml = r.voice_summary ? `<div class="mini"><strong>🎙️ ملخص نبرة الكلام (غير طبي):</strong><br>متوسط السرعة: ${r.voice_summary.avg_wpm} كلمة/دقيقة (${r.voice_summary.samples} عينة).</div>` : '';
+      const vHtml = r.voice_summary ? `<div class="mini"><strong>🎙️ ملخص نبرة الكلام (غير طبي):</strong><br>السرعة: ${r.voice_summary.avg_wpm} كلمة/دقيقة | الوقفات: ${r.voice_summary.avg_pause_ms || 0}ms (${r.voice_summary.samples} عينة).</div>` : '';
       box.innerHTML = `
         <div class="top">
           <h2 style="margin:0;color:#6ee7b7;">نتيجتك: ${esc(r.archetype || '')}</h2>
-          <button class="btn" id="btn-again" type="button">🔄 تحليل جديد</button>
+          <div class="row">
+            <button class="btn btn-primary" id="btn-card-png" type="button">🖼️ بطاقة PNG للمشاركة</button>
+            <button class="btn" id="btn-copy-summary" type="button">📋 نسخ الملخص</button>
+            <button class="btn" id="btn-again" type="button">🔄 جديد</button>
+          </div>
         </div>
         <p style="margin:8px 0;">${esc(r.summary || '')}</p>
         <div class="muted">${esc(r.confidence_label || '')}</div>
@@ -237,16 +376,52 @@
           <div class="mini"><strong>🚶 الحركة والرياضة:</strong><br>${esc(lf.movement || '')}</div>
           <div class="mini"><strong>😴 النوم (عام غير طبي):</strong><br>${esc(lf.sleep_routine || '')}</div>
           <div class="mini"><strong>🍽️ الأكل (متوازن عام):</strong><br>${esc(lf.food_style || '')}</div>
-          <div class="mini"><strong>💬 التواصل والعلاقات:</strong><br>${esc(lf.communication || '')}<br>${esc(lf.partner_vibe || '')}</div>
+          <div class="mini"><strong>💬 التواصل:</strong><br>${esc(lf.communication || '')}<br>${esc(lf.partner_vibe || '')}</div>
           ${vHtml}
           ${zHtml}
         </div>
+        <canvas id="share-canvas" class="hidden"></canvas>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn hidden" id="btn-dl-png" type="button">⬇️ تحميل الصورة PNG</button>
+          <a class="btn" href="/coaches">🤝 جرّب توافق الشراكة / مقابلات / عادات</a>
+        </div>
         <div class="disclaimer" style="margin-top:10px;">${esc(r.disclaimer || '')}</div>`;
-      el('btn-again').onclick = () => {
-        el('report-card').classList.add('hidden');
-        el('start-card').classList.remove('hidden');
-        curSession = null;
+      el('btn-again').onclick = () => { el('report-card').classList.add('hidden'); el('start-card').classList.remove('hidden'); curSession = null; };
+      el('btn-copy-summary').onclick = () => {
+        const txt = `نتيجتي من Zimil Ai (مرايا): ${r.archetype}\n` + (r.traits || []).map((t) => `- ${t.label}: ${t.score}%`).join('\n') + `\n(رؤية سلوكية للتوعية فقط)`;
+        navigator.clipboard?.writeText(txt).then(() => alert('تم نسخ الملخص الآمن (بدون أي بيانات خاصة)!')).catch(() => alert(txt));
       };
+      el('btn-card-png').onclick = () => { drawShareCard(r); el('btn-dl-png').classList.remove('hidden'); };
+      el('btn-dl-png').onclick = () => {
+        const cv = el('share-canvas');
+        const a = document.createElement('a'); a.download = 'zimil-personality-card.png'; a.href = cv.toDataURL('image/png'); a.click();
+      };
+    }
+
+    function renderProgress(tl) {
+      const pts = tl.points || [];
+      el('prog-count').textContent = `${pts.length} جلسة مكتملة`;
+      if (pts.length < 2) {
+        el('progress-chart').innerHTML = pts.length === 1
+          ? `عندك جلسة مكتملة واحدة (${esc(pts[0].date)} — ${esc(pts[0].archetype)}). أكمل جلسة تانية لاحقاً لمقارنة التطور!`
+          : 'أكمل أول جلستين عشان يظهر منحنى التطور ومقدار التغيّر لكل سمة.';
+        el('progress-deltas').innerHTML = '';
+        return;
+      }
+      const W = 680, H = 170, pad = 28;
+      const meta = tl.trait_meta || {};
+      const xStep = (W - pad * 2) / Math.max(1, pts.length - 1);
+      const lines = Object.keys(meta).map((k) => {
+        const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${Math.round(pad + i * xStep)} ${Math.round(H - pad - ((p.scores[k] || 50) / 100) * (H - pad * 2))}`).join(' ');
+        return `<path d="${d}" fill="none" stroke="${meta[k].color}" stroke-width="2.5" stroke-linecap="round"/>`;
+      }).join('');
+      const labels = pts.map((p, i) => `<text x="${Math.round(pad + i * xStep)}" y="${H - 8}" fill="#94a3b8" font-size="10" text-anchor="middle">${esc(p.date.slice(5))}</text>`).join('');
+      el('progress-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;background:#0f172a;border-radius:12px;border:1px solid var(--border);">${lines}${labels}</svg>`;
+      el('progress-deltas').innerHTML = Object.keys(meta).map((k) => {
+        const dv = (tl.deltas || {})[k] || 0;
+        const sign = dv > 0 ? '+' : '';
+        return `<span class="badge ${dv >= 0 ? 'ok' : 'warn'}">${esc(meta[k].label)}: ${sign}${dv}</span>`;
+      }).join('');
     }
 
     function renderUpgrades(items) {
@@ -255,12 +430,25 @@
       `).join('');
     }
 
+    async function loadProgressAndStyle() {
+      try {
+        const d = await (await fetch('/api/analyze/sessions')).json();
+        renderUpgrades(d.self_upgrades || []);
+        if (d.progress) renderProgress(d.progress);
+        if (d.style_profile) {
+          const on = Boolean(d.style_profile.linked_to_agents);
+          el('link-agents-toggle').checked = on;
+          el('link-status').textContent = on ? 'مفعّل' : 'مقفول';
+          el('link-status').className = 'badge ' + (on ? 'ok' : 'warn');
+        }
+      } catch (_) {}
+    }
+
     async function startNew(mode) {
       const cam = el('opt-cam').checked;
       if (cam) await toggleCamera(true);
       const r = await (await fetch('/api/analyze/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode, camera_opt_in: cam }),
       })).json();
       if (!r.ok) { alert(r.error || 'تعذر بدء الجلسة'); return; }
@@ -271,29 +459,35 @@
       if (!curSession) return;
       const ans = el('ans-input').value.trim();
       if (!ans) return;
-      stopTTS();
-      const dur = listenStartedAt ? Math.max(1, (Date.now() - listenStartedAt) / 1000) : 0;
-      const metrics = dur ? { duration_sec: dur, word_count: ans.split(/\s+/).length, pause_count: lastPauses, filler_count: countFillers(ans) } : null;
+      stopTTS(); stopAudioMonitor();
+      const metrics = buildSpeechMetrics(ans);
       const r = await (await fetch('/api/analyze/answer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: curSession.id, answer: ans, speech_metrics: metrics, interrupted: wasInterrupted }),
       })).json();
       if (!r.ok) { alert(r.error || 'تعذر حفظ الإجابة'); return; }
-      el('ans-input').value = '';
-      listenStartedAt = 0;
-      wasInterrupted = false;
+      el('ans-input').value = ''; listenStartedAt = 0; wasInterrupted = false; resetPauseStats();
       renderSession(r.session);
     }
 
+    el('link-agents-toggle').onchange = async () => {
+      const linked = el('link-agents-toggle').checked;
+      const r = await (await fetch('/api/analyze/link', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ linked }),
+      })).json();
+      if (r.ok) {
+        el('link-status').textContent = linked ? 'مفعّل' : 'مقفول';
+        el('link-status').className = 'badge ' + (linked ? 'ok' : 'warn');
+      }
+    };
     el('btn-start-voice').onclick = () => startNew('voice_live');
     el('btn-start-chat').onclick = () => startNew('chat');
     el('btn-send').onclick = sendAnswer;
     el('btn-mic').onclick = startMicBargeIn;
     el('btn-stop-tts').onclick = () => { wasInterrupted = true; stopTTS(); el('voice-status').textContent = 'تمت المقاطعة — تفضل اتكلم أو اكتب.'; };
     el('btn-stop-cam').onclick = () => { el('opt-cam').checked = false; toggleCamera(false); };
-    el('btn-reset').onclick = () => { stopTTS(); toggleCamera(false); el('session-card').classList.add('hidden'); el('start-card').classList.remove('hidden'); curSession = null; };
-    fetch('/api/analyze/sessions').then((r) => r.json()).then((d) => renderUpgrades(d.self_upgrades || [])).catch(() => {});
+    el('btn-reset').onclick = () => { stopTTS(); stopAudioMonitor(); toggleCamera(false); el('session-card').classList.add('hidden'); el('start-card').classList.remove('hidden'); curSession = null; };
+    loadProgressAndStyle();
   </script>
 </body>
 </html>

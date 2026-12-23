@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.8")
+        self.assertEqual(config.APP_VERSION, "2.3.9")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -308,7 +308,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.8")
+        self.assertEqual(health["version"], "2.3.9")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -850,7 +850,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.3.8", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-ai-v2.3.9", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -985,14 +985,14 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(st_s, 200)
         sid = start["session"]["id"]
         answers = [
-            "بحب أقعد مع ناس وأصحاب نتكلم",
-            "بحب أعمل خطة وجدول وترتيب",
-            "بجرب أفكار وتقنيات جديدة دايماً",
-            "بفكر بهدوء وباخد نفس",
-            "بساعد الفريق وبحب نتعاون",
-            "الصبح بدري مع مشي خفيف",
-            "تكنولوجيا وبرمجة وسفر وتعلم",
-            "برج القوس وبحب الشخص الصادق الهادي",
+            "بحب أقعد مع ناس وأصحاب نتكلم سوا كتير",
+            "بحب أعمل خطة وجدول وترتيب واضح لكل حاجة",
+            "بجرب أفكار وتقنيات جديدة دايماً وبحب التغيير",
+            "بفكر بهدوء وباخد نفس عميق قبل القرار",
+            "بساعد الفريق وبحب نتعاون ونلاقي حل يرضي الكل",
+            "الصبح بدري مع مشي خفيف وروتين منتظم",
+            "تكنولوجيا وبرمجة وسفر وتعلم حاجات مفيدة دايماً",
+            "برج القوس وبحب الشخص الصادق الهادي المتفهم",
         ]
         last = {}
         for i, ans in enumerate(answers):
@@ -1017,13 +1017,14 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         # 3) Local-first Starter Brain bundle ships general verified packs only (zero private chats/keys)
         st_sb, sb = self._req("GET", "/api/brain/starter")
         self.assertEqual(st_sb, 200)
-        self.assertEqual(sb["bundle_format"], "zimil-starter-brain/v1")
+        self.assertEqual(sb["bundle_format"], "zimil-starter-brain/v2")
         self.assertEqual(sb["privacy_model"], "phone_is_primary_server")
         self.assertGreaterEqual(sb["curated_packs_count"], 5)
+        self.assertGreaterEqual(sb["shared_brain_count"], 3)
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.3.8")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.3.9")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1047,6 +1048,145 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             snaps = list((tdir / "data" / "backups").glob("zimil_*"))
             self.assertEqual(len(snaps), 1)
             self.assertFalse((snaps[0] / ".env").exists())
+
+    def test_v239_coaches_shared_brain_and_ms_pauses(self) -> None:
+        from analyze_me import format_style_directive, get_progress_timeline
+        from coaches_hub import (
+            create_partner_session,
+            join_partner_session,
+            set_partner_raw_consent,
+            submit_partner_answer,
+        )
+        from shared_brain import sanitize_for_shared_brain
+
+        # 1) /coaches page served cleanly
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/coaches", timeout=5) as rc:
+            self.assertEqual(rc.status, 200)
+            html_c = rc.read().decode("utf-8")
+            self.assertIn("توافق الشراكة", html_c)
+            self.assertIn("العقل المشترك الآمن", html_c)
+        _, auth_st = self._req("GET", "/api/auth/status")
+        owner_uid = (auth_st.get("user") or {}).get("id") or "owner"
+
+        # 2) Analyze Me v2.3.9: adaptive follow-up on short answer + real AudioContext ms pause cues + style link + timeline
+        st_s, s1 = self._req("POST", "/api/analyze/start", {"mode": "voice_live"})
+        self.assertEqual(st_s, 200)
+        sid = s1["session"]["id"]
+        st_fu, r_fu = self._req("POST", "/api/analyze/answer", {
+            "id": sid,
+            "answer": "ناس",
+            "speech_metrics": {
+                "duration_sec": 3.0,
+                "word_count": 6,
+                "pause_count": 2,
+                "pause_ms_avg": 640,
+                "pause_ms_max": 980,
+                "silence_ratio": 0.28,
+                "energy_var": 0.14,
+            },
+        })
+        self.assertEqual(st_fu, 200)
+        self.assertTrue(r_fu["session"]["next_question"]["is_followup"])
+        self.assertTrue(r_fu["session"]["answers"][0]["speech_cues"]["audio_context_measured"])
+        self.assertEqual(r_fu["session"]["answers"][0]["speech_cues"]["pause_ms_avg"], 640)
+
+        # Complete the follow-up + remaining 7 questions
+        rest = [
+            "بحب اقعد مع اصحابي شوية عشان اجدد نشاطي وطاقتي",
+            "بحب أعمل خطة وجدول وترتيب واضح لكل مهمة يومياً",
+            "بجرب أفكار وتقنيات جديدة كل أسبوع وأحب الإبداع",
+            "بفكر بهدوء وباخد نفس عميق قبل أي قرار مهم",
+            "بساعد الفريق وبحب التعاون والحلول اللي ترضي الكل",
+            "الصبح بدري مع مشي خفيف وروتين منظم كل يوم",
+            "تكنولوجيا وبرمجة وسفر وتعلم مهارات جديدة دايماً",
+            "برج الميزان وبحب الشخص الصادق الهادي والمتفهم",
+        ]
+        last = {}
+        for ans in rest:
+            st_a, res_a = self._req("POST", "/api/analyze/answer", {"id": sid, "answer": ans})
+            self.assertEqual(st_a, 200)
+            last = res_a["session"]
+        self.assertEqual(last["status"], "done")
+        # Agent style linking toggle + directive
+        self.assertIn("حلّلني", format_style_directive(self.state.memory.db_path, owner_uid))
+        st_off, prof_off = self._req("POST", "/api/analyze/link", {"linked": False})
+        self.assertEqual(st_off, 200)
+        self.assertFalse(prof_off["style_profile"]["linked_to_agents"])
+        self.assertEqual(format_style_directive(self.state.memory.db_path, owner_uid), "")
+        tl = get_progress_timeline(self.state.memory.db_path, owner_uid)
+        self.assertGreaterEqual(tl["count"], 1)
+
+        # 3) Partner compatibility hard mutual privacy gate (zero raw answer leak without BOTH consents!)
+        p_a = create_partner_session(self.state.memory.db_path, "user_a", "أحمد", "شراكة شغل")
+        code = p_a["invite_code"]
+        join_partner_session(self.state.memory.db_path, "user_b", code, "كريم")
+        for i in range(8):
+            submit_partner_answer(self.state.memory.db_path, "user_a", code, f"بحب خطة وجدول وهدوء دايماً رقم {i}")
+            submit_partner_answer(self.state.memory.db_path, "user_b", code, f"بحب ناس وأفكار جديدة وتعاون رقم {i}")
+        one_side = set_partner_raw_consent(self.state.memory.db_path, "user_a", code, True)
+        self.assertFalse(one_side["mutual_raw_visible"])
+        self.assertIsNone(one_side["other_raw_answers"])
+        self.assertIsNotNone(one_side["report"])
+        self.assertGreaterEqual(len(one_side["report"]["disagreement_rules"]), 1)
+        both = set_partner_raw_consent(self.state.memory.db_path, "user_b", code, True)
+        self.assertTrue(both["mutual_raw_visible"])
+        self.assertEqual(len(both["other_raw_answers"]), 8)
+
+        # 4) Interview coach + rephrasing + CV & cover letter
+        st_is, ivs = self._req("POST", "/api/coaches/interview/start", {"field_key": "mobile_repair", "candidate_name": "فهد"})
+        self.assertEqual(st_is, 200)
+        iid = ivs["session"]["id"]
+        st_ia, iva = self._req("POST", "/api/coaches/interview/answer", {
+            "id": iid,
+            "answer": "عندي خبرة في تشخيص أعطال الباور والشحن وسلمت أكتر من 200 جهاز بنسبة رضا عالية للعميل",
+            "speech_metrics": {"duration_sec": 6.0, "word_count": 17, "pause_ms_avg": 450},
+        })
+        self.assertEqual(st_ia, 200)
+        self.assertIn("cv_markdown", iva["session"]["documents"])
+        self.assertIn("cover_letter", iva["session"]["documents"])
+        self.assertIn("فهد", iva["session"]["documents"]["cv_markdown"])
+
+        # 5) Calm daily habits coach (strictly max 3 habits + toggle + weekly مرايا summary)
+        st_hs, hb = self._req("POST", "/api/coaches/habits/save", {
+            "chronotype": "night",
+            "habits": [
+                {"id": "w", "label": "مشي 15 دقيقة"},
+                {"id": "r", "label": "قراءة 10 دقايق"},
+                {"id": "f", "label": "تركيز 25 دقيقة"},
+                {"id": "x", "label": "يجب ألا تظهر"},
+            ],
+        })
+        self.assertEqual(st_hs, 200)
+        self.assertEqual(len(hb["habits"]), 3)
+        st_ht, hb2 = self._req("POST", "/api/coaches/habits/toggle", {"habit_id": "w"})
+        self.assertEqual(st_ht, 200)
+        self.assertEqual(hb2["weekly_done"], 1)
+        self.assertIn("مرايا", hb2["weekly_summary"])
+
+        # 6) Safe Shared Brain: automatic PII/secret scrub + owner review + starter bundle inclusion
+        scrubbed, red_n = sanitize_for_shared_brain("رقمي 01012345678 وايميلي test@example.com ومفتاحي sk-1234567890abcdef12")
+        self.assertGreaterEqual(red_n, 3)
+        self.assertNotIn("01012345678", scrubbed)
+        self.assertNotIn("test@example.com", scrubbed)
+        self.assertNotIn("sk-1234567890abcdef12", scrubbed)
+
+        st_sc, sc = self._req("POST", "/api/brain/shared/contribute", {
+            "question": "إزاي أحمي مفتاح API بتاعي؟ رقمي 01099887766",
+            "answer": "احفظه دائماً جوه ملف .env بصلاحية chmod 600 ومتحطوش في GitHub أبداً.",
+        })
+        self.assertEqual(st_sc, 200)
+        self.assertGreaterEqual(sc["redacted_count"], 1)
+        eid = sc["entry"]["id"]
+        self.assertEqual(sc["entry"]["status"], "pending")
+        st_rv, rv = self._req("POST", "/api/brain/shared/review", {"id": eid, "decision": "approve"})
+        self.assertEqual(st_rv, 200)
+        self.assertEqual(rv["entry"]["status"], "verified")
+        st_vt, vt = self._req("POST", "/api/brain/shared/vote", {"id": eid})
+        self.assertEqual(st_vt, 200)
+        self.assertEqual(vt["entry"]["helpful_votes"], 1)
+        st_sb2, sb2 = self._req("GET", "/api/brain/starter")
+        self.assertEqual(st_sb2, 200)
+        self.assertTrue(any(e["id"] == eid for e in sb2["shared_brain"]))
 
 
 if __name__ == "__main__":
