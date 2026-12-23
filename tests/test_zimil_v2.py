@@ -39,7 +39,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 12)
+        self.assertEqual(len(agents.AGENT_ROSTER), 13)
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -49,6 +49,25 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(agents.assign_agents("حلل لغة جسد شخص في الفيديو ده")["specialist"]["id"], "nafsangy")
         self.assertEqual(agents.assign_agents("تقييم الوكلاء وتأهيل وكيل جديد HR")["specialist"]["id"], "hr_modarreb")
         self.assertEqual(agents.assign_agents("شغل مراجعة دورية على نموذج ميت")["specialist"]["id"], "moragaa")
+        self.assertEqual(agents.assign_agents("اعمل اختبار سرعة وجودة للنموذج مختبرجي")["specialist"]["id"], "mokhtabargy")
+        # Confirm official renamed names & office boundaries exist
+        names_by_id = {a["id"]: a["name"] for a in agents.AGENT_ROSTER}
+        self.assertEqual(names_by_id["bashmodeer"], "القبطان")
+        self.assertEqual(names_by_id["modakikko"], "مرصاد")
+        self.assertEqual(names_by_id["mohandisko"], "خوارزمي")
+        self.assertEqual(names_by_id["bahthangy"], "فتّاش")
+        self.assertEqual(names_by_id["zekrayato"], "ذات نفسي")
+        self.assertEqual(names_by_id["baseerangy"], "رسّام")
+        self.assertEqual(names_by_id["mahmeeko"], "حارس")
+        self.assertEqual(names_by_id["marbootko"], "جسر")
+        self.assertEqual(names_by_id["mohaqqeqko"], "المِستر")
+        self.assertEqual(names_by_id["nafsangy"], "مرايا")
+        self.assertEqual(names_by_id["hr_modarreb"], "HR أفندي")
+        self.assertEqual(names_by_id["moragaa"], "غربال")
+        self.assertEqual(names_by_id["mokhtabargy"], "مختبرجي")
+        for a in agents.AGENT_ROSTER:
+            self.assertTrue(a.get("office"))
+            self.assertTrue(a.get("boundaries"))
         amb = agents.assign_agents("اعمل لي مشروع كامل", tier="balanced")
         self.assertTrue(amb["confirm_needed"])
 
@@ -221,9 +240,9 @@ class TestZimilDooZV2Core(unittest.TestCase):
         from router_memory import MemoryStore, ModelRouter, RuntimeConfigStore, classify_prompt
         from tools.registry import ToolRegistry
 
-        # 12 agents including محقّقكو, Behavioral Analyst, HR, and Periodic Auditor
-        self.assertEqual(len(AGENT_ROSTER), 12)
-        for aid in ("mohaqqeqko", "nafsangy", "hr_modarreb", "moragaa"):
+        # 13 agents including المِستر, مرايا, HR أفندي, غربال, and مختبرجي
+        self.assertEqual(len(AGENT_ROSTER), 13)
+        for aid in ("mohaqqeqko", "nafsangy", "hr_modarreb", "moragaa", "mokhtabargy"):
             self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
         # Faster smart routing: regular code/algorithm -> medium; explicit deep proof -> high
@@ -293,7 +312,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 12)
+        self.assertEqual(len(ag["agents"]), 13)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -535,6 +554,23 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         chk = subprocess.run(["bash", "scripts/safe_install.sh", "numpy"], capture_output=True, text=True)
         self.assertEqual(chk.returncode, 2)
         self.assertIn("numpy", chk.stdout)
+
+        # 6) غربال 10-day (240h) deep safe cleanup + Tool helper + Workflow/Continuity docs
+        st_cl, cl = self._req("POST", "/api/audit/cleanup", {"force": True, "interval_hours": 240})
+        self.assertEqual(st_cl, 200)
+        self.assertFalse(cl["skipped"])
+        st_cls, cls = self._req("POST", "/api/audit/cleanup", {"force": False, "interval_hours": 240})
+        self.assertEqual(st_cls, 200)
+        self.assertTrue(cls["skipped"])
+        st_hlp, hlp = self._req("GET", "/api/tools/helper?name=poppler")
+        self.assertEqual(st_hlp, 200)
+        self.assertEqual(hlp["items"][0]["id"], "poppler")
+        st_aud, aud_st = self._req("GET", "/api/audit/status")
+        self.assertEqual(st_aud, 200)
+        self.assertEqual(aud_st["cleanup_interval_hours"], 240)
+        self.assertGreaterEqual(len(aud_st["hr_coaching_tools"]), 5)
+        self.assertTrue(Path("DOOZ_WORKFLOW.md").is_file())
+        self.assertTrue(Path("CONTINUITY.md").is_file())
 
 
 if __name__ == "__main__":

@@ -1679,6 +1679,7 @@
       <div id="zimil-mode-bar" style="display:flex;gap:6px;padding:0 10px 6px;overflow-x:auto;scrollbar-width:none;">
         <button type="button" class="zimil-mode-pill active" data-zmode="chat">💬 دردشة</button>
         <button type="button" class="zimil-mode-pill" data-zmode="agent">🤖 وكيل</button>
+        <button type="button" class="zimil-mode-pill" data-zmode="research">🔍 بحث عميق</button>
         <button type="button" class="zimil-mode-pill" data-zmode="practice">🎯 تدريب</button>
         <button type="button" class="zimil-mode-pill" data-zmode="media">🎬 ميديا</button>
         <button type="button" class="zimil-mode-pill" id="btn-live-voice-open" style="margin-inline-start:auto;border-color:rgba(52,211,153,0.45);color:#6ee7b7;">📞 مباشرة</button>
@@ -1702,10 +1703,10 @@
           </select>
           <select id="zpr-verdict" class="field-input" style="flex:1;min-width:120px;padding:6px 8px;font-size:0.75rem;">
             <option value="pending">لسه بحلها (اطلب الحل)</option>
-            <option value="accepted">✅ Accepted (اتقبلت!)</option>
-            <option value="wrong_answer">❌ Wrong Answer</option>
-            <option value="time_limit">⏱ Time Limit</option>
-            <option value="runtime_error">⚠️ Runtime Error</option>
+            <option value="accepted">✅ صح واتقبلت (كل الحالات عدّت)</option>
+            <option value="wrong_answer">❌ الناتج طلع غلط</option>
+            <option value="time_limit">⏱ الكود طلع بطيء</option>
+            <option value="runtime_error">⚠️ الكود ضرب خطأ وهو شغّال</option>
           </select>
         </div>
         <input id="zpr-title" class="field-input" type="text" placeholder="اسم المسألة (مثال: Two Sum أو 4A Watermelon)" style="padding:6px 9px;font-size:0.78rem;">
@@ -1952,7 +1953,7 @@
       <div class="card" id="zimil-quick-lesson-card" style="margin-top:6px;">
         <div class="card-row">
           <strong style="font-size:0.84rem;">إضافة درس سريعة (خانة واحدة)</strong>
-          <span class="badge">ذكرياتو</span>
+          <span class="badge">ذات نفسي</span>
         </div>
         <textarea class="field-textarea" id="quick-lesson-input" style="min-height:56px;" placeholder="مثال: لما التيرمكس يعلق الحل: نقفل السيرفر بـ dooz stop ونشغله تاني"></textarea>
         <button class="btn-secondary" id="quick-lesson-parse-btn" type="button">تحليل ومعاينة الدرس</button>
@@ -2044,7 +2045,7 @@
       </div>
 
       <div class="toggle-row">
-        <span>اعتماد تلقائي للدروس المؤكّدة 100% فقط (محقّقكو)</span>
+        <span>اعتماد تلقائي للدروس المؤكّدة 100% فقط (المِستر)</span>
         <input type="checkbox" id="set-auto-approve-audit" style="width:18px;height:18px;">
       </div>
 
@@ -3327,12 +3328,12 @@
           vb.className = verdictMap[item.audit_verdict].cls;
           const pct = item.audit_confidence ? ' ' + item.audit_confidence + '%' : '';
           const rds = item.audit_rounds ? ' • ' + item.audit_rounds + ' جولات' : '';
-          vb.textContent = 'محقّقكو: ' + verdictMap[item.audit_verdict].text + pct + rds;
+          vb.textContent = 'المِستر: ' + verdictMap[item.audit_verdict].text + pct + rds;
           left.appendChild(vb);
         } else {
           const nb = document.createElement('span');
           nb.className = 'badge';
-          nb.textContent = 'محقّقكو: لم يُفحص بعد';
+          nb.textContent = 'المِستر: لم يُفحص بعد';
           left.appendChild(nb);
         }
         head.appendChild(left);
@@ -3355,7 +3356,7 @@
               if (!r.ok || !d.ok) {
                 toast(d.error || 'تعذر الفحص');
               } else {
-                toast(d.auto_approved ? 'تم الفحص والاعتماد تلقائياً (تحقق 100%)' : 'انتهى فحص محقّقكو (' + (d.rounds || 1) + ' جولات)');
+                toast(d.auto_approved ? 'تم الفحص والاعتماد تلقائياً (تحقق 100%)' : 'انتهى فحص المِستر (' + (d.rounds || 1) + ' جولات)');
                 if (typeof onUpdated === 'function') await onUpdated();
               }
             } catch (_) {
@@ -4620,7 +4621,7 @@ ${url}`;
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
-        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (12)</button>
+        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (13)</button>
         <button class="zimil-tab" data-ztab="skills" type="button">المهارات</button>
         <button class="zimil-tab" data-ztab="audit" type="button">مراجعة دورية</button>
         <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>
@@ -4638,7 +4639,7 @@ ${url}`;
   <div class="modal" id="modal-media">
     <div class="modal-card">
       <div class="card-row">
-        <h2 style="font-size:1rem;color:var(--accent);">بصيرانجي • تحليل صورة / فيديو / YouTube</h2>
+        <h2 style="font-size:1rem;color:var(--accent);">رسّام • تحليل صورة / فيديو / YouTube</h2>
         <button class="icon-btn" type="button" data-close="modal-media">✕</button>
       </div>
       <label class="field-label">ارفع صورة أو فيديو قصير أو ملف (PDF / DOCX / TXT حتى 20MB)
@@ -4647,7 +4648,7 @@ ${url}`;
       <label class="field-label">أو رابط YouTube عام
         <input class="field-input" id="media-yt-input" type="url" placeholder="https://www.youtube.com/watch?v=..." dir="ltr">
       </label>
-      <label class="field-label">ماذا تريد من بصيرانجي؟
+      <label class="field-label">ماذا تريد من رسّام؟
         <input class="field-input" id="media-prompt-input" type="text" value="حلّل هذا المحتوى بدقة واختصار وبالعربية.">
       </label>
       <div style="display:flex;flex-direction:column;gap:6px;">
@@ -4665,7 +4666,7 @@ ${url}`;
   <div class="modal" id="modal-image-gen">
     <div class="modal-card">
       <div class="card-row">
-        <h2 style="font-size:1rem;color:var(--accent);">بصيرانجي • توليد صورة مجانية (FLUX.1)</h2>
+        <h2 style="font-size:1rem;color:var(--accent);">رسّام • توليد صورة مجانية (FLUX.1)</h2>
         <button class="icon-btn" type="button" data-close="modal-image-gen">✕</button>
       </div>
       <p class="small-muted">يستخدم Cloudflare Workers AI المجاني (يتطلب CLOUDFLARE_ACCOUNT_ID و CLOUDFLARE_API_TOKEN في .env).</p>
@@ -4770,7 +4771,7 @@ ${url}`;
         };
       }
 
-      // Quiet auto-hiding digest banner (ذكرياتو / محقّقكو)
+      // Quiet auto-hiding digest banner (ذات نفسي / المِستر)
       let _digestHideTimer = null;
       let _digestDismissedKey = '';
       async function loadDigest() {
@@ -4790,7 +4791,7 @@ ${url}`;
             const parts = [];
             if (d.candidate_count > 0) parts.push(`${d.candidate_count} درس للمراجعة (افتح الذاكرة)`);
             if (d.pending_models_count > 0) parts.push(`${d.pending_models_count} نموذج مجاني جديد بالرادار`);
-            t.textContent = `ذكرياتو: ${parts.join(' • ')}`;
+            t.textContent = `ذات نفسي: ${parts.join(' • ')}`;
             b.dataset.digestKey = key;
             b.classList.add('show');
             if (_digestHideTimer) clearTimeout(_digestHideTimer);
@@ -4919,14 +4920,16 @@ ${url}`;
         if (tab === 'agents') {
           const d = await (await fetch('/api/agents')).json();
           const votes = d.votes || [];
-          body.innerHTML = `<div class="zimil-agent-grid">${(d.agents || []).map((a) => `
+          body.innerHTML = `<div class="small-muted" style="margin-bottom:4px;">كل وكيل له <strong>مكتب واحد محدد</strong> وحدود واضحة — ممنوع تداخل الاختصاصات!</div>
+            <div class="zimil-agent-grid">${(d.agents || []).map((a) => `
             <div class="zimil-agent-card" style="border-color:${esc(a.color)}44;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
                 <strong style="color:${esc(a.color)};">${esc(a.icon)} ${esc(a.name)}</strong>
                 <span class="badge" style="font-size:0.62rem;">🧠 ${a.memory_count || 0}</span>
               </div>
-              <div style="font-size:0.7rem;opacity:.82;margin-bottom:3px;">${esc(a.role)}</div>
+              <div style="font-size:0.7rem;opacity:.9;margin-bottom:2px;">🏢 ${esc(a.office || a.role)}</div>
               <div class="small-muted">${esc(a.description)}</div>
+              ${a.boundaries ? `<div style="font-size:0.66rem;color:#94a3b8;margin-top:3px;border-top:1px dashed rgba(148,163,184,0.2);padding-top:3px;">🚧 ${esc(a.boundaries)}</div>` : ''}
             </div>`).join('')}</div>
             ${votes.length ? `<div class="zimil-menu-group-title" style="margin-top:8px;">🗳️ سجل التصويت الجماعي وتصحيح الأخطاء</div>
               ${votes.slice(0, 5).map((v) => `<div class="zimil-decision-item"><div style="display:flex;justify-content:space-between;"><strong>${esc(v.target_agent)}</strong><span class="badge ${v.status === 'approved' ? 'ok' : ''}">${esc(v.status)} (${v.agree}/${v.disagree})</span></div><div class="small-muted">${esc(v.issue)}</div></div>`).join('')}` : ''}`;
@@ -4936,10 +4939,17 @@ ${url}`;
           const d = await (await fetch('/api/audit/status')).json();
           const pending = d.pending || [];
           const hrs = d.interval_hours || 72;
+          const cleanHrs = d.cleanup_interval_hours || 240;
           body.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="small-muted">المراجع الدوري يشتغل كل <strong>${hrs} ساعة (${Math.round(hrs/24)} أيام)</strong> — لا يحذف أي نموذج أو درس إلا بموافقتك!</span>
-              <button class="btn-primary" id="zaud-run" type="button">🔍 تشغيل مراجعة الآن</button>
+            <div class="zimil-decision-item" style="background:rgba(15,23,42,0.72);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="small-muted"><strong>غربال (فحص النماذج والدروس):</strong> كل <strong>${Math.round(hrs/24)} أيام (${hrs} ساعة)</strong> — بموافقتك فقط!</span>
+                <button class="btn-primary" id="zaud-run" type="button" style="padding:5px 10px;">🔍 فحص الآن</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>غربال (تنظيف وصيانة شاملة):</strong> كل <strong>${Math.round(cleanHrs/24)} أيام (${cleanHrs} ساعة)</strong> — كاش + ترتيب وسوم + VACUUM (ممنوع مسح محادثاتك!).</span>
+                <button class="btn-secondary" id="zaud-clean" type="button" style="padding:5px 10px;">🧹 تنظيف شامل الآن</button>
+              </div>
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;">
               ${pending.length ? pending.map((f) => `
@@ -4954,12 +4964,21 @@ ${url}`;
                     <button class="btn-secondary" data-zares="reject" data-zaid="${f.id}" type="button" style="padding:4px 10px;">رفض</button>
                   </div>
                 </div>`).join('') : '<div class="small-muted">✅ الذاكرة والنماذج نظيفة — لا توجد ملاحظات معلقة حالياً.</div>'}
-            </div>`;
+            </div>
+            <details style="margin-top:6px;padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.22);" open>
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🧰 مساعد جسر: ربط وتثبيت الأدوات الناقصة بسهولة</summary>
+              <div id="zaud-helper-box" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"><span class="small-muted">جاري التحميل...</span></div>
+            </details>`;
           zEl('zaud-run').onclick = async () => {
-            zToast('جاري تشغيل المراجعة الدورية...');
+            zToast('جاري تشغيل فحص النماذج والدروس...');
             const r = await (await fetch('/api/audit/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) })).json();
-            zToast(`اكتملت المراجعة • ${r.new_findings || 0} ملاحظة جديدة.`);
+            zToast(`اكتمل الفحص • ${r.new_findings || 0} ملاحظة جديدة.`);
             renderHubTab('audit');
+          };
+          zEl('zaud-clean').onclick = async () => {
+            zToast('جاري التنظيف الشامل وتحسين قاعدة البيانات...');
+            const c = await (await fetch('/api/audit/cleanup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) })).json();
+            zToast(c.ok ? `تم التنظيف • كاش محذوف: ${c.expired_cache_removed} • وسوم منسّقة: ${c.tags_normalized} • توفير: ${c.saved_bytes}B` : 'تعذر التنظيف');
           };
           body.querySelectorAll('[data-zares]').forEach((b) => {
             b.onclick = async () => {
@@ -4968,6 +4987,29 @@ ${url}`;
               renderHubTab('audit');
             };
           });
+          fetch('/api/tools/helper').then((r) => r.json()).then((hd) => {
+            const box = zEl('zaud-helper-box');
+            if (!box || !hd.ok) return;
+            box.innerHTML = (hd.items || []).map((t) => `
+              <div class="zimil-decision-item" style="padding:7px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <strong>${esc(t.name)}</strong>
+                  <span class="badge ${t.ready ? 'ok' : ''}">${t.ready ? 'جاهز ✅' : (t.auth_needed === 'login' ? 'يحتاج تسجيل دخول' : (t.kind === 'github_cloud' ? 'سحابي/GitHub' : 'أمر Termux'))}</span>
+                </div>
+                <div class="small-muted">${esc(t.why)}</div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <code dir="ltr" style="font-size:0.68rem;padding:2px 6px;border-radius:6px;background:rgba(2,6,23,0.7);color:#bae6fd;">${esc(t.command)}</code>
+                  <button class="mini-btn" type="button" data-copy-cmd="${esc(t.command)}">📋 نسخ</button>
+                  ${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener" style="font-size:0.7rem;color:#38bdf8;">اربط / افتح ↗</a>` : ''}
+                </div>
+              </div>`).join('');
+            box.querySelectorAll('[data-copy-cmd]').forEach((cb) => {
+              cb.onclick = () => {
+                navigator.clipboard?.writeText(cb.dataset.copyCmd || '');
+                zToast('تم نسخ الأمر — الصقه في Termux!');
+              };
+            });
+          }).catch(() => {});
           return;
         }
         if (tab === 'skills') {
@@ -4976,7 +5018,7 @@ ${url}`;
           const curated = d.curated || [];
           const instRepos = new Set(installed.map((s) => s.repo));
           body.innerHTML = `
-            <div class="small-muted">مهارات <strong>SKILL.md</strong> الجاهزة (مثل Claude Code): تُحمّل كإرشادات Markdown <strong>فقط</strong> بدون تشغيل أي كود — ويفحصها <strong>محميكو</strong> قبل الحفظ.</div>
+            <div class="small-muted">مهارات <strong>SKILL.md</strong> الجاهزة (مثل Claude Code): تُحمّل كإرشادات Markdown <strong>فقط</strong> بدون تشغيل أي كود — ويفحصها <strong>حارس</strong> قبل الحفظ.</div>
             <div style="display:flex;gap:6px;">
               <input class="field-input" id="zsk-repo" type="text" placeholder="owner/repo أو رابط GitHub" dir="ltr" style="flex:1;">
               <button class="btn-primary" id="zsk-install" type="button">تثبيت آمن</button>
@@ -5009,7 +5051,7 @@ ${url}`;
             </div>`;
           const doInstall = async (repoStr) => {
             if (!repoStr) return;
-            zToast('جاري الفحص والتثبيت عبر محميكو...');
+            zToast('جاري الفحص والتثبيت عبر حارس...');
             const r = await (await fetch('/api/skills/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: repoStr }) })).json();
             zToast(r.ok ? 'تم تثبيت المهارة بأمان!' : (r.error || 'تعذر التثبيت'));
             renderHubTab('skills');
@@ -5034,7 +5076,7 @@ ${url}`;
           const d = await (await fetch('/api/reminders')).json();
           const items = d.items || [];
           body.innerHTML = `
-            <div class="small-muted">تنبيهات استباقية حقيقية يتابعها <strong>محميكو</strong> لحماية السرعة والأمان والذاكرة:</div>
+            <div class="small-muted">تنبيهات استباقية حقيقية يتابعها <strong>حارس</strong> لحماية السرعة والأمان والذاكرة:</div>
             ${items.length ? items.map((r) => `
               <div class="reminder-card ${esc(r.level || 'info')}">
                 <strong>${r.level === 'warn' ? '⚠️ ' : '💡 '}${esc(r.title)}</strong>
@@ -5606,7 +5648,7 @@ ${url}`;
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'zimil-down-btn';
-            btn.title = 'إبلاغ مدققكو أن هذا الرد غير دقيق';
+            btn.title = 'إبلاغ مرصاد أن هذا الرد غير دقيق';
             btn.textContent = '👎 خطأ';
             btn.onclick = async () => {
               const snippet = bText.slice(0, 180);
@@ -5618,7 +5660,7 @@ ${url}`;
               if (r.ok) {
                 btn.textContent = 'تم الإرسال ✓';
                 btn.disabled = true;
-                zToast('تمام — مدققكو سجّل الملاحظة عشان يتجنبها المرات الجاية.');
+                zToast('تمام — مرصاد سجّل الملاحظة عشان يتجنبها المرات الجاية.');
               }
             };
             meta.appendChild(btn);
@@ -5703,11 +5745,19 @@ ${url}`;
           if (pPanel) pPanel.style.display = m === 'practice' ? 'flex' : 'none';
           if (mPanel) mPanel.style.display = m === 'media' ? 'flex' : 'none';
           const pr = zEl('prompt');
-          if (pr) pr.placeholder = m === 'agent' ? 'اكتب المهمة البرمجية أو البحثية العميقة للوكيل...' : 'اكتب رسالتك';
+          if (pr) pr.placeholder = m === 'agent'
+            ? 'اكتب المهمة البرمجية أو البحثية العميقة للوكيل...'
+            : (m === 'research' ? 'اكتب موضوع البحث العميق (تقرير مصادر ومقارنات فقط بدون تعديل كود)...' : 'اكتب رسالتك');
         };
       });
       if (zEl('zp-close-panel')) zEl('zp-close-panel').onclick = () => document.querySelector('#zimil-mode-bar [data-zmode="chat"]')?.click();
       if (zEl('zm-close-panel')) zEl('zm-close-panel').onclick = () => document.querySelector('#zimil-mode-bar [data-zmode="chat"]')?.click();
+      zEl('send-btn')?.addEventListener('click', () => {
+        const pr = zEl('prompt');
+        if (window._zimilMode === 'research' && pr && pr.value.trim() && !pr.value.startsWith('[🔍')) {
+          pr.value = '[🔍 بحث عميق: قدّم تقريراً بمصادر موثقة وجداول مقارنة مبسطة فقط — ممنوع تعديل أي كود!]\n' + pr.value;
+        }
+      }, true);
 
       // Practice Mode actions
       async function savePracticeEntry(sendToChat) {
