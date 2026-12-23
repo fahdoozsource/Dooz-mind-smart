@@ -133,10 +133,20 @@ case "$CMD" in
     if ! pgrep -f '[p]ython3 web_app.py' >/dev/null 2>&1; then
       DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
     fi
-    if command -v cloudflared >/dev/null 2>&1 && ! pgrep -f '[c]loudflared tunnel' >/dev/null 2>&1; then
-      nohup cloudflared tunnel --retries 999 --url "http://127.0.0.1:${PORT}" > data/tunnel.log 2>&1 &
-      sleep 3
-      grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' data/tunnel.log | tail -n 1 || true
+    if [ -f .env ] && grep -qE '^PUBLIC_BASE_URL=https://' .env; then
+      echo "[TURBO] Named Tunnel mode active (PUBLIC_BASE_URL set — skipping quick trycloudflare tunnel)."
+    elif command -v cloudflared >/dev/null 2>&1; then
+      if ! pgrep -f '[c]loudflared tunnel' >/dev/null 2>&1; then
+        : > data/tunnel.log
+        nohup cloudflared tunnel --retries 999 --url "http://127.0.0.1:${PORT}" > data/tunnel.log 2>&1 &
+        for _i in 1 2 3 4 5 6 7 8; do
+          sleep 2
+          NEW_URL="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' data/tunnel.log | tail -n 1 || true)"
+          [ -n "$NEW_URL" ] && break
+        done
+      fi
+      LIVE_URL="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' data/tunnel.log | tail -n 1 || true)"
+      [ -n "$LIVE_URL" ] && echo "[TUNNEL] Live URL: ${LIVE_URL}" || echo "[WARN] Tunnel URL still starting — check data/tunnel.log"
     fi
     echo "[TURBO] Full auto-reconnect mode active."
     ;;
@@ -185,6 +195,9 @@ case "$CMD" in
     shift || true
     python3 scripts/tg_setup.py "$@"
     ;;
+  tg-link)
+    python3 scripts/tg_setup.py --link-only
+    ;;
   help|-h|--help)
     cat << 'EOF'
 dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
@@ -196,7 +209,8 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
-  dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice notes) & print t.me link
+  dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice + commands) & print t.me link
+  dooz tg-link         Show clear Telegram Bot link + QR code immediately
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server

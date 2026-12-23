@@ -31,8 +31,22 @@ while true; do
 
   # Keep cloudflared tunnel alive & auto-reconnecting (unless eco mode is ON)
   if [ ! -f data/.eco_mode ] && command -v cloudflared >/dev/null 2>&1; then
-    if ! pgrep -f '[c]loudflared tunnel' >/dev/null 2>&1; then
-      nohup cloudflared tunnel --retries 999 --url http://127.0.0.1:8080 > data/tunnel.log 2>&1 &
+    # Auto-switch: if PUBLIC_BASE_URL (Named Tunnel) is set, skip quick trycloudflare mode (zero conflict!)
+    if [ -f .env ] && grep -qE '^PUBLIC_BASE_URL=https://' .env; then
+      :
+    else
+      if ! pgrep -f '[c]loudflared tunnel' >/dev/null 2>&1; then
+        : > data/tunnel.log
+        nohup cloudflared tunnel --retries 999 --url http://127.0.0.1:8080 > data/tunnel.log 2>&1 &
+      fi
+      # Auto-update Telegram webhook whenever free trycloudflare.com URL changes
+      CUR_URL="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' data/tunnel.log 2>/dev/null | tail -n 1 || true)"
+      LAST_URL="$(cat data/.last_tunnel_url 2>/dev/null || true)"
+      if [ -n "$CUR_URL" ] && [ "$CUR_URL" != "$LAST_URL" ] && [ -f scripts/tg_setup.py ]; then
+        if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env; then
+          python3 scripts/tg_setup.py --quiet >> data/watchdog.log 2>&1 || true
+        fi
+      fi
     fi
   fi
 
