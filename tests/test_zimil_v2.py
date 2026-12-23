@@ -6,6 +6,7 @@ import json
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -28,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.3.7")
+        self.assertEqual(config.APP_VERSION, "2.3.8")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -307,7 +308,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.3.7")
+        self.assertEqual(health["version"], "2.3.8")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -849,7 +850,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.3.7", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-ai-v2.3.8", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -967,6 +968,85 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertNotIn(raw_val, lst_r.stdout)
             chk_r = subprocess.run([sys.executable, "scripts/dooz_key.py", "check"], env=env_run, capture_output=True, text=True)
             self.assertEqual(chk_r.returncode, 0)
+
+    def test_v238_analyze_me_starter_brain_mcp_widget_and_backup(self) -> None:
+        import os, subprocess
+        from scripts.mcp_server import handle_rpc
+
+        # 1) Standalone «حلّلني» page loads cleanly
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/analyze-me", timeout=5) as ram:
+            self.assertEqual(ram.status, 200)
+            body_html = ram.read().decode("utf-8")
+            self.assertIn("حلّلني", body_html)
+            self.assertIn("قاطعني", body_html)
+
+        # 2) Complete 8-question voice_live interview with barge-in + speech cues + zodiac fun tag
+        st_s, start = self._req("POST", "/api/analyze/start", {"mode": "voice_live", "camera_opt_in": False})
+        self.assertEqual(st_s, 200)
+        sid = start["session"]["id"]
+        answers = [
+            "بحب أقعد مع ناس وأصحاب نتكلم",
+            "بحب أعمل خطة وجدول وترتيب",
+            "بجرب أفكار وتقنيات جديدة دايماً",
+            "بفكر بهدوء وباخد نفس",
+            "بساعد الفريق وبحب نتعاون",
+            "الصبح بدري مع مشي خفيف",
+            "تكنولوجيا وبرمجة وسفر وتعلم",
+            "برج القوس وبحب الشخص الصادق الهادي",
+        ]
+        last = {}
+        for i, ans in enumerate(answers):
+            st_a, res_a = self._req("POST", "/api/analyze/answer", {
+                "id": sid,
+                "answer": ans,
+                "interrupted": (i == 2),
+                "speech_metrics": {"duration_sec": 4.0, "word_count": 8, "pause_count": 1, "filler_count": 0},
+            })
+            self.assertEqual(st_a, 200)
+            last = res_a["session"]
+        self.assertEqual(last["status"], "done")
+        self.assertEqual(last["progress_pct"], 100)
+        self.assertEqual(len(last["report"]["traits"]), 5)
+        self.assertIsNotNone(last["report"]["zodiac_fun"])
+        self.assertIn("تسلية", last["report"]["zodiac_fun"]["note"])
+        self.assertIn("تشخيصاً طبياً", last["report"]["disclaimer"])
+        self.assertIsNotNone(last["report"]["voice_summary"])
+        st_del, _ = self._req("DELETE", f"/api/analyze/session?id={sid}")
+        self.assertEqual(st_del, 200)
+
+        # 3) Local-first Starter Brain bundle ships general verified packs only (zero private chats/keys)
+        st_sb, sb = self._req("GET", "/api/brain/starter")
+        self.assertEqual(st_sb, 200)
+        self.assertEqual(sb["bundle_format"], "zimil-starter-brain/v1")
+        self.assertEqual(sb["privacy_model"], "phone_is_primary_server")
+        self.assertGreaterEqual(sb["curated_packs_count"], 5)
+
+        # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
+        init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.3.8")
+        list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
+        self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
+        hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
+        self.assertNotIn("isError", hub_r["result"])
+        old_env = os.environ.pop("DOOZ_MCP_ALLOW_NOTES", None)
+        try:
+            notes_r = handle_rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "zimil_list_notes", "arguments": {}}}, db_path=self.state.memory.db_path)
+            self.assertTrue(notes_r["result"].get("isError"))
+        finally:
+            if old_env is not None:
+                os.environ["DOOZ_MCP_ALLOW_NOTES"] = old_env
+
+        # 5) Daily SQLite backup script creates crash-consistent snapshot without .env
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            (tdir / "data").mkdir()
+            (tdir / ".env").write_text("SECRET=never_copy\n", encoding="utf-8")
+            env_b = {**os.environ, "DOOZ_HOME": str(Path.cwd()), "DOOZ_DATA_DIR": str(tdir / "data")}
+            br = subprocess.run(["bash", "scripts/daily_backup_rclone.sh"], env=env_b, capture_output=True, text=True)
+            self.assertEqual(br.returncode, 0)
+            snaps = list((tdir / "data" / "backups").glob("zimil_*"))
+            self.assertEqual(len(snaps), 1)
+            self.assertFalse((snaps[0] / ".env").exists())
 
 
 if __name__ == "__main__":

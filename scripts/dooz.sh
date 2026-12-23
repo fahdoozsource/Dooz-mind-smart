@@ -133,6 +133,19 @@ case "$CMD" in
     shift || true
     python3 scripts/dooz_key.py "$@"
     ;;
+  mcp)
+    python3 scripts/mcp_server.py
+    ;;
+  backup)
+    bash scripts/daily_backup_rclone.sh
+    ;;
+  widget-install)
+    mkdir -p "$HOME/.shortcuts"
+    chmod +x scripts/termux_voice_shortcut.sh
+    cp scripts/termux_voice_shortcut.sh "$HOME/.shortcuts/Zimil_Voice"
+    chmod +x "$HOME/.shortcuts/Zimil_Voice"
+    echo "[OK] Installed Termux:Widget shortcut: ~/.shortcuts/Zimil_Voice"
+    ;;
   help|-h|--help)
     cat << 'EOF'
 dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
@@ -140,6 +153,9 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz panel        Start server and open the Arabic RTL web panel in Android browser
   dooz map          Show color-coded grouped map of Zimil project files
   dooz key          Quick safe .env key manager (set/gen/list/check - hidden input)
+  dooz mcp          Run Zimil stdio MCP server (for VS Code / Cursor)
+  dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
+  dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Pull updates + run tests + restart server
   dooz restart      Restart server with update check
