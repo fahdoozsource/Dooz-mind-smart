@@ -332,7 +332,7 @@ class TestMemoryAndChats(unittest.TestCase):
 
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "dummy-key"}, clear=False):
             with mock.patch.dict("sys.modules", {"google": None, "google.genai": None}):
-                with mock.patch("router_memory._http_post_json", side_effect=fake_post):
+                with mock.patch("router_providers._http_post_json", side_effect=fake_post):
                     text, thought = _call_gemini(
                         "gemini-3.8-flash",
                         [{"role": "user", "content": "اختبار"}],

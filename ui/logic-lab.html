@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>مختبر المنطق والأدوات — Zimil Ai v2.4.3</title>
+  <style>
+    :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.6; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--line); background:#0f1522; position:sticky; top:0; z-index:10; }
+    header h1 { margin:0; font-size:16px; }
+    nav a { color:#bcd3ff; text-decoration:none; font-size:13px; margin-inline-start:10px; }
+    main { max-width:900px; margin:0 auto; padding:14px; }
+    .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+    .tab { background:var(--card); color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:8px 14px; cursor:pointer; font-size:13px; }
+    .tab.active { background:var(--acc); color:#041126; border-color:var(--acc); font-weight:700; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+    .hidden { display:none !important; }
+    textarea, input, select { width:100%; background:#0c1220; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px; margin-top:6px; font:inherit; }
+    button.btn { background:var(--acc); color:#041126; border:0; border-radius:10px; padding:9px 14px; font-weight:700; cursor:pointer; margin-top:8px; }
+    button.btn.sec { background:#1c273b; color:var(--fg); border:1px solid var(--line); }
+    button.btn.bad { background:#3a1719; color:#ff9ea3; border:1px solid #6b2429; padding:4px 9px; font-size:12px; margin:0; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    @media (max-width:640px){ .row { grid-template-columns:1fr; } }
+    .pill { display:inline-block; background:#1c2840; color:#c8d9fa; border:1px solid var(--line); border-radius:999px; padding:2px 9px; font-size:12px; margin:2px; }
+    .pill.ok { background:#123322; color:#7ff0ad; border-color:#1f6a40; }
+    .pill.warn { background:#36250f; color:#ffd085; border-color:#6b4b1b; }
+    .step { border-inline-start:3px solid var(--acc); padding:6px 10px; margin:8px 0; background:#0d1422; border-radius:6px; }
+    .muted { color:var(--muted); font-size:13px; }
+    .score { font-size:28px; font-weight:800; color:var(--ok); }
+    .item { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px; border:1px solid var(--line); border-radius:10px; margin-top:8px; background:#0c1220; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🧠 مختبر المنطق والأدوات <span class="muted">v2.4.3</span></h1>
+    <nav>
+      <a href="/">الرئيسية</a>
+      <a href="/coaches">المدرّبون</a>
+      <a href="/analyze-me">حلّلني</a>
+    </nav>
+  </header>
+  <main>
+    <div class="tabs">
+      <button class="tab active" data-tab="logic">🧠 المنطق والتفكير</button>
+      <button class="tab" data-tab="brief">☀️ الملخص اليومي</button>
+      <button class="tab" data-tab="ocr">🧾 قارئ الفواتير (OCR)</button>
+      <button class="tab" data-tab="ats">🎯 مقارنة CV بوظيفة</button>
+      <button class="tab" data-tab="favs">⭐ المفضلة أوفلاين</button>
+    </div>
+
+    <!-- 1) Logic & Forward-Chaining Brain -->
+    <section id="pane-logic" class="pane">
+      <div class="card">
+        <h3>اسأل زميل يحلّل بعقله المنطقي</h3>
+        <p class="muted">استنتاج حقيقي متعدد الخطوات من القواعد والحقائق + العقل المشترك الآمن، مع عرض خطوات التفكير والنواقص بصراحة.</p>
+        <textarea id="logic-q" rows="3" placeholder="مثال: عندي موبايل فاصل ومش بيشحن بالشاحن أعمل إيه؟ أو: عندي قرار مستعجل ومحتاج أتصرف..."></textarea>
+        <button class="btn" id="btn-logic-run">حلّل واستنتج خطوة بخطوة</button>
+        <div id="logic-out" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>علّم زميل قاعدة منطقية جديدة (إذا ← إذن)</h3>
+        <div class="row">
+          <input id="rule-title" placeholder="عنوان القاعدة (مثلاً: بطء الإنترنت)" />
+          <input id="rule-conds" placeholder="الشروط مفصولة بفاصلة (مثلاً: نت,بطيء,راوتر)" />
+        </div>
+        <textarea id="rule-conc" rows="2" placeholder="الاستنتاج المنطقي عند تحقق الشروط..."></textarea>
+        <input id="rule-adv" placeholder="الخطوة العملية المقترحة (اختياري)" />
+        <button class="btn sec" id="btn-rule-add">فحص التعارض ثم حفظ القاعدة</button>
+        <div id="rule-conflict-box" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>🕸️ خريطة العلاقات (السبب ← النتيجة) في كل المجالات</h3>
+        <div class="row">
+          <input id="edge-cause" placeholder="السبب (مثال: بطء الرد على العملاء)" />
+          <input id="edge-effect" placeholder="النتيجة (مثال: خسارة الطلب)" />
+        </div>
+        <div class="row">
+          <input id="edge-domain" placeholder="المجال (business / software / security / ...)" value="general" />
+          <input id="edge-note" placeholder="ليه؟ (تفسير مختصر)" />
+        </div>
+        <button class="btn sec" id="btn-edge-add">ربط السبب بالنتيجة</button>
+        <div id="edge-list" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>🔮 توقعات مبنية على دليل حقيقي فقط (صمت عند نقص الدليل)</h3>
+        <div id="pred-box" class="muted">جارٍ الفحص...</div>
+      </div>
+
+      <div class="card">
+        <h3>قاعدة المعرفة المنطقية الحالية</h3>
+        <div id="logic-kb"></div>
+      </div>
+    </section>
+
+    <!-- 2) Daily 30-Second Brief -->
+    <section id="pane-brief" class="pane hidden">
+      <div class="card">
+        <h3>☀️ ملخصك اليومي في 30 ثانية</h3>
+        <button class="btn sec" id="btn-brief-refresh">تحديث الملخص</button>
+        <div id="brief-out" style="margin-top:10px;"></div>
+      </div>
+    </section>
+
+    <!-- 3) Local Receipt / Contract OCR -->
+    <section id="pane-ocr" class="pane hidden">
+      <div class="card">
+        <h3>🧾 قارئ الفواتير والعقود والصور بالعربي (محلي 100% — tesseract)</h3>
+        <p class="muted">الصورة تُقرأ محلياً على جهازك وتُحذف فوراً — صفر API مدفوع.</p>
+        <input type="file" id="ocr-file" accept="image/*" />
+        <select id="ocr-lang">
+          <option value="ara+eng">عربي + إنجليزي</option>
+          <option value="ara">عربي فقط</option>
+          <option value="eng">إنجليزي فقط</option>
+        </select>
+        <button class="btn" id="btn-ocr-run">اقرأ وحلّل الصورة</button>
+        <div id="ocr-out" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- 4) ATS CV-vs-Job Fit Checker -->
+    <section id="pane-ats" class="pane hidden">
+      <div class="card">
+        <h3>🎯 مقارنة إعلان الوظيفة بـ CV بتاعك (مع HR أفندي)</h3>
+        <div class="row">
+          <div>
+            <label class="muted">نص إعلان الوظيفة</label>
+            <textarea id="ats-job" rows="7" placeholder="الصق متطلبات الوظيفة هنا..."></textarea>
+          </div>
+          <div>
+            <label class="muted">نص مسودة الـ CV</label>
+            <textarea id="ats-cv" rows="7" placeholder="الصق خبراتك ومهاراتك هنا..."></textarea>
+          </div>
+        </div>
+        <button class="btn" id="btn-ats-run">احسب نسبة التطابق والكلمات الناقصة</button>
+        <div id="ats-out" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- 5) Favorites & Offline Archive -->
+    <section id="pane-favs" class="pane hidden">
+      <div class="card">
+        <h3>⭐ المفضلة والأرشيف السريع (أوفلاين)</h3>
+        <div class="row">
+          <input id="fav-title" placeholder="عنوان العنصر" />
+          <input id="fav-tag" placeholder="وسم سريع (كود، شغل، فكرة، مرجع)" value="مرجع" />
+        </div>
+        <textarea id="fav-content" rows="3" placeholder="الإجابة أو الخطة أو الكود اللي عاوز ترجعله..."></textarea>
+        <button class="btn" id="btn-fav-add">حفظ في المفضلة</button>
+        <div id="fav-list" style="margin-top:12px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    async function api(url, opts = {}) {
+      const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      return r.json();
+    }
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.pane').forEach(p => p.classList.add('hidden'));
+        btn.classList.add('active');
+        document.getElementById('pane-' + btn.dataset.tab).classList.remove('hidden');
+        if (btn.dataset.tab === 'brief') loadBrief();
+        if (btn.dataset.tab === 'favs') loadFavs();
+        if (btn.dataset.tab === 'logic') loadKB();
+      };
+    });
+
+    async function loadKB() {
+      const d = await api('/api/logic/knowledge');
+      const box = document.getElementById('logic-kb');
+      if (!d.ok) { box.innerHTML = `<p class="muted">${esc(d.error || 'تعذر التحميل')}</p>`; return; }
+      box.innerHTML = (d.rules || []).map(r => `
+        <div class="item">
+          <div>
+            <strong>${esc(r.title)}</strong> <span class="pill">${esc(r.domain)}</span>
+            <div class="muted">إذا: ${r.conditions.map(c => `<span class="pill warn">${esc(c)}</span>`).join(' ')}</div>
+            <div>إذن: ${esc(r.conclusion)}</div>
+            ${r.advice ? `<div class="muted">← ${esc(r.advice)}</div>` : ''}
+          </div>
+          ${r.is_system ? '<span class="pill">أساسية</span>' : `<button class="btn bad" onclick="delRule(${r.id})">حذف</button>`}
+        </div>
+      `).join('');
+    }
+    async function delRule(id) { await api('/api/logic/rule?id=' + id, { method: 'DELETE' }); loadKB(); }
+
+    document.getElementById('btn-logic-run').onclick = async () => {
+      const q = document.getElementById('logic-q').value.trim();
+      const out = document.getElementById('logic-out');
+      out.innerHTML = '<p class="muted">جارٍ التحليل والاستنتاج...</p>';
+      const d = await api('/api/logic/analyze', { method: 'POST', body: JSON.stringify({ question: q }) });
+      if (!d.ok) { out.innerHTML = `<p style="color:var(--bad)">${esc(d.error)}</p>`; return; }
+      const cLabel = d.confidence === 'high' ? 'عالية' : d.confidence === 'medium' ? 'متوسطة' : 'منخفضة (معلومات ناقصة)';
+      out.innerHTML = `
+        <div class="step"><strong>الخلاصة (ثقة ${cLabel}):</strong><br/>${esc(d.synthesis).replace(/\n/g,'<br/>')}</div>
+        ${(d.reasoning_chain || []).map(s => `<div class="step"><strong>جولة ${s.round} — ${esc(s.title)}</strong><div class="muted">شروط تحققت: ${s.matched_conditions.map(esc).join('، ')}</div><div>${esc(s.conclusion)}</div></div>`).join('')}
+        ${((d.concept_graph||{}).root_causes||[]).length ? `<div class="step"><strong>🕸️ أصل السبب (تحليل عكسي):</strong><ul>${d.concept_graph.root_causes.map(c => `<li><span class="pill">${esc(c.domain)}</span> ${esc(c.cause)} ← ${esc(c.leads_to)}</li>`).join('')}</ul></div>` : ''}
+        ${((d.concept_graph||{}).downstream_impacts||[]).length ? `<div class="step"><strong>⚡ الأثر المترتب (تحليل للأمام):</strong><ul>${d.concept_graph.downstream_impacts.map(c => `<li><span class="pill warn">${esc(c.domain)}</span> ${esc(c.from)} ← ${esc(c.effect)}</li>`).join('')}</ul></div>` : ''}
+        ${(d.missing_gaps || []).length ? `<div class="muted"><strong>نقاط ناقصة للتأكد:</strong><ul>${d.missing_gaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
+        ${(d.prediction && !d.prediction.silent) ? `<div class="step"><strong>🔮 توقع مدعوم بدليل حقيقي:</strong> ${d.prediction.predictions.map(p => `${esc(p.predicted_outcome)} (دليل ${esc(p.evidence)} — احتمالية واقعية ${p.honest_probability_pct}%)`).join(' • ')}</div>` : ''}
+        <p class="muted">${esc(d.honest_note)}</p>
+      `;
+    };
+
+    async function submitRule(force = false) {
+      const payload = {
+        title: document.getElementById('rule-title').value,
+        conditions: document.getElementById('rule-conds').value,
+        conclusion: document.getElementById('rule-conc').value,
+        advice: document.getElementById('rule-adv').value,
+        force,
+      };
+      const d = await api('/api/logic/rule', { method: 'POST', body: JSON.stringify(payload) });
+      const cbox = document.getElementById('rule-conflict-box');
+      if (!d.ok) { cbox.innerHTML = `<p style="color:var(--bad)">${esc(d.error || 'خطأ')}</p>`; return; }
+      if (d.rule && d.rule.requires_decision) {
+        cbox.innerHTML = (d.rule.conflicts || []).map(cf => `
+          <div class="step">
+            <strong>⚠️ ${esc(cf.conflict_type)} مع «${esc(cf.existing_title)}»</strong>
+            <div class="muted">${esc(cf.recommendation_reason)}</div>
+            ${(cf.options||[]).map(o => `<div class="muted">• ${esc(o.label)} (درجة: <strong>${o.score}</strong>) — ${esc(o.why)} ${o.choice===cf.recommended?'<span class="pill ok">الأفضل حالياً</span>':''}</div>`).join('')}
+          </div>
+        `).join('') + `<button class="btn sec" onclick="submitRule(true)">احفظ الجديدة رغم الاختلاف</button>`;
+        return;
+      }
+      cbox.innerHTML = '<span class="pill ok">تم الحفظ بدون تعارض ✓</span>';
+      ['rule-title','rule-conds','rule-conc','rule-adv'].forEach(i => document.getElementById(i).value = '');
+      loadKB();
+    }
+    window.submitRule = submitRule;
+    document.getElementById('btn-rule-add').onclick = () => submitRule(false);
+
+    document.getElementById('btn-edge-add').onclick = async () => {
+      const d = await api('/api/logic/edge', {
+        method: 'POST',
+        body: JSON.stringify({
+          cause: document.getElementById('edge-cause').value,
+          effect: document.getElementById('edge-effect').value,
+          domain: document.getElementById('edge-domain').value,
+          note: document.getElementById('edge-note').value,
+        }),
+      });
+      if (!d.ok) { alert(d.error || 'خطأ'); return; }
+      ['edge-cause','edge-effect','edge-note'].forEach(i => document.getElementById(i).value = '');
+      loadKB();
+    };
+
+    const _origLoadKB = loadKB;
+    loadKB = async function() {
+      await _origLoadKB();
+      try {
+        const g = await api('/api/logic/graph');
+        document.getElementById('edge-list').innerHTML = (g.edges || []).slice(0, 18).map(e =>
+          `<div class="muted" style="margin:3px 0;"><span class="pill">${esc(e.domain)}</span> <strong>${esc(e.cause)}</strong> ← ${esc(e.effect)}</div>`
+        ).join('');
+        const p = await api('/api/logic/predict');
+        document.getElementById('pred-box').innerHTML = p.silent
+          ? `زميل صامت حالياً — ${esc(p.gate_rule)}`
+          : p.predictions.map(x => `<div class="step">${esc(x.pattern_key)} → <strong>${esc(x.predicted_outcome)}</strong> (دليل ${esc(x.evidence)} • احتمالية واقعية ${x.honest_probability_pct}%)</div>`).join('');
+      } catch (_) {}
+    };
+
+    async function loadBrief() {
+      const d = await api('/api/brief');
+      const box = document.getElementById('brief-out');
+      if (!d.ok) { box.innerHTML = `<p class="muted">${esc(d.error)}</p>`; return; }
+      box.innerHTML = `
+        <div class="step"><strong>📅 ${esc(d.date)}</strong> — المفضلة: <strong>${d.favorites_count}</strong></div>
+        <div class="step"><strong>1) أهم مهامك:</strong> ${(d.top_tasks||[]).length ? d.top_tasks.map(t => `<span class="pill">${esc(t.text)}</span>`).join('') : '<span class="muted">لا توجد مهام معلّقة 🎉</span>'}</div>
+        <div class="step"><strong>2) عاداتك الـ 3:</strong> ${(d.habits||[]).map(h => `<span class="pill ${h.done_today ? 'ok' : 'warn'}">${h.done_today ? '✅' : '⏳'} ${esc(h.label)}</span>`).join('')}</div>
+        ${d.daily_tip ? `<div class="step"><strong>3) فكرة اليوم الموثّقة:</strong><div>${esc(d.daily_tip.question)}</div><div class="muted">${esc(d.daily_tip.answer)}</div></div>` : ''}
+      `;
+    }
+    document.getElementById('btn-brief-refresh').onclick = loadBrief;
+
+    document.getElementById('btn-ocr-run').onclick = async () => {
+      const f = document.getElementById('ocr-file').files[0];
+      const out = document.getElementById('ocr-out');
+      if (!f) { out.innerHTML = '<p class="muted">اختار صورة أولاً.</p>'; return; }
+      out.innerHTML = '<p class="muted">جارٍ القراءة محلياً...</p>';
+      const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+      const d = await api('/api/ocr', { method: 'POST', body: JSON.stringify({ image_b64: b64, lang: document.getElementById('ocr-lang').value }) });
+      if (!d.ok) { out.innerHTML = `<p style="color:var(--bad)">${esc(d.error)}</p>`; return; }
+      const a = d.analysis || {};
+      out.innerHTML = `
+        <div class="step">
+          <div>${(a.amounts_detected||[]).length ? '<strong>مبالغ:</strong> ' + a.amounts_detected.map(x => `<span class="pill ok">${esc(x)}</span>`).join('') : ''}</div>
+          <div>${(a.dates_detected||[]).length ? '<strong>تواريخ:</strong> ' + a.dates_detected.map(x => `<span class="pill">${esc(x)}</span>`).join('') : ''}</div>
+          <div>${(a.warning_terms||[]).length ? '<strong>⚠️ بنود تحتاج انتباه:</strong> ' + a.warning_terms.map(x => `<span class="pill warn">${esc(x)}</span>`).join('') : ''}</div>
+        </div>
+        <textarea rows="8" readonly>${esc(d.text)}</textarea>
+        <p class="muted">${esc(d.privacy_note)}</p>
+      `;
+    };
+
+    document.getElementById('btn-ats-run').onclick = async () => {
+      const out = document.getElementById('ats-out');
+      const d = await api('/api/ats/check', {
+        method: 'POST',
+        body: JSON.stringify({
+          job_text: document.getElementById('ats-job').value,
+          cv_text: document.getElementById('ats-cv').value,
+        })
+      });
+      if (!d.ok) { out.innerHTML = `<p style="color:var(--bad)">${esc(d.error)}</p>`; return; }
+      out.innerHTML = `
+        <div class="step"><div class="score">${d.score}%</div><div>${esc(d.advice)}</div></div>
+        <div><strong>✅ كلمات موجودة (${d.matched_count}/${d.total_job_keywords}):</strong> ${(d.matched_keywords||[]).map(k => `<span class="pill ok">${esc(k)}</span>`).join('')}</div>
+        <div style="margin-top:8px;"><strong>❗ كلمات ناقصة:</strong> ${(d.missing_keywords||[]).map(k => `<span class="pill warn">${esc(k)}</span>`).join('')}</div>
+      `;
+    };
+
+    async function loadFavs() {
+      const d = await api('/api/favorites');
+      const box = document.getElementById('fav-list');
+      if (!d.ok) { box.innerHTML = `<p class="muted">${esc(d.error)}</p>`; return; }
+      box.innerHTML = (d.items || []).length ? d.items.map(it => `
+        <div class="item">
+          <div><strong>${esc(it.title)}</strong> <span class="pill">${esc(it.tag)}</span><div>${esc(it.content)}</div></div>
+          <button class="btn bad" onclick="delFav(${it.id})">حذف</button>
+        </div>
+      `).join('') : '<p class="muted">لسه ما حفظتش حاجة في المفضلة.</p>';
+    }
+    async function delFav(id) { await api('/api/favorites?id=' + id, { method: 'DELETE' }); loadFavs(); }
+    document.getElementById('btn-fav-add').onclick = async () => {
+      const d = await api('/api/favorites', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: document.getElementById('fav-title').value,
+          tag: document.getElementById('fav-tag').value,
+          content: document.getElementById('fav-content').value,
+        })
+      });
+      if (!d.ok) { alert(d.error || 'خطأ'); return; }
+      document.getElementById('fav-title').value = '';
+      document.getElementById('fav-content').value = '';
+      loadFavs();
+    };
+
+    loadKB();
+  </script>
+</body>
+</html>

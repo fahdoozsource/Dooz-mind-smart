@@ -92,7 +92,9 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIn('id="owner-update-btn"', html)
         self.assertIn('id="auth-token-details"', html)
         self.assertNotIn('id="calc-run-btn"', html)
-        self.assertIn("if (m) m.classList.add('open');", html)
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/zimil-v2.js", timeout=5) as rjs:
+            v2_js = rjs.read().decode("utf-8")
+        self.assertIn("if (m) m.classList.add('open');", v2_js)
         self.assertNotIn("if (m) m.classList.add('show');", html)
         self.assertIn('id="media-local-btn"', html)
         self.assertIn('id="media-yt-btn"', html)
@@ -111,7 +113,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.4.0")
+        self.assertEqual(health["version"], "2.4.3")
         self.assertIn("tools_count", health)
         self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)
@@ -133,10 +135,12 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIn("settings-auth-card", html)
         self.assertIn('placeholder="وسوم..."', html)
         # Regression check: stopSpeaking must clear handlers before removing src (no double-voice echo)
-        self.assertIn("oldAudio.onerror = null;", html)
-        self.assertIn("oldAudio.removeAttribute('src');", html)
-        self.assertNotIn("activeAudio.src = '';", html)
-        self.assertIn("ttsSeq", html)
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/app.js", timeout=5) as rjs2:
+            app_js_src = rjs2.read().decode("utf-8")
+        self.assertIn("oldAudio.onerror = null;", app_js_src)
+        self.assertIn("oldAudio.removeAttribute('src');", app_js_src)
+        self.assertNotIn("activeAudio.src = '';", app_js_src)
+        self.assertIn("ttsSeq", app_js_src)
 
     def test_chat_lifecycle_and_sse_stream(self) -> None:
         status, raw, _ = self._req("/chat", "POST", {"prompt": "/calc 2**3**2"})

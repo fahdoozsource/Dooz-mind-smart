@@ -19,14 +19,14 @@ C_GRAY = "\033[0;37m"      # Docs & Misc
 C_DIM = "\033[2;37m"
 
 GROUPS: list[tuple[str, str, list[str]]] = [
-    ("CORE AI & BRAIN", C_CYAN, ["agent.py", "agents.py", "router_memory.py", "zimil_suite.py", "analyze_me.py", "coaches_hub.py", "shared_brain.py", "goal_hub.py", "phone_actions.py", "voice_guard.py", "providers_extra.py", "system_directive.txt"]),
-    ("WEB SERVER & UI", C_BLUE, ["web_app.py", "ui", "tools"]),
+    ("CORE AI & BRAIN", C_CYAN, ["agent.py", "agents.py", "logic_brain.py", "v241_toolkit.py", "router_memory.py", "router_text_utils.py", "router_providers.py", "zimil_suite.py", "analyze_me.py", "coaches_hub.py", "shared_brain.py", "goal_hub.py", "phone_actions.py", "voice_guard.py", "providers_extra.py", "system_directive.txt"]),
+    ("WEB SERVER & UI", C_BLUE, ["web_app.py", "web_routes_hub.py", "telegram_bot.py", "ui", "tools"]),
     ("SECURITY & CONFIG", C_YELLOW, ["auth.py", "backup.py", "privacy_packs.py", "config.py", ".env", ".env.example", ".gitignore", "Dockerfile", "requirements.txt"]),
     ("SCRIPTS & CLI", C_GREEN, ["scripts"]),
     ("CLOUDFLARE & EDGE", C_MAGENTA, ["cloudflare"]),
     ("DATA & MEMORY", C_MAGENTA, ["data"]),
     ("TESTS & QA", C_RED, ["tests"]),
-    ("DOCS & NOTES", C_GRAY, ["README.md", "HANDOFF.md", "DOOZ_WORKFLOW.md", "CONTINUITY.md"]),
+    ("DOCS & NOTES", C_GRAY, ["README.md", "HANDOFF.md", "DOOZ_WORKFLOW.md", "CONTINUITY.md", "docs"]),
 ]
 
 
