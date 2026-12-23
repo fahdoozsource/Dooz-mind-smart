@@ -10,7 +10,9 @@ while [ -L "$SOURCE_PATH" ]; do
 done
 REPO_DIR="${DOOZ_HOME:-$(cd -P "$(dirname "$SOURCE_PATH")/.." && pwd)}"
 if [ ! -f "$REPO_DIR/web_app.py" ]; then
-  if [ -f "$HOME/zimil_dooz/web_app.py" ]; then
+  if [ -f "$HOME/zimil/web_app.py" ]; then
+    REPO_DIR="$HOME/zimil"
+  elif [ -f "$HOME/zimil_dooz/web_app.py" ]; then
     REPO_DIR="$HOME/zimil_dooz"
   elif [ -f "$HOME/dooz_mind_smart/web_app.py" ]; then
     REPO_DIR="$HOME/dooz_mind_smart"

@@ -317,6 +317,14 @@ class AgentMemoryHub:
                         last_run_at REAL NOT NULL DEFAULT 0.0,
                         created_at REAL NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS agent_attempts (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        agent_id TEXT NOT NULL,
+                        ok_first_try INTEGER NOT NULL DEFAULT 1,
+                        attempts INTEGER NOT NULL DEFAULT 1,
+                        task_kind TEXT NOT NULL DEFAULT 'general',
+                        created_at REAL NOT NULL
+                    );
                     """
                 )
                 # Lightweight migration for older v2.3.2 DBs missing context_note
@@ -1398,4 +1406,103 @@ def get_connector_guide(query: str = "") -> dict[str, Any]:
             ),
         }],
     }
+
+
+# ==== v2.3.4: Live Drift Guard, 13-Agent Leaderboard & Multi-Voice Catalog ====
+_DRIFT_TOPIC_RE = re.compile(
+    r"(gemini|gpt|claude|llama|mistral|groq|openrouter|cloudflare|api|pricing|price|free tier|version|release|deprecated|نموذج|إصدار|سعر|تسعير|مجاني|باقة|محدث|تحديث)",
+    re.I,
+)
+
+
+def check_memory_drift(memory_store: Any, max_age_days: int = 14) -> dict[str, Any]:
+    """Scan verified lessons for fast-changing topics that may need fresh web re-verification."""
+    now = time.time()
+    cutoff = max(1, int(max_age_days)) * 86400
+    items: list[dict[str, Any]] = []
+    for row in memory_store.list_lessons(limit=200, status="verified"):
+        blob = f"{row.get('title') or ''} {row.get('tags') or ''} {row.get('plain_summary') or ''}"
+        if not _DRIFT_TOPIC_RE.search(blob):
+            continue
+        ref_ts = max(float(row.get("reviewed_at") or 0.0), float(row.get("created_at") or 0.0))
+        age_days = round((now - ref_ts) / 86400.0, 1) if ref_ts else 999.0
+        if (now - ref_ts) >= cutoff:
+            items.append({
+                "id": int(row["id"]),
+                "title": str(row.get("title") or "")[:90],
+                "age_days": age_days,
+                "reason": "موضوع تقني سريع التغيّر — مرّ عليه أكثر من أسبوعين بدون مراجعة حية.",
+                "status": "needs_refresh",
+            })
+    return {"ok": True, "max_age_days": max_age_days, "flagged_count": len(items), "items": items}
+
+
+def record_agent_attempt(db_path: Path, agent_id: str, ok_first_try: bool, attempts: int = 1, task_kind: str = "general") -> dict[str, Any]:
+    aid = (agent_id or "bashmodeer").strip()[:40]
+    att = max(1, min(10, int(attempts or 1)))
+    now = time.time()
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            conn.execute(
+                "INSERT INTO agent_attempts (agent_id, ok_first_try, attempts, task_kind, created_at) VALUES (?, ?, ?, ?, ?)",
+                (aid, 1 if ok_first_try else 0, att, (task_kind or "general").strip()[:40], now),
+            )
+            conn.commit()
+    return {"ok": True, "agent_id": aid, "ok_first_try": bool(ok_first_try), "attempts": att}
+
+
+def get_agent_leaderboard(db_path: Path) -> dict[str, Any]:
+    from agents import AGENT_ROSTER
+
+    stats: dict[str, dict[str, Any]] = {}
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT agent_id,
+                           COUNT(*) AS total,
+                           SUM(ok_first_try) AS first_ok,
+                           AVG(attempts) AS avg_attempts
+                    FROM agent_attempts
+                    GROUP BY agent_id
+                    """
+                ).fetchall()
+                for r in rows:
+                    stats[str(r["agent_id"])] = {
+                        "total": int(r["total"] or 0),
+                        "first_ok": int(r["first_ok"] or 0),
+                        "avg_attempts": round(float(r["avg_attempts"] or 1.0), 2),
+                    }
+            except Exception:
+                pass
+    board: list[dict[str, Any]] = []
+    for ag in AGENT_ROSTER:
+        aid = str(ag.get("id") or "")
+        st = stats.get(aid) or {"total": 0, "first_ok": 0, "avg_attempts": 0.0}
+        rate = round((st["first_ok"] / st["total"]) * 100, 1) if st["total"] else 100.0
+        needs_hr = st["total"] >= 2 and rate < 85.0
+        board.append({
+            "id": aid,
+            "name": str(ag.get("name_ar") or ag.get("name") or aid),
+            "role": str(ag.get("role") or ""),
+            "total": st["total"],
+            "first_try_rate": rate,
+            "avg_attempts": st["avg_attempts"],
+            "needs_hr_coaching": needs_hr,
+        })
+    board.sort(key=lambda x: (x["total"] == 0, x["first_try_rate"]))
+    coaching_queue = [b["name"] for b in board if b["needs_hr_coaching"]]
+    return {"ok": True, "items": board, "coaching_queue": coaching_queue}
+
+
+VOICE_PRESET_CATALOG: list[dict[str, Any]] = [
+    {"id": "ar-eg-salma", "name": "سلمى (مصري — نسائي)", "gender": "female", "lang": "ar-EG", "engine": "browser/edge-tts", "zero_api": True},
+    {"id": "ar-eg-shakir", "name": "شاكر (مصري — رجالي)", "gender": "male", "lang": "ar-EG", "engine": "browser/edge-tts", "zero_api": True},
+    {"id": "ar-sa-zariyah", "name": "زارية (فصحى حديثة — نسائي)", "gender": "female", "lang": "ar-SA", "engine": "browser/edge-tts", "zero_api": True},
+    {"id": "ar-sa-hamed", "name": "حامد (فصحى حديثة — رجالي)", "gender": "male", "lang": "ar-SA", "engine": "browser/edge-tts", "zero_api": True},
+    {"id": "en-us-aria", "name": "Aria (English — Female)", "gender": "female", "lang": "en-US", "engine": "browser/edge-tts", "zero_api": True},
+    {"id": "en-us-guy", "name": "Guy (English — Male)", "gender": "male", "lang": "en-US", "engine": "browser/edge-tts", "zero_api": True},
+    {"id": "sherpa-onnx-selfhost", "name": "Sherpa-ONNX (صوتك الخاص مفتوح المصدر على سيرفر سحابي مجاني)", "gender": "custom", "lang": "multi", "engine": "sherpa-onnx", "zero_api": True},
+]
 
