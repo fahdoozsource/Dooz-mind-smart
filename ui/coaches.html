@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>الكوتش والعقل المشترك | Zimil Ai v2.3.9</title>
+  <title>الكوتش والعقل المشترك | Zimil Ai v2.4.0</title>
   <style>
     :root { --bg:#0b1220; --card:#111a2e; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; }
     * { box-sizing:border-box; }
@@ -28,13 +28,22 @@
     .hidden { display:none !important; }
     pre { white-space:pre-wrap; background:#020617; padding:10px; border-radius:10px; border:1px solid var(--border); font-size:.82rem; font-family:inherit; }
     .habit-item { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#0f172a; border:1px solid var(--border); padding:10px; border-radius:12px; margin-top:8px; }
+    .qr-box { background:#fff; padding:8px; border-radius:10px; display:inline-block; margin-top:6px; max-width:190px; }
+    .qr-box svg { width:170px; height:170px; display:block; }
+    @media print {
+      body { background:#fff !important; color:#0f172a !important; padding:0 !important; }
+      .card, .mini { background:#fff !important; color:#0f172a !important; border:1px solid #cbd5e1 !important; break-inside:avoid; }
+      .btn, .btn-tab, input, select, textarea { display:none !important; }
+      pre { background:#f8fafc !important; color:#0f172a !important; border:1px solid #cbd5e1 !important; }
+      .muted { color:#334155 !important; }
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card top">
       <div>
-        <h1>🤝 مركز الكوتش والعقل المشترك <span class="badge">v2.3.9</span></h1>
+        <h1>🤝 مركز الكوتش والعقل المشترك <span class="badge">v2.4.0</span></h1>
         <div class="muted">توافق شراكة + مُدرّب مقابلات (CV ورسالة تقديم) + كوتش عادات هادي + عقل زميل المشترك الآمن.</div>
       </div>
       <div class="row row-left">
@@ -76,16 +85,16 @@
       <h3>💼 مُدرّب المقابلات والتقديم للوظيفة (HR أفندي + مرايا)</h3>
       <div class="grid">
         <select id="iv-field">
-          <option value="mobile_repair">صيانة الموبايل والهاردوير</option>
-          <option value="software">برمجة وتطوير مواقع/تطبيقات</option>
-          <option value="sales">مبيعات وتسويق</option>
-          <option value="customer_support">خدمة عملاء</option>
           <option value="general">مقابلة عامة لأي وظيفة</option>
         </select>
-        <input id="iv-role" placeholder="المسمى الوظيفي (اختياري)">
+        <input id="iv-role" placeholder="المسمى الوظيفي (مطلوب لو اخترت: مجال مخصص)">
         <input id="iv-name" placeholder="اسمك للـ CV (اختياري)">
       </div>
-      <button class="btn btn-primary" id="btn-iv-start" type="button" style="margin-top:8px;">ابدأ مقابلة تدريبية جديدة</button>
+      <div class="muted" id="iv-fields-count" style="margin-top:4px;">جاري تحميل كل المجالات...</div>
+      <div class="row row-left" style="margin-top:8px;">
+        <button class="btn btn-primary" id="btn-iv-start" type="button">ابدأ مقابلة تدريبية جديدة</button>
+        <button class="btn" id="btn-iv-pdf" type="button">🖨️ تصدير CV / التقرير PDF</button>
+      </div>
       <div id="iv-active" class="hidden" style="margin-top:10px;">
         <div class="mini" id="iv-q" style="font-weight:700;"></div>
         <div class="row row-left" style="margin:6px 0;">
@@ -139,6 +148,18 @@
         <button class="btn btn-live" id="btn-sb-add" type="button" style="margin-top:6px;">إرسال للمراجعة الآمنة</button>
       </div>
       <div id="sb-list" style="margin-top:10px;"></div>
+      <div class="mini" style="margin-top:10px;">
+        <strong>🔄 سحب التحديثات المشتركة (Auto-Sync عبر HTTPS فقط):</strong>
+        <div class="row row-left" style="margin-top:6px;">
+          <input id="sb-sync-url" placeholder="https://your-zimil-domain/api/brain/starter" style="flex:1;">
+          <button class="btn btn-primary" id="btn-sb-sync" type="button">سحب التحديثات</button>
+        </div>
+        <div class="muted" id="sb-sync-msg" style="margin-top:4px;"></div>
+      </div>
+      <div class="mini" style="margin-top:10px;">
+        <strong>📊 ذوق المستخدمين المجمّع (إحصائيات مجهولة الهوية تماماً):</strong>
+        <div id="sb-analytics" class="muted" style="margin-top:6px;">جاري التحميل...</div>
+      </div>
     </section>
   </div>
 
@@ -166,7 +187,15 @@
       if (!d.items || !d.items.length) { box.innerHTML = '<div class="muted">لا توجد جلسات شراكة بعد — أنشئ كود دعوة أو انضم بكود!</div>'; return; }
       box.innerHTML = d.items.map((p) => `
         <div class="mini" style="margin-top:8px;">
-          <div class="top"><strong>${esc(p.title)}</strong> <span class="badge">${esc(p.invite_code)}</span></div>
+          <div class="top">
+            <strong>${esc(p.title)}</strong>
+            <div class="row row-left">
+              <span class="badge">${esc(p.invite_code)}</span>
+              <button class="btn" onclick="showPartnerQR('${esc(p.invite_code)}')">📲 رابط / QR</button>
+              <button class="btn" onclick="window.print()">🖨️ PDF</button>
+            </div>
+          </div>
+          <div id="pqr-${esc(p.invite_code)}"></div>
           <div class="muted">${esc(p.creator_name)} (${p.creator_progress}/${p.total_questions}) ↔ ${esc(p.partner_name)} (${p.partner_progress}/${p.total_questions})</div>
           ${p.next_question ? `
             <div style="margin-top:6px;"><strong>السؤال:</strong> ${esc(p.next_question.question)}</div>
@@ -199,6 +228,17 @@
       await jpost('/api/coaches/partner/consent', { invite_code: code, allow });
       loadPartners();
     };
+    window.showPartnerQR = async (code) => {
+      const box = el('pqr-' + code);
+      const joinUrl = `${location.origin}/coaches?join=${encodeURIComponent(code)}`;
+      const d = await (await fetch('/api/coaches/partner/qr?code=' + encodeURIComponent(code))).json();
+      if (d.has_qrencode && d.svg) {
+        box.innerHTML = `<div class="qr-box">${d.svg}</div><div class="muted">${esc(joinUrl)}</div>`;
+      } else {
+        navigator.clipboard?.writeText(joinUrl).catch(() => {});
+        box.innerHTML = `<div class="mini" style="margin-top:6px;"><strong>رابط الدعوة المباشر (اتنسخ!):</strong><br><code>${esc(joinUrl)}</code><div class="muted">${esc(d.hint || '')}</div></div>`;
+      }
+    };
     el('btn-p-create').onclick = async () => {
       const r = await jpost('/api/coaches/partner/create', { title: el('p-title').value, name: el('p-name').value });
       if (!r.ok) alert(r.error || 'خطأ'); else loadPartners();
@@ -230,8 +270,16 @@
     }
     async function loadInterviews() {
       const d = await (await fetch('/api/coaches/interview')).json();
+      if (d.fields && d.fields.length) {
+        const sel = el('iv-field');
+        const curVal = sel.value || 'mobile_repair';
+        sel.innerHTML = d.fields.map((f) => `<option value="${esc(f.key)}">${esc(f.label)}</option>`).join('');
+        if (d.fields.some((f) => f.key === curVal)) sel.value = curVal;
+        el('iv-fields-count').textContent = `متاح الآن ${d.fields.length} مجال مهني وحرفي + خيار كتابة أي وظيفة مخصصة!`;
+      }
       if (d.items && d.items.length) renderIv(d.items[0]);
     }
+    el('btn-iv-pdf').onclick = () => window.print();
     el('btn-iv-start').onclick = async () => {
       const r = await jpost('/api/coaches/interview/start', { field_key: el('iv-field').value, target_role: el('iv-role').value, candidate_name: el('iv-name').value });
       if (r.ok) renderIv(r.session);
@@ -304,7 +352,26 @@
       el('sb-new-q').value = ''; el('sb-new-a').value = '';
       loadShared();
     };
+    el('btn-sb-sync').onclick = async () => {
+      const url = el('sb-sync-url').value.trim();
+      if (!url) return;
+      el('sb-sync-msg').textContent = 'جاري سحب التحديثات بأمان...';
+      const r = await jpost('/api/brain/shared/pull-url', { url });
+      el('sb-sync-msg').textContent = r.ok ? `تمت المزامنة: +${r.added} معلومة جديدة، ${r.skipped} مكررة/مرفوضة.` : (r.error || 'تعذر السحب.');
+      if (r.ok) loadShared();
+    };
+    const origLoadShared = loadShared;
+    loadShared = async function(q) {
+      await origLoadShared(q);
+      try {
+        const an = await (await fetch('/api/analytics/summary')).json();
+        const b = (an.buckets || []).map((x) => `<span class="badge">${esc(x.label)}: ${x.count}</span>`).join(' ');
+        el('sb-analytics').innerHTML = `إجمالي الاستخدام المجهول: <strong>${an.total_hits || 0}</strong> | معرفة موثّقة: <strong>${an.verified_shared_entries || 0}</strong><div class="row row-left" style="margin-top:6px;">${b || 'لا توجد إحصائيات بعد.'}</div><div style="margin-top:4px;">${esc(an.privacy_note || '')}</div>`;
+      } catch (_) {}
+    };
 
+    const _joinParam = new URLSearchParams(location.search).get('join');
+    if (_joinParam) { el('p-code').value = _joinParam.toUpperCase(); }
     loadPartners();
   </script>
 </body>
