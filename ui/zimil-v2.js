@@ -1,0 +1,1727 @@
+    (function () {
+      const zEl = (id) => document.getElementById(id);
+      const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      let toastTimer = null;
+      let currentUndoId = null;
+
+      function zToast(msg, undoDecisionId) {
+        const box = zEl('zimil-toast');
+        const txt = zEl('zimil-toast-msg');
+        const btn = zEl('zimil-toast-undo');
+        if (!box || !txt || !btn) return;
+        txt.textContent = msg;
+        currentUndoId = undoDecisionId || null;
+        btn.style.display = currentUndoId ? 'inline-block' : 'none';
+        box.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => box.classList.remove('show'), currentUndoId ? 9000 : 3200);
+      }
+
+      const undoToastBtn = zEl('zimil-toast-undo');
+      if (undoToastBtn) {
+        undoToastBtn.onclick = async () => {
+          if (!currentUndoId) return;
+          const r = await fetch('/api/decisions/undo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: currentUndoId }),
+          });
+          const d = await r.json();
+          zToast(d.ok ? 'تم التراجع بنجاح وإرجاع الحالة السابقة.' : (d.error || 'تعذر التراجع.'));
+          loadDecisions();
+        };
+      }
+
+      function fmtSec(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        if (s >= 3600) return `${Math.floor(s / 3600)}س ${Math.floor((s % 3600) / 60)}د`;
+        if (s >= 60) return `${Math.floor(s / 60)}د ${s % 60}ث`;
+        return `${s}ث`;
+      }
+
+      function openZModal(id) {
+        const ov = zEl('overlay');
+        const m = zEl(id);
+        if (ov) ov.classList.add('open');
+        if (m) m.classList.add('open');
+      }
+      function closeZModal(id) {
+        const m = zEl(id);
+        if (m) m.classList.remove('open');
+        const anyOpen = document.querySelector('.modal.open, .drawer.open');
+        const ov = zEl('overlay');
+        if (!anyOpen && ov) ov.classList.remove('open');
+      }
+      document.querySelectorAll('[data-close="modal-zimil-hub"], [data-close="modal-media"], [data-close="modal-image-gen"]').forEach((btn) => {
+        btn.addEventListener('click', () => closeZModal(btn.getAttribute('data-close')));
+      });
+      const zOv = zEl('overlay');
+      if (zOv) {
+        zOv.addEventListener('click', () => {
+          ['modal-zimil-hub', 'modal-media', 'modal-image-gen'].forEach((id) => {
+            const m = zEl(id);
+            if (m) m.classList.remove('open');
+          });
+        });
+      }
+
+      // Copy entire active chat
+      const copyAllBtn = zEl('btn-copy-all');
+      if (copyAllBtn) {
+        copyAllBtn.onclick = async () => {
+          try {
+            const r = await fetch('/api/chats');
+            const d = await r.json();
+            const chats = d.chats || [];
+            const active = chats.find((c) => c.id === d.active_id) || chats[0];
+            if (!active || !(active.messages || []).length) {
+              zToast('لا توجد رسائل لنسخها بعد.');
+              return;
+            }
+            const fullText = active.messages.map((m) => `${m.role === 'user' ? 'أنت' : 'زميل دوز'}: ${m.content}`).join('\n\n---\n\n');
+            await navigator.clipboard.writeText(fullText);
+            zToast(`تم نسخ المحادثة كاملة (${active.messages.length} رسالة).`);
+          } catch (_) {
+            zToast('تعذر النسخ التلقائي — تأكد من صلاحية الحافظة.');
+          }
+        };
+      }
+
+      // Quiet auto-hiding digest banner (ذات نفسي / المِستر)
+      let _digestHideTimer = null;
+      let _digestDismissedKey = '';
+      async function loadDigest() {
+        try {
+          const r = await fetch('/api/memory/digest');
+          if (!r.ok) return;
+          const d = await r.json();
+          const b = zEl('zimil-digest-banner');
+          const t = zEl('zimil-digest-text');
+          if (!b || !t) return;
+          if (d.has_updates) {
+            const key = `${d.candidate_count || 0}:${d.pending_models_count || 0}`;
+            if (key === _digestDismissedKey) {
+              b.classList.remove('show');
+              return;
+            }
+            const parts = [];
+            if (d.candidate_count > 0) parts.push(`${d.candidate_count} درس للمراجعة (افتح الذاكرة)`);
+            if (d.pending_models_count > 0) parts.push(`${d.pending_models_count} نموذج مجاني جديد بالرادار`);
+            t.textContent = `ذات نفسي: ${parts.join(' • ')}`;
+            b.dataset.digestKey = key;
+            b.classList.add('show');
+            if (_digestHideTimer) clearTimeout(_digestHideTimer);
+            _digestHideTimer = setTimeout(() => {
+              _digestDismissedKey = key;
+              b.classList.remove('show');
+            }, 12000);
+          } else {
+            b.classList.remove('show');
+          }
+        } catch (_) {}
+      }
+      const digestOpen = zEl('zimil-digest-open');
+      if (digestOpen) digestOpen.onclick = () => {
+        const b = zEl('zimil-digest-banner');
+        if (b) b.classList.remove('show');
+        const mb = zEl('btn-memory');
+        if (mb) mb.click();
+      };
+      const digestClose = zEl('zimil-digest-close');
+      if (digestClose) digestClose.onclick = () => {
+        if (_digestHideTimer) clearTimeout(_digestHideTimer);
+        const b = zEl('zimil-digest-banner');
+        if (b) {
+          _digestDismissedKey = b.dataset.digestKey || _digestDismissedKey;
+          b.classList.remove('show');
+        }
+      };
+
+      // 1-Box smart lesson parser
+      const parseBtn = zEl('quick-lesson-parse-btn');
+      if (parseBtn) {
+        parseBtn.onclick = async () => {
+          const raw = (zEl('quick-lesson-input')?.value || '').trim();
+          const box = zEl('quick-lesson-preview');
+          if (!raw || !box) return;
+          const r = await fetch('/api/memory/parse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: raw }),
+          });
+          const d = await r.json();
+          if (!d.ok) { zToast(d.error || 'تعذر تحليل الجملة.'); return; }
+          const pv = d.preview;
+          box.style.display = 'block';
+          box.innerHTML = `
+            <div><strong>${esc(pv.kind)}</strong> • ${esc(pv.title)}</div>
+            <div style="opacity:.85;margin:4px 0;">الحل: ${esc(pv.fix)}</div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button class="btn-primary" id="ql-confirm-btn" type="button" style="flex:1;padding:5px 8px;">تأكيد وحفظ بالذاكرة</button>
+              <button class="btn-secondary" id="ql-cancel-btn" type="button" style="padding:5px 8px;">إلغاء</button>
+            </div>`;
+          zEl('ql-cancel-btn').onclick = () => { box.style.display = 'none'; };
+          zEl('ql-confirm-btn').onclick = async () => {
+            const sr = await fetch('/api/memory', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(pv),
+            });
+            const sd = await sr.json();
+            if (sd.ok) {
+              zToast('تم حفظ الدرس بنجاح في الذاكرة.');
+              zEl('quick-lesson-input').value = '';
+              box.style.display = 'none';
+              loadDecisions();
+            } else {
+              zToast(sd.error || 'تعذر حفظ الدرس.');
+            }
+          };
+        };
+      }
+
+      // 24-hour Decision Log + 5-min Undo
+      async function loadDecisions() {
+        const list = zEl('zimil-decisions-list');
+        if (!list) return;
+        try {
+          const r = await fetch('/api/decisions');
+          if (!r.ok) return;
+          const d = await r.json();
+          const items = d.items || [];
+          if (!items.length) {
+            list.innerHTML = '<div class="small-muted">لا توجد قرارات خلال آخر 24 ساعة.</div>';
+            return;
+          }
+          list.innerHTML = items.map((it) => `
+            <div class="zimil-decision-item">
+              <div style="display:flex;justify-content:space-between;gap:6px;">
+                <strong>${esc(it.title)}</strong>
+                <span class="badge">يُحذف خلال ${fmtSec(it.ttl_remaining_sec)}</span>
+              </div>
+              <div class="small-muted">${esc(it.summary || it.action)}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${it.can_undo ? `<button class="mini-btn" data-zundo="${it.id}" type="button">تراجع (${fmtSec(it.undo_remaining_sec)})</button>` : (it.undone ? '<span class="badge">تم التراجع</span>' : '<span class="badge">انتهت مهلة الـ5د</span>')}
+                <button class="mini-btn" data-zdel="${it.id}" type="button">حذف من السجل</button>
+              </div>
+            </div>`).join('');
+          list.querySelectorAll('[data-zundo]').forEach((b) => {
+            b.onclick = async () => {
+              const ur = await fetch('/api/decisions/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zundo) }) });
+              const ud = await ur.json();
+              zToast(ud.ok ? 'تم التراجع عن القرار.' : (ud.error || 'تعذر التراجع.'));
+              loadDecisions();
+            };
+          });
+          list.querySelectorAll('[data-zdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/decisions?id=${encodeURIComponent(b.dataset.zdel)}`, { method: 'DELETE' });
+              loadDecisions();
+            };
+          });
+        } catch (_) {}
+      }
+      const decRef = zEl('decisions-refresh-btn');
+      if (decRef) decRef.onclick = loadDecisions;
+      const memBtn = zEl('btn-memory');
+      if (memBtn) memBtn.addEventListener('click', () => setTimeout(loadDecisions, 220));
+
+      // Zimil Hub Modal (6 tabs)
+      async function renderHubTab(tab) {
+        const body = zEl('zimil-hub-body');
+        if (!body) return;
+        document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => t.classList.toggle('active', t.dataset.ztab === tab));
+        body.innerHTML = '<div class="small-muted">جاري التحميل...</div>';
+
+        if (tab === 'agents') {
+          const d = await (await fetch('/api/agents')).json();
+          const votes = d.votes || [];
+          body.innerHTML = `<div class="small-muted" style="margin-bottom:4px;">كل وكيل له <strong>مكتب واحد محدد</strong> وحدود واضحة — ممنوع تداخل الاختصاصات!</div>
+            <div class="zimil-agent-grid">${(d.agents || []).map((a) => `
+            <div class="zimil-agent-card" style="border-color:${esc(a.color)}44;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                <strong style="color:${esc(a.color)};">${esc(a.icon)} ${esc(a.name)}</strong>
+                <span class="badge" style="font-size:0.62rem;">🧠 ${a.memory_count || 0}</span>
+              </div>
+              <div style="font-size:0.7rem;opacity:.9;margin-bottom:2px;">🏢 ${esc(a.office || a.role)}</div>
+              <div class="small-muted">${esc(a.description)}</div>
+              ${a.boundaries ? `<div style="font-size:0.66rem;color:#94a3b8;margin-top:3px;border-top:1px dashed rgba(148,163,184,0.2);padding-top:3px;">🚧 ${esc(a.boundaries)}</div>` : ''}
+            </div>`).join('')}</div>
+            ${votes.length ? `<div class="zimil-menu-group-title" style="margin-top:8px;">🗳️ سجل التصويت الجماعي وتصحيح الأخطاء</div>
+              ${votes.slice(0, 5).map((v) => `<div class="zimil-decision-item"><div style="display:flex;justify-content:space-between;"><strong>${esc(v.target_agent)}</strong><span class="badge ${v.status === 'approved' ? 'ok' : ''}">${esc(v.status)} (${v.agree}/${v.disagree})</span></div><div class="small-muted">${esc(v.issue)}</div></div>`).join('')}` : ''}`;
+          return;
+        }
+        if (tab === 'audit') {
+          const d = await (await fetch('/api/audit/status')).json();
+          const pending = d.pending || [];
+          const hrs = d.interval_hours || 72;
+          const cleanHrs = d.cleanup_interval_hours || 240;
+          body.innerHTML = `
+            <div class="zimil-decision-item" style="background:rgba(15,23,42,0.72);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="small-muted"><strong>غربال (فحص النماذج والدروس):</strong> كل <strong>${Math.round(hrs/24)} أيام (${hrs} ساعة)</strong> — بموافقتك فقط!</span>
+                <button class="btn-primary" id="zaud-run" type="button" style="padding:5px 10px;">🔍 فحص الآن</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>غربال (تنظيف وصيانة شاملة):</strong> كل <strong>${Math.round(cleanHrs/24)} أيام (${cleanHrs} ساعة)</strong> — كاش + ترتيب وسوم + VACUUM (ممنوع مسح محادثاتك!).</span>
+                <button class="btn-secondary" id="zaud-clean" type="button" style="padding:5px 10px;">🧹 تنظيف شامل الآن</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>🕸️ خريطة المعرفة والتعارضات:</strong> يربط الدروس المتشابهة (للدمج) ويمسك المتعاكسة (لمنع اللخبطة) + مراجعة الدروس القديمة (>60 يوم).</span>
+                <button class="btn-secondary" id="zaud-graph" type="button" style="padding:5px 10px;">🕸️ افحص الخريطة</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>🌊 رادار تحديث الذاكرة (Live Drift Guard):</strong> يكتشف أي درس تقني قديم (نماذج/أسعار/API مر عليها >14 يوم) لتحديثه فوراً.</span>
+                <button class="btn-secondary" id="zaud-drift" type="button" style="padding:5px 10px;">🌊 افحص التحديثات</button>
+              </div>
+              <div id="zaud-graph-out" class="small-muted" style="margin-top:6px;display:none;"></div>
+              <div id="zaud-drift-out" class="small-muted" style="margin-top:6px;display:none;"></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${pending.length ? pending.map((f) => `
+                <div class="zimil-decision-item">
+                  <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+                    <strong>${esc(f.title)}</strong>
+                    <span class="badge ${f.kind === 'stale_review' ? 'ok' : 'danger'}">${f.kind === 'dead_model' ? 'نموذج ضعيف' : f.kind === 'stale_review' ? 'تجديد ثقة (>60 يوم)' : 'درس مكرر'}</span>
+                  </div>
+                  <div class="small-muted">${esc(f.reason)}</div>
+                  <div style="display:flex;gap:6px;">
+                    <button class="btn-primary" data-zares="approve" data-zaid="${f.id}" type="button" style="padding:4px 10px;">موافقة وتنفيذ</button>
+                    <button class="btn-secondary" data-zares="reject" data-zaid="${f.id}" type="button" style="padding:4px 10px;">رفض</button>
+                  </div>
+                </div>`).join('') : '<div class="small-muted">✅ الذاكرة والنماذج نظيفة — لا توجد ملاحظات معلقة حالياً.</div>'}
+            </div>
+            <details style="margin-top:6px;padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.22);" open>
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🧰 مساعد جسر: ربط وتثبيت الأدوات الناقصة بسهولة</summary>
+              <div id="zaud-helper-box" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"><span class="small-muted">جاري التحميل...</span></div>
+            </details>`;
+          zEl('zaud-run').onclick = async () => {
+            zToast('جاري تشغيل فحص النماذج والدروس...');
+            const r = await (await fetch('/api/audit/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) })).json();
+            zToast(`اكتمل الفحص • ${r.new_findings || 0} ملاحظة جديدة.`);
+            renderHubTab('audit');
+          };
+          zEl('zaud-clean').onclick = async () => {
+            zToast('جاري التنظيف الشامل وتحسين قاعدة البيانات...');
+            const c = await (await fetch('/api/audit/cleanup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) })).json();
+            zToast(c.ok ? `تم التنظيف • كاش محذوف: ${c.expired_cache_removed} • وسوم منسّقة: ${c.tags_normalized} • توفير: ${c.saved_bytes}B` : 'تعذر التنظيف');
+          };
+          zEl('zaud-graph').onclick = async () => {
+            const out = zEl('zaud-graph-out');
+            if (out) { out.style.display = 'block'; out.textContent = 'جاري تحليل تشابه وتعارض الدروس...'; }
+            const g = await (await fetch('/api/memory/graph/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            if (!out) return;
+            const items = g.items || [];
+            out.innerHTML = g.ok
+              ? `✅ روابط جديدة: <strong>${g.links_added || 0}</strong> • تعارضات مكتشفة: <strong>${g.contradictions_found || 0}</strong>` +
+                (items.slice(0, 6).map((x) => `<div style="margin-top:5px;padding:4px;border-radius:8px;background:rgba(15,23,42,0.5);">• درس #${x.from_id} ↔ #${x.to_id}: <strong>${esc(x.relation === 'contradicts' ? '⚠️ تعارض' : x.relation === 'similar' ? '🔁 مشابه للدمج' : '➕ متكامل')}</strong> (${Math.round((x.score||0)*100)}%) — ${esc(x.note)}${x.context_note ? `<div style="color:#fde68a;">📌 السياق: ${esc(x.context_note)}</div>` : ''}</div>`).join(''))
+              : '❌ تعذر الفحص';
+          };
+          if (zEl('zaud-drift')) zEl('zaud-drift').onclick = async () => {
+            const out = zEl('zaud-drift-out');
+            if (out) { out.style.display = 'block'; out.textContent = 'جاري فحص الدروس سريعة التغيّر...'; }
+            const dr = await (await fetch('/api/drift/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"days":14}' })).json();
+            if (!out) return;
+            out.innerHTML = dr.ok
+              ? `🌊 دروس تحتاج تحديث (>14 يوم): <strong>${dr.flagged_count || 0}</strong>` +
+                (dr.items || []).slice(0, 5).map((x) => `<div>• <strong>${esc(x.title)}</strong> (${x.age_days} يوم) — ${esc(x.reason)}</div>`).join('')
+              : '❌ تعذر الفحص';
+          };
+          body.querySelectorAll('[data-zares]').forEach((b) => {
+            b.onclick = async () => {
+              const rr = await (await fetch('/api/audit/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zaid), action: b.dataset.zares }) })).json();
+              zToast(rr.ok ? (b.dataset.zares === 'approve' ? 'تم التنفيذ بنجاح!' : 'تم الرفض.') : (rr.error || 'خطأ'));
+              renderHubTab('audit');
+            };
+          });
+          fetch('/api/tools/helper').then((r) => r.json()).then((hd) => {
+            const box = zEl('zaud-helper-box');
+            if (!box || !hd.ok) return;
+            box.innerHTML = (hd.items || []).map((t) => `
+              <div class="zimil-decision-item" style="padding:7px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <strong>${esc(t.name)}</strong>
+                  <span class="badge ${t.ready ? 'ok' : ''}">${t.ready ? 'جاهز ✅' : (t.auth_needed === 'login' ? 'يحتاج تسجيل دخول' : (t.kind === 'github_cloud' ? 'سحابي/GitHub' : 'أمر Termux'))}</span>
+                </div>
+                <div class="small-muted">${esc(t.why)}</div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <code dir="ltr" style="font-size:0.68rem;padding:2px 6px;border-radius:6px;background:rgba(2,6,23,0.7);color:#bae6fd;">${esc(t.command)}</code>
+                  <button class="mini-btn" type="button" data-copy-cmd="${esc(t.command)}">📋 نسخ</button>
+                  ${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener" style="font-size:0.7rem;color:#38bdf8;">اربط / افتح ↗</a>` : ''}
+                </div>
+              </div>`).join('');
+            box.querySelectorAll('[data-copy-cmd]').forEach((cb) => {
+              cb.onclick = () => {
+                navigator.clipboard?.writeText(cb.dataset.copyCmd || '');
+                zToast('تم نسخ الأمر — الصقه في Termux!');
+              };
+            });
+          }).catch(() => {});
+          return;
+        }
+        if (tab === 'skills') {
+          const d = await (await fetch('/api/skills')).json();
+          const installed = d.installed || [];
+          const curated = d.curated || [];
+          const instRepos = new Set(installed.map((s) => s.repo));
+          body.innerHTML = `
+            <div class="small-muted">مهارات <strong>SKILL.md</strong> الجاهزة (مثل Claude Code): تُحمّل كإرشادات Markdown <strong>فقط</strong> بدون تشغيل أي كود — ويفحصها <strong>حارس</strong> قبل الحفظ.</div>
+            <div style="display:flex;gap:6px;">
+              <input class="field-input" id="zsk-repo" type="text" placeholder="owner/repo أو رابط GitHub" dir="ltr" style="flex:1;">
+              <button class="btn-primary" id="zsk-install" type="button">تثبيت آمن</button>
+            </div>
+            <div class="zimil-menu-group-title" style="margin-top:4px;">حزم موصى بها (تثبيت بضغطة واحدة)</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${curated.map((c) => `
+                <div class="zimil-skill-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong>${esc(c.label)}</strong>
+                    <button class="${instRepos.has(c.repo) ? 'btn-secondary' : 'btn-primary'}" data-zsk-add="${esc(c.repo)}" type="button" style="padding:4px 10px;font-size:0.74rem;">${instRepos.has(c.repo) ? 'تحديث' : 'تثبيت'}</button>
+                  </div>
+                  <div class="small-muted">${esc(c.summary)}</div>
+                  <span class="badge" dir="ltr" style="align-self:flex-start;">${esc(c.repo)}</span>
+                </div>`).join('')}
+            </div>
+            <div class="zimil-menu-group-title" style="margin-top:6px;">المهارات المثبّتة (${installed.length})</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${installed.length ? installed.map((s) => `
+                <div class="zimil-skill-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong dir="ltr">${esc(s.repo)}</strong>
+                    <div style="display:flex;gap:5px;">
+                      <button class="mini-btn" data-zsk-tog="${esc(s.id)}" data-en="${s.enabled ? '0' : '1'}" type="button">${s.enabled ? '✅ مفعّلة' : 'موقوفة'}</button>
+                      <button class="mini-btn" data-zsk-del="${esc(s.id)}" type="button" style="border-color:rgba(248,113,113,0.45);color:#fca5a5;">حذف</button>
+                    </div>
+                  </div>
+                  <div class="small-muted">${esc(s.description || s.source_file)} • ${esc(s.source_file)} (${s.chars || 0} حرف)</div>
+                </div>`).join('') : '<div class="small-muted">لا توجد مهارات مثبّتة بعد — اضغط «تثبيت» على أي حزمة فوق.</div>'}
+            </div>`;
+          const doInstall = async (repoStr) => {
+            if (!repoStr) return;
+            zToast('جاري الفحص والتثبيت عبر حارس...');
+            const r = await (await fetch('/api/skills/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: repoStr }) })).json();
+            zToast(r.ok ? 'تم تثبيت المهارة بأمان!' : (r.error || 'تعذر التثبيت'));
+            renderHubTab('skills');
+          };
+          zEl('zsk-install').onclick = () => doInstall(zEl('zsk-repo').value.trim());
+          body.querySelectorAll('[data-zsk-add]').forEach((b) => { b.onclick = () => doInstall(b.dataset.zskAdd); });
+          body.querySelectorAll('[data-zsk-tog]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/skills/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zskTog, enabled: b.dataset.en === '1' }) });
+              renderHubTab('skills');
+            };
+          });
+          body.querySelectorAll('[data-zsk-del]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/skills/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zskDel }) });
+              renderHubTab('skills');
+            };
+          });
+          return;
+        }
+        if (tab === 'reminders') {
+          const d = await (await fetch('/api/reminders')).json();
+          const items = d.items || [];
+          body.innerHTML = `
+            <div class="small-muted">تنبيهات استباقية حقيقية يتابعها <strong>حارس</strong> لحماية السرعة والأمان والذاكرة:</div>
+            ${items.length ? items.map((r) => `
+              <div class="reminder-card ${esc(r.level || 'info')}">
+                <strong>${r.level === 'warn' ? '⚠️ ' : '💡 '}${esc(r.title)}</strong>
+                <div class="small-muted">${esc(r.detail)}</div>
+              </div>`).join('') : '<div class="small-muted">✅ لا توجد مخاطر أو تنبيهات عاجلة الآن — كله ممتاز!</div>'}`;
+          return;
+        }
+        if (tab === 'profile') {
+          const d = await (await fetch('/api/profile')).json();
+          const items = d.items || [];
+          body.innerHTML = `
+            <div class="small-muted">هنا <strong>تفضيلاتك وأسلوبك الشخصي فقط</strong> (معزول تماماً عن <strong>عقل Zimil العلمي</strong> في «الذاكرة طويلة المدى» الذي يحتفظ بالحقائق والأخطاء المُصححة لكل المستخدمين).</div>
+            <button class="btn-secondary" id="zp-open-mem" type="button" style="align-self:flex-start;">🧠 فتح ذاكرة Zimil العلمية</button>
+            <div style="display:flex;gap:6px;">
+              <input class="field-input" id="zp-key" type="text" placeholder="عنوان مختصر (مثلاً style_tone)" style="flex:1;" dir="ltr">
+              <input class="field-input" id="zp-val" type="text" placeholder="أسلوبك أو تفضيلك..." style="flex:2;">
+              <button class="btn-primary" id="zp-add" type="button">حفظ</button>
+            </div>
+            <div id="zp-list" style="display:flex;flex-direction:column;gap:6px;">
+              ${items.length ? items.map((f) => `
+                <div class="zimil-prof-chip">
+                  <div><strong>${esc(f.category)}</strong> • ${esc(f.fact_value)} <span class="badge">${esc(f.source)}</span></div>
+                  <button class="mini-btn" data-pfdel="${esc(f.fact_key)}" type="button">حذف</button>
+                </div>`).join('') : '<div class="small-muted">لسه ما اتعلمش ملاحظات خاصة — كل ما تتكلم هيفهمك أكتر تلقائياً.</div>'}
+            </div>
+            ${items.length ? '<button class="btn-danger" id="zp-clear" type="button">مسح ملف أسلوبي بالكامل</button>' : ''}`;
+          if (zEl('zp-open-mem')) {
+            zEl('zp-open-mem').onclick = () => {
+              zEl('modal-zimil-hub').classList.remove('open');
+              const mb = zEl('btn-memory');
+              if (mb) mb.click();
+            };
+          }
+          zEl('zp-add').onclick = async () => {
+            const k = zEl('zp-key').value.trim() || 'note';
+            const v = zEl('zp-val').value.trim();
+            if (!v) return;
+            await fetch('/api/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category: 'preference', key: k, value: v }) });
+            renderHubTab('profile');
+          };
+          body.querySelectorAll('[data-pfdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/profile?key=${encodeURIComponent(b.dataset.pfdel)}`, { method: 'DELETE' });
+              renderHubTab('profile');
+            };
+          });
+          const clr = zEl('zp-clear');
+          if (clr) clr.onclick = async () => {
+            await fetch('/api/profile/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            renderHubTab('profile');
+          };
+          return;
+        }
+        if (tab === 'radar') {
+          const d = await (await fetch('/api/models/radar')).json();
+          const counts = d.counts || { pending: (d.items || []).length, approved: 0, dismissed: 0 };
+          const activeFilter = window._radarFilter || 'pending';
+          const listToShow = activeFilter === 'approved' ? (d.approved || []) : (activeFilter === 'dismissed' ? (d.dismissed || []) : (d.pending || d.items || []));
+          const fbCnt = d.fallback_count || 0;
+          const fbMax = d.fallback_max || 20;
+          body.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="small-muted">النماذج المضافة بالاحتياطي (<strong dir="ltr">${fbCnt}/${fbMax}</strong>) — مرتّبة الأقوى والأهم أولاً.</span>
+              <button class="btn-primary" id="zr-scan" type="button">فحص الآن</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="zimil-tab ${activeFilter === 'pending' ? 'active' : ''}" data-rf="pending" type="button">جديدة (${counts.pending})</button>
+              <button class="zimil-tab ${activeFilter === 'approved' ? 'active' : ''}" data-rf="approved" type="button">المضافة (${counts.approved})</button>
+              <button class="zimil-tab ${activeFilter === 'dismissed' ? 'active' : ''}" data-rf="dismissed" type="button">المتجاهلة (${counts.dismissed})</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${listToShow.length ? listToShow.map((m) => `
+                <div class="zimil-decision-item" style="${m.is_broken ? 'border-color:rgba(248,113,113,0.65);' : ''}">
+                  <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <strong dir="ltr">${esc(m.id)}</strong>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                      <span class="badge ${m.is_alias ? 'danger' : 'ok'}">${esc(m.role_hint || m.provider)}</span>
+                      ${m.is_broken ? `<span class="badge danger">⚠️ بايظ (${m.success_rate}%)</span>` : (m.requests ? `<span class="badge">${m.success_rate}% (${m.requests})</span>` : '')}
+                    </div>
+                  </div>
+                  <div class="small-muted" style="line-height:1.45;">
+                    <div>💪 <strong>أقوى ما فيه:</strong> ${esc(m.strength || m.summary || m.provider)}</div>
+                    <div>🎯 <strong>هينفعنا في:</strong> ${esc(m.best_for || 'احتياطي عام')}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    ${m.status === 'pending' ? `
+                      <button class="btn-primary" data-zr="approve" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">موافق وإضافة</button>
+                      <button class="btn-secondary" data-zr="dismiss" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">تجاهل</button>
+                    ` : ''}
+                    ${m.status === 'approved' ? `
+                      <button class="btn-secondary" data-zr="remove" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;border-color:rgba(248,113,113,0.5);color:#fca5a5;">${m.is_broken ? '⚠️ إزالة البايظ' : 'إزالة من الاحتياطي'}</button>
+                    ` : ''}
+                    ${m.status === 'dismissed' ? `
+                      <button class="btn-secondary" data-zr="reopen" data-zmid="${esc(m.id)}" type="button" style="padding:4px 10px;">إرجاع للمراجعة</button>
+                    ` : ''}
+                    <button class="mini-btn" data-zping="${esc(m.id)}" type="button">⚡ اختبار</button>
+                    <button class="mini-btn" data-zbench="${esc(m.id)}" type="button" style="border-color:rgba(167,139,250,0.45);color:#ddd6fe;">📊 الجودة</button>
+                    <span class="small-muted" data-zping-out="${esc(m.id)}" dir="ltr"></span>
+                  </div>
+                  <div class="small-muted" data-zbench-out="${esc(m.id)}" style="display:none;padding:6px 8px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(167,139,250,0.28);margin-top:4px;font-size:0.72rem;"></div>
+                </div>`).join('') : '<div class="small-muted">✅ القائمة نظيفة — لا توجد نماذج في هذا القسم حالياً.</div>'}
+            </div>
+            <details style="margin-top:8px;padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.22);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🌐 مزودون مجانيون إضافيون (Groq / Mistral / Cloudflare / Cohere / Cerebras / SambaNova / HF)</summary>
+              <div id="zr-providers-guide" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"><span class="small-muted">جاري التحميل...</span></div>
+            </details>`;
+          fetch('/api/providers/guide').then((r) => r.json()).then((gd) => {
+            const box = zEl('zr-providers-guide');
+            if (!box || !gd.ok) return;
+            box.innerHTML = (gd.providers || []).map((p) => `
+              <div class="zimil-decision-item" style="padding:7px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <strong>${esc(p.name)}</strong>
+                  <span class="badge ${p.configured ? 'ok' : ''}">${p.configured ? 'مربوط ✅' : esc(p.env_key)}</span>
+                </div>
+                <div class="small-muted">${esc(p.free_note)} • <em>${esc(p.best_for)}</em></div>
+                <a href="${esc(p.signup_url)}" target="_blank" rel="noopener" style="font-size:0.71rem;color:#38bdf8;">رابط الحصول على المفتاح المجاني ↗</a>
+              </div>`).join('');
+          }).catch(() => {});
+          body.querySelectorAll('[data-zbench]').forEach((b) => {
+            b.onclick = async () => {
+              const mid = b.dataset.zbench;
+              const out = body.querySelector(`[data-zbench-out="${CSS.escape(mid)}"]`);
+              if (out) { out.style.display = 'block'; out.textContent = 'جاري فحص السرعة + العربي + الكود/JSON...'; }
+              b.disabled = true;
+              try {
+                const br = await (await fetch('/api/models/radar/benchmark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: mid }) })).json();
+                if (!out) return;
+                out.innerHTML = br.ok
+                  ? `<strong>التقييم: ${br.overall_score}/10</strong> — ${esc(br.verdict)}<br>السرعة: ${esc(br.speed_label)} (<span dir="ltr">${br.latency_ms}ms</span>) • العربي: ${br.arabic_score}/10 • الكود/JSON: ${br.code_score}/10`
+                  : `❌ ${esc(br.error || 'فشل الاختبار')}`;
+              } catch (_) {
+                if (out) out.textContent = '❌ تعذر الاتصال';
+              } finally { b.disabled = false; }
+            };
+          });
+          body.querySelectorAll('[data-rf]').forEach((b) => {
+            b.onclick = () => { window._radarFilter = b.dataset.rf; renderHubTab('radar'); };
+          });
+          zEl('zr-scan').onclick = async () => {
+            zToast('جاري فحص الرادار من المزودين...');
+            const sr = await (await fetch('/api/models/radar/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            zToast(sr.ok ? `تم الفحص • ${sr.new_count || 0} نموذج جديد.` : (sr.error || 'تعذر الفحص.'));
+            window._radarFilter = 'pending';
+            renderHubTab('radar');
+            loadDigest();
+          };
+          body.querySelectorAll('[data-zping]').forEach((b) => {
+            b.onclick = async () => {
+              const mid = b.dataset.zping;
+              const outEl = body.querySelector(`[data-zping-out="${CSS.escape(mid)}"]`);
+              if (outEl) outEl.textContent = '...';
+              b.disabled = true;
+              try {
+                const pr = await (await fetch('/api/models/radar/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: mid }) })).json();
+                if (outEl) outEl.textContent = pr.ok ? `OK ${pr.latency_ms}ms` : `ERR: ${String(pr.error || '').slice(0, 40)}`;
+              } catch (e) {
+                if (outEl) outEl.textContent = 'ERR';
+              } finally {
+                b.disabled = false;
+              }
+            };
+          });
+          body.querySelectorAll('[data-zr]').forEach((b) => {
+            b.onclick = async () => {
+              const act = b.dataset.zr;
+              const rr = await (await fetch('/api/models/radar/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zmid, action: act }) })).json();
+              const msg = act === 'approve'
+                ? 'تمت إضافة النموذج للاحتياطي ونُقل لقسم المضافة!'
+                : (act === 'remove' ? 'تمت إزالة النموذج من الاحتياطي.' : (act === 'reopen' ? 'تم إرجاع النموذج للمراجعة.' : 'تم تجاهل النموذج وإخفاؤه.'));
+              zToast(rr.ok ? msg : (rr.error || 'خطأ'));
+              renderHubTab('radar');
+              loadDigest();
+            };
+          });
+          return;
+        }
+        if (tab === 'bench') {
+          const [d, sav, pbs, regs, vp, lb, vpr, docs, rts, tpls, cost, lf, goalsRes, hubRes, permsRes, notesRes, tasksRes] = await Promise.all([
+            fetch('/api/benchmark').then((r) => r.json()),
+            fetch('/api/savings').then((r) => r.json()).catch(() => ({})),
+            fetch('/api/playbooks').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/regression').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/voice/profile').then((r) => r.json()).catch(() => ({ ok: false, settings: {}, samples: [] })),
+            fetch('/api/agents/leaderboard').then((r) => r.json()).catch(() => ({ items: [], coaching_queue: [] })),
+            fetch('/api/voice/presets').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/docs').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/routines').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/templates').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/savings/cost').then((r) => r.json()).catch(() => ({})),
+            fetch('/api/live/files').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/goals').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/hub/packs').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/phone/permissions').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/notes').then((r) => r.json()).catch(() => ({ items: [] })),
+            fetch('/api/tasks').then((r) => r.json()).catch(() => ({ items: [] })),
+          ]);
+          const goalItems = goalsRes.items || [];
+          const hubItems = hubRes.items || [];
+          const permItems = permsRes.items || [];
+          const noteItems = notesRes.items || [];
+          const taskItems = tasksRes.items || [];
+          const rows = d.items || [];
+          const pbItems = pbs.items || [];
+          const regItems = regs.items || [];
+          const vpSet = vp.settings || {};
+          const vpSamples = vp.samples || [];
+          const lbItems = lb.items || [];
+          const vprItems = vpr.items || [];
+          const docItems = docs.items || [];
+          const rtItems = rts.items || [];
+          const tplItems = tpls.items || [];
+          const lfItems = lf.items || [];
+          body.innerHTML = `
+            <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(52,211,153,0.38);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong style="color:#6ee7b7;">💰 مقياس التوفير وبنك ذكاء Zimil</strong>
+                <a href="/api/memory/export/jsonl" class="mini-btn" style="text-decoration:none;color:#bae6fd;" download>⬇️ تصدير العقل (JSONL)</a>
+              </div>
+              <div class="small-muted">دروس مؤكدة: <strong>${sav.verified_lessons || 0}</strong> • وصفات مجربة: <strong>${sav.playbooks_count || 0}</strong> • استدعاءات API موفّرة: <strong>${sav.estimated_api_calls_saved || 0}</strong> (~<strong dir="ltr">${sav.estimated_tokens_saved || 0}</strong> توكن • تقديراً <strong dir="ltr">$${cost.estimated_usd_saved || 0}</strong>)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                <a href="/api/workspace/snapshot" class="mini-btn" style="text-decoration:none;color:#a7f3d0;" download>📦 نسخة المشروع ZIP</a>
+                <a href="/api/brain/pack/export" class="mini-btn" style="text-decoration:none;color:#fde68a;" download>🤝 تصدير حزمة معرفة (.json)</a>
+                <span class="badge ok">🛡️ حارس الخصوصية Live مفعّل</span>
+              </div>
+            </div>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">📂 الملفات النشطة والتعديلات لايف (${lf.total_files || 0} ملف • <span dir="ltr" style="color:#4ade80;">+${lf.total_added || 0}</span> <span dir="ltr" style="color:#f87171;">-${lf.total_deleted || 0}</span>)</summary>
+              <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
+                ${lfItems.length ? lfItems.map((f) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:8px;font-family:monospace;font-size:0.72rem;" dir="ltr"><span>${esc(f.path)}</span><span><strong style="color:#4ade80;">+${f.added}</strong> <strong style="color:#f87171;">-${f.deleted}</strong></span></div>`).join('') : '<div class="small-muted">لا توجد تغييرات مسجلة بعد.</div>'}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.34);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🎯 محرك الأهداف المتعددة / Goal Engine (${goalItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zgoal-in" type="text" placeholder="مثال: بحث منافسين + صمّم صفحة + اختبرها + جهّز PR">
+                <button class="btn-primary" id="zgoal-add" type="button" style="padding:5px 10px;">+ تقسيم الهدف على الـ 13 وكيلاً</button>
+                ${goalItems.map((g) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;"><strong>${esc(g.goal_text)} <span class="badge ${g.status === 'done' ? 'ok' : g.status === 'awaiting_approval' ? 'danger' : ''}">${g.progress_pct}%</span></strong><div style="display:flex;gap:4px;">${g.status !== 'done' ? `<button class="btn-primary" data-zgoaladv="${g.id}" data-zgoalapp="${g.status === 'awaiting_approval' ? '1' : '0'}" type="button" style="padding:3px 9px;font-size:.7rem;">${g.status === 'awaiting_approval' ? '✅ اعتماد وتنفيذ' : '▶️ الخطوة التالية'}</button>` : ''}<button class="mini-btn" data-zgoaldel="${g.id}" type="button">حذف</button></div></div><div class="small-muted" style="margin-top:4px;">${(g.steps || []).map((st) => `<div>${st.status === 'done' ? '✅' : st.status === 'awaiting_approval' ? '⏸️' : '•'} <strong>${esc(st.agent)}:</strong> ${esc(st.title)}${st.requires_approval ? ' <span class="badge">موافقة</span>' : ''}</div>`).join('')}</div></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.34);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🏆 سوق حزم المعرفة / Zimil Hub (${hubItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <div class="small-muted">كل حزمة بتتراجع أمنياً عبر <strong>حارس + غربال</strong> وتدخل كمقترحات لمراجعتك قبل التفعيل.</div>
+                ${hubItems.map((hp) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;"><strong>${esc(hp.title)} <span class="badge ok">${hp.safety && hp.safety.safe ? '🛡️ آمنة' : '⚠️ مرفوضة'}</span></strong><div style="display:flex;gap:4px;"><button class="mini-btn" data-zhubvote="${esc(hp.id)}" type="button">${hp.voted ? '⭐' : '☆'} ${hp.votes || 0}</button><button class="btn-primary" data-zhubinst="${esc(hp.id)}" type="button" style="padding:3px 9px;font-size:.7rem;">تثبيت آمن</button></div></div><div class="small-muted">${esc(hp.category)} • ${esc(hp.summary)} (${hp.lessons_count} درس، ${hp.playbooks_count} وصفة)</div></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(192,132,252,0.34);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#d8b4fe;">📱 تحكم الهاتف + الأذونات + الملاحظات (${noteItems.length}) والمهام (${taskItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+                <div style="display:flex;gap:6px;"><input class="field-input" id="zphone-cmd" type="text" placeholder="أمر صوتي/نصي: اعمل ملاحظة... / ضيف مهمة... / افتح يوتيوب" style="flex:1;"><button class="btn-primary" id="zphone-run" type="button" style="padding:5px 10px;">نفّذ</button></div>
+                <div id="zphone-out" class="small-muted"></div>
+                <div class="small-muted"><strong>🔐 الأذونات (مرة واحدة لكل نوع):</strong></div>
+                <div style="display:flex;flex-direction:column;gap:4px;">
+                  ${permItems.map((pm) => `<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:0.74rem;"><span>${esc(pm.label)} ${pm.available ? '' : '<span class="badge">تثبيت: ' + esc(pm.setup_cmd) + '</span>'}</span><button class="mini-btn" data-zperm="${esc(pm.scope)}" data-zpermst="${pm.status === 'granted' ? 'ask' : 'granted'}" type="button">${pm.status === 'granted' ? '✅ مسموح' : '🔒 اسمح مرة'}</button></div>`).join('')}
+                </div>
+                <div class="small-muted"><strong>📝 الملاحظات السريعة:</strong> ${noteItems.slice(0, 6).map((n) => `<div style="display:flex;justify-content:space-between;gap:6px;"><span>• ${esc(n.title)}</span><button class="mini-btn" data-znotedel="${n.id}" type="button">حذف</button></div>`).join('') || 'لا توجد ملاحظات بعد.'}</div>
+                <div class="small-muted"><strong>☑️ المهام:</strong> ${taskItems.slice(0, 8).map((t) => `<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><span style="text-decoration:${t.done ? 'line-through' : 'none'};">${t.done ? '✅' : '⬜'} ${esc(t.title)}</span><div style="display:flex;gap:4px;"><button class="mini-btn" data-ztasktog="${t.id}" type="button">${t.done ? 'إعادة' : 'تم'}</button><button class="mini-btn" data-ztaskdel="${t.id}" type="button">حذف</button></div></div>`).join('') || 'لا توجد مهام بعد.'}</div>
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.25);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">📘 دفتر الوصفات المجربة / Playbooks (${pbItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zpb-title" type="text" placeholder="اسم الوصفة (مثال: نشر موقع على Cloudflare)">
+                <textarea class="field-input" id="zpb-steps" rows="2" placeholder="الخطوات المجربة باختصار..."></textarea>
+                <button class="btn-primary" id="zpb-save" type="button" style="padding:5px 10px;">حفظ وصفة مجربة</button>
+                ${pbItems.map((p) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;"><strong>${esc(p.title)} <span class="badge">${p.uses || 0}×</span></strong><div style="display:flex;gap:4px;"><button class="btn-primary" data-zpbuse="${p.id}" type="button" style="padding:3px 9px;font-size:.7rem;">▶️ استخدم الآن</button><button class="mini-btn" data-zpbdel="${p.id}" type="button">حذف</button></div></div><div class="small-muted">${esc(p.steps)}</div></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(167,139,250,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#c4b5fd;">🧪 اختبارات عدم التكرار / Auto-Regression (${regItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zreg-t" type="text" placeholder="عنوان الاختبار (مثال: ربط دومين Cloudflare)">
+                <input class="field-input" id="zreg-q" type="text" placeholder="السؤال المرجعي">
+                <input class="field-input" id="zreg-mc" type="text" placeholder="لازم الرد يحتوي على (مثال: CNAME)">
+                <div style="display:flex;gap:6px;">
+                  <button class="btn-primary" id="zreg-add" type="button" style="padding:5px 10px;">+ حفظ الاختبار</button>
+                  <button class="btn-secondary" id="zreg-run" type="button" style="padding:5px 10px;">▶️ شغّل الكل (0 API)</button>
+                </div>
+                <div id="zreg-out" class="small-muted"></div>
+                ${regItems.map((c) => `<div class="small-muted">• <strong>${esc(c.title)}</strong> — <span class="badge ${c.last_status === 'pass' ? 'ok' : c.last_status === 'fail' ? 'danger' : ''}">${esc(c.last_status)}</span></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🎙️ بصمة الصوت وقفل «اسمع صوتي أنا بس» (${vpSamples.length} عينة)</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <div class="small-muted">يسجل نبرتك وطبقات صوتك في حالات مختلفة (طبيعي / تعبان / مبسوط / هادي / صوت عالي) مع عزل الضوضاء في المتصفح. <em>ملاحظة أمان: فلتر صوتي ذكي للخصوصية (وليس قفلاً بنكياً)، وتقييم النبرة غير طبي.</em></div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <select class="field-select" id="zvp-mood" style="flex:1;min-width:120px;">
+                    <option value="normal">طبيعي ومتزن</option>
+                    <option value="tired">تعبان / مجهود</option>
+                    <option value="happy">مبسوط / متحمس</option>
+                    <option value="calm">هادي / حزين</option>
+                    <option value="loud">صوت عالي / سريع</option>
+                  </select>
+                  <button class="btn-primary" id="zvp-enroll" type="button" style="padding:5px 10px;">🎙️ سجّل عينة (3ث)</button>
+                  <button class="btn-secondary" id="zvp-test" type="button" style="padding:5px 10px;">🔍 اختبر صوتي الآن</button>
+                </div>
+                <label class="small-muted" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                  <input type="checkbox" id="zvp-lock" ${vpSet.lock_enabled ? 'checked' : ''}>
+                  <span>تفعيل قفل <strong>«اسمع صوتي أنا بس»</strong> (يتجاهل الأصوات الغريبة البعيدة)</span>
+                </label>
+                <div id="zvp-out" class="small-muted"></div>
+                ${vpSamples.map((s) => `<div class="small-muted" style="display:flex;justify-content:space-between;align-items:center;"><span>• ${esc(s.label)} — F0: ${s.features?.f0_hz || 0}Hz • RMS: ${s.features?.rms || 0}</span><button class="mini-btn" data-zvpdel="${s.id}" type="button">حذف</button></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.25);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">🏆 لوحة جودة الوكلاء الـ 13 (Agent Leaderboard) • يحتاج تدريب HR: ${(lb.coaching_queue || []).length}</summary>
+              <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
+                ${(lb.coaching_queue || []).length ? `<div class="small-muted" style="color:#fde68a;">📌 يُحوّل إلى HR أفندي: ${esc((lb.coaching_queue || []).join('، '))}</div>` : ''}
+                ${lbItems.map((a) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:6px;"><span><strong>${esc(a.name)}</strong> (${a.total} مهمة)</span><span class="badge ${a.needs_hr_coaching ? 'danger' : 'ok'}">${a.first_try_rate}%</span></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(244,114,182,0.26);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#f9a8d4;">🗣️ مكتبة الأصوات (رجالي / نسائي / عربي / إنجليزي — ${vprItems.length} صوت)</summary>
+              <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
+                <div class="small-muted">الردود المسموعة تُحفظ في الكاش المحلي لتتكرر بصفر API، ومع متصفحك (Web Speech) أو <strong>Sherpa-ONNX</strong> السحابي المجاني تقدر تمتلك صوتك الخاص مستقبلاً. <em>ممنوع استنساخ صوت أي شخص بدون موافقته الصريحة.</em></div>
+                ${vprItems.map((v) => `<div class="small-muted">• <strong>${esc(v.name)}</strong> — <span class="badge ok">${esc(v.lang)}</span> (${esc(v.engine)})</div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(96,165,250,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#93c5fd;">🧾 ملفاتي الشخصية / Ask My PDFs (${docItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zdoc-name" type="text" placeholder="اسم الملف (مثال: عقد الشقة أو مذكرة الشبكات)">
+                <textarea class="field-input" id="zdoc-body" rows="2" placeholder="الصق نص الملف أو الـ PDF هنا لحفظه محلياً..."></textarea>
+                <button class="btn-primary" id="zdoc-add" type="button" style="padding:5px 10px;">+ فهرسة محلياً (0 API)</button>
+                <div style="display:flex;gap:6px;">
+                  <input class="field-input" id="zdoc-q" type="text" placeholder="اسأل جوه ملفاتك..." style="flex:1;">
+                  <button class="btn-secondary" id="zdoc-ask" type="button" style="padding:5px 10px;">اسأل</button>
+                </div>
+                <div id="zdoc-out" class="small-muted" style="white-space:pre-wrap;"></div>
+                ${docItems.map((d0) => `<div class="small-muted" style="display:flex;justify-content:space-between;"><span>• ${esc(d0.doc_name)} (${d0.chunks} فقرة)</span><button class="mini-btn" data-zdocdel="${esc(d0.doc_name)}" type="button">حذف</button></div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">🎯 البروتوكولات الذكية / Smart Routines (${rtItems.length})</summary>
+              <div style="display:flex;flex-direction:column;gap:5px;margin-top:8px;">
+                ${rtItems.map((rt) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>${esc(rt.title)} <span class="badge">${esc(rt.schedule_hint)}</span></strong><button class="btn-primary" data-zrtrun="${rt.id}" type="button" style="padding:3px 9px;font-size:.7rem;">▶️ شغّل</button></div>${rt.last_summary ? `<div class="small-muted">${esc(rt.last_summary)}</div>` : ''}</div>`).join('')}
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🔄 مقارنة النماذج (Arena Compare) + 📲 ملخص Telegram</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <div style="display:flex;gap:6px;">
+                  <input class="field-input" id="zar-q" type="text" placeholder="اكتب سؤال لمقارنة الذاكرة المحلية مع المحرك الأساسي..." style="flex:1;">
+                  <button class="btn-primary" id="zar-go" type="button" style="padding:5px 10px;">قارن</button>
+                </div>
+                <div id="zar-out" class="small-muted" style="white-space:pre-wrap;"></div>
+                <div style="display:flex;gap:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                  <button class="btn-secondary" id="ztg-prev" type="button" style="padding:5px 10px;">معاينة ملخص اليوم</button>
+                  <button class="btn-primary" id="ztg-send" type="button" style="padding:5px 10px;">📲 أرسل على Telegram</button>
+                </div>
+                <div id="ztg-out" class="small-muted" style="white-space:pre-wrap;"></div>
+              </div>
+            </details>
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(196,181,253,0.28);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#ddd6fe;">✨ قوالب Zimil الجاهزة (${tplItems.length})</summary>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+                ${tplItems.map((tp) => `<button class="mini-btn" data-ztpl="${esc(tp.prompt)}" type="button" style="padding:5px 9px;">${esc(tp.title)}</button>`).join('')}
+              </div>
+            </details>
+            ${rows.length ? `
+            <table class="zimil-bench-table">
+              <thead><tr><th>النموذج</th><th>الطلبات</th><th>النجاح</th><th>السرعة</th></tr></thead>
+              <tbody>${rows.map((r) => `
+                <tr>
+                  <td dir="ltr">
+                    <div>${esc(r.model_id)}</div>
+                    <div class="small-muted" style="font-size:0.65rem;">${esc(r.provider)}${r.breaker_state === 'open' ? (' • ⛔ تبريد ' + r.retry_in_seconds + 'ث') : ''}</div>
+                    ${r.last_error ? `<div style="font-size:0.64rem;color:#fca5a5;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.last_error)}">${esc(r.last_error)}</div>` : ''}
+                  </td>
+                  <td>${r.requests}</td>
+                  <td style="color:${r.success_rate >= 75 ? '#6ee7b7' : (r.success_rate >= 40 ? '#fde68a' : '#fca5a5')};font-weight:700;">${r.success_rate}%</td>
+                  <td dir="ltr">${r.avg_latency_ms}ms</td>
+                </tr>`).join('')}</tbody>
+            </table>` : '<div class="small-muted">لم تتجمع بيانات أداء كافية بعد — جرّب عدة رسائل وارجع هنا.</div>'}`;
+          if (zEl('zpb-save')) zEl('zpb-save').onclick = async () => {
+            const t = zEl('zpb-title').value.trim();
+            const s = zEl('zpb-steps').value.trim();
+            if (!t || !s) return;
+            await fetch('/api/playbooks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: t, steps: s }) });
+            zToast('تم حفظ الوصفة المجربة في دفتر Zimil!');
+            renderHubTab('bench');
+          };
+          if (zEl('zgoal-add')) zEl('zgoal-add').onclick = async () => {
+            const goal = zEl('zgoal-in').value.trim();
+            if (!goal) return;
+            const r = await (await fetch('/api/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal }) })).json();
+            zToast(r.ok ? '🎯 تم تقسيم الهدف على الفريق!' : (r.error || 'تعذر إنشاء الهدف'));
+            renderHubTab('bench');
+          };
+          body.querySelectorAll('[data-zgoaladv]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await (await fetch('/api/goals/advance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zgoaladv), approve: b.dataset.zgoalapp === '1' }) })).json();
+              zToast(r.awaiting_approval ? (r.message || '⏸️ خطوة حساسة بانتظار موافقتك') : (r.completed ? '✅ اكتمل الهدف بالكامل!' : '▶️ تم تنفيذ الخطوة!'));
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zgoaldel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/goals?id=${encodeURIComponent(b.dataset.zgoaldel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zhubvote]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/hub/packs/vote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zhubvote }) });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zhubinst]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await (await fetch('/api/hub/packs/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zhubinst }) })).json();
+              zToast(r.ok ? `🛡️ تم تثبيت +${r.lessons_imported || 0} درس و+${r.playbooks_imported || 0} وصفة للمراجعة!` : (r.error || 'تم رفض الحزمة'));
+            };
+          });
+          if (zEl('zphone-run')) zEl('zphone-run').onclick = async () => {
+            const text = zEl('zphone-cmd').value.trim();
+            if (!text) return;
+            const r = await (await fetch('/api/phone/intent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })).json();
+            const out = zEl('zphone-out');
+            if (r.needs_permission) {
+              if (out) out.innerHTML = `<div style="color:#fde68a;">${esc(r.prompt_ar)}</div><button class="btn-primary" id="zphone-grant" type="button" style="margin-top:4px;padding:3px 10px;">✅ اسمح مرة واحدة</button>`;
+              if (zEl('zphone-grant')) zEl('zphone-grant').onclick = async () => {
+                await fetch('/api/phone/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: r.scope, status: 'granted' }) });
+                zToast('✅ تم تفعيل الإذن — أعد الضغط على «نفّذ»!');
+                renderHubTab('bench');
+              };
+            } else {
+              if (out) out.textContent = r.message || r.error || 'تم';
+              if (r.executed) { zEl('zphone-cmd').value = ''; setTimeout(() => renderHubTab('bench'), 400); }
+            }
+          };
+          body.querySelectorAll('[data-zperm]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/phone/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: b.dataset.zperm, status: b.dataset.zpermst }) });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-znotedel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/notes?id=${encodeURIComponent(b.dataset.znotedel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-ztasktog]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/tasks/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.ztasktog) }) });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-ztaskdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/tasks?id=${encodeURIComponent(b.dataset.ztaskdel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zpbuse]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await (await fetch('/api/playbooks/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zpbuse) }) })).json();
+              if (!r.ok || !r.item) { zToast('تعذر تحميل الوصفة.'); return; }
+              const pr = zEl('prompt');
+              if (pr) pr.value = `نفّذ الوصفة المجربة دي خطوة بخطوة: ${r.item.title}\n${r.item.steps}`;
+              zEl('modal-zimil-hub')?.classList.remove('open');
+              zToast('✅ الوصفة جاهزة في مربع الكتابة — دوس إرسال!');
+            };
+          });
+          body.querySelectorAll('[data-zpbdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/playbooks?id=${encodeURIComponent(b.dataset.zpbdel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          if (zEl('zreg-add')) zEl('zreg-add').onclick = async () => {
+            const title = zEl('zreg-t').value.trim();
+            const query = zEl('zreg-q').value.trim();
+            const must_contain = zEl('zreg-mc').value.trim();
+            if (!title || !query) return;
+            await fetch('/api/regression', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, query, must_contain }) });
+            zToast('تم حفظ اختبار عدم التكرار!');
+            renderHubTab('bench');
+          };
+          if (zEl('zreg-run')) zEl('zreg-run').onclick = async () => {
+            const out = zEl('zreg-out');
+            const r = await (await fetch('/api/regression/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            if (out) out.textContent = r.ok ? `✅ نجح: ${r.passed}/${r.total} • فشل: ${r.failed}` : 'تعذر التشغيل';
+          };
+          const captureVoiceFeatures = async (statusEl) => {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+              throw new Error('المتصفح لا يدعم التقاط المايك هنا — افتح على localhost أو HTTPS.');
+            }
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true } });
+            const ctxA = new (window.AudioContext || window.webkitAudioContext)();
+            const src = ctxA.createMediaStreamSource(stream);
+            const an = ctxA.createAnalyser();
+            an.fftSize = 1024;
+            src.connect(an);
+            const bufF = new Float32Array(an.fftSize);
+            const bufB = new Uint8Array(an.frequencyBinCount);
+            const bandsSum = new Array(12).fill(0);
+            let rmsSum = 0, zcrSum = 0, ticks = 0, centSum = 0, f0Sum = 0, f0Cnt = 0;
+            const binHz = ctxA.sampleRate / an.fftSize;
+            if (statusEl) statusEl.textContent = '🔴 تكلّم طبيعي الآن لمدة 3 ثوانٍ...';
+            const startedAt = Date.now();
+            while (Date.now() - startedAt < 3000) {
+              await new Promise((r) => setTimeout(r, 120));
+              an.getFloatTimeDomainData(bufF);
+              an.getByteFrequencyData(bufB);
+              let s = 0, zc = 0;
+              for (let i = 0; i < bufF.length; i++) {
+                s += bufF[i] * bufF[i];
+                if (i > 0 && (bufF[i] >= 0) !== (bufF[i - 1] >= 0)) zc++;
+              }
+              rmsSum += Math.sqrt(s / bufF.length);
+              zcrSum += zc / bufF.length;
+              let num = 0, den = 0;
+              for (let k = 0; k < bufB.length; k++) { num += (k * binHz) * bufB[k]; den += bufB[k]; }
+              if (den > 0) centSum += num / den;
+              for (let b = 0; b < 12; b++) {
+                const startK = Math.floor((b * 180) / binHz);
+                const endK = Math.max(startK + 1, Math.floor(((b + 1) * 180) / binHz));
+                let bs = 0;
+                for (let k = startK; k < Math.min(bufB.length, endK); k++) bs += bufB[k];
+                bandsSum[b] += Math.log1p(bs / Math.max(1, endK - startK));
+              }
+              let bestLag = 0, bestC = 0;
+              for (let lag = Math.floor(ctxA.sampleRate / 360); lag < Math.floor(ctxA.sampleRate / 75); lag += 2) {
+                let c = 0;
+                for (let i = 0; i < 400; i += 2) c += bufF[i] * bufF[i + lag];
+                if (c > bestC) { bestC = c; bestLag = lag; }
+              }
+              if (bestLag > 0 && bestC > 0.01) { f0Sum += ctxA.sampleRate / bestLag; f0Cnt++; }
+              ticks++;
+            }
+            stream.getTracks().forEach((t) => t.stop());
+            try { await ctxA.close(); } catch (_) {}
+            const n = Math.max(1, ticks);
+            return {
+              f0_hz: f0Cnt ? Number((f0Sum / f0Cnt).toFixed(1)) : 0,
+              rms: Number((rmsSum / n).toFixed(4)),
+              zcr: Number((zcrSum / n).toFixed(4)),
+              centroid_hz: Number((centSum / n).toFixed(1)),
+              bands: bandsSum.map((v) => Number((v / n).toFixed(4))),
+              syllables_per_sec: 3.0,
+              duration_s: 3.0,
+            };
+          };
+          if (zEl('zvp-enroll')) zEl('zvp-enroll').onclick = async () => {
+            const out = zEl('zvp-out');
+            try {
+              const features = await captureVoiceFeatures(out);
+              const mood = zEl('zvp-mood')?.value || 'normal';
+              const r = await (await fetch('/api/voice/enroll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mood, features }) })).json();
+              if (out) out.textContent = r.ok ? `✅ تم حفظ عينة صوت (${r.item.label}) — F0: ${features.f0_hz}Hz` : (r.error || 'تعذر الحفظ');
+              if (r.ok) renderHubTab('bench');
+            } catch (e) { if (out) out.textContent = '❌ ' + (e.message || e); }
+          };
+          if (zEl('zvp-test')) zEl('zvp-test').onclick = async () => {
+            const out = zEl('zvp-out');
+            try {
+              const features = await captureVoiceFeatures(out);
+              const r = await (await fetch('/api/voice/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ features }) })).json();
+              if (out) out.textContent = `${r.matched ? '✅' : '⛔'} ${r.note} • ${r.tone?.label || ''}`;
+            } catch (e) { if (out) out.textContent = '❌ ' + (e.message || e); }
+          };
+          if (zEl('zvp-lock')) zEl('zvp-lock').onchange = async (e) => {
+            const r = await (await fetch('/api/voice/lock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !!e.target.checked }) })).json();
+            zToast(r.ok ? (r.settings.lock_enabled ? '🔒 تم تفعيل قفل صوت المالك!' : 'تم إيقاف قفل الصوت.') : 'تعذر التعديل');
+          };
+          body.querySelectorAll('[data-zvpdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/voice/sample?id=${encodeURIComponent(b.dataset.zvpdel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          if (zEl('zdoc-add')) zEl('zdoc-add').onclick = async () => {
+            const doc_name = zEl('zdoc-name').value.trim();
+            const content = zEl('zdoc-body').value.trim();
+            if (!doc_name || !content) return;
+            const r = await (await fetch('/api/docs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc_name, content }) })).json();
+            zToast(r.ok ? `تمت فهرسة ${r.chunks_indexed} فقرة محلياً!` : (r.error || 'خطأ'));
+            renderHubTab('bench');
+          };
+          if (zEl('zdoc-ask')) zEl('zdoc-ask').onclick = async () => {
+            const out = zEl('zdoc-out');
+            const r = await (await fetch('/api/docs/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: zEl('zdoc-q').value.trim() }) })).json();
+            if (out) out.textContent = r.reply || 'لا نتائج.';
+          };
+          body.querySelectorAll('[data-zdocdel]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch(`/api/docs?name=${encodeURIComponent(b.dataset.zdocdel)}`, { method: 'DELETE' });
+              renderHubTab('bench');
+            };
+          });
+          body.querySelectorAll('[data-zrtrun]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await (await fetch('/api/routines/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zrtrun) }) })).json();
+              zToast(r.ok ? '✅ اكتمل البروتوكول!' : (r.error || 'خطأ'));
+              renderHubTab('bench');
+            };
+          });
+          if (zEl('zar-go')) zEl('zar-go').onclick = async () => {
+            const out = zEl('zar-out');
+            if (out) out.textContent = 'جاري مقارنة الإجابات...';
+            const r = await (await fetch('/api/arena/compare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: zEl('zar-q').value.trim() }) })).json();
+            if (out) out.textContent = r.ok ? `🏆 الفائز (مرصاد): ${r.winner}\n` + (r.candidates || []).map((c) => `• ${c.name} (${c.latency_ms}ms): ${c.reply.slice(0, 140)}`).join('\n') : (r.error || 'خطأ');
+          };
+          if (zEl('ztg-prev')) zEl('ztg-prev').onclick = async () => {
+            const r = await (await fetch('/api/digest/telegram/preview')).json();
+            if (zEl('ztg-out')) zEl('ztg-out').textContent = r.preview || '';
+          };
+          if (zEl('ztg-send')) zEl('ztg-send').onclick = async () => {
+            const r = await (await fetch('/api/digest/telegram/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            if (zEl('ztg-out')) zEl('ztg-out').textContent = r.ok ? '✅ تم إرسال الملخص إلى Telegram!' : (r.error || '') + '\n' + (r.preview || '');
+          };
+          body.querySelectorAll('[data-ztpl]').forEach((b) => {
+            b.onclick = () => {
+              const pr = zEl('prompt');
+              if (pr) pr.value = b.dataset.ztpl;
+              zEl('modal-zimil-hub')?.classList.remove('open');
+              zToast('✨ القالب جاهز في مربع الكتابة — عدّله ودوس إرسال!');
+            };
+          });
+          return;
+        }
+        if (tab === 'connect') {
+          const d = await (await fetch('/api/user/connections')).json();
+          const items = d.items || [];
+          body.innerHTML = `
+            <div class="zimil-decision-item" style="background:rgba(15,23,42,0.72);border-color:rgba(56,189,248,0.28);">
+              <strong style="color:#7dd3fc;">🔌 دليل جسر: اربط أي منصة في ثوانٍ (قراءة + سحب + تعديل بأمان)</strong>
+              <div style="display:flex;gap:6px;margin-top:6px;">
+                <input class="field-input" id="zc-guide-q" type="text" placeholder="اكتب اسم أي منصة (Notion, Telegram, Shopify, WordPress...)" style="flex:1;">
+                <button class="btn-primary" id="zc-guide-btn" type="button" style="padding:5px 10px;">ابحث</button>
+              </div>
+              <div id="zc-guide-out" class="small-muted" style="margin-top:6px;display:flex;flex-direction:column;gap:5px;"></div>
+            </div>
+            <div class="small-muted">اربط حسابك الشخصي (GitHub أو Drive) بشكل معزول تماماً — لا يرى أحد مفاتيح المالك أبداً.</div>
+            <select class="field-select" id="zc-svc">
+              <option value="github">GitHub (Personal Access Token)</option>
+              <option value="google_drive">Google Drive (OAuth / Backup Ref)</option>
+            </select>
+            <input class="field-input" id="zc-label" type="text" placeholder="اسم تعريفي لحسابك">
+            <input class="field-input" id="zc-token" type="password" placeholder="التوكن الشخصي (يُحفظ مخفياً ولا يُعرض)" dir="ltr">
+            <button class="btn-primary" id="zc-save" type="button">حفظ الربط المعزول</button>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+              ${items.map((c) => `<div class="zimil-prof-chip"><span><strong>${esc(c.service)}</strong> • ${esc(c.label || 'مربوط')}</span><span class="badge ${c.connected ? 'ok' : ''}">${c.connected ? 'متصل' : 'غير مكتمل'}</span></div>`).join('')}
+            </div>`;
+          if (zEl('zc-guide-btn')) zEl('zc-guide-btn').onclick = async () => {
+            const q = (zEl('zc-guide-q')?.value || '').trim();
+            const out = zEl('zc-guide-out');
+            const g = await (await fetch('/api/connectors/guide?q=' + encodeURIComponent(q))).json();
+            if (!out || !g.ok) return;
+            out.innerHTML = (g.items || []).slice(0, 6).map((p) => `<div style="padding:6px;border-radius:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.18);"><strong>${esc(p.name)}</strong> <span class="badge">${esc(p.env_key)}</span><div>الصلاحيات: ${esc(p.scopes)}</div><div>${esc(p.steps)}</div>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:#38bdf8;">رابط الإعداد الرسمي ↗</a>` : ''}</div>`).join('');
+          };
+          zEl('zc-save').onclick = async () => {
+            const sr = await (await fetch('/api/user/connections', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ service: zEl('zc-svc').value, label: zEl('zc-label').value, token: zEl('zc-token').value }),
+            })).json();
+            zToast(sr.ok ? 'تم حفظ الربط المعزول بأمان.' : (sr.error || 'خطأ'));
+            renderHubTab('connect');
+          };
+          return;
+        }
+        if (tab === 'plugin') {
+          body.innerHTML = `
+            <div class="small-muted">فاحص أمان الإضافات يفحص مستودع GitHub للقراءة فقط بحثاً عن أوامر خطرة قبل التفكير في تثبيته.</div>
+            <input class="field-input" id="zpl-repo" type="text" placeholder="owner/repo" dir="ltr">
+            <button class="btn-primary" id="zpl-btn" type="button">فحص الأمان الآن</button>
+            <div id="zpl-out" class="small-muted" style="white-space:pre-wrap;"></div>`;
+          zEl('zpl-btn').onclick = async () => {
+            const out = zEl('zpl-out');
+            out.textContent = 'جاري الفحص...';
+            const r = await (await fetch('/api/tools/inspect', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ repo: zEl('zpl-repo').value.trim() }),
+            })).json();
+            if (!r.ok) { out.textContent = r.error || 'تعذر الفحص.'; return; }
+            out.textContent = `المستودع: ${r.repo}\nدرجة الخطورة: ${r.risk_level}\nملفات مفحوصة: ${(r.py_files_scanned || []).length}\nنتائج: ${(r.findings || []).length}\n${(r.findings || []).map((f) => `- [${f.pattern}] ${f.file}: ${f.reason}`).join('\n')}\n\n${r.install_policy || ''}`;
+          };
+        }
+      }
+
+      const hubBtn = zEl('btn-zimil-hub');
+      if (hubBtn) hubBtn.onclick = () => { openZModal('modal-zimil-hub'); renderHubTab('agents'); };
+      document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => {
+        t.onclick = () => renderHubTab(t.dataset.ztab);
+      });
+
+      // Media Analyze Modal
+      const mediaOpen = zEl('btn-media-open');
+      if (mediaOpen) mediaOpen.onclick = () => openZModal('modal-media');
+      const mediaBtn = zEl('media-analyze-btn');
+      if (mediaBtn) {
+        mediaBtn.onclick = async () => {
+          const out = zEl('media-result');
+          const file = zEl('media-file-input')?.files?.[0];
+          const yt = (zEl('media-yt-input')?.value || '').trim();
+          const prompt = (zEl('media-prompt-input')?.value || '').trim();
+          if (!file && !yt) { out.textContent = 'اختر صورة/فيديو قصير أو الصق رابط YouTube عام أولاً.'; return; }
+          out.textContent = 'جاري التحليل عبر Gemini 4 Hydrogen...';
+          try {
+            const payload = { prompt, youtube_url: yt };
+            if (file) {
+              if (file.size > 20 * 1024 * 1024) { out.textContent = 'حجم الملف أكبر من 20MB.'; return; }
+              const dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = () => reject(new Error('تعذر قراءة الملف.'));
+                reader.readAsDataURL(file);
+              });
+              const commaIdx = dataUrl.indexOf(',');
+              payload.data_b64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+              payload.mime_type = file.type || 'image/jpeg';
+            }
+            const res = await fetch('/api/media/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const r = await res.json().catch(() => ({ ok: false, error: 'رد غير متوقع من السيرفر.' }));
+            out.textContent = r.ok ? (r.text || r.reply || 'تم التحليل.') : (r.error || 'تعذر التحليل.');
+          } catch (err) {
+            out.textContent = 'خطأ أثناء التحليل: ' + (err && err.message ? err.message : String(err));
+          }
+        };
+      }
+      const readFileAsB64 = (file) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const s = String(reader.result || '');
+          const idx = s.indexOf(',');
+          resolve(idx >= 0 ? s.slice(idx + 1) : s);
+        };
+        reader.onerror = () => reject(new Error('تعذر قراءة الملف.'));
+        reader.readAsDataURL(file);
+      });
+      const localBtn = zEl('media-local-btn');
+      if (localBtn) {
+        localBtn.onclick = async () => {
+          const out = zEl('media-result');
+          const file = zEl('media-file-input')?.files?.[0];
+          if (!file) { out.textContent = 'اختر صورة أو ملف PDF/DOCX/TXT أولاً.'; return; }
+          if (file.size > 20 * 1024 * 1024) { out.textContent = 'حجم الملف أكبر من 20MB.'; return; }
+          out.textContent = 'جاري الاستخراج المحلي المجاني...';
+          try {
+            const data_b64 = await readFileAsB64(file);
+            const isImg = (file.type || '').startsWith('image/');
+            const res = await fetch('/api/media/local', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: isImg ? 'ocr' : 'document', filename: file.name || 'file.txt', data_b64 }),
+            });
+            const r = await res.json().catch(() => ({ ok: false, error: 'رد غير متوقع من السيرفر.' }));
+            if (!r.ok) { out.textContent = r.error || 'تعذر الاستخراج.'; return; }
+            const hdr = r.engine ? `[${r.engine}] ` : `[${r.format || 'ملف'}] `;
+            out.textContent = hdr + (r.text || '');
+          } catch (err) {
+            out.textContent = 'خطأ: ' + (err && err.message ? err.message : String(err));
+          }
+        };
+      }
+      const ytBtn = zEl('media-yt-btn');
+      if (ytBtn) {
+        ytBtn.onclick = async () => {
+          const out = zEl('media-result');
+          const yt = (zEl('media-yt-input')?.value || '').trim();
+          if (!yt) { out.textContent = 'الصق رابط YouTube أولاً.'; return; }
+          out.textContent = 'جاري سحب ترجمة وبيانات YouTube عبر yt-dlp...';
+          try {
+            const res = await fetch('/api/media/local', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: 'youtube', youtube_url: yt }),
+            });
+            const r = await res.json().catch(() => ({ ok: false, error: 'رد غير متوقع من السيرفر.' }));
+            if (!r.ok) { out.textContent = r.error || 'تعذر سحب الترجمة.'; return; }
+            out.textContent = `🎬 ${r.title || ''}\n${r.channel ? 'القناة: ' + r.channel + '\n' : ''}\n${r.transcript || ''}`;
+          } catch (err) {
+            out.textContent = 'خطأ: ' + (err && err.message ? err.message : String(err));
+          }
+        };
+      }
+
+      // FLUX.1 Free Image Gen Modal
+      const imgOpen = zEl('btn-img-gen-open');
+      if (imgOpen) imgOpen.onclick = () => openZModal('modal-image-gen');
+      const imgBtn = zEl('img-gen-btn');
+      if (imgBtn) {
+        imgBtn.onclick = async () => {
+          const out = zEl('img-gen-result');
+          const pr = (zEl('img-gen-prompt')?.value || '').trim();
+          if (!pr) { zToast('اكتب وصف الصورة الأول.'); return; }
+          out.innerHTML = '<div class="small-muted">جاري التوليد عبر Cloudflare FLUX.1...</div>';
+          const r = await (await fetch('/api/image/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: pr }) })).json();
+          if (!r.ok) { out.innerHTML = `<div class="small-muted">${esc(r.error || 'تعذر توليد الصورة.')}</div>`; return; }
+          out.innerHTML = `<img class="zimil-gen-preview" src="${esc(r.url)}" alt="Generated"><div style="margin-top:6px;"><a class="btn-secondary" href="${esc(r.url)}" download="${esc(r.filename)}" style="display:inline-block;text-decoration:none;">تحميل الصورة</a></div>`;
+        };
+      }
+
+      // Grouped Top Menu Modal (organizes ALL top buttons cleanly by category)
+      const menuModal = document.createElement('div');
+      menuModal.className = 'modal';
+      menuModal.id = 'modal-top-menu';
+      menuModal.innerHTML = `
+        <div class="modal-card" style="max-width:420px;">
+          <div class="card-row">
+            <h2 style="font-size:1rem;color:var(--accent);">القائمة المنظمة • Zimil DooZ</h2>
+            <button class="icon-btn" type="button" id="top-menu-close">✕</button>
+          </div>
+          <div class="zimil-menu-group-title">المحادثة</div>
+          <div class="zimil-menu-grid">
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-copy-all">📋 <span>نسخ المحادثة كلها</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-new-chat">➕ <span>محادثة جديدة</span></button>
+          </div>
+          <div class="zimil-menu-group-title">شخصي والصوت</div>
+          <div class="zimil-menu-grid">
+            <button class="zimil-menu-card-btn" type="button" data-zhub="profile">✨ <span>أسلوبي التلقائي</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tts">🔊 <span>الصوت (TTS)</span></button>
+            <button class="zimil-menu-card-btn" type="button" id="menu-lang-toggle">🌐 <span id="menu-lang-label">اللغة: تلقائي</span></button>
+            <button class="zimil-menu-card-btn" type="button" id="menu-preview-toggle">👁 <span>معاينة كمستخدم</span></button>
+          </div>
+          <div class="zimil-menu-group-title zimil-owner-only">العقل والذاكرة (للمالك فقط)</div>
+          <div class="zimil-menu-grid zimil-owner-only">
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-memory">🧠 <span>الذاكرة والدروس</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-usage">📊 <span>الاستهلاك والتكلفة</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="bench">⚡ <span>مقارنة الأداء</span></button>
+          </div>
+          <div class="zimil-menu-group-title zimil-owner-only">الفريق والأدوات (للمالك فقط)</div>
+          <div class="zimil-menu-grid zimil-owner-only">
+            <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>فريق الوكلاء (9)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="skills">📦 <span>المهارات (Skills)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="reminders">🔔 <span>تنبيهات ذكية</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>رادار النماذج</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tools">🛠️ <span>الأدوات والإضافات</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="plugin">🛡️ <span>فحص إضافة</span></button>
+          </div>
+          <div class="zimil-menu-group-title zimil-owner-only">الحساب والربط (للمالك فقط)</div>
+          <div class="zimil-menu-grid zimil-owner-only">
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-git">🔗 <span>مستودع GitHub</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="connect">🔐 <span>حساباتي المعزولة</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-settings">⚙️ <span>الإعدادات</span></button>
+          </div>
+        </div>`;
+      document.body.appendChild(menuModal);
+
+      // Tactile ripple micro-interaction on every button across the app
+      document.addEventListener('pointerdown', (ev) => {
+        const btn = ev.target.closest('button, .tool-chip, .quick-btn, .zimil-menu-card-btn');
+        if (!btn || btn.disabled) return;
+        const rect = btn.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const size = Math.max(rect.width, rect.height) * 0.9;
+        const dot = document.createElement('span');
+        dot.className = 'zimil-ripple-dot';
+        dot.style.width = size + 'px';
+        dot.style.height = size + 'px';
+        dot.style.left = (ev.clientX - rect.left - size / 2) + 'px';
+        dot.style.top = (ev.clientY - rect.top - size / 2) + 'px';
+        btn.appendChild(dot);
+        setTimeout(() => dot.remove(), 520);
+      }, { passive: true });
+
+      const topMenuBtn = zEl('btn-top-menu');
+      function applyUiLanguage() {
+        const mode = localStorage.getItem('zimil_lang_mode') || 'auto';
+        const effective = (mode === 'ar' || mode === 'en') ? mode : (String(navigator.language || 'ar').toLowerCase().startsWith('en') ? 'en' : 'ar');
+        const isEn = effective === 'en';
+        document.documentElement.lang = effective;
+        document.documentElement.dir = isEn ? 'ltr' : 'rtl';
+        const lbl = zEl('menu-lang-label');
+        if (lbl) lbl.textContent = mode === 'auto' ? (isEn ? 'Lang: Auto' : 'اللغة: تلقائي') : (mode === 'en' ? 'Lang: English' : 'اللغة: عربي');
+        const pr = zEl('prompt');
+        if (pr) pr.placeholder = isEn ? 'Message Zimil Ai...' : 'اكتب رسالتك';
+        const nc = zEl('btn-new-chat');
+        if (nc) nc.textContent = isEn ? '+ New' : '+ جديدة';
+        const mbTxt = zEl('btn-top-menu')?.querySelector('span');
+        if (mbTxt) mbTxt.textContent = isEn ? 'Menu ▾' : 'القائمة ▾';
+      }
+      applyUiLanguage();
+      const langToggleBtn = zEl('menu-lang-toggle');
+      if (langToggleBtn) {
+        langToggleBtn.onclick = () => {
+          const cur = localStorage.getItem('zimil_lang_mode') || 'auto';
+          const next = cur === 'auto' ? 'ar' : (cur === 'ar' ? 'en' : 'auto');
+          localStorage.setItem('zimil_lang_mode', next);
+          applyUiLanguage();
+          zToast(next === 'en' ? 'Language: English' : (next === 'ar' ? 'اللغة: العربية' : 'اللغة: تلقائي حسب الجهاز'));
+        };
+      }
+      const closeTopMenu = () => {
+        menuModal.classList.remove('open');
+        const anyOpen = document.querySelector('.modal.open, .drawer.open');
+        if (!anyOpen && zEl('overlay')) zEl('overlay').classList.remove('open');
+      };
+      if (topMenuBtn) {
+        topMenuBtn.onclick = () => openZModal('modal-top-menu');
+      }
+      zEl('top-menu-close').onclick = closeTopMenu;
+      if (zEl('overlay')) {
+        zEl('overlay').addEventListener('click', () => {
+          menuModal.classList.remove('open');
+          const sh = zEl('composer-action-sheet');
+          if (sh) sh.classList.remove('show');
+          if (zEl('btn-plus-menu')) zEl('btn-plus-menu').classList.remove('open');
+        });
+      }
+      menuModal.querySelectorAll('[data-proxy]').forEach((b) => {
+        b.onclick = () => {
+          closeTopMenu();
+          const target = zEl(b.dataset.proxy);
+          if (target) target.click();
+        };
+      });
+      menuModal.querySelectorAll('[data-zhub]').forEach((b) => {
+        b.onclick = () => {
+          closeTopMenu();
+          openZModal('modal-zimil-hub');
+          renderHubTab(b.dataset.zhub);
+        };
+      });
+
+      // "+" Composer Action Sheet (Camera, Upload/Video/YouTube, FLUX Image Gen, Arabic Mic)
+      const plusBtn = zEl('btn-plus-menu');
+      const actionSheet = zEl('composer-action-sheet');
+      const closeSheet = () => {
+        if (actionSheet) actionSheet.classList.remove('show');
+        if (plusBtn) plusBtn.classList.remove('open');
+      };
+      if (plusBtn && actionSheet) {
+        plusBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          const willOpen = !actionSheet.classList.contains('show');
+          actionSheet.classList.toggle('show', willOpen);
+          plusBtn.classList.toggle('open', willOpen);
+        };
+        document.addEventListener('click', (ev) => {
+          if (!actionSheet.contains(ev.target) && ev.target !== plusBtn && !plusBtn.contains(ev.target)) {
+            closeSheet();
+          }
+        });
+        actionSheet.querySelectorAll('[data-cact]').forEach((item) => {
+          item.onclick = () => {
+            const act = item.dataset.cact;
+            closeSheet();
+            if (act === 'camera') {
+              const cam = zEl('quick-cam-input');
+              if (cam) cam.click();
+            } else if (act === 'media') {
+              openZModal('modal-media');
+            } else if (act === 'imggen') {
+              openZModal('modal-image-gen');
+            } else if (act === 'mic') {
+              const mBtn = zEl('btn-mic');
+              if (mBtn) mBtn.click();
+            }
+          };
+        });
+      }
+      // Forward quick camera capture straight into the Media Analyze modal
+      const qCam = zEl('quick-cam-input');
+      if (qCam) {
+        qCam.addEventListener('change', () => {
+          const f = qCam.files && qCam.files[0];
+          if (!f) return;
+          const mInput = zEl('media-file-input');
+          if (mInput && window.DataTransfer) {
+            const dt = new DataTransfer();
+            dt.items.add(f);
+            mInput.files = dt.files;
+          }
+          openZModal('modal-media');
+        });
+      }
+      // Mirror recording glow from hidden #btn-mic onto visible "+" button
+      const realMic = zEl('btn-mic');
+      if (realMic && plusBtn) {
+        new MutationObserver(() => {
+          const isRec = realMic.classList.contains('recording');
+          plusBtn.classList.toggle('rec-on', isRec);
+          const lbl = zEl('cact-mic-label');
+          if (lbl) lbl.textContent = isRec ? 'إيقاف التسجيل الآن' : 'إدخال صوتي (مايك)';
+        }).observe(realMic, { attributes: true, attributeFilter: ['class'] });
+      }
+
+      // 👎 Feedback ONLY on finished assistant messages (never on "جاري التفكير والتنفيذ..."!) + readable durations
+      const formatMsNode = (txt) => txt.replace(/(\d{4,7})ms\b/g, (_, raw) => {
+        const ms = Number(raw);
+        if (ms >= 60000) return `${Math.floor(ms / 60000)}د ${Math.round((ms % 60000) / 1000)}ث`;
+        return `${(ms / 1000).toFixed(1)}ث`;
+      });
+      const chatBox = zEl('chat-box');
+      if (chatBox) {
+        const attachFeedback = () => {
+          // Format giant ms values neatly inside step durations & footers
+          chatBox.querySelectorAll('.step-dur, .msg-meta').forEach((n) => {
+            if (n.childNodes.length && n.textContent && /\d{4,7}ms\b/.test(n.textContent)) {
+              n.childNodes.forEach((ch) => {
+                if (ch.nodeType === 3 && /\d{4,7}ms\b/.test(ch.nodeValue)) {
+                  ch.nodeValue = formatMsNode(ch.nodeValue);
+                }
+              });
+            }
+          });
+          // Only attach 👎 inside finished .msg-meta footer (skip pending/streaming bubbles!)
+          chatBox.querySelectorAll('.msg-row.model').forEach((row) => {
+            const bubble = row.querySelector('.msg-bubble');
+            const meta = row.querySelector('.msg-meta');
+            if (!bubble || !meta || meta.dataset.zfb === '1') return;
+            const bText = (bubble.innerText || '').trim();
+            if (!bText || bText.startsWith('جاري التفكير والتنفيذ')) return;
+            meta.dataset.zfb = '1';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'zimil-down-btn';
+            btn.title = 'إبلاغ مرصاد أن هذا الرد غير دقيق';
+            btn.textContent = '👎 خطأ';
+            btn.onclick = async () => {
+              const snippet = bText.slice(0, 180);
+              const r = await fetch('/api/feedback/message', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ vote: 'down', prompt: snippet, note: 'المستخدم أشار أن هذا الرد غير دقيق أو يحتاج تحسيناً' }),
+              });
+              if (r.ok) {
+                btn.textContent = 'تم الإرسال ✓';
+                btn.disabled = true;
+                zToast('تمام — مرصاد سجّل الملاحظة عشان يتجنبها المرات الجاية.');
+              }
+            };
+            meta.appendChild(btn);
+          });
+        };
+        new MutationObserver(attachFeedback).observe(chatBox, { childList: true, subtree: true });
+        attachFeedback();
+      }
+
+      // Owner <-> General User Preview Toggle (visual sandbox; real security is enforced server-side with HTTP 403)
+      const setPreviewMode = (on) => {
+        if (!document.body.classList.contains('is-regular-user')) {
+          document.body.classList.toggle('preview-as-user', Boolean(on));
+          const btn = zEl('btn-preview-user');
+          const mBtn = zEl('menu-preview-toggle');
+          if (btn) btn.textContent = on ? '👑 للمالك' : '👁 معاينة';
+          if (mBtn) mBtn.innerHTML = on ? '👑 <span>رجوع لوضع المالك</span>' : '👁 <span>معاينة كمستخدم</span>';
+          if (on) {
+            document.querySelectorAll('.drawer.open').forEach((d) => d.classList.remove('open'));
+            if (zEl('overlay')) zEl('overlay').classList.remove('open', 'show');
+            zToast('دخلت وضع معاينة المستخدم العام — اضغط "رجوع للمالك" بأي وقت.');
+          } else {
+            zToast('رجعت لوضع المالك الكامل.');
+          }
+        }
+      };
+      const pBtn = zEl('btn-preview-user');
+      const eBtn = zEl('btn-exit-preview');
+      const mpBtn = zEl('menu-preview-toggle');
+      if (pBtn) pBtn.onclick = () => setPreviewMode(!document.body.classList.contains('preview-as-user'));
+      if (eBtn) eBtn.onclick = () => setPreviewMode(false);
+      if (mpBtn) mpBtn.onclick = () => {
+        closeTopMenu();
+        setPreviewMode(!document.body.classList.contains('preview-as-user'));
+      };
+
+      setTimeout(() => { if (!document.body.classList.contains('is-regular-user')) loadDigest(); }, 1200);
+
+      // ==== v2.3.0 UI: Mode Bar + Practice Mode + Media Studio + GitHub Diff Bar + Live Voice Overlay ====
+      const modeStyle = document.createElement('style');
+      modeStyle.textContent = `
+        .zimil-mode-pill{cursor:pointer;white-space:nowrap;padding:4px 11px;border-radius:999px;font-size:.73rem;font-weight:700;background:rgba(15,23,42,.72);color:#cbd5e1;border:1px solid rgba(148,163,184,.25);transition:all .16s ease;}
+        .zimil-mode-pill.active{background:linear-gradient(135deg,rgba(14,165,233,.28),rgba(56,189,248,.16));color:#f0f9ff;border-color:rgba(56,189,248,.6);}
+        #zimil-live-overlay{position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 35%,rgba(14,165,233,.22),rgba(2,6,23,.97) 70%);backdrop-filter:blur(18px);color:#f8fafc;padding:20px;text-align:center;}
+        #zimil-live-overlay.open{display:flex;}
+        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#38bdf8,#0284c7 60%,#082f49);box-shadow:0 0 48px rgba(56,189,248,.55);transition:transform .2s ease;}
+        .zlive-orb.speaking{transform:scale(1.12);box-shadow:0 0 72px rgba(52,211,153,.75);background:radial-gradient(circle at 35% 35%,#34d399,#059669 60%,#064e3b);}
+      `;
+      document.head.appendChild(modeStyle);
+
+      // GitHub Diff Modal
+      const diffModal = document.createElement('div');
+      diffModal.className = 'modal'; diffModal.id = 'modal-gh-diff';
+      diffModal.innerHTML = `<div class="modal-card" style="max-width:560px;"><div class="card-row"><h2 style="font-size:1rem;color:var(--accent);">ملخص تعديلات الفرع (GitHub Diff)</h2><button class="icon-btn" type="button" id="zgh-diff-close">✕</button></div><div id="zgh-diff-body" style="max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div></div>`;
+      document.body.appendChild(diffModal);
+      zEl('zgh-diff-close').onclick = () => diffModal.classList.remove('open');
+
+      // Live Voice Overlay (full-duplex style with barge-in & resume!)
+      const liveOv = document.createElement('div');
+      liveOv.id = 'zimil-live-overlay';
+      liveOv.innerHTML = `
+        <div class="zlive-orb" id="zlive-orb"></div>
+        <div style="font-size:1.1rem;font-weight:800;">محادثة صوتية مباشرة — Zimil Ai</div>
+        <div id="zlive-status" class="small-muted" style="max-width:320px;font-size:.86rem;">اضغط تحدث أو ابدأ بالكلام — ولو قاطعتني وأنا بتكلم هسمعك فوراً!</div>
+        <div id="zlive-transcript" style="max-width:440px;min-height:44px;font-size:.88rem;color:#bae6fd;line-height:1.5;"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+          <button type="button" id="zlive-resume" class="btn-secondary">🔄 استكمال من نفس المكان</button>
+          <button type="button" id="zlive-stop-talk" class="btn-secondary">✋ قاطِع الرد</button>
+          <button type="button" id="zlive-close" class="btn-danger">إنهاء</button>
+        </div>`;
+      document.body.appendChild(liveOv);
+
+      // Modes switcher
+      window._zimilMode = 'chat';
+      const pPanel = zEl('zimil-practice-panel');
+      const mPanel = zEl('zimil-media-panel');
+      document.querySelectorAll('#zimil-mode-bar [data-zmode]').forEach((btn) => {
+        btn.onclick = () => {
+          const m = btn.dataset.zmode;
+          window._zimilMode = m;
+          document.querySelectorAll('#zimil-mode-bar [data-zmode]').forEach((b) => b.classList.toggle('active', b.dataset.zmode === m));
+          if (pPanel) pPanel.style.display = m === 'practice' ? 'flex' : 'none';
+          if (mPanel) mPanel.style.display = m === 'media' ? 'flex' : 'none';
+          const pr = zEl('prompt');
+          if (pr) pr.placeholder = m === 'agent'
+            ? 'اكتب المهمة البرمجية أو البحثية العميقة للوكيل...'
+            : (m === 'research' ? 'اكتب موضوع البحث العميق (تقرير مصادر ومقارنات فقط بدون تعديل كود)...' : 'اكتب رسالتك');
+        };
+      });
+      if (zEl('zp-close-panel')) zEl('zp-close-panel').onclick = () => document.querySelector('#zimil-mode-bar [data-zmode="chat"]')?.click();
+      if (zEl('zm-close-panel')) zEl('zm-close-panel').onclick = () => document.querySelector('#zimil-mode-bar [data-zmode="chat"]')?.click();
+      zEl('send-btn')?.addEventListener('click', () => {
+        const pr = zEl('prompt');
+        if (window._zimilMode === 'research' && pr && pr.value.trim() && !pr.value.startsWith('[🔍')) {
+          pr.value = '[🔍 بحث عميق: قدّم تقريراً بمصادر موثقة وجداول مقارنة مبسطة فقط — ممنوع تعديل أي كود!]\n' + pr.value;
+        }
+      }, true);
+
+      // Practice Mode actions
+      async function savePracticeEntry(sendToChat) {
+        const payload = {
+          platform: zEl('zpr-platform').value,
+          verdict: zEl('zpr-verdict').value,
+          problem_title: zEl('zpr-title').value.trim(),
+          problem_url: zEl('zpr-url').value.trim(),
+          notes: zEl('zpr-notes').value.trim(),
+        };
+        if (!payload.problem_title) { zToast('اكتب اسم المسألة أولاً.'); return; }
+        const r = await (await fetch('/api/practice/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).json();
+        zToast(r.ok ? '✅ تم حفظ المسألة والنتيجة في سجل التدريب!' : (r.error || 'تعذر الحفظ'));
+        if (sendToChat && r.ok) {
+          const pr = zEl('prompt');
+          if (pr) {
+            pr.value = `[🎯 وضع التدريب | ${payload.platform} | النتيجة: ${payload.verdict}] مسألة: ${payload.problem_title}\n${payload.problem_url ? 'الرابط: ' + payload.problem_url + '\n' : ''}${payload.notes}\nحلّلها بأقوى 3 طرق أو حلول ممكنة واختبر الحل في sandbox_verify واستخلص الدرس في الذاكرة.`;
+            if (pPanel) pPanel.style.display = 'none';
+            zEl('send-btn')?.click();
+          }
+        }
+      }
+      if (zEl('zpr-send-solve')) zEl('zpr-send-solve').onclick = () => savePracticeEntry(true);
+      if (zEl('zpr-save-only')) zEl('zpr-save-only').onclick = () => savePracticeEntry(false);
+
+      // Media Studio (Image + Video MP4)
+      let zmKind = 'img';
+      if (zEl('zm-kind-img')) zEl('zm-kind-img').onclick = () => { zmKind = 'img'; zEl('zm-kind-img').classList.add('active'); zEl('zm-kind-vid').classList.remove('active'); zEl('zm-dur').style.display = 'none'; };
+      if (zEl('zm-kind-vid')) zEl('zm-kind-vid').onclick = () => { zmKind = 'vid'; zEl('zm-kind-vid').classList.add('active'); zEl('zm-kind-img').classList.remove('active'); zEl('zm-dur').style.display = 'block'; };
+      if (zEl('zm-go')) zEl('zm-go').onclick = async () => {
+        const p = zEl('zm-prompt').value.trim();
+        const out = zEl('zm-out');
+        if (!p) { zToast('اكتب الوصف أولاً.'); return; }
+        out.style.display = 'block'; out.textContent = zmKind === 'vid' ? 'جاري توليد الفيديو HD...' : 'جاري توليد الصورة...';
+        try {
+          const ep = zmKind === 'vid' ? '/api/media/video' : '/api/image/generate';
+          const bodyObj = zmKind === 'vid' ? { prompt: p, duration_sec: Number(zEl('zm-dur').value || 5) } : { prompt: p };
+          const r = await (await fetch(ep, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodyObj) })).json();
+          if (!r.ok) { out.textContent = '❌ ' + (r.error || 'تعذر التوليد'); return; }
+          if (zmKind === 'vid') {
+            out.innerHTML = `<video controls playsinline src="${esc(r.url)}" style="width:100%;max-height:240px;border-radius:12px;background:#000;"></video><div class="small-muted" style="margin-top:4px;">${esc(r.note || '')}</div>`;
+          } else {
+            out.innerHTML = `<img src="${esc(r.url)}" style="width:100%;max-height:240px;object-fit:contain;border-radius:12px;" alt="generated">`;
+          }
+        } catch (_) { out.textContent = '❌ خطأ في الاتصال'; }
+      };
+
+      // Standalone Mic Button beside typing box (triggers existing voice button / SpeechRecognition)
+      const micMain = zEl('btn-mic-main');
+      if (micMain) {
+        micMain.onclick = () => {
+          const legacyMic = zEl('btn-mic');
+          if (legacyMic) { legacyMic.click(); return; }
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) { zToast('المتصفح لا يدعم الإدخال الصوتي المباشر.'); return; }
+          const rec = new SR();
+          rec.lang = document.documentElement.lang === 'en' ? 'en-US' : 'ar-EG';
+          rec.onresult = (ev) => {
+            const txt = ev.results?.[0]?.[0]?.transcript || '';
+            const pr = zEl('prompt');
+            if (pr && txt) pr.value = (pr.value ? pr.value + ' ' : '') + txt;
+          };
+          rec.start();
+          zToast('🎙️ اتكلم دلوقتي...');
+        };
+      }
+
+      // Live Voice Conversation Overlay (Barge-in + Context Resume)
+      let liveRec = null;
+      let liveActive = false;
+      function stopLiveSpeech() {
+        try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+        zEl('zlive-orb')?.classList.remove('speaking');
+      }
+      function startLiveListen() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { zEl('zlive-status').textContent = 'استخدم Chrome على Android لتفعيل المحادثة الصوتية المباشرة.'; return; }
+        liveRec = new SR();
+        liveRec.lang = document.documentElement.lang === 'en' ? 'en-US' : 'ar-EG';
+        liveRec.continuous = true;
+        liveRec.interimResults = false;
+        liveRec.onresult = async (ev) => {
+          const last = ev.results[ev.results.length - 1];
+          const said = (last && last[0] && last[0].transcript || '').trim();
+          if (!said) return;
+          stopLiveSpeech(); // Barge-in! User interrupted -> stop AI voice immediately!
+          localStorage.setItem('zimil_live_last_ctx', said);
+          zEl('zlive-transcript').textContent = 'أنت: ' + said;
+          zEl('zlive-status').textContent = 'جاري التفكير والتنفيذ...';
+          try {
+            const r = await (await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: said, stream: false, chat_id: (typeof state !== 'undefined' && state.activeChatId) ? state.activeChatId : undefined }) })).json();
+            const replyTxt = String(r.reply || r.text || 'تم.').replace(/```[\s\S]*?```/g, ' كتبتلك الكود في المحادثة. ').replace(/[#*`_]/g, '').slice(0, 420);
+            zEl('zlive-transcript').textContent = replyTxt;
+            if (window.speechSynthesis && liveActive) {
+              const u = new SpeechSynthesisUtterance(replyTxt);
+              u.lang = /[a-zA-Z]{8,}/.test(replyTxt) && !/[\u0600-\u06FF]/.test(replyTxt) ? 'en-US' : 'ar-EG';
+              u.onstart = () => zEl('zlive-orb')?.classList.add('speaking');
+              u.onend = () => { zEl('zlive-orb')?.classList.remove('speaking'); if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم...'; };
+              window.speechSynthesis.speak(u);
+            }
+          } catch (_) {
+            zEl('zlive-status').textContent = 'انقطع الاتصال — اضغط «استكمال من نفس المكان».';
+          }
+        };
+        liveRec.onend = () => { if (liveActive) { try { liveRec.start(); } catch (_) {} } };
+        try { liveRec.start(); } catch (_) {}
+      }
+      if (zEl('btn-live-voice-open')) zEl('btn-live-voice-open').onclick = () => {
+        liveActive = true; liveOv.classList.add('open'); startLiveListen();
+      };
+      if (zEl('zlive-stop-talk')) zEl('zlive-stop-talk').onclick = stopLiveSpeech;
+      if (zEl('zlive-resume')) zEl('zlive-resume').onclick = () => {
+        const prev = localStorage.getItem('zimil_live_last_ctx') || '';
+        zEl('zlive-status').textContent = prev ? ('مستكمِل من آخر نقطة: ' + prev.slice(0, 60)) : 'جاهز للاستماع...';
+        if (!liveActive) { liveActive = true; }
+        startLiveListen();
+      };
+      if (zEl('zlive-close')) zEl('zlive-close').onclick = () => {
+        liveActive = false; stopLiveSpeech();
+        try { if (liveRec) liveRec.stop(); } catch (_) {}
+        liveOv.classList.remove('open');
+      };
+
+      // Sleek GitHub Diff Bar Refresh
+      async function refreshGhStrip() {
+        const strip = zEl('zimil-gh-strip');
+        if (!strip || typeof state === 'undefined' || !state.isOwner) return;
+        const active = (state.chats || []).find((c) => c.id === state.activeChatId);
+        const repo = active && active.github_repo ? String(active.github_repo).trim() : '';
+        if (!repo) { strip.style.display = 'none'; return; }
+        const branch = active.github_branch || '';
+        strip.style.display = 'flex';
+        zEl('zgh-repo-lbl').textContent = '🐙 ' + repo;
+        zEl('zgh-branch-lbl').textContent = branch || 'main';
+        try {
+          const d = await (await fetch(`/api/github/diff?repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`)).json();
+          if (!d.ok) return;
+          zEl('zgh-adds').textContent = '+' + (d.additions || 0);
+          zEl('zgh-dels').textContent = '-' + (d.deletions || 0);
+          const prA = zEl('zgh-pr-link');
+          if (prA) prA.href = d.pr_url || d.compare_url || `https://github.com/${repo}`;
+          zEl('zgh-diff-btn').onclick = () => {
+            zEl('zgh-diff-body').innerHTML = (d.files || []).length
+              ? d.files.map((f) => `<div class="zimil-decision-item" style="flex-direction:row;justify-content:space-between;align-items:center;"><span dir="ltr" style="font-size:.73rem;overflow:hidden;text-overflow:ellipsis;">${esc(f.filename)}</span><span dir="ltr" style="font-size:.72rem;white-space:nowrap;"><span style="color:#34d399;">+${f.additions}</span> <span style="color:#fb7185;">-${f.deletions}</span></span></div>`).join('')
+              : '<div class="small-muted">لا توجد تعديلات معلقة مقارنةً بالفرع الأساسي.</div>';
+            diffModal.classList.add('open');
+          };
+        } catch (_) {}
+      }
+      setTimeout(refreshGhStrip, 2000);
+      setInterval(refreshGhStrip, 45000);
+
+      // Render any <<NEED_TOOL>>{...}<</NEED_TOOL>> inline free-tool approval cards automatically!
+      function upgradeNeedToolCards() {
+        const box = zEl('chat-box');
+        if (!box) return;
+        box.querySelectorAll('.bubble').forEach((el) => {
+          const raw = el.innerHTML || '';
+          if (!raw.includes('NEED_TOOL') || el.dataset.ntDone === '1') return;
+          el.dataset.ntDone = '1';
+          const re = /&lt;&lt;NEED_TOOL&gt;&gt;\s*(\{[\s\S]*?\})\s*&lt;&lt;\/NEED_TOOL&gt;&gt;/g;
+          el.innerHTML = raw.replace(re, (_, jsonTxt) => {
+            try {
+              const obj = JSON.parse(jsonTxt.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
+              const cmd = esc(obj.command || '');
+              const lnk = obj.link ? `<a href="${esc(obj.link)}" target="_blank" rel="noopener" style="font-size:.72rem;color:#38bdf8;">موافقة وربط / فتح ↗</a>` : '';
+              return `<div class="zimil-decision-item" style="margin:6px 0;border-color:rgba(52,211,153,.5);background:rgba(6,78,59,.22);">
+                <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><strong>🧰 طلب أداة: ${esc(obj.name || 'أداة')}</strong><span class="badge ok">${obj.free === false ? 'اختياري' : 'مجانية 100%'}</span></div>
+                <div class="small-muted">${esc(obj.why || '')}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${cmd ? `<code dir="ltr" style="font-size:.69rem;padding:2px 6px;border-radius:6px;background:rgba(2,6,23,.7);">${cmd}</code>` : ''}${lnk}</div>
+              </div>`;
+            } catch (_) { return ''; }
+          });
+        });
+      }
+      setInterval(upgradeNeedToolCards, 1800);
+    })();

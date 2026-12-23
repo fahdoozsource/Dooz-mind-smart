@@ -16,6 +16,7 @@ from typing import Any
 import backup
 import config
 from auth import SESSION_COOKIE_NAME, AuthStore
+from web_routes_hub import handle_hub_delete, handle_hub_get, handle_hub_post
 from router_memory import (
     ChatStore,
     MemoryStore,
@@ -582,6 +583,23 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": "coaches.html missing"}, 404)
                 return
 
+            if path == "/logic-lab":
+                ll_path = index_path.parent / "logic-lab.html"
+                if ll_path.is_file():
+                    self._send_bytes(ll_path.read_bytes(), "text/html; charset=utf-8")
+                else:
+                    self._send_json({"error": "logic-lab.html missing"}, 404)
+                return
+
+            if path in ("/app.css", "/app.js", "/zimil-v2.js"):
+                asset_path = index_path.parent / path.lstrip("/")
+                if asset_path.is_file():
+                    ctype = "text/css; charset=utf-8" if path.endswith(".css") else "application/javascript; charset=utf-8"
+                    self._send_bytes(asset_path.read_bytes(), ctype)
+                else:
+                    self._send_json({"error": f"{path} missing"}, 404)
+                return
+
             if path == "/health/mind":
                 self._send_json(app_state.build_health_payload())
                 return
@@ -955,77 +973,7 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(get_live_file_activity(Path(__file__).resolve().parent))
                 return
 
-            if path == "/api/goals":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "محرك الأهداف متاح للمالك فقط."}, 403)
-                    return
-                self._send_json({"ok": True, "items": list_goal_plans(app_state.memory.db_path)})
-                return
-
-            if path == "/api/hub/packs":
-                self._send_json({"ok": True, "items": list_hub_packs(app_state.memory.db_path, user_id=uid)})
-                return
-
-            if path == "/api/brain/starter":
-                self._send_json({"ok": True, **export_starter_brain_bundle(app_state.memory.db_path)})
-                return
-
-            if path == "/api/brain/shared":
-                q_sb = (query.get("q") or [""])[0].strip()
-                items_sb = (
-                    query_shared_brain(app_state.memory.db_path, q_sb, limit=20)
-                    if q_sb
-                    else list_shared_entries(app_state.memory.db_path, status="all", include_pending=is_owner, limit=50)
-                )
-                self._send_json({"ok": True, "items": items_sb, "is_owner": is_owner})
-                return
-
-            if path == "/api/coaches/partner":
-                self._send_json({"ok": True, "items": list_partner_sessions(app_state.memory.db_path, uid)})
-                return
-
-            if path == "/api/coaches/partner/qr":
-                code_q = (query.get("code") or [""])[0].strip().upper()
-                host_hdr = str(self.headers.get("Host") or "127.0.0.1:8080")
-                scheme = "https" if (self.headers.get("X-Forwarded-Proto") == "https") else "http"
-                join_url = f"{scheme}://{host_hdr}/coaches?join={urllib.parse.quote(code_q)}"
-                self._send_json(render_partner_qr_svg(join_url))
-                return
-
-            if path == "/api/analytics/summary":
-                self._send_json({"ok": True, **get_anonymous_analytics(app_state.memory.db_path)})
-                return
-
-            if path == "/api/coaches/interview":
-                self._send_json({
-                    "ok": True,
-                    "fields": list_interview_fields(),
-                    "items": list_interview_sessions(app_state.memory.db_path, uid),
-                })
-                return
-
-            if path == "/api/coaches/habits":
-                self._send_json({"ok": True, **get_habit_dashboard(app_state.memory.db_path, uid)})
-                return
-
-            if path == "/api/analyze/sessions":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "جلسات حلّلني خاصة بجهازك فقط."}, 403)
-                    return
-                self._send_json({
-                    "ok": True,
-                    "items": list_analysis_sessions(app_state.memory.db_path, owner_id=uid),
-                    "progress": get_progress_timeline(app_state.memory.db_path, owner_id=uid),
-                    "style_profile": get_user_style_profile(app_state.memory.db_path, owner_id=uid),
-                    "self_upgrades": ANALYZER_SELF_UPGRADES,
-                })
-                return
-
-            if path == "/api/phone/permissions":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إدارة أذونات الهاتف متاحة للمالك فقط."}, 403)
-                    return
-                self._send_json({"ok": True, "items": list_phone_permissions(app_state.memory.db_path, owner_id=uid)})
+            if handle_hub_get(self, app_state, path, query, uid, is_owner):
                 return
 
             if path == "/api/notes":
@@ -1061,18 +1009,6 @@ def make_handler(app_state: DoozAppState):
                 self._safe_write(zbytes)
                 return
 
-            if path == "/api/brain/pack/export":
-                tag_q = (query.get("tag") or [""])[0]
-                pack = export_brain_pack(app_state.memory, app_state.memory.db_path, tag=tag_q)
-                raw = json.dumps(pack, ensure_ascii=False, indent=2).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Disposition", 'attachment; filename="zimil-brain-pack.json"')
-                self.send_header("Content-Length", str(len(raw)))
-                self._security_headers()
-                self.end_headers()
-                self._safe_write(raw)
-                return
 
             if path == "/api/voice/profile":
                 if not is_owner:
@@ -2307,79 +2243,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
-            if path == "/api/brain/pack/import":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "استيراد حزم المعرفة متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    res_imp = import_brain_pack(app_state.memory, app_state.memory.db_path, body)
-                    self._send_json(res_imp)
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/goals":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "محرك الأهداف متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    created = create_goal_plan(app_state.memory.db_path, str(body.get("goal") or ""), owner_id=uid)
-                    self._send_json({"ok": True, "item": created, "items": list_goal_plans(app_state.memory.db_path)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/goals/advance":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "اعتماد خطوات الأهداف متاح للمالك فقط."}, 403)
-                    return
-                raw_gid = str(body.get("id") or "")
-                if not raw_gid.isdigit():
-                    self._send_json({"ok": False, "error": "معرّف الهدف غير صالح."}, 400)
-                    return
-                try:
-                    adv = advance_goal_step(app_state.memory.db_path, int(raw_gid), approve=bool(body.get("approve")), note=str(body.get("note") or ""))
-                    self._send_json(adv)
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 404)
-                return
-
-            if path == "/api/hub/packs/vote":
-                try:
-                    vres = vote_hub_pack(app_state.memory.db_path, str(body.get("id") or ""), user_id=uid)
-                    self._send_json({**vres, "items": list_hub_packs(app_state.memory.db_path, user_id=uid)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/hub/packs/install":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تثبيت حزم المعرفة متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    ires = install_hub_pack(app_state.memory, app_state.memory.db_path, str(body.get("id") or ""))
-                    self._send_json(ires)
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/phone/permissions":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تعديل أذونات الهاتف متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    pres = set_phone_permission(app_state.memory.db_path, uid, str(body.get("scope") or ""), str(body.get("status") or ""))
-                    self._send_json(pres)
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/phone/intent":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "أوامر الهاتف متاحة للمالك فقط."}, 403)
-                    return
-                res_pi = execute_phone_intent(app_state.memory.db_path, uid, str(body.get("text") or ""), dry_run=bool(body.get("dry_run")))
-                self._send_json(res_pi)
+            if handle_hub_post(self, app_state, path, body, uid, is_owner):
                 return
 
             if path == "/api/notes":
@@ -2415,176 +2279,6 @@ def make_handler(app_state: DoozAppState):
                 done_val = body.get("done") if isinstance(body.get("done"), bool) else None
                 tupdated = toggle_task(app_state.memory.db_path, uid, int(raw_tid), done=done_val)
                 self._send_json({"ok": tupdated is not None, "item": tupdated, "items": list_tasks(app_state.memory.db_path, owner_id=uid)}, status=200 if tupdated else 404)
-                return
-
-            if path == "/api/analyze/start":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "جلسات حلّلني خاصة بجهازك فقط."}, 403)
-                    return
-                record_topic_hit(app_state.memory.db_path, "analyze_me")
-                sess = start_analysis_session(
-                    app_state.memory.db_path,
-                    owner_id=uid,
-                    mode=str(body.get("mode") or "chat"),
-                    camera_opt_in=bool(body.get("camera_opt_in")),
-                )
-                self._send_json({"ok": True, "session": sess})
-                return
-
-            if path == "/api/analyze/answer":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "جلسات حلّلني خاصة بجهازك فقط."}, 403)
-                    return
-                raw_sid = str(body.get("id") or "")
-                if not raw_sid.isdigit():
-                    self._send_json({"ok": False, "error": "معرّف الجلسة غير صالح."}, 400)
-                    return
-                try:
-                    sess = submit_analysis_answer(
-                        app_state.memory.db_path,
-                        owner_id=uid,
-                        session_id=int(raw_sid),
-                        answer_text=str(body.get("answer") or ""),
-                        speech_metrics=body.get("speech_metrics") if isinstance(body.get("speech_metrics"), dict) else None,
-                        interrupted=bool(body.get("interrupted")),
-                    )
-                    self._send_json({"ok": True, "session": sess})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/analyze/link":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
-                    return
-                prof = set_agent_style_link(app_state.memory.db_path, uid, bool(body.get("linked", True)))
-                self._send_json({"ok": True, "style_profile": prof})
-                return
-
-            if path == "/api/brain/shared/contribute":
-                try:
-                    res_sb = submit_shared_entry(
-                        app_state.memory.db_path,
-                        question=str(body.get("question") or ""),
-                        answer=str(body.get("answer") or ""),
-                        topic=str(body.get("topic") or "general"),
-                        auto_verify=is_owner and bool(body.get("auto_verify")),
-                    )
-                    self._send_json({"ok": True, **res_sb})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/brain/shared/review":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "اعتماد المعرفة المشتركة متاح للمالك فقط."}, 403)
-                    return
-                raw_eid = str(body.get("id") or "")
-                if not raw_eid.isdigit():
-                    self._send_json({"ok": False, "error": "معرّف غير صالح."}, 400)
-                    return
-                rev = review_shared_entry(app_state.memory.db_path, int(raw_eid), str(body.get("decision") or "approve"))
-                self._send_json({"ok": rev is not None, "entry": rev}, status=200 if rev else 404)
-                return
-
-            if path == "/api/brain/shared/vote":
-                raw_eid = str(body.get("id") or "")
-                if not raw_eid.isdigit():
-                    self._send_json({"ok": False, "error": "معرّف غير صالح."}, 400)
-                    return
-                voted = vote_shared_entry(app_state.memory.db_path, int(raw_eid))
-                self._send_json({"ok": voted is not None, "entry": voted}, status=200 if voted else 404)
-                return
-
-            if path == "/api/brain/shared/sync-merge":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "المزامنة متاحة للمالك فقط."}, 403)
-                    return
-                entries_in = body.get("entries") if isinstance(body.get("entries"), list) else []
-                self._send_json({"ok": True, **merge_remote_starter_entries(app_state.memory.db_path, entries_in)})
-                return
-
-            if path == "/api/brain/shared/pull-url":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "سحب التحديثات متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    self._send_json(pull_remote_starter_bundle(app_state.memory.db_path, str(body.get("url") or "")))
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 400)
-                return
-
-            if path == "/api/coaches/partner/create":
-                record_topic_hit(app_state.memory.db_path, "partner")
-                ps = create_partner_session(app_state.memory.db_path, uid, creator_name=str(body.get("name") or "أنا"), title=str(body.get("title") or "توافق شراكة"))
-                self._send_json({"ok": True, "session": ps})
-                return
-
-            if path == "/api/coaches/partner/join":
-                try:
-                    ps = join_partner_session(app_state.memory.db_path, uid, invite_code=str(body.get("invite_code") or ""), partner_name=str(body.get("name") or "الشريك"))
-                    self._send_json({"ok": True, "session": ps})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/coaches/partner/answer":
-                try:
-                    ps = submit_partner_answer(app_state.memory.db_path, uid, invite_code=str(body.get("invite_code") or ""), answer_text=str(body.get("answer") or ""))
-                    self._send_json({"ok": True, "session": ps})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/coaches/partner/consent":
-                try:
-                    ps = set_partner_raw_consent(app_state.memory.db_path, uid, invite_code=str(body.get("invite_code") or ""), allow=bool(body.get("allow")))
-                    self._send_json({"ok": True, "session": ps})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/coaches/interview/start":
-                record_topic_hit(app_state.memory.db_path, "interview")
-                ivs = start_interview_session(
-                    app_state.memory.db_path, uid,
-                    field_key=str(body.get("field_key") or "general"),
-                    target_role=str(body.get("target_role") or ""),
-                    candidate_name=str(body.get("candidate_name") or ""),
-                )
-                self._send_json({"ok": True, "session": ivs})
-                return
-
-            if path == "/api/coaches/interview/answer":
-                raw_iid = str(body.get("id") or "")
-                if not raw_iid.isdigit():
-                    self._send_json({"ok": False, "error": "معرّف غير صالح."}, 400)
-                    return
-                try:
-                    ivs = submit_interview_answer(
-                        app_state.memory.db_path, uid, int(raw_iid),
-                        answer_text=str(body.get("answer") or ""),
-                        speech_metrics=body.get("speech_metrics") if isinstance(body.get("speech_metrics"), dict) else None,
-                        interrupted=bool(body.get("interrupted")),
-                    )
-                    self._send_json({"ok": True, "session": ivs})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/coaches/habits/save":
-                dash = save_habit_profile(
-                    app_state.memory.db_path, uid,
-                    chronotype=str(body.get("chronotype") or "balanced"),
-                    habits=body.get("habits") if isinstance(body.get("habits"), list) else [],
-                )
-                self._send_json({"ok": True, **dash})
-                return
-
-            if path == "/api/coaches/habits/toggle":
-                record_topic_hit(app_state.memory.db_path, "habits")
-                dash = toggle_habit_today(app_state.memory.db_path, uid, str(body.get("habit_id") or ""))
-                self._send_json({"ok": True, **dash})
                 return
 
             if path == "/api/media/video":
@@ -2939,16 +2633,7 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": ok_del, "items": list_routines(app_state.memory.db_path)}, status=200 if ok_del else 404)
                 return
 
-            if path == "/api/goals":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
-                    return
-                raw_id = (query.get("id") or [""])[0]
-                if not raw_id.isdigit():
-                    self._send_json({"error": "معرّف غير صالح."}, 400)
-                    return
-                ok_del = delete_goal_plan(app_state.memory.db_path, int(raw_id))
-                self._send_json({"ok": ok_del, "items": list_goal_plans(app_state.memory.db_path)}, status=200 if ok_del else 404)
+            if handle_hub_delete(self, app_state, path, query, uid, is_owner):
                 return
 
             if path == "/api/notes":
@@ -2973,27 +2658,6 @@ def make_handler(app_state: DoozAppState):
                     return
                 ok_del = delete_task(app_state.memory.db_path, uid, int(raw_id))
                 self._send_json({"ok": ok_del, "items": list_tasks(app_state.memory.db_path, owner_id=uid)}, status=200 if ok_del else 404)
-                return
-
-            if path == "/api/analyze/session":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
-                    return
-                raw_id = (query.get("id") or [""])[0]
-                if not raw_id.isdigit():
-                    self._send_json({"error": "معرّف غير صالح."}, 400)
-                    return
-                ok_del = delete_analysis_session(app_state.memory.db_path, uid, int(raw_id))
-                self._send_json({"ok": ok_del}, status=200 if ok_del else 404)
-                return
-
-            if path == "/api/coaches/partner":
-                code_del = (query.get("invite_code") or [""])[0].strip()
-                if not code_del:
-                    self._send_json({"error": "كود الدعوة مطلوب."}, 400)
-                    return
-                ok_pdel = delete_partner_session(app_state.memory.db_path, uid, code_del)
-                self._send_json({"ok": ok_pdel}, status=200 if ok_pdel else 404)
                 return
 
             if path == "/api/memory":

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>الكوتش والعقل المشترك | Zimil Ai v2.4.0</title>
+  <title>الكوتش والعقل المشترك | Zimil Ai v2.4.1</title>
   <style>
     :root { --bg:#0b1220; --card:#111a2e; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; }
     * { box-sizing:border-box; }
@@ -43,7 +43,7 @@
   <div class="wrap">
     <div class="card top">
       <div>
-        <h1>🤝 مركز الكوتش والعقل المشترك <span class="badge">v2.4.0</span></h1>
+        <h1>🤝 مركز الكوتش والعقل المشترك <span class="badge">v2.4.1</span></h1>
         <div class="muted">توافق شراكة + مُدرّب مقابلات (CV ورسالة تقديم) + كوتش عادات هادي + عقل زميل المشترك الآمن.</div>
       </div>
       <div class="row row-left">
@@ -117,6 +117,16 @@
         <div class="mini" id="hb-evening"></div>
       </div>
       <div id="hb-items" style="margin-top:8px;"></div>
+      <div class="mini" style="margin-top:10px;">
+        <strong>⏱️ مؤقّت التركيز الهادئ (Pomodoro):</strong>
+        <div class="row row-left" style="margin-top:6px;align-items:center;">
+          <span id="pomo-display" style="font-size:1.4rem;font-weight:800;min-width:74px;">25:00</span>
+          <button class="btn btn-primary" type="button" onclick="startPomo(25)">ابدأ 25 د</button>
+          <button class="btn" type="button" onclick="startPomo(15)">ابدأ 15 د</button>
+          <button class="btn" type="button" onclick="stopPomo()">إيقاف</button>
+          <span id="pomo-msg" class="muted"></span>
+        </div>
+      </div>
       <div class="mini" style="margin-top:10px;">
         <strong>تخصيص الإيقاع والعادات الـ 3:</strong>
         <div class="grid" style="margin-top:6px;">
@@ -372,6 +382,38 @@
 
     const _joinParam = new URLSearchParams(location.search).get('join');
     if (_joinParam) { el('p-code').value = _joinParam.toUpperCase(); }
+    let _pomoTimer = null, _pomoLeft = 1500;
+    function _pomoFmt(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+    function _pomoChime() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx(), osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = 528; g.gain.value = 0.08;
+        osc.connect(g); g.connect(ctx.destination); osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 600);
+      } catch (_) {}
+    }
+    window.stopPomo = () => {
+      if (_pomoTimer) { clearInterval(_pomoTimer); _pomoTimer = null; }
+      el('pomo-msg').textContent = 'متوقف';
+    };
+    window.startPomo = (mins) => {
+      window.stopPomo();
+      _pomoLeft = (mins || 25) * 60;
+      el('pomo-display').textContent = _pomoFmt(_pomoLeft);
+      el('pomo-msg').textContent = 'ركّز بهدوء...';
+      _pomoTimer = setInterval(async () => {
+        _pomoLeft -= 1;
+        el('pomo-display').textContent = _pomoFmt(Math.max(0, _pomoLeft));
+        if (_pomoLeft <= 0) {
+          window.stopPomo();
+          _pomoChime();
+          el('pomo-msg').textContent = 'عاش! خلّصت جلسة تركيز كاملة 🎉';
+          try { await jpost('/api/coaches/habits/toggle', { habit_id: 'h1' }); loadHabits(); } catch (_) {}
+        }
+      }, 1000);
+    };
     loadPartners();
   </script>
 </body>

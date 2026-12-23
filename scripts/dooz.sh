@@ -94,11 +94,21 @@ case "$CMD" in
     open_browser_hint
     ;;
   update)
+    shift || true
     DOOZ_NO_PULL=0 auto_update
-    python3 -m unittest discover -s tests -q
+    if [ "${1:-}" = "full" ] || [ "${1:-}" = "--full" ]; then
+      python3 -m unittest discover -s tests -q
+    else
+      echo "[FAST] Running quick syntax check (use 'dooz test' or 'dooz update full' for all tests)..."
+      python3 -m py_compile *.py && bash -n scripts/*.sh
+      echo "[OK] Quick check passed."
+    fi
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
     open_browser_hint
+    ;;
+  test)
+    python3 -W default -m unittest discover -s tests -q
     ;;
   stop)
     bash scripts/stop.sh
@@ -156,7 +166,9 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz no-pull      Start immediately without checking GitHub
-  dooz update       Pull updates + run tests + restart server
+  dooz update       Fast update from GitHub + syntax check (<2s) + restart server
+  dooz update full  Pull updates + run full test suite + restart server
+  dooz test         Run full offline unit test suite
   dooz restart      Restart server with update check
   dooz status       Show server status and recent logs
   dooz stop         Stop server and free port 8080
