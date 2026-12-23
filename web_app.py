@@ -38,10 +38,16 @@ from zimil_suite import (
     get_github_diff_summary,
     get_missing_tool_helper,
     get_providers_setup_guide,
+    increment_playbook_use,
+    list_knowledge_graph,
     list_playbooks,
     run_deep_maintenance,
     save_playbook,
+    scan_knowledge_graph,
 )
+
+_GUEST_RATE_LOCK = __import__("threading").Lock()
+_GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
 
 
 class DoozAppState:
@@ -785,6 +791,13 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "items": list_playbooks(app_state.memory.db_path, 60)})
                 return
 
+            if path == "/api/memory/graph":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "خريطة المعرفة متاحة للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "items": list_knowledge_graph(app_state.memory.db_path, 80)})
+                return
+
             if path == "/api/savings":
                 self._send_json({"ok": True, **compute_quota_savings(app_state.memory, app_state.memory.db_path)})
                 return
@@ -966,6 +979,46 @@ def make_handler(app_state: DoozAppState):
             except ValueError as exc:
                 self.close_connection = True
                 self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/api/guest/chat":
+                # Sandboxed read-only Guest Widget API (for external sites like Dooz Fix Phone on Cloudflare).
+                # Publicly callable (no owner cookie needed), ZERO tools, zero file/repo/env access,
+                # strict per-IP rate limit (default 12 rpm) & 600-char prompt cap.
+                msg = str(body.get("message") or "").strip()
+                if not msg:
+                    self._send_json({"ok": False, "error": "اكتب سؤالك أولاً."}, 400)
+                    return
+                if len(msg) > 600:
+                    self._send_json({"ok": False, "error": "الرسالة طويلة جداً للضيف (الحد 600 حرف)."}, 400)
+                    return
+                client_ip = str(self.headers.get("CF-Connecting-IP") or self.client_address[0] or "anon")
+                import os as _os
+                rpm = max(3, min(60, int(_os.environ.get("DOOZ_GUEST_RPM") or "12")))
+                now_ts = time.time()
+                with _GUEST_RATE_LOCK:
+                    bucket = [t for t in _GUEST_RATE_BUCKETS.get(client_ip, []) if now_ts - t < 60.0]
+                    if len(bucket) >= rpm:
+                        self._send_json({"ok": False, "error": "تجاوزت الحد المؤقت للزوار — انتظر دقيقة وجرب تاني."}, 429)
+                        return
+                    bucket.append(now_ts)
+                    _GUEST_RATE_BUCKETS[client_ip] = bucket
+                guest_ctx = ToolContext(
+                    source="guest",
+                    allow_write=False,
+                    memory_api=None,
+                    chats_api=None,
+                    session_repo="",
+                    user_id="guest-widget",
+                    user_role="user",
+                )
+                res_g = app_state.router.generate([{"role": "user", "content": msg}], msg, guest_ctx, allow_cache=True)
+                self._send_json({
+                    "ok": True,
+                    "reply": str(res_g.get("reply") or ""),
+                    "source": str(res_g.get("source") or res_g.get("model") or "guest"),
+                    "latency_ms": int(res_g.get("latency_ms") or 0),
+                })
                 return
 
             if path == "/api/auth/setup":
@@ -1745,6 +1798,25 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": True, "item": rec, "items": list_playbooks(app_state.memory.db_path, 60)})
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/playbooks/use":
+                raw_id = body.get("id") or (query.get("id") or [""])[0]
+                if not str(raw_id).isdigit():
+                    self._send_json({"ok": False, "error": "معرّف الوصفة غير صالح."}, 400)
+                    return
+                rec = increment_playbook_use(app_state.memory.db_path, int(raw_id))
+                if not rec:
+                    self._send_json({"ok": False, "error": "الوصفة غير موجودة."}, 404)
+                    return
+                self._send_json({"ok": True, "item": rec})
+                return
+
+            if path == "/api/memory/graph/scan":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فحص خريطة المعرفة متاح للمالك فقط."}, 403)
+                    return
+                self._send_json(scan_knowledge_graph(app_state.memory, app_state.memory.db_path))
                 return
 
             if path == "/api/media/video":

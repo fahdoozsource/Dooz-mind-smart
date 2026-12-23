@@ -1599,7 +1599,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="Zimil Ai">
           <div class="brand-text">
             <span class="brand-name">Zimil Ai • زميل دوز</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.1</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.3.2</span></span>
           </div>
         </div>
       </div>
@@ -4617,7 +4617,7 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.1</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.3.2</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -4950,13 +4950,18 @@ ${url}`;
                 <span class="small-muted"><strong>غربال (تنظيف وصيانة شاملة):</strong> كل <strong>${Math.round(cleanHrs/24)} أيام (${cleanHrs} ساعة)</strong> — كاش + ترتيب وسوم + VACUUM (ممنوع مسح محادثاتك!).</span>
                 <button class="btn-secondary" id="zaud-clean" type="button" style="padding:5px 10px;">🧹 تنظيف شامل الآن</button>
               </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>🕸️ خريطة المعرفة والتعارضات:</strong> يربط الدروس المتشابهة (للدمج) ويمسك المتعاكسة (لمنع اللخبطة) + مراجعة الدروس القديمة (>60 يوم).</span>
+                <button class="btn-secondary" id="zaud-graph" type="button" style="padding:5px 10px;">🕸️ افحص الخريطة</button>
+              </div>
+              <div id="zaud-graph-out" class="small-muted" style="margin-top:6px;display:none;"></div>
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;">
               ${pending.length ? pending.map((f) => `
                 <div class="zimil-decision-item">
                   <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
                     <strong>${esc(f.title)}</strong>
-                    <span class="badge danger">${f.kind === 'dead_model' ? 'نموذج ضعيف' : 'درس مكرر'}</span>
+                    <span class="badge ${f.kind === 'stale_review' ? 'ok' : 'danger'}">${f.kind === 'dead_model' ? 'نموذج ضعيف' : f.kind === 'stale_review' ? 'تجديد ثقة (>60 يوم)' : 'درس مكرر'}</span>
                   </div>
                   <div class="small-muted">${esc(f.reason)}</div>
                   <div style="display:flex;gap:6px;">
@@ -4979,6 +4984,17 @@ ${url}`;
             zToast('جاري التنظيف الشامل وتحسين قاعدة البيانات...');
             const c = await (await fetch('/api/audit/cleanup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) })).json();
             zToast(c.ok ? `تم التنظيف • كاش محذوف: ${c.expired_cache_removed} • وسوم منسّقة: ${c.tags_normalized} • توفير: ${c.saved_bytes}B` : 'تعذر التنظيف');
+          };
+          zEl('zaud-graph').onclick = async () => {
+            const out = zEl('zaud-graph-out');
+            if (out) { out.style.display = 'block'; out.textContent = 'جاري تحليل تشابه وتعارض الدروس...'; }
+            const g = await (await fetch('/api/memory/graph/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            if (!out) return;
+            const items = g.items || [];
+            out.innerHTML = g.ok
+              ? `✅ روابط جديدة: <strong>${g.links_added || 0}</strong> • تعارضات مكتشفة: <strong>${g.contradictions_found || 0}</strong>` +
+                (items.slice(0, 6).map((x) => `<div style="margin-top:4px;">• درس #${x.from_id} ↔ #${x.to_id}: <strong>${esc(x.relation === 'contradicts' ? '⚠️ تعارض' : x.relation === 'similar' ? '🔁 مشابه للدمج' : '➕ متكامل')}</strong> (${Math.round((x.score||0)*100)}%) — ${esc(x.note)}</div>`).join(''))
+              : '❌ تعذر الفحص';
           };
           body.querySelectorAll('[data-zares]').forEach((b) => {
             b.onclick = async () => {
@@ -5276,7 +5292,7 @@ ${url}`;
                 <input class="field-input" id="zpb-title" type="text" placeholder="اسم الوصفة (مثال: نشر موقع على Cloudflare)">
                 <textarea class="field-input" id="zpb-steps" rows="2" placeholder="الخطوات المجربة باختصار..."></textarea>
                 <button class="btn-primary" id="zpb-save" type="button" style="padding:5px 10px;">حفظ وصفة مجربة</button>
-                ${pbItems.map((p) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;"><strong>${esc(p.title)}</strong><button class="mini-btn" data-zpbdel="${p.id}" type="button">حذف</button></div><div class="small-muted">${esc(p.steps)}</div></div>`).join('')}
+                ${pbItems.map((p) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;"><strong>${esc(p.title)} <span class="badge">${p.uses || 0}×</span></strong><div style="display:flex;gap:4px;"><button class="btn-primary" data-zpbuse="${p.id}" type="button" style="padding:3px 9px;font-size:.7rem;">▶️ استخدم الآن</button><button class="mini-btn" data-zpbdel="${p.id}" type="button">حذف</button></div></div><div class="small-muted">${esc(p.steps)}</div></div>`).join('')}
               </div>
             </details>
             ${rows.length ? `
@@ -5302,6 +5318,16 @@ ${url}`;
             zToast('تم حفظ الوصفة المجربة في دفتر Zimil!');
             renderHubTab('bench');
           };
+          body.querySelectorAll('[data-zpbuse]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await (await fetch('/api/playbooks/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zpbuse) }) })).json();
+              if (!r.ok || !r.item) { zToast('تعذر تحميل الوصفة.'); return; }
+              const pr = zEl('prompt');
+              if (pr) pr.value = `نفّذ الوصفة المجربة دي خطوة بخطوة: ${r.item.title}\n${r.item.steps}`;
+              zEl('modal-zimil-hub')?.classList.remove('open');
+              zToast('✅ الوصفة جاهزة في مربع الكتابة — دوس إرسال!');
+            };
+          });
           body.querySelectorAll('[data-zpbdel]').forEach((b) => {
             b.onclick = async () => {
               await fetch(`/api/playbooks?id=${encodeURIComponent(b.dataset.zpbdel)}`, { method: 'DELETE' });

@@ -296,6 +296,16 @@ class AgentMemoryHub:
                         uses INTEGER NOT NULL DEFAULT 0,
                         created_at REAL NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS lesson_relations (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        from_id INTEGER NOT NULL,
+                        to_id INTEGER NOT NULL,
+                        relation TEXT NOT NULL,
+                        score REAL NOT NULL DEFAULT 0.0,
+                        note TEXT NOT NULL DEFAULT '',
+                        created_at REAL NOT NULL,
+                        UNIQUE(from_id, to_id, relation)
+                    );
                     """
                 )
                 conn.commit()
@@ -576,11 +586,22 @@ class AgentMemoryHub:
                 ):
                     new_cnt += 1
 
-        # 2) Duplicate or conflicting lessons in General Memory (verified)
+        # 2) Duplicate or conflicting lessons in General Memory (verified) + Spaced-Repetition decay
         verified = memory_store.list_lessons(limit=200, status="verified")
         for i in range(len(verified)):
             a = verified[i]
             ta = str(a.get("title") or "").strip().lower()
+            # Spaced Repetition: flag verified lessons untouched & unverified for >= 60 days
+            ref_ts = max(float(a.get("last_used_at") or 0.0), float(a.get("reviewed_at") or 0.0), float(a.get("created_at") or 0.0))
+            if ref_ts and (now - ref_ts) >= (60 * 86400):
+                if self._add_finding_once(
+                    "stale_review",
+                    f"lesson:{a['id']}",
+                    f"درس قديم يحتاج تجديد ثقة: {a.get('title','')[:60]}",
+                    "مرّ أكثر من 60 يوم بدون مراجعة أو استخدام — يُفضّل تأكيده لضمان حداثته.",
+                    f"review_lesson:{a['id']}",
+                ):
+                    new_cnt += 1
             for j in range(i + 1, min(len(verified), i + 40)):
                 b = verified[j]
                 tb = str(b.get("title") or "").strip().lower()
@@ -1076,4 +1097,161 @@ def compute_quota_savings(memory_store: Any, db_path: Path) -> dict[str, Any]:
         "estimated_api_calls_saved": est_calls,
         "estimated_tokens_saved": est_tokens,
     }
+
+
+# ==== v2.3.2 Brain Autonomy: Playbook One-Tap, Knowledge Graph, Contradiction Check & Zero-API Local Recall ====
+_POS_CUES = ("استخدم", "فعّل", "فعل", "دايماً", "مسموح", "أسرع", "صح", "always", "use ", "enable", "faster", "recommended")
+_NEG_CUES_PAIR = ("لا تستخدم", "تجنب", "ممنوع", "بلاش", "أبطأ", "غلط", "never", "avoid", "disable", "do not", "don't", "slower")
+_SKIP_LOCAL_RE = re.compile(
+    r"(النهاردة|اليوم|دلوقتي|الوقت|الساعة|تاريخ|طقس|سعر|اخبار|أخبار|today|now|time|weather|price|news|edit|refactor|عدل|عدّل|اكتب كود|اصنع|صمم|ارسم|فيديو|github\.com/)",
+    re.I,
+)
+
+
+def increment_playbook_use(db_path: Path, playbook_id: int) -> dict[str, Any] | None:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            conn.execute("UPDATE playbooks SET uses = uses + 1 WHERE id = ?", (int(playbook_id),))
+            conn.commit()
+            row = conn.execute("SELECT * FROM playbooks WHERE id = ?", (int(playbook_id),)).fetchone()
+            return dict(row) if row else None
+
+
+def _polarity(text: str) -> int:
+    low = (text or "").lower()
+    # Strip purpose clauses like "لتجنب الأخطاء" / "to avoid errors" which describe why a positive rule helps.
+    cleaned = re.sub(r"(لتجنب|لمنع|عشان ما|علشان ما|to avoid|to prevent)\s+\S+(?:\s+\S+)?", " ", low)
+    neg = any(c in cleaned for c in _NEG_CUES_PAIR)
+    pos = any(c in cleaned for c in _POS_CUES)
+    if neg and not pos:
+        return -1
+    if pos and not neg:
+        return 1
+    return 0
+
+
+def scan_knowledge_graph(memory_store: Any, db_path: Path) -> dict[str, Any]:
+    """Build Knowledge Graph links across verified lessons (`similar`, `complements`, `contradicts`)."""
+    from router_memory import _tokenize_query
+
+    lessons = memory_store.list_lessons(limit=200, status="verified")
+    links_added = 0
+    contradictions = 0
+    now = time.time()
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            for i in range(len(lessons)):
+                a = lessons[i]
+                ta = str(a.get("title") or "")
+                ba = f"{ta} {a.get('fix') or ''} {a.get('plain_summary') or ''}"
+                toks_a = set(_tokenize_query(f"{ta} {a.get('tags') or ''}"))
+                pol_a = _polarity(ba)
+                for j in range(i + 1, len(lessons)):
+                    b = lessons[j]
+                    tb = str(b.get("title") or "")
+                    bb = f"{tb} {b.get('fix') or ''} {b.get('plain_summary') or ''}"
+                    toks_b = set(_tokenize_query(f"{tb} {b.get('tags') or ''}"))
+                    if not toks_a or not toks_b:
+                        continue
+                    jaccard = len(toks_a & toks_b) / max(1, len(toks_a | toks_b))
+                    sim = max(jaccard, difflib.SequenceMatcher(None, ta.lower(), tb.lower()).ratio())
+                    if sim < 0.38:
+                        continue
+                    pol_b = _polarity(bb)
+                    if pol_a != 0 and pol_b != 0 and pol_a != pol_b and sim >= 0.40:
+                        rel = "contradicts"
+                        note = "نفس الموضوع تقريباً بتوصيتين متعاكستين — راجع السياق قبل الدمج أو التطبيق التلقائي!"
+                        contradictions += 1
+                    elif sim >= 0.72:
+                        rel = "similar"
+                        note = "متشابهان جداً — يُفضّل دمجهما لتقوية ذاكرة Zimil."
+                    else:
+                        rel = "complements"
+                        note = "درسان متكاملان في نفس المجال."
+                    cur = conn.execute(
+                        "INSERT OR IGNORE INTO lesson_relations (from_id, to_id, relation, score, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        (int(a["id"]), int(b["id"]), rel, round(float(sim), 3), note, now),
+                    )
+                    links_added += int(cur.rowcount or 0)
+            conn.commit()
+    return {"ok": True, "links_added": links_added, "contradictions_found": contradictions, "items": list_knowledge_graph(db_path)}
+
+
+def list_knowledge_graph(db_path: Path, limit: int = 80) -> list[dict[str, Any]]:
+    with _SUITE_LOCK:
+        with contextlib.closing(_connect(Path(db_path))) as conn:
+            try:
+                rows = conn.execute(
+                    "SELECT * FROM lesson_relations ORDER BY CASE relation WHEN 'contradicts' THEN 0 WHEN 'similar' THEN 1 ELSE 2 END, score DESC LIMIT ?",
+                    (max(1, min(200, int(limit))),),
+                ).fetchall()
+                return [dict(r) for r in rows]
+            except Exception:
+                return []
+
+
+def find_local_brain_answer(query: str, memory_store: Any, db_path: Path) -> dict[str, Any] | None:
+    """Zero-API-call ultra-fast recall (<5ms) when Zimil already holds a verified, contradiction-free answer."""
+    from router_memory import _tokenize_query
+
+    q = (query or "").strip()
+    if len(q) < 6 or _SKIP_LOCAL_RE.search(q):
+        return None
+    q_toks = _tokenize_query(q)
+    if len(q_toks) < 2:
+        return None
+    q_set = set(q_toks)
+
+    # Check contradicting lesson IDs so we never blindly answer an ambiguous rule without an LLM!
+    blocked_ids: set[int] = set()
+    try:
+        for rel in list_knowledge_graph(db_path, limit=200):
+            if rel.get("relation") == "contradicts":
+                blocked_ids.add(int(rel["from_id"]))
+                blocked_ids.add(int(rel["to_id"]))
+    except Exception:
+        pass
+
+    # 1) Exact / high-overlap match against verified lessons (confidence >= 0.90)
+    hits = memory_store.search_lessons(q, limit=3, status="verified", count_use=False)
+    for item in hits:
+        lid = int(item.get("id") or 0)
+        if lid in blocked_ids or float(item.get("confidence") or 0.0) < 0.90:
+            continue
+        t_toks = set(_tokenize_query(f"{item.get('title') or ''} {item.get('tags') or ''} {item.get('plain_summary') or ''}"))
+        if not t_toks:
+            continue
+        coverage = len(q_set & t_toks) / max(1, len(q_set))
+        title_sim = difflib.SequenceMatcher(None, q.lower(), str(item.get("title") or "").lower()).ratio()
+        if coverage >= 0.72 or title_sim >= 0.78:
+            # Record real reuse so Savings Meter increments!
+            memory_store.search_lessons(q, limit=1, status="verified", count_use=True)
+            plain = str(item.get("plain_summary") or "").strip()
+            cause = str(item.get("root_cause") or "").strip()
+            fix = str(item.get("fix") or "").strip()
+            lines = [f"🧠 **من ذاكرة Zimil الموثّقة مباشرة (صفر API • أسرع استجابة):**\n"]
+            if plain:
+                lines.append(plain)
+            if cause and cause != plain:
+                lines.append(f"**السبب:** {cause}")
+            if fix:
+                lines.append(f"**الحل المؤكّد:** {fix}")
+            lines.append(f"\n*(المرجع الداخلي: درس #{lid} — لو عاوز تحليل إضافي أو تحديث حي اكتب «ابحث من النت».)*")
+            return {"kind": "lesson", "id": lid, "reply": "\n\n".join(lines)}
+
+    # 2) High-overlap match against saved Playbooks
+    for pb in list_playbooks(db_path, limit=40):
+        pb_toks = set(_tokenize_query(f"{pb.get('title') or ''} {pb.get('triggers') or ''} {pb.get('domain') or ''}"))
+        if not pb_toks:
+            continue
+        coverage = len(q_set & pb_toks) / max(1, len(q_set))
+        title_sim = difflib.SequenceMatcher(None, q.lower(), str(pb.get("title") or "").lower()).ratio()
+        if coverage >= 0.75 or title_sim >= 0.80:
+            increment_playbook_use(db_path, int(pb["id"]))
+            return {
+                "kind": "playbook",
+                "id": int(pb["id"]),
+                "reply": f"📘 **من دفتر الوصفات المجربة (صفر API):** **{pb['title']}**\n\n{pb['steps']}",
+            }
+    return None
 
