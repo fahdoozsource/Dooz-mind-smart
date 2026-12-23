@@ -591,7 +591,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": "logic-lab.html missing"}, 404)
                 return
 
-            if path in ("/app.css", "/app.js", "/zimil-v2.js"):
+            if path in ("/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js"):
                 asset_path = index_path.parent / path.lstrip("/")
                 if asset_path.is_file():
                     ctype = "text/css; charset=utf-8" if path.endswith(".css") else "application/javascript; charset=utf-8"
@@ -1206,21 +1206,26 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/telegram/webhook":
-                # Public sandboxed Telegram Bot webhook (read-only, zero tools, optional secret header check)
+                # Public sandboxed Telegram Bot webhook (text + FREE voice note transcription, read-only, zero tools)
                 import os as _os
+                from telegram_bot import extract_telegram_input, send_telegram_reply
                 expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
                 got_sec = str(self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
                 if expected_sec and got_sec != expected_sec:
                     self._send_json({"ok": False, "error": "Unauthorized webhook secret"}, 403)
                     return
                 msg_obj = body.get("message") or body.get("edited_message") or {}
-                txt_tg = str(msg_obj.get("text") or "").strip()
-                chat_id_tg = str((msg_obj.get("chat") or {}).get("id") or "")
-                if not txt_tg or not chat_id_tg:
-                    self._send_json({"ok": True, "ignored": True})
+                tok_tg = (_os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+                parsed_tg = extract_telegram_input(msg_obj, tok_tg)
+                if not parsed_tg.get("ok"):
+                    chat_err = str(parsed_tg.get("chat_id") or "")
+                    err_reply = str(parsed_tg.get("error_reply") or "")
+                    if tok_tg and chat_err and err_reply:
+                        send_telegram_reply(tok_tg, chat_err, err_reply)
+                    self._send_json({"ok": True, "ignored": bool(parsed_tg.get("ignored")), "input_type": parsed_tg.get("input_type", "unknown")})
                     return
-                if len(txt_tg) > 600:
-                    txt_tg = txt_tg[:600]
+                txt_tg = str(parsed_tg["text"])
+                chat_id_tg = str(parsed_tg["chat_id"])
                 now_ts = time.time()
                 bkey = f"tg:{chat_id_tg}"
                 with _GUEST_RATE_LOCK:
@@ -1233,21 +1238,17 @@ def make_handler(app_state: DoozAppState):
                 tg_ctx = ToolContext(source="guest", allow_write=False, memory_api=None, chats_api=None, session_repo="", user_id=bkey, user_role="user")
                 res_tg = app_state.router.generate([{"role": "user", "content": txt_tg}], txt_tg, tg_ctx, allow_cache=True)
                 reply_tg = str(res_tg.get("reply") or "")[:3800]
-                tok_tg = (_os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
-                if tok_tg and reply_tg:
-                    try:
-                        import urllib.request as _ur
-                        req_tg = _ur.Request(
-                            f"https://api.telegram.org/bot{tok_tg}/sendMessage",
-                            data=json.dumps({"chat_id": chat_id_tg, "text": reply_tg}).encode("utf-8"),
-                            headers={"Content-Type": "application/json"},
-                            method="POST",
-                        )
-                        with _ur.urlopen(req_tg, timeout=6):
-                            pass
-                    except Exception:
-                        pass
-                self._send_json({"ok": True, "chat_id": chat_id_tg, "reply": reply_tg, "source": str(res_tg.get("source") or res_tg.get("model") or "local")})
+                if parsed_tg.get("input_type") == "voice":
+                    reply_tg = f"🎙️ سمعتك: «{txt_tg[:140]}»\n\n{reply_tg}"[:3800]
+                send_telegram_reply(tok_tg, chat_id_tg, reply_tg)
+                self._send_json({
+                    "ok": True,
+                    "chat_id": chat_id_tg,
+                    "input_type": parsed_tg.get("input_type", "text"),
+                    "stt": parsed_tg.get("stt", "none"),
+                    "reply": reply_tg,
+                    "source": str(res_tg.get("source") or res_tg.get("model") or "local"),
+                })
                 return
 
             if path == "/api/guest/chat":

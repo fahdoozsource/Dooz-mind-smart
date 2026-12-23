@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.2")
+        self.assertEqual(config.APP_VERSION, "2.4.3")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -328,7 +328,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.2")
+        self.assertEqual(health["version"], "2.4.3")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -870,7 +870,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.4.2", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-ai-v2.4.3", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1044,7 +1044,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.2")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.3")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1351,6 +1351,48 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         boot_txt = Path("scripts/termux_boot_install.sh").read_text(encoding="utf-8")
         self.assertIn("--retries 999", boot_txt)
         self.assertIn(".eco_mode", boot_txt)
+
+    def test_v243_telegram_voice_avatar_zamilek_and_roadmap(self) -> None:
+        from unittest.mock import patch
+        # 1) Interactive companion JS serves cleanly & includes «زميلك», journey & 3-option proposal
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/zimil-avatar.js", timeout=8) as r_av:
+            self.assertEqual(r_av.status, 200)
+            av_js = r_av.read().decode("utf-8")
+        self.assertIn("زميلك", av_js)
+        self.assertIn("za-journey", av_js)
+        self.assertIn("za-proposal", av_js)
+
+        # 2) Android APK Roadmap saved cleanly & includes wake-word + activity-alias
+        rm_txt = Path("docs/ANDROID_APP_ROADMAP.md").read_text(encoding="utf-8")
+        self.assertIn("activity-alias", rm_txt)
+        self.assertIn("زميلك", rm_txt)
+
+        # 3) System directive includes single-pass self-review + 3-option proposal protocol
+        sd_txt = Path("system_directive.txt").read_text(encoding="utf-8")
+        self.assertIn("بروتوكول المراجعة الداخلية المستمرة", sd_txt)
+        self.assertIn("3 خيارات جاهزة", sd_txt)
+
+        # 4) Telegram webhook handles REAL voice notes via mocked download+STT cleanly (guest isolated)
+        with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "123:TESTTOKEN"}, clear=False), \
+             patch("telegram_bot._download_voice_bytes", return_value=(b"OggSfake", ".ogg")), \
+             patch("telegram_bot.transcribe_voice_note", return_value=("مرحبا يا زميل", "groq-whisper")), \
+             patch("telegram_bot.send_telegram_reply", return_value=True):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/api/telegram/webhook",
+                data=json.dumps({"message": {"chat": {"id": 424242}, "voice": {"file_id": "abc123"}}}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                tg_v = json.loads(resp.read().decode("utf-8"))
+        self.assertTrue(tg_v["ok"])
+        self.assertEqual(tg_v["input_type"], "voice")
+        self.assertEqual(tg_v["stt"], "groq-whisper")
+        self.assertIn("سمعتك", tg_v["reply"])
+
+        # 5) dooz tg-hook helper script wired in dooz.sh
+        self.assertTrue(Path("scripts/tg_setup.py").is_file())
+        self.assertIn("tg-hook)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
