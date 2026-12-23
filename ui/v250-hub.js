@@ -130,6 +130,80 @@
       ? d.alerts.map((a) => `<div class="pill warn">${esc(a.message)}</div>`).join(' ')
       : '<span class="pill ok">مفيش فواتير أو مواعيد قريبة في الـ 3 أيام الجاية!</span>';
   };
+  // v2.6.0: Real browser/PWA local notifications (deduped in localStorage, 5-min gentle poll)
+  function notifyDueAlerts() {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    api('/api/reminders/alerts').then((d) => {
+      const seen = JSON.parse(localStorage.getItem('zimil_seen_alerts') || '{}');
+      (d.alerts || []).forEach((a) => {
+        const key = a.uid + ':' + a.stage;
+        if (!seen[key]) {
+          seen[key] = Date.now();
+          new Notification('Zimil Ai تذكير', { body: a.message });
+        }
+      });
+      localStorage.setItem('zimil_seen_alerts', JSON.stringify(seen));
+    }).catch(() => {});
+  }
+  if ($('btn-rm-notif')) {
+    $('btn-rm-notif').onclick = async () => {
+      if (!('Notification' in window)) { $('rm-alerts').innerHTML = '<span class="pill warn">المتصفح لا يدعم إشعارات الويب.</span>'; return; }
+      const perm = await Notification.requestPermission();
+      $('rm-alerts').innerHTML = perm === 'granted'
+        ? '<span class="pill ok">تم تفعيل إشعارات التذكيرات على جهازك! ✓</span>'
+        : '<span class="pill warn">لم يتم السماح بالإشعارات — يمكنك تفعيلها من إعدادات المتصفح.</span>';
+      if (perm === 'granted') notifyDueAlerts();
+    };
+  }
+  setInterval(notifyDueAlerts, 300000);
+
+  // v2.6.0: Hybrid BM25 Search + Smart Task Router + Live SSE Stream + Self-Eval Rubric
+  if ($('btn-sr-run')) {
+    $('btn-sr-run').onclick = async () => {
+      const d = await api('/api/search/all?q=' + encodeURIComponent($('sr-q').value));
+      $('sr-out').innerHTML = (d.items || []).length
+        ? d.items.map((x) => `<div class="item"><div><span class="pill">${esc(x.label)}</span> <strong>${esc(x.title)}</strong><div class="muted">${esc(x.snippet)}</div></div><span class="pill ok">${x.score}</span></div>`).join('')
+        : '<span class="muted">مفيش نتائج مطابقة في أدواتك المحلية.</span>';
+    };
+  }
+  if ($('btn-rt-plan')) {
+    $('btn-rt-plan').onclick = async () => {
+      const d = await api('/api/router/plan?q=' + encodeURIComponent($('rt-q').value));
+      $('rt-out').innerHTML = `<div class="pill ok">المهمة: ${esc(d.task_label)} • الأنسب: <strong>${esc(d.primary)}</strong></div><div class="muted" style="margin-top:6px;">${esc(d.reason)}</div>`;
+    };
+  }
+  if ($('btn-rt-stream')) {
+    $('btn-rt-stream').onclick = async () => {
+      const out = $('rt-out');
+      out.innerHTML = '<div class="muted">جاري التوجيه والبث...</div>';
+      try {
+        const resp = await fetch('/api/chat/stream', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: $('rt-q').value }),
+        });
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '', txt = '', evHtml = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const blk of parts) {
+            const em = blk.match(/^event:\s*(\S+)/m), dm = blk.match(/^data:\s*(.+)$/m);
+            if (!em || !dm) continue;
+            const p = JSON.parse(dm[1]);
+            if (em[1] === 'delta') { txt += p.text || ''; out.innerHTML = `<div class="item" style="white-space:pre-wrap;">${esc(txt)}</div>${evHtml}`; }
+            if (em[1] === 'eval') {
+              evHtml = `<div style="margin-top:6px;"><span class="pill ${p.score >= 80 ? 'ok' : 'warn'}">تقييم ذاتي: ${p.score}/100 (${esc(p.grade)})</span></div>`;
+              out.innerHTML = `<div class="item" style="white-space:pre-wrap;">${esc(txt)}</div>${evHtml}`;
+            }
+          }
+        }
+      } catch (e) { out.innerHTML = `<span class="pill bad">${esc(String(e))}</span>`; }
+    };
+  }
 
   // #8 Workspaces + #9 Flashcards
   async function loadWorkspaces() {

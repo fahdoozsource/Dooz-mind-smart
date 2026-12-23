@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.5.0")
+        self.assertEqual(config.APP_VERSION, "2.6.0")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -328,7 +328,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.5.0")
+        self.assertEqual(health["version"], "2.6.0")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -870,7 +870,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.5.0", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-ai-v2.6.0", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1044,7 +1044,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.5.0")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.6.0")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1532,6 +1532,63 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(Path(".github/workflows/build-apk.yml").is_file())
         self.assertIn("tg-link)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
         self.assertIn("PUBLIC_BASE_URL", Path("scripts/termux_boot_install.sh").read_text(encoding="utf-8"))
+
+    def test_v260_eval_router_bm25_sse_tg_poll_and_apk_ci(self) -> None:
+        base = f"http://127.0.0.1:{self.port}"
+        # 1) Self-Eval Rubric flags fake certainty & returns fix_prompt
+        req_ev = urllib.request.Request(
+            base + "/api/eval/reply",
+            data=json.dumps({"question": "إزاي أختار شاحن أصلي؟", "reply": "مضمون 100% ومكسب 200%!"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_ev, timeout=5) as r:
+            ev = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(ev["ok"])
+        self.assertFalse(ev["evidence_ok"])
+        self.assertTrue(ev["fix_prompt"])
+
+        # 2) Smart Task Router picks best healthy provider by task type
+        with urllib.request.urlopen(base + "/api/router/plan?q=" + urllib.parse.quote("فويس نوت سريع"), timeout=5) as r:
+            rt = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(rt["ok"])
+        self.assertEqual(rt["task_type"], "voice")
+
+        # 3) Hybrid BM25 cross-tool search recalls reminders/matrices created in v2.5.0
+        req_rm = urllib.request.Request(
+            base + "/api/reminders",
+            data=json.dumps({"title": "تجديد اشتراك الإنترنت", "due_date": "2026-12-28"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        urllib.request.urlopen(req_rm, timeout=5).read()
+        with urllib.request.urlopen(base + "/api/search/all?q=" + urllib.parse.quote("الإنترنت"), timeout=5) as r:
+            sr = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(sr["ok"])
+        self.assertGreaterEqual(sr["total"], 1)
+
+        # 4) Live Streaming SSE emits stage + delta + eval + done events
+        req_sse = urllib.request.Request(
+            base + "/api/chat/stream",
+            data=json.dumps({"message": "أهلاً يا زميل"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_sse, timeout=10) as r:
+            body_sse = r.read().decode("utf-8")
+        self.assertIn("event: stage", body_sse)
+        self.assertIn("event: delta", body_sse)
+        self.assertIn("event: eval", body_sse)
+        self.assertIn("event: done", body_sse)
+
+        # 5) Zero-tunnel Telegram polling script, DNS DoH retry fix, real APK workflow & rich avatar CSS
+        self.assertTrue(Path("scripts/tg_poll.py").is_file())
+        self.assertIn("tg-poll)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
+        self.assertIn("1.1.1.1/dns-query", Path("scripts/tg_setup.py").read_text(encoding="utf-8"))
+        self.assertIn("assembleDebug", Path(".github/workflows/build-apk.yml").read_text(encoding="utf-8"))
+        self.assertTrue(Path("android/package.json").is_file())
+        self.assertIn("zaScan", Path("ui/app.css").read_text(encoding="utf-8"))
+        self.assertIn("notificationclick", Path("ui/sw.js").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

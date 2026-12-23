@@ -43,6 +43,12 @@
       <div class="za-top-row">
         <span class="za-cap"><strong id="za-brand-cap">Zimil Ai</strong> • <span id="za-state-lbl">جاهز معاك</span></span>
         <div class="za-ctrl">
+          <span class="za-themes" title="لون المجسم على جهازك">
+            <button type="button" class="za-dot" data-theme="blue" style="background:#38bdf8;" aria-label="أزرق"></button>
+            <button type="button" class="za-dot" data-theme="emerald" style="background:#2ecc71;" aria-label="زمردي"></button>
+            <button type="button" class="za-dot" data-theme="violet" style="background:#a855f7;" aria-label="بنفسجي"></button>
+            <button type="button" class="za-dot" data-theme="amber" style="background:#f39c12;" aria-label="كهرماني"></button>
+          </span>
           <button type="button" id="za-rename-btn" title="تغيير الاسم على جهازك">الاسم</button>
           <button type="button" id="za-toggle-btn" title="تصغير أو إظهار المجسم">تصغير</button>
         </div>
@@ -159,6 +165,9 @@
     };
     stage.querySelectorAll('[data-alias]').forEach((btn) => {
       btn.onclick = () => applyBrand(btn.dataset.alias);
+    });
+    stage.querySelectorAll('[data-theme]').forEach((btn) => {
+      btn.onclick = () => setTheme(btn.dataset.theme);
     });
   }
 
@@ -279,7 +288,44 @@
     if (stage) stage.style.setProperty('--za-accent', col);
   }
 
-  window.ZimilAvatar = { setState, applyBrand, maybeShowProposal, setTheme };
+  // Live SSE streaming helper driving avatar animations step-by-step (v2.6.0)
+  async function streamWithAvatar(message, { onDelta, onEval, onDone, onError } = {}) {
+    setState('thinking');
+    try {
+      const resp = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+      });
+      if (!resp.ok || !resp.body) throw new Error('stream HTTP ' + resp.status);
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split('\n\n');
+        buf = parts.pop() || '';
+        for (const blk of parts) {
+          const evMatch = blk.match(/^event:\s*(\S+)/m);
+          const dataMatch = blk.match(/^data:\s*(.+)$/m);
+          if (!evMatch || !dataMatch) continue;
+          const ev = evMatch[1], payload = JSON.parse(dataMatch[1]);
+          if (ev === 'stage' && payload.state) setState(payload.state);
+          if (ev === 'delta' && onDelta) onDelta(payload.text || '');
+          if (ev === 'eval' && onEval) onEval(payload);
+          if (ev === 'done') { setState('done'); setTimeout(() => setState('idle'), 2000); if (onDone) onDone(payload); }
+          if (ev === 'error' && onError) onError(payload.error || 'error');
+        }
+      }
+    } catch (err) {
+      setState('idle');
+      if (onError) onError(String(err));
+    }
+  }
+
+  window.ZimilAvatar = { setState, applyBrand, maybeShowProposal, setTheme, streamWithAvatar };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
