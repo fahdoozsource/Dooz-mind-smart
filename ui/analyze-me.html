@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>حلّلني • مرايا | Zimil Ai v2.3.8</title>
+  <style>
+    :root { --bg:#0b1220; --card:#111a2e; --border:rgba(148,163,184,.2); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; background:radial-gradient(circle at top,#172554,#0b1220 55%); color:var(--txt); min-height:100vh; padding:14px; }
+    .wrap { max-width:760px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
+    .card { background:rgba(17,26,46,.92); border:1px solid var(--border); border-radius:16px; padding:14px; }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+    h1 { margin:0; font-size:1.25rem; color:#7dd3fc; }
+    .muted { color:var(--muted); font-size:.83rem; line-height:1.55; }
+    .btn { border:1px solid var(--border); background:#1e293b; color:var(--txt); border-radius:12px; padding:9px 14px; font-weight:700; cursor:pointer; font-size:.9rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+    .btn-primary { background:linear-gradient(135deg,#0284c7,#2563eb); border-color:transparent; color:#fff; }
+    .btn-live { background:linear-gradient(135deg,#059669,#0ea5e9); border-color:transparent; color:#fff; }
+    .btn-warn { background:#7c2d12; border-color:#ea580c; color:#ffedd5; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:.74rem; background:rgba(56,189,248,.16); color:#bae6fd; border:1px solid rgba(56,189,248,.35); }
+    .badge.ok { background:rgba(52,211,153,.15); color:#a7f3d0; border-color:rgba(52,211,153,.35); }
+    .badge.warn { background:rgba(251,191,36,.15); color:#fde68a; border-color:rgba(251,191,36,.35); }
+    .prog { height:8px; background:#0f172a; border-radius:999px; overflow:hidden; margin-top:6px; }
+    .prog > i { display:block; height:100%; background:linear-gradient(90deg,#38bdf8,#34d399); transition:width .25s ease; }
+    .qbox { font-size:1.08rem; font-weight:700; line-height:1.6; padding:12px; background:#0f172a; border-radius:12px; border:1px solid rgba(56,189,248,.3); }
+    textarea { width:100%; border-radius:12px; border:1px solid var(--border); background:#0f172a; color:var(--txt); padding:10px; font-size:.95rem; resize:vertical; font-family:inherit; }
+    .trait { margin:8px 0; }
+    .trait-head { display:flex; justify-content:space-between; font-size:.85rem; margin-bottom:4px; }
+    .bar { height:9px; border-radius:999px; background:#0f172a; overflow:hidden; }
+    .bar > i { display:block; height:100%; border-radius:999px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; }
+    .mini { background:#0f172a; border:1px solid var(--border); border-radius:12px; padding:10px; font-size:.84rem; line-height:1.5; }
+    video { width:100%; max-height:220px; border-radius:12px; background:#020617; object-fit:cover; transform:scaleX(-1); }
+    .hidden { display:none !important; }
+    .disclaimer { font-size:.76rem; color:#fde68a; background:rgba(120,53,15,.25); border:1px solid rgba(251,191,36,.3); padding:8px 10px; border-radius:10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card top">
+      <div>
+        <h1>🧠 حلّلني • مع مرايا</h1>
+        <div class="muted">جلسة سريعة لاكتشاف أسلوبك وطريقتك في الشغل والحياة — صوت لايف مع مقاطعة أو شات عادي.</div>
+      </div>
+      <a class="btn" href="/">← الرجوع إلى Zimil Ai</a>
+    </div>
+
+    <div class="disclaimer">
+      ملاحظة أمانة: التحليل ده رؤية سلوكية وتنظيمية للتوعية فقط — <strong>مش تشخيص طبي أو نفسي</strong>. الكاميرا والمايك اختياريين بموافقتك، والصورة لا تُحفظ ولا تُرفع لأي سيرفر.
+    </div>
+
+    <div class="card" id="start-card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <strong>اختر طريقتك المريحة للجلسة:</strong>
+        <label class="muted" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="opt-cam">
+          <span>فتح الكاميرا محلياً بموافقتي (اختياري)</span>
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn btn-live" id="btn-start-voice" type="button">🎙️ ابدأ صوت لايف (مع مقاطعة)</button>
+        <button class="btn btn-primary" id="btn-start-chat" type="button">💬 ابدأ شات عادي</button>
+      </div>
+      <div class="muted" style="margin-top:8px;">الموبايل بتاعك هو السيرفر الأساسي — كل إجاباتك ونتائجك بتتحفظ محلياً في جهازك فقط.</div>
+    </div>
+
+    <div class="card hidden" id="cam-card">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+        <span class="badge ok">📷 الكاميرا شغّالة محلياً فقط (لا تُحفظ / لا تُرفع)</span>
+        <button class="btn btn-warn" id="btn-stop-cam" type="button">إيقاف الكاميرا فوراً</button>
+      </div>
+      <video id="cam-video" autoplay muted playsinline></video>
+    </div>
+
+    <div class="card hidden" id="session-card">
+      <div class="row" style="justify-content:space-between;">
+        <span class="badge" id="mode-badge">شات عادي</span>
+        <span class="muted" id="prog-label">0 / 8</span>
+      </div>
+      <div class="prog"><i id="prog-bar" style="width:0%"></i></div>
+      <div class="qbox" id="q-text" style="margin:10px 0;">...</div>
+
+      <div id="voice-controls" class="row hidden" style="margin-bottom:8px;">
+        <button class="btn btn-live" id="btn-mic" type="button">🎤 اتكلم / قاطعني الآن</button>
+        <button class="btn" id="btn-stop-tts" type="button">⏹️ اسكت (مقاطعة)</button>
+        <span class="muted" id="voice-status">جاهز للاستماع...</span>
+      </div>
+
+      <textarea id="ans-input" rows="3" placeholder="اكتب إجابتك هنا أو استخدم زر الميكروفون..."></textarea>
+      <div class="row" style="margin-top:8px;justify-content:space-between;">
+        <button class="btn btn-primary" id="btn-send" type="button">إرسال الإجابة ⬅️</button>
+        <button class="btn" id="btn-reset" type="button">جلسة جديدة</button>
+      </div>
+      <div class="muted" id="cue-live" style="margin-top:6px;"></div>
+    </div>
+
+    <div class="card hidden" id="report-card"></div>
+
+    <div class="card">
+      <strong style="color:#7dd3fc;">🛠️ أدوات تطوير مرايا (مجانية وقابلة للتفعيل)</strong>
+      <div id="upgrades-list" class="grid" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+    let curSession = null;
+    let camStream = null;
+    let rec = null;
+    let listenStartedAt = 0;
+    let wasInterrupted = false;
+    let lastPauses = 0;
+
+    function stopTTS() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    function speakText(text) {
+      if (!curSession || curSession.mode !== 'voice_live' || !('speechSynthesis' in window)) return;
+      stopTTS();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ar-EG';
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    }
+
+    async function toggleCamera(enable) {
+      if (!enable) {
+        if (camStream) camStream.getTracks().forEach((t) => t.stop());
+        camStream = null;
+        el('cam-video').srcObject = null;
+        el('cam-card').classList.add('hidden');
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('المتصفح لا يدعم الكاميرا المباشرة هنا.');
+        return;
+      }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        el('cam-video').srcObject = camStream;
+        el('cam-card').classList.remove('hidden');
+      } catch (e) {
+        el('opt-cam').checked = false;
+        alert('تم رفض إذن الكاميرا — تقدر تكمل بدونها عادي!');
+      }
+    }
+
+    function countFillers(txt) {
+      const m = txt.match(/(?:امم|ممم|يعني|بصراحه|ااا|eh|uh|um)/gi);
+      return m ? m.length : 0;
+    }
+
+    function startMicBargeIn() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        el('voice-status').textContent = 'المتصفح لا يدعم تحويل الصوت — اكتب إجابتك تحت أو استخدم مايك الكيبورد.';
+        return;
+      }
+      if (window.speechSynthesis && window.speechSynthesis.speaking) {
+        wasInterrupted = true;
+        stopTTS();
+      }
+      if (rec) { try { rec.abort(); } catch (_) {} }
+      rec = new SR();
+      rec.lang = 'ar-EG';
+      rec.interimResults = true;
+      rec.continuous = false;
+      listenStartedAt = Date.now();
+      lastPauses = 0;
+      el('voice-status').textContent = '🔴 بسمعك دلوقتي...';
+      rec.onresult = (ev) => {
+        let txt = '';
+        for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript + ' ';
+        el('ans-input').value = txt.trim();
+        if (ev.results.length > 2) lastPauses = ev.results.length - 1;
+      };
+      rec.onerror = () => { el('voice-status').textContent = 'حصل خطأ بسيط بالمايك — جرّب تاني أو اكتب.'; };
+      rec.onend = () => { el('voice-status').textContent = 'انتهى التسجيل — عدّل لو حابب واضغط إرسال.'; };
+      rec.start();
+    }
+
+    function renderSession(s) {
+      curSession = s;
+      el('start-card').classList.add('hidden');
+      el('session-card').classList.remove('hidden');
+      el('mode-badge').textContent = s.mode === 'voice_live' ? '🎙️ صوت لايف + مقاطعة' : '💬 شات عادي';
+      el('voice-controls').classList.toggle('hidden', s.mode !== 'voice_live');
+      el('prog-label').textContent = `${s.answers_count} / ${s.total_questions}`;
+      el('prog-bar').style.width = `${s.progress_pct}%`;
+
+      if (s.next_question) {
+        el('report-card').classList.add('hidden');
+        el('q-text').textContent = s.next_question.question;
+        speakText(s.next_question.question);
+      } else {
+        stopTTS();
+        el('session-card').classList.add('hidden');
+        renderReport(s.report || {});
+      }
+
+      if (s.answers && s.answers.length) {
+        const last = s.answers[s.answers.length - 1];
+        if (last.speech_cues && last.speech_cues.wpm) {
+          el('cue-live').textContent = `إشارة صوتية غير طبية: ~${last.speech_cues.wpm} كلمة/دقيقة (${last.speech_cues.pace_label}) — ${last.speech_cues.note}`;
+        }
+      }
+      renderUpgrades(s.self_upgrades || []);
+    }
+
+    function renderReport(r) {
+      const box = el('report-card');
+      box.classList.remove('hidden');
+      const traitsHtml = (r.traits || []).map((t) => `
+        <div class="trait">
+          <div class="trait-head"><span>${esc(t.label)}</span><strong>${t.score}%</strong></div>
+          <div class="bar"><i style="width:${t.score}%;background:${t.color};"></i></div>
+        </div>`).join('');
+      const lf = r.lifestyle || {};
+      const zHtml = r.zodiac_fun ? `<div class="mini"><strong>✨ لمسة ترفيهية (${esc(r.zodiac_fun.sign)}):</strong><br>${esc(r.zodiac_fun.style)} — توافق للمرح: ${esc(r.zodiac_fun.fun_match)}.<div class="muted">${esc(r.zodiac_fun.note)}</div></div>` : '';
+      const vHtml = r.voice_summary ? `<div class="mini"><strong>🎙️ ملخص نبرة الكلام (غير طبي):</strong><br>متوسط السرعة: ${r.voice_summary.avg_wpm} كلمة/دقيقة (${r.voice_summary.samples} عينة).</div>` : '';
+      box.innerHTML = `
+        <div class="top">
+          <h2 style="margin:0;color:#6ee7b7;">نتيجتك: ${esc(r.archetype || '')}</h2>
+          <button class="btn" id="btn-again" type="button">🔄 تحليل جديد</button>
+        </div>
+        <p style="margin:8px 0;">${esc(r.summary || '')}</p>
+        <div class="muted">${esc(r.confidence_label || '')}</div>
+        <div style="margin:12px 0;">${traitsHtml}</div>
+        <div class="grid">
+          <div class="mini"><strong>💪 نقاط قوتك:</strong><br>${(r.strengths || []).map((x) => '• ' + esc(x)).join('<br>')}</div>
+          <div class="mini"><strong>💡 حاجات تطوّرك:</strong><br>${(r.watchouts || []).map((x) => '• ' + esc(x)).join('<br>')}</div>
+          <div class="mini"><strong>💼 الشغل والمذاكرة:</strong><br>${esc(lf.work_study || '')}</div>
+          <div class="mini"><strong>🚶 الحركة والرياضة:</strong><br>${esc(lf.movement || '')}</div>
+          <div class="mini"><strong>😴 النوم (عام غير طبي):</strong><br>${esc(lf.sleep_routine || '')}</div>
+          <div class="mini"><strong>🍽️ الأكل (متوازن عام):</strong><br>${esc(lf.food_style || '')}</div>
+          <div class="mini"><strong>💬 التواصل والعلاقات:</strong><br>${esc(lf.communication || '')}<br>${esc(lf.partner_vibe || '')}</div>
+          ${vHtml}
+          ${zHtml}
+        </div>
+        <div class="disclaimer" style="margin-top:10px;">${esc(r.disclaimer || '')}</div>`;
+      el('btn-again').onclick = () => {
+        el('report-card').classList.add('hidden');
+        el('start-card').classList.remove('hidden');
+        curSession = null;
+      };
+    }
+
+    function renderUpgrades(items) {
+      el('upgrades-list').innerHTML = items.map((u) => `
+        <div class="mini"><strong>${esc(u.tool)}</strong> <span class="badge ok">مجاني: ${esc(u.free)}</span><div class="muted">${esc(u.why)}</div></div>
+      `).join('');
+    }
+
+    async function startNew(mode) {
+      const cam = el('opt-cam').checked;
+      if (cam) await toggleCamera(true);
+      const r = await (await fetch('/api/analyze/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, camera_opt_in: cam }),
+      })).json();
+      if (!r.ok) { alert(r.error || 'تعذر بدء الجلسة'); return; }
+      renderSession(r.session);
+    }
+
+    async function sendAnswer() {
+      if (!curSession) return;
+      const ans = el('ans-input').value.trim();
+      if (!ans) return;
+      stopTTS();
+      const dur = listenStartedAt ? Math.max(1, (Date.now() - listenStartedAt) / 1000) : 0;
+      const metrics = dur ? { duration_sec: dur, word_count: ans.split(/\s+/).length, pause_count: lastPauses, filler_count: countFillers(ans) } : null;
+      const r = await (await fetch('/api/analyze/answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: curSession.id, answer: ans, speech_metrics: metrics, interrupted: wasInterrupted }),
+      })).json();
+      if (!r.ok) { alert(r.error || 'تعذر حفظ الإجابة'); return; }
+      el('ans-input').value = '';
+      listenStartedAt = 0;
+      wasInterrupted = false;
+      renderSession(r.session);
+    }
+
+    el('btn-start-voice').onclick = () => startNew('voice_live');
+    el('btn-start-chat').onclick = () => startNew('chat');
+    el('btn-send').onclick = sendAnswer;
+    el('btn-mic').onclick = startMicBargeIn;
+    el('btn-stop-tts').onclick = () => { wasInterrupted = true; stopTTS(); el('voice-status').textContent = 'تمت المقاطعة — تفضل اتكلم أو اكتب.'; };
+    el('btn-stop-cam').onclick = () => { el('opt-cam').checked = false; toggleCamera(false); };
+    el('btn-reset').onclick = () => { stopTTS(); toggleCamera(false); el('session-card').classList.add('hidden'); el('start-card').classList.remove('hidden'); curSession = null; };
+    fetch('/api/analyze/sessions').then((r) => r.json()).then((d) => renderUpgrades(d.self_upgrades || [])).catch(() => {});
+  </script>
+</body>
+</html>

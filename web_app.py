@@ -73,6 +73,14 @@ from privacy_packs import (
     get_live_file_activity,
     import_brain_pack,
 )
+from analyze_me import (
+    ANALYZER_SELF_UPGRADES,
+    delete_analysis_session,
+    export_starter_brain_bundle,
+    list_analysis_sessions,
+    start_analysis_session,
+    submit_analysis_answer,
+)
 from goal_hub import (
     advance_goal_step,
     create_goal_plan,
@@ -526,6 +534,14 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": "sw.js missing"}, 404)
                 return
 
+            if path == "/analyze-me":
+                am_path = index_path.parent / "analyze-me.html"
+                if am_path.is_file():
+                    self._send_bytes(am_path.read_bytes(), "text/html; charset=utf-8")
+                else:
+                    self._send_json({"error": "analyze-me.html missing"}, 404)
+                return
+
             if path == "/health/mind":
                 self._send_json(app_state.build_health_payload())
                 return
@@ -908,6 +924,21 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/hub/packs":
                 self._send_json({"ok": True, "items": list_hub_packs(app_state.memory.db_path, user_id=uid)})
+                return
+
+            if path == "/api/brain/starter":
+                self._send_json({"ok": True, **export_starter_brain_bundle()})
+                return
+
+            if path == "/api/analyze/sessions":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "جلسات حلّلني خاصة بجهازك فقط."}, 403)
+                    return
+                self._send_json({
+                    "ok": True,
+                    "items": list_analysis_sessions(app_state.memory.db_path, owner_id=uid),
+                    "self_upgrades": ANALYZER_SELF_UPGRADES,
+                })
                 return
 
             if path == "/api/phone/permissions":
@@ -2306,6 +2337,41 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": tupdated is not None, "item": tupdated, "items": list_tasks(app_state.memory.db_path, owner_id=uid)}, status=200 if tupdated else 404)
                 return
 
+            if path == "/api/analyze/start":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "جلسات حلّلني خاصة بجهازك فقط."}, 403)
+                    return
+                sess = start_analysis_session(
+                    app_state.memory.db_path,
+                    owner_id=uid,
+                    mode=str(body.get("mode") or "chat"),
+                    camera_opt_in=bool(body.get("camera_opt_in")),
+                )
+                self._send_json({"ok": True, "session": sess})
+                return
+
+            if path == "/api/analyze/answer":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "جلسات حلّلني خاصة بجهازك فقط."}, 403)
+                    return
+                raw_sid = str(body.get("id") or "")
+                if not raw_sid.isdigit():
+                    self._send_json({"ok": False, "error": "معرّف الجلسة غير صالح."}, 400)
+                    return
+                try:
+                    sess = submit_analysis_answer(
+                        app_state.memory.db_path,
+                        owner_id=uid,
+                        session_id=int(raw_sid),
+                        answer_text=str(body.get("answer") or ""),
+                        speech_metrics=body.get("speech_metrics") if isinstance(body.get("speech_metrics"), dict) else None,
+                        interrupted=bool(body.get("interrupted")),
+                    )
+                    self._send_json({"ok": True, "session": sess})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
             if path == "/api/media/video":
                 prompt_v = str(body.get("prompt") or "").strip()
                 dur_v = int(body.get("duration_sec") or 5)
@@ -2680,6 +2746,18 @@ def make_handler(app_state: DoozAppState):
                     return
                 ok_del = delete_task(app_state.memory.db_path, uid, int(raw_id))
                 self._send_json({"ok": ok_del, "items": list_tasks(app_state.memory.db_path, owner_id=uid)}, status=200 if ok_del else 404)
+                return
+
+            if path == "/api/analyze/session":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                raw_id = (query.get("id") or [""])[0]
+                if not raw_id.isdigit():
+                    self._send_json({"error": "معرّف غير صالح."}, 400)
+                    return
+                ok_del = delete_analysis_session(app_state.memory.db_path, uid, int(raw_id))
+                self._send_json({"ok": ok_del}, status=200 if ok_del else 404)
                 return
 
             if path == "/api/memory":
