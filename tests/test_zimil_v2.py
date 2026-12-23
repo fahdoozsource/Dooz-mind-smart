@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.0")
+        self.assertEqual(config.APP_VERSION, "2.4.1")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -279,6 +279,26 @@ class TestZimilDooZV2Core(unittest.TestCase):
 
 class TestZimilDooZV2HTTP(unittest.TestCase):
     def setUp(self) -> None:
+        from unittest.mock import patch
+        # Isolate tests from real user .env API keys (prevents live calls & slow Termux runs!)
+        self._env_patch = patch.dict(
+            "os.environ",
+            {
+                "GEMINI_API_KEY": "",
+                "GROQ_API_KEY": "",
+                "OPENROUTER_API_KEY": "",
+                "MISTRAL_API_KEY": "",
+                "COHERE_API_KEY": "",
+                "CLOUDFLARE_API_TOKEN": "",
+                "CLOUDFLARE_ACCOUNT_ID": "",
+                "TELEGRAM_BOT_TOKEN": "",
+                "ANTHROPIC_API_KEY": "",
+                "OPENAI_API_KEY": "",
+            },
+            clear=False,
+        )
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
         self._tmp = tempfile.TemporaryDirectory()
         self.server, self.state = create_server(host="127.0.0.1", port=0, data_dir=Path(self._tmp.name), load_env=False)
         self.port = self.server.server_address[1]
@@ -308,7 +328,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.0")
+        self.assertEqual(health["version"], "2.4.1")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -850,7 +870,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.4.0", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-ai-v2.4.1", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1024,7 +1044,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.0")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.1")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1227,6 +1247,65 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertNotIn("dooz_mind_smart", dooz_txt)
         self.assertIn("boot-install", dooz_txt)
         self.assertTrue(Path("scripts/termux_boot_install.sh").is_file())
+
+    def test_v241_logic_brain_brief_ocr_ats_favs_and_split(self) -> None:
+        # 1) Split UI assets serve cleanly & index.html stayed slim (<1000 lines)
+        for asset in ("/logic-lab", "/app.css", "/app.js", "/zimil-v2.js"):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{asset}", timeout=8) as resp:
+                self.assertEqual(resp.status, 200)
+        self.assertLess(len(Path("ui/index.html").read_text(encoding="utf-8").splitlines()), 1000)
+        self.assertTrue(Path("router_text_utils.py").is_file())
+        self.assertTrue(Path("router_providers.py").is_file())
+        self.assertTrue(Path("web_routes_hub.py").is_file())
+
+        # 2) Local forward-chaining logic engine: seeded rule + user-taught chained rule
+        st_l1, l1 = self._req("POST", "/api/logic/analyze", {"question": "عندي موبايل فاصل ومش بيشحن بالشاحن"})
+        self.assertEqual(st_l1, 200)
+        self.assertGreaterEqual(len(l1["reasoning_chain"]), 1)
+        self.assertIn("الشحن", l1["synthesis"])
+
+        st_lr, lr = self._req("POST", "/api/logic/rule", {
+            "title": "قاعدة اختبار",
+            "conditions": "واي فاي,بطيء",
+            "conclusion": "جرّب إعادة تشغيل الراوتر وقياس السرعة.",
+            "advice": "بدّل القناة إلى 5GHz.",
+        })
+        self.assertEqual(st_lr, 200)
+        st_l2, l2 = self._req("POST", "/api/logic/analyze", {"question": "الـ واي فاي عندي بطيء جداً"})
+        self.assertEqual(st_l2, 200)
+        self.assertIn("الراوتر", l2["synthesis"])
+        self._req("DELETE", f"/api/logic/rule?id={lr['rule']['id']}")
+
+        # 3) Daily 30-second brief
+        st_br, br = self._req("GET", "/api/brief")
+        self.assertEqual(st_br, 200)
+        self.assertIn("top_tasks", br)
+        self.assertIn("habits", br)
+
+        # 4) ATS CV-vs-Job Fit Checker
+        st_ats, ats = self._req("POST", "/api/ats/check", {
+            "job_text": "نحتاج مطور Python لديه خبرة في SQLite و GitHub و Termux و APIs",
+            "cv_text": "خبرة عملية في Python و SQLite وبناء REST APIs",
+        })
+        self.assertEqual(st_ats, 200)
+        self.assertGreater(ats["score"], 0)
+        self.assertIn("github", [k.lower() for k in ats["missing_keywords"]])
+
+        # 5) Offline Favorites archive CRUD
+        st_f1, f1 = self._req("POST", "/api/favorites", {"title": "خطة سريعة", "content": "افحص السيرفر أولاً", "tag": "شغل"})
+        self.assertEqual(st_f1, 200)
+        fid = f1["item"]["id"]
+        from urllib.parse import quote as _q
+        st_fl, fl = self._req("GET", f"/api/favorites?tag={_q('شغل')}")
+        self.assertEqual(st_fl, 200)
+        self.assertTrue(any(x["id"] == fid for x in fl["items"]))
+        st_fd, fd = self._req("DELETE", f"/api/favorites?id={fid}")
+        self.assertEqual(st_fd, 200)
+        self.assertTrue(fd["ok"])
+
+        # 6) Local OCR handles missing/invalid gracefully (never crashes)
+        st_ocr, _ocr = self._req("POST", "/api/ocr", {"image_b64": ""})
+        self.assertIn(st_ocr, (400,))
 
 
 if __name__ == "__main__":

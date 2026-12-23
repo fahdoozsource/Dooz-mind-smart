@@ -1,8 +1,8 @@
 # CONTINUITY — Zimil Ai (`fahdoozsource/Dooz-mind-smart`)
 
-**آخر تحديث:** `2026-12-23`
-**الفرع النشط:** `arena/eefe7072-dooz-mind-smart` (PR #1 مفتوح: https://github.com/fahdoozsource/Dooz-mind-smart/pull/1)
-**رقم الإصدار الحالي:** `v2.4.0` (قاعدة الترقيم الرسمية: `v2.3.9` دُمج عبر **PR #1** في `main` بتاريخ `2026-12-23`، ثم بدأنا `v2.4.0` على نفس الفرع).
+**آخر تحديث:** `2026-12-23` (v2.4.1: `logic_brain.py`, `v241_toolkit.py`, `web_routes_hub.py`, `router_text_utils.py`, `router_providers.py`, `ui/app.css`, `ui/app.js`, `ui/zimil-v2.js`, `ui/logic-lab.html`, `README.md` موجز، و`dooz update` السريع + عزل مفاتيح الاختبارات)
+**الفرع النشط:** `arena/eefe7072-dooz-mind-smart` (PR #1 `v2.3.9` دُمج، PR #2 `v2.4.0` دُمج بتاريخ `2026-12-23T10:11:27Z` — والآن **PR #3 `v2.4.1`**)
+**رقم الإصدار الحالي:** `v2.4.1` (تقسيم معماري + مختبر المنطق + الملخص اليومي + OCR محلي + ATS + المفضلة + Pomodoro + تحديث `README.md` + `dooz update` السريع).
 **هدف الإطلاق العام:** عند الوصول إلى `v3.0` يُحوّل الإصدار العام إلى **`v1.0.0`** مع الموقع + التطبيق + الرابط المخصص.
 
 ## القرارات المعتمدة من المالك
