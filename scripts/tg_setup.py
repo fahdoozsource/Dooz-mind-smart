@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""dooz tg-hook — One-command Telegram Bot webhook linker & tester for Zimil Ai.
+"""dooz tg-hook — Diagnostic-rich Telegram Bot linker for Zimil Ai v2.5.0.
 
-Reads TELEGRAM_BOT_TOKEN from .env (never prints raw token!), auto-generates
-TELEGRAM_WEBHOOK_SECRET if missing, finds the latest live trycloudflare.com URL
-from data/tunnel.log (or accepts an explicit HTTPS URL argument), registers the
-Telegram webhook, and prints your clickable https://t.me/<bot_username> link.
+Key v2.5.0 fixes:
+- Prints clear https://t.me/<bot_username> banner (and saves data/telegram_link.txt)
+  EVEN if setWebhook fails, so you always have your bot link immediately!
+- Catches urllib.error.HTTPError and displays Telegram's real JSON error `description`
+  (fixes the blind HTTP 400 traceback on stale trycloudflare.com URLs).
+- Supports BOTH tunnel modes cleanly with ZERO conflict:
+  * Mode 1 (default FREE): auto-detected https://*.trycloudflare.com from data/tunnel.log
+  * Mode 2 (permanent): PUBLIC_BASE_URL in .env (Named Tunnel overrides quick tunnel!)
+- Registers slash-command menu (`setMyCommands`) automatically.
+- Subcommand `--link-only` powers `dooz tg-link` (prints bot link + QR code).
 """
 
 from __future__ import annotations
@@ -13,11 +19,17 @@ import json
 import os
 import re
 import secrets
+import shutil
+import socket
+import subprocess
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 
@@ -51,11 +63,49 @@ def _tg_call(token: str, method: str, payload: dict | None = None) -> dict:
         headers={"Content-Type": "application/json"} if data is not None else {},
         method="POST" if data is not None else "GET",
     )
-    with urllib.request.urlopen(req, timeout=12) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")
+        try:
+            err = json.loads(body)
+            desc = str(err.get("description") or body)
+        except Exception:
+            desc = body or str(exc)
+        return {"ok": False, "error_code": exc.code, "description": desc}
+    except Exception as exc:
+        return {"ok": False, "description": str(exc)}
+
+
+def _host_resolves(url: str) -> bool:
+    host = urllib.parse.urlparse(url).hostname or ""
+    if not host:
+        return False
+    try:
+        socket.getaddrinfo(host, 443)
+        return True
+    except Exception:
+        return False
+
+
+def _print_bot_banner(bot_user: str, link_file: Path, show_qr: bool = False) -> None:
+    link = f"https://t.me/{bot_user}"
+    link_file.parent.mkdir(parents=True, exist_ok=True)
+    link_file.write_text(link + "\n", encoding="utf-8")
+    print("=" * 48)
+    print(f"  TELEGRAM BOT LINK : {link}")
+    print(f"  BOT USERNAME      : @{bot_user}")
+    print("=" * 48)
+    if show_qr and shutil.which("qrencode"):
+        subprocess.run(["qrencode", "-t", "ANSIUTF8", link], check=False)
 
 
 def main() -> int:
+    link_only = "--link-only" in sys.argv[1:]
+    quiet = "--quiet" in sys.argv[1:]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+
     env_path = ROOT / ".env"
     env = _load_env(env_path)
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or env.get("TELEGRAM_BOT_TOKEN") or "").strip()
@@ -63,25 +113,45 @@ def main() -> int:
         print("[ERR] TELEGRAM_BOT_TOKEN not found in .env — run: dooz key")
         return 1
 
+    # Always resolve & show bot link FIRST (even if webhook fails later!)
+    me = _tg_call(token, "getMe")
+    if not me.get("ok"):
+        print(f"[ERR] Telegram getMe failed: {me.get('description', 'unknown')}")
+        print("[TIP] Verify TELEGRAM_BOT_TOKEN via: dooz key")
+        return 1
+    bot_user = str((me.get("result") or {}).get("username") or "")
+    link_file = ROOT / "data" / "telegram_link.txt"
+    if not quiet:
+        _print_bot_banner(bot_user, link_file, show_qr=link_only)
+    else:
+        link_file.parent.mkdir(parents=True, exist_ok=True)
+        link_file.write_text(f"https://t.me/{bot_user}\n", encoding="utf-8")
+    if link_only:
+        return 0
+
     secret = (os.environ.get("TELEGRAM_WEBHOOK_SECRET") or env.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
     if not secret:
         import dooz_key
         secret = secrets.token_urlsafe(32)
         dooz_key.set_env_key(env_path, "TELEGRAM_WEBHOOK_SECRET", secret)
-        print("[OK] Generated & saved TELEGRAM_WEBHOOK_SECRET (chmod 600).")
+        if not quiet:
+            print("[OK] Generated & saved TELEGRAM_WEBHOOK_SECRET (chmod 600).")
 
-    base_url = (sys.argv[1].strip() if len(sys.argv) > 1 else "") or _detect_tunnel_url(ROOT / "data" / "tunnel.log")
+    named_url = (os.environ.get("PUBLIC_BASE_URL") or env.get("PUBLIC_BASE_URL") or "").strip()
+    mode = "named_tunnel" if named_url.startswith("https://") else "quick_tunnel"
+    base_url = (args[0].strip() if args else "") or (named_url if mode == "named_tunnel" else _detect_tunnel_url(ROOT / "data" / "tunnel.log"))
     if not base_url.startswith("https://"):
-        print("[ERR] No HTTPS tunnel URL found. Run 'dooz turbo' first or pass: dooz tg-hook https://your-url")
+        print("[ERR] No live HTTPS tunnel URL found.")
+        print("[TIP] Run 'dooz turbo' first (free trycloudflare.com) or set PUBLIC_BASE_URL in .env.")
         return 1
+
+    if not _host_resolves(base_url):
+        print(f"[ERR] Tunnel hostname does NOT resolve yet: {base_url}")
+        print("[TIP] This is usually an OLD/expired trycloudflare.com URL in data/tunnel.log.")
+        print("[FIX] Run 'dooz turbo' (it clears stale log & starts a fresh tunnel), then run 'dooz tg-hook'.")
+        return 2
+
     hook_url = base_url.rstrip("/") + "/api/telegram/webhook"
-
-    me = _tg_call(token, "getMe")
-    if not me.get("ok"):
-        print("[ERR] Telegram getMe failed — verify TELEGRAM_BOT_TOKEN via 'dooz key'.")
-        return 1
-    bot_user = str((me.get("result") or {}).get("username") or "")
-
     res = _tg_call(token, "setWebhook", {
         "url": hook_url,
         "secret_token": secret,
@@ -89,13 +159,23 @@ def main() -> int:
         "allowed_updates": ["message", "edited_message"],
     })
     if not res.get("ok"):
-        print(f"[ERR] setWebhook failed: {res.get('description', 'unknown')}")
+        desc = str(res.get("description") or "unknown")
+        print(f"[ERR] Telegram setWebhook rejected URL ({res.get('error_code', '?')}): {desc}")
+        if "resolve host" in desc.lower():
+            print("[FIX] Run 'dooz turbo' to create a FRESH live tunnel URL, then wait 5s and retry 'dooz tg-hook'.")
         return 1
 
-    print("[OK] Telegram Bot connected (text + voice notes ready)!")
-    print(f"[LINK] Open & share: https://t.me/{bot_user}")
-    print(f"[HOOK] Registered  : {hook_url}")
-    print("[TIP] Restart Zimil so it picks up any new secret: dooz restart")
+    # Save last linked URL so watchdog avoids redundant calls
+    (ROOT / "data" / ".last_tunnel_url").write_text(base_url.rstrip("/") + "\n", encoding="utf-8")
+
+    # Register slash commands menu automatically
+    from telegram_bot import BOT_COMMANDS
+    _tg_call(token, "setMyCommands", {"commands": BOT_COMMANDS})
+
+    if not quiet:
+        print(f"[OK] Webhook active ({mode}) — text, voice notes & commands ready!")
+        print(f"[HOOK] Registered  : {hook_url}")
+        print("[NEXT] Restart once if a new secret was just generated: dooz restart")
     return 0
 
 
