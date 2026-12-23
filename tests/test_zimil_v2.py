@@ -28,7 +28,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.1.2")
+        self.assertEqual(config.APP_VERSION, "2.2.0")
         self.assertEqual(config.APP_NAME, "Zimil DooZ")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -145,7 +145,8 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 22)
+        self.assertEqual(len(names), 23)
+        self.assertIn("generate_image", names)
 
         owner_ctx = ToolContext(allow_write=True, user_role="owner")
         user_ctx = ToolContext(allow_write=False, user_role="user")
@@ -283,7 +284,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.1.2")
+        self.assertEqual(health["version"], "2.2.0")
+        self.assertEqual(health["tools_count"], 23)
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
@@ -320,6 +322,76 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, rad = self._req("POST", "/api/models/radar/resolve", {"id": "openrouter/free-demo:free", "action": "approve"})
         self.assertEqual(st, 200)
         self.assertIn("openrouter/free-demo:free", self.state.runtime_cfg.get()["fallback_models"])
+
+    def test_v220_icons_search_cleaner_skills_and_reminders(self) -> None:
+        import urllib.request
+        from providers_extra import (
+            _clean_search_query,
+            _is_relevant_result,
+            delete_installed_skill,
+            list_installed_skills,
+            set_skill_enabled,
+        )
+        from router_memory import CircuitBreaker
+
+        dirty = 'query": "common automation pain points for"} developers 2026 site:reddit.com si'
+        cleaned = _clean_search_query(dirty)
+        self.assertNotIn('"', cleaned)
+        self.assertNotIn("}", cleaned)
+        self.assertNotIn("query:", cleaned.lower())
+        self.assertFalse(
+            _is_relevant_result(
+                "كيف تختار فكرة مشروع تقني مربح Vertical SaaS",
+                "مشكلة التحكم في الذكاء الاصطناعي",
+                "السيطرة على الذكاء الاصطناعي الفائق",
+            )
+        )
+        self.assertTrue(
+            _is_relevant_result(
+                "Array Cache Optimization sorted vector unordered_map",
+                "CPU cache locality and std::vector vs std::unordered_map",
+                "Benchmark comparison of sorted vector binary search",
+            )
+        )
+
+        cb = CircuitBreaker(failure_threshold=3, cooldown_seconds=60)
+        cb.record_failure("gemini-4-hydrogen", "HTTP 429 RESOURCE_EXHAUSTED quota exceeded")
+        self.assertFalse(cb.allow("gemini-4-hydrogen"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sd = Path(tmp)
+            sk_dir = sd / "demo-skill"
+            sk_dir.mkdir(parents=True, exist_ok=True)
+            (sk_dir / "SKILL.md").write_text("# Demo\nCheck edge cases.", encoding="utf-8")
+            (sk_dir / "meta.json").write_text('{"id":"demo-skill","repo":"a/b","enabled":true}', encoding="utf-8")
+            self.assertEqual(len(list_installed_skills(sd)), 1)
+            self.assertTrue(set_skill_enabled("demo-skill", False, sd))
+            self.assertFalse(list_installed_skills(sd)[0]["enabled"])
+            self.assertTrue(delete_installed_skill("demo-skill", sd))
+            self.assertEqual(len(list_installed_skills(sd)), 0)
+
+        for pth in ("/icon-192.png", "/icon-512.png"):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{pth}", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertGreater(len(resp.read()), 1000)
+
+        st_m, manifest = self._req("GET", "/manifest.json")
+        self.assertEqual(st_m, 200)
+        self.assertEqual(manifest["short_name"], "Zimil Ai")
+        self.assertTrue(any(ic["sizes"] == "192x192" for ic in manifest["icons"]))
+        self.assertTrue(any(ic["sizes"] == "512x512" for ic in manifest["icons"]))
+
+        st_r, rems = self._req("GET", "/api/reminders")
+        self.assertEqual(st_r, 200)
+        self.assertTrue(rems["ok"])
+
+        st_s, sk_data = self._req("GET", "/api/skills")
+        self.assertEqual(st_s, 200)
+        self.assertGreaterEqual(len(sk_data["curated"]), 3)
+
+        st_t, tools_data = self._req("GET", "/api/tools")
+        self.assertEqual(st_t, 200)
+        self.assertIn("generate_image", [t["name"] for t in tools_data["tools"]])
 
 
 if __name__ == "__main__":

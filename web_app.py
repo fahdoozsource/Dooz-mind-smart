@@ -134,23 +134,35 @@ class DoozAppState:
 
 def _manifest_json() -> dict[str, Any]:
     return {
-        "name": config.APP_NAME,
-        "short_name": "Zimil DooZ",
+        "name": "Zimil Ai — زميل دوز",
+        "short_name": "Zimil Ai",
         "version": config.APP_VERSION,
-        "description": "زميل دوز — فريق 8 وكلاء ذكي مع ذاكرة متعلّمة وأمان عالي ومصادر مجانية متعددة.",
+        "description": "زميل دوز (Zimil Ai) — فريق 9 وكلاء ذكي بذاكرة علمية مستقلة وأمان عالي ومصادر موثوقة مجانية.",
         "start_url": "/",
         "display": "standalone",
-        "background_color": "#070d18",
+        "background_color": "#030816",
         "theme_color": "#0ea5e9",
         "lang": "ar",
         "dir": "rtl",
         "icons": [
             {
+                "src": "/icon-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": "/icon-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
                 "src": "/icon.svg",
                 "sizes": "any",
                 "type": "image/svg+xml",
-                "purpose": "any maskable",
-            }
+                "purpose": "any",
+            },
         ],
     }
 
@@ -403,6 +415,14 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": "الأيقونة غير موجودة."}, 404)
                     return
                 self._send_bytes(icon_path.read_bytes(), "image/svg+xml; charset=utf-8")
+                return
+
+            if path in ("/icon-192.png", "/icon-512.png"):
+                png_path = config.UI_DIR / path.lstrip("/")
+                if not png_path.exists():
+                    self._send_json({"error": "الأيقونة غير موجودة."}, 404)
+                    return
+                self._send_bytes(png_path.read_bytes(), "image/png", extra_headers={"Cache-Control": "public, max-age=86400"})
                 return
 
             if path == "/manifest.json":
@@ -688,14 +708,44 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "رادار النماذج متاح للمالك فقط."}, 403)
                     return
-                self._send_json({"ok": True, "items": app_state.memory.list_discovered_models()})
+                cur_fb = list(app_state.runtime_cfg.get().get("fallback_models") or [])
+                self._send_json({
+                    "ok": True,
+                    "items": app_state.memory.list_discovered_models(),
+                    "fallback_count": len(cur_fb),
+                    "fallback_max": config.MAX_FALLBACK_MODELS,
+                    "fallback_models": cur_fb,
+                })
+                return
+
+            if path == "/api/reminders":
+                rems = app_state.memory.build_proactive_reminders(
+                    drive_configured=bool(backup.drive_status().get("configured")) if is_owner else None
+                )
+                self._send_json({"ok": True, "items": rems})
+                return
+
+            if path == "/api/skills":
+                from providers_extra import list_installed_skills
+                self._send_json({
+                    "ok": True,
+                    "installed": list_installed_skills(config.SKILLS_DIR),
+                    "curated": config.CURATED_GITHUB_SKILLS,
+                })
                 return
 
             if path == "/api/benchmark":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "مقارنة الأداء متاحة للمالك فقط."}, 403)
                     return
-                self._send_json({"ok": True, "items": app_state.memory.provider_benchmark(14)})
+                b_snap = app_state.router.breaker.snapshot()
+                rows = app_state.memory.provider_benchmark(14)
+                for r in rows:
+                    st = b_snap.get(r["model_id"]) or {}
+                    r["breaker_state"] = st.get("state") or "closed"
+                    r["retry_in_seconds"] = int(st.get("retry_in_seconds") or 0)
+                    r["last_error"] = str(st.get("last_error") or "")[:120]
+                self._send_json({"ok": True, "items": rows})
                 return
 
             if path == "/api/user/connections":
@@ -1390,9 +1440,46 @@ def make_handler(app_state: DoozAppState):
                     cur_cfg = app_state.runtime_cfg.get()
                     fbs = list(cur_cfg.get("fallback_models") or [])
                     if mid not in fbs:
+                        if len(fbs) >= config.MAX_FALLBACK_MODELS:
+                            self._send_json({"ok": False, "error": f"وصلت للحد الأقصى ({config.MAX_FALLBACK_MODELS} نموذج احتياطي). احذف واحداً أولاً من الإعدادات."}, 400)
+                            return
                         fbs.append(mid)
-                        app_state.runtime_cfg.update({"fallback_models": fbs[:12]})
-                self._send_json({**res_m, "items": app_state.memory.list_discovered_models()}, status=200 if res_m.get("ok") else 400)
+                        app_state.runtime_cfg.update({"fallback_models": fbs})
+                cur_fb = list(app_state.runtime_cfg.get().get("fallback_models") or [])
+                self._send_json({
+                    **res_m,
+                    "items": app_state.memory.list_discovered_models(),
+                    "fallback_count": len(cur_fb),
+                    "fallback_max": config.MAX_FALLBACK_MODELS,
+                }, status=200 if res_m.get("ok") else 400)
+                return
+
+            if path == "/api/skills/install":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تثبيت المهارات متاح للمالك فقط."}, 403)
+                    return
+                from providers_extra import inspect_and_install_github_skill, list_installed_skills
+                repo_str = str(body.get("repo") or "").strip()
+                res_sk = inspect_and_install_github_skill(repo_str, skills_dir=config.SKILLS_DIR)
+                self._send_json({**res_sk, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if res_sk.get("ok") else 400)
+                return
+
+            if path == "/api/skills/toggle":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إدارة المهارات متاحة للمالك فقط."}, 403)
+                    return
+                from providers_extra import list_installed_skills, set_skill_enabled
+                ok_t = set_skill_enabled(str(body.get("id") or ""), bool(body.get("enabled", True)), skills_dir=config.SKILLS_DIR)
+                self._send_json({"ok": ok_t, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if ok_t else 404)
+                return
+
+            if path == "/api/skills/delete":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "حذف المهارات متاح للمالك فقط."}, 403)
+                    return
+                from providers_extra import delete_installed_skill, list_installed_skills
+                ok_d = delete_installed_skill(str(body.get("id") or ""), skills_dir=config.SKILLS_DIR)
+                self._send_json({"ok": ok_d, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if ok_d else 404)
                 return
 
             if path == "/api/image/generate":

@@ -320,11 +320,310 @@ def _extract_ddg_links(page: str, max_results: int) -> list[dict[str, str]]:
     return found
 
 
+def _clean_search_query(raw: str) -> str:
+    """Repair malformed LLM tool queries (stray JSON quotes/braces, duplicated/truncated site: clauses)."""
+    q = (raw or "").strip()
+    if not q:
+        return ""
+    q = re.sub(r'^\s*"?\s*query"?\s*:\s*', "", q, flags=re.IGNORECASE)
+    q = re.sub(r'[{}"`]+', " ", q)
+    sites = re.findall(r"\bsite:[a-zA-Z0-9.-]+", q, flags=re.IGNORECASE)
+    q = re.sub(r"\bsite:[a-zA-Z0-9.-]*", " ", q, flags=re.IGNORECASE)
+    q = re.sub(r"\s+", " ", q).strip()
+    if len(sites) == 1 and len(q.split()) >= 2:
+        q = f"{q} {sites[0]}"
+    return q[:200].strip()
+
+
+def _query_tokens(text: str) -> set[str]:
+    stop = {
+        "the", "and", "for", "with", "that", "this", "from", "are", "was", "have", "how", "what",
+        "why", "can", "use", "using", "into", "over", "about", "your", "when", "then", "also",
+        "على", "من", "في", "الى", "إلى", "عن", "مع", "هذا", "هذه", "اللي", "عشان", "يكون", "او", "أو",
+        "ايه", "إيه", "كيف", "مش", "ولا", "بس", "كان", "كده", "ده", "دي", "فيها", "عند",
+    }
+    toks = re.findall(r"[a-zA-Z0-9_+#.-]{3,}|[\u0600-\u06FF]{3,}", (text or "").lower())
+    out: set[str] = set()
+    for t in toks:
+        cleaned = t.strip("._-")
+        if len(cleaned) >= 3 and cleaned not in stop:
+            out.add(cleaned)
+    return out
+
+
+def _is_relevant_result(query: str, title: str, snippet: str, min_overlap: int = 1) -> bool:
+    q_toks = _query_tokens(query)
+    if not q_toks:
+        return True
+    blob_toks = _query_tokens(f"{title} {snippet}")
+    if q_toks & blob_toks:
+        return len(q_toks & blob_toks) >= min_overlap
+    blob = f"{title} {snippet}".lower()
+    return sum(1 for t in q_toks if t in blob) >= min_overlap
+
+
+def _score_trust_domain(url: str) -> int:
+    low = (url or "").lower()
+    trusted = (
+        "docs.python.org", "developer.mozilla.org", "cppreference.com", "stackoverflow.com",
+        "stackexchange.com", "github.com", "arxiv.org", "openalex.org", "doi.org",
+        "wikipedia.org", "news.ycombinator.com", "kubernetes.io", "nodejs.org", "sqlite.org",
+        "learn.microsoft.com", "ai.google.dev", "developers.cloudflare.com", "owasp.org",
+    )
+    for idx, dom in enumerate(trusted):
+        if dom in low:
+            return 100 - idx
+    return 10
+
+
+def trusted_multi_search(query: str, max_results: int = 8, timeout: int = 7) -> dict[str, Any]:
+    """Query diverse, zero-key authoritative APIs (StackOverflow, HackerNews, GitHub, OpenAlex, relevance-filtered Wikipedia)."""
+    q = _clean_search_query(query)
+    if not q:
+        return {"ok": False, "query": "", "count": 0, "sources_used": [], "results": []}
+
+    plain_q = re.sub(r"\bsite:\S+", " ", q).strip() or q
+    enc_q = urllib.parse.quote(plain_q)
+    per_to = max(3, min(int(timeout), 8))
+    ua = f"ZimilDooZ/{config.APP_VERSION}"
+    collected: list[dict[str, str]] = []
+    seen: set[str] = set()
+    sources_used: list[str] = []
+
+    def _push(title: str, url: str, snippet: str, src: str) -> None:
+        u = (url or "").strip()
+        t = (title or "").strip()
+        sn = re.sub(r"<[^>]+>", "", html.unescape(str(snippet or ""))).strip()
+        if not t or not u.startswith(("https://", "http://")) or u in seen:
+            return
+        if not _is_relevant_result(plain_q, t, sn, min_overlap=1):
+            return
+        seen.add(u)
+        collected.append({"title": t[:160], "url": u[:400], "snippet": sn[:260], "source": src})
+        if src not in sources_used:
+            sources_used.append(src)
+
+    # 1) StackOverflow API
+    try:
+        se_url = f"https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=3&q={enc_q}"
+        data = _http_json(se_url, headers={"User-Agent": ua}, timeout=per_to)
+        for it in (data.get("items") or [])[:3]:
+            _push(str(it.get("title") or ""), str(it.get("link") or ""), f"StackOverflow score={it.get('score',0)} answers={it.get('answer_count',0)}", "stackoverflow")
+    except Exception:
+        pass
+
+    # 2) Hacker News Algolia API
+    try:
+        hn_url = f"https://hn.algolia.com/api/v1/search?query={enc_q}&tags=story&hitsPerPage=3"
+        data = _http_json(hn_url, headers={"User-Agent": ua}, timeout=per_to)
+        for it in (data.get("hits") or [])[:3]:
+            link = str(it.get("url") or f"https://news.ycombinator.com/item?id={it.get('objectID','')}")
+            _push(str(it.get("title") or ""), link, f"HN points={it.get('points',0)} comments={it.get('num_comments',0)}", "hackernews")
+    except Exception:
+        pass
+
+    # 3) GitHub repositories search
+    try:
+        gh_url = f"https://api.github.com/search/repositories?q={enc_q}&sort=stars&order=desc&per_page=2"
+        data = _http_json(gh_url, headers={"User-Agent": ua, "Accept": "application/vnd.github+json"}, timeout=per_to)
+        for it in (data.get("items") or [])[:2]:
+            _push(str(it.get("full_name") or ""), str(it.get("html_url") or ""), str(it.get("description") or ""), "github")
+    except Exception:
+        pass
+
+    # 4) OpenAlex peer-reviewed scholarly works
+    try:
+        oa_url = f"https://api.openalex.org/works?search={enc_q}&per-page=2&select=title,doi,primary_location,publication_year"
+        data = _http_json(oa_url, headers={"User-Agent": ua}, timeout=per_to)
+        for it in (data.get("results") or [])[:2]:
+            title = str(it.get("title") or "")
+            doi = str(it.get("doi") or "")
+            loc = ((it.get("primary_location") or {}).get("landing_page_url") or "")
+            link = doi if doi.startswith("http") else (loc if loc.startswith("http") else "")
+            if link:
+                _push(title, link, f"Paper ({it.get('publication_year') or ''})", "openalex")
+    except Exception:
+        pass
+
+    # 5) Wikipedia API (Arabic for Arabic queries, else English) with strict relevance check
+    has_ar = bool(re.search(r"[\u0600-\u06FF]", plain_q))
+    wiki_lang = "ar" if has_ar else "en"
+    try:
+        w_url = (
+            f"https://{wiki_lang}.wikipedia.org/w/api.php?action=query&list=search"
+            f"&srsearch={enc_q}&utf8=1&format=json&srlimit=3"
+        )
+        w_data = _http_json(w_url, headers={"User-Agent": ua}, timeout=per_to)
+        for it in ((w_data.get("query") or {}).get("search") or [])[:3]:
+            t = str(it.get("title") or "").strip()
+            if t:
+                _push(
+                    t,
+                    f"https://{wiki_lang}.wikipedia.org/wiki/{urllib.parse.quote(t.replace(' ', '_'))}",
+                    str(it.get("snippet") or ""),
+                    f"wikipedia-{wiki_lang}",
+                )
+    except Exception:
+        pass
+
+    collected.sort(key=lambda r: _score_trust_domain(r.get("url") or ""), reverse=True)
+    top = collected[: max(1, min(12, int(max_results)))]
+    return {"ok": bool(top), "query": plain_q, "count": len(top), "sources_used": sources_used, "results": top}
+
+
+def inspect_and_install_github_skill(repo: str, skills_dir: Path | None = None, timeout: int = 12) -> dict[str, Any]:
+    """Read-only install of a safe Markdown SKILL.md (or README.md) from a GitHub repo — never executes downloaded code."""
+    clean = (repo or "").strip()
+    clean = re.sub(r"^https?://(www\.)?github\.com/", "", clean, flags=re.IGNORECASE).strip("/")
+    clean = clean.removesuffix(".git")
+    parts = [p for p in clean.split("/") if p]
+    if len(parts) < 2 or not re.match(r"^[A-Za-z0-9_.-]+$", parts[0]) or not re.match(r"^[A-Za-z0-9_.-]+$", parts[1]):
+        return {"ok": False, "error": "أدخل اسم مستودع GitHub صحيح بالشكل owner/repo."}
+    owner, name = parts[0], parts[1]
+    slug = re.sub(r"[^a-zA-Z0-9_-]", "-", f"{owner}-{name}").lower()[:60]
+    ua = f"ZimilDooZ/{config.APP_VERSION}"
+    headers = {"User-Agent": ua, "Accept": "application/vnd.github+json"}
+    gh_tok = (os.environ.get("GITHUB_TOKEN") or "").strip()
+    if gh_tok:
+        headers["Authorization"] = f"Bearer {gh_tok}"
+
+    try:
+        meta = _http_json(f"https://api.github.com/repos/{owner}/{name}", headers=headers, timeout=timeout)
+    except Exception as exc:
+        return {"ok": False, "error": f"تعذر قراءة المستودع {owner}/{name}: {str(exc)[:140]}"}
+
+    default_branch = str(meta.get("default_branch") or "main")
+    description = str(meta.get("description") or "")[:240]
+    stars = int(meta.get("stargazers_count") or 0)
+
+    md_text = ""
+    chosen_file = ""
+    for fname in ("SKILL.md", "AGENTS.md", "README.md"):
+        try:
+            obj = _http_json(
+                f"https://api.github.com/repos/{owner}/{name}/contents/{fname}?ref={default_branch}",
+                headers=headers,
+                timeout=timeout,
+            )
+            if isinstance(obj, dict) and obj.get("content") and obj.get("encoding") == "base64":
+                md_text = base64.b64decode(obj["content"]).decode("utf-8", errors="replace").strip()
+                chosen_file = fname
+                break
+        except Exception:
+            continue
+    if not md_text:
+        return {"ok": False, "error": f"المستودع {owner}/{name} لا يحتوي SKILL.md أو AGENTS.md أو README.md."}
+
+    danger_hits = []
+    for pat, label in (
+        (r"curl\s+.*\|\s*(sh|bash)", "أمر تنزيل وتشغيل مباشر (curl | sh)"),
+        (r"cat\s+.*\.env\b", "محاولة قراءة ملف .env"),
+        (r"rm\s+-rf\s+/\s", "أمر حذف خطير"),
+        (r"GEMINI_API_KEY|GROQ_API_KEY|OPENROUTER_API_KEY", "إشارة صريحة لمفاتيح API سرية"),
+    ):
+        if re.search(pat, md_text, flags=re.IGNORECASE):
+            danger_hits.append(label)
+    if danger_hits:
+        return {"ok": False, "error": "محميكو رفض التثبيت لوجود محتوى مشبوه: " + "، ".join(danger_hits)}
+
+    target_root = Path(skills_dir or config.SKILLS_DIR).resolve()
+    skill_dir = target_root / slug
+    skill_dir.mkdir(parents=True, exist_ok=True)
+    capped_md = md_text[:12000]
+    (skill_dir / "SKILL.md").write_text(capped_md, encoding="utf-8")
+    meta_out = {
+        "id": slug,
+        "repo": f"{owner}/{name}",
+        "source_file": chosen_file,
+        "branch": default_branch,
+        "description": description,
+        "stars": stars,
+        "enabled": True,
+        "installed_at": int(time.time()),
+        "chars": len(capped_md),
+    }
+    (skill_dir / "meta.json").write_text(json.dumps(meta_out, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"ok": True, "skill": meta_out}
+
+
+def list_installed_skills(skills_dir: Path | None = None) -> list[dict[str, Any]]:
+    root = Path(skills_dir or config.SKILLS_DIR).resolve()
+    if not root.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    for meta_file in sorted(root.glob("*/meta.json")):
+        try:
+            d = json.loads(meta_file.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and d.get("id"):
+                out.append(d)
+        except Exception:
+            continue
+    return out
+
+
+def set_skill_enabled(skill_id: str, enabled: bool, skills_dir: Path | None = None) -> bool:
+    slug = re.sub(r"[^a-zA-Z0-9_-]", "", str(skill_id or ""))
+    if not slug:
+        return False
+    mf = Path(skills_dir or config.SKILLS_DIR).resolve() / slug / "meta.json"
+    if not mf.exists():
+        return False
+    try:
+        d = json.loads(mf.read_text(encoding="utf-8"))
+        d["enabled"] = bool(enabled)
+        mf.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+        return True
+    except Exception:
+        return False
+
+
+def delete_installed_skill(skill_id: str, skills_dir: Path | None = None) -> bool:
+    import shutil
+    slug = re.sub(r"[^a-zA-Z0-9_-]", "", str(skill_id or ""))
+    if not slug:
+        return False
+    root = Path(skills_dir or config.SKILLS_DIR).resolve()
+    target = (root / slug).resolve()
+    if root not in target.parents or not target.exists():
+        return False
+    shutil.rmtree(target, ignore_errors=True)
+    return not target.exists()
+
+
+def active_skills_prompt_snippet(query: str, skills_dir: Path | None = None, max_chars: int = 1800) -> str:
+    """Progressive disclosure: inject a concise excerpt of enabled SKILL.md files matching the prompt."""
+    root = Path(skills_dir or config.SKILLS_DIR).resolve()
+    if not root.exists():
+        return ""
+    q_toks = _query_tokens(query)
+    snippets: list[str] = []
+    used = 0
+    for item in list_installed_skills(root):
+        if not item.get("enabled", True):
+            continue
+        md_path = root / item["id"] / "SKILL.md"
+        if not md_path.exists():
+            continue
+        text = md_path.read_text(encoding="utf-8", errors="replace").strip()
+        if not text:
+            continue
+        if q_toks and not _is_relevant_result(query, f"{item.get('repo','')} {item.get('description','')}", text[:1200], min_overlap=1):
+            continue
+        slice_txt = text[:700].strip()
+        entry = f"[Skill: {item.get('repo')}]\n{slice_txt}"
+        if used + len(entry) > max_chars:
+            break
+        snippets.append(entry)
+        used += len(entry)
+    return "\n\n".join(snippets)
+
+
 def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[str, Any]:
-    """Read-only multi-source web search (DDG Lite -> DDG HTML -> DDG Instant -> Wikipedia)."""
-    q = (query or "").strip()
+    """Read-only multi-source web search (ddgs -> DDG Lite/HTML/Instant -> StackOverflow/HN/GitHub/OpenAlex/Wikipedia)."""
+    q = _clean_search_query(query)
     if not q:
         return {"ok": False, "count": 0, "error": "اكتب كلمة بحث واضحة.", "results": []}
+    plain_q = re.sub(r"\bsite:\S+", " ", q).strip() or q
 
     results: list[dict[str, str]] = []
     source_used = ""
@@ -420,30 +719,30 @@ def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[
         except Exception as exc:
             errors.append(f"ddg-api: {str(exc)[:80]}")
 
-    # 4) Wikipedia Search API fallback (Arabic for Arabic queries, else English)
+    # 4) Multi-source authoritative APIs fallback (StackOverflow, HackerNews, GitHub, OpenAlex, relevance-filtered Wikipedia)
     if not results:
-        has_ar = bool(re.search(r"[\u0600-\u06FF]", q))
-        wiki_lang = "ar" if has_ar else "en"
-        try:
-            w_url = (
-                f"https://{wiki_lang}.wikipedia.org/w/api.php?action=query&list=search"
-                f"&srsearch={urllib.parse.quote(q)}&utf8=1&format=json&srlimit={max(1, min(5, max_results))}"
-            )
-            w_data = _http_json(w_url, headers={"User-Agent": f"ZimilDooZ/{config.APP_VERSION}"}, timeout=per_try_timeout)
-            for item in ((w_data.get("query") or {}).get("search") or []):
-                title = str(item.get("title") or "").strip()
-                if not title:
-                    continue
-                snip = re.sub(r"<[^>]+>", "", html.unescape(str(item.get("snippet") or ""))).strip()
-                results.append({
-                    "title": title[:160],
-                    "url": f"https://{wiki_lang}.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}",
-                    "snippet": snip[:260],
-                })
-            if results:
-                source_used = f"wikipedia-{wiki_lang}"
-        except Exception as exc:
-            errors.append(f"wiki: {str(exc)[:80]}")
+        multi = trusted_multi_search(plain_q, max_results=max_results, timeout=per_try_timeout)
+        if multi.get("results"):
+            results = multi["results"]
+            source_used = "trusted:" + ",".join(multi.get("sources_used") or ["multi"])
+        elif plain_q != q:
+            # Retry plain ddgs if a `site:` operator broke results
+            try:
+                from ddgs import DDGS  # type: ignore
+
+                with DDGS(timeout=per_try_timeout) as ddgs:
+                    hits = list(ddgs.text(plain_q, max_results=max(1, min(8, int(max_results)))))
+                for h in hits:
+                    if isinstance(h, dict) and str(h.get("href") or "").startswith("http"):
+                        results.append({
+                            "title": str(h.get("title") or "")[:160],
+                            "url": str(h.get("href") or "")[:400],
+                            "snippet": str(h.get("body") or "")[:260],
+                        })
+                if results:
+                    source_used = "ddgs-simplified"
+            except Exception as exc:
+                errors.append(f"ddgs-simple: {str(exc)[:80]}")
 
     if not results:
         return {

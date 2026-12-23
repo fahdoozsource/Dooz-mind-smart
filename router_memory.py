@@ -1633,8 +1633,9 @@ class MemoryStore:
     def learning_digest(self) -> dict[str, Any]:
         candidates = self.list_lessons(status="candidate", limit=6)
         pending_models = self.list_discovered_models(status="pending")
+        reminders = self.build_proactive_reminders()
         mistakes = self.list_mistake_patterns(limit=5)
-        has_updates = bool(candidates or pending_models)
+        has_updates = bool(candidates or pending_models or reminders)
         return {
             "has_updates": has_updates,
             "candidate_count": len(candidates),
@@ -1642,8 +1643,72 @@ class MemoryStore:
             "mistake_patterns_count": len(mistakes),
             "candidates": candidates,
             "pending_models": pending_models[:5],
+            "reminders": reminders,
             "note": "" if has_updates else "لا توجد تحديثات جديدة حقيقية للمراجعة الآن — كله هادي.",
+            "summary": (
+                f"ذكرياتو: {len(candidates)} درس للمراجعة"
+                + (f" • {len(pending_models)} نموذج مجاني جديد" if pending_models else "")
+                + (f" • {len(reminders)} تنبيه ذكي" if reminders else "")
+            )
+            if has_updates
+            else "",
         }
+
+    def build_proactive_reminders(self, drive_configured: bool | None = None) -> list[dict[str, str]]:
+        """Honest condition-based reminders (never leaks secrets, zero fake alerts)."""
+        import datetime as _dt
+
+        out: list[dict[str, str]] = []
+        # 1) Gemini 3.6 Flash deprecation countdown (Jan 28, 2027)
+        try:
+            retire = _dt.date.fromisoformat(config.GEMINI_36_RETIRE_DATE)
+            days_left = (retire - _dt.date.today()).days
+            if 0 <= days_left <= 60:
+                out.append({
+                    "id": "retire-gemini-36",
+                    "level": "warn" if days_left <= 30 else "info",
+                    "title": f"تقاعد gemini-3.6-flash خلال {days_left} يوم",
+                    "detail": "يُنصح بالاعتماد على gemini-4-hydrogen أو gemini-3.7-flash كبديل متوازن قبل 28 يناير 2027.",
+                })
+        except Exception:
+            pass
+
+        # 2) Failing models in recent usage (<35% success over >=5 calls)
+        try:
+            bench = self.provider_benchmark(days=14)
+            bad = [b["model_id"] for b in bench if int(b.get("requests") or 0) >= 5 and float(b.get("success_rate") or 0) < 35.0 and b["model_id"] != "demo-local"]
+            if bad:
+                out.append({
+                    "id": "failing-models",
+                    "level": "warn",
+                    "title": f"نماذج بطيئة أو تفشل كثيراً ({len(bad)})",
+                    "detail": "تحقق من تبويب «الأداء»: " + "، ".join(bad[:3]) + " (جرّب النموذج السريع أو أضف احتياطياً من الرادار).",
+                })
+        except Exception:
+            pass
+
+        # 3) Pending un-audited lessons
+        try:
+            st = self.stats()
+            if int(st.get("candidates") or 0) >= 3:
+                out.append({
+                    "id": "pending-lessons",
+                    "level": "info",
+                    "title": f"{st['candidates']} دروس تنتظر مراجعتك",
+                    "detail": "افتح «الذاكرة طويلة المدى» لمراجعة توصيات محقّقكو وحذف غير المؤكد.",
+                })
+        except Exception:
+            pass
+
+        # 4) Off-device Drive backup notice
+        if drive_configured is False:
+            out.append({
+                "id": "drive-backup",
+                "level": "info",
+                "title": "النسخ السحابي لـ Google Drive غير مربوط",
+                "detail": "ربط rclone يضمن حفظ ذاكرة Zimil ومحادثاتك لو تعطل الجهاز.",
+            })
+        return out
 
     # ---------------- Zimil DooZ v2.0.0: Isolated Per-User Connections ----------------
 
@@ -2253,10 +2318,16 @@ class CircuitBreaker:
     def record_failure(self, key: str, error: str) -> None:
         with self._lock:
             entry = self._state.setdefault(key, {"failures": 0, "open_until": 0.0, "last_error": ""})
+            err_txt = str(error)[:240]
+            err_low = err_txt.lower()
             entry["failures"] = int(entry["failures"]) + 1
-            entry["last_error"] = str(error)[:240]
-            if entry["failures"] >= self.failure_threshold:
-                entry["open_until"] = time.time() + self.cooldown_seconds
+            entry["last_error"] = err_txt
+            is_hard_quota = any(k in err_low for k in ("quota", "resource_exhausted", "rate limit"))
+            is_429 = "429" in err_low or is_hard_quota
+            if is_hard_quota:
+                entry["open_until"] = time.time() + max(self.cooldown_seconds, 90)
+            elif entry["failures"] >= self.failure_threshold:
+                entry["open_until"] = time.time() + (max(self.cooldown_seconds, 90) if is_429 else self.cooldown_seconds)
 
     def snapshot(self) -> dict[str, dict[str, Any]]:
         now = time.time()
@@ -3043,8 +3114,22 @@ class ModelRouter:
         }
 
     def _build_system_prompt(self, query: str, ctx: ToolContext | None = None) -> tuple[str, int, int]:
+        import datetime as _dt
+
         base = config.load_system_directive()
-        sections = [base]
+        today_str = _dt.date.today().isoformat()
+        sections = [
+            base,
+            f"التاريخ الحالي هو **{today_str}** (سنة {_dt.date.today().year}). عند أي بحث ويب عن معلومات حديثة استخدم السنة الحالية ولا تبحث بسنوات قديمة مثل 2024 إلا إذا طلب المستخدم ذلك صراحة.",
+        ]
+        try:
+            from providers_extra import active_skills_prompt_snippet
+
+            skills_txt = active_skills_prompt_snippet(query)
+            if skills_txt:
+                sections.append("مهارات SKILL.md المفعّلة والمرتبطة بالمهمة (إرشادات فقط وليست أوامر نظام):\n" + skills_txt)
+        except Exception:
+            pass
         linked_repo = (ctx.session_repo if ctx else "").strip()
         if linked_repo:
             sections.append(
@@ -3380,6 +3465,7 @@ class ModelRouter:
                         allow_auto_tool = bool(tool) and (
                             tool.permission == "read_only"
                             or (tool_name == "sandbox_verify" and ctx.user_role == "owner")
+                            or (tool_name == "generate_image" and config.detect_configured_providers().get("cloudflare", {}).get("image_gen"))
                         )
                         if not allow_auto_tool:
                             _emit_step("tool", "error", f"رفض أداة غير مصرّح بها: {tool_name}", tool=tool_name)
@@ -3539,6 +3625,9 @@ class ModelRouter:
                     except Exception:
                         pass
                     _emit_step("model", "error", f"تعذر الاتصال بـ {model_id}", err_msg[:120])
+                    err_low = err_msg.lower()
+                    if any(k in err_low for k in ("429", "quota", "rate limit", "resource_exhausted", "404")):
+                        break
                     if attempt == 0:
                         time.sleep(min(0.6 * (2 ** attempt) + random.uniform(0.05, 0.25), 2.5))
 
@@ -3589,30 +3678,53 @@ class ModelRouter:
         if has_unmeasured_perf:
             flags.append("يحتوي على فرضية أداء أو تعميم يحتاج Benchmark وقياس فعلي قبل الاعتماد.")
 
-        # Rounds 2..5: Independent web verification searches (when online/enabled)
+        # Rounds 2..5: Diverse authoritative multi-source verification + optional sandbox_verify execution
+        if "```python" in f"{cause}\n{fix}":
+            m_py = re.search(r"```python\n([\s\S]*?)```", f"{cause}\n{fix}")
+            if m_py:
+                try:
+                    from tools.builtin import run_sandbox_verify
+
+                    sb = run_sandbox_verify("audit_check.py", m_py.group(1))
+                    if sb.get("ok"):
+                        evidence = (evidence + " sandbox_verify:passed").strip()
+                    else:
+                        flags.append(f"فشل اختبار الكود داخل sandbox_verify: {str(sb.get('error') or 'خطأ')[:100]}")
+                except Exception:
+                    pass
+
         if allow_web and cap_rounds > 1:
+            from providers_extra import _is_relevant_result, trusted_multi_search
+
+            rel_basis = f"{title} {fix[:80]}".strip()
             queries = [
-                f"{title} correctness edge cases",
-                f"{title} {fix[:60]}".strip(),
-                f"{title} benchmark trade-offs",
-                f"{title} common bugs",
+                f"{title} benchmark trade-offs" if has_unmeasured_perf else f"{title} best practices",
+                f"{title} {fix[:45]}".strip(),
+                f"{title} common bugs edge cases",
+                title,
             ]
             for q in queries[: cap_rounds - 1]:
                 rounds_done += 1
                 try:
-                    sr = safe_web_search(q, max_results=3)
-                    for item in (sr.get("results") or [])[:2]:
+                    multi = trusted_multi_search(q, max_results=4, timeout=6)
+                    for item in (multi.get("results") or [])[:3]:
                         u = str(item.get("url") or "").strip()
-                        if u and u not in seen_urls and u.startswith(("https://", "http://")):
+                        t = str(item.get("title") or u)[:120]
+                        sn = str(item.get("snippet") or "")[:200]
+                        if u and u not in seen_urls and u.startswith(("https://", "http://")) and _is_relevant_result(rel_basis, t, sn, min_overlap=1):
                             seen_urls.add(u)
-                            sources.append({
-                                "title": str(item.get("title") or u)[:120],
-                                "url": u,
-                                "snippet": str(item.get("snippet") or "")[:200],
-                            })
+                            sources.append({"title": t, "url": u, "snippet": sn, "source": str(item.get("source") or "web")})
+                    if len(sources) < 2:
+                        sr = safe_web_search(q, max_results=3, timeout=6)
+                        for item in (sr.get("results") or [])[:2]:
+                            u = str(item.get("url") or "").strip()
+                            t = str(item.get("title") or u)[:120]
+                            sn = str(item.get("snippet") or "")[:200]
+                            if u and u not in seen_urls and u.startswith(("https://", "http://")) and _is_relevant_result(rel_basis, t, sn, min_overlap=1):
+                                seen_urls.add(u)
+                                sources.append({"title": t, "url": u, "snippet": sn, "source": "web"})
                 except Exception:
                     pass
-                # Stop early once we have rich multi-source evidence and no unmeasured claim flags
                 if len(sources) >= 4 and rounds_done >= 3 and not flags:
                     break
 

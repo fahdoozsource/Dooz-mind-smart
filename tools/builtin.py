@@ -1589,6 +1589,34 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             handler=_tool_sandbox_verify,
         )
     )
+    def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+        from providers_extra import generate_image_cloudflare
+
+        prompt_img = str(args.get("prompt") or "").strip()
+        if not prompt_img:
+            return {"ok": False, "error": "اكتب وصف الصورة المطلوبة بالإنجليزية أو العربية."}
+        try:
+            res_img = generate_image_cloudflare(prompt_img, out_dir=config.get_generated_dir())
+            url = str(res_img.get("url") or "")
+            return {
+                "ok": True,
+                "url": url,
+                "filename": res_img.get("filename") or "",
+                "model": res_img.get("model") or config.CLOUDFLARE_IMAGE_MODEL,
+                "markdown": f"![صورة مولّدة]({url})",
+            }
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    registry.register(
+        ToolDefinition(
+            name="generate_image",
+            description="توليد صورة مجانية عالية الجودة مباشرة داخل الشات عبر Cloudflare FLUX.1 (بصيرانجي). استدعِها فوراً عندما يطلب المستخدم صورة أو رسماً.",
+            permission="workspace_write",
+            parameters={"prompt": "وصف إنجليزي دقيق وواضح للصورة المطلوبة"},
+            handler=_tool_generate_image,
+        )
+    )
     registry.register(
         ToolDefinition(
             name="github_branch_write",

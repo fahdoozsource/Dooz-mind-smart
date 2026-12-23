@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#070d18">
   <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <title>Zimil DooZ — زميل دوز</title>
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <title>Zimil Ai — زميل دوز</title>
   <style>
     :root {
       --bg: #070d18;
@@ -873,48 +875,235 @@
     .toast.show { display: block; }
 
 
+    /* Futuristic Execution Timeline (v2.2.0) */
     .steps-box {
-      margin-bottom: 6px;
-      border-radius: 12px;
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      background: rgba(11, 20, 36, 0.86);
+      margin-bottom: 8px;
+      border-radius: 16px;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: linear-gradient(160deg, rgba(10, 20, 40, 0.92), rgba(7, 15, 30, 0.88));
+      box-shadow: 0 8px 26px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(125, 211, 252, 0.12);
       overflow: hidden;
       font-size: 0.78rem;
+      backdrop-filter: blur(10px);
     }
     .steps-box summary {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-      padding: 7px 11px;
+      gap: 8px;
+      padding: 9px 13px;
       cursor: pointer;
-      color: var(--accent);
+      color: #bae6fd;
       font-weight: 700;
       list-style: none;
       user-select: none;
+      letter-spacing: 0.01em;
     }
+    .steps-box summary::after {
+      content: '▾';
+      font-size: 0.82rem;
+      color: var(--accent);
+      transition: transform 0.22s ease;
+    }
+    .steps-box[open] summary::after { transform: rotate(180deg); }
     .steps-box summary::-webkit-scrollbar, .steps-box summary::-webkit-details-marker { display: none; }
-    .steps-box[open] summary { border-bottom: 1px solid rgba(56, 189, 248, 0.16); }
+    .steps-box[open] summary {
+      border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+      background: rgba(14, 165, 233, 0.06);
+    }
     .steps-list {
+      position: relative;
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      padding: 8px 10px;
+      gap: 6px;
+      padding: 11px 14px 12px 12px;
+    }
+    .steps-list::before {
+      content: '';
+      position: absolute;
+      top: 18px;
+      bottom: 18px;
+      right: 21px;
+      width: 2px;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.55), rgba(34, 211, 238, 0.14));
+      border-radius: 99px;
+      pointer-events: none;
     }
     .step-item {
+      position: relative;
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
-      padding: 4px 6px;
-      border-radius: 8px;
-      background: rgba(24, 39, 66, 0.45);
+      padding: 7px 10px 7px 9px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      background: linear-gradient(135deg, rgba(20, 35, 62, 0.58), rgba(11, 21, 40, 0.5));
       font-size: 0.74rem;
-      line-height: 1.4;
+      line-height: 1.45;
+      transition: border-color 0.2s ease, background 0.2s ease;
     }
-    .step-item-main { display: flex; gap: 6px; align-items: flex-start; min-width: 0; }
-    .step-detail { color: var(--muted); font-size: 0.7rem; word-break: break-word; }
-    .step-ms { color: var(--muted); font-size: 0.68rem; white-space: nowrap; direction: ltr; }
+    .step-item.is-done { border-color: rgba(52, 211, 153, 0.18); }
+    .step-item.is-error { border-color: rgba(251, 191, 36, 0.35); background: rgba(120, 53, 15, 0.16); }
+    .step-item.is-running { border-color: rgba(56, 189, 248, 0.45); background: rgba(14, 165, 233, 0.1); }
+    .step-item-main { display: flex; gap: 9px; align-items: flex-start; min-width: 0; }
+    .step-orb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      margin-top: 2px;
+      background: rgba(56, 189, 248, 0.25);
+      border: 2px solid #38bdf8;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+      position: relative;
+      z-index: 1;
+    }
+    .step-item.is-done .step-orb {
+      background: #10b981;
+      border-color: #6ee7b7;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.55);
+    }
+    .step-item.is-error .step-orb {
+      background: #f59e0b;
+      border-color: #fde68a;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.55);
+    }
+    .step-item.is-running .step-orb {
+      animation: zimilOrbPulse 1.15s ease-in-out infinite;
+    }
+    @keyframes zimilOrbPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 6px rgba(56, 189, 248, 0.45); }
+      50% { transform: scale(1.22); box-shadow: 0 0 16px rgba(56, 189, 248, 0.95); }
+    }
+    .step-detail { color: var(--muted); font-size: 0.7rem; word-break: break-word; margin-top: 2px; }
+    .step-ms {
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      padding: 1px 6px;
+      border-radius: 99px;
+      font-size: 0.66rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      direction: ltr;
+      flex-shrink: 0;
+    }
+    /* Modern Saved Chats Cards & Tactile Micro-interactions (v2.2.0) */
+    #drawer-chats .card {
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(16, 29, 52, 0.85), rgba(10, 19, 36, 0.9));
+      border: 1px solid rgba(56, 189, 248, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    #drawer-chats .card:hover { border-color: rgba(56, 189, 248, 0.35); transform: translateY(-1px); }
+    #drawer-chats .card.active {
+      border-color: rgba(56, 189, 248, 0.75);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22), 0 8px 20px rgba(14, 165, 233, 0.14);
+      background: linear-gradient(145deg, rgba(14, 46, 78, 0.55), rgba(10, 22, 42, 0.92));
+    }
+    .chat-card-meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.12);
+      color: #cbd5e1;
+      max-width: 175px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .chat-card-meta-pill.repo { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; }
+    .chat-card-ico-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(15, 23, 42, 0.65);
+      color: #cbd5e1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 0.8rem;
+      transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+    .chat-card-ico-btn:hover { border-color: var(--accent); color: #fff; background: rgba(14, 165, 233, 0.18); }
+    .chat-card-ico-btn.danger:hover { border-color: #f87171; color: #fecaca; background: rgba(239, 68, 68, 0.2); }
+    /* Global tactile ripple & press feedback */
+    button, .tool-chip, .quick-btn, .zimil-menu-card-btn {
+      position: relative;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .zimil-ripple-dot {
+      position: absolute;
+      border-radius: 50%;
+      transform: scale(0);
+      background: rgba(125, 211, 252, 0.34);
+      animation: zimilRippleAnim 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      pointer-events: none;
+    }
+    @keyframes zimilRippleAnim {
+      to { transform: scale(2.9); opacity: 0; }
+    }
+    /* Header version pill + sleek home polish */
+    .brand-icon {
+      border-radius: 10px !important;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.32);
+    }
+    .header-menu-btn {
+      width: auto !important;
+      padding: 0 10px !important;
+      gap: 5px;
+      border-color: rgba(56, 189, 248, 0.45) !important;
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(34, 211, 238, 0.08)) !important;
+      color: #e0f2fe !important;
+      font-size: 0.74rem !important;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .chat-gen-img {
+      display: block;
+      max-width: 100%;
+      border-radius: 14px;
+      margin: 8px 0 4px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 10px 28px rgba(2, 6, 23, 0.5);
+    }
+    .reminder-card {
+      padding: 9px 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      background: rgba(120, 53, 15, 0.16);
+      font-size: 0.76rem;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .reminder-card.info {
+      border-color: rgba(56, 189, 248, 0.32);
+      background: rgba(14, 165, 233, 0.08);
+    }
+    .zimil-skill-card {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      background: rgba(12, 24, 46, 0.72);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.76rem;
+    }
     .conflict-box {
       padding: 7px 9px;
       border-radius: 9px;
@@ -1407,18 +1596,17 @@
       <div class="head-group">
         <button class="icon-btn" id="btn-chats" type="button" title="المحادثات" aria-label="المحادثات"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h12"/></svg></button>
         <div class="brand-wrap">
-          <img class="brand-icon" src="/icon.svg" alt="Dooz">
+          <img class="brand-icon" src="/icon-192.png" alt="Zimil Ai">
           <div class="brand-text">
-            <span class="brand-name">Zimil DooZ • زميل دوز</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">جاري الفحص...</span></span>
+            <span class="brand-name">Zimil Ai • زميل دوز</span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.2.0</span></span>
           </div>
         </div>
       </div>
       <div class="head-group">
         <button class="icon-btn preview-toggle-btn" id="btn-preview-user" type="button" title="معاينة الصفحة كما يراها المستخدم العام" style="display:none;">👁 معاينة</button>
-        <button class="icon-btn" id="btn-account" type="button" title="الحساب" style="display:none;">🔒</button>
         <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+ جديدة</button>
-        <button class="icon-btn" id="btn-settings" type="button" title="الإعدادات" aria-label="الإعدادات"><svg class="svg-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg></button>
+        <button class="icon-btn header-menu-btn" id="btn-top-menu" type="button" title="القائمة المنظمة والإعدادات" aria-label="القائمة المنظمة"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span>القائمة ▾</span></button>
       </div>
     </header>
     <div id="preview-mode-bar" role="status">
@@ -1427,11 +1615,12 @@
     </div>
 
     <div class="toolbar toolbar-clean">
-      <select id="model-select" title="اختيار النموذج" style="flex:1;min-width:110px;max-width:168px;"></select>
-      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>المستودع</span></button>
-      <button class="tool-chip zimil-hub-chip" id="btn-top-menu" type="button" title="كل الأدوات والقوائم المنظمة"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span>القائمة ▾</span></button>
+      <select id="model-select" title="اختيار النموذج" style="flex:1;min-width:120px;max-width:210px;"></select>
+      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة" style="max-width:165px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>المستودع</span></button>
     </div>
     <div id="hidden-action-proxies" style="display:none;" aria-hidden="true">
+      <button id="btn-settings" type="button"></button>
+      <button id="btn-account" type="button"></button>
       <button id="btn-zimil-hub" type="button"></button>
       <button id="btn-tools" type="button"></button>
       <button id="btn-memory" type="button"></button>
@@ -2011,6 +2200,11 @@
 
       function formatInline(raw) {
         let html = escapeHtml(raw);
+        // Safe local generated FLUX.1 images inside chat bubbles
+        html = html.replace(
+          /!\[([^\]]*)\]\((\/generated\/[a-zA-Z0-9._-]+)\)/g,
+          (_, alt, src) => `<a href="${src}" target="_blank" rel="noopener noreferrer"><img class="chat-gen-img" src="${src}" alt="${alt}"></a>`
+        );
         html = html.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
         html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
         html = html.replace(
@@ -2308,20 +2502,24 @@
         const sumEl = box.querySelector('summary');
         const listEl = box.querySelector('.steps-list');
         const totalMs = list.reduce((acc, s) => acc + (s.duration_ms || 0), 0);
-        sumEl.textContent = running
-          ? ('⏳ جاري التفكير والتنفيذ... (' + list.length + ')')
-          : ('✅ خطوات التفكير والتنفيذ (' + list.length + (totalMs ? (' • ' + totalMs + 'ms') : '') + ')');
+        const sumTxt = running
+          ? ('جاري التفكير والتنفيذ • ' + list.length + ' خطوات')
+          : ('خطوات التفكير والتنفيذ • ' + list.length + (totalMs ? (' خطوة • ' + (totalMs >= 1000 ? (totalMs / 1000).toFixed(1) + 's' : totalMs + 'ms')) : ''));
+        sumEl.textContent = (running ? '◈ ' : '✦ ') + sumTxt;
         listEl.innerHTML = '';
         for (const s of list) {
           const item = document.createElement('div');
-          item.className = 'step-item';
+          const stClass = s.status === 'done' ? 'is-done' : (s.status === 'error' ? 'is-error' : 'is-running');
+          item.className = 'step-item ' + stClass;
           const main = document.createElement('div');
           main.className = 'step-item-main';
-          const ic = document.createElement('span');
-          ic.textContent = stepIcon(s.status);
+          const orb = document.createElement('span');
+          orb.className = 'step-orb';
+          orb.setAttribute('aria-hidden', 'true');
           const txtWrap = document.createElement('div');
           const t = document.createElement('div');
-          t.style.fontWeight = '600';
+          t.style.fontWeight = '700';
+          t.style.color = s.status === 'error' ? '#fde68a' : '#e2f1ff';
           t.textContent = s.title || s.phase || 'خطوة';
           txtWrap.appendChild(t);
           if (s.detail) {
@@ -2330,13 +2528,13 @@
             d.textContent = s.detail;
             txtWrap.appendChild(d);
           }
-          main.appendChild(ic);
+          main.appendChild(orb);
           main.appendChild(txtWrap);
           item.appendChild(main);
-          if (s.duration_ms !== undefined) {
+          if (s.duration_ms !== undefined && s.duration_ms !== null) {
             const ms = document.createElement('span');
             ms.className = 'step-ms';
-            ms.textContent = s.duration_ms + 'ms';
+            ms.textContent = s.duration_ms >= 1000 ? ((s.duration_ms / 1000).toFixed(2) + 's') : (s.duration_ms + 'ms');
             item.appendChild(ms);
           }
           listEl.appendChild(item);
@@ -2641,10 +2839,7 @@
           const card = document.createElement('div');
           card.className = 'card' + (c.id === state.activeId ? ' active' : '');
           card.style.cursor = 'pointer';
-          const title = document.createElement('strong');
-          title.style.fontSize = '0.86rem';
-          title.textContent = c.title || 'محادثة';
-          title.onclick = async () => {
+          card.onclick = async () => {
             await apiFetch('/api/chats/switch', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -2653,21 +2848,34 @@
             await loadChats(true);
             closeAll();
           };
+          const title = document.createElement('strong');
+          title.style.cssText = 'font-size:0.88rem;color:#f1f5f9;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;';
+          title.textContent = (c.id === state.activeId ? '● ' : '') + (c.title || 'محادثة');
           const row = document.createElement('div');
           row.className = 'card-row';
-          const meta = document.createElement('span');
-          meta.className = 'small-muted';
-          meta.textContent = (c.message_count || 0) + ' رسالة' + (c.github_repo ? (' • 📁 ' + c.github_repo) : '');
+          row.style.cssText = 'align-items:center;gap:6px;flex-wrap:wrap;';
+          const metaWrap = document.createElement('div');
+          metaWrap.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;align-items:center;min-width:0;';
+          const cntPill = document.createElement('span');
+          cntPill.className = 'chat-card-meta-pill';
+          cntPill.textContent = '💬 ' + (c.message_count || 0);
+          metaWrap.appendChild(cntPill);
+          if (c.github_repo) {
+            const repoPill = document.createElement('span');
+            repoPill.className = 'chat-card-meta-pill repo';
+            repoPill.dir = 'ltr';
+            repoPill.textContent = '📁 ' + c.github_repo;
+            metaWrap.appendChild(repoPill);
+          }
           const actions = document.createElement('div');
-          actions.style.display = 'flex';
-          actions.style.gap = '4px';
+          actions.style.cssText = 'display:flex;gap:5px;flex-shrink:0;';
 
           const renameBtn = document.createElement('button');
           renameBtn.type = 'button';
-          renameBtn.className = 'btn-secondary';
-          renameBtn.style.padding = '3px 7px';
-          renameBtn.style.fontSize = '0.72rem';
-          renameBtn.textContent = 'اسم';
+          renameBtn.className = 'chat-card-ico-btn';
+          renameBtn.title = 'إعادة تسمية';
+          renameBtn.setAttribute('aria-label', 'إعادة تسمية');
+          renameBtn.textContent = '✎';
           renameBtn.onclick = async (ev) => {
             ev.stopPropagation();
             const next = prompt('اكتب الاسم الجديد للمحادثة:', c.title || '');
@@ -2682,8 +2890,10 @@
 
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
-          delBtn.className = 'btn-danger';
-          delBtn.textContent = 'حذف';
+          delBtn.className = 'chat-card-ico-btn danger';
+          delBtn.title = 'حذف المحادثة';
+          delBtn.setAttribute('aria-label', 'حذف المحادثة');
+          delBtn.textContent = '🗑';
           delBtn.onclick = async (ev) => {
             ev.stopPropagation();
             await apiFetch('/api/chats/delete', {
@@ -2696,7 +2906,7 @@
 
           actions.appendChild(renameBtn);
           actions.appendChild(delBtn);
-          row.appendChild(meta);
+          row.appendChild(metaWrap);
           row.appendChild(actions);
           card.appendChild(title);
           card.appendChild(row);
@@ -4287,11 +4497,13 @@ ${url}`;
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-        <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil DooZ (زميل دوز) v2.1.2</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز Zimil Ai (زميل دوز) v2.2.0</h2>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
-        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (8)</button>
+        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (9)</button>
+        <button class="zimil-tab" data-ztab="skills" type="button">المهارات</button>
+        <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>
         <button class="zimil-tab" data-ztab="profile" type="button">أسلوبي التلقائي</button>
         <button class="zimil-tab" data-ztab="radar" type="button">رادار النماذج</button>
         <button class="zimil-tab" data-ztab="bench" type="button">الأداء</button>
@@ -4594,11 +4806,84 @@ ${url}`;
             </div>`).join('')}</div>`;
           return;
         }
+        if (tab === 'skills') {
+          const d = await (await fetch('/api/skills')).json();
+          const installed = d.installed || [];
+          const curated = d.curated || [];
+          const instRepos = new Set(installed.map((s) => s.repo));
+          body.innerHTML = `
+            <div class="small-muted">مهارات <strong>SKILL.md</strong> الجاهزة (مثل Claude Code): تُحمّل كإرشادات Markdown <strong>فقط</strong> بدون تشغيل أي كود — ويفحصها <strong>محميكو</strong> قبل الحفظ.</div>
+            <div style="display:flex;gap:6px;">
+              <input class="field-input" id="zsk-repo" type="text" placeholder="owner/repo أو رابط GitHub" dir="ltr" style="flex:1;">
+              <button class="btn-primary" id="zsk-install" type="button">تثبيت آمن</button>
+            </div>
+            <div class="zimil-menu-group-title" style="margin-top:4px;">حزم موصى بها (تثبيت بضغطة واحدة)</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${curated.map((c) => `
+                <div class="zimil-skill-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong>${esc(c.label)}</strong>
+                    <button class="${instRepos.has(c.repo) ? 'btn-secondary' : 'btn-primary'}" data-zsk-add="${esc(c.repo)}" type="button" style="padding:4px 10px;font-size:0.74rem;">${instRepos.has(c.repo) ? 'تحديث' : 'تثبيت'}</button>
+                  </div>
+                  <div class="small-muted">${esc(c.summary)}</div>
+                  <span class="badge" dir="ltr" style="align-self:flex-start;">${esc(c.repo)}</span>
+                </div>`).join('')}
+            </div>
+            <div class="zimil-menu-group-title" style="margin-top:6px;">المهارات المثبّتة (${installed.length})</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${installed.length ? installed.map((s) => `
+                <div class="zimil-skill-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong dir="ltr">${esc(s.repo)}</strong>
+                    <div style="display:flex;gap:5px;">
+                      <button class="mini-btn" data-zsk-tog="${esc(s.id)}" data-en="${s.enabled ? '0' : '1'}" type="button">${s.enabled ? '✅ مفعّلة' : 'موقوفة'}</button>
+                      <button class="mini-btn" data-zsk-del="${esc(s.id)}" type="button" style="border-color:rgba(248,113,113,0.45);color:#fca5a5;">حذف</button>
+                    </div>
+                  </div>
+                  <div class="small-muted">${esc(s.description || s.source_file)} • ${esc(s.source_file)} (${s.chars || 0} حرف)</div>
+                </div>`).join('') : '<div class="small-muted">لا توجد مهارات مثبّتة بعد — اضغط «تثبيت» على أي حزمة فوق.</div>'}
+            </div>`;
+          const doInstall = async (repoStr) => {
+            if (!repoStr) return;
+            zToast('جاري الفحص والتثبيت عبر محميكو...');
+            const r = await (await fetch('/api/skills/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: repoStr }) })).json();
+            zToast(r.ok ? 'تم تثبيت المهارة بأمان!' : (r.error || 'تعذر التثبيت'));
+            renderHubTab('skills');
+          };
+          zEl('zsk-install').onclick = () => doInstall(zEl('zsk-repo').value.trim());
+          body.querySelectorAll('[data-zsk-add]').forEach((b) => { b.onclick = () => doInstall(b.dataset.zskAdd); });
+          body.querySelectorAll('[data-zsk-tog]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/skills/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zskTog, enabled: b.dataset.en === '1' }) });
+              renderHubTab('skills');
+            };
+          });
+          body.querySelectorAll('[data-zsk-del]').forEach((b) => {
+            b.onclick = async () => {
+              await fetch('/api/skills/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.zskDel }) });
+              renderHubTab('skills');
+            };
+          });
+          return;
+        }
+        if (tab === 'reminders') {
+          const d = await (await fetch('/api/reminders')).json();
+          const items = d.items || [];
+          body.innerHTML = `
+            <div class="small-muted">تنبيهات استباقية حقيقية يتابعها <strong>محميكو</strong> لحماية السرعة والأمان والذاكرة:</div>
+            ${items.length ? items.map((r) => `
+              <div class="reminder-card ${esc(r.level || 'info')}">
+                <strong>${r.level === 'warn' ? '⚠️ ' : '💡 '}${esc(r.title)}</strong>
+                <div class="small-muted">${esc(r.detail)}</div>
+              </div>`).join('') : '<div class="small-muted">✅ لا توجد مخاطر أو تنبيهات عاجلة الآن — كله ممتاز!</div>'}`;
+          return;
+        }
         if (tab === 'profile') {
           const d = await (await fetch('/api/profile')).json();
           const items = d.items || [];
           body.innerHTML = `
-            <div class="small-muted">يتعلّم زميل دوز أسلوب كلامك وطريقة شغلك وتعاملك تلقائياً من السياق والاستمرارية (بخصوصية كاملة لحسابك فقط).</div>
+            <div class="small-muted">هنا <strong>تفضيلاتك وأسلوبك الشخصي فقط</strong> (معزول تماماً عن <strong>عقل Zimil العلمي</strong> في «الذاكرة طويلة المدى» الذي يحتفظ بالحقائق والأخطاء المُصححة لكل المستخدمين).</div>
+            <button class="btn-secondary" id="zp-open-mem" type="button" style="align-self:flex-start;">🧠 فتح ذاكرة Zimil العلمية</button>
             <div style="display:flex;gap:6px;">
               <input class="field-input" id="zp-key" type="text" placeholder="عنوان مختصر (مثلاً style_tone)" style="flex:1;" dir="ltr">
               <input class="field-input" id="zp-val" type="text" placeholder="أسلوبك أو تفضيلك..." style="flex:2;">
@@ -4612,6 +4897,13 @@ ${url}`;
                 </div>`).join('') : '<div class="small-muted">لسه ما اتعلمش ملاحظات خاصة — كل ما تتكلم هيفهمك أكتر تلقائياً.</div>'}
             </div>
             ${items.length ? '<button class="btn-danger" id="zp-clear" type="button">مسح ملف أسلوبي بالكامل</button>' : ''}`;
+          if (zEl('zp-open-mem')) {
+            zEl('zp-open-mem').onclick = () => {
+              zEl('modal-zimil-hub').classList.remove('open');
+              const mb = zEl('btn-memory');
+              if (mb) mb.click();
+            };
+          }
           zEl('zp-add').onclick = async () => {
             const k = zEl('zp-key').value.trim() || 'note';
             const v = zEl('zp-val').value.trim();
@@ -4635,17 +4927,22 @@ ${url}`;
         if (tab === 'radar') {
           const d = await (await fetch('/api/models/radar')).json();
           const items = d.items || [];
+          const fbCnt = d.fallback_count || 0;
+          const fbMax = d.fallback_max || 20;
           body.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <span class="small-muted">يفحص Gemini وOpenRouter (:free) وGroq لاكتشاف نماذج مجانية جديدة حقيقية.</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="small-muted">لا ينزّل ملفات على هاتفك — يضيف أسماء API فقط لقائمة الاحتياطي (<strong dir="ltr">${fbCnt}/${fbMax}</strong>).</span>
               <button class="btn-primary" id="zr-scan" type="button">فحص الآن</button>
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;">
               ${items.length ? items.map((m) => `
                 <div class="zimil-decision-item">
-                  <div style="display:flex;justify-content:space-between;gap:6px;">
+                  <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;">
                     <strong dir="ltr">${esc(m.id)}</strong>
-                    <span class="badge">${esc(m.status)}</span>
+                    <div style="display:flex;gap:4px;">
+                      <span class="badge ${m.provider === 'gemini' ? 'ok' : ''}">${m.provider === 'gemini' ? 'Gemini مباشر' : esc(m.provider)}</span>
+                      <span class="badge">${esc(m.status)}</span>
+                    </div>
                   </div>
                   <div class="small-muted">${esc(m.summary || m.install_steps || m.provider)}</div>
                   ${m.status === 'pending' ? `<div style="display:flex;gap:6px;">
@@ -4676,8 +4973,18 @@ ${url}`;
           const rows = d.items || [];
           body.innerHTML = rows.length ? `
             <table class="zimil-bench-table">
-              <thead><tr><th>النموذج</th><th>المزود</th><th>الطلبات</th><th>النجاح</th><th>السرعة</th></tr></thead>
-              <tbody>${rows.map((r) => `<tr><td dir="ltr">${esc(r.model_id)}</td><td>${esc(r.provider)}</td><td>${r.requests}</td><td>${r.success_rate}%</td><td>${r.avg_latency_ms}ms</td></tr>`).join('')}</tbody>
+              <thead><tr><th>النموذج</th><th>الطلبات</th><th>النجاح</th><th>السرعة</th></tr></thead>
+              <tbody>${rows.map((r) => `
+                <tr>
+                  <td dir="ltr">
+                    <div>${esc(r.model_id)}</div>
+                    <div class="small-muted" style="font-size:0.65rem;">${esc(r.provider)}${r.breaker_state === 'open' ? (' • ⛔ تبريد ' + r.retry_in_seconds + 'ث') : ''}</div>
+                    ${r.last_error ? `<div style="font-size:0.64rem;color:#fca5a5;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.last_error)}">${esc(r.last_error)}</div>` : ''}
+                  </td>
+                  <td>${r.requests}</td>
+                  <td style="color:${r.success_rate >= 75 ? '#6ee7b7' : (r.success_rate >= 40 ? '#fde68a' : '#fca5a5')};font-weight:700;">${r.success_rate}%</td>
+                  <td dir="ltr">${r.avg_latency_ms}ms</td>
+                </tr>`).join('')}</tbody>
             </table>` : '<div class="small-muted">لم تتجمع بيانات أداء كافية بعد — جرّب عدة رسائل وارجع هنا.</div>';
           return;
         }
@@ -4869,7 +5176,9 @@ ${url}`;
           </div>
           <div class="zimil-menu-group-title zimil-owner-only">الفريق والأدوات (للمالك فقط)</div>
           <div class="zimil-menu-grid zimil-owner-only">
-            <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>فريق الوكلاء (8)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>فريق الوكلاء (9)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="skills">📦 <span>المهارات (Skills)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="reminders">🔔 <span>تنبيهات ذكية</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>رادار النماذج</span></button>
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tools">🛠️ <span>الأدوات والإضافات</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="plugin">🛡️ <span>فحص إضافة</span></button>
@@ -4882,6 +5191,23 @@ ${url}`;
           </div>
         </div>`;
       document.body.appendChild(menuModal);
+
+      // Tactile ripple micro-interaction on every button across the app
+      document.addEventListener('pointerdown', (ev) => {
+        const btn = ev.target.closest('button, .tool-chip, .quick-btn, .zimil-menu-card-btn');
+        if (!btn || btn.disabled) return;
+        const rect = btn.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const size = Math.max(rect.width, rect.height) * 0.9;
+        const dot = document.createElement('span');
+        dot.className = 'zimil-ripple-dot';
+        dot.style.width = size + 'px';
+        dot.style.height = size + 'px';
+        dot.style.left = (ev.clientX - rect.left - size / 2) + 'px';
+        dot.style.top = (ev.clientY - rect.top - size / 2) + 'px';
+        btn.appendChild(dot);
+        setTimeout(() => dot.remove(), 520);
+      }, { passive: true });
 
       const topMenuBtn = zEl('btn-top-menu');
       const closeTopMenu = () => {

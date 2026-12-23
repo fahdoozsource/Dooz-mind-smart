@@ -21,7 +21,36 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "Zimil DooZ"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.2.0"
+
+SKILLS_DIR = DATA_DIR / "skills"
+MAX_FALLBACK_MODELS = 20
+GEMINI_36_RETIRE_DATE = "2027-01-28"
+
+# Verified Dec 2026 open-source SKILL.md packs (Markdown instructions only — never auto-executed!).
+CURATED_GITHUB_SKILLS: list[dict[str, str]] = [
+    {
+        "id": "addyosmani-agent-skills",
+        "repo": "addyosmani/agent-skills",
+        "label": "مهارات الهندسة والتخطيط (Addy Osmani)",
+        "category": "engineering",
+        "summary": "خطوات /spec و/plan و/build و/test و/review و/ship لرفع جودة الكود والمراجعة الذاتية.",
+    },
+    {
+        "id": "ever-just-agentskills",
+        "repo": "ever-just/agentskills",
+        "label": "مكتبة البحث العميق والتدقيق (130+ Skill)",
+        "category": "research",
+        "summary": "إجراءات Markdown جاهزة للبحث العميق وتدقيق الوكلاء وتحليل المخاطر والتصميم.",
+    },
+    {
+        "id": "anthropics-skills",
+        "repo": "anthropics/skills",
+        "label": "مهارات المستندات والعمل المنظّم (Anthropic)",
+        "category": "workflow",
+        "summary": "مواصفة SKILL.md الرسمية وأنماط جاهزة للتقارير والأدوات وتنظيم المهام.",
+    },
+]
 
 DEFAULT_STALE_DAYS = 60
 UNDO_WINDOW_SECONDS = 300         # 5-minute undo window after approve/reject/vote
