@@ -102,6 +102,14 @@ case "$CMD" in
   cli)
     python3 agent.py
     ;;
+  ask)
+    shift || true
+    python3 scripts/dooz_ask.py "$@"
+    ;;
+  safe-pip)
+    shift || true
+    bash scripts/safe_install.sh "$@"
+    ;;
   help|-h|--help)
     cat << 'EOF'
 أوامر dooz:
@@ -112,6 +120,8 @@ case "$CMD" in
   dooz status   عرض حالة السيرفر وآخر سطور اللوج
   dooz stop     إيقاف السيرفر وفصل البورت
   dooz logs     متابعة سجل السيرفر مباشرة
+  dooz ask      اكتب طلبك بالإنجليزي أو العربي العادي وهو يترجمه لأمر Termux آمن ويسألك قبل التنفيذ
+  dooz safe-pip تثبيت آمن بالنسخ الجاهزة فقط بدون تجميد numpy على Termux
   dooz cli      تشغيل وكيل سطر الأوامر (agent.py)
 EOF
     ;;

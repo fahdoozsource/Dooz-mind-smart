@@ -614,6 +614,18 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         hids = {i["id"] for i in hlp["items"]}
         self.assertTrue({"threejs", "phaser", "godot"}.issubset(hids))
 
+        # 6) Termux natural-language helper (`dooz ask`) offline translation + safety check
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("dooz_ask", str(Path("scripts/dooz_ask.py")))
+        mod = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(mod)
+        tr = mod.translate_request("install pdf reader", allow_network=False)
+        self.assertIsNotNone(tr)
+        self.assertEqual(tr["command"], "pkg install -y poppler")
+        tr_np = mod.translate_request("install numpy", allow_network=False)
+        self.assertEqual(tr_np["command"], "pkg install -y python-numpy")
+
 
 if __name__ == "__main__":
     unittest.main()
