@@ -161,6 +161,16 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#14b8a6",
         "description": "نموذج ووكيل مخصص داخل ZiMiL لبناء مواقع حديثة وتطبيقات Android/PWA وبرامج كمبيوتر وألعاب 2D/3D كاملة، مع تحديث مستمر للأدوات وطلب أي أداة ناقصة عبر صندوق موافقة المالك.",
     },
+    {
+        "id": "muzawzea",
+        "name": "موزّع",
+        "role": "تأليف وتلحين وتوزيع وإنتاج الأغاني والموسيقى بكل الأنواع فقط",
+        "office": "استوديو الأغاني والموسيقى",
+        "boundaries": "يكتب الكلمات ويضع خطة اللحن والتوزيع (رومانسي، مهرجانات، شعبي، راب، بوب، روك، طرب، حزين، أفراح، أجنبي، إنشاد) ويأخذ موافقة المستخدم أولاً قبل إنتاج عيّنة اللحن WAV وبرومبت Suno الاحترافي.",
+        "icon": "🎵",
+        "color": "#f43f5e",
+        "description": "كاتب كلمات وملحّن وموزّع ومنتج ومخرج أغانٍ داخل ZiMiL: يعرض المسودة والتوزيع أولاً ثم ينتج عيّنة لحن وإيقاع WAV حقيقية أوفلاين + برومبت Suno جاهز بعد الموافقة.",
+    },
 ]
 
 _AGENT_MAP = {a["id"]: a for a in AGENT_ROSTER}
@@ -178,6 +188,7 @@ _SEC_WORDS = ("أمان", "امان", "نسخ احتياطي", "درايف", "dr
 _LINK_WORDS = ("افتح", "شغل", "اربط", "تطبيق", "أداة", "اداة", "تثبيت", "open", "install", "plugin", "termux", "remotion", "huggingface")
 _LAW_WORDS = ("قانون", "محامي", "محامى", "عقد", "عقود", "حقوق", "قضية", "محكمة", "دستور", "قانون العمل", "مادة قانون", "نزاع", "شرط جزائي", "contract", "legal", "law", "lawyer", "rights", "gdpr", "privacy policy", "copyright")
 _BUILDER_WORDS = ("اعمل موقع", "اعمل لعبة", "اعمل لعبه", "ابني موقع", "ابني لعبة", "ابني تطبيق", "اعمل تطبيق", "برنامج كمبيوتر", "صفحة هبوط", "متجر الكتروني", "متجر إلكتروني", "build website", "build app", "build game", "desktop app", "landing page", "phaser", "godot", "tauri", "بنّاء", "بناء")
+_MUSIC_WORDS = ("أغنية", "اغنية", "اعمل اغنيه", "مهرجان", "مهرجانات", "شعبي", "تلحين", "موزع", "موزّع", "موسيقى", "ميوزك", "راب", "سولو", "suno", "song", "music", "lyrics", "compose")
 
 _AMBIGUOUS_HINTS = ("اعمل لي مشروع", "اعمل تطبيق", "طورلي كله", "غير كل حاجة", "ابنيلي نظام", "عدّل كله")
 
@@ -201,6 +212,8 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         specialist = "meezan"
     elif any(w in low for w in _BUILDER_WORDS):
         specialist = "bannaa"
+    elif any(w in low for w in _MUSIC_WORDS):
+        specialist = "muzawzea"
     elif any(w in low for w in _BEHAVIOR_WORDS):
         specialist = "nafsangy"
     elif has_media or any(w in low for w in _MEDIA_WORDS):

@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.4.4" />
+  <link rel="stylesheet" href="/app.css?v=2.4.5" />
 </head>
 <body class="arena-clean">
   <div id="app">
@@ -20,14 +20,14 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name">ZiMiL</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.4.4</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.4.5</span></span>
           </div>
         </div>
       </div>
       <div class="head-group">
-        <button class="icon-btn preview-toggle-btn" id="btn-preview-user" type="button" title="معاينة الصفحة كما يراها المستخدم العام" style="display:none;">👁</button>
+        <button class="icon-btn preview-toggle-btn" id="btn-preview-user" type="button" title="معاينة المستخدم العام" style="display:none;">👁</button>
         <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+</button>
-        <button class="icon-btn header-menu-btn" id="btn-top-menu" type="button" title="الأدوات والإعدادات" aria-label="الأدوات والإعدادات"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/></svg><span>الأدوات ▾</span></button>
+        <button class="icon-btn header-menu-btn" id="btn-top-menu" type="button" title="مركز التحكم الموحّد" aria-label="مركز التحكم الموحّد"><span>⌘</span></button>
       </div>
     </header>
     <div id="preview-mode-bar" role="status">
@@ -101,12 +101,51 @@
           <option value="chat">💬 شات عادي</option>
           <option value="agent">🤖 وكيل مهام</option>
           <option value="builder">🏗️ بنّاء (مواقع/تطبيقات/ألعاب)</option>
+          <option value="music">🎵 أغاني وموسيقى (موزّع)</option>
           <option value="research">🔍 بحث عميق</option>
           <option value="practice">🎯 تدريب وتعلّم</option>
           <option value="media">🎬 صور وفيديو</option>
         </select>
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
-        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية مباشرة مع ZiMiL">📞 مباشر</button>
+        <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4);color:#7dd3fc;">👁</button>
+        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية ومرئية مباشرة مع ZiMiL">📞 مباشر</button>
+      </div>
+
+      <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
+      <div id="zimil-music-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.95);border:1px solid rgba(244,63,94,0.4);gap:7px;flex-direction:column;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:0.82rem;color:#fda4af;">🎵 استوديو موزّع للأغاني والموسيقى (كلمات ← موافقتك ← إنتاج!)</strong>
+          <button type="button" id="zmu-close-panel" class="mini-btn">✕</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <select id="zmu-genre" class="field-input" style="flex:1;min-width:110px;padding:6px;font-size:0.75rem;">
+            <option value="romantic">رومانسي</option>
+            <option value="mahraganat">مهرجانات</option>
+            <option value="shaabi">شعبي مصري</option>
+            <option value="english">أجنبي (Pop/R&amp;B)</option>
+            <option value="rap">راب / Hip-Hop</option>
+            <option value="pop">بوب عصري</option>
+            <option value="rock">روك</option>
+            <option value="tarab">طرب قديم</option>
+            <option value="sad">حزين</option>
+            <option value="wedding">أفراح وزفّة</option>
+            <option value="kids">أطفال</option>
+            <option value="inshad">إنشاد / روحاني</option>
+          </select>
+          <select id="zmu-dialect" class="field-input" style="width:120px;padding:6px;font-size:0.75rem;">
+            <option value="egyptian">مصري</option>
+            <option value="arabic">فصحى</option>
+            <option value="english">إنجليزي</option>
+          </select>
+        </div>
+        <input id="zmu-idea" class="field-input" placeholder="اوصف فكرة أو قصة أو إحساس الأغنية..." style="font-size:0.78rem;padding:7px 10px;" />
+        <button type="button" id="zmu-draft-btn" class="btn-primary" style="padding:7px 12px;font-size:0.78rem;">✍️ اكتب الكلمات وخطة التوزيع للمراجعة</button>
+        <div id="zmu-out" style="display:none;font-size:0.75rem;max-height:240px;overflow-y:auto;white-space:pre-wrap;line-height:1.5;"></div>
+        <div id="zmu-actions" style="display:none;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="zmu-approve-btn" class="btn-primary" style="flex:1;padding:7px 10px;font-size:0.76rem;background:linear-gradient(135deg,#10b981,#059669);">✅ موافق — أنتج عيّنة اللحن + برومبت Suno</button>
+          <button type="button" id="zmu-copy-suno" class="btn-secondary" style="padding:7px 10px;font-size:0.75rem;">📋 نسخ Suno</button>
+        </div>
+        <audio id="zmu-audio" controls style="display:none;width:100%;height:36px;"></audio>
       </div>
 
       <!-- Inline Practice Mode Panel -->
@@ -609,7 +648,7 @@
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
-        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (15)</button>
+        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (16)</button>
         <button class="zimil-tab" data-ztab="skills" type="button">المهارات</button>
         <button class="zimil-tab" data-ztab="audit" type="button">مراجعة دورية</button>
         <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>

@@ -299,6 +299,13 @@ case "$CMD" in
   study)
     python3 -c "import config; from study_coach import generate_cards_from_knowledge, list_due_study_cards; g=generate_cards_from_knowledge(config.DB_PATH); print(f'[OK] New cards: {g[\"created\"]} | Total due: {len(list_due_study_cards(config.DB_PATH))}')"
     ;;
+  music)
+    shift || true
+    python3 -c "import sys, config; from music_studio import draft_song; d=draft_song(config.DB_PATH, ' '.join(sys.argv[1:]) or 'night travel', genre='romantic'); print(f'[OK] Draft: {d[\"id\"]} | {d[\"bpm\"]} BPM | {d[\"scale\"]}'); print(d['lyrics'])" "$@"
+    ;;
+  goals)
+    python3 -c "import config; from goal_radar import build_daily_priorities; g=build_daily_priorities(config.DB_PATH); print('\n'.join(f'- [{p[\"kind\"]}] {p[\"title\"]}' for p in g['priorities']))"
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"

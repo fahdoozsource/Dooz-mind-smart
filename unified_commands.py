@@ -338,4 +338,27 @@ def handle_unified_command(
             lines.append(f"\n• {c['question']}\n  ← {c['answer'][:140]} (موعد المراجعة: {c['due_at']})")
         return {"command": "study", "channel": channel, "reply": "\n".join(lines)[:3800]}
 
+    if cmd == "/music":
+        if not arg:
+            return {"command": "music", "channel": channel, "reply": "مثال: /music رومانسي | أغنية عن السفر بالليل\nالأنواع: رومانسي، مهرجانات، شعبي، أجنبي، راب، بوب، روك، طرب، حزين، أفراح، أطفال، إنشاد."}
+        from music_studio import draft_song
+        parts = [p.strip() for p in arg.split("|", 1)]
+        genre_in = parts[0] if len(parts) == 2 else "romantic"
+        idea_in = parts[1] if len(parts) == 2 else parts[0]
+        d = draft_song(db_path, idea_in, genre=genre_in)
+        return {
+            "command": "music",
+            "channel": channel,
+            "reply": (
+                f"🎵 مسودة موزّع ({d['genre_label']} • {d['bpm']} BPM • {d['scale']}):\n\n"
+                f"{d['lyrics']}\n\n{d['plan_text']}\n\n{d['approval_question']}\n(ID: {d['id']})"
+            )[:3800],
+        }
+
+    if cmd == "/goals":
+        from goal_radar import build_daily_priorities
+        g = build_daily_priorities(db_path)
+        lines = [f"🎯 أولويات يومك ({g['date']}):"] + [f"• [{p['kind']}] {p['title']} — {p['detail']}" for p in g["priorities"]]
+        return {"command": "goals", "channel": channel, "reply": "\n".join(lines)}
+
     return None
