@@ -110,10 +110,34 @@ def owner_self_report(db_path: Path | None = None) -> str:
     return "\n".join(lines)
 
 
-def guard_identity_reply(text: str, chat_id: str, db_path: Path | None = None) -> str | None:
-    """Intercept identity/architecture questions so public users never see private internals."""
+def enforce_public_privacy(reply: str, *, is_owner: bool = False) -> str:
+    """Hard cross-channel guard: scrub internal source filenames, secrets & system-prompt clues
+    from ANY non-owner reply (Web, Guest API, Telegram, Widget, APK)."""
+    out = _SECRET_LEAK_RE.sub("[محجوب للأمان]", str(reply or ""))
+    if is_owner:
+        return out
+    # Never reveal private module filenames or env variable names to public users
+    out = re.sub(
+        r"\b(router_memory|privacy_shield|offline_vault|agent_arena|quota_guard|termux_helper|"
+        r"smart_router|self_eval|memory_linker|v250_routes|v260_routes|web_app|config|system_directive)"
+        r"\.(py|txt)\b",
+        "[وحدة داخلية]",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"\b(TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|TELEGRAM_OWNER_CHAT_ID|GEMINI_API_KEY|GROQ_API_KEY|CLOUDFLARE_API_TOKEN)\b",
+        "[إعداد خاص]",
+        out,
+    )
+    return out
+
+
+def guard_identity_reply(text: str, chat_id: str, db_path: Path | None = None, *, is_owner: bool | None = None) -> str | None:
+    """Intercept identity/architecture questions across ALL channels so public users never see private internals."""
     if not is_architecture_probe(text):
         return None
-    if is_owner_telegram(chat_id):
+    owner_flag = is_owner_telegram(chat_id) if is_owner is None else bool(is_owner)
+    if owner_flag:
         return owner_self_report(db_path)
     return public_agents_overview()
