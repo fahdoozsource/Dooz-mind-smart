@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.3")
+        self.assertEqual(config.APP_VERSION, "2.4.7")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -40,7 +40,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 15)
+        self.assertEqual(len(agents.AGENT_ROSTER), 16)
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -242,7 +242,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         from tools.registry import ToolRegistry
 
         # 13 agents including المِستر, مرايا, HR أفندي, غربال, and مختبرجي
-        self.assertEqual(len(AGENT_ROSTER), 15)
+        self.assertEqual(len(AGENT_ROSTER), 16)
         for aid in ("mohaqqeqko", "nafsangy", "hr_modarreb", "moragaa", "mokhtabargy"):
             self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
@@ -331,12 +331,12 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.3")
+        self.assertEqual(health["version"], "2.4.7")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 15)
+        self.assertEqual(len(ag["agents"]), 16)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -519,7 +519,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, pg = self._req("GET", "/api/providers/guide")
         self.assertEqual(st, 200)
         pids = {p["id"] for p in pg["providers"]}
-        self.assertTrue({"groq", "mistral", "cloudflare", "cohere", "cerebras", "sambanova", "huggingface"}.issubset(pids))
+        self.assertTrue({"groq", "mistral", "cloudflare", "cohere", "cerebras", "sambanova"}.issubset(pids))
+        self.assertNotIn("huggingface", pids)
 
         # 2) Practice Mode records session & creates candidate lesson with plain_summary
         st, pr = self._req("POST", "/api/practice/submit", {
@@ -795,7 +796,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self._req("POST", "/api/agents/attempt", {"agent_id": "mohandisko", "ok_first_try": True, "attempts": 1})
         st_lb, lb = self._req("GET", "/api/agents/leaderboard")
         self.assertEqual(st_lb, 200)
-        self.assertEqual(len(lb["items"]), 15)
+        self.assertEqual(len(lb["items"]), 16)
         self.assertGreaterEqual(len(lb["coaching_queue"]), 1)
 
         # 3) Multi-gender Arabic/English voice preset catalog incl. Sherpa-ONNX option
@@ -873,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.4.3", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.7", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1047,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.3")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.7")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1604,8 +1605,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.4.3")
-        self.assertEqual(len(agents.AGENT_ROSTER), 15)
+        self.assertEqual(config.APP_VERSION, "2.4.7")
+        self.assertEqual(len(agents.AGENT_ROSTER), 16)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
 
@@ -1626,7 +1627,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.4.3", own)
+            self.assertIn("v2.4.7", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1705,7 +1706,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/arena/board", timeout=5) as r:
             bd = json.loads(r.read().decode("utf-8"))
         self.assertTrue(bd["ok"])
-        self.assertEqual(len(bd["board"]), 15)
+        self.assertEqual(len(bd["board"]), 16)
 
     def test_v242_unified_commands_logo_cleanup_android_and_mirsaad(self) -> None:
         import agents
@@ -1752,21 +1753,21 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from trend_radar import analyze_search_queries, fetch_trends
         from wake_intent import check_wake_intent
 
-        # 1) Smart wake intent: triggers on real assistant calls, stays SILENT on human friend talk
+        # 1) STRICT 2-phrase wake intent: triggers ONLY on «يا زميل رد» or «بقول لك يا زميل»
         with tempfile.TemporaryDirectory() as td:
             w_db = Path(td) / "wake.sqlite3"
-            w_cmd = check_wake_intent("إيه يا زميلي افتح الكاميرا", db_path=w_db)
+            w_cmd = check_wake_intent("يا زميل رد افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_cmd["should_reply"])
             self.assertEqual(w_cmd["mode"], "execute")
 
-            r1 = check_wake_intent("رد يا زميلي", db_path=w_db)
-            r2 = check_wake_intent("رد يا زميلي", db_path=w_db)
+            r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
+            r2 = check_wake_intent("بقولك يا زميل", db_path=w_db)
             self.assertTrue(r1["should_reply"] and r2["should_reply"])
             self.assertNotEqual(r1["ack_reply"], r2["ack_reply"])  # No immediate repeat!
 
             w_friend = check_wake_intent("إيه يا زميلي عامل إيه فينك امبارح", db_path=w_db)
             self.assertFalse(w_friend["should_reply"])
-            self.assertEqual(w_friend["mode"], "silent")
+            self.assertEqual(w_friend["mode"], "ignore")
 
             w_third = check_wake_intent("واحد زميلي قالي امبارح على القهوة", db_path=w_db)
             self.assertFalse(w_third["should_reply"])
@@ -1784,7 +1785,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.4.3", md)
+        self.assertIn("ZiMiL v2.4.7", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -2014,7 +2015,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
 
         # 1) 15th specialist بنّاء exists & routes website/app/game/desktop requests cleanly
-        self.assertEqual(len(agents.AGENT_ROSTER), 15)
+        self.assertEqual(len(agents.AGENT_ROSTER), 16)
         b = agents.get_agent("bannaa")
         self.assertEqual(b["name"], "بنّاء")
         routed = agents.assign_agents("اعمل لعبة 2D احترافية")
@@ -2022,7 +2023,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 2) Dedicated Builder Mode pill exists in main UI bar
         idx_html = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn('data-zmode="builder"', idx_html)
+        self.assertIn('value="builder"', idx_html)
 
         # 3) builder_studio.py kept untouched per owner request & reminder persisted in HANDOFF_PROMPT.md
         self.assertTrue(Path("builder_studio.py").is_file())
@@ -2128,6 +2129,224 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(tp["ok"])
         self.assertNotIn("router_memory.py", tp["reply"])
         self.assertNotIn("privacy_shield.py", tp["reply"])
+
+    def test_v244_fts_cross_verify_study_coach_and_clean_ui(self) -> None:
+        from cross_verify import verify_with_two_models
+        from knowledge_autopilot import verify_and_store_finding
+        from memory_fts import search_memory_fts, weekly_digest
+        from study_coach import generate_cards_from_knowledge, list_due_study_cards, review_study_card
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "v244.sqlite3"
+            verify_and_store_finding(
+                db, topic="برمجة بايثون", claim="استخدم sqlite fts5 للبحث المحلي السريع بدون API",
+                source_url="https://docs.python.org/3/", extra_sources=["https://github.com/test"],
+                recorded_date="2026-12-24",
+            )
+            # 1) FTS5 Hybrid Memory + Weekly Digest (0 API!)
+            sr = search_memory_fts(db, "sqlite fts5")
+            self.assertTrue(sr["ok"])
+            self.assertTrue(sr["api_saved"])
+            self.assertGreaterEqual(len(sr["hits"]), 1)
+            wd = weekly_digest(db)
+            self.assertTrue(wd["ok"])
+            self.assertGreaterEqual(wd["total_indexed"], 1)
+
+            # 2) Cross-Model Dual Verification (honest agreement <= 0.95!)
+            cv_off = verify_with_two_models("ما هو Python؟", "لغة برمجة قد تناسب المشاريع السريعة.", draft_source="gemini")
+            self.assertTrue(cv_off["ok"])
+            self.assertFalse(cv_off["dual_model"])
+            cv_on = verify_with_two_models(
+                "ما هو Python؟", "لغة برمجة سريعة وواضحة للويب والأتمتة.",
+                draft_source="gemini",
+                reviewer_fn=lambda _p: {"source": "groq", "reply": "أوافق، لغة برمجة واضحة للويب والأتمتة."},
+            )
+            self.assertTrue(cv_on["dual_model"])
+            self.assertLessEqual(cv_on["agreement_score"], 0.95)
+            self.assertEqual(cv_on["verdict"], "aligned")
+
+            # 3) Study Coach Spaced Repetition (1 -> 3 -> 7 -> 14 -> 30 days)
+            gc = generate_cards_from_knowledge(db)
+            self.assertEqual(gc["created"], 1)
+            cards = list_due_study_cards(db)
+            self.assertEqual(len(cards), 1)
+            rv = review_study_card(db, cards[0]["id"], True)
+            self.assertEqual(rv["next_review_days"], 3)
+
+        # 4) Verify APK logo script, clean Arena UI, fixed /chat live voice, LTR date inputs, no HF_TOKEN guide
+        self.assertTrue(Path("scripts/generate_android_icons.py").is_file())
+        self.assertIn("generate_android_icons.py", Path(".github/workflows/build-apk.yml").read_text(encoding="utf-8"))
+        idx = Path("ui/index.html").read_text(encoding="utf-8")
+        self.assertIn("arena-clean", idx)
+        self.assertIn("الوكلاء (16)", idx)
+        self.assertIn('id="zmode-select"', idx)
+        zv = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
+        self.assertIn("fetch('/chat'", zv)
+        self.assertNotIn("fetch('/api/chat'", zv)
+        hub_h = Path("ui/v250-hub.html").read_text(encoding="utf-8")
+        self.assertIn('id="rm-date" type="date" dir="ltr" lang="en"', hub_h)
+        self.assertNotIn("HF_TOKEN", Path("zimil_suite.py").read_text(encoding="utf-8"))
+        self.assertTrue(Path("builder_studio.py").is_file())  # Still untouched per owner!
+
+        # 5) Live HTTP endpoints for /api/memory/fts, /api/memory/weekly, /api/verify/dual, /api/study/cards
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/memory/weekly", timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+        with urllib.request.urlopen(base + "/api/study/cards", timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+        req_cv = urllib.request.Request(
+            base + "/api/verify/dual",
+            data=json.dumps({"question": "سؤال تجريبي", "draft": "إجابة تجريبية مبدئية"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_cv, timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+
+    def test_v245_music_studio_strict_wake_holo_core_vision_and_goals(self) -> None:
+        from agents import AGENT_ROSTER, assign_agents
+        from goal_radar import build_daily_priorities
+        from music_studio import draft_song, list_music_genres, produce_song
+        from wake_intent import evaluate_wake_intent
+
+        # 1) STRICT 2-phrase wake word ONLY («يا زميل رد» / «بقول لك يا زميل»)
+        self.assertTrue(evaluate_wake_intent("يا زميل رد")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("يا زميلي عامل إيه")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("يا زميلي")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("إيه يا زميلي افتح كاميرا")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("hey zimil")["should_reply"])
+
+        # 2) Agent #16 `موزّع` (`music_studio.py`): Draft -> Approval Gate -> Real WAV + Suno prompt
+        self.assertEqual(len(AGENT_ROSTER), 16)
+        self.assertEqual(assign_agents("اعمل اغنية رومانسية عن السفر")["specialist"]["id"], "muzawzea")
+        self.assertGreaterEqual(len(list_music_genres()), 12)
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "v245.sqlite3"
+            dr = draft_song(db, "السفر بالليل", genre="مهرجانات", dialect="egyptian")
+            self.assertEqual(dr["status"], "awaiting_approval")
+            self.assertIn("suno_prompt", dr)
+            # Must refuse unapproved production!
+            blocked = produce_song(db, dr["id"], approved=False)
+            self.assertFalse(blocked["ok"])
+            ok_prod = produce_song(db, dr["id"], out_dir=Path(td) / "mp", approved=True)
+            self.assertTrue(ok_prod["ok"])
+            wav = Path(ok_prod["wav_path"])
+            self.assertTrue(wav.is_file() and wav.stat().st_size > 10000)
+
+            # 3) Daily Priorities (0 API)
+            gp = build_daily_priorities(db)
+            self.assertTrue(gp["ok"] and gp["api_saved"])
+            self.assertGreaterEqual(len(gp["priorities"]), 1)
+
+        # 4) Holographic AI Core + Vision Camera/Screen Share + Music UI wired
+        av_js = Path("ui/zimil-avatar.js").read_text(encoding="utf-8")
+        self.assertIn("za-holo-core", av_js)
+        self.assertNotIn('class="za-bot"', av_js)
+        zv_js = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
+        self.assertIn("getDisplayMedia", zv_js)
+        self.assertIn("/api/music/draft", zv_js)
+        self.assertIn("/api/music/produce", zv_js)
+        self.assertTrue(Path("builder_studio.py").is_file())  # Untouched per owner!
+
+        # 5) Live HTTP endpoints
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/music/genres", timeout=5) as r:
+            self.assertGreaterEqual(len(json.loads(r.read().decode("utf-8"))["genres"]), 12)
+        with urllib.request.urlopen(base + "/api/goals/daily", timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+
+    def test_v246_live_video_4tab_hub_colab_music_and_accuracy_guard(self) -> None:
+        from accuracy_guard import check_claim_calibration, list_correction_rules, record_correction
+        from music_studio import build_colab_music_notebook, draft_song
+
+        # 1) Accuracy & Calibration Risk Meter + Mistake-to-Rule Auto-Learner
+        ok_cal = check_claim_calibration("ممكن نجرّب الطريقة دي على نسخة صغيرة الأول.", has_sources=True)
+        self.assertEqual(ok_cal["status"], "grounded")
+        bad_cal = check_claim_calibration("مضمون 100% ومستحيل يفشل بنسبة 97%!")
+        self.assertEqual(bad_cal["status"], "overconfident")
+        self.assertGreaterEqual(bad_cal["risk_score"], 0.45)
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "v246.sqlite3"
+            rec = record_correction(db, "Termux", "sqlite3", "اسم الحزمة في Termux هو sqlite وليس sqlite3")
+            self.assertTrue(rec["ok"])
+            self.assertEqual(len(list_correction_rules(db)), 1)
+
+            # 2) Free Google Colab .ipynb generator for full vocals
+            dr = draft_song(db, "رحلة إسكندرية", genre="pop", dialect="egyptian")
+            nb = build_colab_music_notebook(db, dr["id"])
+            self.assertTrue(nb["ok"])
+            self.assertTrue(nb["filename"].endswith(".ipynb"))
+            self.assertIn("ACE-Step", json.dumps(nb["notebook"], ensure_ascii=False))
+
+        # 3) Live continuous <video> stream + 4-tab /hub dashboard verified
+        zv = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
+        self.assertIn('id="zlive-video"', zv)
+        self.assertIn("grabLiveVideoFrame", zv)
+        self.assertIn("zlive-auto-btn", zv)
+        self.assertIn("colab-notebook", zv)
+        hub_h = Path("ui/v250-hub.html").read_text(encoding="utf-8")
+        self.assertIn('id="hub-4tabs"', hub_h)
+        self.assertTrue(Path("builder_studio.py").is_file())  # Untouched per owner!
+
+        # 4) Live HTTP checks
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/accuracy/rules", timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+        req_ac = urllib.request.Request(
+            base + "/api/accuracy/check",
+            data=json.dumps({"reply": "مضمون 100% نجاح"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_ac, timeout=5) as r:
+            self.assertEqual(json.loads(r.read().decode("utf-8"))["status"], "overconfident")
+
+    def test_v247_sky_blue_and_subtle_egypt_theme(self) -> None:
+        import config
+        # 1) Canonical theme config (balanced medium sky-blue + subtle Egyptian tricolor)
+        t = config.BRAND_THEME
+        self.assertEqual(config.APP_VERSION, "2.4.7")
+        self.assertEqual(t["sky_primary"], "#339ec9")
+        self.assertEqual(t["eg_red"], "#ce1126")
+
+        # 2) All web/PWA/Android surfaces synced
+        css = Path("ui/app.css").read_text(encoding="utf-8")
+        self.assertIn("--accent: #339ec9", css)
+        self.assertIn(".zhc-eg-ring", css)
+        self.assertIn(".brand-eg-sig", css)
+        self.assertIn("header.arena-header::after", css)
+
+        svg = Path("ui/icon.svg").read_text(encoding="utf-8")
+        self.assertIn("#339ec9", svg)
+        self.assertIn("#ce1126", svg)
+
+        idx = Path("ui/index.html").read_text(encoding="utf-8")
+        self.assertIn("brand-eg-sig", idx)
+        self.assertIn("v2.4.7", idx)
+
+        cap = json.loads(Path("android/capacitor.config.json").read_text(encoding="utf-8"))
+        self.assertEqual(cap["plugins"]["StatusBar"]["backgroundColor"], "#247fa5")
+
+        for sp in ("ui/v250-hub.html", "ui/analyze-me.html", "ui/coaches.html", "ui/logic-lab.html"):
+            h = Path(sp).read_text(encoding="utf-8")
+            self.assertIn('name="theme-color" content="#247fa5"', h, sp)
+            self.assertIn("rgba(206,17,38,0.72)", h, sp)
+
+        self.assertTrue(Path("builder_studio.py").is_file())  # Untouched!
+
+        # 3) Live /api/theme + /manifest.json
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/theme", timeout=5) as r:
+            td = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(td["ok"])
+        self.assertEqual(td["theme"]["sky_primary"], "#339ec9")
+        with urllib.request.urlopen(base + "/manifest.json", timeout=5) as r:
+            mf = json.loads(r.read().decode("utf-8"))
+        self.assertEqual(mf["theme_color"], "#2a8cb5")
+        self.assertIn("16 وكيلاً", mf["description"])
 
 if __name__ == "__main__":
     unittest.main()

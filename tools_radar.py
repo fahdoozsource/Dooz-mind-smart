@@ -216,7 +216,7 @@ TRUSTED_TOOLS_CATALOG: tuple[dict[str, str], ...] = (
         "check_target": "github_actions",
         "why": "تعرّف على الصوت وكشف «يا زميلي» أوفلاين جوه ملف ZiMiL.apk (يُبنى على GitHub Actions مش Termux!).",
         "free_alt": "Android SpeechRecognizer المدمج بالهاتف.",
-        "install_cmd": "# يُضاف في build-apk.yml بعد موافقتك",
+        "install_cmd": "# CI-only: enabled in build-apk.yml after owner approval",
     },
     {
         "id": "openwakeword-apk",
@@ -226,7 +226,7 @@ TRUSTED_TOOLS_CATALOG: tuple[dict[str, str], ...] = (
         "check_target": "github_actions",
         "why": "محرك خفيف لكشف كلمة النداء بدون استهلاك بطارية أو إنترنت.",
         "free_alt": "Android Voice + wake_intent.py.",
-        "install_cmd": "# يُضاف في build-apk.yml بعد موافقتك",
+        "install_cmd": "# CI-only: enabled in build-apk.yml after owner approval",
     },
     {
         "id": "whisper-cpp-apk",
@@ -236,7 +236,7 @@ TRUSTED_TOOLS_CATALOG: tuple[dict[str, str], ...] = (
         "check_target": "github_actions",
         "why": "تفريغ رسائل صوتية طويلة محلياً بدقة عالية بدون كوتا API.",
         "free_alt": "تفريغ Groq Whisper السحابي المجاني.",
-        "install_cmd": "# يُضاف في build-apk.yml بعد موافقتك",
+        "install_cmd": "# CI-only: enabled in build-apk.yml after owner approval",
     },
 )
 

@@ -5,25 +5,25 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>حلّلني • مرايا | ZiMiL v2.4.2</title>
   <style>
-    :root { --bg:#0b1220; --card:#111a2e; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; }
+    :root { --bg:#08131d; --card:#0d1d2b; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#339ec9; --ok:#34d399; --warn:#fbbf24; }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; background:radial-gradient(circle at top,#172554,#0b1220 55%); color:var(--txt); min-height:100vh; padding:14px; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; background:radial-gradient(circle at top,#172554,#08131d 55%); color:var(--txt); min-height:100vh; padding:14px; }
     .wrap { max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
     .card { background:rgba(17,26,46,.93); border:1px solid var(--border); border-radius:16px; padding:14px; }
     .top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
     h1 { margin:0; font-size:1.22rem; color:#7dd3fc; }
     .muted { color:var(--muted); font-size:.82rem; line-height:1.55; }
     .btn { border:1px solid var(--border); background:#1e293b; color:var(--txt); border-radius:12px; padding:8px 13px; font-weight:700; cursor:pointer; font-size:.86rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
-    .btn-primary { background:linear-gradient(135deg,#0284c7,#2563eb); border-color:transparent; color:#fff; }
-    .btn-live { background:linear-gradient(135deg,#059669,#0ea5e9); border-color:transparent; color:#fff; }
+    .btn-primary { background:linear-gradient(135deg,#247fa5,#2563eb); border-color:transparent; color:#fff; }
+    .btn-live { background:linear-gradient(135deg,#059669,#2e96c0); border-color:transparent; color:#fff; }
     .btn-warn { background:#7c2d12; border-color:#ea580c; color:#ffedd5; }
     .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:.73rem; background:rgba(56,189,248,.16); color:#bae6fd; border:1px solid rgba(56,189,248,.35); }
+    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:.73rem; background:rgba(51,158,201,.16); color:#bae6fd; border:1px solid rgba(51,158,201,.35); }
     .badge.ok { background:rgba(52,211,153,.15); color:#a7f3d0; border-color:rgba(52,211,153,.35); }
     .badge.warn { background:rgba(251,191,36,.15); color:#fde68a; border-color:rgba(251,191,36,.35); }
     .prog { height:8px; background:#0f172a; border-radius:999px; overflow:hidden; margin-top:6px; }
-    .prog > i { display:block; height:100%; background:linear-gradient(90deg,#38bdf8,#34d399); transition:width .25s ease; }
-    .qbox { font-size:1.06rem; font-weight:700; line-height:1.6; padding:12px; background:#0f172a; border-radius:12px; border:1px solid rgba(56,189,248,.3); }
+    .prog > i { display:block; height:100%; background:linear-gradient(90deg,#339ec9,#34d399); transition:width .25s ease; }
+    .qbox { font-size:1.06rem; font-weight:700; line-height:1.6; padding:12px; background:#0f172a; border-radius:12px; border:1px solid rgba(51,158,201,.3); }
     .qbox.fu { border-color:rgba(251,191,36,.55); background:rgba(120,53,15,.18); }
     textarea { width:100%; border-radius:12px; border:1px solid var(--border); background:#0f172a; color:var(--txt); padding:10px; font-size:.95rem; resize:vertical; font-family:inherit; }
     .trait { margin:8px 0; }
@@ -36,7 +36,7 @@
     .hidden { display:none !important; }
     .disclaimer { font-size:.75rem; color:#fde68a; background:rgba(120,53,15,.25); border:1px solid rgba(251,191,36,.3); padding:8px 10px; border-radius:10px; }
     .meter { display:flex; align-items:flex-end; gap:4px; height:26px; padding:3px 8px; border-radius:10px; background:#0f172a; border:1px solid var(--border); }
-    .meter i { display:block; width:5px; height:4px; border-radius:99px; background:#38bdf8; transition:height .08s linear; }
+    .meter i { display:block; width:5px; height:4px; border-radius:99px; background:#339ec9; transition:height .08s linear; }
     .deltas { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
     canvas#share-canvas { max-width:100%; border-radius:12px; border:1px solid var(--border); margin-top:8px; }
     @media print {
@@ -46,6 +46,16 @@
       .muted { color:#334155 !important; }
       .mini { background:#f8fafc !important; border-color:#cbd5e1 !important; color:#0f172a !important; }
       .disclaimer { background:#fef3c7 !important; color:#78350f !important; border-color:#d97706 !important; }
+    }
+  </style>
+  <meta name="theme-color" content="#247fa5">
+
+  <style>
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0; height: 2.5px; z-index: 9999; pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(51,158,201,0.38) 14%, rgba(206,17,38,0.72) 34%, rgba(206,17,38,0.72) 44%, rgba(241,245,249,0.76) 45%, rgba(241,245,249,0.76) 55%, rgba(11,14,20,0.88) 56%, rgba(11,14,20,0.88) 66%, rgba(51,158,201,0.38) 86%, transparent 100%);
     }
   </style>
 </head>
@@ -334,7 +344,7 @@
       const g = ctx.createLinearGradient(0, 0, W, H);
       g.addColorStop(0, '#0f172a'); g.addColorStop(1, '#1e3a8a');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(56,189,248,.45)'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, W - 36, H - 36);
+      ctx.strokeStyle = 'rgba(51,158,201,.45)'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, W - 36, H - 36);
       ctx.direction = 'rtl'; ctx.textAlign = 'right';
       ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 26px system-ui, sans-serif';
       ctx.fillText('بطاقة شخصيتي من ZiMiL • مرايا', W - 40, 62);
@@ -345,7 +355,7 @@
         ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 19px system-ui, sans-serif';
         ctx.fillText(`${t.label} — ${t.score}%`, W - 40, y);
         ctx.fillStyle = '#0f172a'; ctx.fillRect(40, y - 16, 360, 18);
-        ctx.fillStyle = t.color || '#38bdf8'; ctx.fillRect(40 + (360 * (100 - t.score)) / 100, y - 16, (360 * t.score) / 100, 18);
+        ctx.fillStyle = t.color || '#339ec9'; ctx.fillRect(40 + (360 * (100 - t.score)) / 100, y - 16, (360 * t.score) / 100, 18);
         y += 42;
       });
       ctx.fillStyle = '#fde68a'; ctx.font = '15px system-ui, sans-serif';
@@ -435,9 +445,26 @@
     }
 
     function renderUpgrades(items) {
-      el('upgrades-list').innerHTML = items.map((u) => `
-        <div class="mini"><strong>${esc(u.tool)}</strong> <span class="badge ok">مجاني: ${esc(u.free)}</span><div class="muted">${esc(u.why)}</div></div>
-      `).join('');
+      const howTo = (name) => {
+        const n = String(name || '').toLowerCase();
+        if (n.includes('termux-api')) return { cmd: 'pkg install -y termux-api', steps: '1) ثبّت تطبيق Termux:API من F-Droid. 2) الصق الأمر في Termux. 3) اسمح بإذن الميكروفون عند الطلب.' };
+        if (n.includes('webspeech')) return { cmd: '', steps: 'مدمج تلقائياً في Chrome على Android بدون أي تثبيت! فقط اضغط أيقونة الميكروفون واسمح بالإذن.' };
+        if (n.includes('mediapipe')) return { cmd: '', steps: 'يعمل داخل المتصفح أو APK مستقبلاً (بدون رفع فيديو). حالياً متاح كاختيار تجريبي بعد موافقتك فقط.' };
+        return { cmd: '', steps: 'هذا المحرك اختياري ويُفعّل داخل السحابة أو بناء GitHub Actions APK فقط (لتجنب استهلاك مساحة وبطارية Termux).' };
+      };
+      el('upgrades-list').innerHTML = items.map((u, idx) => {
+        const h = howTo(u.tool);
+        return `
+        <div class="mini">
+          <strong>${esc(u.tool)}</strong> <span class="badge ok">مجاني: ${esc(u.free)}</span>
+          <div class="muted">${esc(u.why)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+            <button class="btn" type="button" style="padding:4px 9px;font-size:.74rem;" onclick="const p=document.getElementById('up-step-${idx}');p.style.display=p.style.display==='none'?'block':'none';">📖 طريقة التفعيل بالتفصيل</button>
+            ${h.cmd ? `<button class="btn" type="button" style="padding:4px 9px;font-size:.74rem;" onclick="navigator.clipboard?.writeText('${h.cmd}').then(()=>alert('تم نسخ الأمر: ${h.cmd}'))">📋 نسخ أمر التثبيت</button>` : ''}
+          </div>
+          <div id="up-step-${idx}" class="muted" style="display:none;margin-top:6px;padding:6px;border-radius:8px;background:rgba(15,23,42,.65);">${esc(h.steps)}${h.cmd ? `<br><code dir="ltr">${esc(h.cmd)}</code>` : ''}</div>
+        </div>`;
+      }).join('');
     }
 
     async function loadProgressAndStyle() {

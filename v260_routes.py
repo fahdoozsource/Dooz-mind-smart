@@ -8,15 +8,22 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any
 
+from accuracy_guard import check_claim_calibration, list_correction_rules, record_correction
 from ad_studio import build_ad_campaign, list_ad_campaigns
 from agent_arena import decide_tool_request, get_arena_board, record_arena_outcome, submit_tool_request
 from apk_updater import get_apk_update_info
 from builder_architect import build_agent_prompt, generate_smart_build, inspect_builder_tools, request_missing_builder_tools
 from builder_studio import create_project, get_project_html, list_projects
+from cross_verify import verify_with_two_models
 from deep_thinker import deep_analyze
+from goal_radar import build_daily_priorities
+from memory_fts import search_memory_fts, weekly_digest
+from music_studio import build_colab_music_notebook, draft_song, list_music_genres, produce_song
+from study_coach import generate_cards_from_knowledge, list_due_study_cards, review_study_card
 from knowledge_autopilot import (
     decide_pending_knowledge,
     get_source_registry_summary,
@@ -165,6 +172,60 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json(inspect_builder_tools(tgt))
         return True
 
+    if path == "/api/memory/fts":
+        q = (query.get("q") or [""])[0]
+        handler._send_json(search_memory_fts(db_path, q, vault_path=db_path.parent / "learning_vault.jsonl"))
+        return True
+
+    if path == "/api/memory/weekly":
+        handler._send_json(weekly_digest(db_path, vault_path=db_path.parent / "learning_vault.jsonl"))
+        return True
+
+    if path == "/api/study/cards":
+        handler._send_json({"ok": True, "cards": list_due_study_cards(db_path)})
+        return True
+
+    if path == "/api/music/genres":
+        handler._send_json({"ok": True, "genres": list_music_genres()})
+        return True
+
+    if path == "/api/music/audio":
+        sid = re.sub(r"[^a-zA-Z0-9_]", "", (query.get("id") or [""])[0])
+        wav_file = (db_path.parent / "music_previews" / f"{sid}.wav").resolve()
+        allowed_dir = (db_path.parent / "music_previews").resolve()
+        if not sid or allowed_dir not in wav_file.parents or not wav_file.is_file():
+            handler._send_json({"ok": False, "error": "ملف الصوت غير موجود."}, 404)
+            return True
+        handler._send_bytes(wav_file.read_bytes(), "audio/wav")
+        return True
+
+    if path == "/api/goals/daily":
+        handler._send_json(build_daily_priorities(db_path))
+        return True
+
+    if path == "/api/theme":
+        import config as _cfg
+        handler._send_json({"ok": True, "version": _cfg.APP_VERSION, "theme": _cfg.BRAND_THEME})
+        return True
+
+    if path == "/api/accuracy/rules":
+        handler._send_json({"ok": True, "rules": list_correction_rules(db_path)})
+        return True
+
+    if path == "/api/music/colab-notebook":
+        sid = re.sub(r"[^a-zA-Z0-9_]", "", (query.get("id") or [""])[0])
+        try:
+            res = build_colab_music_notebook(db_path, sid)
+            payload = json.dumps(res["notebook"], ensure_ascii=False, indent=2).encode("utf-8")
+            handler._send_bytes(
+                payload,
+                "application/x-ipynb+json; charset=utf-8",
+                extra_headers={"Content-Disposition": f'attachment; filename="{res["filename"]}"'},
+            )
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 404)
+        return True
+
     if path == "/api/build/list":
         handler._send_json({"ok": True, "projects": list_projects(db_path, user_id=uid)})
         return True
@@ -298,6 +359,87 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
 
     if path == "/api/builder/architect":
         handler._send_json(build_agent_prompt(str(body.get("goal") or ""), target=str(body.get("target") or "website")))
+        return True
+
+    if path == "/api/study/generate":
+        handler._send_json(generate_cards_from_knowledge(db_path, limit=int(body.get("limit") or 10)))
+        return True
+
+    if path == "/api/study/review":
+        handler._send_json(review_study_card(db_path, int(body.get("card_id") or 0), bool(body.get("remembered"))))
+        return True
+
+    if path == "/api/verify/dual":
+        q = str(body.get("question") or "")
+        draft = str(body.get("draft") or "")
+        res = verify_with_two_models(q, draft, draft_source=str(body.get("source") or "primary"))
+        handler._send_json(res)
+        return True
+
+    if path == "/api/accuracy/check":
+        handler._send_json(check_claim_calibration(str(body.get("reply") or ""), has_sources=body.get("has_sources")))
+        return True
+
+    if path == "/api/accuracy/correct":
+        try:
+            res = record_correction(
+                db_path,
+                str(body.get("topic") or "عام"),
+                str(body.get("wrong_pattern") or ""),
+                str(body.get("right_rule") or ""),
+            )
+            handler._send_json(res)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/music/draft":
+        try:
+            from tools.registry import ToolContext
+            ctx = ToolContext(
+                source="web" if is_owner else "guest",
+                allow_write=False,
+                memory_api=app_state.memory if is_owner else None,
+                chats_api=None,
+                session_repo="",
+                user_id=uid,
+                user_role="owner" if is_owner else "user",
+            ) if bool(body.get("use_llm")) else None
+            res = draft_song(
+                db_path,
+                str(body.get("idea") or ""),
+                genre=str(body.get("genre") or "romantic"),
+                dialect=str(body.get("dialect") or "egyptian"),
+                router=app_state.router if ctx else None,
+                ctx=ctx,
+            )
+            handler._send_json(res)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/music/produce":
+        res = produce_song(
+            db_path,
+            str(body.get("id") or ""),
+            approved=bool(body.get("approved", False)),
+        )
+        handler._send_json(res, 200 if res.get("ok") else 400)
+        return True
+
+    if path == "/api/voice/transcribe":
+        import base64
+        from telegram_bot import transcribe_voice_note
+        b64 = str(body.get("audio_base64") or "").split(",")[-1].strip()
+        if not b64:
+            handler._send_json({"ok": False, "error": "مفيش صوت مرفوع."}, 400)
+            return True
+        try:
+            raw = base64.b64decode(b64[:4_000_000])
+            txt, engine = transcribe_voice_note(raw, ext=str(body.get("ext") or ".webm"))
+            handler._send_json({"ok": bool(txt), "text": txt, "engine": engine})
+        except Exception as exc:
+            handler._send_json({"ok": False, "error": str(exc)[:120]}, 400)
         return True
 
     if path == "/api/builder/generate":

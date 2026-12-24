@@ -54,7 +54,7 @@ auto_update() {
   if [ -f config.py ]; then
     local ver
     ver="$(python3 -c 'import config; print(config.APP_VERSION)' 2>/dev/null || true)"
-    [ -n "$ver" ] && echo "[VER] Local ZiMiL: v${ver}"
+    [ -n "$ver" ] && printf "\033[38;5;74m[VER] Local ZiMiL: v%s\033[0m  \033[38;5;160m▬\033[37m▬\033[38;5;234m▬\033[0m\n" "$ver"
   fi
 }
 
@@ -292,6 +292,22 @@ case "$CMD" in
   testpublic)
     shift || true
     python3 -c "import sys, config; from privacy_shield import guard_identity_reply; print(guard_identity_reply(' '.join(sys.argv[1:]) or 'انت شغال ازاي', 'preview_stranger', config.DB_PATH, is_owner=False) or '(normal non-probe query)')" "$@"
+    ;;
+  digest)
+    python3 -c "import config; from memory_fts import weekly_digest; d=weekly_digest(config.DB_PATH, vault_path=config.DB_PATH.parent/'learning_vault.jsonl'); print(f'[OK] Engine: {d[\"engine\"]} | Indexed: {d[\"total_indexed\"]}')"
+    ;;
+  study)
+    python3 -c "import config; from study_coach import generate_cards_from_knowledge, list_due_study_cards; g=generate_cards_from_knowledge(config.DB_PATH); print(f'[OK] New cards: {g[\"created\"]} | Total due: {len(list_due_study_cards(config.DB_PATH))}')"
+    ;;
+  music)
+    shift || true
+    python3 -c "import sys, config; from music_studio import draft_song; d=draft_song(config.DB_PATH, ' '.join(sys.argv[1:]) or 'night travel', genre='romantic'); print(f'[OK] Draft: {d[\"id\"]} | {d[\"bpm\"]} BPM | {d[\"scale\"]}'); print(d['lyrics'])" "$@"
+    ;;
+  goals)
+    python3 -c "import config; from goal_radar import build_daily_priorities; g=build_daily_priorities(config.DB_PATH); print('\n'.join(f'- [{p[\"kind\"]}] {p[\"title\"]}' for p in g['priorities']))"
+    ;;
+  rules)
+    python3 -c "import config; from accuracy_guard import list_correction_rules; rs=list_correction_rules(config.DB_PATH); print('\n'.join(f'- [{r[\"topic\"]}] {r[\"right_rule\"]}' for r in rs) or 'No saved correction rules yet.')"
     ;;
   tg-poll)
     sub="${2:-start}"

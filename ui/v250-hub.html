@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>مركز زميل الذكي — ZiMiL v2.4.3</title>
+  <title>مركز زميل الذكي — ZiMiL v2.4.7</title>
   <style>
-    :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
+    :root { --bg:#08131d; --card:#0d1d2b; --line:#214866; --fg:#e8eefc; --muted:#9fb0cf; --acc:#339ec9; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.55; }
     header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:12px 16px; border-bottom:1px solid var(--line); background:#0f1522; position:sticky; top:0; z-index:10; }
@@ -34,11 +34,24 @@
     .kpi { font-size:22px; font-weight:800; color:var(--ok); }
     .tg-box { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:#0d2138; border:1px solid #27588f; border-radius:12px; padding:12px; }
     .tg-box a { color:#7bc2ff; font-weight:700; text-decoration:none; }
+    .hub-4tab-bar { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-bottom:8px; }
+    .hub-4tab-bar .tab { text-align:center; padding:9px 6px; font-size:12.5px; border-radius:11px; }
+    @media (min-width:640px) { .hub-4tab-bar { grid-template-columns:repeat(4,1fr); } }
+  </style>
+  <meta name="theme-color" content="#247fa5">
+
+  <style>
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0; height: 2.5px; z-index: 9999; pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(51,158,201,0.38) 14%, rgba(206,17,38,0.72) 34%, rgba(206,17,38,0.72) 44%, rgba(241,245,249,0.76) 45%, rgba(241,245,249,0.76) 55%, rgba(11,14,20,0.88) 56%, rgba(11,14,20,0.88) 66%, rgba(51,158,201,0.38) 86%, transparent 100%);
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>🚀 مركز زميل الذكي <span class="muted">v2.4.3</span></h1>
+    <h1>⌘ مركز تحكم ZiMiL <span class="muted">v2.4.7</span></h1>
     <nav>
       <a href="/">الرئيسية</a>
       <a href="/logic-lab">مختبر المنطق</a>
@@ -48,9 +61,13 @@
     </nav>
   </header>
   <main>
+    <div class="card" id="daily-goals-card" style="margin-bottom:12px;">
+      <h3>🎯 أولويات يومك (أوفلاين — 0 API)</h3>
+      <div id="daily-goals-out" class="muted">جاري قراءة أهم 3 أولويات من ذاكرتك المحلية...</div>
+    </div>
     <div id="apk-banner" class="tg-box" style="margin-bottom:12px;">
       <div>
-        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.3</span></strong>
+        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.7</span></strong>
         <div id="apk-note" class="muted">رابط متحدّث دائماً بأحدث التعديلات والميزات — اضغط للتنزيل والتثبيت المباشر على هاتفك.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -58,21 +75,18 @@
         <a id="apk-act-btn" class="btn sec" href="https://github.com/fahdoozsource/Dooz-mind-smart/actions/workflows/build-apk.yml" target="_blank" rel="noopener" style="text-decoration:none;margin:0;">رابط البناء الاحتياطي</a>
       </div>
     </div>
-    <div class="tabs">
-      <button class="tab active" data-tab="matrix">⚖️ مصفوفة القرارات</button>
-      <button class="tab" data-tab="hyp">🎯 سجل الفرضيات</button>
-      <button class="tab" data-tab="rem">🔔 التذكيرات المتزامنة</button>
-      <button class="tab" data-tab="ws">🗂️ المساحات والمراجعة</button>
-      <button class="tab" data-tab="digest">🎙️ خطة عمل وتلخيص</button>
-      <button class="tab" data-tab="smart">🔎 بحث وتوجيه وتقييم</button>
-      <button class="tab" data-tab="arena">🏆 الميدان والأدوات</button>
-      <button class="tab" data-tab="health">📊 المزودون والبوت</button>
+    <div class="hub-4tab-bar" id="hub-4tabs">
+      <button class="tab active" data-group="arena">🤖 الوكلاء والأدوات</button>
+      <button class="tab" data-group="learn">🧠 الذاكرة والتعلّم</button>
+      <button class="tab" data-group="plan">⚖️ القرارات والمشاريع</button>
+      <button class="tab" data-group="sys">⚙️ التطبيق والنظام</button>
     </div>
+    <div id="hub-sub-note" class="muted" style="font-size:12px;margin-bottom:8px;">عرض مجمّع ونظيف — اختر القسم من الأعلى للوصول لأدواته بهدوء بدون ازدحام.</div>
 
     <!-- #1 Weighted Matrix -->
     <section id="pane-matrix" class="pane">
       <div class="card">
-        <h3>⚖️ مصفوفة مقارنة الخيارات بالأوزان (أوفلاين 100%)</h3>
+        <h3>⚖️ قارن بين خياراتك واختار الأفضل (أوفلاين)</h3>
         <p class="muted">حدد معاييرك وأوزانها، وأضف خياراتك بدرجة من 0 لـ 10 — زميل يرتبهم ويشرح لك سبب الفوز.</p>
         <input id="mx-title" placeholder="عنوان المقارنة (مثال: اختيار موبايل جديد)" />
         <textarea id="mx-crit" rows="2" placeholder="المعايير والأوزان (سطر لكل معيار بصيغة: الاسم:الوزن)&#10;السعر:40&#10;البطارية:35&#10;الضمان:25"></textarea>
@@ -89,7 +103,7 @@
         <h3>🎯 سجل الفرضيات والتوقعات (قياس الدقة الحقيقية)</h3>
         <div class="row">
           <input id="hy-stmt" placeholder="التوقع أو الفرضية (مثال: الرد السريع هيرفع المبيعات)" />
-          <input id="hy-date" type="date" />
+          <input id="hy-date" type="date" dir="ltr" lang="en" />
         </div>
         <div class="row">
           <input id="hy-reason" placeholder="السبب أو الدليل الحالي" />
@@ -108,10 +122,10 @@
         <p class="muted">أي تذكير تضيفه أو تعدّله من أي قناة بيتحدث فوراً في باقي القنوات برقم نسخة (<code>version</code>) بدون تكرار!</p>
         <div class="row">
           <input id="rm-title" placeholder="عنوان التذكير (مثال: تجديد الإنترنت / ضمان الموبايل)" />
-          <input id="rm-date" type="date" />
+          <input id="rm-date" type="date" dir="ltr" lang="en" />
         </div>
         <div class="row3">
-          <input id="rm-time" type="time" value="09:00" />
+          <input id="rm-time" type="time" dir="ltr" lang="en" value="09:00" />
           <input id="rm-amt" placeholder="المبلغ (اختياري: 350 جنيه)" />
           <input id="rm-cat" placeholder="التصنيف (فاتورة/ضمان/ميعاد)" />
         </div>
@@ -129,7 +143,7 @@
     <!-- #8 Workspaces + #9 Flashcards -->
     <section id="pane-ws" class="pane hidden">
       <div class="card">
-        <h3>🗂️ مساحات عمل منفصلة (Workspaces)</h3>
+        <h3>📁 ملفات ومشاريع منفصلة (لكل مشروع ذاكرته الخاصة)</h3>
         <div id="ws-list" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"></div>
         <div class="row">
           <input id="ws-name" placeholder="اسم مساحة جديدة" />
@@ -138,7 +152,7 @@
         <button class="btn sec" id="btn-ws-add">إضافة مساحة</button>
       </div>
       <div class="card">
-        <h3>🃏 بطاقات المراجعة الذكية (Spaced Repetition: 1 ← 3 ← 7 ← 14 ← 30 يوم)</h3>
+        <h3>🃏 بطاقات الحفظ والمراجعة (يذكّرك تلقائياً قبل ما تنسى)</h3>
         <div class="row">
           <input id="fc-front" placeholder="السؤال / المصطلح" />
           <input id="fc-back" placeholder="الإجابة / المعلومة الأساسية" />
@@ -229,7 +243,7 @@
         <div id="tr-out" class="muted"></div>
       </div>
       <div class="card">
-        <h3>🎙️ اختبار ذكاء النداء (يا زميلي vs كلام الأصحاب)</h3>
+        <h3>🎤 جرّب فلتر النداء الصارم (يقبل فقط: «يا زميل رد» أو «بقول لك يا زميل»)</h3>
         <div style="display:flex;gap:6px;">
           <input id="wk-txt" placeholder="مثال: إيه يا زميلي افتح الكاميرا — أو: إيه يا زميلي عامل إيه" />
           <button class="btn" id="btn-wk-test">اختبار</button>
@@ -268,7 +282,7 @@
         <div id="sc-out" style="margin-top:6px;"></div>
       </div>
       <div class="card">
-        <h3>🏗️ بنّاء — الوكيل المخصص (مواقع • تطبيقات • برامج كمبيوتر • ألعاب)</h3>
+        <h3>🏗️ بنّاء الذكي (الأساسي — يخطط ويولّد المشروع الكامل بالذكاء الاصطناعي)</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
           <select id="ba-tgt" style="max-width:170px;">
             <option value="website">موقع ويب حديث</option>
@@ -283,7 +297,7 @@
         <div id="ba-out" class="muted"></div>
       </div>
       <div class="card">
-        <h3>🏗️ استوديو البناء الشامل (مواقع • ألعاب • تطبيقات • أدوات)</h3>
+        <h3>📄 قوالب جاهزة سريعة (تجريبية — بانتظار رأيك، منفصلة عن بنّاء الذكي)</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
           <select id="bd-kind" style="max-width:150px;">
             <option value="website">موقع حديث</option>
@@ -344,6 +358,6 @@
       </div>
     </section>
   </main>
-  <script src="/v250-hub.js?v=2.4.3"></script>
+  <script src="/v250-hub.js?v=2.4.7"></script>
 </body>
 </html>
