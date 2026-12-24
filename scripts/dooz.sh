@@ -234,6 +234,20 @@ case "$CMD" in
       python3 -c "import config; from quota_guard import preview_multi_cleanup; print(preview_multi_cleanup(config.DB_PATH)['message']); print('للتنفيذ: dooz clean yes  (أو zimil clean yes)')"
     fi
     ;;
+  trends)
+    GEO_ARG="${2:-EG}"
+    MODE_ARG="${3:-daily}"
+    if [ "$GEO_ARG" = "tech" ] || [ "$GEO_ARG" = "hn" ]; then MODE_ARG="tech"; GEO_ARG="US"; fi
+    python3 -c "import sys; from trend_radar import fetch_trends; r=fetch_trends(geo=sys.argv[1], mode=sys.argv[2], limit=10); print(f'[{r[\"source_status\"]}] {r[\"geo\"]} ({r[\"mode\"]}) - {r[\"owner_agent\"]}'); print('\n'.join(f'{i}. {t[\"title\"]} ({t[\"traffic\"]}) [{t[\"intent\"]}]' for i,t in enumerate(r['trends'],1)) or r['note'])" "$GEO_ARG" "$MODE_ARG"
+    ;;
+  wake)
+    shift || true
+    python3 -c "import sys, config, json; from wake_intent import check_wake_intent; print(json.dumps(check_wake_intent(' '.join(sys.argv[1:]), db_path=config.DB_PATH), ensure_ascii=False, indent=2))" "$@"
+    ;;
+  handoff)
+    python3 "$REPO_DIR/scripts/gen_handoff.py"
+    echo "[TIP] Copy HANDOFF_PROMPT.md into any new chat (zero secrets inside!)."
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"
@@ -285,6 +299,9 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz logo            Save ZiMiL logo straight to Phone Downloads (/sdcard/Download)
   dooz arena           Show 14-agent Ranks & Probation scoreboard right in Termux
   dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
+  dooz trends [EG|tech] Live trends & search-intent radar (alias: zimil trends)
+  dooz wake "<text>"   Test smart wake-word intent filter (يا زميلي vs friend talk)
+  dooz handoff         Refresh secret-free HANDOFF_PROMPT.md for any new chat
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server

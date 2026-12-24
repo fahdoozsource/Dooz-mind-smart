@@ -37,6 +37,18 @@ _PATTERNS: list[tuple[tuple[str, ...], str, str, list[str]]] = [
         ["شغّل: dooz key set TELEGRAM_BOT_TOKEN", "وبعدين: dooz restart"],
     ),
     (
+        ("unable to locate package sqlite3", "package sqlite3"),
+        "في Termux اسم الحزمة sqlite مش sqlite3!",
+        "مستودعات Termux بتسمي أداة SQLite باسم sqlite فقط (وكمان بايثون أصلاً فيه مكتبة sqlite3 جاهزة مدمجة من غير تثبيت!).",
+        ["شغّل: pkg install -y sqlite", "وللتأكد: sqlite3 --version"],
+    ),
+    (
+        ("no command zimil found", "zimil: command not found"),
+        "اختصار zimil لسه ما اتثبتش في Termux",
+        "التحديث الجديد ما اتسحبش لسه أو ما شغّلتش سكربت التثبيت عشان يعمل رابط zimil بجانب dooz.",
+        ["شغّل: cd ~/zimil && git pull origin main && bash scripts/install_termux.sh", "وبعدين جرّب: zimil logo"],
+    ),
+    (
         ("merge conflict", "your local changes would be overwritten"),
         "في تعديل محلي متعارض مع تحديث GitHub",
         "أنت أو سكربت عدّل نفس الملف محلياً قبل git pull.",

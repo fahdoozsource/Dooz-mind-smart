@@ -19,7 +19,9 @@ from quota_guard import execute_multi_cleanup, get_quota_status, preview_multi_c
 from self_eval import evaluate_reply
 from smart_router import choose_provider_plan
 from termux_helper import explain_termux_error
+from trend_radar import analyze_search_queries, fetch_trends
 from unified_commands import handle_unified_command
+from wake_intent import check_wake_intent
 
 
 def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
@@ -70,6 +72,32 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json(preview_multi_cleanup(db_path))
         return True
 
+    if path == "/api/trends":
+        geo = (query.get("geo") or ["EG"])[0]
+        mode = (query.get("mode") or ["daily"])[0]
+        offline = (query.get("offline") or ["0"])[0] == "1"
+        handler._send_json(fetch_trends(geo=geo, mode=mode, allow_network=not offline))
+        return True
+
+    if path == "/api/handoff":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "برومت نقل المشروع متاح للمالك فقط."}, 403)
+            return True
+        from scripts.gen_handoff import build_handoff_markdown
+        md = build_handoff_markdown()
+        fmt = (query.get("format") or ["md"])[0].lower()
+        if fmt == "json":
+            handler._send_json({"ok": True, "filename": "HANDOFF_PROMPT.md", "markdown": md})
+            return True
+        raw = md.encode("utf-8")
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/markdown; charset=utf-8")
+        handler.send_header("Content-Disposition", 'attachment; filename="HANDOFF_PROMPT.md"')
+        handler.send_header("Content-Length", str(len(raw)))
+        handler.end_headers()
+        handler.wfile.write(raw)
+        return True
+
     return False
 
 
@@ -87,6 +115,31 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
 
     if path == "/api/termux/explain":
         handler._send_json(explain_termux_error(str(body.get("error") or "")))
+        return True
+
+    if path == "/api/wake/check":
+        ov = body.get("owner_voice_match")
+        handler._send_json({
+            "ok": True,
+            **check_wake_intent(
+                str(body.get("text") or ""),
+                db_path=db_path,
+                user_id=uid,
+                in_followup_window=bool(body.get("in_followup_window")),
+                owner_voice_match=ov if isinstance(ov, bool) else None,
+            ),
+        })
+        return True
+
+    if path == "/api/trends/analyze":
+        raw_q = body.get("queries")
+        if isinstance(raw_q, str):
+            queries = [x.strip() for x in raw_q.replace("،", "\n").splitlines() if x.strip()]
+        elif isinstance(raw_q, list):
+            queries = [str(x).strip() for x in raw_q if str(x).strip()]
+        else:
+            queries = []
+        handler._send_json({"ok": True, **analyze_search_queries(queries)})
         return True
 
     if path == "/api/command":

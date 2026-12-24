@@ -201,6 +201,35 @@
         <div id="uc-out" style="margin-top:6px;"></div>
       </div>
       <div class="card">
+        <h3>📡 رادار الترندات وما يبحث عنه الناس (بإشراف فتّاش)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <select id="tr-geo" style="max-width:120px;">
+            <option value="EG">مصر (EG)</option>
+            <option value="SA">السعودية (SA)</option>
+            <option value="AE">الإمارات (AE)</option>
+            <option value="US">عالمي (US)</option>
+          </select>
+          <select id="tr-mode" style="max-width:140px;">
+            <option value="daily">ترندات اليوم</option>
+            <option value="tech">تقنية وAI (HN)</option>
+          </select>
+          <button class="btn" id="btn-tr-load">جلب وتحليل</button>
+        </div>
+        <div id="tr-out" class="muted"></div>
+      </div>
+      <div class="card">
+        <h3>🎙️ اختبار ذكاء النداء (يا زميلي vs كلام الأصحاب)</h3>
+        <div style="display:flex;gap:6px;">
+          <input id="wk-txt" placeholder="مثال: إيه يا زميلي افتح الكاميرا — أو: إيه يا زميلي عامل إيه" />
+          <button class="btn" id="btn-wk-test">اختبار</button>
+        </div>
+        <div id="wk-out" style="margin-top:6px;"></div>
+      </div>
+      <div class="card">
+        <h3>📋 برومت نقل المشروع لأي محادثة جديدة (خالي من الأسرار)</h3>
+        <a class="btn sec" href="/api/handoff" style="text-decoration:none;display:inline-block;">📥 تنزيل HANDOFF_PROMPT.md المحدّث</a>
+      </div>
+      <div class="card">
         <h3>🩺 مترجم أخطاء Termux (الغلط فين والحل بسهولة)</h3>
         <textarea id="tx-err" rows="2" placeholder="الصق أي رسالة خطأ من Termux هنا..."></textarea>
         <button class="btn" id="btn-tx-explain">اشرحلي الغلط والحل</button>

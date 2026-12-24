@@ -37,6 +37,9 @@ def handle_unified_command(
                 "• /logo — رابط تنزيل شعار ZiMiL الرسمي.\n"
                 "• /arena — رتب الوكلاء والمكافأة والعقاب (للمالك فقط).\n"
                 "• /clean — معاينة وتنظيف الملفات القديمة بموافقتك (للمالك فقط).\n"
+                "• /trends [EG|SA|US|tech] — الترندات وما يبحث عنه الناس (بإشراف فتّاش).\n"
+                "• /wake <جملة> — اختبار ذكاء النداء (يا زميلي vs كلام الأصحاب).\n"
+                "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
                 "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط)."
             ),
         }
@@ -119,5 +122,40 @@ def handle_unified_command(
             return {"command": "clean", "channel": channel, "reply": f"تم التنظيف بأمان: اتمسح {res['deleted']} ملف ({res['freed_kb']} KB) بعد حفظ ملخصهم في الذاكرة الأوفلاين."}
         pre = preview_multi_cleanup(db_path, targets)
         return {"command": "clean", "channel": channel, "reply": pre["message"] + "\nللتأكيد ابعت: /clean موافق"}
+
+    if cmd == "/trends":
+        from trend_radar import fetch_trends
+        toks = arg.upper().split()
+        mode = "tech" if any(t in ("TECH", "HN", "AI", "DEV") for t in toks) else "daily"
+        geo = next((t for t in toks if t in ("EG", "SA", "AE", "MA", "KW", "US", "GB")), "EG")
+        res = fetch_trends(geo=geo, mode=mode, limit=8)
+        lines = [f"📡 رادار الترندات (فتّاش) — {res['geo']} ({res['mode']} | {res['source_status']}):"]
+        if res["trends"]:
+            for i, it in enumerate(res["trends"], 1):
+                lines.append(f"{i}. {it['title']} — {it['traffic']} [{it['intent_label']}]")
+            lines.append(f"\nالنية السائدة: {res['analysis']['dominant_intent']}")
+        else:
+            lines.append(res["note"])
+        return {"command": "trends", "channel": channel, "reply": "\n".join(lines)[:3500]}
+
+    if cmd == "/wake":
+        if not arg:
+            return {"command": "wake", "channel": channel, "reply": "مثال: /wake إيه يا زميلي افتح الكاميرا\nأو جرّب: /wake إيه يا زميلي عامل إيه"}
+        from wake_intent import check_wake_intent
+        w = check_wake_intent(arg, db_path=db_path, user_id=user_id)
+        status = f"هيرد ({w['mode']}): {w['ack_reply']}" if w["should_reply"] else "هيفضل ساكت (مش موجه لـ ZiMiL)"
+        reason_line = " | ".join(w["reasons"][:3])
+        return {"command": "wake", "channel": channel, "reply": f"🎙️ النتيجة: {status}\nالثقة: {int(w['confidence'] * 100)}% | النقاط: {w['score']}\nالسبب: {reason_line}"}
+
+    if cmd == "/handoff":
+        if not is_owner:
+            return {"command": "handoff", "channel": channel, "reply": "برومت نقل المشروع متاح للمالك فقط."}
+        from scripts.gen_handoff import write_handoff
+        p = write_handoff()
+        return {
+            "command": "handoff",
+            "channel": channel,
+            "reply": f"تم تحديث برومت نقل المشروع بنجاح: {p.name} ({p.stat().st_size} بايت، خالي من الأسرار).\n• تنزيل مباشر من المتصفح المحلي: /api/handoff\n• من Termux: zimil handoff",
+        }
 
     return None
