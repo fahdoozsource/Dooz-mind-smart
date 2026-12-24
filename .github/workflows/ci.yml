@@ -1,0 +1,43 @@
+name: ZiMiL CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: py_compile (all Python files)
+        run: python3 -m py_compile $(git ls-files '*.py')
+
+      - name: bash -n (all shell scripts)
+        run: bash -n scripts/*.sh
+
+      - name: node --check (core JS)
+        run: node --check ui/app.js && node --check ui/sw.js && node --check ui/v250-hub.js && node --check ui/zimil-v2.js && node --check ui/zimil-avatar.js
+
+      - name: zimil_tree (must be zero [OTHER])
+        run: |
+          NO_COLOR=1 python3 scripts/zimil_tree.py > /tmp/tree.txt
+          if grep -q '\[OTHER\]' /tmp/tree.txt; then
+            echo "[FAIL] zimil_tree reported [OTHER] entries:"
+            sed -n '/\[OTHER\]/,$p' /tmp/tree.txt
+            exit 1
+          fi
+          echo "[OK] zimil_tree clean (0 [OTHER])."
+
+      - name: Unit tests (-W error::ResourceWarning)
+        env:
+          GEMINI_API_KEY: fake_live_key_termux_sim
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -q

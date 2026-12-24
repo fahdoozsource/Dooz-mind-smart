@@ -1,0 +1,386 @@
+"""ZiMiL v2.4.8 hardening tests: strict wake phrases, login lockout, webhook fail-closed,
+shell-injection rejection, version/brand pins, docs (16 agents), and secret-free handoff.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+import agents
+import config
+
+
+class TestV248StrictWake(unittest.TestCase):
+    """«رد يا زميل» + «بقول لك يا زميل» ONLY — «يا زميل رد» (old) is REJECTED."""
+
+    def test_accepted_phrases(self) -> None:
+        from wake_intent import evaluate_wake_intent
+
+        for good in (
+            "رد يا زميل",
+            "رد يازميل",  # accepted joined spelling
+            "رد يا زميل افتح الكاميرا",
+            "بقول لك يا زميل",
+            "بقولك يا زميل افتح الكاميرا",
+        ):
+            self.assertTrue(evaluate_wake_intent(good)["should_reply"], good)
+
+    def test_rejected_phrases(self) -> None:
+        from wake_intent import evaluate_wake_intent
+
+        for bad in (
+            "يا زميل رد",  # OLD phrase — now rejected per Fahd v2.4.8
+            "يا زميل رد افتح الكاميرا",
+            "يا زميلي",
+            "إيه يا زميلي عامل إيه",
+            "يا زميل",
+            "hey zimil",
+            "واحد زميلي قالي امبارح",
+        ):
+            self.assertFalse(evaluate_wake_intent(bad)["should_reply"], bad)
+
+    def test_unified_command_wake_help_and_examples(self) -> None:
+        from unified_commands import handle_unified_command
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "u.sqlite3"
+            help_res = handle_unified_command("/help", db_path=db, is_owner=True)
+            self.assertIn("اختبار ذكاء النداء الصارم («رد يا زميل» أو «بقول لك يا زميل» فقط)", help_res["reply"])
+            self.assertNotIn("يا زميلي vs كلام الأصحاب", help_res["reply"])
+
+            empty = handle_unified_command("/wake", db_path=db)
+            self.assertIn("مثال: /wake رد يا زميل افتح الكاميرا", empty["reply"])
+            self.assertNotIn("إيه يا زميلي", empty["reply"])
+
+            ok = handle_unified_command("/wake رد يا زميل افتح الكاميرا", db_path=db)
+            self.assertIn("هيرد", ok["reply"])
+
+            old = handle_unified_command("/wake يا زميل رد افتح الكاميرا", db_path=db)
+            self.assertIn("هيفضل ساكت", old["reply"])
+
+
+class TestV248WebhookFailClosed(unittest.TestCase):
+    def test_gate_matrix(self) -> None:
+        from web_app import _telegram_webhook_gate
+
+        # Empty secret: loopback allowed, external rejected (fail-closed).
+        self.assertTrue(_telegram_webhook_gate("", "", "127.0.0.1")[0])
+        self.assertTrue(_telegram_webhook_gate("", "", "::1")[0])
+        self.assertTrue(_telegram_webhook_gate("", "", "::ffff:127.0.0.1")[0])
+        ok, err = _telegram_webhook_gate("", "", "203.0.113.7")
+        self.assertFalse(ok)
+        self.assertIn("سر تيليجرام غير مضبوط", err)
+
+        # Set secret: constant-time compare — wrong rejected, right allowed.
+        ok, err = _telegram_webhook_gate("unit-secret", "wrong", "127.0.0.1")
+        self.assertFalse(ok)
+        self.assertEqual(err, "Unauthorized webhook secret")
+        self.assertTrue(_telegram_webhook_gate("unit-secret", "unit-secret", "203.0.113.7")[0])
+
+    def _start_server(self, env: dict):
+        from web_app import create_server
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        server, state = create_server(host="127.0.0.1", port=0, data_dir=Path(tmp.name), load_env=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def _stop() -> None:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+        self.addCleanup(_stop)
+        return server.server_address[1]
+
+    def _post_webhook(self, port: int, headers: dict | None = None) -> int:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/telegram/webhook",
+            data=json.dumps({}).encode("utf-8"),
+            headers={"Content-Type": "application/json", **(headers or {})},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status
+        except urllib.error.HTTPError as exc:
+            code = exc.code
+            exc.close()
+            return code
+
+    def test_http_secret_set_wrong_and_right(self) -> None:
+        with mock.patch.dict("os.environ", {"TELEGRAM_WEBHOOK_SECRET": "http-secret"}, clear=False):
+            port = self._start_server({})
+            self.assertEqual(
+                self._post_webhook(port, {"X-Telegram-Bot-Api-Secret-Token": "nope"}), 403
+            )
+            self.assertEqual(
+                self._post_webhook(port, {"X-Telegram-Bot-Api-Secret-Token": "http-secret"}), 200
+            )
+
+    def test_http_secret_empty_loopback_allowed(self) -> None:
+        with mock.patch.dict("os.environ", {"TELEGRAM_WEBHOOK_SECRET": ""}, clear=False):
+            port = self._start_server({})
+            self.assertEqual(self._post_webhook(port), 200)
+
+
+class TestV248LoginLockout(unittest.TestCase):
+    def test_auth_lockout_helpers(self) -> None:
+        import auth as auth_mod
+
+        key = "unit:user_lock_helper"
+        auth_mod.record_login_success(key)  # start clean
+        for _ in range(auth_mod.LOGIN_LOCKOUT_MAX_FAILURES):
+            self.assertFalse(auth_mod.is_login_locked(key))
+            auth_mod.record_login_failure(key)
+        self.assertTrue(auth_mod.is_login_locked(key))
+        auth_mod.record_login_success(key)
+        self.assertFalse(auth_mod.is_login_locked(key))
+
+    def _start_server(self):
+        from web_app import create_server
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        server, state = create_server(host="127.0.0.1", port=0, data_dir=Path(tmp.name), load_env=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def _stop() -> None:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+        self.addCleanup(_stop)
+        return server.server_address[1]
+
+    def _login(self, port: int, body: dict) -> int:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/auth/login",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status
+        except urllib.error.HTTPError as exc:
+            code = exc.code
+            exc.close()
+            return code
+
+    def test_http_lockout_after_five_failures(self) -> None:
+        port = self._start_server()
+        uname = "lockuser_v248"
+        for _ in range(5):
+            self.assertEqual(self._login(port, {"username": uname, "password": "wrong-pass"}), 401)
+        status = self._login(port, {"username": uname, "password": "wrong-pass"})
+        self.assertEqual(status, 429)
+        # A different username is not affected by the first one's lockout.
+        self.assertEqual(self._login(port, {"username": "other_v248", "password": "wrong"}), 401)
+
+    def test_http_token_lockout_per_ip(self) -> None:
+        with mock.patch.dict("os.environ", {"DOOZ_ACCESS_TOKEN": "unit-tok-248"}, clear=False):
+            port = self._start_server()
+            for _ in range(5):
+                self.assertEqual(self._login(port, {"token": "bad-token"}), 401)
+            self.assertEqual(self._login(port, {"token": "bad-token"}), 429)
+
+
+class TestV248InjectionGuard(unittest.TestCase):
+    def test_agent_rejects_compound_commands(self) -> None:
+        from agent import has_injection_chars, run_guarded_cmd
+
+        self.assertTrue(has_injection_chars("echo hi; cat /etc/passwd"))
+        self.assertTrue(has_injection_chars("echo `id`"))
+        self.assertTrue(has_injection_chars("echo $(whoami)"))
+        self.assertTrue(has_injection_chars("ls | grep x"))
+        self.assertFalse(has_injection_chars("echo hello"))
+
+        for bad in (
+            "echo hi; cat /etc/passwd",
+            "echo `id`",
+            "echo $(whoami)",
+            "ls | grep x",
+            "echo a && rm -rf /tmp/x",
+        ):
+            out = run_guarded_cmd(bad, ask_confirm=False)
+            self.assertIn("محارف حقن", out, bad)
+
+        ok = run_guarded_cmd("echo hello", ask_confirm=False)
+        self.assertIn("[رمز الخروج: 0]", ok)
+        self.assertIn("hello", ok)
+
+    def test_dooz_ask_blocks_compound_before_run(self) -> None:
+        import scripts.dooz_ask as da
+
+        with mock.patch.object(
+            da,
+            "translate_request",
+            return_value={"command": "echo hi; cat /etc/passwd", "explain": "x", "risk": "low", "source": "offline"},
+        ):
+            self.assertEqual(da.main(["compound test"]), 3)
+
+        with mock.patch.object(
+            da,
+            "translate_request",
+            return_value={"command": "echo simple-ok", "explain": "x", "risk": "low", "source": "offline"},
+        ):
+            # Non-tty stdin: safe command is never auto-run (returns 0 without executing).
+            self.assertEqual(da.main(["simple test"]), 0)
+
+
+class TestV248VersionAndBrand(unittest.TestCase):
+    def test_version_pins(self) -> None:
+        self.assertEqual(config.APP_VERSION, "2.4.8")
+        self.assertEqual(config.APP_NAME, "ZiMiL")
+
+        pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
+        self.assertEqual(pkg["version"], "2.4.8")
+
+        sw = Path("ui/sw.js").read_text(encoding="utf-8")
+        self.assertIn("zimil-v2.4.8", sw)
+        self.assertIn("(v2.4.8)", sw)
+
+        idx = Path("ui/index.html").read_text(encoding="utf-8")
+        self.assertIn("v2.4.8", idx)
+        self.assertNotIn("?v=2.4.7", idx)
+
+    def test_brand_theme_untouched(self) -> None:
+        t = config.BRAND_THEME
+        self.assertEqual(t["sky_primary"], "#339ec9")
+        self.assertEqual(t["eg_red"], "#ce1126")
+        # Icons must never be replaced by this release (they exist and are non-empty).
+        self.assertGreater(Path("ui/icon-192.png").stat().st_size, 100)
+        self.assertGreater(Path("ui/icon-512.png").stat().st_size, 100)
+
+
+class TestV248DocsUnified16(unittest.TestCase):
+    def test_roster_is_16(self) -> None:
+        self.assertEqual(len(agents.AGENT_ROSTER), 16)
+
+    def test_readme_public_safe_and_16(self) -> None:
+        readme = Path("README.md").read_text(encoding="utf-8")
+        self.assertIn("16 متخصصاً", readme)
+        self.assertIn("موزّع", readme)
+        self.assertNotIn("15 متخصصاً", readme)
+        # Public README: no internal file names or handoff doc mentions.
+        self.assertNotIn("HANDOFF_PROMPT", readme)
+        self.assertNotIn(".py", readme)
+
+    def test_continuity_and_handoff_archive(self) -> None:
+        cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
+        self.assertIn("16 وكيلاً", cont)
+        self.assertIn("v2.4.8", cont)
+        self.assertIn("رد يا زميل", cont)
+
+        hand = Path("HANDOFF.md").read_text(encoding="utf-8")
+        self.assertIn("أرشيف تاريخي", hand.splitlines()[0])
+        self.assertIn("HANDOFF_PROMPT.md", hand.splitlines()[0])
+
+    def test_system_directive_clean(self) -> None:
+        directive = Path("system_directive.txt").read_text(encoding="utf-8")
+        self.assertIn("16 وكيلاً ذكياً", directive)
+        self.assertNotIn("15 وكيلاً", directive)
+        self.assertNotIn("الـ 13", directive)
+        self.assertNotIn("Remotion", directive)
+        self.assertNotIn("HF_TOKEN", directive)
+
+    def test_env_example_names_only(self) -> None:
+        env_ex = Path(".env.example").read_text(encoding="utf-8")
+        for name in (
+            "TELEGRAM_BOT_TOKEN",
+            "TELEGRAM_OWNER_CHAT_ID",
+            "TELEGRAM_WEBHOOK_SECRET",
+            "PUBLIC_BASE_URL",
+        ):
+            self.assertIn(f"{name}=", env_ex)
+        # Names only — no values assigned.
+        for line in env_ex.splitlines():
+            if line.split("=", 1)[0].strip() in {
+                "TELEGRAM_BOT_TOKEN",
+                "TELEGRAM_OWNER_CHAT_ID",
+                "TELEGRAM_WEBHOOK_SECRET",
+                "PUBLIC_BASE_URL",
+            }:
+                self.assertEqual(line.split("=", 1)[1].strip(), "", line)
+
+
+class TestV248HandoffGenerated(unittest.TestCase):
+    def test_generated_handoff_rules_and_notes(self) -> None:
+        from scripts.gen_handoff import FILE_NOTES, build_handoff_markdown
+
+        md = build_handoff_markdown()
+        # New strict wake rule (and old phrase explicitly rejected).
+        self.assertIn("«رد يا زميل»", md)
+        self.assertIn("«يا زميل رد»", md)  # mentioned as rejected
+        self.assertIn("20) " if False else "20. **تحديث إلزامي", md)
+        self.assertIn("19. **مقفول تماماً", md)
+        # Expanded bans.
+        self.assertIn("remotion-dev/remotion", md)
+        self.assertIn("HF_TOKEN", md)
+        self.assertIn("pip install rank-bm25", md)
+        # Visual identity pinned.
+        self.assertIn("#339ec9", md)
+        self.assertIn("icon-192.png", md)
+        # FILE_NOTES section + builder lock note.
+        self.assertIn("FILE_NOTES", md)
+        self.assertIn("builder_studio.py", md)
+        notes = dict(FILE_NOTES)
+        self.assertIn("مقفول تماماً", notes["builder_studio.py"])
+        self.assertIn("رد يا زميل", notes["wake_intent.py"])
+        # Env names + CLI additions.
+        self.assertIn("TELEGRAM_WEBHOOK_SECRET", md)
+        self.assertIn("PUBLIC_BASE_URL", md)
+        self.assertIn("`rules`, `theme`", md)
+        # Secret-free.
+        self.assertNotIn("6030962164", md)
+        self.assertNotIn("fake_live_key_termux_sim", md)
+        self.assertNotIn("AIza", md)
+        self.assertNotIn("gsk_", md)
+
+
+class TestV248DoozScriptHygiene(unittest.TestCase):
+    def test_dooz_sh_no_auto_gen_handoff(self) -> None:
+        dooz = Path("scripts/dooz.sh").read_text(encoding="utf-8")
+        # gen_handoff must appear exactly once — only the manual `dooz handoff` command.
+        self.assertEqual(dooz.count("gen_handoff.py"), 1)
+        self.assertIn("handoff)", dooz)
+        # New theme command + fixed help text.
+        self.assertIn("theme)", dooz)
+        self.assertIn("16-agent Ranks", dooz)
+        self.assertIn("رد يا زميل / بقول لك يا زميل only", dooz)
+        self.assertNotIn("14-agent", dooz)
+        self.assertNotIn("يا زميلي vs friend talk", dooz)
+
+    def test_restart_wrapper_exists_and_parses(self) -> None:
+        restart = Path("scripts/restart.sh")
+        self.assertTrue(restart.is_file())
+        proc = subprocess.run(["bash", "-n", str(restart)], capture_output=True, text=True, timeout=10)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_docker_copies_everything_needed(self) -> None:
+        dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY *.py ./", dockerfile)
+        self.assertIn("COPY scripts ./scripts", dockerfile)
+        self.assertIn("COPY ui ./ui", dockerfile)
+        self.assertIn("COPY tools ./tools", dockerfile)
+        dockerignore = Path(".dockerignore").read_text(encoding="utf-8")
+        self.assertIn(".git", dockerignore)
+        self.assertIn(".env", dockerignore)
+        self.assertIn("tests/", dockerignore)
+        # Static import completeness: every local module web_app imports must exist.
+        import web_app  # noqa: F401  (import must succeed with the copied file set)
+
+
+if __name__ == "__main__":
+    unittest.main()
