@@ -2,11 +2,19 @@
   "appId": "ai.zimil.app",
   "appName": "ZiMiL",
   "webDir": "../ui",
+  "backgroundColor": "#08131d",
   "server": {
     "androidScheme": "https",
     "cleartext": false
   },
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "backgroundColor": "#08131d"
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#247fa5"
+    }
   }
 }

@@ -322,4 +322,65 @@ def handle_unified_command(
             "reply": "👀 ده بالظبط اللي بيشوفه أي مستخدم عادي (غير المالك):\n\n" + (rep or "(يمر كسؤال عادي بدون أي ملفات داخلية أو أسرار!)"),
         }
 
+    if cmd == "/digest":
+        from memory_fts import weekly_digest
+        d = weekly_digest(db_path, vault_path=db_path.parent / "learning_vault.jsonl")
+        return {"command": "digest", "channel": channel, "reply": d["summary_ar"]}
+
+    if cmd == "/study":
+        from study_coach import generate_cards_from_knowledge, list_due_study_cards
+        gen = generate_cards_from_knowledge(db_path, limit=5)
+        cards = list_due_study_cards(db_path, limit=5)
+        if not cards:
+            return {"command": "study", "channel": channel, "reply": gen.get("note") or "لا توجد بطاقات مراجعة بعد."}
+        lines = [f"🃏 بطاقات المراجعة ({len(cards)} — جديد: {gen['created']}):"]
+        for c in cards:
+            lines.append(f"\n• {c['question']}\n  ← {c['answer'][:140]} (موعد المراجعة: {c['due_at']})")
+        return {"command": "study", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
+    if cmd == "/music":
+        if not arg:
+            return {"command": "music", "channel": channel, "reply": "مثال: /music رومانسي | أغنية عن السفر بالليل\nالأنواع: رومانسي، مهرجانات، شعبي، أجنبي، راب، بوب، روك، طرب، حزين، أفراح، أطفال، إنشاد."}
+        from music_studio import draft_song
+        parts = [p.strip() for p in arg.split("|", 1)]
+        genre_in = parts[0] if len(parts) == 2 else "romantic"
+        idea_in = parts[1] if len(parts) == 2 else parts[0]
+        d = draft_song(db_path, idea_in, genre=genre_in)
+        return {
+            "command": "music",
+            "channel": channel,
+            "reply": (
+                f"🎵 مسودة موزّع ({d['genre_label']} • {d['bpm']} BPM • {d['scale']}):\n\n"
+                f"{d['lyrics']}\n\n{d['plan_text']}\n\n{d['approval_question']}\n(ID: {d['id']})"
+            )[:3800],
+        }
+
+    if cmd == "/goals":
+        from goal_radar import build_daily_priorities
+        g = build_daily_priorities(db_path)
+        lines = [f"🎯 أولويات يومك ({g['date']}):"] + [f"• [{p['kind']}] {p['title']} — {p['detail']}" for p in g["priorities"]]
+        return {"command": "goals", "channel": channel, "reply": "\n".join(lines)}
+
+    if cmd == "/theme":
+        import config as _cfg
+        t = _cfg.BRAND_THEME
+        return {
+            "command": "theme",
+            "channel": channel,
+            "reply": (
+                f"🎨 هوية ZiMiL v{_cfg.APP_VERSION} الرسمية:\n"
+                f"• اللون الأساسي: لبني/سماوي متوازن ({t['sky_primary']})\n"
+                f"• الخلفية المريحة للعين: ({t['bg_deep']})\n"
+                f"• اللمسة المعمارية الخفيّة (علم مصر): أحمر ({t['eg_red']}) · أبيض ({t['eg_white']}) · أسود ({t['eg_black']})"
+            ),
+        }
+
+    if cmd == "/rules":
+        from accuracy_guard import list_correction_rules
+        rules = list_correction_rules(db_path, limit=10)
+        if not rules:
+            return {"command": "rules", "channel": channel, "reply": "مفيش قواعد تصحيح محفوظة بعد — لما تصحّح لـ ZiMiL أي معلومة بتتحفظ تلقائياً عشان ما يكررش الغلط!"}
+        lines = [f"✅ قواعد التصحيح المحفوظة ({len(rules)}):"] + [f"• [{r['topic']}] {r['right_rule']}" for r in rules]
+        return {"command": "rules", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
     return None

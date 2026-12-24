@@ -3,31 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#070d18">
+  <meta name="theme-color" content="#247fa5">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.4.2" />
+  <link rel="stylesheet" href="/app.css?v=2.4.7" />
 </head>
-<body>
+<body class="arena-clean">
   <div id="app">
-    <header>
+    <header class="arena-header">
       <div class="head-group">
-        <button class="icon-btn" id="btn-chats" type="button" title="المحادثات" aria-label="المحادثات"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h12"/></svg></button>
+        <button class="icon-btn" id="btn-chats" type="button" title="القائمة والمحادثات" aria-label="القائمة والمحادثات"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h12"/></svg></button>
         <div class="brand-wrap">
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
-            <span class="brand-name">ZiMiL • زميل</span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.4.2</span></span>
+            <span class="brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.4.7</span></span>
           </div>
         </div>
       </div>
       <div class="head-group">
-        <button class="icon-btn preview-toggle-btn" id="btn-preview-user" type="button" title="معاينة الصفحة كما يراها المستخدم العام" style="display:none;">👁 معاينة</button>
-        <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+ جديدة</button>
-        <button class="icon-btn header-menu-btn" id="btn-top-menu" type="button" title="القائمة المنظمة والإعدادات" aria-label="القائمة المنظمة"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span>القائمة ▾</span></button>
+        <button class="icon-btn preview-toggle-btn" id="btn-preview-user" type="button" title="معاينة المستخدم العام" style="display:none;">👁</button>
+        <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+</button>
+        <button class="icon-btn header-menu-btn" id="btn-top-menu" type="button" title="مركز التحكم الموحّد" aria-label="مركز التحكم الموحّد"><span>⌘</span></button>
       </div>
     </header>
     <div id="preview-mode-bar" role="status">
@@ -35,9 +35,8 @@
       <button class="mini-btn" id="btn-exit-preview" type="button" style="border-color:rgba(251,191,36,0.7);color:#fde68a;">👑 رجوع للمالك</button>
     </div>
 
-    <div class="toolbar toolbar-clean">
-      <select id="model-select" title="اختيار النموذج" style="flex:1;min-width:120px;max-width:210px;"></select>
-      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة" style="max-width:165px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>المستودع</span></button>
+    <div class="toolbar toolbar-clean arena-hidden-bar" id="legacy-toolbar-dock" style="display:none;">
+      <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>المستودع</span></button>
     </div>
     <div id="hidden-action-proxies" style="display:none;" aria-hidden="true">
       <button id="btn-settings" type="button"></button>
@@ -85,30 +84,73 @@
 
     <div id="composer" style="position:relative;">
       <!-- Modern GitHub Context Bar (sleek glowing capsule, appears when a GitHub repo is linked!) -->
-      <div id="zimil-gh-strip" style="display:none;margin:0 10px 6px;padding:6px 12px;border-radius:14px;background:linear-gradient(135deg,rgba(15,23,42,0.88),rgba(8,47,73,0.72));border:1px solid rgba(56,189,248,0.32);backdrop-filter:blur(12px);align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.74rem;color:#e0f2fe;">
+      <div id="zimil-gh-strip" style="display:none;margin:0 10px 6px;padding:6px 12px;border-radius:14px;background:linear-gradient(135deg,rgba(15,23,42,0.88),rgba(8,47,73,0.72));border:1px solid rgba(51,158,201,0.32);backdrop-filter:blur(12px);align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.74rem;color:#e0f2fe;">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;">
           <span style="opacity:.9;" dir="ltr" id="zgh-repo-lbl">🐙 —</span>
-          <span style="padding:1px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.28);font-size:0.69rem;" dir="ltr" id="zgh-branch-lbl">main</span>
+          <span style="padding:1px 7px;border-radius:999px;background:rgba(51,158,201,0.16);border:1px solid rgba(51,158,201,0.28);font-size:0.69rem;" dir="ltr" id="zgh-branch-lbl">main</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <button type="button" id="zgh-diff-btn" style="cursor:pointer;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.32);color:#e2f1ff;font-size:0.7rem;" dir="ltr"><span style="color:#34d399;" id="zgh-adds">+0</span> <span style="color:#fb7185;" id="zgh-dels">-0</span> ▸</button>
-          <a id="zgh-pr-link" href="#" target="_blank" rel="noopener" style="text-decoration:none;padding:2px 9px;border-radius:999px;background:rgba(56,189,248,0.22);border:1px solid rgba(56,189,248,0.45);color:#f0f9ff;font-weight:700;font-size:0.7rem;">نشر PR ↗</a>
+          <a id="zgh-pr-link" href="#" target="_blank" rel="noopener" style="text-decoration:none;padding:2px 9px;border-radius:999px;background:rgba(51,158,201,0.22);border:1px solid rgba(51,158,201,0.45);color:#f0f9ff;font-weight:700;font-size:0.7rem;">نشر PR ↗</a>
         </div>
       </div>
 
-      <!-- Floating Modes Pill Bar -->
-      <div id="zimil-mode-bar" style="display:flex;gap:6px;padding:0 10px 6px;overflow-x:auto;scrollbar-width:none;">
-        <button type="button" class="zimil-mode-pill active" data-zmode="chat">💬 دردشة</button>
-        <button type="button" class="zimil-mode-pill" data-zmode="agent">🤖 وكيل</button>
-        <button type="button" class="zimil-mode-pill" data-zmode="research">🔍 بحث عميق</button>
-        <button type="button" class="zimil-mode-pill" data-zmode="practice">🎯 تدريب</button>
-        <button type="button" class="zimil-mode-pill" data-zmode="media">🎬 ميديا</button>
-        <button type="button" class="zimil-mode-pill" data-zmode="builder">🏗️ بناء</button>
-        <button type="button" class="zimil-mode-pill" id="btn-live-voice-open" style="margin-inline-start:auto;border-color:rgba(52,211,153,0.45);color:#6ee7b7;">📞 مباشرة</button>
+      <!-- Arena-style Clean Composer Footer: 2 compact dropdowns (Mode + Model) + Live Voice! -->
+      <div id="zimil-mode-bar" class="arena-composer-meta">
+        <select id="zmode-select" class="arena-pill-select" title="وضع المحادثة">
+          <option value="chat">💬 شات عادي</option>
+          <option value="agent">🤖 وكيل مهام</option>
+          <option value="builder">🏗️ بنّاء (مواقع/تطبيقات/ألعاب)</option>
+          <option value="music">🎵 أغاني وموسيقى (موزّع)</option>
+          <option value="research">🔍 بحث عميق</option>
+          <option value="practice">🎯 تدريب وتعلّم</option>
+          <option value="media">🎬 صور وفيديو</option>
+        </select>
+        <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
+        <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
+        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية ومرئية مباشرة مع ZiMiL">📞 مباشر</button>
+      </div>
+
+      <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
+      <div id="zimil-music-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.95);border:1px solid rgba(244,63,94,0.4);gap:7px;flex-direction:column;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:0.82rem;color:#fda4af;">🎵 استوديو موزّع للأغاني والموسيقى (كلمات ← موافقتك ← إنتاج!)</strong>
+          <button type="button" id="zmu-close-panel" class="mini-btn">✕</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <select id="zmu-genre" class="field-input" style="flex:1;min-width:110px;padding:6px;font-size:0.75rem;">
+            <option value="romantic">رومانسي</option>
+            <option value="mahraganat">مهرجانات</option>
+            <option value="shaabi">شعبي مصري</option>
+            <option value="english">أجنبي (Pop/R&amp;B)</option>
+            <option value="rap">راب / Hip-Hop</option>
+            <option value="pop">بوب عصري</option>
+            <option value="rock">روك</option>
+            <option value="tarab">طرب قديم</option>
+            <option value="sad">حزين</option>
+            <option value="wedding">أفراح وزفّة</option>
+            <option value="kids">أطفال</option>
+            <option value="inshad">إنشاد / روحاني</option>
+          </select>
+          <select id="zmu-dialect" class="field-input" style="width:120px;padding:6px;font-size:0.75rem;">
+            <option value="egyptian">مصري</option>
+            <option value="arabic">فصحى</option>
+            <option value="english">إنجليزي</option>
+          </select>
+        </div>
+        <input id="zmu-idea" class="field-input" placeholder="اوصف فكرة أو قصة أو إحساس الأغنية..." style="font-size:0.78rem;padding:7px 10px;" />
+        <button type="button" id="zmu-draft-btn" class="btn-primary" style="padding:7px 12px;font-size:0.78rem;">✍️ اكتب الكلمات وخطة التوزيع للمراجعة</button>
+        <div id="zmu-out" style="display:none;font-size:0.75rem;max-height:240px;overflow-y:auto;white-space:pre-wrap;line-height:1.5;"></div>
+        <div id="zmu-actions" style="display:none;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="zmu-approve-btn" class="btn-primary" style="flex:1;padding:7px 10px;font-size:0.76rem;background:linear-gradient(135deg,#10b981,#059669);">✅ موافق — أنتج عيّنة اللحن + برومبت Suno</button>
+          <button type="button" id="zmu-copy-suno" class="btn-secondary" style="padding:7px 10px;font-size:0.75rem;">📋 نسخ Suno</button>
+          <a id="zmu-colab-btn" href="#" download class="btn-secondary" style="padding:7px 10px;font-size:0.75rem;text-decoration:none;display:none;">⬇️ Colab (غناء كامل)</a>
+        </div>
+        <audio id="zmu-audio" controls style="display:none;width:100%;height:36px;"></audio>
       </div>
 
       <!-- Inline Practice Mode Panel -->
-      <div id="zimil-practice-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(56,189,248,0.3);gap:7px;flex-direction:column;">
+      <div id="zimil-practice-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(51,158,201,0.3);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:0.8rem;color:#7dd3fc;">🎯 وضع التدريب والتعلّم الذاتي</strong>
           <button type="button" id="zp-close-panel" class="mini-btn">✕</button>
@@ -379,7 +421,7 @@
         </div>
         <textarea class="field-textarea" id="quick-lesson-input" style="min-height:56px;" placeholder="مثال: لما التيرمكس يعلق الحل: نقفل السيرفر بـ dooz stop ونشغله تاني"></textarea>
         <button class="btn-secondary" id="quick-lesson-parse-btn" type="button">تحليل ومعاينة الدرس</button>
-        <div id="quick-lesson-preview" style="display:none;font-size:0.76rem;padding:8px;border-radius:10px;background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.35);"></div>
+        <div id="quick-lesson-preview" style="display:none;font-size:0.76rem;padding:8px;border-radius:10px;background:rgba(51,158,201,0.1);border:1px solid rgba(51,158,201,0.35);"></div>
       </div>
       <div class="card" id="zimil-decisions-card" style="margin-top:6px;">
         <div class="card-row">
@@ -600,14 +642,14 @@
       <div class="card-row">
           <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.4.2</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
-          <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#0284c7,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
+          <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
           <a href="/analyze-me" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;">🧠 حلّلني</a>
           <a href="/logic-lab" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#2563eb);">🧠 المنطق والأدوات</a>
-          <a href="/coaches" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#0284c7);">🤝 الكوتش والعقل</a>
+          <a href="/coaches" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#247fa5);">🤝 الكوتش والعقل</a>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
-        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (13)</button>
+        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (16)</button>
         <button class="zimil-tab" data-ztab="skills" type="button">المهارات</button>
         <button class="zimil-tab" data-ztab="audit" type="button">مراجعة دورية</button>
         <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>

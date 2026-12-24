@@ -73,14 +73,6 @@ FREE_PROVIDER_GUIDE: list[dict[str, str]] = [
         "free_note": "رصيد مجاني لتجربة Llama 3.3 70B وDeepSeek R1",
         "best_for": "التفكير العميق وحل المسائل المعقدة",
     },
-    {
-        "id": "huggingface",
-        "name": "Hugging Face Inference",
-        "env_key": "HF_TOKEN",
-        "signup_url": "https://huggingface.co/settings/tokens",
-        "free_note": "توكن مجاني لتجربة مئات النماذج المفتوحة (Qwen / Gemma / FLUX)",
-        "best_for": "تجربة نماذج مفتوحة المصدر وصور/فيديو سحابي",
-    },
 ]
 
 
@@ -926,15 +918,6 @@ TOOL_HELPER_CATALOG: list[dict[str, str]] = [
         "link": "https://github.com/remotion-dev/remotion",
     },
     {
-        "id": "huggingface-video",
-        "name": "توليد فيديو AI سحابي (Wan2.1 / LTX-Video / CogVideoX)",
-        "kind": "cloud_key",
-        "command": "HF_TOKEN=ضع_التوكن_في_ملف_.env",
-        "why": "نماذج فيديو قوية بتشتغل على كروت سحابية (Hugging Face) ببلاش/تجربة بدون تحميل على هاتفك.",
-        "auth_needed": "login",
-        "link": "https://huggingface.co/settings/tokens",
-    },
-    {
         "id": "cloudflare-flux",
         "name": "توليد صور وفيديو FLUX.1 مجاناً (Cloudflare)",
         "kind": "cloud_key",
@@ -981,9 +964,7 @@ def get_missing_tool_helper(name: str = "") -> list[dict[str, Any]]:
         if q and q not in item["id"] and q not in item["name"].lower() and q not in item["why"].lower():
             continue
         installed = bool(shutil.which(item["id"])) if item["kind"] == "termux" and item["id"] != "python-numpy" else False
-        if item["id"] == "huggingface-video":
-            installed = bool((os.environ.get("HF_TOKEN") or "").strip())
-        elif item["id"] == "cloudflare-flux":
+        if item["id"] == "cloudflare-flux":
             installed = bool((os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip() and (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip())
         items.append({**item, "ready": installed})
     return items

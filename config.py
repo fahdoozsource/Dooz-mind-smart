@@ -21,7 +21,20 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.4.3"
+APP_VERSION = "2.4.7"
+
+# Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
+BRAND_THEME = {
+    "name": "sky-egypt-subtle",
+    "sky_primary": "#339ec9",   # balanced cerulean sky-blue (neither washed-out nor dark)
+    "sky_soft": "#4db6de",      # highlight / active hover
+    "sky_deep": "#247fa5",      # chrome / theme-color / focus ring
+    "bg_deep": "#08131d",       # calm slate-cerulean night background
+    "panel": "#0d1d2b",
+    "eg_red": "#ce1126",        # Egyptian flag subtle whisper accent
+    "eg_white": "#f1f5f9",
+    "eg_black": "#0b0e14",
+}
 
 SKILLS_DIR = DATA_DIR / "skills"
 MAX_FALLBACK_MODELS = 20

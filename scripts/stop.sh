@@ -9,12 +9,12 @@ if [ -f "$PID_FILE" ]; then
     kill "$PID" 2>/dev/null || true
     sleep 1
     kill -9 "$PID" 2>/dev/null || true
-    echo "🛑 تم إيقاف السيرفر (PID: $PID)"
+    echo "[OK] Stopped ZiMiL server (PID: $PID)"
   fi
   rm -f "$PID_FILE"
 fi
 
-# تنظيف أي نسخة قديمة شغّالة بدون ملف PID
+# Clean up any stale process started without a PID file
 pkill -f "python3.*web_app.py" 2>/dev/null || true
 command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock || true
-echo "✅ تم فصل البورت وتحرير الموارد."
+echo "[OK] Released port and freed resources."

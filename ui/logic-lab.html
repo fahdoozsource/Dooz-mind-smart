@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
   <title>مختبر المنطق والأدوات — ZiMiL v2.4.2</title>
   <style>
-    :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
+    :root { --bg:#08131d; --card:#0d1d2b; --line:#214866; --fg:#e8eefc; --muted:#9fb0cf; --acc:#339ec9; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.6; }
     header { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--line); background:#0f1522; position:sticky; top:0; z-index:10; }
@@ -30,6 +30,16 @@
     .muted { color:var(--muted); font-size:13px; }
     .score { font-size:28px; font-weight:800; color:var(--ok); }
     .item { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px; border:1px solid var(--line); border-radius:10px; margin-top:8px; background:#0c1220; }
+  </style>
+  <meta name="theme-color" content="#247fa5">
+
+  <style>
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0; height: 2.5px; z-index: 9999; pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(51,158,201,0.38) 14%, rgba(206,17,38,0.72) 34%, rgba(206,17,38,0.72) 44%, rgba(241,245,249,0.76) 45%, rgba(241,245,249,0.76) 55%, rgba(11,14,20,0.88) 56%, rgba(11,14,20,0.88) 66%, rgba(51,158,201,0.38) 86%, transparent 100%);
+    }
   </style>
 </head>
 <body>

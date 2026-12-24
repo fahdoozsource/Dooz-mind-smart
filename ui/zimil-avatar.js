@@ -44,7 +44,7 @@
         <span class="za-cap"><strong id="za-brand-cap">ZiMiL</strong> • <span id="za-state-lbl">جاهز معاك</span></span>
         <div class="za-ctrl">
           <span class="za-themes" title="لون المجسم على جهازك">
-            <button type="button" class="za-dot" data-theme="blue" style="background:#38bdf8;" aria-label="أزرق"></button>
+            <button type="button" class="za-dot" data-theme="blue" style="background:#339ec9;" aria-label="أزرق"></button>
             <button type="button" class="za-dot" data-theme="emerald" style="background:#2ecc71;" aria-label="زمردي"></button>
             <button type="button" class="za-dot" data-theme="violet" style="background:#a855f7;" aria-label="بنفسجي"></button>
             <button type="button" class="za-dot" data-theme="amber" style="background:#f39c12;" aria-label="كهرماني"></button>
@@ -59,75 +59,18 @@
         <button type="button" data-alias="ZiMiL" class="za-pill-sec">ZiMiL</button>
       </div>
       <div class="za-body-wrap" id="za-body-wrap">
-        <svg class="za-bot" viewBox="0 0 180 188" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="زميل">
-          <defs>
-            <radialGradient id="zaShell" cx="35%" cy="28%" r="72%">
-              <stop offset="0%" stop-color="#f8fafc"/>
-              <stop offset="55%" stop-color="#cbd5e1"/>
-              <stop offset="100%" stop-color="#64748b"/>
-            </radialGradient>
-            <radialGradient id="zaVisor" cx="40%" cy="35%" r="70%">
-              <stop offset="0%" stop-color="#1e293b"/>
-              <stop offset="100%" stop-color="#020617"/>
-            </radialGradient>
-            <radialGradient id="zaGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.9"/>
-              <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
-            </radialGradient>
-          </defs>
-          <!-- Soft floor shadow -->
-          <ellipse class="za-shadow" cx="90" cy="176" rx="34" ry="6" fill="rgba(2,6,23,0.48)"/>
-          <!-- Listen rings -->
-          <circle class="za-ring r1" cx="90" cy="54" r="38" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0"/>
-          <circle class="za-ring r2" cx="90" cy="54" r="48" fill="none" stroke="#34d399" stroke-width="1.5" opacity="0"/>
-          <!-- Main floating group -->
-          <g class="za-float">
-            <!-- Legs -->
-            <g class="za-leg-l">
-              <rect x="68" y="136" width="16" height="28" rx="8" fill="url(#zaShell)"/>
-              <ellipse cx="76" cy="166" rx="11" ry="6" fill="#0ea5e9"/>
-            </g>
-            <g class="za-leg-r">
-              <rect x="96" y="136" width="16" height="28" rx="8" fill="url(#zaShell)"/>
-              <ellipse cx="104" cy="166" rx="11" ry="6" fill="#0ea5e9"/>
-            </g>
-            <!-- Left Arm -->
-            <g class="za-arm-l">
-              <rect x="34" y="88" width="16" height="40" rx="8" fill="url(#zaShell)"/>
-              <circle cx="42" cy="129" r="7" fill="#38bdf8"/>
-            </g>
-            <!-- Right Arm -->
-            <g class="za-arm-r">
-              <rect x="130" y="88" width="16" height="40" rx="8" fill="url(#zaShell)"/>
-              <circle cx="138" cy="129" r="7" fill="#38bdf8"/>
-            </g>
-            <!-- Torso -->
-            <rect x="52" y="84" width="76" height="58" rx="22" fill="url(#zaShell)"/>
-            <rect x="66" y="96" width="48" height="32" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2" opacity="0.92"/>
-            <circle class="za-core" cx="90" cy="112" r="9" fill="#38bdf8"/>
-            <circle cx="90" cy="112" r="14" fill="url(#zaGlow)"/>
-            <!-- Neck -->
-            <rect x="81" y="74" width="18" height="14" rx="5" fill="#475569"/>
-            <!-- Head -->
-            <g class="za-head">
-              <line x1="90" y1="22" x2="90" y2="10" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
-              <circle class="za-ant" cx="90" cy="9" r="4.5" fill="#34d399"/>
-              <rect x="48" y="20" width="84" height="58" rx="26" fill="url(#zaShell)"/>
-              <!-- Ears -->
-              <rect x="41" y="40" width="9" height="20" rx="4.5" fill="#0ea5e9"/>
-              <rect x="130" y="40" width="9" height="20" rx="4.5" fill="#0ea5e9"/>
-              <!-- Face visor -->
-              <rect x="58" y="30" width="64" height="38" rx="17" fill="url(#zaVisor)"/>
-              <!-- Eyes -->
-              <ellipse class="za-eye" cx="76" cy="46" rx="5.5" ry="6.5" fill="#38bdf8"/>
-              <ellipse class="za-eye" cx="104" cy="46" rx="5.5" ry="6.5" fill="#38bdf8"/>
-              <circle cx="78" cy="43.5" r="2" fill="#e0f2fe"/>
-              <circle cx="106" cy="43.5" r="2" fill="#e0f2fe"/>
-              <!-- Mouth (lip-sync pulse) -->
-              <rect class="za-mouth" x="79" y="57" width="22" height="4.5" rx="2.2" fill="#34d399"/>
-            </g>
-          </g>
-        </svg>
+        <div class="za-holo-core" role="img" aria-label="ZiMiL AI Core">
+          <div class="zhc-aura"></div>
+          <div class="zhc-eg-ring" aria-hidden="true"></div>
+          <div class="zhc-ring zhc-r1"></div>
+          <div class="zhc-ring zhc-r2"></div>
+          <div class="zhc-ring zhc-r3"></div>
+          <div class="zhc-sphere">
+            <div class="zhc-plasma"></div>
+            <div class="zhc-spec"></div>
+            <div class="zhc-waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
         <div class="za-side-info">
           <div class="za-journey" id="za-journey">
             <span data-s="1">① فهم</span><i>←</i>
@@ -167,7 +110,7 @@
       btn.onclick = () => applyBrand(btn.dataset.alias);
     });
     // Auto-enable lightweight mode on low-RAM Android devices (<= 2GB RAM) to save battery & CPU
-    if (navigator.deviceMemory && navigator.deviceMemory <= 2) {
+    if ((navigator.deviceMemory && navigator.deviceMemory <= 3) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) {
       stage.classList.add('za-lite');
     }
     stage.querySelectorAll('[data-theme]').forEach((btn) => {
@@ -284,7 +227,7 @@
   }
 
   // Optional device-local avatar accent theme (blue | emerald | violet | amber)
-  const THEMES = { blue: '#4f9cff', emerald: '#2ecc71', violet: '#a855f7', amber: '#f39c12' };
+  const THEMES = { blue: '#339ec9', emerald: '#2ecc71', violet: '#a855f7', amber: '#f39c12' };
   function setTheme(name) {
     const col = THEMES[name] || THEMES.blue;
     try { localStorage.setItem('zimil_avatar_theme', name in THEMES ? name : 'blue'); } catch (_e) {}
