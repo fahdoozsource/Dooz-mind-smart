@@ -91,6 +91,7 @@ case "$CMD" in
     auto_update
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    python3 "$REPO_DIR/scripts/gen_handoff.py" >/dev/null 2>&1 || true
     if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env && ! grep -qE '^PUBLIC_BASE_URL=https://' .env; then
       if [ -f data/tg_poll.pid ]; then kill "$(cat data/tg_poll.pid)" 2>/dev/null || true; rm -f data/tg_poll.pid; fi
       nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
@@ -111,6 +112,7 @@ case "$CMD" in
     fi
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    python3 "$REPO_DIR/scripts/gen_handoff.py" >/dev/null 2>&1 || true
     if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env && ! grep -qE '^PUBLIC_BASE_URL=https://' .env; then
       if [ -f data/tg_poll.pid ]; then kill "$(cat data/tg_poll.pid)" 2>/dev/null || true; rm -f data/tg_poll.pid; fi
       nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
@@ -248,6 +250,20 @@ case "$CMD" in
     python3 "$REPO_DIR/scripts/gen_handoff.py"
     echo "[TIP] Copy HANDOFF_PROMPT.md into any new chat (zero secrets inside!)."
     ;;
+  tools)
+    python3 -c "from tools_radar import scan_tools_radar; r=scan_tools_radar(); print(f'Installed: {r[\"installed_count\"]} | Missing: {r[\"missing_count\"]} | APK planned: {r[\"apk_planned_count\"]}'); print('\n'.join(f'[{t[\"status\"]}] {t[\"name\"]} ({t[\"source\"]}) -> {t[\"install_cmd\"]}' for t in r['tools'])); print('\nCombined install (owner approval required):\n' + r['combined_install_cmd'])"
+    ;;
+  ads)
+    shift || true
+    python3 -c "import sys, config, json; from ad_studio import build_ad_campaign; p=build_ad_campaign(' '.join(sys.argv[1:]) or 'مشروعك', db_path=config.DB_PATH); print(p['hooks'][0] + '\n\n' + p['short_copy'] + '\n\n[Policy] ' + p['compliance']['note'])" "$@"
+    ;;
+  know)
+    shift || true
+    python3 -c "import sys, config, json; from knowledge_autopilot import lookup_local_knowledge; print(json.dumps(lookup_local_knowledge(config.DB_PATH, ' '.join(sys.argv[1:])), ensure_ascii=False, indent=2))" "$@"
+    ;;
+  security)
+    python3 -c "import config, json; from security_sentinel import get_security_events; print(json.dumps(get_security_events(config.DB_PATH, 15), ensure_ascii=False, indent=2))"
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"
@@ -301,6 +317,10 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
   dooz trends [EG|tech] Live trends & search-intent radar (alias: zimil trends)
   dooz wake "<text>"   Test smart wake-word intent filter (يا زميلي vs friend talk)
+  dooz tools           Owner-only Trusted Tools Radar + 1-block missing installer
+  dooz ads "<product>" Generate ready-to-publish ad campaign pack (hooks/copy/script)
+  dooz know "<query>"  Search 5-round verified local knowledge vault (0 API)
+  dooz security        Owner-only anti-fraud / jailbreak audit log (حارس)
   dooz handoff         Refresh secret-free HANDOFF_PROMPT.md for any new chat
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server

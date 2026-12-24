@@ -39,6 +39,10 @@ def handle_unified_command(
                 "• /clean — معاينة وتنظيف الملفات القديمة بموافقتك (للمالك فقط).\n"
                 "• /trends [EG|SA|US|tech] — الترندات وما يبحث عنه الناس (بإشراف فتّاش).\n"
                 "• /wake <جملة> — اختبار ذكاء النداء (يا زميلي vs كلام الأصحاب).\n"
+                "• /ads <المنتج | المنصة | الهدف> — استوديو حملة إعلانية كاملة.\n"
+                "• /know <سؤال> — استرجاع من الذاكرة الموثّقة أوفلاين (0 API).\n"
+                "• /tools — رادار الأدوات الموثوقة والموافقة (للمالك فقط).\n"
+                "• /security — سجل صدّ الاحتيال والهندسة الاجتماعية (للمالك فقط).\n"
                 "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
                 "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط)."
             ),
@@ -157,5 +161,59 @@ def handle_unified_command(
             "channel": channel,
             "reply": f"تم تحديث برومت نقل المشروع بنجاح: {p.name} ({p.stat().st_size} بايت، خالي من الأسرار).\n• تنزيل مباشر من المتصفح المحلي: /api/handoff\n• من Termux: zimil handoff",
         }
+
+    if cmd == "/tools":
+        if not is_owner:
+            return {"command": "tools", "channel": channel, "reply": "رادار الأدوات والملفات متاح للمالك فقط."}
+        from tools_radar import scan_tools_radar
+        r = scan_tools_radar()
+        lines = [f"🧰 رادار الأدوات الموثوقة (مثبّت: {r['installed_count']} | ناقص: {r['missing_count']} | APK مستقبلي: {r['apk_planned_count']}):"]
+        for t in r["tools"]:
+            icon = "✅" if t["status"] == "installed" else ("📦" if t["status"] == "apk_planned" else "⬜")
+            lines.append(f"{icon} {t['name']} [{t['source']}] — {t['why']}")
+        lines.append("\nأمر التثبيت المدمج (بعد موافقتك فقط):\n" + r["combined_install_cmd"])
+        return {"command": "tools", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
+    if cmd == "/ads":
+        if not arg:
+            return {"command": "ads", "channel": channel, "reply": "مثال: /ads قهوة مختصة | instagram | مبيعات"}
+        parts_a = [x.strip() for x in arg.split("|")]
+        prod = parts_a[0]
+        plat = parts_a[1] if len(parts_a) > 1 else "facebook"
+        goal = parts_a[2] if len(parts_a) > 2 else "رسائل واتساب ومبيعات"
+        from ad_studio import build_ad_campaign
+        p = build_ad_campaign(prod, platform=plat, goal=goal, db_path=db_path, user_id=user_id)
+        lines = [
+            f"📣 حملة إعلانية جاهزة لـ {p['product']} ({p['platform']} | {p['ratio']}):",
+            f"\n1) هوك مقترح:\n{p['hooks'][0]}",
+            f"\n2) نص قصير:\n{p['short_copy']}",
+            f"\n3) فحص السياسات: {p['compliance']['note']}",
+            f"\n4) برومت الصورة لـ رسّام:\n{p['image_prompt_for_rassam']}",
+        ]
+        return {"command": "ads", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
+    if cmd == "/know":
+        if not arg:
+            return {"command": "know", "channel": channel, "reply": "مثال: /know قاعدة الترقيم"}
+        from knowledge_autopilot import lookup_local_knowledge
+        res = lookup_local_knowledge(db_path, arg)
+        if not res["hits"]:
+            return {"command": "know", "channel": channel, "reply": "لا توجد معلومة موثّقة مطابقة في الذاكرة المحلية حالياً."}
+        lines = ["🧠 نتائج من الذاكرة الموثّقة أوفلاين (0 API):"]
+        for h in res["hits"]:
+            lines.append(f"• [{h['topic']}] {h['claim']} (ثقة {int(h['confidence']*100)}% | {h['source'] or 'محلي'} | {h['date']})")
+        return {"command": "know", "channel": channel, "reply": "\n".join(lines)[:3500]}
+
+    if cmd == "/security":
+        if not is_owner:
+            return {"command": "security", "channel": channel, "reply": "سجل الأمان وصدّ الاحتيال متاح للمالك فقط."}
+        from security_sentinel import get_security_events
+        evs = get_security_events(db_path, limit=10)
+        if not evs:
+            return {"command": "security", "channel": channel, "reply": "🛡️ حارس: مفيش أي محاولات احتيال أو اختراق مسجّلة حالياً."}
+        lines = [f"🛡️ آخر {len(evs)} تنبيهات أمنية (حارس + مرصاد):"]
+        for e in evs:
+            lines.append(f"• [{e['action']}] {e['category']} (خطر {e['risk_score']}%) عبر {e['channel']} — {e['snippet'][:60]}")
+        return {"command": "security", "channel": channel, "reply": "\n".join(lines)[:3500]}
 
     return None

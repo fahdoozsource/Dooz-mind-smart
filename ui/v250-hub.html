@@ -226,6 +226,46 @@
         <div id="wk-out" style="margin-top:6px;"></div>
       </div>
       <div class="card">
+        <h3>🧰 رادار الأدوات الموثوقة (للمالك فقط — موافقتك شرط التثبيت)</h3>
+        <button class="btn" id="btn-trd-scan">فحص الأدوات المثبتة والناقصة</button>
+        <div id="trd-out" style="margin-top:8px;"></div>
+      </div>
+      <div class="card">
+        <h3>📣 استوديو الحملات الإعلانية (هوك + نص + فيديو + برومت لـ رسّام)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <input id="ad-prod" placeholder="المنتج أو الخدمة..." />
+          <select id="ad-plat" style="max-width:140px;">
+            <option value="facebook">Facebook</option>
+            <option value="instagram">Instagram Reels</option>
+            <option value="tiktok">TikTok</option>
+            <option value="youtube">YouTube Shorts</option>
+            <option value="google">Google Search</option>
+            <option value="telegram">Telegram</option>
+          </select>
+          <input id="ad-goal" placeholder="الهدف (مبيعات / رسائل)" />
+          <button class="btn" id="btn-ad-gen">جهّز الإعلان</button>
+        </div>
+        <div id="ad-out" class="muted"></div>
+      </div>
+      <div class="card">
+        <h3>🛡️ درع صدّ الاحتيال والاختراق (حارس + مرصاد)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="sc-txt" placeholder="جرّب جملة هجوم/احتيال كـ مستخدم عام..." />
+          <button class="btn" id="btn-sc-test">اختبر الدرع</button>
+          <button class="btn sec" id="btn-sc-log">عرض السجل</button>
+        </div>
+        <div id="sc-out" style="margin-top:6px;"></div>
+      </div>
+      <div class="card">
+        <h3>🧠 الذاكرة الموثّقة أوفلاين (5 جولات + كشف التعارضات — 0 API)</h3>
+        <div style="display:flex;gap:6px;">
+          <input id="kn-q" placeholder="ابحث في الذاكرة الموثّقة محلياً..." />
+          <button class="btn" id="btn-kn-search">بحث</button>
+          <button class="btn sec" id="btn-kn-conf">التعارضات</button>
+        </div>
+        <div id="kn-out" style="margin-top:6px;"></div>
+      </div>
+      <div class="card">
         <h3>📋 برومت نقل المشروع لأي محادثة جديدة (خالي من الأسرار)</h3>
         <a class="btn sec" href="/api/handoff" style="text-decoration:none;display:inline-block;">📥 تنزيل HANDOFF_PROMPT.md المحدّث</a>
       </div>

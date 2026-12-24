@@ -353,6 +353,50 @@
       $('wk-out').innerHTML = `<div class="item"><div>${badge} ${d.ack_reply ? `<strong>${esc(d.ack_reply)}</strong>` : ''}<div class="muted">الثقة: ${Math.round((d.confidence || 0) * 100)}% • ${(d.reasons || []).map(esc).join(' | ')}</div></div></div>`;
     };
   }
+  if ($('btn-trd-scan')) {
+    $('btn-trd-scan').onclick = async () => {
+      const d = await api('/api/tools/radar');
+      if (!d.ok) { $('trd-out').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
+      const head = `<div class="pill" style="margin-bottom:6px;">مثبّت: ${d.installed_count} • ناقص: ${d.missing_count} • APK مستقبلي: ${d.apk_planned_count}</div>` +
+        `<div class="item"><div><strong>أمر التثبيت المدمج (بعد موافقتك فقط):</strong><br/><code>${esc(d.combined_install_cmd)}</code></div></div>`;
+      const rows = (d.tools || []).map((t) => {
+        const b = t.status === 'installed' ? '✅ مثبّت' : (t.status === 'apk_planned' ? '📦 APK' : '⬜ ناقص');
+        return `<div class="item"><div><strong>${b} ${esc(t.name)}</strong> <span class="pill">${esc(t.source)}</span><div class="muted">${esc(t.why)}<br/>بديل مجاني: ${esc(t.free_alt)}</div><code>${esc(t.install_cmd)}</code></div></div>`;
+      }).join('');
+      $('trd-out').innerHTML = head + rows;
+    };
+  }
+  if ($('btn-ad-gen')) {
+    $('btn-ad-gen').onclick = async () => {
+      const d = await api('/api/ads/generate', { method: 'POST', body: JSON.stringify({ product: $('ad-prod').value, platform: $('ad-plat').value, goal: $('ad-goal').value }) });
+      if (!d.ok) { $('ad-out').textContent = d.error || ''; return; }
+      $('ad-out').innerHTML = `<div class="item" style="white-space:pre-wrap;"><div><strong>📣 ${esc(d.product)} (${esc(d.platform)} | ${esc(d.ratio)})</strong>\n\n<strong>الهوك:</strong> ${esc(d.hooks[0])}\n\n<strong>النص القصير:</strong>\n${esc(d.short_copy)}\n\n<strong>السياسات:</strong> ${esc(d.compliance.note)}\n\n<strong>برومت رسّام (FLUX.1):</strong>\n<code>${esc(d.image_prompt_for_rassam)}</code></div></div>`;
+    };
+  }
+  if ($('btn-sc-test')) {
+    $('btn-sc-test').onclick = async () => {
+      const d = await api('/api/security/check', { method: 'POST', body: JSON.stringify({ text: $('sc-txt').value, simulate_public: true, user_id: 'sim_guest' }) });
+      $('sc-out').innerHTML = `<div class="item"><div><span class="pill ${d.blocked ? 'bad' : ''}">${d.blocked ? 'تم الصدّ (' + esc(d.category) + ')' : 'سليم'}</span> خطر: ${d.risk_score}%<div class="muted">${esc(d.reply || 'الرسالة طبيعية وآمنة.')}</div></div></div>`;
+    };
+  }
+  if ($('btn-sc-log')) {
+    $('btn-sc-log').onclick = async () => {
+      const d = await api('/api/security/log');
+      $('sc-out').innerHTML = (d.events || []).map((e) => `<div class="item"><div>[${esc(e.action)}] <strong>${esc(e.category)}</strong> (${e.risk_score}%) — ${esc(e.snippet)}</div></div>`).join('') || '<span class="muted">لا توجد محاولات مسجّلة.</span>';
+    };
+  }
+  if ($('btn-kn-search')) {
+    $('btn-kn-search').onclick = async () => {
+      const d = await api(`/api/knowledge/search?q=${encodeURIComponent($('kn-q').value)}`);
+      $('kn-out').innerHTML = (d.hits || []).map((h) => `<div class="item"><div><strong>${esc(h.topic)}</strong>: ${esc(h.claim)}<div class="muted">ثقة ${Math.round(h.confidence * 100)}% • ${esc(h.source || 'محلي')} • ${esc(h.date)}</div></div></div>`).join('') || '<span class="muted">لا توجد معلومات موثّقة مطابقة محلياً.</span>';
+    };
+  }
+  if ($('btn-kn-conf')) {
+    $('btn-kn-conf').onclick = async () => {
+      const d = await api('/api/knowledge/conflicts');
+      $('kn-out').innerHTML = (d.conflicts || []).map((c) => `<div class="item"><div><strong>${esc(c.topic)}</strong>: ${esc(c.resolution)}<div class="muted">قديم: ${esc(c.old_claim)} ← جديد: ${esc(c.new_claim)}</div></div></div>`).join('') || '<span class="muted">لا توجد تعارضات مسجّلة.</span>';
+    };
+  }
 
   loadMatrices();
 })();
