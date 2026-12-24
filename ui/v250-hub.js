@@ -315,6 +315,25 @@
       $('tx-out').innerHTML = `<div class="item"><div><strong>الغلط فين:</strong> ${esc(d.where)}<div class="muted">${esc(d.why)}</div><div style="margin-top:6px;">${(d.steps || []).map((s) => `• ${esc(s)}`).join('<br/>')}</div></div></div>`;
     };
   }
+  if ($('btn-cl-prev')) {
+    $('btn-cl-prev').onclick = async () => {
+      const d = await api('/api/cleanup/preview');
+      $('cl-out').textContent = d.message || d.error || '';
+    };
+  }
+  if ($('btn-cl-go')) {
+    $('btn-cl-go').onclick = async () => {
+      if (!confirm('متأكد تمسح الملفات المؤقتة بعد حفظ ملخص معلوماتها في الذاكرة الأوفلاين؟')) return;
+      const d = await api('/api/cleanup/execute', { method: 'POST', body: JSON.stringify({ confirmed: true }) });
+      $('cl-out').textContent = d.ok ? `تم التنظيف بأمان: اتمسح ${d.deleted} ملف (${d.freed_kb} KB) بعد حفظ الملخص.` : (d.error || '');
+    };
+  }
+  if ($('btn-uc-run')) {
+    $('btn-uc-run').onclick = async () => {
+      const d = await api('/api/command', { method: 'POST', body: JSON.stringify({ command: $('uc-cmd').value, channel: 'web' }) });
+      $('uc-out').innerHTML = `<div class="item" style="white-space:pre-wrap;">${esc(d.reply || d.error || '')}</div>`;
+    };
+  }
 
   loadMatrices();
 })();

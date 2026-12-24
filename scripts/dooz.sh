@@ -214,6 +214,26 @@ case "$CMD" in
   tg-link)
     python3 scripts/tg_setup.py --link-only
     ;;
+  logo)
+    if [ -d /sdcard/Download ]; then
+      cp -f "$REPO_DIR/ui/icon-512.png" /sdcard/Download/ZiMiL-logo.png 2>/dev/null && \
+      echo "[OK] Saved ZiMiL logo straight to Downloads/Gallery: /sdcard/Download/ZiMiL-logo.png" || \
+      echo "[TIP] Run 'termux-setup-storage' once, then run 'zimil logo' again."
+    else
+      echo "[TIP] Run 'termux-setup-storage' once, then run 'zimil logo' again."
+    fi
+    echo "[DIRECT URL] https://raw.githubusercontent.com/fahdoozsource/Dooz-mind-smart/main/ui/icon-512.png"
+    ;;
+  arena)
+    python3 -c "import config, json; from agent_arena import get_arena_board; d=get_arena_board(config.DB_PATH); print('\n'.join(f\"{b['rank_icon']} {b['name']}: {b['points']} ({b['rank']})\" + (' [مراقبة]' if b['probation'] else '') for b in d['board']))"
+    ;;
+  clean)
+    if [ "${2:-}" = "yes" ] || [ "${2:-}" = "confirm" ]; then
+      python3 -c "import config; from quota_guard import execute_multi_cleanup; print(execute_multi_cleanup(config.DB_PATH, summary_notes='تنظيف عبر dooz/zimil clean'))"
+    else
+      python3 -c "import config; from quota_guard import preview_multi_cleanup; print(preview_multi_cleanup(config.DB_PATH)['message']); print('للتنفيذ: dooz clean yes  (أو zimil clean yes)')"
+    fi
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"
@@ -262,6 +282,9 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz tg-poll         Run Telegram bot in BACKGROUND (terminal stays FREE, no tunnel!)
   dooz tg-poll status  Check/stop background Telegram bot (or: tg-poll stop | tg-poll fg)
   dooz tg-link         Show clear Telegram Bot link + QR code immediately
+  dooz logo            Save ZiMiL logo straight to Phone Downloads (/sdcard/Download)
+  dooz arena           Show 14-agent Ranks & Probation scoreboard right in Termux
+  dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server

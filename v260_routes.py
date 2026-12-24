@@ -15,10 +15,11 @@ from agent_arena import decide_tool_request, get_arena_board, record_arena_outco
 from memory_linker import search_all_knowledge
 from privacy_shield import enforce_public_privacy, guard_identity_reply
 from provider_health import record_provider_call
-from quota_guard import get_quota_status
+from quota_guard import execute_multi_cleanup, get_quota_status, preview_multi_cleanup
 from self_eval import evaluate_reply
 from smart_router import choose_provider_plan
 from termux_helper import explain_termux_error
+from unified_commands import handle_unified_command
 
 
 def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
@@ -47,6 +48,28 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json(get_quota_status(db_path, uid))
         return True
 
+    if path == "/api/logo/download":
+        import config
+        logo_file = config.UI_DIR / "icon-512.png"
+        if not logo_file.is_file():
+            handler._send_json({"ok": False, "error": "ملف الشعار غير موجود."}, 404)
+            return True
+        raw = logo_file.read_bytes()
+        handler.send_response(200)
+        handler.send_header("Content-Type", "image/png")
+        handler.send_header("Content-Disposition", 'attachment; filename="ZiMiL-logo.png"')
+        handler.send_header("Content-Length", str(len(raw)))
+        handler.end_headers()
+        handler.wfile.write(raw)
+        return True
+
+    if path == "/api/cleanup/preview":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعاينة متاحة للمالك فقط."}, 403)
+            return True
+        handler._send_json(preview_multi_cleanup(db_path))
+        return True
+
     return False
 
 
@@ -64,6 +87,31 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
 
     if path == "/api/termux/explain":
         handler._send_json(explain_termux_error(str(body.get("error") or "")))
+        return True
+
+    if path == "/api/command":
+        cmd_res = handle_unified_command(
+            str(body.get("command") or body.get("text") or ""),
+            db_path=db_path,
+            channel=str(body.get("channel") or "web"),
+            user_id=uid,
+            is_owner=is_owner,
+        )
+        if cmd_res is None:
+            handler._send_json({"ok": False, "error": "هذا ليس أمر / معروف. جرّب /help"}, 400)
+            return True
+        handler._send_json({"ok": True, **cmd_res})
+        return True
+
+    if path == "/api/cleanup/execute":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "التنظيف متاح للمالك فقط."}, 403)
+            return True
+        if not body.get("confirmed"):
+            handler._send_json(preview_multi_cleanup(db_path))
+            return True
+        targets = body.get("targets") if isinstance(body.get("targets"), list) else None
+        handler._send_json(execute_multi_cleanup(db_path, targets, summary_notes=str(body.get("summary_notes") or "تنظيف بموافقة المالك")))
         return True
 
     if path == "/api/arena/action":

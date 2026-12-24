@@ -1704,6 +1704,45 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(bd["ok"])
         self.assertEqual(len(bd["board"]), 14)
 
+    def test_v242_unified_commands_logo_cleanup_android_and_mirsaad(self) -> None:
+        import agents
+        base = f"http://127.0.0.1:{self.port}"
+
+        # 1) Supercharged مرصاد cross-domain strict reviewer
+        mirsaad = agents.get_agent("modakikko")
+        self.assertIn("طبيعة", mirsaad["role"])
+        self.assertIn("بشر", mirsaad["role"])
+        self.assertIn("دين", mirsaad["role"])
+
+        # 2) Unified /command API works identically on Web & Telegram
+        req_c = urllib.request.Request(
+            base + "/api/command",
+            data=json.dumps({"command": "/arena", "channel": "web"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_c, timeout=5) as r:
+            cmd_r = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(cmd_r["ok"])
+        self.assertEqual(cmd_r["command"], "arena")
+
+        # 3) Direct 1-tap logo download endpoint returns PNG attachment
+        with urllib.request.urlopen(base + "/api/logo/download", timeout=5) as r:
+            self.assertEqual(r.headers.get("Content-Type"), "image/png")
+            self.assertIn("ZiMiL-logo.png", r.headers.get("Content-Disposition", ""))
+            self.assertGreater(len(r.read()), 10000)
+
+        # 4) Safe 2-step multi-target cleanup preview & execute + Android cross-app templates + zimil alias
+        with urllib.request.urlopen(base + "/api/cleanup/preview", timeout=5) as r:
+            pre = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(pre["ok"])
+        self.assertTrue(pre["needs_confirmation"])
+        self.assertTrue(Path("android/CROSS_APP_GUIDE.md").is_file())
+        self.assertTrue(Path("android/ZimilAccessibilityService.template.kt").is_file())
+        self.assertTrue(Path("android/ZimilWakeService.template.kt").is_file())
+        self.assertIn("/zimil", Path("scripts/install_termux.sh").read_text(encoding="utf-8"))
+        self.assertIn("logo)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

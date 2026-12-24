@@ -30,7 +30,9 @@ BOT_COMMANDS = [
     {"command": "voice", "description": "تشغيل أو إيقاف الرد الصوتي بالعربي"},
     {"command": "plan", "description": "تحويل كلام طويل لخطة عمل مرقمة"},
     {"command": "reset", "description": "بدء موضوع جديد"},
+    {"command": "logo", "description": "رابط تنزيل شعار ZiMiL الرسمي"},
     {"command": "arena", "description": "عرض رتب الوكلاء والميدان (للمالك فقط)"},
+    {"command": "clean", "description": "تنظيف الملفات المؤقتة بموافقتك (للمالك فقط)"},
 ]
 
 
@@ -91,90 +93,16 @@ def set_chat_pref(db_path: Path, chat_id: str, *, voice_reply: bool | None = Non
 
 
 def handle_bot_command(text: str, chat_id: str, db_path: Path, user_id: str = "owner") -> dict[str, Any] | None:
-    """Handle Telegram slash commands cleanly. Returns dict(reply, command) or None for normal chat."""
-    s = str(text or "").strip()
-    if not s.startswith("/"):
-        return None
-    parts = s.split(None, 1)
-    cmd = parts[0].split("@")[0].lower()
-    arg = parts[1].strip() if len(parts) > 1 else ""
-
-    if cmd == "/start":
-        return {
-            "command": "start",
-            "reply": (
-                "أهلاً بيك في ZiMiL (زميل)!\n"
-                "ابعتلي أي سؤال بنص أو بفويس نوت بالعربي (حتى 4MB) وهساعدك فوراً.\n"
-                "جرّب /help لمعرفة كل الأوامر السريعة."
-            ),
-        }
-    if cmd == "/help":
-        return {
-            "command": "help",
-            "reply": (
-                "أوامر زميل السريعة:\n"
-                "• اكتب أو ابعت فويس نوت: رد مباشر بالعربي.\n"
-                "• /plan <كلامك>: يحوّل الكلام العشوائي لخطة عمل مرقمة بالأولوية.\n"
-                "• /voice: يشغّل أو يقفل الرد الصوتي الاختياري.\n"
-                "• /reset: يبدأ محادثة جديدة من الصفر.\n"
-                "• /remind العنوان | 2027-01-15: يضيف تذكير متزامن للمالك."
-            ),
-        }
-    if cmd == "/voice":
-        cur = get_chat_prefs(db_path, chat_id)
-        nxt = not cur["voice_reply"]
-        set_chat_pref(db_path, chat_id, voice_reply=nxt)
-        return {
-            "command": "voice",
-            "reply": "🔊 تمام، فعّلت الرد الصوتي الاختياري (لما يكون محرك الصوت متاح)." if nxt else "🔇 تمام، رجعت للرد النصي فقط.",
-        }
-    if cmd == "/reset":
-        set_chat_pref(db_path, chat_id, reset=True)
-        from greeting_engine import pick_opener
-        return {"command": "reset", "reply": pick_opener(chat_id, language="ar", is_first_ever=False)}
-    if cmd == "/arena":
-        owner_chat = (os.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
-        if not owner_chat or str(chat_id) != owner_chat:
-            return {"command": "arena", "reply": "لوحة الميدان والرتب متاحة لحساب المالك فقط."}
-        from agent_arena import get_arena_board
-        data = get_arena_board(db_path)
-        lines = ["🏆 ميدان ZiMiL — رتب الوكلاء:"]
-        for b in data["board"][:14]:
-            flag = " [مراقبة]" if b["probation"] else ""
-            lines.append(f"{b['rank_icon']} {b['name']}: {b['points']} نقطة ({b['rank']}){flag}")
-        pend = [q for q in data["tool_requests"] if q["status"] == "pending"]
-        if pend:
-            lines.append(f"\n🧰 طلبات أدوات منتظرة موافقتك: {len(pend)}")
-        return {"command": "arena", "reply": "\n".join(lines)[:3500]}
-    if cmd == "/plan":
-        if not arg:
-            return {"command": "plan", "reply": "اكتب كلامك بعد الأمر، مثال: /plan لازم أراجع العميل بكرة وأبعت العرض"}
-        from knowledge_tools import voice_to_action_plan
-        try:
-            plan = voice_to_action_plan(arg)
-            lines = ["✅ خطة العمل السريعة:"]
-            lines.extend(f"- [{t['priority']}] {t['task']}" for t in plan["tasks"])
-            if plan["dates"]:
-                lines.append("📅 المواعيد المذكورة: " + "، ".join(plan["dates"]))
-            if plan["missing_questions"]:
-                lines.append("❓ نواقص: " + " ".join(plan["missing_questions"]))
-            return {"command": "plan", "reply": "\n".join(lines)[:3500]}
-        except ValueError as exc:
-            return {"command": "plan", "reply": str(exc)}
-    if cmd == "/remind":
-        owner_chat = (os.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
-        if not owner_chat or str(chat_id) != owner_chat:
-            return {"command": "remind", "reply": "أمر التذكيرات الخاصة متاح لحساب المالك فقط لحماية خصوصيتك."}
-        if "|" not in arg:
-            return {"command": "remind", "reply": "استخدم الصيغة: /remind تجديد النت | 2027-01-15"}
-        title, date_str = [x.strip() for x in arg.split("|", 1)]
-        from sync_reminders import create_reminder
-        try:
-            it = create_reminder(db_path, user_id, title=title, due_date=date_str, source_channel="telegram")
-            return {"command": "remind", "reply": f"🔔 اتحفظ وتزامن على كل القنوات: {it['title']} — {it['due_date']} (v{it['version']})"}
-        except ValueError as exc:
-            return {"command": "remind", "reply": str(exc)}
-    return None
+    """Delegate Telegram slash commands into the unified cross-channel command engine."""
+    from privacy_shield import is_owner_telegram
+    from unified_commands import handle_unified_command
+    return handle_unified_command(
+        text,
+        db_path=db_path,
+        channel="telegram",
+        user_id=str(chat_id),
+        is_owner=is_owner_telegram(chat_id),
+    )
 
 
 def _download_voice_bytes(token: str, file_id: str, timeout: int = 12) -> tuple[bytes, str]:
