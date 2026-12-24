@@ -264,6 +264,22 @@ case "$CMD" in
   security)
     python3 -c "import config, json; from security_sentinel import get_security_events; print(json.dumps(get_security_events(config.DB_PATH, 15), ensure_ascii=False, indent=2))"
     ;;
+  build)
+    B_KIND="${2:-website}"
+    shift 2 2>/dev/null || shift || true
+    B_TITLE="${*:-مشروعي الجديد}"
+    python3 -c "import sys, config; from builder_studio import create_project; p=create_project(config.DB_PATH, kind=sys.argv[1], title=sys.argv[2]); print(f'[OK] {p[\"kind_label\"]}: {p[\"title\"]} -> http://127.0.0.1:8080{p[\"download_url\"]}')" "$B_KIND" "$B_TITLE"
+    ;;
+  apk)
+    python3 -c "from apk_updater import get_apk_update_info; i=get_apk_update_info(allow_network=True); print(f'ZiMiL APK v{i[\"latest_version\"]} -> {i[\"download_url\"]}\nBackup build: {i[\"actions_build_url\"]}')"
+    ;;
+  err)
+    shift || true
+    python3 -c "import sys, config; from termux_helper import log_termux_error; r=log_termux_error(config.DB_PATH, 'manual', ' '.join(sys.argv[1:])); print(f'[LOGGED #{r[\"id\"]}] {r[\"importance_label\"]}\nFix: {r[\"fix_cmd\"]}')" "$@"
+    ;;
+  errors)
+    python3 -c "import config; from termux_helper import list_active_termux_errors; es=list_active_termux_errors(config.DB_PATH); print('\n'.join(f'#{e[\"id\"]} [{e[\"importance_score\"]}%] {e[\"where\"]} | Fix: {e[\"fix_cmd\"]}' for e in es) or '[OK] Zero open Termux errors!')"
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"
@@ -338,8 +354,9 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
 EOF
     ;;
   *)
-    echo "[ERR] Unknown command: ${CMD}"
-    echo "Run: dooz help"
+    python3 -c "import sys, config; from termux_helper import log_termux_error; log_termux_error(config.DB_PATH, 'zimil ' + sys.argv[1], 'Unknown command: ' + sys.argv[1])" "$CMD" >/dev/null 2>&1 || true
+    echo "[ERR] Unknown command: ${CMD} (logged to ZiMiL Error Inbox)"
+    echo "Run: zimil help"
     exit 1
     ;;
 esac

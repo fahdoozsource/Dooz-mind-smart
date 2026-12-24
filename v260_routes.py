@@ -13,7 +13,16 @@ from typing import Any
 
 from ad_studio import build_ad_campaign, list_ad_campaigns
 from agent_arena import decide_tool_request, get_arena_board, record_arena_outcome, submit_tool_request
-from knowledge_autopilot import list_conflicts, lookup_local_knowledge, verify_and_store_finding
+from apk_updater import get_apk_update_info
+from builder_studio import create_project, get_project_html, list_projects
+from knowledge_autopilot import (
+    decide_pending_knowledge,
+    get_source_registry_summary,
+    list_conflicts,
+    list_pending_knowledge,
+    lookup_local_knowledge,
+    verify_and_store_finding,
+)
 from memory_linker import search_all_knowledge
 from privacy_shield import enforce_public_privacy, guard_identity_reply
 from provider_health import record_provider_call
@@ -21,7 +30,7 @@ from quota_guard import execute_multi_cleanup, get_quota_status, preview_multi_c
 from security_sentinel import get_security_events, inspect_message_security
 from self_eval import evaluate_reply
 from smart_router import choose_provider_plan
-from termux_helper import explain_termux_error
+from termux_helper import explain_termux_error, list_active_termux_errors, log_termux_error, resolve_termux_error
 from tools_radar import scan_tools_radar
 from trend_radar import analyze_search_queries, fetch_trends
 from unified_commands import handle_unified_command
@@ -132,6 +141,54 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json({"ok": True, "conflicts": list_conflicts(db_path)})
         return True
 
+    if path == "/api/knowledge/sources":
+        handler._send_json(get_source_registry_summary())
+        return True
+
+    if path == "/api/knowledge/pending":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "قائمة الموافقة متاحة للمالك فقط."}, 403)
+            return True
+        handler._send_json({"ok": True, "pending": list_pending_knowledge(db_path)})
+        return True
+
+    if path == "/api/apk/latest":
+        cv = (query.get("client_version") or [""])[0]
+        live = (query.get("live") or ["0"])[0] == "1"
+        handler._send_json(get_apk_update_info(client_version=cv, allow_network=live))
+        return True
+
+    if path == "/api/build/list":
+        handler._send_json({"ok": True, "projects": list_projects(db_path, user_id=uid)})
+        return True
+
+    if path == "/api/build/download":
+        try:
+            pid = int((query.get("id") or ["0"])[0])
+        except ValueError:
+            pid = 0
+        got = get_project_html(db_path, pid)
+        if not got:
+            handler._send_json({"ok": False, "error": "المشروع غير موجود."}, 404)
+            return True
+        title, code = got
+        raw = code.encode("utf-8")
+        safe_name = "".join(c if c.isascii() and (c.isalnum() or c in "-_") else "_" for c in title).strip("_")[:32] or f"zimil_build_{pid}"
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Content-Disposition", f'attachment; filename="{safe_name}.html"')
+        handler.send_header("Content-Length", str(len(raw)))
+        handler.end_headers()
+        handler.wfile.write(raw)
+        return True
+
+    if path == "/api/termux/inbox":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "صندوق أخطاء Termux متاح للمالك فقط."}, 403)
+            return True
+        handler._send_json({"ok": True, "errors": list_active_termux_errors(db_path)})
+        return True
+
     return False
 
 
@@ -218,10 +275,46 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 source_url=str(body.get("source_url") or ""),
                 agent_id=str(body.get("agent_id") or "bahthangy"),
                 recorded_date=str(body.get("recorded_date") or ""),
+                extra_sources=body.get("extra_sources") if isinstance(body.get("extra_sources"), list) else None,
             )
             handler._send_json(res)
         except ValueError as exc:
             handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/knowledge/decide":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "الموافقة متاحة للمالك فقط."}, 403)
+            return True
+        handler._send_json(decide_pending_knowledge(db_path, int(body.get("id") or 0), bool(body.get("approve"))))
+        return True
+
+    if path == "/api/build/create":
+        try:
+            proj = create_project(
+                db_path,
+                kind=str(body.get("kind") or "website"),
+                title=str(body.get("title") or ""),
+                description=str(body.get("description") or ""),
+                user_id=uid,
+            )
+            handler._send_json(proj)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/termux/log":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+            return True
+        handler._send_json(log_termux_error(db_path, str(body.get("command") or ""), str(body.get("error") or "")))
+        return True
+
+    if path == "/api/termux/resolve":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+            return True
+        handler._send_json(resolve_termux_error(db_path, int(body.get("id") or 0), str(body.get("status") or "resolved")))
         return True
 
     if path == "/api/command":
