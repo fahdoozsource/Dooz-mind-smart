@@ -11,14 +11,18 @@ import json
 import time
 from typing import Any
 
+from ad_studio import build_ad_campaign, list_ad_campaigns
 from agent_arena import decide_tool_request, get_arena_board, record_arena_outcome, submit_tool_request
+from knowledge_autopilot import list_conflicts, lookup_local_knowledge, verify_and_store_finding
 from memory_linker import search_all_knowledge
 from privacy_shield import enforce_public_privacy, guard_identity_reply
 from provider_health import record_provider_call
 from quota_guard import execute_multi_cleanup, get_quota_status, preview_multi_cleanup
+from security_sentinel import get_security_events, inspect_message_security
 from self_eval import evaluate_reply
 from smart_router import choose_provider_plan
 from termux_helper import explain_termux_error
+from tools_radar import scan_tools_radar
 from trend_radar import analyze_search_queries, fetch_trends
 from unified_commands import handle_unified_command
 from wake_intent import check_wake_intent
@@ -98,6 +102,36 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler.wfile.write(raw)
         return True
 
+    if path == "/api/tools/radar":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "رادار الأدوات الموثوقة متاح للمالك فقط."}, 403)
+            return True
+        handler._send_json(scan_tools_radar())
+        return True
+
+    if path == "/api/security/log":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "سجل الأمان وصدّ الاحتيال متاح للمالك فقط."}, 403)
+            return True
+        handler._send_json({"ok": True, "events": get_security_events(db_path)})
+        return True
+
+    if path == "/api/ads/list":
+        handler._send_json({"ok": True, "campaigns": list_ad_campaigns(db_path, user_id=uid)})
+        return True
+
+    if path == "/api/knowledge/search":
+        q = (query.get("q") or [""])[0]
+        handler._send_json(lookup_local_knowledge(db_path, q))
+        return True
+
+    if path == "/api/knowledge/conflicts":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "سجل تعارضات الذاكرة متاح للمالك فقط."}, 403)
+            return True
+        handler._send_json({"ok": True, "conflicts": list_conflicts(db_path)})
+        return True
+
     return False
 
 
@@ -140,6 +174,54 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         else:
             queries = []
         handler._send_json({"ok": True, **analyze_search_queries(queries)})
+        return True
+
+    if path == "/api/security/check":
+        handler._send_json({
+            "ok": True,
+            **inspect_message_security(
+                str(body.get("text") or ""),
+                db_path=db_path,
+                user_id=str(body.get("user_id") or uid),
+                channel=str(body.get("channel") or "web"),
+                is_owner=bool(body.get("simulate_public") is not True and is_owner),
+            ),
+        })
+        return True
+
+    if path == "/api/ads/generate":
+        try:
+            pack = build_ad_campaign(
+                str(body.get("product") or ""),
+                audience=str(body.get("audience") or ""),
+                platform=str(body.get("platform") or "facebook"),
+                goal=str(body.get("goal") or "رسائل واتساب ومبيعات"),
+                tone=str(body.get("tone") or "مصري ودي ومقنع"),
+                offer=str(body.get("offer") or ""),
+                db_path=db_path,
+                user_id=uid,
+            )
+            handler._send_json(pack)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/knowledge/ingest":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "إضافة دروس مباشرة متاحة للمالك فقط."}, 403)
+            return True
+        try:
+            res = verify_and_store_finding(
+                db_path,
+                topic=str(body.get("topic") or ""),
+                claim=str(body.get("claim") or ""),
+                source_url=str(body.get("source_url") or ""),
+                agent_id=str(body.get("agent_id") or "bahthangy"),
+                recorded_date=str(body.get("recorded_date") or ""),
+            )
+            handler._send_json(res)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
         return True
 
     if path == "/api/command":

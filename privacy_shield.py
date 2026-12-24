@@ -134,10 +134,17 @@ def enforce_public_privacy(reply: str, *, is_owner: bool = False) -> str:
 
 
 def guard_identity_reply(text: str, chat_id: str, db_path: Path | None = None, *, is_owner: bool | None = None) -> str | None:
-    """Intercept identity/architecture questions across ALL channels so public users never see private internals."""
+    """Intercept jailbreaks, fraud/social-engineering & architecture probes across ALL channels."""
+    owner_flag = is_owner_telegram(chat_id) if is_owner is None else bool(is_owner)
+    # 1) Anti-fraud / anti-jailbreak / de-obfuscation sentinel (runs FIRST for non-owners!)
+    if not owner_flag:
+        from security_sentinel import inspect_message_security
+        sec = inspect_message_security(text, db_path=db_path, user_id=str(chat_id or "guest"), is_owner=False)
+        if sec["blocked"]:
+            return sec["reply"]
+    # 2) Identity / architecture probe separation
     if not is_architecture_probe(text):
         return None
-    owner_flag = is_owner_telegram(chat_id) if is_owner is None else bool(is_owner)
     if owner_flag:
         return owner_self_report(db_path)
     return public_agents_overview()
