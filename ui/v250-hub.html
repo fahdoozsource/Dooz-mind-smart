@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>مركز زميل الذكي — ZiMiL v2.4.4</title>
+  <title>مركز زميل الذكي — ZiMiL v2.4.5</title>
   <style>
     :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
     * { box-sizing:border-box; }
@@ -38,7 +38,7 @@
 </head>
 <body>
   <header>
-    <h1>🚀 مركز زميل الذكي <span class="muted">v2.4.4</span></h1>
+    <h1>⌘ مركز تحكم ZiMiL <span class="muted">v2.4.5</span></h1>
     <nav>
       <a href="/">الرئيسية</a>
       <a href="/logic-lab">مختبر المنطق</a>
@@ -48,9 +48,13 @@
     </nav>
   </header>
   <main>
+    <div class="card" id="daily-goals-card" style="margin-bottom:12px;">
+      <h3>🎯 أولويات يومك (أوفلاين — 0 API)</h3>
+      <div id="daily-goals-out" class="muted">جاري قراءة أهم 3 أولويات من ذاكرتك المحلية...</div>
+    </div>
     <div id="apk-banner" class="tg-box" style="margin-bottom:12px;">
       <div>
-        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.4</span></strong>
+        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.5</span></strong>
         <div id="apk-note" class="muted">رابط متحدّث دائماً بأحدث التعديلات والميزات — اضغط للتنزيل والتثبيت المباشر على هاتفك.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -229,7 +233,7 @@
         <div id="tr-out" class="muted"></div>
       </div>
       <div class="card">
-        <h3>🎤 جرّب فلتر النداء «يا زميلي» (اختبار نصي — المايك المباشر من الصفحة الرئيسية)</h3>
+        <h3>🎤 جرّب فلتر النداء الصارم (يقبل فقط: «يا زميل رد» أو «بقول لك يا زميل»)</h3>
         <div style="display:flex;gap:6px;">
           <input id="wk-txt" placeholder="مثال: إيه يا زميلي افتح الكاميرا — أو: إيه يا زميلي عامل إيه" />
           <button class="btn" id="btn-wk-test">اختبار</button>
@@ -344,6 +348,6 @@
       </div>
     </section>
   </main>
-  <script src="/v250-hub.js?v=2.4.4"></script>
+  <script src="/v250-hub.js?v=2.4.5"></script>
 </body>
 </html>

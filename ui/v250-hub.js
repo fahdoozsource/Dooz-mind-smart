@@ -483,7 +483,7 @@
     if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
   }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.4.4');
+    const d = await api('/api/apk/latest?client_version=2.4.5');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;
@@ -497,3 +497,12 @@
   loadApkBanner();
   loadMatrices();
 })();
+
+  if (document.getElementById('daily-goals-out')) {
+    api('/api/goals/daily').then((d) => {
+      if (!d.ok) return;
+      document.getElementById('daily-goals-out').innerHTML = (d.priorities || []).map((p) =>
+        `<div class="item"><div><strong>[${esc(p.kind)}] ${esc(p.title)}</strong><div class="muted">${esc(p.detail)}</div></div></div>`
+      ).join('');
+    }).catch(() => {});
+  }

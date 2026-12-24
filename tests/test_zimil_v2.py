@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.4")
+        self.assertEqual(config.APP_VERSION, "2.4.5")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -40,7 +40,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 15)
+        self.assertEqual(len(agents.AGENT_ROSTER), 16)
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -242,7 +242,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         from tools.registry import ToolRegistry
 
         # 13 agents including المِستر, مرايا, HR أفندي, غربال, and مختبرجي
-        self.assertEqual(len(AGENT_ROSTER), 15)
+        self.assertEqual(len(AGENT_ROSTER), 16)
         for aid in ("mohaqqeqko", "nafsangy", "hr_modarreb", "moragaa", "mokhtabargy"):
             self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
@@ -331,12 +331,12 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.4")
+        self.assertEqual(health["version"], "2.4.5")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 15)
+        self.assertEqual(len(ag["agents"]), 16)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -796,7 +796,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self._req("POST", "/api/agents/attempt", {"agent_id": "mohandisko", "ok_first_try": True, "attempts": 1})
         st_lb, lb = self._req("GET", "/api/agents/leaderboard")
         self.assertEqual(st_lb, 200)
-        self.assertEqual(len(lb["items"]), 15)
+        self.assertEqual(len(lb["items"]), 16)
         self.assertGreaterEqual(len(lb["coaching_queue"]), 1)
 
         # 3) Multi-gender Arabic/English voice preset catalog incl. Sherpa-ONNX option
@@ -874,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.4.4", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.5", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1048,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.4")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.5")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1605,8 +1605,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.4.4")
-        self.assertEqual(len(agents.AGENT_ROSTER), 15)
+        self.assertEqual(config.APP_VERSION, "2.4.5")
+        self.assertEqual(len(agents.AGENT_ROSTER), 16)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
 
@@ -1627,7 +1627,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.4.4", own)
+            self.assertIn("v2.4.5", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1706,7 +1706,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/arena/board", timeout=5) as r:
             bd = json.loads(r.read().decode("utf-8"))
         self.assertTrue(bd["ok"])
-        self.assertEqual(len(bd["board"]), 15)
+        self.assertEqual(len(bd["board"]), 16)
 
     def test_v242_unified_commands_logo_cleanup_android_and_mirsaad(self) -> None:
         import agents
@@ -1753,21 +1753,21 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from trend_radar import analyze_search_queries, fetch_trends
         from wake_intent import check_wake_intent
 
-        # 1) Smart wake intent: triggers on real assistant calls, stays SILENT on human friend talk
+        # 1) STRICT 2-phrase wake intent: triggers ONLY on «يا زميل رد» or «بقول لك يا زميل»
         with tempfile.TemporaryDirectory() as td:
             w_db = Path(td) / "wake.sqlite3"
-            w_cmd = check_wake_intent("إيه يا زميلي افتح الكاميرا", db_path=w_db)
+            w_cmd = check_wake_intent("يا زميل رد افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_cmd["should_reply"])
             self.assertEqual(w_cmd["mode"], "execute")
 
-            r1 = check_wake_intent("رد يا زميلي", db_path=w_db)
-            r2 = check_wake_intent("رد يا زميلي", db_path=w_db)
+            r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
+            r2 = check_wake_intent("بقولك يا زميل", db_path=w_db)
             self.assertTrue(r1["should_reply"] and r2["should_reply"])
             self.assertNotEqual(r1["ack_reply"], r2["ack_reply"])  # No immediate repeat!
 
             w_friend = check_wake_intent("إيه يا زميلي عامل إيه فينك امبارح", db_path=w_db)
             self.assertFalse(w_friend["should_reply"])
-            self.assertEqual(w_friend["mode"], "silent")
+            self.assertEqual(w_friend["mode"], "ignore")
 
             w_third = check_wake_intent("واحد زميلي قالي امبارح على القهوة", db_path=w_db)
             self.assertFalse(w_third["should_reply"])
@@ -1785,7 +1785,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.4.4", md)
+        self.assertIn("ZiMiL v2.4.5", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -2015,7 +2015,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
 
         # 1) 15th specialist بنّاء exists & routes website/app/game/desktop requests cleanly
-        self.assertEqual(len(agents.AGENT_ROSTER), 15)
+        self.assertEqual(len(agents.AGENT_ROSTER), 16)
         b = agents.get_agent("bannaa")
         self.assertEqual(b["name"], "بنّاء")
         routed = agents.assign_agents("اعمل لعبة 2D احترافية")
@@ -2178,7 +2178,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("generate_android_icons.py", Path(".github/workflows/build-apk.yml").read_text(encoding="utf-8"))
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("arena-clean", idx)
-        self.assertIn("الوكلاء (15)", idx)
+        self.assertIn("الوكلاء (16)", idx)
         self.assertIn('id="zmode-select"', idx)
         zv = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
         self.assertIn("fetch('/chat'", zv)
@@ -2201,6 +2201,60 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             method="POST",
         )
         with urllib.request.urlopen(req_cv, timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+
+    def test_v245_music_studio_strict_wake_holo_core_vision_and_goals(self) -> None:
+        from agents import AGENT_ROSTER, assign_agents
+        from goal_radar import build_daily_priorities
+        from music_studio import draft_song, list_music_genres, produce_song
+        from wake_intent import evaluate_wake_intent
+
+        # 1) STRICT 2-phrase wake word ONLY («يا زميل رد» / «بقول لك يا زميل»)
+        self.assertTrue(evaluate_wake_intent("يا زميل رد")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("يا زميلي عامل إيه")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("يا زميلي")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("إيه يا زميلي افتح كاميرا")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("hey zimil")["should_reply"])
+
+        # 2) Agent #16 `موزّع` (`music_studio.py`): Draft -> Approval Gate -> Real WAV + Suno prompt
+        self.assertEqual(len(AGENT_ROSTER), 16)
+        self.assertEqual(assign_agents("اعمل اغنية رومانسية عن السفر")["specialist"]["id"], "muzawzea")
+        self.assertGreaterEqual(len(list_music_genres()), 12)
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "v245.sqlite3"
+            dr = draft_song(db, "السفر بالليل", genre="مهرجانات", dialect="egyptian")
+            self.assertEqual(dr["status"], "awaiting_approval")
+            self.assertIn("suno_prompt", dr)
+            # Must refuse unapproved production!
+            blocked = produce_song(db, dr["id"], approved=False)
+            self.assertFalse(blocked["ok"])
+            ok_prod = produce_song(db, dr["id"], out_dir=Path(td) / "mp", approved=True)
+            self.assertTrue(ok_prod["ok"])
+            wav = Path(ok_prod["wav_path"])
+            self.assertTrue(wav.is_file() and wav.stat().st_size > 10000)
+
+            # 3) Daily Priorities (0 API)
+            gp = build_daily_priorities(db)
+            self.assertTrue(gp["ok"] and gp["api_saved"])
+            self.assertGreaterEqual(len(gp["priorities"]), 1)
+
+        # 4) Holographic AI Core + Vision Camera/Screen Share + Music UI wired
+        av_js = Path("ui/zimil-avatar.js").read_text(encoding="utf-8")
+        self.assertIn("za-holo-core", av_js)
+        self.assertNotIn('class="za-bot"', av_js)
+        zv_js = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
+        self.assertIn("getDisplayMedia", zv_js)
+        self.assertIn("/api/music/draft", zv_js)
+        self.assertIn("/api/music/produce", zv_js)
+        self.assertTrue(Path("builder_studio.py").is_file())  # Untouched per owner!
+
+        # 5) Live HTTP endpoints
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/music/genres", timeout=5) as r:
+            self.assertGreaterEqual(len(json.loads(r.read().decode("utf-8"))["genres"]), 12)
+        with urllib.request.urlopen(base + "/api/goals/daily", timeout=5) as r:
             self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
 
 if __name__ == "__main__":
