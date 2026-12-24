@@ -1,4 +1,4 @@
-"""Zimil Ai v2.3.0 Suite: Multi-provider free guide, model quality benchmark, per-agent memory & voting, Practice Mode, Periodic Auditor, and Video Storyboard generator."""
+"""ZiMiL v2.3.0 Suite: Multi-provider free guide, model quality benchmark, per-agent memory & voting, Practice Mode, Periodic Auditor, and Video Storyboard generator."""
 
 from __future__ import annotations
 
@@ -1696,7 +1696,7 @@ def build_daily_digest_text(memory_store: Any, db_path: Path) -> str:
     docs = list_personal_docs(db_path)
     coach = ", ".join(lb["coaching_queue"]) if lb["coaching_queue"] else "الجميع ممتاز"
     return (
-        "📊 ملخص Zimil Ai اليومي\n"
+        "📊 ملخص ZiMiL اليومي\n"
         f"• دروس موثّقة: {sav['verified_lessons']} | وصفات مجربة: {sav['playbooks_count']}\n"
         f"• ملفات مفهرسة محلياً: {len(docs)}\n"
         f"• استدعاءات API موفّرة: {sav['estimated_api_calls_saved']} (~{sav['estimated_tokens_saved']} توكن)\n"

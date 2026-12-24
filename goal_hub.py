@@ -1,4 +1,4 @@
-"""Zimil Ai v2.3.7 Modular Engine:
+"""ZiMiL v2.3.7 Modular Engine:
 - Multi-Step Goal Engine (decomposes big goals across the 13 agents with approval gates)
 - Zimil Hub (safe curated Brain Pack marketplace with حارس + غربال security scan & voting)
 """

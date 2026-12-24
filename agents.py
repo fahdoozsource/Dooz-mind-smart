@@ -1,4 +1,4 @@
-"""13-Agent Non-Overlapping Team Orchestrator for Zimil Ai (زميل الذكاء الاصطناعي)."""
+"""14-Agent Non-Overlapping Team Orchestrator for ZiMiL (زميل)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from typing import Any
 
-# Official 13 specialized agents — each strictly owns ONE office (zero overlap).
+# Official 14 specialized agents — each strictly owns ONE office (zero overlap).
 AGENT_ROSTER: list[dict[str, str]] = [
     {
         "id": "bashmodeer",
@@ -141,6 +141,16 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#38ef7d",
         "description": "يشغّل فحوصات الكود واختبارات الجودة للنماذج الجديدة (السرعة، العربي، الكود/JSON) قبل ما أي حاجة تتسلّم لك.",
     },
+    {
+        "id": "meezan",
+        "name": "ميزان",
+        "role": "القانون العالمي والمحلي والحقوق وتبسيط العقود (توعية قانونية فقط)",
+        "office": "مكتب القانون والحقوق العالمية",
+        "boundaries": "يحلّل القوانين واللوائح والعقود والحقوق عالمياً ومحلياً للتوعية فقط — ليس محامياً مرخّصاً ولا يصدر استشارة قضائية ملزمة.",
+        "icon": "⚖️",
+        "color": "#eab308",
+        "description": "يلخّص الحقوق والالتزامات والقوانين المدنية والعملية والتجارية وحماية البيانات عالمياً ومحلياً، ويوضح بنود العقود والمخاطر المحتملة مع التوصية بمحامٍ مرخّص عند اللزوم.",
+    },
 ]
 
 _AGENT_MAP = {a["id"]: a for a in AGENT_ROSTER}
@@ -156,6 +166,7 @@ _BENCH_WORDS = ("اختبار سرعة", "اختبار جودة", "benchmark", "
 _MEMORY_WORDS = ("ذاكرة", "تفتكر", "تعلم", "اتعلم", "درس", "تذكر", "memory", "lesson", "remember", "ذات نفسي")
 _SEC_WORDS = ("أمان", "امان", "نسخ احتياطي", "درايف", "drive", "backup", "ثغرة", "مفتاح", "توكن", "token", "security", "حساب")
 _LINK_WORDS = ("افتح", "شغل", "اربط", "تطبيق", "أداة", "اداة", "تثبيت", "open", "install", "plugin", "termux", "remotion", "huggingface")
+_LAW_WORDS = ("قانون", "محامي", "محامى", "عقد", "عقود", "حقوق", "قضية", "محكمة", "دستور", "قانون العمل", "مادة قانون", "نزاع", "شرط جزائي", "contract", "legal", "law", "lawyer", "rights", "gdpr", "privacy policy", "copyright")
 
 _AMBIGUOUS_HINTS = ("اعمل لي مشروع", "اعمل تطبيق", "طورلي كله", "غير كل حاجة", "ابنيلي نظام", "عدّل كله")
 
@@ -175,6 +186,8 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         specialist = "moragaa"
     elif any(w in low for w in _BENCH_WORDS):
         specialist = "mokhtabargy"
+    elif any(w in low for w in _LAW_WORDS):
+        specialist = "meezan"
     elif any(w in low for w in _BEHAVIOR_WORDS):
         specialist = "nafsangy"
     elif has_media or any(w in low for w in _MEDIA_WORDS):

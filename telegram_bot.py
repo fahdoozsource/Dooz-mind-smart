@@ -1,4 +1,4 @@
-"""Zimil Ai v2.5.0 Modular Telegram Bot Handler (`telegram_bot.py`):
+"""ZiMiL v2.4.2 Modular Telegram Bot Handler (`telegram_bot.py`):
 - Supports text messages, REAL Telegram voice notes (`message.voice`), and structured commands:
   `/start`, `/help`, `/voice` (toggle Arabic spoken reply), `/reset`, `/plan <text>`,
   `/remind <title> | <YYYY-MM-DD>` (creates cross-channel synced reminder when owner chat matches).
@@ -102,7 +102,7 @@ def handle_bot_command(text: str, chat_id: str, db_path: Path, user_id: str = "o
         return {
             "command": "start",
             "reply": (
-                "أهلاً بيك في Zimil Ai (زميل)!\n"
+                "أهلاً بيك في ZiMiL (زميل)!\n"
                 "ابعتلي أي سؤال بنص أو بفويس نوت بالعربي (حتى 4MB) وهساعدك فوراً.\n"
                 "جرّب /help لمعرفة كل الأوامر السريعة."
             ),
@@ -239,7 +239,9 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
 def send_telegram_reply(token: str, chat_id: str, text: str) -> bool:
     if not token or not chat_id or not text:
         return False
-    res = _tg_api_json(token, "sendMessage", {"chat_id": chat_id, "text": text[:3800]}, timeout=8)
+    from privacy_shield import strip_telegram_markdown
+    clean = strip_telegram_markdown(text)[:3800]
+    res = _tg_api_json(token, "sendMessage", {"chat_id": chat_id, "text": clean}, timeout=8)
     return bool(res.get("ok"))
 
 

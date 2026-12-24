@@ -1,4 +1,4 @@
-"""Zimil Ai v2.6.0 Smart Task Router (`smart_router.py`):
+"""ZiMiL v2.4.2 Smart Task Router (`smart_router.py`):
 Classifies the user's request (`reasoning` | `voice` | `search` | `code` | `quick`)
 and ranks healthy configured free providers using live local `provider_health.py`
 metrics — ZERO extra API calls burned!

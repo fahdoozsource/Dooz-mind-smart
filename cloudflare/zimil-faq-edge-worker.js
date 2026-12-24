@@ -1,5 +1,5 @@
 /**
- * Zimil Ai — Public FAQ Edge Cache Cloudflare Worker (v2.3.4)
+ * ZiMiL — Public FAQ Edge Cache Cloudflare Worker (v2.3.4)
  * Purpose: Sits in front of /api/guest/chat for external sites (e.g., Dooz Fix Phone).
  * - Answers repeated visitor questions from Cloudflare Cache in ~20ms (even if Termux is sleeping!).
  * - Keeps ZIMIL_GUEST_URL strictly server-side (env secret — NEVER exposed to the browser!).

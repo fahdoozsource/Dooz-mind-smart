@@ -1,4 +1,4 @@
-"""Zimil Ai v2.4.1 Modular Route Dispatcher (`web_routes_hub.py`).
+"""ZiMiL v2.4.1 Modular Route Dispatcher (`web_routes_hub.py`).
 Extracted from legacy `web_app.py` to keep `web_app.py` smaller, cleaner, and easier to maintain.
 Handles:
 - Goals, Hub Packs, Starter & Shared Brain, Auto-Sync, Anonymous Analytics

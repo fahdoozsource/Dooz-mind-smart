@@ -1,4 +1,4 @@
-"""Zimil Ai v2.5.0 Knowledge & Productivity Tools (`knowledge_tools.py`):
+"""ZiMiL v2.4.2 Knowledge & Productivity Tools (`knowledge_tools.py`):
 - #7 Voice → Action Plan (turn rambling transcript into 3-line summary + prioritized tasks + dates + gaps)
 - #8 Isolated Workspaces (`workspaces` table: شغلي / الصيانة / أفكار تطبيقات / حياتي)
 - #9 Spaced Repetition Flashcards (`flashcards` table: 1d → 3d → 7d → 14d → 30d)
@@ -247,7 +247,7 @@ def digest_text_or_url(source_text: str = "", url: str = "") -> dict[str, Any]:
         u = str(url).strip()
         if not _is_safe_public_url(u):
             raise ValueError("الرابط غير مسموح به (يجب أن يكون رابط HTTP/HTTPS عام وآمن).")
-        req = urllib.request.Request(u, headers={"User-Agent": "ZimilAi-Digest/2.5.0"})
+        req = urllib.request.Request(u, headers={"User-Agent": "ZiMiL-Digest/2.4.2"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             ctype = str(resp.headers.get("Content-Type") or "").lower()
             data = resp.read(250_000)

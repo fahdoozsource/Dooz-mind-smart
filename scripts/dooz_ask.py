@@ -24,7 +24,7 @@ except Exception:
 # Built-in offline fallback dictionary so `dooz ask` still works with zero API keys / no internet.
 OFFLINE_INTENTS: list[tuple[tuple[str, ...], str, str]] = [
     (("update", "pull", "تحديث", "حدث"), "dooz update", "Pull latest updates from GitHub, run tests, and restart Zimil."),
-    (("start", "run", "شغل", "تشغيل"), "dooz", "Start Zimil Ai server locally."),
+    (("start", "run", "شغل", "تشغيل"), "dooz", "Start ZiMiL server locally."),
     (("stop", "kill", "اقفل", "وقف", "ايقاف"), "dooz stop", "Stop the running Zimil server."),
     (("status", "health", "حالة", "شغال"), "dooz status", "Show server status and recent logs."),
     (("log", "logs", "سجل"), "dooz logs", "Follow the live Zimil server log."),

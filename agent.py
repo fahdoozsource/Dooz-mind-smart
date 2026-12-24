@@ -1,4 +1,4 @@
-"""Zimil DooZ (زميل دوز) — guarded CLI agent wired to the shared router, memory, and tools."""
+"""ZiMiL (زميل) — guarded CLI agent wired to the shared router, memory, and tools."""
 
 from __future__ import annotations
 

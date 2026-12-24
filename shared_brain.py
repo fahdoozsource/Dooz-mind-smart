@@ -1,4 +1,4 @@
-"""Zimil Ai v2.3.9 Modular Engine:
+"""ZiMiL v2.3.9 Modular Engine:
 - «العقل المشترك الآمن» (Safe Shared Brain): lets Zimil learn, reason, and stay continuously
   updated with verified general knowledge across ALL users while keeping private chats, notes,
   tasks, API keys, and personal profiles 100% isolated on each user's phone/account.

@@ -3,7 +3,7 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 
-echo "🔧 تجهيز Zimil DooZ (زميل دوز) في: ${REPO_DIR}"
+echo "🔧 تجهيز ZiMiL (زميل) في: ${REPO_DIR}"
 if command -v pkg >/dev/null 2>&1; then
   pkg update -y
   pkg install -y python git curl

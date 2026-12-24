@@ -678,7 +678,7 @@ class MemoryStore:
         return _enrich_lesson_row(dict(updated), now=now) if updated else None
 
     def _sync_markdown_log(self, kind: str, title: str, root_cause: str, fix: str, tags: str = "") -> None:
-        header = "# سجل الدروس والقرارات — Zimil DooZ (زميل دوز)\n\n"
+        header = "# سجل الدروس والقرارات — ZiMiL (زميل)\n\n"
         existing = self.md_log_path.read_text(encoding="utf-8") if self.md_log_path.exists() else header
         cause_part = f" | السبب: {root_cause}" if root_cause else ""
         tags_part = f" | وسوم: {tags}" if tags else ""
@@ -1125,7 +1125,7 @@ class MemoryStore:
                 return int(cur.rowcount)
 
 
-    # ---------------- Zimil DooZ v2.0.0: Decision Log (5-min Undo + 24h Display TTL) ----------------
+    # ---------------- ZiMiL v2.0.0: Decision Log (5-min Undo + 24h Display TTL) ----------------
 
     def record_decision(
         self,
@@ -1217,7 +1217,7 @@ class MemoryStore:
                 conn.commit()
                 return cur.rowcount > 0
 
-    # ---------------- Zimil DooZ v2.0.0: Auto-Learning Per-User Profile ----------------
+    # ---------------- ZiMiL v2.0.0: Auto-Learning Per-User Profile ----------------
 
     def upsert_profile_fact(
         self,
@@ -1323,7 +1323,7 @@ class MemoryStore:
                 updated.append("explicit_note")
         return updated
 
-    # ---------------- Zimil DooZ v2.0.0: Mistake Patterns (👎 -> مرصاد Loop) ----------------
+    # ---------------- ZiMiL v2.0.0: Mistake Patterns (👎 -> مرصاد Loop) ----------------
 
     def record_mistake_pattern(self, user_id: str, prompt_snippet: str, issue_note: str, model_id: str = "") -> int:
         init_db(self.db_path)
@@ -1352,7 +1352,7 @@ class MemoryStore:
                 ).fetchall()
         return [dict(r) for r in rows]
 
-    # ---------------- Zimil DooZ v2.0.0: 1-Box Natural-Language Lesson Parser ----------------
+    # ---------------- ZiMiL v2.0.0: 1-Box Natural-Language Lesson Parser ----------------
 
     def parse_natural_lesson(self, text: str) -> dict[str, Any]:
         raw = " ".join(str(text or "").split()).strip()
@@ -1400,7 +1400,7 @@ class MemoryStore:
             },
         }
 
-    # ---------------- Zimil DooZ v2.0.0: Free Model Radar ----------------
+    # ---------------- ZiMiL v2.0.0: Free Model Radar ----------------
 
     def save_discovered_models(self, items: list[dict[str, Any]]) -> int:
         init_db(self.db_path)
@@ -1481,7 +1481,7 @@ class MemoryStore:
                 conn.commit()
                 return {"ok": True, "model": dict(row), "status": new_status}
 
-    # ---------------- Zimil DooZ v2.0.0: Provider Benchmark & Learning Digest ----------------
+    # ---------------- ZiMiL v2.0.0: Provider Benchmark & Learning Digest ----------------
 
     def provider_benchmark(self, days: int = 14) -> list[dict[str, Any]]:
         init_db(self.db_path)
@@ -1611,7 +1611,7 @@ class MemoryStore:
             pass
         return out
 
-    # ---------------- Zimil DooZ v2.0.0: Isolated Per-User Connections ----------------
+    # ---------------- ZiMiL v2.0.0: Isolated Per-User Connections ----------------
 
     def save_user_connection(self, user_id: str, service: str, label: str = "", secret_value: str = "", meta: dict[str, Any] | None = None) -> dict[str, Any]:
         uid = (user_id or "owner").strip()[:64] or "owner"
@@ -2053,7 +2053,7 @@ class ChatStore:
                 lines.append(f"> مستودع GitHub المرتبط بالجلسة: `{chat['github_repo']}`")
                 lines.append("")
             for msg in chat.get("messages") or []:
-                who = "أنت" if msg.get("role") == "user" else "Zimil DooZ (زميل دوز)"
+                who = "أنت" if msg.get("role") == "user" else "ZiMiL (زميل)"
                 lines.append(f"## {who}")
                 lines.append("")
                 lines.append(str(msg.get("content") or ""))
@@ -2499,7 +2499,7 @@ class ModelRouter:
         if ctx.source == "guest":
             return {
                 "reply": (
-                    "أهلاً بك في **Zimil Ai**! 👋 أنا حالياً في وضع الرد السريع المعزول للضيوف — "
+                    "أهلاً بك في **ZiMiL**! 👋 أنا حالياً في وضع الرد السريع المعزول للضيوف — "
                     "اكتب سؤالك العام أو استفسارك وسأساعدك فوراً بأمان (بدون أي أدوات أو وصول لملفات خاصة)."
                 ),
                 "source": "guest-local",
@@ -2694,7 +2694,7 @@ class ModelRouter:
             lessons_text = "\n".join(
                 f"- [{item['kind']}] {item['title']} | الحل: {item['fix']}" for item in relevant
             )
-            sections.append("ذاكرة Zimil DooZ المُتحقَّق منها والمرتبطة بالمهمة:\n" + lessons_text)
+            sections.append("ذاكرة ZiMiL المُتحقَّق منها والمرتبطة بالمهمة:\n" + lessons_text)
 
         if ctx is not None:
             prof_ctx = self.memory.profile_prompt_context(ctx.user_id)

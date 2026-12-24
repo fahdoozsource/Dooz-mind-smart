@@ -1,4 +1,4 @@
-"""Zimil Ai v2.6.0 Modular Route Dispatcher (`v260_routes.py`):
+"""ZiMiL v2.4.2 Modular Route Dispatcher (`v260_routes.py`):
 - `GET  /api/search/all?q=...`   → Hybrid BM25 cross-tool knowledge linker
 - `POST /api/eval/reply`         → Local Self-Eval Rubric + 1-tap fix prompt
 - `GET  /api/router/plan?q=...`  → Smart Task Router provider selection plan

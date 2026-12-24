@@ -16,7 +16,7 @@ fi
 
 SPOKEN="$(termux-speech-to-text || true)"
 if [ -z "$SPOKEN" ]; then
-  command -v termux-notification >/dev/null 2>&1 && termux-notification --title "Zimil Ai" --content "No speech captured." || true
+  command -v termux-notification >/dev/null 2>&1 && termux-notification --title "ZiMiL" --content "No speech captured." || true
   exit 0
 fi
 
@@ -29,5 +29,5 @@ print(res.get('message') or res.get('prompt_ar') or res.get('error') or 'Done')
 
 echo "$MSG"
 if command -v termux-notification >/dev/null 2>&1; then
-  termux-notification --title "Zimil Ai Voice" --content "$MSG" || true
+  termux-notification --title "ZiMiL Voice" --content "$MSG" || true
 fi

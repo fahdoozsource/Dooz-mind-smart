@@ -1,4 +1,4 @@
-"""Zimil Ai v2.5.0 Unified Cross-Channel Synced Reminders (`sync_reminders.py`):
+"""ZiMiL v2.4.2 Unified Cross-Channel Synced Reminders (`sync_reminders.py`):
 Single SQLite source of truth for bills, renewals, warranties, appointments, and tasks.
 Create/edit/snooze/complete from ANY channel (Web UI, PWA Service Worker, Telegram Bot,
 or external Calendar via live `.ics` subscription) — every change bumps `version` &
@@ -230,9 +230,9 @@ def export_ics_feed(db_path: Path, user_id: str) -> str:
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Zimil Ai//Synced Reminders v2.5.0//AR",
+        "PRODID:-//ZiMiL//Synced Reminders v2.4.2//AR",
         "CALSCALE:GREGORIAN",
-        "X-WR-CALNAME:Zimil Ai تذكيرات متزامنة",
+        "X-WR-CALNAME:ZiMiL تذكيرات متزامنة",
     ]
     for it in data["items"]:
         if it["status"] in ("done", "deleted"):

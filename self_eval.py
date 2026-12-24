@@ -1,4 +1,4 @@
-"""Zimil Ai v2.6.0 Local Self-Eval Rubric (`self_eval.py`):
+"""ZiMiL v2.4.2 Local Self-Eval Rubric (`self_eval.py`):
 Fast, zero-quota deterministic quality check on any (question, reply) pair:
 - Coverage: did the reply address the key question words?
 - Evidence/Honesty: flags fake/absolute certainty claims (e.g. "200%", "مضمون 100%").

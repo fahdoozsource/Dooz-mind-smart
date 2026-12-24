@@ -1,4 +1,4 @@
-"""Zimil Ai v2.5.0 Provider Quota & Health Meter (`provider_health.py`):
+"""ZiMiL v2.4.2 Provider Quota & Health Meter (`provider_health.py`):
 Tracks real latency, call counts, and rate-limit/error signals locally in SQLite
 with ZERO extra API calls burned and ZERO secrets stored.
 """

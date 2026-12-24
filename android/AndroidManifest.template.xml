@@ -9,11 +9,11 @@
 
     <application
         android:allowBackup="false"
-        android:label="Zimil Ai"
+        android:label="ZiMiL"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false">
 
-        <!-- Default launcher (public brand: Zimil Ai) -->
+        <!-- Default launcher (public brand: ZiMiL) -->
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
