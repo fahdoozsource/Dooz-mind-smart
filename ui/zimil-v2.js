@@ -1230,7 +1230,7 @@
       menuModal.innerHTML = `
         <div class="modal-card" style="max-width:420px;">
           <div class="card-row">
-            <h2 style="font-size:1rem;color:var(--accent);">القائمة المنظمة • Zimil DooZ</h2>
+            <h2 style="font-size:1rem;color:var(--accent);">القائمة المنظمة • ZiMiL</h2>
             <button class="icon-btn" type="button" id="top-menu-close">✕</button>
           </div>
           <div class="zimil-menu-group-title">المحادثة</div>
@@ -1296,7 +1296,7 @@
         const lbl = zEl('menu-lang-label');
         if (lbl) lbl.textContent = mode === 'auto' ? (isEn ? 'Lang: Auto' : 'اللغة: تلقائي') : (mode === 'en' ? 'Lang: English' : 'اللغة: عربي');
         const pr = zEl('prompt');
-        if (pr) pr.placeholder = isEn ? 'Message Zimil Ai...' : 'اكتب رسالتك';
+        if (pr) pr.placeholder = isEn ? 'Message ZiMiL...' : 'اكتب رسالتك';
         const nc = zEl('btn-new-chat');
         if (nc) nc.textContent = isEn ? '+ New' : '+ جديدة';
         const mbTxt = zEl('btn-top-menu')?.querySelector('span');
@@ -1513,7 +1513,7 @@
       liveOv.id = 'zimil-live-overlay';
       liveOv.innerHTML = `
         <div class="zlive-orb" id="zlive-orb"></div>
-        <div style="font-size:1.1rem;font-weight:800;">محادثة صوتية مباشرة — Zimil Ai</div>
+        <div style="font-size:1.1rem;font-weight:800;">محادثة صوتية مباشرة — ZiMiL</div>
         <div id="zlive-status" class="small-muted" style="max-width:320px;font-size:.86rem;">اضغط تحدث أو ابدأ بالكلام — ولو قاطعتني وأنا بتكلم هسمعك فوراً!</div>
         <div id="zlive-transcript" style="max-width:440px;min-height:44px;font-size:.88rem;color:#bae6fd;line-height:1.5;"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
@@ -1537,7 +1537,9 @@
           const pr = zEl('prompt');
           if (pr) pr.placeholder = m === 'agent'
             ? 'اكتب المهمة البرمجية أو البحثية العميقة للوكيل...'
-            : (m === 'research' ? 'اكتب موضوع البحث العميق (تقرير مصادر ومقارنات فقط بدون تعديل كود)...' : 'اكتب رسالتك');
+            : (m === 'builder'
+              ? 'اوصف الموقع أو التطبيق أو برنامج الكمبيوتر أو اللعبة اللي عايز بنّاء يبنيها بأحدث الأدوات...'
+              : (m === 'research' ? 'اكتب موضوع البحث العميق (تقرير مصادر ومقارنات فقط بدون تعديل كود)...' : 'اكتب رسالتك'));
         };
       });
       if (zEl('zp-close-panel')) zEl('zp-close-panel').onclick = () => document.querySelector('#zimil-mode-bar [data-zmode="chat"]')?.click();
@@ -1546,6 +1548,8 @@
         const pr = zEl('prompt');
         if (window._zimilMode === 'research' && pr && pr.value.trim() && !pr.value.startsWith('[🔍')) {
           pr.value = '[🔍 بحث عميق: قدّم تقريراً بمصادر موثقة وجداول مقارنة مبسطة فقط — ممنوع تعديل أي كود!]\n' + pr.value;
+        } else if (window._zimilMode === 'builder' && pr && pr.value.trim() && !pr.value.startsWith('[🏗️')) {
+          pr.value = '[🏗️ وضع البناء — بنّاء: ابنِ المشروع كاملاً بأحدث الأدوات المجانية الموثوقة بدون TODO، واذكر أي أداة ناقصة تحتاج موافقة المالك قبل التثبيت!]\n' + pr.value;
         }
       }, true);
 

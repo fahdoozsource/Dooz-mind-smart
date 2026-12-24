@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dooz tg-poll — ZERO-TUNNEL Telegram Long-Polling runner for Zimil Ai v2.6.0.
+"""dooz tg-poll — ZERO-TUNNEL Telegram Long-Polling runner for ZiMiL v2.4.2.
 
 Solves mobile ISP / trycloudflare DNS blocks permanently:
 - Calls `deleteWebhook` first (clean switch from webhook mode, zero duplicate replies!).

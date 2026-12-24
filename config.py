@@ -1,4 +1,4 @@
-"""Central configuration and environment loader for Zimil DooZ (زميل دوز)."""
+"""Central configuration and environment loader for ZiMiL (زميل)."""
 
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ CHATS_PATH = DATA_DIR / "chats_history.json"
 RUNTIME_CONFIG_PATH = DATA_DIR / "runtime_config.json"
 SERVER_LOG_PATH = DATA_DIR / "server.log"
 
-APP_NAME = "Zimil DooZ"
+APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.4.2"
 
 SKILLS_DIR = DATA_DIR / "skills"
 MAX_FALLBACK_MODELS = 20
@@ -409,7 +409,7 @@ def load_system_directive() -> str:
         except OSError:
             pass
     return (
-        "أنت Zimil DooZ (زميل دوز)، مساعد تقني ذكي ودقيق. اكتب بلغة عربية أو إنجليزية سليمة "
+        "أنت ZiMiL (زميل)، مساعد تقني ذكي ودقيق. اكتب بلغة عربية أو إنجليزية سليمة "
         "بلا أخطاء، ولا تخترع معلومات غير مؤكدة، وافصل كل كود في كتلة مستقلة بعنوان واضح."
     )
 

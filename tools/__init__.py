@@ -1,4 +1,4 @@
-"""Extensible tool and plugin system for Zimil DooZ (زميل دوز)."""
+"""Extensible tool and plugin system for ZiMiL (زميل)."""
 
 from tools.registry import ToolContext, ToolDefinition, ToolRegistry, build_default_registry
 

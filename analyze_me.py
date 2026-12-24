@@ -1,4 +1,4 @@
-"""Zimil Ai v2.3.9 Modular Engine:
+"""ZiMiL v2.3.9 Modular Engine:
 - «حلّلني» (Analyze Me) interactive personality & style discovery coach powered by مرايا.
 - Supports BOTH Chat mode & Live Voice mode (with barge-in interruption + real AudioContext ms pauses).
 - Includes: (1) monthly progress timeline, (2) adaptive 1-step follow-ups, (3) real ms pause cues,

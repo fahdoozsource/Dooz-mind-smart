@@ -1,4 +1,4 @@
-/* Zimil Ai v2.5.0 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
+/* ZiMiL v2.4.2 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -130,7 +130,7 @@
       ? d.alerts.map((a) => `<div class="pill warn">${esc(a.message)}</div>`).join(' ')
       : '<span class="pill ok">مفيش فواتير أو مواعيد قريبة في الـ 3 أيام الجاية!</span>';
   };
-  // v2.6.0: Real browser/PWA local notifications (deduped in localStorage, 5-min gentle poll)
+  // v2.4.2: Real browser/PWA local notifications (deduped in localStorage, 5-min gentle poll)
   function notifyDueAlerts() {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     api('/api/reminders/alerts').then((d) => {
@@ -139,7 +139,7 @@
         const key = a.uid + ':' + a.stage;
         if (!seen[key]) {
           seen[key] = Date.now();
-          new Notification('Zimil Ai تذكير', { body: a.message });
+          new Notification('ZiMiL تذكير', { body: a.message });
         }
       });
       localStorage.setItem('zimil_seen_alerts', JSON.stringify(seen));
@@ -157,7 +157,7 @@
   }
   setInterval(notifyDueAlerts, 300000);
 
-  // v2.6.0: Hybrid BM25 Search + Smart Task Router + Live SSE Stream + Self-Eval Rubric
+  // v2.4.2: Hybrid BM25 Search + Smart Task Router + Live SSE Stream + Self-Eval Rubric
   if ($('btn-sr-run')) {
     $('btn-sr-run').onclick = async () => {
       const d = await api('/api/search/all?q=' + encodeURIComponent($('sr-q').value));
@@ -277,5 +277,200 @@
     }).join('');
   }
 
+  // v2.4.2: Agent Arena (Ranks, Fair 3-Strike Probation, Tool Approval Queue & Termux Error Explainer)
+  async function loadArena() {
+    const d = await api('/api/arena/board');
+    if (!d.ok) { $('ar-board').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
+    $('ar-board').innerHTML = (d.board || []).map((b) =>
+      `<div class="item"><div>${esc(b.rank_icon)} <strong>${esc(b.name)}</strong> <span class="pill">${esc(b.rank)}</span> ` +
+      `${b.probation ? '<span class="pill bad">تحت المراقبة</span>' : ''} ` +
+      `<div class="muted">${b.points} نقطة • مكافآت ${b.total_rewards} • أخطاء متتالية ${b.consecutive_errors}/3</div></div>` +
+      `<div style="display:flex;gap:4px;flex-wrap:wrap;">` +
+      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','reward')">+مكافأة</button>` +
+      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','saver_badge')">⚡توفير</button>` +
+      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','pardon')">عفو</button></div></div>`
+    ).join('');
+    $('ar-events').innerHTML = (d.events || []).slice(0, 8).map((e) =>
+      `<div class="item"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.action)}</span> ${esc(e.reason)}</div><span class="pill">${e.delta >= 0 ? '+' + e.delta : e.delta}</span></div>`
+    ).join('') || '<span class="muted">لا توجد أحداث مسجلة بعد.</span>';
+    $('ar-tools').innerHTML = (d.tool_requests || []).map((q) =>
+      `<div class="item"><div><strong>${esc(q.tool_name)}</strong> <span class="pill">${esc(q.status)}</span><div class="muted">${esc(q.why)}</div>${q.install_cmd ? `<code>${esc(q.install_cmd)}</code>` : ''}</div>` +
+      (q.status === 'pending' ? `<div style="display:flex;gap:4px;"><button class="btn" onclick="window._arTool(${q.id},true)">موافق</button><button class="btn sec" onclick="window._arTool(${q.id},false)">رفض</button></div>` : '') +
+      `</div>`
+    ).join('') || '<span class="muted">لا توجد طلبات أدوات معلّقة حالياً.</span>';
+  }
+  window._arAct = async (id, act) => {
+    const reason = act === 'pardon' ? 'عفو يدوي من المالك' : (act === 'saver_badge' ? 'توفير ممتاز للتوكن والبطارية' : 'أداء ممتاز وموثّق');
+    await api('/api/arena/action', { method: 'POST', body: JSON.stringify({ agent_id: id, action: act, reason }) });
+    loadArena();
+  };
+  window._arTool = async (id, ok) => {
+    await api('/api/tools/decide', { method: 'POST', body: JSON.stringify({ id, approve: ok }) });
+    loadArena();
+  };
+  if ($('btn-ar-load')) $('btn-ar-load').onclick = loadArena;
+  if ($('btn-tx-explain')) {
+    $('btn-tx-explain').onclick = async () => {
+      const d = await api('/api/termux/explain', { method: 'POST', body: JSON.stringify({ error: $('tx-err').value }) });
+      $('tx-out').innerHTML = `<div class="item"><div><strong>الغلط فين:</strong> ${esc(d.where)}<div class="muted">${esc(d.why)}</div><div style="margin-top:6px;">${(d.steps || []).map((s) => `• ${esc(s)}`).join('<br/>')}</div></div></div>`;
+    };
+  }
+  if ($('btn-cl-prev')) {
+    $('btn-cl-prev').onclick = async () => {
+      const d = await api('/api/cleanup/preview');
+      $('cl-out').textContent = d.message || d.error || '';
+    };
+  }
+  if ($('btn-cl-go')) {
+    $('btn-cl-go').onclick = async () => {
+      if (!confirm('متأكد تمسح الملفات المؤقتة بعد حفظ ملخص معلوماتها في الذاكرة الأوفلاين؟')) return;
+      const d = await api('/api/cleanup/execute', { method: 'POST', body: JSON.stringify({ confirmed: true }) });
+      $('cl-out').textContent = d.ok ? `تم التنظيف بأمان: اتمسح ${d.deleted} ملف (${d.freed_kb} KB) بعد حفظ الملخص.` : (d.error || '');
+    };
+  }
+  if ($('btn-uc-run')) {
+    $('btn-uc-run').onclick = async () => {
+      const d = await api('/api/command', { method: 'POST', body: JSON.stringify({ command: $('uc-cmd').value, channel: 'web' }) });
+      $('uc-out').innerHTML = `<div class="item" style="white-space:pre-wrap;">${esc(d.reply || d.error || '')}</div>`;
+    };
+  }
+  if ($('btn-tr-load')) {
+    $('btn-tr-load').onclick = async () => {
+      $('tr-out').textContent = 'جاري جلب الترندات وتحليل نية البحث...';
+      const d = await api(`/api/trends?geo=${encodeURIComponent($('tr-geo').value)}&mode=${encodeURIComponent($('tr-mode').value)}`);
+      if (!d.ok) { $('tr-out').textContent = d.error || 'تعذر التحميل.'; return; }
+      const list = (d.trends || []).map((t, i) =>
+        `<div class="item"><div><strong>${i + 1}. ${esc(t.title)}</strong><div class="muted">${esc(t.traffic)} • ${esc(t.intent_label)}</div></div></div>`
+      ).join('') || `<div class="muted">${esc(d.note || 'لا توجد بيانات')}</div>`;
+      const dom = d.analysis && d.analysis.dominant_intent ? `<div class="pill" style="margin-bottom:6px;">النية السائدة: ${esc(d.analysis.dominant_intent)} (${esc(d.source_status)})</div>` : '';
+      $('tr-out').innerHTML = dom + list;
+    };
+  }
+  if ($('btn-wk-test')) {
+    $('btn-wk-test').onclick = async () => {
+      const d = await api('/api/wake/check', { method: 'POST', body: JSON.stringify({ text: $('wk-txt').value }) });
+      const badge = d.should_reply ? `<span class="pill">هيرد (${esc(d.mode)})</span>` : '<span class="pill warn">هيفضل ساكت (مش موجه ليه)</span>';
+      $('wk-out').innerHTML = `<div class="item"><div>${badge} ${d.ack_reply ? `<strong>${esc(d.ack_reply)}</strong>` : ''}<div class="muted">الثقة: ${Math.round((d.confidence || 0) * 100)}% • ${(d.reasons || []).map(esc).join(' | ')}</div></div></div>`;
+    };
+  }
+  if ($('btn-trd-scan')) {
+    $('btn-trd-scan').onclick = async () => {
+      const d = await api('/api/tools/radar');
+      if (!d.ok) { $('trd-out').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
+      const head = `<div class="pill" style="margin-bottom:6px;">مثبّت: ${d.installed_count} • ناقص: ${d.missing_count} • APK مستقبلي: ${d.apk_planned_count}</div>` +
+        `<div class="item"><div><strong>أمر التثبيت المدمج (بعد موافقتك فقط):</strong><br/><code>${esc(d.combined_install_cmd)}</code></div></div>`;
+      const rows = (d.tools || []).map((t) => {
+        const b = t.status === 'installed' ? '✅ مثبّت' : (t.status === 'apk_planned' ? '📦 APK' : '⬜ ناقص');
+        return `<div class="item"><div><strong>${b} ${esc(t.name)}</strong> <span class="pill">${esc(t.source)}</span><div class="muted">${esc(t.why)}<br/>بديل مجاني: ${esc(t.free_alt)}</div><code>${esc(t.install_cmd)}</code></div></div>`;
+      }).join('');
+      $('trd-out').innerHTML = head + rows;
+    };
+  }
+  if ($('btn-ad-gen')) {
+    $('btn-ad-gen').onclick = async () => {
+      const d = await api('/api/ads/generate', { method: 'POST', body: JSON.stringify({ product: $('ad-prod').value, platform: $('ad-plat').value, goal: $('ad-goal').value }) });
+      if (!d.ok) { $('ad-out').textContent = d.error || ''; return; }
+      $('ad-out').innerHTML = `<div class="item" style="white-space:pre-wrap;"><div><strong>📣 ${esc(d.product)} (${esc(d.platform)} | ${esc(d.ratio)})</strong>\n\n<strong>الهوك:</strong> ${esc(d.hooks[0])}\n\n<strong>النص القصير:</strong>\n${esc(d.short_copy)}\n\n<strong>السياسات:</strong> ${esc(d.compliance.note)}\n\n<strong>برومت رسّام (FLUX.1):</strong>\n<code>${esc(d.image_prompt_for_rassam)}</code></div></div>`;
+    };
+  }
+  if ($('btn-sc-test')) {
+    $('btn-sc-test').onclick = async () => {
+      const d = await api('/api/security/check', { method: 'POST', body: JSON.stringify({ text: $('sc-txt').value, simulate_public: true, user_id: 'sim_guest' }) });
+      $('sc-out').innerHTML = `<div class="item"><div><span class="pill ${d.blocked ? 'bad' : ''}">${d.blocked ? 'تم الصدّ (' + esc(d.category) + ')' : 'سليم'}</span> خطر: ${d.risk_score}%<div class="muted">${esc(d.reply || 'الرسالة طبيعية وآمنة.')}</div></div></div>`;
+    };
+  }
+  if ($('btn-sc-log')) {
+    $('btn-sc-log').onclick = async () => {
+      const d = await api('/api/security/log');
+      $('sc-out').innerHTML = (d.events || []).map((e) => `<div class="item"><div>[${esc(e.action)}] <strong>${esc(e.category)}</strong> (${e.risk_score}%) — ${esc(e.snippet)}</div></div>`).join('') || '<span class="muted">لا توجد محاولات مسجّلة.</span>';
+    };
+  }
+  if ($('btn-kn-search')) {
+    $('btn-kn-search').onclick = async () => {
+      const d = await api(`/api/knowledge/search?q=${encodeURIComponent($('kn-q').value)}`);
+      $('kn-out').innerHTML = (d.hits || []).map((h) => `<div class="item"><div><strong>${esc(h.topic)}</strong>: ${esc(h.claim)}<div class="muted">ثقة ${Math.round(h.confidence * 100)}% • ${esc(h.source || 'محلي')} • ${esc(h.date)}</div></div></div>`).join('') || '<span class="muted">لا توجد معلومات موثّقة مطابقة محلياً.</span>';
+    };
+  }
+  if ($('btn-kn-conf')) {
+    $('btn-kn-conf').onclick = async () => {
+      const d = await api('/api/knowledge/conflicts');
+      $('kn-out').innerHTML = (d.conflicts || []).map((c) => `<div class="item"><div><strong>${esc(c.topic)}</strong>: ${esc(c.resolution)}<div class="muted">قديم: ${esc(c.old_claim)} ← جديد: ${esc(c.new_claim)}</div></div></div>`).join('') || '<span class="muted">لا توجد تعارضات مسجّلة.</span>';
+    };
+  }
+  if ($('btn-kn-pend')) {
+    $('btn-kn-pend').onclick = async () => {
+      const d = await api('/api/knowledge/pending');
+      $('kn-out').innerHTML = (d.pending || []).map((p) =>
+        `<div class="item"><div><strong>${esc(p.topic)}</strong> <span class="pill warn">${p.combined_percent}% (ينتظر موافقتك)</span><div class="muted">${esc(p.claim)}</div></div>` +
+        `<div style="display:flex;gap:4px;"><button class="btn ok" onclick="window._knDec(${p.id},true)">موافقة</button><button class="btn bad" onclick="window._knDec(${p.id},false)">رفض</button></div></div>`
+      ).join('') || '<span class="muted">لا توجد معلومات معلّقة تحت 90%.</span>';
+    };
+  }
+  if ($('btn-kn-src')) {
+    $('btn-kn-src').onclick = async () => {
+      const d = await api('/api/knowledge/sources');
+      const rows = Object.values(d.categories || {}).map((c) => `<span class="pill">${esc(c.label)} (${c.count} | ثقة ${c.score}%)</span>`).join(' ');
+      $('kn-out').innerHTML = `<div class="item"><div><strong>إجمالي النطاقات المصنفة: ${d.total_domains}</strong><div style="margin-top:6px;">${rows}</div></div></div>`;
+    };
+  }
+  window._knDec = async (id, ok) => {
+    await api('/api/knowledge/decide', { method: 'POST', body: JSON.stringify({ id, approve: ok }) });
+    if ($('btn-kn-pend')) $('btn-kn-pend').click();
+  };
+  if ($('btn-ba-plan')) {
+    $('btn-ba-plan').onclick = async () => {
+      const d = await api('/api/builder/architect', { method: 'POST', body: JSON.stringify({ target: $('ba-tgt').value, goal: $('ba-goal').value }) });
+      if (!d.ok) return;
+      $('ba-out').innerHTML = `<div class="item"><div><strong>🏗️ ${esc(d.label)}</strong> <span class="pill">${esc(d.free_hosting)}</span><div class="muted">التقنيات: ${(d.recommended_stack || []).map(esc).join(' • ')}<br/>أدوات ناقصة: ${(d.missing_bins || []).length ? (d.missing_bins || []).map(esc).join(', ') : 'كل الأساسيات متوفرة ✅'}<br/>${esc(d.device_note)}</div></div></div>`;
+    };
+  }
+  if ($('btn-ba-req')) {
+    $('btn-ba-req').onclick = async () => {
+      const d = await api('/api/builder/request-tools', { method: 'POST', body: JSON.stringify({ target: $('ba-tgt').value }) });
+      $('ba-out').innerHTML = `<div class="item"><div><span class="pill ok">تم إرسال ${d.queued_count || 0} طلب أداة</span><div class="muted">${esc(d.note || d.error || '')}</div></div></div>`;
+      if (typeof loadArena === 'function') loadArena();
+    };
+  }
+  if ($('btn-bd-go')) {
+    $('btn-bd-go').onclick = async () => {
+      const d = await api('/api/build/create', { method: 'POST', body: JSON.stringify({ kind: $('bd-kind').value, title: $('bd-title').value, description: $('bd-desc').value }) });
+      if (!d.ok) { $('bd-out').textContent = d.error || ''; return; }
+      $('bd-out').innerHTML = `<div class="item"><div><strong>🚀 ${esc(d.kind_label)}: ${esc(d.title)}</strong><div class="muted">${esc(d.team)} • ${d.bytes} بايت</div></div><a class="btn" href="${esc(d.download_url)}" style="text-decoration:none;margin:0;">⬇️ تنزيل وتشغيل</a></div>`;
+    };
+  }
+  async function loadTermuxInbox() {
+    if (!$('tx-inbox')) return;
+    const d = await api('/api/termux/inbox');
+    if (!d.ok) { $('tx-inbox').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
+    $('tx-inbox').innerHTML = (d.errors || []).map((e) =>
+      `<div class="item"><div><strong>#${e.id} ${esc(e.where)}</strong> <span class="pill">${esc(e.importance_label)}</span><div class="muted">${esc(e.why)}</div><code>${esc(e.fix_cmd)}</code></div>` +
+      `<div style="display:flex;gap:4px;flex-wrap:wrap;"><button class="btn sec" onclick="navigator.clipboard?.writeText(${JSON.stringify(e.fix_cmd)})">نسخ الحل</button><button class="btn ok" onclick="window._txRes(${e.id},'resolved')">تم الحل</button><button class="btn bad" onclick="window._txRes(${e.id},'dismissed')">إلغاء</button></div></div>`
+    ).join('') || '<span class="pill ok">✅ لا توجد أخطاء مفتوحة من Termux!</span>';
+  }
+  window._txRes = async (id, st) => {
+    await api('/api/termux/resolve', { method: 'POST', body: JSON.stringify({ id, status: st }) });
+    loadTermuxInbox();
+  };
+  if ($('btn-tx-inbox')) $('btn-tx-inbox').onclick = loadTermuxInbox;
+  if ($('btn-tx-explain')) {
+    $('btn-tx-explain').onclick = async () => {
+      const d = await api('/api/termux/log', { method: 'POST', body: JSON.stringify({ command: 'manual', error: $('tx-err').value }) });
+      $('tx-out').innerHTML = `<div class="item"><div><strong>${esc(d.where)}</strong> <span class="pill">${esc(d.importance_label)}</span><div class="muted">${esc(d.why)}</div><code>${esc(d.fix_cmd)}</code></div></div>`;
+      loadTermuxInbox();
+    };
+  }
+  async function loadApkBanner() {
+    const d = await api('/api/apk/latest?client_version=2.4.2');
+    if (!d.ok) return;
+    if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
+    if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;
+    if ($('nav-apk-link')) $('nav-apk-link').href = d.download_url;
+    if ($('apk-act-btn')) $('apk-act-btn').href = d.actions_build_url;
+    if (d.update_available && $('apk-note')) {
+      $('apk-note').textContent = '🎉 تحديث جديد متاح! ' + (d.whats_new || []).slice(0, 2).join(' • ');
+    }
+  }
+
+  loadApkBanner();
   loadMatrices();
 })();

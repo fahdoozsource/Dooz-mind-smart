@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Install battery-safe Termux:Boot auto-start + auto-reconnect watchdog for Zimil Ai & cloudflared.
+# Install battery-safe Termux:Boot auto-start + auto-reconnect watchdog for ZiMiL & cloudflared.
 # Usage: dooz boot-install
 REPO_DIR="${DOOZ_HOME:-$HOME/zimil}"
 BOOT_DIR="$HOME/.termux/boot"
@@ -68,7 +68,7 @@ if [ ! -f data/.eco_mode ]; then
   termux-wake-lock 2>/dev/null || true
 fi
 
-# 1) Start Zimil Ai server locally
+# 1) Start ZiMiL server locally
 DOOZ_HOST="\${DOOZ_HOST:-127.0.0.1}" DOOZ_PORT="\${DOOZ_PORT:-8080}" bash scripts/start.sh >> data/boot.log 2>&1 || true
 
 # 2) Start lightweight 60s watchdog (auto-restarts server & cloudflared after network drops)

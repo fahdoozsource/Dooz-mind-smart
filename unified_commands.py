@@ -1,0 +1,293 @@
+"""ZiMiL v2.4.2 Unified Cross-Channel Command Engine (`unified_commands.py`)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+
+def handle_unified_command(
+    text: str,
+    *,
+    db_path: Path,
+    channel: str = "web",
+    user_id: str = "owner",
+    is_owner: bool = False,
+) -> dict[str, Any] | None:
+    s = str(text or "").strip()
+    if not s.startswith("/"):
+        return None
+    parts = s.split(None, 1)
+    cmd = parts[0].split("@")[0].lower()
+    arg = parts[1].strip() if len(parts) > 1 else ""
+
+    if cmd == "/start":
+        from greeting_engine import pick_opener
+        return {"command": "start", "channel": channel, "reply": pick_opener(user_id, language="ar", is_first_ever=True)}
+
+    if cmd == "/help":
+        return {
+            "command": "help",
+            "channel": channel,
+            "reply": (
+                "أوامر ZiMiL الموحّدة (تشتغل على الويب وتيليجرام والتطبيق):\n"
+                "• /plan <كلامك> — خطة عمل مرقمة بالأولوية.\n"
+                "• /voice — تشغيل أو إيقاف الرد الصوتي الاختياري.\n"
+                "• /reset — فتح صفحة جديدة بترحيب مختلف.\n"
+                "• /logo — رابط تنزيل شعار ZiMiL الرسمي.\n"
+                "• /arena — رتب الوكلاء والمكافأة والعقاب (للمالك فقط).\n"
+                "• /clean — معاينة وتنظيف الملفات القديمة بموافقتك (للمالك فقط).\n"
+                "• /trends [EG|SA|US|tech] — الترندات وما يبحث عنه الناس (بإشراف فتّاش).\n"
+                "• /wake <جملة> — اختبار ذكاء النداء (يا زميلي vs كلام الأصحاب).\n"
+                "• /ads <المنتج | المنصة | الهدف> — استوديو حملة إعلانية كاملة.\n"
+                "• /build <website|game|app|tool> | <الاسم> — بناء موقع/لعبة/تطبيق جاهز.\n"
+                "• /apk — رابط تنزيل وتحديث تطبيق ZiMiL للأندرويد دائماً.\n"
+                "• /know <سؤال> — استرجاع من الذاكرة الموثّقة أوفلاين (0 API).\n"
+                "• /errors — صندوق أخطاء Termux وحلولها القابلة للنسخ (للمالك فقط).\n"
+                "• /tools — رادار الأدوات الموثوقة والموافقة (للمالك فقط).\n"
+                "• /security — سجل صدّ الاحتيال والهندسة الاجتماعية (للمالك فقط).\n"
+                "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
+                "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط)."
+            ),
+        }
+
+    if cmd == "/logo":
+        return {
+            "command": "logo",
+            "channel": channel,
+            "reply": (
+                "شعار ZiMiL الرسمي جاهز للتنزيل:\n"
+                "• من المتصفح المحلي: /api/logo/download\n"
+                "• من Termux: zimil logo\n"
+                "• من GitHub مباشرة: https://raw.githubusercontent.com/fahdoozsource/Dooz-mind-smart/main/ui/icon-512.png"
+            ),
+        }
+
+    if cmd == "/voice":
+        from telegram_bot import get_chat_prefs, set_chat_pref
+        cur = get_chat_prefs(db_path, user_id)
+        nxt = not cur["voice_reply"]
+        set_chat_pref(db_path, user_id, voice_reply=nxt)
+        return {"command": "voice", "channel": channel, "reply": "تم تفعيل الرد الصوتي الاختياري." if nxt else "تم الرجوع للرد النصي فقط."}
+
+    if cmd == "/reset":
+        from telegram_bot import set_chat_pref
+        from greeting_engine import pick_opener
+        set_chat_pref(db_path, user_id, reset=True)
+        return {"command": "reset", "channel": channel, "reply": pick_opener(user_id, language="ar", is_first_ever=False)}
+
+    if cmd == "/plan":
+        if not arg:
+            return {"command": "plan", "channel": channel, "reply": "مثال: /plan لازم أراجع العميل بكرة وأبعت العرض"}
+        from knowledge_tools import voice_to_action_plan
+        try:
+            plan = voice_to_action_plan(arg)
+            lines = ["خطة العمل السريعة:"]
+            lines.extend(f"• [{t['priority']}] {t['task']}" for t in plan["tasks"])
+            if plan["dates"]:
+                lines.append("المواعيد: " + "، ".join(plan["dates"]))
+            if plan["missing_questions"]:
+                lines.append("نواقص: " + " ".join(plan["missing_questions"]))
+            return {"command": "plan", "channel": channel, "reply": "\n".join(lines)[:3500]}
+        except ValueError as exc:
+            return {"command": "plan", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/remind":
+        if not is_owner:
+            return {"command": "remind", "channel": channel, "reply": "أمر التذكيرات الخاصة متاح للمالك فقط."}
+        if "|" not in arg:
+            return {"command": "remind", "channel": channel, "reply": "الصيغة: /remind تجديد النت | 2027-01-15"}
+        title, date_str = [x.strip() for x in arg.split("|", 1)]
+        from sync_reminders import create_reminder
+        try:
+            it = create_reminder(db_path, "owner", title=title, due_date=date_str, source_channel=channel)
+            return {"command": "remind", "channel": channel, "reply": f"اتحفظ وتزامن على كل القنوات: {it['title']} — {it['due_date']} (v{it['version']})"}
+        except ValueError as exc:
+            return {"command": "remind", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/arena":
+        if not is_owner:
+            return {"command": "arena", "channel": channel, "reply": "لوحة الميدان والرتب متاحة للمالك فقط."}
+        from agent_arena import get_arena_board
+        data = get_arena_board(db_path)
+        lines = ["ميدان ZiMiL — رتب الوكلاء:"]
+        for b in data["board"][:14]:
+            flag = " [مراقبة]" if b["probation"] else ""
+            lines.append(f"{b['rank_icon']} {b['name']}: {b['points']} نقطة ({b['rank']}){flag}")
+        pend = [q for q in data["tool_requests"] if q["status"] == "pending"]
+        if pend:
+            lines.append(f"\nطلبات أدوات منتظرة موافقتك: {len(pend)}")
+        return {"command": "arena", "channel": channel, "reply": "\n".join(lines)[:3500]}
+
+    if cmd == "/clean":
+        if not is_owner:
+            return {"command": "clean", "channel": channel, "reply": "أمر التنظيف متاح للمالك فقط."}
+        from quota_guard import preview_multi_cleanup, execute_multi_cleanup
+        targets = ["cache", "temp_media", "logs"]
+        if any(w in arg.lower() for w in ("confirm", "نعم", "موافق")):
+            res = execute_multi_cleanup(db_path, targets, summary_notes="تنظيف يدوي بموافقة المالك عبر " + channel)
+            return {"command": "clean", "channel": channel, "reply": f"تم التنظيف بأمان: اتمسح {res['deleted']} ملف ({res['freed_kb']} KB) بعد حفظ ملخصهم في الذاكرة الأوفلاين."}
+        pre = preview_multi_cleanup(db_path, targets)
+        return {"command": "clean", "channel": channel, "reply": pre["message"] + "\nللتأكيد ابعت: /clean موافق"}
+
+    if cmd == "/trends":
+        from trend_radar import fetch_trends
+        toks = arg.upper().split()
+        mode = "tech" if any(t in ("TECH", "HN", "AI", "DEV") for t in toks) else "daily"
+        geo = next((t for t in toks if t in ("EG", "SA", "AE", "MA", "KW", "US", "GB")), "EG")
+        res = fetch_trends(geo=geo, mode=mode, limit=8)
+        lines = [f"📡 رادار الترندات (فتّاش) — {res['geo']} ({res['mode']} | {res['source_status']}):"]
+        if res["trends"]:
+            for i, it in enumerate(res["trends"], 1):
+                lines.append(f"{i}. {it['title']} — {it['traffic']} [{it['intent_label']}]")
+            lines.append(f"\nالنية السائدة: {res['analysis']['dominant_intent']}")
+        else:
+            lines.append(res["note"])
+        return {"command": "trends", "channel": channel, "reply": "\n".join(lines)[:3500]}
+
+    if cmd == "/wake":
+        if not arg:
+            return {"command": "wake", "channel": channel, "reply": "مثال: /wake إيه يا زميلي افتح الكاميرا\nأو جرّب: /wake إيه يا زميلي عامل إيه"}
+        from wake_intent import check_wake_intent
+        w = check_wake_intent(arg, db_path=db_path, user_id=user_id)
+        status = f"هيرد ({w['mode']}): {w['ack_reply']}" if w["should_reply"] else "هيفضل ساكت (مش موجه لـ ZiMiL)"
+        reason_line = " | ".join(w["reasons"][:3])
+        return {"command": "wake", "channel": channel, "reply": f"🎙️ النتيجة: {status}\nالثقة: {int(w['confidence'] * 100)}% | النقاط: {w['score']}\nالسبب: {reason_line}"}
+
+    if cmd == "/handoff":
+        if not is_owner:
+            return {"command": "handoff", "channel": channel, "reply": "برومت نقل المشروع متاح للمالك فقط."}
+        from scripts.gen_handoff import write_handoff
+        p = write_handoff()
+        return {
+            "command": "handoff",
+            "channel": channel,
+            "reply": f"تم تحديث برومت نقل المشروع بنجاح: {p.name} ({p.stat().st_size} بايت، خالي من الأسرار).\n• تنزيل مباشر من المتصفح المحلي: /api/handoff\n• من Termux: zimil handoff",
+        }
+
+    if cmd == "/tools":
+        if not is_owner:
+            return {"command": "tools", "channel": channel, "reply": "رادار الأدوات والملفات متاح للمالك فقط."}
+        from tools_radar import scan_tools_radar
+        r = scan_tools_radar()
+        lines = [f"🧰 رادار الأدوات الموثوقة (مثبّت: {r['installed_count']} | ناقص: {r['missing_count']} | APK مستقبلي: {r['apk_planned_count']}):"]
+        for t in r["tools"]:
+            icon = "✅" if t["status"] == "installed" else ("📦" if t["status"] == "apk_planned" else "⬜")
+            lines.append(f"{icon} {t['name']} [{t['source']}] — {t['why']}")
+        lines.append("\nأمر التثبيت المدمج (بعد موافقتك فقط):\n" + r["combined_install_cmd"])
+        return {"command": "tools", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
+    if cmd == "/ads":
+        if not arg:
+            return {"command": "ads", "channel": channel, "reply": "مثال: /ads قهوة مختصة | instagram | مبيعات"}
+        parts_a = [x.strip() for x in arg.split("|")]
+        prod = parts_a[0]
+        plat = parts_a[1] if len(parts_a) > 1 else "facebook"
+        goal = parts_a[2] if len(parts_a) > 2 else "رسائل واتساب ومبيعات"
+        from ad_studio import build_ad_campaign
+        p = build_ad_campaign(prod, platform=plat, goal=goal, db_path=db_path, user_id=user_id)
+        lines = [
+            f"📣 حملة إعلانية جاهزة لـ {p['product']} ({p['platform']} | {p['ratio']}):",
+            f"\n1) هوك مقترح:\n{p['hooks'][0]}",
+            f"\n2) نص قصير:\n{p['short_copy']}",
+            f"\n3) فحص السياسات: {p['compliance']['note']}",
+            f"\n4) برومت الصورة لـ رسّام:\n{p['image_prompt_for_rassam']}",
+        ]
+        return {"command": "ads", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
+    if cmd == "/know":
+        if not arg:
+            return {"command": "know", "channel": channel, "reply": "مثال: /know قاعدة الترقيم"}
+        from knowledge_autopilot import lookup_local_knowledge
+        res = lookup_local_knowledge(db_path, arg)
+        if not res["hits"]:
+            return {"command": "know", "channel": channel, "reply": "لا توجد معلومة موثّقة مطابقة في الذاكرة المحلية حالياً."}
+        lines = ["🧠 نتائج من الذاكرة الموثّقة أوفلاين (0 API):"]
+        for h in res["hits"]:
+            lines.append(f"• [{h['topic']}] {h['claim']} (ثقة {int(h['confidence']*100)}% | {h['source'] or 'محلي'} | {h['date']})")
+        return {"command": "know", "channel": channel, "reply": "\n".join(lines)[:3500]}
+
+    if cmd == "/security":
+        if not is_owner:
+            return {"command": "security", "channel": channel, "reply": "سجل الأمان وصدّ الاحتيال متاح للمالك فقط."}
+        from security_sentinel import get_security_events
+        evs = get_security_events(db_path, limit=10)
+        if not evs:
+            return {"command": "security", "channel": channel, "reply": "🛡️ حارس: مفيش أي محاولات احتيال أو اختراق مسجّلة حالياً."}
+        lines = [f"🛡️ آخر {len(evs)} تنبيهات أمنية (حارس + مرصاد):"]
+        for e in evs:
+            lines.append(f"• [{e['action']}] {e['category']} (خطر {e['risk_score']}%) عبر {e['channel']} — {e['snippet'][:60]}")
+        return {"command": "security", "channel": channel, "reply": "\n".join(lines)[:3500]}
+
+    if cmd == "/build":
+        if "|" not in arg:
+            return {"command": "build", "channel": channel, "reply": "مثال: /build game | سباق النجوم\nأو: website | موقع شركتي  أو: app | مهامي  أو: tool | حاسبة الأرباح"}
+        b_kind, b_title = [x.strip() for x in arg.split("|", 1)]
+        from builder_studio import create_project
+        try:
+            proj = create_project(db_path, kind=b_kind, title=b_title, user_id=user_id)
+            return {
+                "command": "build",
+                "channel": channel,
+                "reply": (
+                    f"🚀 تم بناء {proj['kind_label']}: {proj['title']} ({proj['bytes']} بايت)!\n"
+                    f"الفريق: {proj['team']}\n"
+                    f"رابط التحميل والتشغيل الفوري: {proj['download_url']}\n"
+                    f"{proj['next_steps']}"
+                ),
+            }
+        except ValueError as exc:
+            return {"command": "build", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/architect":
+        from builder_architect import build_agent_prompt, request_missing_builder_tools
+        if "|" in arg:
+            a_tgt, a_goal = [x.strip() for x in arg.split("|", 1)]
+        else:
+            a_tgt, a_goal = (arg or "website"), arg
+        plan = build_agent_prompt(a_goal or "مشروع احترافي حديث", target=a_tgt)
+        req_note = ""
+        if is_owner and plan["missing_bins"]:
+            qr = request_missing_builder_tools(db_path, target=plan["target"])
+            if qr["queued_count"]:
+                req_note = f"\n\n🧰 بنّاء طلب {qr['queued_count']} أداة ناقصة في صندوق موافقتك (/arena)!"
+        return {
+            "command": "architect",
+            "channel": channel,
+            "reply": (
+                f"🏗️ خطة بنّاء ({plan['label']}):\n"
+                f"• التقنيات الحديثة: {' + '.join(plan['recommended_stack'])}\n"
+                f"• الاستضافة المجانية: {plan['free_hosting']}\n"
+                f"• أدوات ناقصة الآن: {', '.join(plan['missing_bins']) or 'كل الأساسيات متوفرة!'}\n"
+                f"• ملاحظة الجهاز: {plan['device_note']}{req_note}"
+            )[:3800],
+        }
+
+    if cmd == "/apk":
+        from apk_updater import get_apk_update_info
+        inf = get_apk_update_info(allow_network=False)
+        wn = "\n".join(f"• {x}" for x in inf["whats_new"][:4])
+        return {
+            "command": "apk",
+            "channel": channel,
+            "reply": (
+                f"📱 تطبيق {inf['app_name']} للأندرويد — آخر إصدار: v{inf['latest_version']}\n"
+                f"تنزيل وتثبيت مباشر (متحدّث دائماً): {inf['download_url']}\n"
+                f"رابط البناء الاحتياطي: {inf['actions_build_url']}\n\n"
+                f"الجديد في التحديث:\n{wn}\n\n{inf['install_note']}"
+            ),
+        }
+
+    if cmd == "/errors":
+        if not is_owner:
+            return {"command": "errors", "channel": channel, "reply": "صندوق أخطاء Termux متاح للمالك فقط."}
+        from termux_helper import list_active_termux_errors
+        errs = list_active_termux_errors(db_path, limit=10)
+        if not errs:
+            return {"command": "errors", "channel": channel, "reply": "✅ ممتاز! مفيش أي أخطاء مفتوحة من Termux حالياً."}
+        lines = [f"🩺 أخطاء Termux المفتوحة ({len(errs)}):"]
+        for e in errs:
+            lines.append(f"\n#{e['id']} {e['importance_label']} ({e['importance_score']}%)\n• السبب: {e['where']}\n• كود الإصلاح: {e['fix_cmd']}")
+        return {"command": "errors", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
+    return None

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>حلّلني • مرايا | Zimil Ai v2.6.0</title>
+  <title>حلّلني • مرايا | ZiMiL v2.4.2</title>
   <style>
     :root { --bg:#0b1220; --card:#111a2e; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; }
     * { box-sizing:border-box; }
@@ -53,12 +53,12 @@
   <div class="wrap">
     <div class="card top">
       <div>
-        <h1>🧠 حلّلني • مع مرايا <span class="badge">v2.6.0</span></h1>
+        <h1>🧠 حلّلني • مع مرايا <span class="badge">v2.4.2</span></h1>
         <div class="muted">صوت لايف بمقاطعة + عدّاد وقفات حقيقي بالمللي ثانية (`AudioContext`) + أسئلة متفرعة + متابعة التطور + بطاقة مشاركة!</div>
       </div>
       <div class="row">
         <a class="btn" href="/coaches">🤝 الكوتش والعقل</a>
-        <a class="btn" href="/">← Zimil Ai</a>
+        <a class="btn" href="/">← ZiMiL</a>
       </div>
     </div>
 
@@ -337,7 +337,7 @@
       ctx.strokeStyle = 'rgba(56,189,248,.45)'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, W - 36, H - 36);
       ctx.direction = 'rtl'; ctx.textAlign = 'right';
       ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 26px system-ui, sans-serif';
-      ctx.fillText('بطاقة شخصيتي من Zimil Ai • مرايا', W - 40, 62);
+      ctx.fillText('بطاقة شخصيتي من ZiMiL • مرايا', W - 40, 62);
       ctx.fillStyle = '#6ee7b7'; ctx.font = 'bold 30px system-ui, sans-serif';
       ctx.fillText(r.archetype || 'الشخصية المتوازنة', W - 40, 108);
       let y = 160;
@@ -398,7 +398,7 @@
       el('btn-again').onclick = () => { el('report-card').classList.add('hidden'); el('start-card').classList.remove('hidden'); curSession = null; };
       el('btn-print-pdf').onclick = () => window.print();
       el('btn-copy-summary').onclick = () => {
-        const txt = `نتيجتي من Zimil Ai (مرايا): ${r.archetype}\n` + (r.traits || []).map((t) => `- ${t.label}: ${t.score}%`).join('\n') + `\n(رؤية سلوكية للتوعية فقط)`;
+        const txt = `نتيجتي من ZiMiL (مرايا): ${r.archetype}\n` + (r.traits || []).map((t) => `- ${t.label}: ${t.score}%`).join('\n') + `\n(رؤية سلوكية للتوعية فقط)`;
         navigator.clipboard?.writeText(txt).then(() => alert('تم نسخ الملخص الآمن (بدون أي بيانات خاصة)!')).catch(() => alert(txt));
       };
       el('btn-card-png').onclick = () => { drawShareCard(r); el('btn-dl-png').classList.remove('hidden'); };

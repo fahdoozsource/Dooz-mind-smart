@@ -1,4 +1,4 @@
-"""Built-in safe tools for Zimil DooZ (زميل دوز) (local sandbox + read-only GitHub API)."""
+"""Built-in safe tools for ZiMiL (زميل) (local sandbox + read-only GitHub API)."""
 
 from __future__ import annotations
 
@@ -747,7 +747,7 @@ def create_github_pr_safe(
             "title": title.strip()[:120],
             "head": new_branch,
             "base": base_branch,
-            "body": (summary.strip() or "تعديل مقترح من Zimil DooZ (زميل دوز) للمراجعة والدمج اليدوي من المالك."),
+            "body": (summary.strip() or "تعديل مقترح من ZiMiL (زميل) للمراجعة والدمج اليدوي من المالك."),
         },
         use_token,
     )
@@ -764,7 +764,7 @@ def create_github_pr_safe(
 
 
 
-# === Zimil DooZ v2.1.0 Power Tools (Termux-native, SSRF & secret-safe) ===
+# === ZiMiL v2.1.0 Power Tools (Termux-native, SSRF & secret-safe) ===
 
 _V21_SECRET_SCAN_RE = re.compile(
     r"(AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}|"
@@ -1315,7 +1315,7 @@ def _tool_github_branch_write(args: dict[str, Any], ctx: ToolContext) -> dict[st
     rel_path = str(args.get("path") or "").strip().lstrip("/")
     branch = str(args.get("branch") or "").strip()
     content = str(args.get("content") or "")
-    commit_msg = str(args.get("message") or f"Zimil DooZ update {rel_path}").strip()[:120]
+    commit_msg = str(args.get("message") or f"ZiMiL update {rel_path}").strip()[:120]
 
     try:
         ref = parse_github_ref(raw_repo)

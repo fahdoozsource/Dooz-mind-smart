@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Termux Zero-Hang Package Installer for Zimil Ai (زميل الذكاء الاصطناعي)
+# Termux Zero-Hang Package Installer for ZiMiL (زميل الذكاء الاصطناعي)
 # Prevents pip from downloading C/C++/Fortran/Rust .tar.gz sources that freeze ARM64 Android Python 3.14.
 set -euo pipefail
 

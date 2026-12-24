@@ -54,7 +54,7 @@ auto_update() {
   if [ -f config.py ]; then
     local ver
     ver="$(python3 -c 'import config; print(config.APP_VERSION)' 2>/dev/null || true)"
-    [ -n "$ver" ] && echo "[VER] Local Zimil Ai: v${ver}"
+    [ -n "$ver" ] && echo "[VER] Local ZiMiL: v${ver}"
   fi
 }
 
@@ -91,6 +91,13 @@ case "$CMD" in
     auto_update
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    python3 "$REPO_DIR/scripts/gen_handoff.py" >/dev/null 2>&1 || true
+    if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env && ! grep -qE '^PUBLIC_BASE_URL=https://' .env; then
+      if [ -f data/tg_poll.pid ]; then kill "$(cat data/tg_poll.pid)" 2>/dev/null || true; rm -f data/tg_poll.pid; fi
+      nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
+      echo $! > data/tg_poll.pid
+      echo "[OK] Background tg-poll auto-restarted (terminal stays FREE)."
+    fi
     open_browser_hint
     ;;
   update)
@@ -105,6 +112,13 @@ case "$CMD" in
     fi
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    python3 "$REPO_DIR/scripts/gen_handoff.py" >/dev/null 2>&1 || true
+    if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env && ! grep -qE '^PUBLIC_BASE_URL=https://' .env; then
+      if [ -f data/tg_poll.pid ]; then kill "$(cat data/tg_poll.pid)" 2>/dev/null || true; rm -f data/tg_poll.pid; fi
+      nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
+      echo $! > data/tg_poll.pid
+      echo "[OK] Background tg-poll auto-synced & running (terminal stays FREE)."
+    fi
     open_browser_hint
     ;;
   test)
@@ -114,9 +128,13 @@ case "$CMD" in
     touch data/.stopped
     pkill -f '[z]imil_watchdog.sh' 2>/dev/null || true
     pkill -f '[c]loudflared tunnel' 2>/dev/null || true
+    if [ -f data/tg_poll.pid ]; then
+      kill "$(cat data/tg_poll.pid)" 2>/dev/null || true
+      rm -f data/tg_poll.pid
+    fi
     termux-wake-unlock 2>/dev/null || true
     bash scripts/stop.sh
-    echo "[OK] Stopped Zimil server, cloudflared tunnel, watchdog & released wake-lock."
+    echo "[OK] Stopped Zimil server, tg-poll, cloudflared tunnel, watchdog & released wake-lock."
     ;;
   eco)
     mkdir -p data
@@ -198,8 +216,107 @@ case "$CMD" in
   tg-link)
     python3 scripts/tg_setup.py --link-only
     ;;
+  logo)
+    if [ -d /sdcard/Download ]; then
+      cp -f "$REPO_DIR/ui/icon-512.png" /sdcard/Download/ZiMiL-logo.png 2>/dev/null && \
+      echo "[OK] Saved ZiMiL logo straight to Downloads/Gallery: /sdcard/Download/ZiMiL-logo.png" || \
+      echo "[TIP] Run 'termux-setup-storage' once, then run 'zimil logo' again."
+    else
+      echo "[TIP] Run 'termux-setup-storage' once, then run 'zimil logo' again."
+    fi
+    echo "[DIRECT URL] https://raw.githubusercontent.com/fahdoozsource/Dooz-mind-smart/main/ui/icon-512.png"
+    ;;
+  arena)
+    python3 -c "import config, json; from agent_arena import get_arena_board; d=get_arena_board(config.DB_PATH); print('\n'.join(f\"{b['rank_icon']} {b['name']}: {b['points']} ({b['rank']})\" + (' [مراقبة]' if b['probation'] else '') for b in d['board']))"
+    ;;
+  clean)
+    if [ "${2:-}" = "yes" ] || [ "${2:-}" = "confirm" ]; then
+      python3 -c "import config; from quota_guard import execute_multi_cleanup; print(execute_multi_cleanup(config.DB_PATH, summary_notes='تنظيف عبر dooz/zimil clean'))"
+    else
+      python3 -c "import config; from quota_guard import preview_multi_cleanup; print(preview_multi_cleanup(config.DB_PATH)['message']); print('للتنفيذ: dooz clean yes  (أو zimil clean yes)')"
+    fi
+    ;;
+  trends)
+    GEO_ARG="${2:-EG}"
+    MODE_ARG="${3:-daily}"
+    if [ "$GEO_ARG" = "tech" ] || [ "$GEO_ARG" = "hn" ]; then MODE_ARG="tech"; GEO_ARG="US"; fi
+    python3 -c "import sys; from trend_radar import fetch_trends; r=fetch_trends(geo=sys.argv[1], mode=sys.argv[2], limit=10); print(f'[{r[\"source_status\"]}] {r[\"geo\"]} ({r[\"mode\"]}) - {r[\"owner_agent\"]}'); print('\n'.join(f'{i}. {t[\"title\"]} ({t[\"traffic\"]}) [{t[\"intent\"]}]' for i,t in enumerate(r['trends'],1)) or r['note'])" "$GEO_ARG" "$MODE_ARG"
+    ;;
+  wake)
+    shift || true
+    python3 -c "import sys, config, json; from wake_intent import check_wake_intent; print(json.dumps(check_wake_intent(' '.join(sys.argv[1:]), db_path=config.DB_PATH), ensure_ascii=False, indent=2))" "$@"
+    ;;
+  handoff)
+    python3 "$REPO_DIR/scripts/gen_handoff.py"
+    echo "[TIP] Copy HANDOFF_PROMPT.md into any new chat (zero secrets inside!)."
+    ;;
+  tools)
+    python3 -c "from tools_radar import scan_tools_radar; r=scan_tools_radar(); print(f'Installed: {r[\"installed_count\"]} | Missing: {r[\"missing_count\"]} | APK planned: {r[\"apk_planned_count\"]}'); print('\n'.join(f'[{t[\"status\"]}] {t[\"name\"]} ({t[\"source\"]}) -> {t[\"install_cmd\"]}' for t in r['tools'])); print('\nCombined install (owner approval required):\n' + r['combined_install_cmd'])"
+    ;;
+  ads)
+    shift || true
+    python3 -c "import sys, config, json; from ad_studio import build_ad_campaign; p=build_ad_campaign(' '.join(sys.argv[1:]) or 'مشروعك', db_path=config.DB_PATH); print(p['hooks'][0] + '\n\n' + p['short_copy'] + '\n\n[Policy] ' + p['compliance']['note'])" "$@"
+    ;;
+  know)
+    shift || true
+    python3 -c "import sys, config, json; from knowledge_autopilot import lookup_local_knowledge; print(json.dumps(lookup_local_knowledge(config.DB_PATH, ' '.join(sys.argv[1:])), ensure_ascii=False, indent=2))" "$@"
+    ;;
+  security)
+    python3 -c "import config, json; from security_sentinel import get_security_events; print(json.dumps(get_security_events(config.DB_PATH, 15), ensure_ascii=False, indent=2))"
+    ;;
+  build)
+    B_KIND="${2:-website}"
+    shift 2 2>/dev/null || shift || true
+    B_TITLE="${*:-مشروعي الجديد}"
+    python3 -c "import sys, config; from builder_studio import create_project; p=create_project(config.DB_PATH, kind=sys.argv[1], title=sys.argv[2]); print(f'[OK] {p[\"kind_label\"]}: {p[\"title\"]} -> http://127.0.0.1:8080{p[\"download_url\"]}')" "$B_KIND" "$B_TITLE"
+    ;;
+  architect)
+    A_TGT="${2:-website}"
+    shift 2 2>/dev/null || shift || true
+    python3 -c "import sys, config, json; from builder_architect import build_agent_prompt; print(json.dumps(build_agent_prompt(' '.join(sys.argv[2:]), target=sys.argv[1]), ensure_ascii=False, indent=2))" "$A_TGT" "$@"
+    ;;
+  apk)
+    python3 -c "from apk_updater import get_apk_update_info; i=get_apk_update_info(allow_network=True); print(f'ZiMiL APK v{i[\"latest_version\"]} -> {i[\"download_url\"]}\nBackup build: {i[\"actions_build_url\"]}')"
+    ;;
+  err)
+    shift || true
+    python3 -c "import sys, config; from termux_helper import log_termux_error; r=log_termux_error(config.DB_PATH, 'manual', ' '.join(sys.argv[1:])); print(f'[LOGGED #{r[\"id\"]}] {r[\"importance_label\"]}\nFix: {r[\"fix_cmd\"]}')" "$@"
+    ;;
+  errors)
+    python3 -c "import config; from termux_helper import list_active_termux_errors; es=list_active_termux_errors(config.DB_PATH); print('\n'.join(f'#{e[\"id\"]} [{e[\"importance_score\"]}%] {e[\"where\"]} | Fix: {e[\"fix_cmd\"]}' for e in es) or '[OK] Zero open Termux errors!')"
+    ;;
   tg-poll)
-    python3 scripts/tg_poll.py
+    sub="${2:-start}"
+    PID_POLL="$REPO_DIR/data/tg_poll.pid"
+    LOG_POLL="$REPO_DIR/data/tg_poll.log"
+    mkdir -p "$REPO_DIR/data"
+    if [ "$sub" = "stop" ]; then
+      if [ -f "$PID_POLL" ]; then
+        kill "$(cat "$PID_POLL")" 2>/dev/null || true
+        rm -f "$PID_POLL"
+        echo "[OK] Stopped background tg-poll."
+      else
+        echo "[INFO] tg-poll is not running."
+      fi
+    elif [ "$sub" = "status" ]; then
+      if [ -f "$PID_POLL" ] && kill -0 "$(cat "$PID_POLL")" 2>/dev/null; then
+        echo "[OK] tg-poll running in background (PID: $(cat "$PID_POLL")). Log: data/tg_poll.log"
+      else
+        echo "[OFF] tg-poll is not running. Start with: dooz tg-poll"
+      fi
+    elif [ "$sub" = "fg" ]; then
+      python3 scripts/tg_poll.py
+    else
+      if [ -f "$PID_POLL" ] && kill -0 "$(cat "$PID_POLL")" 2>/dev/null; then
+        echo "[OK] tg-poll already running in background (PID: $(cat "$PID_POLL")). Terminal is FREE!"
+      else
+        nohup python3 scripts/tg_poll.py >> "$LOG_POLL" 2>&1 < /dev/null &
+        echo $! > "$PID_POLL"
+        sleep 1
+        echo "[OK] Telegram bot running in BACKGROUND (PID: $(cat "$PID_POLL")) — your Termux terminal is FREE!"
+        echo "[LOG] View logs anytime: tail -n 20 data/tg_poll.log   |   Stop: dooz tg-poll stop"
+      fi
+    fi
     ;;
   help|-h|--help)
     cat << 'EOF'
@@ -213,8 +330,19 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice + commands) & print t.me link
-  dooz tg-poll         ZERO-TUNNEL Telegram long-polling (works when ISP blocks webhooks!)
+  dooz tg-poll         Run Telegram bot in BACKGROUND (terminal stays FREE, no tunnel!)
+  dooz tg-poll status  Check/stop background Telegram bot (or: tg-poll stop | tg-poll fg)
   dooz tg-link         Show clear Telegram Bot link + QR code immediately
+  dooz logo            Save ZiMiL logo straight to Phone Downloads (/sdcard/Download)
+  dooz arena           Show 14-agent Ranks & Probation scoreboard right in Termux
+  dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
+  dooz trends [EG|tech] Live trends & search-intent radar (alias: zimil trends)
+  dooz wake "<text>"   Test smart wake-word intent filter (يا زميلي vs friend talk)
+  dooz tools           Owner-only Trusted Tools Radar + 1-block missing installer
+  dooz ads "<product>" Generate ready-to-publish ad campaign pack (hooks/copy/script)
+  dooz know "<query>"  Search 5-round verified local knowledge vault (0 API)
+  dooz security        Owner-only anti-fraud / jailbreak audit log (حارس)
+  dooz handoff         Refresh secret-free HANDOFF_PROMPT.md for any new chat
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server
@@ -231,8 +359,9 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
 EOF
     ;;
   *)
-    echo "[ERR] Unknown command: ${CMD}"
-    echo "Run: dooz help"
+    python3 -c "import sys, config; from termux_helper import log_termux_error; log_termux_error(config.DB_PATH, 'zimil ' + sys.argv[1], 'Unknown command: ' + sys.argv[1])" "$CMD" >/dev/null 2>&1 || true
+    echo "[ERR] Unknown command: ${CMD} (logged to ZiMiL Error Inbox)"
+    echo "Run: zimil help"
     exit 1
     ;;
 esac

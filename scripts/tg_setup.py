@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""dooz tg-hook — Diagnostic-rich Telegram Bot linker for Zimil Ai v2.5.0.
+"""dooz tg-hook — Diagnostic-rich Telegram Bot linker for ZiMiL v2.4.2.
 
-Key v2.5.0 fixes:
+Key v2.4.2 fixes:
 - Prints clear https://t.me/<bot_username> banner (and saves data/telegram_link.txt)
   EVEN if setWebhook fails, so you always have your bot link immediately!
 - Catches urllib.error.HTTPError and displays Telegram's real JSON error `description`

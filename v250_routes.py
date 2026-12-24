@@ -1,4 +1,4 @@
-"""Zimil Ai v2.5.0 Modular Route Dispatcher (`v250_routes.py`):
+"""ZiMiL v2.4.2 Modular Route Dispatcher (`v250_routes.py`):
 Cleanly decoupled from `web_app.py` and `web_routes_hub.py` so editing one feature
 never breaks any unrelated module.
 Routes:

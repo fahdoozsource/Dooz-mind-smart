@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>مركز زميل الذكي — Zimil Ai v2.6.0</title>
+  <title>مركز زميل الذكي — ZiMiL v2.4.2</title>
   <style>
     :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
     * { box-sizing:border-box; }
@@ -38,15 +38,26 @@
 </head>
 <body>
   <header>
-    <h1>🚀 مركز زميل الذكي <span class="muted">v2.6.0</span></h1>
+    <h1>🚀 مركز زميل الذكي <span class="muted">v2.4.2</span></h1>
     <nav>
       <a href="/">الرئيسية</a>
       <a href="/logic-lab">مختبر المنطق</a>
       <a href="/coaches">المدرّبون</a>
       <a href="/analyze-me">حلّلني</a>
+      <a id="nav-apk-link" href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" style="color:#7ff0ad;font-weight:700;">📱 تنزيل التطبيق APK</a>
     </nav>
   </header>
   <main>
+    <div id="apk-banner" class="tg-box" style="margin-bottom:12px;">
+      <div>
+        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.2</span></strong>
+        <div id="apk-note" class="muted">رابط متحدّث دائماً بأحدث التعديلات والميزات — اضغط للتنزيل والتثبيت المباشر على هاتفك.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a id="apk-dl-btn" class="btn" href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" style="text-decoration:none;margin:0;">⬇️ تنزيل / تحديث APK</a>
+        <a id="apk-act-btn" class="btn sec" href="https://github.com/fahdoozsource/Dooz-mind-smart/actions/workflows/build-apk.yml" target="_blank" rel="noopener" style="text-decoration:none;margin:0;">رابط البناء الاحتياطي</a>
+      </div>
+    </div>
     <div class="tabs">
       <button class="tab active" data-tab="matrix">⚖️ مصفوفة القرارات</button>
       <button class="tab" data-tab="hyp">🎯 سجل الفرضيات</button>
@@ -54,6 +65,7 @@
       <button class="tab" data-tab="ws">🗂️ المساحات والمراجعة</button>
       <button class="tab" data-tab="digest">🎙️ خطة عمل وتلخيص</button>
       <button class="tab" data-tab="smart">🔎 بحث وتوجيه وتقييم</button>
+      <button class="tab" data-tab="arena">🏆 الميدان والأدوات</button>
       <button class="tab" data-tab="health">📊 المزودون والبوت</button>
     </div>
 
@@ -153,7 +165,7 @@
       </div>
     </section>
 
-    <!-- v2.6.0: Hybrid BM25 Search + Smart Task Router + Self-Eval Rubric + Live SSE Test -->
+    <!-- v2.4.2: Hybrid BM25 Search + Smart Task Router + Self-Eval Rubric + Live SSE Test -->
     <section id="pane-smart" class="pane hidden">
       <div class="card">
         <h3>🔎 البحث الموحّد (BM25) في كل أدوات زميل</h3>
@@ -172,6 +184,145 @@
       </div>
     </section>
 
+    <!-- v2.4.2: Agent Arena (Ranks, Rewards, 3-Strike Probation, Tool Approval & Termux Explainer) -->
+    <section id="pane-arena" class="pane hidden">
+      <div class="card">
+        <h3>🏆 ميدان الوكلاء (رتب، مكافأة، عقاب عادل، ومراقبة بعد 3 أخطاء)</h3>
+        <button class="btn sec" id="btn-ar-load">تحديث جدول الرتب والسجل</button>
+        <div id="ar-board" style="margin-top:8px;"></div>
+        <h4 style="margin:12px 0 6px;">سجل الأسباب (ليه اترقى / اتعاقب / اتعفى عنه)</h4>
+        <div id="ar-events"></div>
+      </div>
+      <div class="card">
+        <h3>🧰 صندوق طلبات الأدوات (موافقتك شرط التثبيت)</h3>
+        <div id="ar-tools"></div>
+      </div>
+      <div class="card">
+        <h3>🧹 التنظيف الذكي بموافقتك + شعار ZiMiL الرسمي</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <a class="btn" href="/api/logo/download" style="text-decoration:none;display:inline-block;">📥 تنزيل لوجو ZiMiL لتيليجرام</a>
+          <button class="btn sec" id="btn-cl-prev">فحص الملفات المؤقتة</button>
+          <button class="btn sec" id="btn-cl-go">تنظيف بعد حفظ الملخص</button>
+        </div>
+        <div id="cl-out" class="muted"></div>
+        <div style="display:flex;gap:6px;margin-top:10px;">
+          <input id="uc-cmd" placeholder="أمر موحّد (مثال: /arena أو /clean أو /logo أو /help)" />
+          <button class="btn" id="btn-uc-run">تشغيل</button>
+        </div>
+        <div id="uc-out" style="margin-top:6px;"></div>
+      </div>
+      <div class="card">
+        <h3>📡 رادار الترندات وما يبحث عنه الناس (بإشراف فتّاش)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <select id="tr-geo" style="max-width:120px;">
+            <option value="EG">مصر (EG)</option>
+            <option value="SA">السعودية (SA)</option>
+            <option value="AE">الإمارات (AE)</option>
+            <option value="US">عالمي (US)</option>
+          </select>
+          <select id="tr-mode" style="max-width:140px;">
+            <option value="daily">ترندات اليوم</option>
+            <option value="tech">تقنية وAI (HN)</option>
+          </select>
+          <button class="btn" id="btn-tr-load">جلب وتحليل</button>
+        </div>
+        <div id="tr-out" class="muted"></div>
+      </div>
+      <div class="card">
+        <h3>🎙️ اختبار ذكاء النداء (يا زميلي vs كلام الأصحاب)</h3>
+        <div style="display:flex;gap:6px;">
+          <input id="wk-txt" placeholder="مثال: إيه يا زميلي افتح الكاميرا — أو: إيه يا زميلي عامل إيه" />
+          <button class="btn" id="btn-wk-test">اختبار</button>
+        </div>
+        <div id="wk-out" style="margin-top:6px;"></div>
+      </div>
+      <div class="card">
+        <h3>🧰 رادار الأدوات الموثوقة (للمالك فقط — موافقتك شرط التثبيت)</h3>
+        <button class="btn" id="btn-trd-scan">فحص الأدوات المثبتة والناقصة</button>
+        <div id="trd-out" style="margin-top:8px;"></div>
+      </div>
+      <div class="card">
+        <h3>📣 استوديو الحملات الإعلانية (هوك + نص + فيديو + برومت لـ رسّام)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <input id="ad-prod" placeholder="المنتج أو الخدمة..." />
+          <select id="ad-plat" style="max-width:140px;">
+            <option value="facebook">Facebook</option>
+            <option value="instagram">Instagram Reels</option>
+            <option value="tiktok">TikTok</option>
+            <option value="youtube">YouTube Shorts</option>
+            <option value="google">Google Search</option>
+            <option value="telegram">Telegram</option>
+          </select>
+          <input id="ad-goal" placeholder="الهدف (مبيعات / رسائل)" />
+          <button class="btn" id="btn-ad-gen">جهّز الإعلان</button>
+        </div>
+        <div id="ad-out" class="muted"></div>
+      </div>
+      <div class="card">
+        <h3>🛡️ درع صدّ الاحتيال والاختراق (حارس + مرصاد)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="sc-txt" placeholder="جرّب جملة هجوم/احتيال كـ مستخدم عام..." />
+          <button class="btn" id="btn-sc-test">اختبر الدرع</button>
+          <button class="btn sec" id="btn-sc-log">عرض السجل</button>
+        </div>
+        <div id="sc-out" style="margin-top:6px;"></div>
+      </div>
+      <div class="card">
+        <h3>🏗️ بنّاء — الوكيل المخصص (مواقع • تطبيقات • برامج كمبيوتر • ألعاب)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <select id="ba-tgt" style="max-width:170px;">
+            <option value="website">موقع ويب حديث</option>
+            <option value="mobile_app">تطبيق هاتف (Android/PWA)</option>
+            <option value="desktop_app">برنامج كمبيوتر (Windows/PC)</option>
+            <option value="game">لعبة 2D / 3D</option>
+          </select>
+          <input id="ba-goal" placeholder="اوصف المشروع الاحترافي المطلوب..." />
+          <button class="btn" id="btn-ba-plan">تخطيط وفحص الأدوات</button>
+          <button class="btn sec" id="btn-ba-req">اطلب الأدوات الناقصة لموافقتي</button>
+        </div>
+        <div id="ba-out" class="muted"></div>
+      </div>
+      <div class="card">
+        <h3>🏗️ استوديو البناء الشامل (مواقع • ألعاب • تطبيقات • أدوات)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <select id="bd-kind" style="max-width:150px;">
+            <option value="website">موقع حديث</option>
+            <option value="game">لعبة HTML5</option>
+            <option value="app">تطبيق خفيف</option>
+            <option value="tool">أداة / حاسبة</option>
+          </select>
+          <input id="bd-title" placeholder="اسم المشروع (مثال: سباق النجوم)" />
+          <input id="bd-desc" placeholder="وصف مختصر..." />
+          <button class="btn" id="btn-bd-go">ابني المشروع</button>
+        </div>
+        <div id="bd-out" class="muted"></div>
+      </div>
+      <div class="card">
+        <h3>🧠 الذاكرة الموثّقة أوفلاين (5 جولات + عتبة 90% + الدمج الذكي)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="kn-q" placeholder="ابحث في الذاكرة الموثّقة محلياً..." />
+          <button class="btn" id="btn-kn-search">بحث</button>
+          <button class="btn sec" id="btn-kn-pend">بانتظار موافقتي (&lt;90%)</button>
+          <button class="btn sec" id="btn-kn-conf">التعارضات</button>
+          <button class="btn sec" id="btn-kn-src">المصادر العالمية</button>
+        </div>
+        <div id="kn-out" style="margin-top:6px;"></div>
+      </div>
+      <div class="card">
+        <h3>📋 برومت نقل المشروع لأي محادثة جديدة (خالي من الأسرار)</h3>
+        <a class="btn sec" href="/api/handoff" style="text-decoration:none;display:inline-block;">📥 تنزيل HANDOFF_PROMPT.md المحدّث</a>
+      </div>
+      <div class="card">
+        <h3>🩺 صندوق أخطاء Termux المباشر (للمالك فقط — يختفي بعد الحل)</h3>
+        <button class="btn sec" id="btn-tx-inbox">تحديث الأخطاء المفتوحة</button>
+        <div id="tx-inbox" style="margin-top:8px;"></div>
+        <h4 style="margin:12px 0 4px;">أو الصق أي خطأ يدوياً:</h4>
+        <textarea id="tx-err" rows="2" placeholder="الصق أي رسالة خطأ من Termux هنا..."></textarea>
+        <button class="btn" id="btn-tx-explain">اشرحلي وسجّل في الصندوق</button>
+        <div id="tx-out" style="margin-top:8px;"></div>
+      </div>
+    </section>
+
     <!-- #12 Provider Health + Clear Telegram Bot Link -->
     <section id="pane-health" class="pane hidden">
       <div class="card">
@@ -184,6 +335,6 @@
       </div>
     </section>
   </main>
-  <script src="/v250-hub.js?v=2.6.0"></script>
+  <script src="/v250-hub.js?v=2.4.2"></script>
 </body>
 </html>

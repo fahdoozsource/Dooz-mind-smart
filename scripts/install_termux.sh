@@ -3,7 +3,7 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 
-echo "🔧 تجهيز Zimil DooZ (زميل دوز) في: ${REPO_DIR}"
+echo "🔧 تجهيز ZiMiL (زميل) في: ${REPO_DIR}"
 if command -v pkg >/dev/null 2>&1; then
   pkg update -y
   pkg install -y python git curl
@@ -32,7 +32,8 @@ export DOOZ_HOME="${REPO_DIR}"
 exec bash "${REPO_DIR}/scripts/dooz.sh" "\$@"
 EOF
 chmod +x "$DOOZ_BIN"
-echo "✅ تم تثبيت الأمر المختصر: ${DOOZ_BIN}"
+ln -sf "$DOOZ_BIN" "${BIN_DIR}/zimil"
+echo "✅ تم تثبيت الأمرين المختصرين: ${DOOZ_BIN} و ${BIN_DIR}/zimil"
 
 # Remove legacy shell aliases for `dooz` that can shadow the auto-updating wrapper.
 for rc in "${HOME}/.bashrc" "${HOME}/.zshrc"; do

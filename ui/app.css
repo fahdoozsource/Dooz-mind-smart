@@ -1179,7 +1179,7 @@
       #model-select { max-width: 220px; }
     }
 
-    /* === Zimil DooZ v2.0.0 Modern SVG Icons & Micro-Interactions === */
+    /* === ZiMiL v2.0.0 Modern SVG Icons & Micro-Interactions === */
     .svg-ico {
       width: 17px;
       height: 17px;
@@ -1327,7 +1327,7 @@
     .zimil-down-btn:hover { background: rgba(251,113,133,0.15); }
     .zimil-gen-preview { width: 100%; max-height: 300px; object-fit: contain; border-radius: 12px; border: 1px solid rgba(148,163,184,0.3); margin-top: 8px; }
 
-    /* === Zimil DooZ v2.0.1 Mobile UX Fixes === */
+    /* === ZiMiL v2.0.1 Mobile UX Fixes === */
     .toolbar-clean {
       display: flex !important;
       align-items: center;
@@ -1477,7 +1477,7 @@
       opacity: 0.85;
     }
 
-    /* === Zimil DooZ v2.0.1 Owner/User Preview & Tools Catalog === */
+    /* === ZiMiL v2.0.1 Owner/User Preview & Tools Catalog === */
     #preview-mode-bar {
       display: none;
       align-items: center;
@@ -1576,7 +1576,7 @@
       border-color: var(--accent);
       background: rgba(14,165,233,0.26);
     }
-    /* Zimil Ai v2.4.2 sleek post-reply check-in bar */
+    /* ZiMiL v2.4.2 sleek post-reply check-in bar */
     .zimil-checkin {
       display: flex;
       flex-wrap: wrap;
@@ -1619,7 +1619,7 @@
       padding: 5px 8px;
       font-size: 0.74rem;
     }
-    /* Zimil Ai v2.4.3 — Interactive Full-Body 3D-Shaded SVG Companion (60 FPS, zero WebGL battery drain) */
+    /* ZiMiL v2.4.3 — Interactive Full-Body 3D-Shaded SVG Companion (60 FPS, zero WebGL battery drain) */
     .za-stage {
       margin: 6px 10px 4px;
       padding: 8px 12px;
@@ -1693,3 +1693,8 @@
     .za-stage.state-done .za-float { animation:zaBounce 0.7s ease-out 2; }
     .za-stage.state-done .za-core { fill:#34d399; }
     .za-stage.state-done .za-arm-r { transform:rotate(-145deg); }
+    /* Adaptive Lite Mode for weak/low-RAM phones & battery saver */
+    .za-stage.za-lite * { animation:none !important; transition:none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .za-stage * { animation:none !important; transition:none !important; }
+    }
