@@ -435,9 +435,26 @@
     }
 
     function renderUpgrades(items) {
-      el('upgrades-list').innerHTML = items.map((u) => `
-        <div class="mini"><strong>${esc(u.tool)}</strong> <span class="badge ok">مجاني: ${esc(u.free)}</span><div class="muted">${esc(u.why)}</div></div>
-      `).join('');
+      const howTo = (name) => {
+        const n = String(name || '').toLowerCase();
+        if (n.includes('termux-api')) return { cmd: 'pkg install -y termux-api', steps: '1) ثبّت تطبيق Termux:API من F-Droid. 2) الصق الأمر في Termux. 3) اسمح بإذن الميكروفون عند الطلب.' };
+        if (n.includes('webspeech')) return { cmd: '', steps: 'مدمج تلقائياً في Chrome على Android بدون أي تثبيت! فقط اضغط أيقونة الميكروفون واسمح بالإذن.' };
+        if (n.includes('mediapipe')) return { cmd: '', steps: 'يعمل داخل المتصفح أو APK مستقبلاً (بدون رفع فيديو). حالياً متاح كاختيار تجريبي بعد موافقتك فقط.' };
+        return { cmd: '', steps: 'هذا المحرك اختياري ويُفعّل داخل السحابة أو بناء GitHub Actions APK فقط (لتجنب استهلاك مساحة وبطارية Termux).' };
+      };
+      el('upgrades-list').innerHTML = items.map((u, idx) => {
+        const h = howTo(u.tool);
+        return `
+        <div class="mini">
+          <strong>${esc(u.tool)}</strong> <span class="badge ok">مجاني: ${esc(u.free)}</span>
+          <div class="muted">${esc(u.why)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+            <button class="btn" type="button" style="padding:4px 9px;font-size:.74rem;" onclick="const p=document.getElementById('up-step-${idx}');p.style.display=p.style.display==='none'?'block':'none';">📖 طريقة التفعيل بالتفصيل</button>
+            ${h.cmd ? `<button class="btn" type="button" style="padding:4px 9px;font-size:.74rem;" onclick="navigator.clipboard?.writeText('${h.cmd}').then(()=>alert('تم نسخ الأمر: ${h.cmd}'))">📋 نسخ أمر التثبيت</button>` : ''}
+          </div>
+          <div id="up-step-${idx}" class="muted" style="display:none;margin-top:6px;padding:6px;border-radius:8px;background:rgba(15,23,42,.65);">${esc(h.steps)}${h.cmd ? `<br><code dir="ltr">${esc(h.cmd)}</code>` : ''}</div>
+        </div>`;
+      }).join('');
     }
 
     async function loadProgressAndStyle() {

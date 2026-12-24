@@ -1698,3 +1698,68 @@
     @media (prefers-reduced-motion: reduce) {
       .za-stage * { animation:none !important; transition:none !important; }
     }
+
+/* === ZiMiL v2.4.4 Arena-Style Ultra-Clean Home & Top-Center Avatar === */
+body.arena-clean header.arena-header { padding: 8px 12px; min-height: 50px; background: rgba(7,13,24,0.88); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(148,163,184,0.12); }
+body.arena-clean #owner-mem-panel,
+body.arena-clean #zimil-digest-banner,
+body.arena-clean .arena-hidden-bar,
+body.arena-clean .za-onboard,
+body.arena-clean #zimil-name-onboarding { display: none !important; }
+body.arena-clean #zimil-avatar-stage {
+  margin: 10px auto 6px !important;
+  max-width: 240px !important;
+  width: fit-content !important;
+  padding: 10px 18px !important;
+  border-radius: 22px !important;
+  background: linear-gradient(145deg, rgba(15,23,42,0.74), rgba(8,47,73,0.34)) !important;
+  border: 1px solid rgba(56,189,248,0.22) !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.32) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  text-align: center !important;
+  gap: 4px !important;
+}
+body.arena-clean #zimil-avatar-stage .za-steps,
+body.arena-clean #zimil-avatar-stage .za-themes,
+body.arena-clean #zimil-avatar-stage .za-controls,
+body.arena-clean #zimil-avatar-stage .za-name-btn,
+body.arena-clean #zimil-avatar-stage .za-toggle { display: none !important; }
+.arena-composer-meta { display: flex; align-items: center; gap: 6px; padding: 0 10px 6px; }
+.arena-pill-select {
+  background: rgba(15,23,42,0.86);
+  color: #e2e8f0;
+  border: 1px solid rgba(148,163,184,0.24);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.arena-live-btn {
+  margin-inline-start: auto;
+  cursor: pointer;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(16,185,129,0.16);
+  border: 1px solid rgba(52,211,153,0.45);
+  color: #6ee7b7;
+  white-space: nowrap;
+}
+.zlive-orb.thinking {
+  transform: scale(1.06);
+  box-shadow: 0 0 64px rgba(251,191,36,0.72);
+  background: radial-gradient(circle at 35% 35%, #fcd34d, #d97706 62%, #78350f);
+}
+#zimil-hub-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)) !important;
+  gap: 6px !important;
+  padding: 8px !important;
+}
+#zimil-hub-tabs .zimil-tab { white-space: nowrap; text-align: center; font-size: 0.72rem; padding: 7px 6px; }

@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.3")
+        self.assertEqual(config.APP_VERSION, "2.4.4")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -331,7 +331,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.3")
+        self.assertEqual(health["version"], "2.4.4")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -519,7 +519,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, pg = self._req("GET", "/api/providers/guide")
         self.assertEqual(st, 200)
         pids = {p["id"] for p in pg["providers"]}
-        self.assertTrue({"groq", "mistral", "cloudflare", "cohere", "cerebras", "sambanova", "huggingface"}.issubset(pids))
+        self.assertTrue({"groq", "mistral", "cloudflare", "cohere", "cerebras", "sambanova"}.issubset(pids))
+        self.assertNotIn("huggingface", pids)
 
         # 2) Practice Mode records session & creates candidate lesson with plain_summary
         st, pr = self._req("POST", "/api/practice/submit", {
@@ -873,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.4.3", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.4", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1047,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.3")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.4")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1604,7 +1605,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.4.3")
+        self.assertEqual(config.APP_VERSION, "2.4.4")
         self.assertEqual(len(agents.AGENT_ROSTER), 15)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
@@ -1626,7 +1627,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.4.3", own)
+            self.assertIn("v2.4.4", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1784,7 +1785,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.4.3", md)
+        self.assertIn("ZiMiL v2.4.4", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -2022,7 +2023,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 2) Dedicated Builder Mode pill exists in main UI bar
         idx_html = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn('data-zmode="builder"', idx_html)
+        self.assertIn('value="builder"', idx_html)
 
         # 3) builder_studio.py kept untouched per owner request & reminder persisted in HANDOFF_PROMPT.md
         self.assertTrue(Path("builder_studio.py").is_file())
@@ -2128,6 +2129,79 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(tp["ok"])
         self.assertNotIn("router_memory.py", tp["reply"])
         self.assertNotIn("privacy_shield.py", tp["reply"])
+
+    def test_v244_fts_cross_verify_study_coach_and_clean_ui(self) -> None:
+        from cross_verify import verify_with_two_models
+        from knowledge_autopilot import verify_and_store_finding
+        from memory_fts import search_memory_fts, weekly_digest
+        from study_coach import generate_cards_from_knowledge, list_due_study_cards, review_study_card
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "v244.sqlite3"
+            verify_and_store_finding(
+                db, topic="برمجة بايثون", claim="استخدم sqlite fts5 للبحث المحلي السريع بدون API",
+                source_url="https://docs.python.org/3/", extra_sources=["https://github.com/test"],
+                recorded_date="2026-12-24",
+            )
+            # 1) FTS5 Hybrid Memory + Weekly Digest (0 API!)
+            sr = search_memory_fts(db, "sqlite fts5")
+            self.assertTrue(sr["ok"])
+            self.assertTrue(sr["api_saved"])
+            self.assertGreaterEqual(len(sr["hits"]), 1)
+            wd = weekly_digest(db)
+            self.assertTrue(wd["ok"])
+            self.assertGreaterEqual(wd["total_indexed"], 1)
+
+            # 2) Cross-Model Dual Verification (honest agreement <= 0.95!)
+            cv_off = verify_with_two_models("ما هو Python؟", "لغة برمجة قد تناسب المشاريع السريعة.", draft_source="gemini")
+            self.assertTrue(cv_off["ok"])
+            self.assertFalse(cv_off["dual_model"])
+            cv_on = verify_with_two_models(
+                "ما هو Python؟", "لغة برمجة سريعة وواضحة للويب والأتمتة.",
+                draft_source="gemini",
+                reviewer_fn=lambda _p: {"source": "groq", "reply": "أوافق، لغة برمجة واضحة للويب والأتمتة."},
+            )
+            self.assertTrue(cv_on["dual_model"])
+            self.assertLessEqual(cv_on["agreement_score"], 0.95)
+            self.assertEqual(cv_on["verdict"], "aligned")
+
+            # 3) Study Coach Spaced Repetition (1 -> 3 -> 7 -> 14 -> 30 days)
+            gc = generate_cards_from_knowledge(db)
+            self.assertEqual(gc["created"], 1)
+            cards = list_due_study_cards(db)
+            self.assertEqual(len(cards), 1)
+            rv = review_study_card(db, cards[0]["id"], True)
+            self.assertEqual(rv["next_review_days"], 3)
+
+        # 4) Verify APK logo script, clean Arena UI, fixed /chat live voice, LTR date inputs, no HF_TOKEN guide
+        self.assertTrue(Path("scripts/generate_android_icons.py").is_file())
+        self.assertIn("generate_android_icons.py", Path(".github/workflows/build-apk.yml").read_text(encoding="utf-8"))
+        idx = Path("ui/index.html").read_text(encoding="utf-8")
+        self.assertIn("arena-clean", idx)
+        self.assertIn("الوكلاء (15)", idx)
+        self.assertIn('id="zmode-select"', idx)
+        zv = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
+        self.assertIn("fetch('/chat'", zv)
+        self.assertNotIn("fetch('/api/chat'", zv)
+        hub_h = Path("ui/v250-hub.html").read_text(encoding="utf-8")
+        self.assertIn('id="rm-date" type="date" dir="ltr" lang="en"', hub_h)
+        self.assertNotIn("HF_TOKEN", Path("zimil_suite.py").read_text(encoding="utf-8"))
+        self.assertTrue(Path("builder_studio.py").is_file())  # Still untouched per owner!
+
+        # 5) Live HTTP endpoints for /api/memory/fts, /api/memory/weekly, /api/verify/dual, /api/study/cards
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/memory/weekly", timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+        with urllib.request.urlopen(base + "/api/study/cards", timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+        req_cv = urllib.request.Request(
+            base + "/api/verify/dual",
+            data=json.dumps({"question": "سؤال تجريبي", "draft": "إجابة تجريبية مبدئية"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_cv, timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
 
 if __name__ == "__main__":
     unittest.main()

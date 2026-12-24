@@ -16,7 +16,10 @@ from agent_arena import decide_tool_request, get_arena_board, record_arena_outco
 from apk_updater import get_apk_update_info
 from builder_architect import build_agent_prompt, generate_smart_build, inspect_builder_tools, request_missing_builder_tools
 from builder_studio import create_project, get_project_html, list_projects
+from cross_verify import verify_with_two_models
 from deep_thinker import deep_analyze
+from memory_fts import search_memory_fts, weekly_digest
+from study_coach import generate_cards_from_knowledge, list_due_study_cards, review_study_card
 from knowledge_autopilot import (
     decide_pending_knowledge,
     get_source_registry_summary,
@@ -165,6 +168,19 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json(inspect_builder_tools(tgt))
         return True
 
+    if path == "/api/memory/fts":
+        q = (query.get("q") or [""])[0]
+        handler._send_json(search_memory_fts(db_path, q, vault_path=db_path.parent / "learning_vault.jsonl"))
+        return True
+
+    if path == "/api/memory/weekly":
+        handler._send_json(weekly_digest(db_path, vault_path=db_path.parent / "learning_vault.jsonl"))
+        return True
+
+    if path == "/api/study/cards":
+        handler._send_json({"ok": True, "cards": list_due_study_cards(db_path)})
+        return True
+
     if path == "/api/build/list":
         handler._send_json({"ok": True, "projects": list_projects(db_path, user_id=uid)})
         return True
@@ -298,6 +314,21 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
 
     if path == "/api/builder/architect":
         handler._send_json(build_agent_prompt(str(body.get("goal") or ""), target=str(body.get("target") or "website")))
+        return True
+
+    if path == "/api/study/generate":
+        handler._send_json(generate_cards_from_knowledge(db_path, limit=int(body.get("limit") or 10)))
+        return True
+
+    if path == "/api/study/review":
+        handler._send_json(review_study_card(db_path, int(body.get("card_id") or 0), bool(body.get("remembered"))))
+        return True
+
+    if path == "/api/verify/dual":
+        q = str(body.get("question") or "")
+        draft = str(body.get("draft") or "")
+        res = verify_with_two_models(q, draft, draft_source=str(body.get("source") or "primary"))
+        handler._send_json(res)
         return True
 
     if path == "/api/builder/generate":
