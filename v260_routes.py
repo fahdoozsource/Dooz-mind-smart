@@ -14,8 +14,9 @@ from typing import Any
 from ad_studio import build_ad_campaign, list_ad_campaigns
 from agent_arena import decide_tool_request, get_arena_board, record_arena_outcome, submit_tool_request
 from apk_updater import get_apk_update_info
-from builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
+from builder_architect import build_agent_prompt, generate_smart_build, inspect_builder_tools, request_missing_builder_tools
 from builder_studio import create_project, get_project_html, list_projects
+from deep_thinker import deep_analyze
 from knowledge_autopilot import (
     decide_pending_knowledge,
     get_source_registry_summary,
@@ -297,6 +298,48 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
 
     if path == "/api/builder/architect":
         handler._send_json(build_agent_prompt(str(body.get("goal") or ""), target=str(body.get("target") or "website")))
+        return True
+
+    if path == "/api/builder/generate":
+        from tools.registry import ToolContext
+        ctx = ToolContext(
+            source="web" if is_owner else "guest",
+            allow_write=False,
+            memory_api=app_state.memory if is_owner else None,
+            chats_api=None,
+            session_repo="",
+            user_id=uid,
+            user_role="owner" if is_owner else "user",
+        )
+        res = generate_smart_build(app_state.router, str(body.get("goal") or ""), target=str(body.get("target") or "website"), ctx=ctx)
+        res["reply"] = enforce_public_privacy(str(res.get("reply") or ""), is_owner=is_owner)
+        handler._send_json(res)
+        return True
+
+    if path == "/api/think":
+        try:
+            from tools.registry import ToolContext
+            use_ai = bool(body.get("use_llm"))
+            ctx = ToolContext(
+                source="web" if is_owner else "guest",
+                allow_write=False,
+                memory_api=app_state.memory if is_owner else None,
+                chats_api=None,
+                session_repo="",
+                user_id=uid,
+                user_role="owner" if is_owner else "user",
+            ) if use_ai else None
+            res = deep_analyze(
+                str(body.get("question") or ""),
+                db_path=db_path,
+                router=app_state.router if use_ai else None,
+                ctx=ctx,
+            )
+            if res.get("synthesis"):
+                res["synthesis"] = enforce_public_privacy(res["synthesis"], is_owner=is_owner)
+            handler._send_json(res)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
         return True
 
     if path == "/api/builder/request-tools":

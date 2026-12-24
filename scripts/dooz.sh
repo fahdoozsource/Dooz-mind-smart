@@ -285,6 +285,14 @@ case "$CMD" in
   errors)
     python3 -c "import config; from termux_helper import list_active_termux_errors; es=list_active_termux_errors(config.DB_PATH); print('\n'.join(f'#{e[\"id\"]} [{e[\"importance_score\"]}%] {e[\"where\"]} | Fix: {e[\"fix_cmd\"]}' for e in es) or '[OK] Zero open Termux errors!')"
     ;;
+  think)
+    shift || true
+    python3 -c "import sys, config, json; from deep_thinker import deep_analyze; r=deep_analyze(' '.join(sys.argv[1:]), db_path=config.DB_PATH); print(f'Confidence: {int(r[\"confidence\"]*100)}% | API saved: {r[\"api_saved\"]}'); print('\n'.join('- ' + x for x in r['sub_questions'] + r['risks_and_checks']))" "$@"
+    ;;
+  testpublic)
+    shift || true
+    python3 -c "import sys, config; from privacy_shield import guard_identity_reply; print(guard_identity_reply(' '.join(sys.argv[1:]) or 'انت شغال ازاي', 'preview_stranger', config.DB_PATH, is_owner=False) or '(normal non-probe query)')" "$@"
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"

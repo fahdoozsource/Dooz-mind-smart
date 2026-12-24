@@ -38,6 +38,7 @@ BOT_COMMANDS = [
     {"command": "architect", "description": "وكيل بنّاء المخصص للمواقع والتطبيقات والألعاب والبرامج"},
     {"command": "apk", "description": "رابط تنزيل وتحديث تطبيق ZiMiL للأندرويد"},
     {"command": "know", "description": "بحث سريع في الذاكرة الموثّقة أوفلاين (0 API)"},
+    {"command": "think", "description": "تفكير عميق متعدد الزوايا قبل القرار (أوفلاين + AI)"},
     {"command": "errors", "description": "صندوق أخطاء Termux وحلولها الفورية (للمالك فقط)"},
     {"command": "tools", "description": "رادار الأدوات الموثوقة والموافقة (للمالك فقط)"},
     {"command": "security", "description": "سجل صدّ الاحتيال والاختراق (للمالك فقط)"},

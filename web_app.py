@@ -1254,7 +1254,28 @@ def make_handler(app_state: DoozAppState):
                 from privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
                 from greeting_engine import format_turn_reply
                 from quota_guard import record_and_check_quota
+                from conversation_memory import (
+                    consume_pending_confirmation,
+                    get_history,
+                    maybe_set_pending_action,
+                    save_turn,
+                )
                 tg_is_owner = is_owner_telegram(chat_id_tg)
+                # Handle yes/start/cancel confirmations against the previous turn (e.g. "افتح كاميرا" -> "ابدا")
+                conf_tg = consume_pending_confirmation(app_state.memory.db_path, chat_id_tg, txt_tg)
+                if conf_tg is not None:
+                    rep_cf = enforce_public_privacy(conf_tg["reply"], is_owner=tg_is_owner)
+                    save_turn(app_state.memory.db_path, chat_id_tg, "user", txt_tg)
+                    save_turn(app_state.memory.db_path, chat_id_tg, "assistant", rep_cf)
+                    send_telegram_reply(tok_tg, chat_id_tg, rep_cf)
+                    self._send_json({
+                        "ok": True,
+                        "chat_id": chat_id_tg,
+                        "input_type": parsed_tg.get("input_type", "text"),
+                        "reply": rep_cf,
+                        "source": "pending-confirm",
+                    })
+                    return
                 guarded_tg = guard_identity_reply(txt_tg, chat_id_tg, app_state.memory.db_path, is_owner=tg_is_owner)
                 if guarded_tg is not None:
                     send_telegram_reply(tok_tg, chat_id_tg, guarded_tg)
@@ -1287,12 +1308,16 @@ def make_handler(app_state: DoozAppState):
                     user_id="owner" if tg_is_owner else bkey,
                     user_role="owner" if tg_is_owner else "user",
                 )
-                res_tg = app_state.router.generate([{"role": "user", "content": txt_tg}], txt_tg, tg_ctx, allow_cache=True)
+                tg_msgs = get_history(app_state.memory.db_path, chat_id_tg, limit=8) + [{"role": "user", "content": txt_tg}]
+                res_tg = app_state.router.generate(tg_msgs, txt_tg, tg_ctx, allow_cache=True)
                 ms_tg = int((time.time() - t0_tg) * 1000)
                 src_tg = str(res_tg.get("source") or res_tg.get("model") or "local").split(":")[0]
                 record_provider_call(app_state.memory.db_path, src_tg, ok=True, latency_ms=ms_tg)
                 reply_tg = format_turn_reply(txt_tg, str(res_tg.get("reply") or ""), turn_index=turn_idx, seed=bkey)
                 reply_tg = enforce_public_privacy(reply_tg, is_owner=tg_is_owner)[:3800]
+                save_turn(app_state.memory.db_path, chat_id_tg, "user", txt_tg)
+                save_turn(app_state.memory.db_path, chat_id_tg, "assistant", reply_tg)
+                maybe_set_pending_action(app_state.memory.db_path, chat_id_tg, txt_tg, reply_tg)
                 if q_info["warning"]:
                     reply_tg = (reply_tg + "\n\n" + q_info["warning"])[:3800]
                 if parsed_tg.get("input_type") == "voice":

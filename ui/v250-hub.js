@@ -459,8 +459,21 @@
       loadTermuxInbox();
     };
   }
+  if ($('btn-dt-go') || $('btn-dt-ai')) {
+    const runThink = async (useAi) => {
+      $('dt-out').textContent = 'جاري التفكير والتحليل متعدد الزوايا...';
+      const d = await api('/api/think', { method: 'POST', body: JSON.stringify({ question: $('dt-q').value, use_llm: useAi }) });
+      if (!d.ok) { $('dt-out').textContent = d.error || ''; return; }
+      const subs = (d.sub_questions || []).map((s) => `• ${esc(s)}`).join('<br/>');
+      const rsk = (d.risks_and_checks || []).map((r) => `• ${esc(r)}`).join('<br/>');
+      const pths = (d.paths || []).map((p) => `• <strong>${esc(p.name)}:</strong> ${esc(p.desc)}`).join('<br/>');
+      $('dt-out').innerHTML = `<div class="item" style="white-space:pre-wrap;"><div><span class="pill ok">ثقة ${Math.round((d.confidence || 0) * 100)}%</span> ${d.api_saved ? '<span class="pill ok">0 API (ذاكرة محلية)</span>' : ''}<div class="muted" style="margin-top:6px;"><strong>الأسئلة الفرعية:</strong><br/>${subs}<br/><br/><strong>المخاطر والفحوصات:</strong><br/>${rsk}<br/><br/><strong>مساران:</strong><br/>${pths}${d.synthesis ? '<br/><br/><strong>خلاصة AI:</strong><br/>' + esc(d.synthesis) : ''}</div></div></div>`;
+    };
+    if ($('btn-dt-go')) $('btn-dt-go').onclick = () => runThink(false);
+    if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
+  }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.4.2');
+    const d = await api('/api/apk/latest?client_version=2.4.3');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;

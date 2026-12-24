@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>مركز زميل الذكي — ZiMiL v2.4.2</title>
+  <title>مركز زميل الذكي — ZiMiL v2.4.3</title>
   <style>
     :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
     * { box-sizing:border-box; }
@@ -38,7 +38,7 @@
 </head>
 <body>
   <header>
-    <h1>🚀 مركز زميل الذكي <span class="muted">v2.4.2</span></h1>
+    <h1>🚀 مركز زميل الذكي <span class="muted">v2.4.3</span></h1>
     <nav>
       <a href="/">الرئيسية</a>
       <a href="/logic-lab">مختبر المنطق</a>
@@ -50,7 +50,7 @@
   <main>
     <div id="apk-banner" class="tg-box" style="margin-bottom:12px;">
       <div>
-        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.2</span></strong>
+        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.3</span></strong>
         <div id="apk-note" class="muted">رابط متحدّث دائماً بأحدث التعديلات والميزات — اضغط للتنزيل والتثبيت المباشر على هاتفك.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -298,6 +298,15 @@
         <div id="bd-out" class="muted"></div>
       </div>
       <div class="card">
+        <h3>🧠 التفكير العميق والتحليل (الذاكرة المحلية أولاً — 0 API!)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="dt-q" placeholder="اكتب سؤالاً أو مشكلة صعبة لتحليلها بعمق..." />
+          <button class="btn" id="btn-dt-go">حلّل بعمق</button>
+          <button class="btn sec" id="btn-dt-ai">حلّل بعمق + AI حي</button>
+        </div>
+        <div id="dt-out" style="margin-top:8px;"></div>
+      </div>
+      <div class="card">
         <h3>🧠 الذاكرة الموثّقة أوفلاين (5 جولات + عتبة 90% + الدمج الذكي)</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <input id="kn-q" placeholder="ابحث في الذاكرة الموثّقة محلياً..." />
@@ -335,6 +344,6 @@
       </div>
     </section>
   </main>
-  <script src="/v250-hub.js?v=2.4.2"></script>
+  <script src="/v250-hub.js?v=2.4.3"></script>
 </body>
 </html>
