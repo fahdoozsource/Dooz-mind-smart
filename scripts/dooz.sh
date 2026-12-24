@@ -306,6 +306,9 @@ case "$CMD" in
   goals)
     python3 -c "import config; from goal_radar import build_daily_priorities; g=build_daily_priorities(config.DB_PATH); print('\n'.join(f'- [{p[\"kind\"]}] {p[\"title\"]}' for p in g['priorities']))"
     ;;
+  rules)
+    python3 -c "import config; from accuracy_guard import list_correction_rules; rs=list_correction_rules(config.DB_PATH); print('\n'.join(f'- [{r[\"topic\"]}] {r[\"right_rule\"]}' for r in rs) or 'No saved correction rules yet.')"
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"

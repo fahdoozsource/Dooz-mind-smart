@@ -1534,24 +1534,31 @@
       document.body.appendChild(diffModal);
       zEl('zgh-diff-close').onclick = () => diffModal.classList.remove('open');
 
-      // Live Voice Overlay (full-duplex style + Vision Camera/Screen Share + Groq Whisper fallback!)
+      // Live Voice Overlay (v2.4.6: TRUE Gemini Live-style continuous Camera/Screen VIDEO stream + auto frame sampling when you speak + optional 3.5s auto-watch!)
       const liveOv = document.createElement('div');
       liveOv.id = 'zimil-live-overlay';
       liveOv.innerHTML = `
-        <div class="zlive-orb" id="zlive-orb"></div>
-        <div style="font-size:1.1rem;font-weight:800;">محادثة صوتية ومرئية مباشرة — ZiMiL</div>
-        <img id="zlive-preview" alt="لقطة" style="display:none;max-width:200px;max-height:110px;border-radius:12px;border:1px solid rgba(56,189,248,.45);object-fit:cover;" />
-        <div id="zlive-status" class="small-muted" style="max-width:340px;font-size:.84rem;">اتكلم براحتك، أو افتح الكاميرا / مشاركة الشاشة عشان أشوف معاك!</div>
-        <div id="zlive-transcript" style="max-width:440px;min-height:44px;font-size:.88rem;color:#bae6fd;line-height:1.5;"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-          <button type="button" id="zlive-cam-btn" class="btn-secondary">📷 كاميرا</button>
-          <button type="button" id="zlive-screen-btn" class="btn-secondary">🖥️ مشاركة الشاشة</button>
+        <div style="position:relative;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+          <div class="zlive-orb" id="zlive-orb" style="width:92px;height:92px;"></div>
+          <video id="zlive-video" autoplay playsinline muted style="display:none;width:190px;height:130px;border-radius:16px;border:2px solid rgba(52,211,153,.65);background:#000;object-fit:cover;box-shadow:0 8px 28px rgba(0,0,0,.45);"></video>
+        </div>
+        <div style="font-size:1.05rem;font-weight:800;">محادثة صوتية ومرئية مباشرة — ZiMiL Live</div>
+        <div id="zlive-live-badge" style="display:none;font-size:.74rem;padding:3px 10px;border-radius:999px;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.55);color:#6ee7b7;font-weight:700;">🟢 يرى الآن مباشرة مع الصوت</div>
+        <img id="zlive-preview" alt="لقطة" style="display:none;max-width:140px;max-height:84px;border-radius:10px;border:1px solid rgba(56,189,248,.4);object-fit:cover;" />
+        <div id="zlive-status" class="small-muted" style="max-width:340px;font-size:.82rem;">اتكلم براحتك — ولما تفتح الكاميرا فيديو أو الشاشة هتابع معاك كل حاجة بتحركها تلقائياً!</div>
+        <div id="zlive-transcript" style="max-width:440px;min-height:42px;font-size:.86rem;color:#bae6fd;line-height:1.5;"></div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:center;">
+          <button type="button" id="zlive-cam-btn" class="btn-secondary">🎥 كاميرا فيديو</button>
+          <button type="button" id="zlive-flip-btn" class="btn-secondary" style="display:none;">🔄 قلب</button>
+          <button type="button" id="zlive-screen-btn" class="btn-secondary">🖥️ شاشة مباشرة</button>
+          <button type="button" id="zlive-auto-btn" class="btn-secondary" style="display:none;">⏱ وصف تلقائي</button>
+          <button type="button" id="zlive-vid-stop" class="btn-secondary" style="display:none;">⏹ إيقاف</button>
           <button type="button" id="zlive-resume" class="btn-secondary">🔄 استكمال</button>
           <button type="button" id="zlive-stop-talk" class="btn-secondary">✋ قاطع</button>
           <button type="button" id="zlive-close" class="btn-danger">إنهاء</button>
         </div>
         <div id="zlive-fallback-row" style="display:none;gap:6px;max-width:340px;width:100%;">
-          <input id="zlive-type-in" class="field-input" placeholder="أو اكتب هنا للرد الصوتي الفوري..." style="flex:1;padding:6px 10px;font-size:.8rem;" />
+          <input id="zlive-type-in" class="field-input" placeholder="أو اكتب سؤالك عن الفيديو/الصوت هنا..." style="flex:1;padding:6px 10px;font-size:.8rem;" />
           <button type="button" id="zlive-type-send" class="btn-primary" style="padding:6px 12px;">إرسال</button>
         </div>`;
       document.body.appendChild(liveOv);
@@ -1605,6 +1612,8 @@
           if (!r.ok) { out.textContent = r.error || 'تعذر إنشاء المسودة'; return; }
           lastSongId = r.id;
           lastSunoPrompt = r.suno_prompt || '';
+          const colabA = zEl('zmu-colab-btn');
+          if (colabA) { colabA.href = '/api/music/colab-notebook?id=' + encodeURIComponent(r.id); colabA.style.display = 'inline-block'; }
           out.textContent = `${r.genre_label} • ${r.bpm} BPM • ${r.scale}\n\n${r.lyrics}\n\n${r.plan_text}\n\n${r.approval_question}`;
           zEl('zmu-actions').style.display = 'flex';
           zEl('zmu-audio').style.display = 'none';
@@ -1742,9 +1751,12 @@
             prompt: said,
             chat_id: (typeof state !== 'undefined' && state.activeChatId) ? state.activeChatId : undefined,
           };
-          if (typeof liveVisionDataUrl !== 'undefined' && liveVisionDataUrl) {
-            reqBody.images = [{ mime_type: 'image/jpeg', data: liveVisionDataUrl.split(',')[1] || '' }];
+          const liveFrame = (typeof grabLiveVideoFrame === 'function' ? grabLiveVideoFrame() : '') || (typeof liveVisionDataUrl !== 'undefined' ? liveVisionDataUrl : '');
+          if (liveFrame) {
+            reqBody.images = [{ mime_type: 'image/jpeg', data: liveFrame.split(',')[1] || '' }];
             liveVisionDataUrl = '';
+            const pv = zEl('zlive-preview');
+            if (pv) { pv.src = liveFrame; pv.style.display = 'block'; }
           }
           const resp = await fetch('/chat', {
             method: 'POST',
@@ -1805,14 +1817,42 @@
         zEl('zlive-status').textContent = 'سامعك — اتكلم الآن...';
         try { liveRec.start(); } catch (_) {}
       }
-      // Live Vision (Camera & Screen Share) + Live Voice typed/Whisper fallback!
+      // TRUE Gemini Live-style continuous Camera/Screen VIDEO stream + auto-frame sampling + 3.5s auto-watch!
       let liveVisionDataUrl = '';
-      async function captureVisionFrame(kind) {
+      let liveStream = null;
+      let liveFacing = 'environment';
+      let liveAutoTimer = null;
+      let liveKind = '';
+
+      function grabLiveVideoFrame() {
+        const vid = zEl('zlive-video');
+        if (!vid || !liveStream || vid.readyState < 2 || !vid.videoWidth) return '';
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 640 / Math.max(1, vid.videoWidth));
+        canvas.width = Math.max(1, Math.round(vid.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(vid.videoHeight * scale));
+        canvas.getContext('2d').drawImage(vid, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.72);
+      }
+
+      function stopLiveVideo() {
+        if (liveAutoTimer) { clearInterval(liveAutoTimer); liveAutoTimer = null; }
+        if (liveStream) { try { liveStream.getTracks().forEach((tr) => tr.stop()); } catch (_) {} liveStream = null; }
+        liveKind = '';
+        const vid = zEl('zlive-video');
+        if (vid) { vid.srcObject = null; vid.style.display = 'none'; }
+        ['zlive-live-badge', 'zlive-flip-btn', 'zlive-auto-btn', 'zlive-vid-stop'].forEach((id) => {
+          const el = zEl(id); if (el) el.style.display = 'none';
+        });
+      }
+
+      async function startLiveVideo(kind) {
+        stopLiveVideo();
         try {
           let stream;
           if (kind === 'screen') {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-              zToast('مشاركة الشاشة مدعومة على متصفح الكمبيوتر/Chrome الحديث — استخدم زر الكاميرا على الموبايل.');
+              zToast('مشاركة الشاشة مدعومة على متصفح الكمبيوتر/Chrome الحديث — على الموبايل استخدم «كاميرا فيديو».');
               return '';
             }
             stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
@@ -1821,39 +1861,50 @@
               zToast('الكاميرا غير متاحة في هذا المتصفح.');
               return '';
             }
-            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: liveFacing }, audio: false });
           }
-          const video = document.createElement('video');
-          video.srcObject = stream;
-          video.muted = true;
-          await video.play();
-          await new Promise((res) => setTimeout(res, 220));
-          const canvas = document.createElement('canvas');
-          const scale = Math.min(1, 720 / Math.max(1, video.videoWidth));
-          canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-          canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-          canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-          stream.getTracks().forEach((tr) => tr.stop());
-          const url = canvas.toDataURL('image/jpeg', 0.78);
-          liveVisionDataUrl = url;
-          const prev = zEl('zlive-preview');
-          if (prev) { prev.src = url; prev.style.display = 'block'; }
-          zEl('zlive-status').textContent = kind === 'screen' ? 'شايف شاشتك! اسألني عنها.' : 'شايف الكاميرا! قولي عايز أعرف إيه؟';
-          return url;
+          liveStream = stream;
+          liveKind = kind;
+          const vid = zEl('zlive-video');
+          if (vid) { vid.srcObject = stream; vid.style.display = 'block'; await vid.play().catch(() => {}); }
+          stream.getVideoTracks()[0]?.addEventListener('ended', stopLiveVideo);
+          if (zEl('zlive-live-badge')) {
+            zEl('zlive-live-badge').textContent = kind === 'screen' ? '🖥️ يرى شاشتك مباشرة مع الصوت!' : '🟢 يرى الكاميرا فيديو مباشرة مع الصوت!';
+            zEl('zlive-live-badge').style.display = 'inline-block';
+          }
+          if (zEl('zlive-flip-btn')) zEl('zlive-flip-btn').style.display = kind === 'camera' ? 'inline-block' : 'none';
+          if (zEl('zlive-auto-btn')) zEl('zlive-auto-btn').style.display = 'inline-block';
+          if (zEl('zlive-vid-stop')) zEl('zlive-vid-stop').style.display = 'inline-block';
+          zEl('zlive-status').textContent = 'تحرك براحتك واسألني بصوتك «إيه ده؟» — هبعت الإطار الحي تلقائياً مع كل سؤال!';
+          return 'ok';
         } catch (err) {
           zToast('تعذر فتح ' + (kind === 'screen' ? 'الشاشة' : 'الكاميرا') + ': ' + String(err.message || '').slice(0, 60));
           return '';
         }
       }
-      if (zEl('zlive-cam-btn')) zEl('zlive-cam-btn').onclick = () => captureVisionFrame('camera');
-      if (zEl('zlive-screen-btn')) zEl('zlive-screen-btn').onclick = () => captureVisionFrame('screen');
-      if (zEl('btn-vision-quick')) zEl('btn-vision-quick').onclick = async () => {
-        const frame = await captureVisionFrame('camera');
-        if (frame) {
-          liveActive = true;
-          liveOv.classList.add('open');
-          sendLiveTurn('اوصفلي اللي شايفه في الصورة دي بالتفصيل وبطريقة بسيطة.');
+
+      if (zEl('zlive-cam-btn')) zEl('zlive-cam-btn').onclick = () => startLiveVideo('camera');
+      if (zEl('zlive-flip-btn')) zEl('zlive-flip-btn').onclick = () => { liveFacing = liveFacing === 'environment' ? 'user' : 'environment'; startLiveVideo('camera'); };
+      if (zEl('zlive-screen-btn')) zEl('zlive-screen-btn').onclick = () => startLiveVideo('screen');
+      if (zEl('zlive-vid-stop')) zEl('zlive-vid-stop').onclick = stopLiveVideo;
+      if (zEl('zlive-auto-btn')) zEl('zlive-auto-btn').onclick = () => {
+        if (liveAutoTimer) {
+          clearInterval(liveAutoTimer); liveAutoTimer = null;
+          zEl('zlive-auto-btn').textContent = '⏱ وصف تلقائي';
+          return;
         }
+        zEl('zlive-auto-btn').textContent = '⏸ إيقاف التلقائي';
+        liveAutoTimer = setInterval(() => {
+          if (liveActive && liveStream && !liveBusy) {
+            sendLiveTurn('باختصار شديد: إيه أهم حاجة شايفها قدّامك في اللقطة الحالية؟');
+          }
+        }, 3800);
+      };
+      if (zEl('btn-vision-quick')) zEl('btn-vision-quick').onclick = async () => {
+        liveActive = true;
+        liveOv.classList.add('open');
+        const ok = await startLiveVideo('camera');
+        if (ok) startLiveListen();
       };
       if (zEl('zlive-type-send')) zEl('zlive-type-send').onclick = () => {
         const t = (zEl('zlive-type-in')?.value || '').trim();
@@ -1878,6 +1929,7 @@
       };
       if (zEl('zlive-close')) zEl('zlive-close').onclick = () => {
         liveActive = false; stopLiveSpeech();
+        if (typeof stopLiveVideo === 'function') stopLiveVideo();
         try { if (liveRec) liveRec.stop(); } catch (_) {}
         liveOv.classList.remove('open');
       };

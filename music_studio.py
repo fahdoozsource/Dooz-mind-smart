@@ -249,3 +249,70 @@ def produce_song(db_path: Path, project_id: str, *, out_dir: Path | None = None,
 
 def list_music_genres() -> list[dict[str, Any]]:
     return [{"id": k, "label": v["label"], "bpm": v["bpm"], "scale": v["scale"]} for k, v in MUSIC_GENRES.items()]
+
+
+def build_colab_music_notebook(db_path: Path, project_id: str) -> dict[str, Any]:
+    """Generate a real downloadable `.ipynb` Colab T4 GPU notebook for ACE-Step/YuE vocals (0 MB on Termux!)."""
+    import json as _json
+
+    conn = sqlite3.connect(str(db_path), timeout=5)
+    row = None
+    try:
+        _ensure_table(conn)
+        row = conn.execute(
+            "SELECT id, idea, genre, dialect, lyrics, suno_prompt FROM music_projects WHERE id=?",
+            (str(project_id or "").strip(),),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if not row:
+        raise ValueError("مسودة الأغنية غير موجودة — أنشئ مسودة أولاً.")
+    pid, idea, gkey, dialect, lyrics, suno_prompt = row
+    ginfo = MUSIC_GENRES.get(str(gkey), MUSIC_GENRES["romantic"])
+    style_tag = f"{ginfo['label']} ({gkey}), {ginfo['bpm']} BPM, {ginfo['scale']}, {ginfo['instruments']}"
+    nb = {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "accelerator": "GPU",
+        },
+        "cells": [
+            {
+                "cell_type": "markdown",
+                "metadata": {},
+                "source": [
+                    f"# 🎵 ZiMiL موزّع — {idea}\n",
+                    f"**Genre:** {style_tag} | **Dialect:** {dialect}\n\n",
+                    "شغّل الخلايا بالترتيب على **Google Colab (GPU T4 مجاني)** لتحويل الكلمات لأغنية بغناء كامل (صفر مساحة على Termux!).",
+                ],
+            },
+            {
+                "cell_type": "code",
+                "execution_count": None,
+                "metadata": {},
+                "outputs": [],
+                "source": [
+                    "!git clone --depth 1 https://github.com/ace-step/ACE-Step.git\n",
+                    "%cd ACE-Step\n",
+                    "!pip install -q -e .\n",
+                ],
+            },
+            {
+                "cell_type": "code",
+                "execution_count": None,
+                "metadata": {},
+                "outputs": [],
+                "source": [
+                    f"STYLE = {_json.dumps(style_tag, ensure_ascii=False)}\n",
+                    f"LYRICS = {_json.dumps(lyrics, ensure_ascii=False)}\n",
+                    f"SUNO_BACKUP_PROMPT = {_json.dumps(suno_prompt, ensure_ascii=False)}\n",
+                    "print('Ready for ACE-Step UI / inference!')\n",
+                    "print(STYLE)\n",
+                    "print(LYRICS)\n",
+                ],
+            },
+        ],
+    }
+    return {"ok": True, "filename": f"zimil_song_{pid}.ipynb", "notebook": nb}

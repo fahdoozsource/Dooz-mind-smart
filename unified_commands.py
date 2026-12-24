@@ -361,4 +361,12 @@ def handle_unified_command(
         lines = [f"🎯 أولويات يومك ({g['date']}):"] + [f"• [{p['kind']}] {p['title']} — {p['detail']}" for p in g["priorities"]]
         return {"command": "goals", "channel": channel, "reply": "\n".join(lines)}
 
+    if cmd == "/rules":
+        from accuracy_guard import list_correction_rules
+        rules = list_correction_rules(db_path, limit=10)
+        if not rules:
+            return {"command": "rules", "channel": channel, "reply": "مفيش قواعد تصحيح محفوظة بعد — لما تصحّح لـ ZiMiL أي معلومة بتتحفظ تلقائياً عشان ما يكررش الغلط!"}
+        lines = [f"✅ قواعد التصحيح المحفوظة ({len(rules)}):"] + [f"• [{r['topic']}] {r['right_rule']}" for r in rules]
+        return {"command": "rules", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
     return None

@@ -110,7 +110,7 @@ def build_handoff_markdown() -> str:
         ", ".join(f"`{r}`" for r in routes),
         "",
         "## 6) الأوامر الموحّدة (`unified_commands.py`) وCLI (`zimil` / `dooz`)",
-        "- **داخل الشات/تيليجرام/API (`/api/command`):** `/start`, `/help`, `/plan`, `/voice`, `/reset`, `/logo`, `/arena`, `/clean`, `/trends`, `/wake`, `/ads`, `/build`, `/architect`, `/music`, `/goals`, `/apk`, `/know`, `/think`, `/digest`, `/study`, `/errors`, `/tools`, `/security`, `/testpublic`, `/remind`, `/handoff`.",
+        "- **داخل الشات/تيليجرام/API (`/api/command`):** `/start`, `/help`, `/plan`, `/voice`, `/reset`, `/logo`, `/arena`, `/clean`, `/trends`, `/wake`, `/ads`, `/build`, `/architect`, `/music`, `/goals`, `/rules`, `/apk`, `/know`, `/think`, `/digest`, `/study`, `/errors`, `/tools`, `/security`, `/testpublic`, `/remind`, `/handoff`.",
         "- **في Termux (`zimil` أو `dooz`):** `update`, `logo`, `arena`, `clean [yes]`, `trends [EG|SA|US|tech]`, `wake \"<جملة>\"`, `tools`, `ads \"<منتج>\"`, `build <kind> <title>`, `architect <tgt> <goal>`, `music \"<idea>\"`, `goals`, `apk`, `know \"<سؤال>\"`, `think \"<سؤال>\"`, `digest`, `study`, `testpublic`, `err \"<error>\"`, `errors`, `security`, `handoff`, `tg-poll [status|stop|fg]`, `tg-hook`, `tg-link`, `key`, `map`, `turbo` / `eco` / `stop`.",
         "",
         "## 7) أسماء متغيرات `.env` المدعومة (بدون أي قيم سرية)",
