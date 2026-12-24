@@ -151,6 +151,16 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#eab308",
         "description": "يلخّص الحقوق والالتزامات والقوانين المدنية والعملية والتجارية وحماية البيانات عالمياً ومحلياً، ويوضح بنود العقود والمخاطر المحتملة مع التوصية بمحامٍ مرخّص عند اللزوم.",
     },
+    {
+        "id": "bannaa",
+        "name": "بنّاء",
+        "role": "بناء التطبيقات والألعاب والمواقع وبرامج الكمبيوتر والهاتف بأحدث الأدوات فقط",
+        "office": "مكتب بناء المنتجات والتطبيقات والألعاب",
+        "boundaries": "متخصص في هندسة وبناء المواقع والتطبيقات والألعاب وبرامج الكمبيوتر كاملة ويطلب الأدوات الموثوقة الناقصة بموافقة المالك فقط — الإصلاحات والـ PRs الصغيرة لخوارزمي.",
+        "icon": "🏗️",
+        "color": "#14b8a6",
+        "description": "نموذج ووكيل مخصص داخل ZiMiL لبناء مواقع حديثة وتطبيقات Android/PWA وبرامج كمبيوتر وألعاب 2D/3D كاملة، مع تحديث مستمر للأدوات وطلب أي أداة ناقصة عبر صندوق موافقة المالك.",
+    },
 ]
 
 _AGENT_MAP = {a["id"]: a for a in AGENT_ROSTER}
@@ -167,6 +177,7 @@ _MEMORY_WORDS = ("ذاكرة", "تفتكر", "تعلم", "اتعلم", "درس",
 _SEC_WORDS = ("أمان", "امان", "نسخ احتياطي", "درايف", "drive", "backup", "ثغرة", "مفتاح", "توكن", "token", "security", "حساب")
 _LINK_WORDS = ("افتح", "شغل", "اربط", "تطبيق", "أداة", "اداة", "تثبيت", "open", "install", "plugin", "termux", "remotion", "huggingface")
 _LAW_WORDS = ("قانون", "محامي", "محامى", "عقد", "عقود", "حقوق", "قضية", "محكمة", "دستور", "قانون العمل", "مادة قانون", "نزاع", "شرط جزائي", "contract", "legal", "law", "lawyer", "rights", "gdpr", "privacy policy", "copyright")
+_BUILDER_WORDS = ("اعمل موقع", "اعمل لعبة", "اعمل لعبه", "ابني موقع", "ابني لعبة", "ابني تطبيق", "اعمل تطبيق", "برنامج كمبيوتر", "صفحة هبوط", "متجر الكتروني", "متجر إلكتروني", "build website", "build app", "build game", "desktop app", "landing page", "phaser", "godot", "tauri", "بنّاء", "بناء")
 
 _AMBIGUOUS_HINTS = ("اعمل لي مشروع", "اعمل تطبيق", "طورلي كله", "غير كل حاجة", "ابنيلي نظام", "عدّل كله")
 
@@ -188,6 +199,8 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         specialist = "mokhtabargy"
     elif any(w in low for w in _LAW_WORDS):
         specialist = "meezan"
+    elif any(w in low for w in _BUILDER_WORDS):
+        specialist = "bannaa"
     elif any(w in low for w in _BEHAVIOR_WORDS):
         specialist = "nafsangy"
     elif has_media or any(w in low for w in _MEDIA_WORDS):

@@ -417,6 +417,20 @@
     await api('/api/knowledge/decide', { method: 'POST', body: JSON.stringify({ id, approve: ok }) });
     if ($('btn-kn-pend')) $('btn-kn-pend').click();
   };
+  if ($('btn-ba-plan')) {
+    $('btn-ba-plan').onclick = async () => {
+      const d = await api('/api/builder/architect', { method: 'POST', body: JSON.stringify({ target: $('ba-tgt').value, goal: $('ba-goal').value }) });
+      if (!d.ok) return;
+      $('ba-out').innerHTML = `<div class="item"><div><strong>🏗️ ${esc(d.label)}</strong> <span class="pill">${esc(d.free_hosting)}</span><div class="muted">التقنيات: ${(d.recommended_stack || []).map(esc).join(' • ')}<br/>أدوات ناقصة: ${(d.missing_bins || []).length ? (d.missing_bins || []).map(esc).join(', ') : 'كل الأساسيات متوفرة ✅'}<br/>${esc(d.device_note)}</div></div></div>`;
+    };
+  }
+  if ($('btn-ba-req')) {
+    $('btn-ba-req').onclick = async () => {
+      const d = await api('/api/builder/request-tools', { method: 'POST', body: JSON.stringify({ target: $('ba-tgt').value }) });
+      $('ba-out').innerHTML = `<div class="item"><div><span class="pill ok">تم إرسال ${d.queued_count || 0} طلب أداة</span><div class="muted">${esc(d.note || d.error || '')}</div></div></div>`;
+      if (typeof loadArena === 'function') loadArena();
+    };
+  }
   if ($('btn-bd-go')) {
     $('btn-bd-go').onclick = async () => {
       const d = await api('/api/build/create', { method: 'POST', body: JSON.stringify({ kind: $('bd-kind').value, title: $('bd-title').value, description: $('bd-desc').value }) });

@@ -40,7 +40,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 14)
+        self.assertEqual(len(agents.AGENT_ROSTER), 15)
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -242,7 +242,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         from tools.registry import ToolRegistry
 
         # 13 agents including المِستر, مرايا, HR أفندي, غربال, and مختبرجي
-        self.assertEqual(len(AGENT_ROSTER), 14)
+        self.assertEqual(len(AGENT_ROSTER), 15)
         for aid in ("mohaqqeqko", "nafsangy", "hr_modarreb", "moragaa", "mokhtabargy"):
             self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
@@ -333,7 +333,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 14)
+        self.assertEqual(len(ag["agents"]), 15)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -792,7 +792,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self._req("POST", "/api/agents/attempt", {"agent_id": "mohandisko", "ok_first_try": True, "attempts": 1})
         st_lb, lb = self._req("GET", "/api/agents/leaderboard")
         self.assertEqual(st_lb, 200)
-        self.assertEqual(len(lb["items"]), 14)
+        self.assertEqual(len(lb["items"]), 15)
         self.assertGreaterEqual(len(lb["coaching_queue"]), 1)
 
         # 3) Multi-gender Arabic/English voice preset catalog incl. Sherpa-ONNX option
@@ -1602,7 +1602,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_VERSION, "2.4.2")
-        self.assertEqual(len(agents.AGENT_ROSTER), 14)
+        self.assertEqual(len(agents.AGENT_ROSTER), 15)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
 
@@ -1702,7 +1702,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/arena/board", timeout=5) as r:
             bd = json.loads(r.read().decode("utf-8"))
         self.assertTrue(bd["ok"])
-        self.assertEqual(len(bd["board"]), 14)
+        self.assertEqual(len(bd["board"]), 15)
 
     def test_v242_unified_commands_logo_cleanup_android_and_mirsaad(self) -> None:
         import agents
@@ -2005,6 +2005,54 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with urllib.request.urlopen(base + br["download_url"], timeout=5) as r:
             self.assertIn("موقعي التجريبي", r.read().decode("utf-8"))
 
+
+    def test_v242_bannaa_builder_agent_mode_and_tool_requests(self) -> None:
+        import agents
+        from builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
+
+        # 1) 15th specialist بنّاء exists & routes website/app/game/desktop requests cleanly
+        self.assertEqual(len(agents.AGENT_ROSTER), 15)
+        b = agents.get_agent("bannaa")
+        self.assertEqual(b["name"], "بنّاء")
+        routed = agents.assign_agents("اعمل لعبة 2D احترافية")
+        self.assertEqual(routed["specialist"]["id"], "bannaa")
+
+        # 2) Dedicated Builder Mode pill exists in main UI bar
+        idx_html = Path("ui/index.html").read_text(encoding="utf-8")
+        self.assertIn('data-zmode="builder"', idx_html)
+
+        # 3) builder_studio.py kept untouched per owner request & reminder persisted in HANDOFF_PROMPT.md
+        self.assertTrue(Path("builder_studio.py").is_file())
+        from scripts.gen_handoff import build_handoff_markdown
+        self.assertIn("builder_studio.py", build_handoff_markdown())
+
+        # 4) Builder Architect inspects tools & queues missing tools in OWNER approval inbox (never silent!)
+        stk = inspect_builder_tools("game")
+        self.assertTrue(stk["ok"])
+        self.assertEqual(stk["target"], "game")
+        plan = build_agent_prompt("متجر إلكتروني حديث", target="website")
+        self.assertIn("بنّاء", plan["specialized_prompt"])
+        with tempfile.TemporaryDirectory() as td:
+            res = request_missing_builder_tools(Path(td) / "arena.sqlite3", target="game")
+            self.assertTrue(res["ok"])
+            self.assertGreaterEqual(res["queued_count"], 1)
+
+        # 5) Live HTTP endpoints: /api/builder/stack & /api/builder/architect & /command /architect
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/builder/stack?target=desktop_app", timeout=5) as r:
+            st = json.loads(r.read().decode("utf-8"))
+        self.assertEqual(st["target"], "desktop_app")
+
+        req_a = urllib.request.Request(
+            base + "/api/command",
+            data=json.dumps({"command": "/architect game | مغامرة فضاء", "channel": "web"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_a, timeout=5) as r:
+            ar = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(ar["ok"])
+        self.assertEqual(ar["command"], "architect")
 
 if __name__ == "__main__":
     unittest.main()
