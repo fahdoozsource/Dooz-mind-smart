@@ -397,6 +397,66 @@
       $('kn-out').innerHTML = (d.conflicts || []).map((c) => `<div class="item"><div><strong>${esc(c.topic)}</strong>: ${esc(c.resolution)}<div class="muted">قديم: ${esc(c.old_claim)} ← جديد: ${esc(c.new_claim)}</div></div></div>`).join('') || '<span class="muted">لا توجد تعارضات مسجّلة.</span>';
     };
   }
+  if ($('btn-kn-pend')) {
+    $('btn-kn-pend').onclick = async () => {
+      const d = await api('/api/knowledge/pending');
+      $('kn-out').innerHTML = (d.pending || []).map((p) =>
+        `<div class="item"><div><strong>${esc(p.topic)}</strong> <span class="pill warn">${p.combined_percent}% (ينتظر موافقتك)</span><div class="muted">${esc(p.claim)}</div></div>` +
+        `<div style="display:flex;gap:4px;"><button class="btn ok" onclick="window._knDec(${p.id},true)">موافقة</button><button class="btn bad" onclick="window._knDec(${p.id},false)">رفض</button></div></div>`
+      ).join('') || '<span class="muted">لا توجد معلومات معلّقة تحت 90%.</span>';
+    };
+  }
+  if ($('btn-kn-src')) {
+    $('btn-kn-src').onclick = async () => {
+      const d = await api('/api/knowledge/sources');
+      const rows = Object.values(d.categories || {}).map((c) => `<span class="pill">${esc(c.label)} (${c.count} | ثقة ${c.score}%)</span>`).join(' ');
+      $('kn-out').innerHTML = `<div class="item"><div><strong>إجمالي النطاقات المصنفة: ${d.total_domains}</strong><div style="margin-top:6px;">${rows}</div></div></div>`;
+    };
+  }
+  window._knDec = async (id, ok) => {
+    await api('/api/knowledge/decide', { method: 'POST', body: JSON.stringify({ id, approve: ok }) });
+    if ($('btn-kn-pend')) $('btn-kn-pend').click();
+  };
+  if ($('btn-bd-go')) {
+    $('btn-bd-go').onclick = async () => {
+      const d = await api('/api/build/create', { method: 'POST', body: JSON.stringify({ kind: $('bd-kind').value, title: $('bd-title').value, description: $('bd-desc').value }) });
+      if (!d.ok) { $('bd-out').textContent = d.error || ''; return; }
+      $('bd-out').innerHTML = `<div class="item"><div><strong>🚀 ${esc(d.kind_label)}: ${esc(d.title)}</strong><div class="muted">${esc(d.team)} • ${d.bytes} بايت</div></div><a class="btn" href="${esc(d.download_url)}" style="text-decoration:none;margin:0;">⬇️ تنزيل وتشغيل</a></div>`;
+    };
+  }
+  async function loadTermuxInbox() {
+    if (!$('tx-inbox')) return;
+    const d = await api('/api/termux/inbox');
+    if (!d.ok) { $('tx-inbox').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
+    $('tx-inbox').innerHTML = (d.errors || []).map((e) =>
+      `<div class="item"><div><strong>#${e.id} ${esc(e.where)}</strong> <span class="pill">${esc(e.importance_label)}</span><div class="muted">${esc(e.why)}</div><code>${esc(e.fix_cmd)}</code></div>` +
+      `<div style="display:flex;gap:4px;flex-wrap:wrap;"><button class="btn sec" onclick="navigator.clipboard?.writeText(${JSON.stringify(e.fix_cmd)})">نسخ الحل</button><button class="btn ok" onclick="window._txRes(${e.id},'resolved')">تم الحل</button><button class="btn bad" onclick="window._txRes(${e.id},'dismissed')">إلغاء</button></div></div>`
+    ).join('') || '<span class="pill ok">✅ لا توجد أخطاء مفتوحة من Termux!</span>';
+  }
+  window._txRes = async (id, st) => {
+    await api('/api/termux/resolve', { method: 'POST', body: JSON.stringify({ id, status: st }) });
+    loadTermuxInbox();
+  };
+  if ($('btn-tx-inbox')) $('btn-tx-inbox').onclick = loadTermuxInbox;
+  if ($('btn-tx-explain')) {
+    $('btn-tx-explain').onclick = async () => {
+      const d = await api('/api/termux/log', { method: 'POST', body: JSON.stringify({ command: 'manual', error: $('tx-err').value }) });
+      $('tx-out').innerHTML = `<div class="item"><div><strong>${esc(d.where)}</strong> <span class="pill">${esc(d.importance_label)}</span><div class="muted">${esc(d.why)}</div><code>${esc(d.fix_cmd)}</code></div></div>`;
+      loadTermuxInbox();
+    };
+  }
+  async function loadApkBanner() {
+    const d = await api('/api/apk/latest?client_version=2.4.2');
+    if (!d.ok) return;
+    if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
+    if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;
+    if ($('nav-apk-link')) $('nav-apk-link').href = d.download_url;
+    if ($('apk-act-btn')) $('apk-act-btn').href = d.actions_build_url;
+    if (d.update_available && $('apk-note')) {
+      $('apk-note').textContent = '🎉 تحديث جديد متاح! ' + (d.whats_new || []).slice(0, 2).join(' • ');
+    }
+  }
 
+  loadApkBanner();
   loadMatrices();
 })();

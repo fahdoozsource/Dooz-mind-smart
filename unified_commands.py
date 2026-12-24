@@ -40,7 +40,10 @@ def handle_unified_command(
                 "• /trends [EG|SA|US|tech] — الترندات وما يبحث عنه الناس (بإشراف فتّاش).\n"
                 "• /wake <جملة> — اختبار ذكاء النداء (يا زميلي vs كلام الأصحاب).\n"
                 "• /ads <المنتج | المنصة | الهدف> — استوديو حملة إعلانية كاملة.\n"
+                "• /build <website|game|app|tool> | <الاسم> — بناء موقع/لعبة/تطبيق جاهز.\n"
+                "• /apk — رابط تنزيل وتحديث تطبيق ZiMiL للأندرويد دائماً.\n"
                 "• /know <سؤال> — استرجاع من الذاكرة الموثّقة أوفلاين (0 API).\n"
+                "• /errors — صندوق أخطاء Termux وحلولها القابلة للنسخ (للمالك فقط).\n"
                 "• /tools — رادار الأدوات الموثوقة والموافقة (للمالك فقط).\n"
                 "• /security — سجل صدّ الاحتيال والهندسة الاجتماعية (للمالك فقط).\n"
                 "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
@@ -215,5 +218,52 @@ def handle_unified_command(
         for e in evs:
             lines.append(f"• [{e['action']}] {e['category']} (خطر {e['risk_score']}%) عبر {e['channel']} — {e['snippet'][:60]}")
         return {"command": "security", "channel": channel, "reply": "\n".join(lines)[:3500]}
+
+    if cmd == "/build":
+        if "|" not in arg:
+            return {"command": "build", "channel": channel, "reply": "مثال: /build game | سباق النجوم\nأو: website | موقع شركتي  أو: app | مهامي  أو: tool | حاسبة الأرباح"}
+        b_kind, b_title = [x.strip() for x in arg.split("|", 1)]
+        from builder_studio import create_project
+        try:
+            proj = create_project(db_path, kind=b_kind, title=b_title, user_id=user_id)
+            return {
+                "command": "build",
+                "channel": channel,
+                "reply": (
+                    f"🚀 تم بناء {proj['kind_label']}: {proj['title']} ({proj['bytes']} بايت)!\n"
+                    f"الفريق: {proj['team']}\n"
+                    f"رابط التحميل والتشغيل الفوري: {proj['download_url']}\n"
+                    f"{proj['next_steps']}"
+                ),
+            }
+        except ValueError as exc:
+            return {"command": "build", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/apk":
+        from apk_updater import get_apk_update_info
+        inf = get_apk_update_info(allow_network=False)
+        wn = "\n".join(f"• {x}" for x in inf["whats_new"][:4])
+        return {
+            "command": "apk",
+            "channel": channel,
+            "reply": (
+                f"📱 تطبيق {inf['app_name']} للأندرويد — آخر إصدار: v{inf['latest_version']}\n"
+                f"تنزيل وتثبيت مباشر (متحدّث دائماً): {inf['download_url']}\n"
+                f"رابط البناء الاحتياطي: {inf['actions_build_url']}\n\n"
+                f"الجديد في التحديث:\n{wn}\n\n{inf['install_note']}"
+            ),
+        }
+
+    if cmd == "/errors":
+        if not is_owner:
+            return {"command": "errors", "channel": channel, "reply": "صندوق أخطاء Termux متاح للمالك فقط."}
+        from termux_helper import list_active_termux_errors
+        errs = list_active_termux_errors(db_path, limit=10)
+        if not errs:
+            return {"command": "errors", "channel": channel, "reply": "✅ ممتاز! مفيش أي أخطاء مفتوحة من Termux حالياً."}
+        lines = [f"🩺 أخطاء Termux المفتوحة ({len(errs)}):"]
+        for e in errs:
+            lines.append(f"\n#{e['id']} {e['importance_label']} ({e['importance_score']}%)\n• السبب: {e['where']}\n• كود الإصلاح: {e['fix_cmd']}")
+        return {"command": "errors", "channel": channel, "reply": "\n".join(lines)[:3800]}
 
     return None

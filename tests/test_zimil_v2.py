@@ -1921,6 +1921,90 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             sc_r = json.loads(r.read().decode("utf-8"))
         self.assertTrue(sc_r["blocked"])
 
+    def test_v242_builder_apk_updater_world_sources_merge_and_error_inbox(self) -> None:
+        from apk_updater import get_apk_update_info
+        from builder_studio import create_project, get_project_html
+        from knowledge_autopilot import (
+            decide_pending_knowledge,
+            get_source_registry_summary,
+            list_pending_knowledge,
+            smart_merge_claims,
+            verify_and_store_finding,
+        )
+        from termux_helper import list_active_termux_errors, log_termux_error, resolve_termux_error
+
+        # 1) Public-safe README contains NO internal .py filenames!
+        readme_txt = Path("README.md").read_text(encoding="utf-8")
+        self.assertNotIn("privacy_shield.py", readme_txt)
+        self.assertNotIn("HANDOFF_PROMPT.md", readme_txt)
+        self.assertIn("releases/latest", readme_txt)
+
+        # 2) World source registry spans all domains + untrusted flags, >=90% auto-save vs <90% owner approval
+        reg = get_source_registry_summary()
+        self.assertGreaterEqual(reg["total_domains"], 60)
+        self.assertIn("untrusted_verify_only", reg["categories"])
+
+        merged = smart_merge_claims("Python 3.11 includes sqlite3 natively، ودعم كامل لويندوز ولينكس", "Python 3.14 includes sqlite3 natively")
+        self.assertIn("3.14", merged)
+        self.assertIn("معلومة مكملة محفوظة", merged)
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "v242.sqlite3"
+            hi = verify_and_store_finding(
+                db, topic="nasa_mars", claim="NASA Perseverance rover explores Jezero Crater on Mars",
+                source_url="https://nasa.gov/mission/mars-2020-perseverance-rover/",
+                extra_sources=["https://nature.com/articles/mars"], recorded_date="2026-12-20",
+            )
+            self.assertEqual(hi["decision"], "verified_store")
+            self.assertGreaterEqual(hi["combined_index"], 90.0)
+
+            lo = verify_and_store_finding(
+                db, topic="social_rumor", claim="منشور غير مؤكد منتشر على مواقع التواصل اليوم",
+                source_url="https://t.me/random_rumor/123", recorded_date="2026-12-20",
+            )
+            self.assertEqual(lo["decision"], "pending_owner_approval")
+            self.assertLess(lo["combined_index"], 90.0)
+            self.assertEqual(len(list_pending_knowledge(db)), 1)
+            decide_pending_knowledge(db, lo["id"], True)
+            self.assertEqual(len(list_pending_knowledge(db)), 0)
+
+            # 3) Builder Studio produces real working website / game / app / tool HTML
+            proj = create_project(db, kind="game", title="سباق النجوم")
+            self.assertTrue(proj["ok"])
+            got = get_project_html(db, proj["id"])
+            self.assertIsNotNone(got)
+            self.assertIn("<canvas", got[1])
+
+            # 4) Termux Live Owner Error Inbox logs, rates importance & disappears on resolve
+            er = log_termux_error(db, "pkg install sqlite3", "E: Unable to locate package sqlite3")
+            self.assertTrue(er["ok"])
+            self.assertEqual(len(list_active_termux_errors(db)), 1)
+            resolve_termux_error(db, er["id"], "resolved")
+            self.assertEqual(len(list_active_termux_errors(db)), 0)
+
+        # 5) Auto-updating APK info reports update available when client version is older
+        upd = get_apk_update_info(client_version="2.4.0", allow_network=False)
+        self.assertTrue(upd["update_available"])
+        self.assertIn("releases/latest", upd["download_url"])
+
+        # 6) Live HTTP checks: /api/apk/latest, /api/knowledge/sources, /api/build/create
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/apk/latest?client_version=2.4.0", timeout=5) as r:
+            ap = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(ap["update_available"])
+
+        req_b = urllib.request.Request(
+            base + "/api/build/create",
+            data=json.dumps({"kind": "website", "title": "موقعي التجريبي"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_b, timeout=5) as r:
+            br = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(br["ok"])
+        with urllib.request.urlopen(base + br["download_url"], timeout=5) as r:
+            self.assertIn("موقعي التجريبي", r.read().decode("utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

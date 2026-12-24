@@ -44,9 +44,20 @@
       <a href="/logic-lab">مختبر المنطق</a>
       <a href="/coaches">المدرّبون</a>
       <a href="/analyze-me">حلّلني</a>
+      <a id="nav-apk-link" href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" style="color:#7ff0ad;font-weight:700;">📱 تنزيل التطبيق APK</a>
     </nav>
   </header>
   <main>
+    <div id="apk-banner" class="tg-box" style="margin-bottom:12px;">
+      <div>
+        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.2</span></strong>
+        <div id="apk-note" class="muted">رابط متحدّث دائماً بأحدث التعديلات والميزات — اضغط للتنزيل والتثبيت المباشر على هاتفك.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a id="apk-dl-btn" class="btn" href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" style="text-decoration:none;margin:0;">⬇️ تنزيل / تحديث APK</a>
+        <a id="apk-act-btn" class="btn sec" href="https://github.com/fahdoozsource/Dooz-mind-smart/actions/workflows/build-apk.yml" target="_blank" rel="noopener" style="text-decoration:none;margin:0;">رابط البناء الاحتياطي</a>
+      </div>
+    </div>
     <div class="tabs">
       <button class="tab active" data-tab="matrix">⚖️ مصفوفة القرارات</button>
       <button class="tab" data-tab="hyp">🎯 سجل الفرضيات</button>
@@ -257,11 +268,28 @@
         <div id="sc-out" style="margin-top:6px;"></div>
       </div>
       <div class="card">
-        <h3>🧠 الذاكرة الموثّقة أوفلاين (5 جولات + كشف التعارضات — 0 API)</h3>
-        <div style="display:flex;gap:6px;">
+        <h3>🏗️ استوديو البناء الشامل (مواقع • ألعاب • تطبيقات • أدوات)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <select id="bd-kind" style="max-width:150px;">
+            <option value="website">موقع حديث</option>
+            <option value="game">لعبة HTML5</option>
+            <option value="app">تطبيق خفيف</option>
+            <option value="tool">أداة / حاسبة</option>
+          </select>
+          <input id="bd-title" placeholder="اسم المشروع (مثال: سباق النجوم)" />
+          <input id="bd-desc" placeholder="وصف مختصر..." />
+          <button class="btn" id="btn-bd-go">ابني المشروع</button>
+        </div>
+        <div id="bd-out" class="muted"></div>
+      </div>
+      <div class="card">
+        <h3>🧠 الذاكرة الموثّقة أوفلاين (5 جولات + عتبة 90% + الدمج الذكي)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <input id="kn-q" placeholder="ابحث في الذاكرة الموثّقة محلياً..." />
           <button class="btn" id="btn-kn-search">بحث</button>
+          <button class="btn sec" id="btn-kn-pend">بانتظار موافقتي (&lt;90%)</button>
           <button class="btn sec" id="btn-kn-conf">التعارضات</button>
+          <button class="btn sec" id="btn-kn-src">المصادر العالمية</button>
         </div>
         <div id="kn-out" style="margin-top:6px;"></div>
       </div>
@@ -270,9 +298,12 @@
         <a class="btn sec" href="/api/handoff" style="text-decoration:none;display:inline-block;">📥 تنزيل HANDOFF_PROMPT.md المحدّث</a>
       </div>
       <div class="card">
-        <h3>🩺 مترجم أخطاء Termux (الغلط فين والحل بسهولة)</h3>
+        <h3>🩺 صندوق أخطاء Termux المباشر (للمالك فقط — يختفي بعد الحل)</h3>
+        <button class="btn sec" id="btn-tx-inbox">تحديث الأخطاء المفتوحة</button>
+        <div id="tx-inbox" style="margin-top:8px;"></div>
+        <h4 style="margin:12px 0 4px;">أو الصق أي خطأ يدوياً:</h4>
         <textarea id="tx-err" rows="2" placeholder="الصق أي رسالة خطأ من Termux هنا..."></textarea>
-        <button class="btn" id="btn-tx-explain">اشرحلي الغلط والحل</button>
+        <button class="btn" id="btn-tx-explain">اشرحلي وسجّل في الصندوق</button>
         <div id="tx-out" style="margin-top:8px;"></div>
       </div>
     </section>
