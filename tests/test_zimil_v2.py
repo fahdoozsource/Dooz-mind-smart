@@ -1647,6 +1647,63 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("za-lite", Path("ui/app.css").read_text(encoding="utf-8"))
         self.assertIn("deviceMemory", Path("ui/zimil-avatar.js").read_text(encoding="utf-8"))
 
+    def test_v242_arena_greetings_quota_cleanup_and_all_channel_privacy(self) -> None:
+        import agent_arena
+        import greeting_engine
+        import quota_guard
+        import privacy_shield
+
+        # 1) Buddy greeting engine: friendly opener on turn 0, ZERO repeated greeting on turn >= 1
+        g0 = greeting_engine.format_turn_reply("ازيك", "أهلاً بك! إليك الرد.", turn_index=0, seed="u1")
+        self.assertTrue(len(g0) > 10)
+        g1 = greeting_engine.format_turn_reply("السؤال التاني", "أهلاً بك! ده الحل المباشر للمشكلة بتاعتك.", turn_index=1, seed="u1")
+        self.assertFalse(g1.startswith("أهلاً بك"))
+        self.assertIn("الحل المباشر", g1)
+
+        # 2) Agent Arena: 3-strike fairness rule (1-2 = gentle note, 3 = probation + vault lesson), pardon & tool approval
+        db = Path(self._tmp.name) / "arena.db"
+        m1 = agent_arena.record_arena_outcome(db, "mohandisko", "mistake", "نسيان حالة حدية")
+        self.assertFalse(m1["probation"])
+        self.assertEqual(m1["delta"], 0)
+        m2 = agent_arena.record_arena_outcome(db, "mohandisko", "mistake", "نفس السهو")
+        self.assertFalse(m2["probation"])
+        m3 = agent_arena.record_arena_outcome(db, "mohandisko", "mistake", "تكرار ثالث")
+        self.assertTrue(m3["probation"])
+        self.assertLess(m3["delta"], 0)
+        pd = agent_arena.record_arena_outcome(db, "mohandisko", "pardon", "عفو المالك")
+        self.assertFalse(pd["probation"])
+        tr = agent_arena.submit_tool_request(db, "baseerangy", "ffmpeg", "تقطيع الفيديو الصامت", install_cmd="pkg install -y ffmpeg")
+        dec = agent_arena.decide_tool_request(db, tr["id"], True)
+        self.assertEqual(dec["status"], "approved")
+
+        # 3) Cross-channel public privacy shield scrubs internal filenames & env keys
+        scrubbed = privacy_shield.enforce_public_privacy("الملف هو router_memory.py وفيه GEMINI_API_KEY", is_owner=False)
+        self.assertNotIn("router_memory.py", scrubbed)
+        self.assertNotIn("GEMINI_API_KEY", scrubbed)
+
+        # 4) Quota guard + consent cleanup preserving summary in offline vault
+        tdir = Path(self._tmp.name) / "tmp_media"
+        tdir.mkdir(exist_ok=True)
+        (tdir / "note.txt").write_text("temp", encoding="utf-8")
+        pre = quota_guard.archive_and_confirm_cleanup(db, "ملخص الصور المهمة", tdir, confirmed=False)
+        self.assertTrue(pre["needs_confirmation"])
+        self.assertTrue((tdir / "note.txt").is_file())
+        done = quota_guard.archive_and_confirm_cleanup(db, "ملخص الصور المهمة", tdir, confirmed=True)
+        self.assertEqual(done["deleted"], 1)
+        self.assertTrue(done["archived_summary"])
+
+        # 5) Background tg-poll script in dooz.sh frees terminal
+        dooz_sh = Path("scripts/dooz.sh").read_text(encoding="utf-8")
+        self.assertIn("tg_poll.pid", dooz_sh)
+        self.assertIn("nohup python3 scripts/tg_poll.py", dooz_sh)
+
+        # 6) Live HTTP check on /api/arena/board & /api/termux/explain
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/arena/board", timeout=5) as r:
+            bd = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(bd["ok"])
+        self.assertEqual(len(bd["board"]), 14)
+
 
 if __name__ == "__main__":
     unittest.main()

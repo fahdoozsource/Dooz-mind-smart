@@ -30,6 +30,7 @@ BOT_COMMANDS = [
     {"command": "voice", "description": "تشغيل أو إيقاف الرد الصوتي بالعربي"},
     {"command": "plan", "description": "تحويل كلام طويل لخطة عمل مرقمة"},
     {"command": "reset", "description": "بدء موضوع جديد"},
+    {"command": "arena", "description": "عرض رتب الوكلاء والميدان (للمالك فقط)"},
 ]
 
 
@@ -129,7 +130,22 @@ def handle_bot_command(text: str, chat_id: str, db_path: Path, user_id: str = "o
         }
     if cmd == "/reset":
         set_chat_pref(db_path, chat_id, reset=True)
-        return {"command": "reset", "reply": "🧹 تمام، بدأنا صفحة جديدة! ابعت موضوعك الجديد."}
+        from greeting_engine import pick_opener
+        return {"command": "reset", "reply": pick_opener(chat_id, language="ar", is_first_ever=False)}
+    if cmd == "/arena":
+        owner_chat = (os.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
+        if not owner_chat or str(chat_id) != owner_chat:
+            return {"command": "arena", "reply": "لوحة الميدان والرتب متاحة لحساب المالك فقط."}
+        from agent_arena import get_arena_board
+        data = get_arena_board(db_path)
+        lines = ["🏆 ميدان ZiMiL — رتب الوكلاء:"]
+        for b in data["board"][:14]:
+            flag = " [مراقبة]" if b["probation"] else ""
+            lines.append(f"{b['rank_icon']} {b['name']}: {b['points']} نقطة ({b['rank']}){flag}")
+        pend = [q for q in data["tool_requests"] if q["status"] == "pending"]
+        if pend:
+            lines.append(f"\n🧰 طلبات أدوات منتظرة موافقتك: {len(pend)}")
+        return {"command": "arena", "reply": "\n".join(lines)[:3500]}
     if cmd == "/plan":
         if not arg:
             return {"command": "plan", "reply": "اكتب كلامك بعد الأمر، مثال: /plan لازم أراجع العميل بكرة وأبعت العرض"}

@@ -277,5 +277,44 @@
     }).join('');
   }
 
+  // v2.4.2: Agent Arena (Ranks, Fair 3-Strike Probation, Tool Approval Queue & Termux Error Explainer)
+  async function loadArena() {
+    const d = await api('/api/arena/board');
+    if (!d.ok) { $('ar-board').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
+    $('ar-board').innerHTML = (d.board || []).map((b) =>
+      `<div class="item"><div>${esc(b.rank_icon)} <strong>${esc(b.name)}</strong> <span class="pill">${esc(b.rank)}</span> ` +
+      `${b.probation ? '<span class="pill bad">تحت المراقبة</span>' : ''} ` +
+      `<div class="muted">${b.points} نقطة • مكافآت ${b.total_rewards} • أخطاء متتالية ${b.consecutive_errors}/3</div></div>` +
+      `<div style="display:flex;gap:4px;flex-wrap:wrap;">` +
+      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','reward')">+مكافأة</button>` +
+      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','saver_badge')">⚡توفير</button>` +
+      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','pardon')">عفو</button></div></div>`
+    ).join('');
+    $('ar-events').innerHTML = (d.events || []).slice(0, 8).map((e) =>
+      `<div class="item"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.action)}</span> ${esc(e.reason)}</div><span class="pill">${e.delta >= 0 ? '+' + e.delta : e.delta}</span></div>`
+    ).join('') || '<span class="muted">لا توجد أحداث مسجلة بعد.</span>';
+    $('ar-tools').innerHTML = (d.tool_requests || []).map((q) =>
+      `<div class="item"><div><strong>${esc(q.tool_name)}</strong> <span class="pill">${esc(q.status)}</span><div class="muted">${esc(q.why)}</div>${q.install_cmd ? `<code>${esc(q.install_cmd)}</code>` : ''}</div>` +
+      (q.status === 'pending' ? `<div style="display:flex;gap:4px;"><button class="btn" onclick="window._arTool(${q.id},true)">موافق</button><button class="btn sec" onclick="window._arTool(${q.id},false)">رفض</button></div>` : '') +
+      `</div>`
+    ).join('') || '<span class="muted">لا توجد طلبات أدوات معلّقة حالياً.</span>';
+  }
+  window._arAct = async (id, act) => {
+    const reason = act === 'pardon' ? 'عفو يدوي من المالك' : (act === 'saver_badge' ? 'توفير ممتاز للتوكن والبطارية' : 'أداء ممتاز وموثّق');
+    await api('/api/arena/action', { method: 'POST', body: JSON.stringify({ agent_id: id, action: act, reason }) });
+    loadArena();
+  };
+  window._arTool = async (id, ok) => {
+    await api('/api/tools/decide', { method: 'POST', body: JSON.stringify({ id, approve: ok }) });
+    loadArena();
+  };
+  if ($('btn-ar-load')) $('btn-ar-load').onclick = loadArena;
+  if ($('btn-tx-explain')) {
+    $('btn-tx-explain').onclick = async () => {
+      const d = await api('/api/termux/explain', { method: 'POST', body: JSON.stringify({ error: $('tx-err').value }) });
+      $('tx-out').innerHTML = `<div class="item"><div><strong>الغلط فين:</strong> ${esc(d.where)}<div class="muted">${esc(d.why)}</div><div style="margin-top:6px;">${(d.steps || []).map((s) => `• ${esc(s)}`).join('<br/>')}</div></div></div>`;
+    };
+  }
+
   loadMatrices();
 })();

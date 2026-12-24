@@ -91,6 +91,12 @@ case "$CMD" in
     auto_update
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env && ! grep -qE '^PUBLIC_BASE_URL=https://' .env; then
+      if [ -f data/tg_poll.pid ]; then kill "$(cat data/tg_poll.pid)" 2>/dev/null || true; rm -f data/tg_poll.pid; fi
+      nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
+      echo $! > data/tg_poll.pid
+      echo "[OK] Background tg-poll auto-restarted (terminal stays FREE)."
+    fi
     open_browser_hint
     ;;
   update)
@@ -105,6 +111,12 @@ case "$CMD" in
     fi
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
+    if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env && ! grep -qE '^PUBLIC_BASE_URL=https://' .env; then
+      if [ -f data/tg_poll.pid ]; then kill "$(cat data/tg_poll.pid)" 2>/dev/null || true; rm -f data/tg_poll.pid; fi
+      nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
+      echo $! > data/tg_poll.pid
+      echo "[OK] Background tg-poll auto-synced & running (terminal stays FREE)."
+    fi
     open_browser_hint
     ;;
   test)
@@ -114,9 +126,13 @@ case "$CMD" in
     touch data/.stopped
     pkill -f '[z]imil_watchdog.sh' 2>/dev/null || true
     pkill -f '[c]loudflared tunnel' 2>/dev/null || true
+    if [ -f data/tg_poll.pid ]; then
+      kill "$(cat data/tg_poll.pid)" 2>/dev/null || true
+      rm -f data/tg_poll.pid
+    fi
     termux-wake-unlock 2>/dev/null || true
     bash scripts/stop.sh
-    echo "[OK] Stopped Zimil server, cloudflared tunnel, watchdog & released wake-lock."
+    echo "[OK] Stopped Zimil server, tg-poll, cloudflared tunnel, watchdog & released wake-lock."
     ;;
   eco)
     mkdir -p data
@@ -199,7 +215,37 @@ case "$CMD" in
     python3 scripts/tg_setup.py --link-only
     ;;
   tg-poll)
-    python3 scripts/tg_poll.py
+    sub="${2:-start}"
+    PID_POLL="$REPO_DIR/data/tg_poll.pid"
+    LOG_POLL="$REPO_DIR/data/tg_poll.log"
+    mkdir -p "$REPO_DIR/data"
+    if [ "$sub" = "stop" ]; then
+      if [ -f "$PID_POLL" ]; then
+        kill "$(cat "$PID_POLL")" 2>/dev/null || true
+        rm -f "$PID_POLL"
+        echo "[OK] Stopped background tg-poll."
+      else
+        echo "[INFO] tg-poll is not running."
+      fi
+    elif [ "$sub" = "status" ]; then
+      if [ -f "$PID_POLL" ] && kill -0 "$(cat "$PID_POLL")" 2>/dev/null; then
+        echo "[OK] tg-poll running in background (PID: $(cat "$PID_POLL")). Log: data/tg_poll.log"
+      else
+        echo "[OFF] tg-poll is not running. Start with: dooz tg-poll"
+      fi
+    elif [ "$sub" = "fg" ]; then
+      python3 scripts/tg_poll.py
+    else
+      if [ -f "$PID_POLL" ] && kill -0 "$(cat "$PID_POLL")" 2>/dev/null; then
+        echo "[OK] tg-poll already running in background (PID: $(cat "$PID_POLL")). Terminal is FREE!"
+      else
+        nohup python3 scripts/tg_poll.py >> "$LOG_POLL" 2>&1 < /dev/null &
+        echo $! > "$PID_POLL"
+        sleep 1
+        echo "[OK] Telegram bot running in BACKGROUND (PID: $(cat "$PID_POLL")) — your Termux terminal is FREE!"
+        echo "[LOG] View logs anytime: tail -n 20 data/tg_poll.log   |   Stop: dooz tg-poll stop"
+      fi
+    fi
     ;;
   help|-h|--help)
     cat << 'EOF'
@@ -213,7 +259,8 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice + commands) & print t.me link
-  dooz tg-poll         ZERO-TUNNEL Telegram long-polling (works when ISP blocks webhooks!)
+  dooz tg-poll         Run Telegram bot in BACKGROUND (terminal stays FREE, no tunnel!)
+  dooz tg-poll status  Check/stop background Telegram bot (or: tg-poll stop | tg-poll fg)
   dooz tg-link         Show clear Telegram Bot link + QR code immediately
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server

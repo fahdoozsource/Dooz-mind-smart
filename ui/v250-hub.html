@@ -54,6 +54,7 @@
       <button class="tab" data-tab="ws">🗂️ المساحات والمراجعة</button>
       <button class="tab" data-tab="digest">🎙️ خطة عمل وتلخيص</button>
       <button class="tab" data-tab="smart">🔎 بحث وتوجيه وتقييم</button>
+      <button class="tab" data-tab="arena">🏆 الميدان والأدوات</button>
       <button class="tab" data-tab="health">📊 المزودون والبوت</button>
     </div>
 
@@ -169,6 +170,27 @@
           <button class="btn" id="btn-rt-stream">بث الرد مباشر (SSE) + تقييم</button>
         </div>
         <div id="rt-out" style="margin-top:8px;"></div>
+      </div>
+    </section>
+
+    <!-- v2.4.2: Agent Arena (Ranks, Rewards, 3-Strike Probation, Tool Approval & Termux Explainer) -->
+    <section id="pane-arena" class="pane hidden">
+      <div class="card">
+        <h3>🏆 ميدان الوكلاء (رتب، مكافأة، عقاب عادل، ومراقبة بعد 3 أخطاء)</h3>
+        <button class="btn sec" id="btn-ar-load">تحديث جدول الرتب والسجل</button>
+        <div id="ar-board" style="margin-top:8px;"></div>
+        <h4 style="margin:12px 0 6px;">سجل الأسباب (ليه اترقى / اتعاقب / اتعفى عنه)</h4>
+        <div id="ar-events"></div>
+      </div>
+      <div class="card">
+        <h3>🧰 صندوق طلبات الأدوات (موافقتك شرط التثبيت)</h3>
+        <div id="ar-tools"></div>
+      </div>
+      <div class="card">
+        <h3>🩺 مترجم أخطاء Termux (الغلط فين والحل بسهولة)</h3>
+        <textarea id="tx-err" rows="2" placeholder="الصق أي رسالة خطأ من Termux هنا..."></textarea>
+        <button class="btn" id="btn-tx-explain">اشرحلي الغلط والحل</button>
+        <div id="tx-out" style="margin-top:8px;"></div>
       </div>
     </section>
 

@@ -1251,8 +1251,11 @@ def make_handler(app_state: DoozAppState):
                         "reply": cmd_res["reply"],
                     })
                     return
-                from privacy_shield import guard_identity_reply
-                guarded_tg = guard_identity_reply(txt_tg, chat_id_tg, app_state.memory.db_path)
+                from privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
+                from greeting_engine import format_turn_reply
+                from quota_guard import record_and_check_quota
+                tg_is_owner = is_owner_telegram(chat_id_tg)
+                guarded_tg = guard_identity_reply(txt_tg, chat_id_tg, app_state.memory.db_path, is_owner=tg_is_owner)
                 if guarded_tg is not None:
                     send_telegram_reply(tok_tg, chat_id_tg, guarded_tg)
                     self._send_json({
@@ -1272,13 +1275,26 @@ def make_handler(app_state: DoozAppState):
                         return
                     bucket.append(now_ts)
                     _GUEST_RATE_BUCKETS[bkey] = bucket
+                q_info = record_and_check_quota(app_state.memory.db_path, bkey, "messages")
+                turn_idx = max(0, q_info["used"] - 1)
                 t0_tg = time.time()
-                tg_ctx = ToolContext(source="guest", allow_write=False, memory_api=None, chats_api=None, session_repo="", user_id=bkey, user_role="user")
+                tg_ctx = ToolContext(
+                    source="web" if tg_is_owner else "guest",
+                    allow_write=False,
+                    memory_api=app_state.memory if tg_is_owner else None,
+                    chats_api=None,
+                    session_repo="",
+                    user_id="owner" if tg_is_owner else bkey,
+                    user_role="owner" if tg_is_owner else "user",
+                )
                 res_tg = app_state.router.generate([{"role": "user", "content": txt_tg}], txt_tg, tg_ctx, allow_cache=True)
                 ms_tg = int((time.time() - t0_tg) * 1000)
                 src_tg = str(res_tg.get("source") or res_tg.get("model") or "local").split(":")[0]
                 record_provider_call(app_state.memory.db_path, src_tg, ok=True, latency_ms=ms_tg)
-                reply_tg = str(res_tg.get("reply") or "")[:3800]
+                reply_tg = format_turn_reply(txt_tg, str(res_tg.get("reply") or ""), turn_index=turn_idx, seed=bkey)
+                reply_tg = enforce_public_privacy(reply_tg, is_owner=tg_is_owner)[:3800]
+                if q_info["warning"]:
+                    reply_tg = (reply_tg + "\n\n" + q_info["warning"])[:3800]
                 if parsed_tg.get("input_type") == "voice":
                     reply_tg = f"🎙️ سمعتك: «{txt_tg[:140]}»\n\n{reply_tg}"[:3800]
                 try:
@@ -1321,6 +1337,14 @@ def make_handler(app_state: DoozAppState):
                         return
                     bucket.append(now_ts)
                     _GUEST_RATE_BUCKETS[client_ip] = bucket
+                from privacy_shield import enforce_public_privacy, guard_identity_reply
+                from greeting_engine import format_turn_reply
+                from quota_guard import record_and_check_quota
+                guarded_g = guard_identity_reply(msg, client_ip, app_state.memory.db_path, is_owner=False)
+                if guarded_g is not None:
+                    self._send_json({"ok": True, "reply": guarded_g, "source": "privacy-shield", "latency_ms": 0})
+                    return
+                qg = record_and_check_quota(app_state.memory.db_path, f"guest:{client_ip}", "messages")
                 guest_ctx = ToolContext(
                     source="guest",
                     allow_write=False,
@@ -1331,9 +1355,13 @@ def make_handler(app_state: DoozAppState):
                     user_role="user",
                 )
                 res_g = app_state.router.generate([{"role": "user", "content": msg}], msg, guest_ctx, allow_cache=True)
+                g_reply = format_turn_reply(msg, str(res_g.get("reply") or ""), turn_index=max(0, qg["used"] - 1), seed=client_ip)
+                g_reply = enforce_public_privacy(g_reply, is_owner=False)
+                if qg["warning"]:
+                    g_reply += "\n\n" + qg["warning"]
                 self._send_json({
                     "ok": True,
-                    "reply": str(res_g.get("reply") or ""),
+                    "reply": g_reply,
                     "source": str(res_g.get("source") or res_g.get("model") or "guest"),
                     "latency_ms": int(res_g.get("latency_ms") or 0),
                 })

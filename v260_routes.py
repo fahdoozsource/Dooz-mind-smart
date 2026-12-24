@@ -11,10 +11,14 @@ import json
 import time
 from typing import Any
 
+from agent_arena import decide_tool_request, get_arena_board, record_arena_outcome, submit_tool_request
 from memory_linker import search_all_knowledge
+from privacy_shield import enforce_public_privacy, guard_identity_reply
 from provider_health import record_provider_call
+from quota_guard import get_quota_status
 from self_eval import evaluate_reply
 from smart_router import choose_provider_plan
+from termux_helper import explain_termux_error
 
 
 def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
@@ -32,6 +36,17 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json({"ok": True, **choose_provider_plan(db_path, q)})
         return True
 
+    if path == "/api/arena/board":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "لوحة الميدان والرتب متاحة للمالك فقط."}, 403)
+            return True
+        handler._send_json(get_arena_board(db_path))
+        return True
+
+    if path == "/api/quota/status":
+        handler._send_json(get_quota_status(db_path, uid))
+        return True
+
     return False
 
 
@@ -45,6 +60,57 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
     if path == "/api/eval/reply":
         res = evaluate_reply(str(body.get("question") or ""), str(body.get("reply") or ""))
         handler._send_json({"ok": True, **res})
+        return True
+
+    if path == "/api/termux/explain":
+        handler._send_json(explain_termux_error(str(body.get("error") or "")))
+        return True
+
+    if path == "/api/arena/action":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "قرارات الميدان متاحة للمالك فقط."}, 403)
+            return True
+        try:
+            res = record_arena_outcome(
+                db_path,
+                str(body.get("agent_id") or ""),
+                str(body.get("action") or ""),
+                str(body.get("reason") or ""),
+                actor="owner",
+                peer_votes=body.get("peer_votes") if isinstance(body.get("peer_votes"), dict) else None,
+            )
+            handler._send_json(res)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/tools/requests":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "صندوق الأدوات متاح للمالك فقط."}, 403)
+            return True
+        try:
+            res = submit_tool_request(
+                db_path,
+                str(body.get("agent_id") or "hr_modarreb"),
+                str(body.get("tool_name") or ""),
+                str(body.get("why") or ""),
+                free_alt=str(body.get("free_alt") or ""),
+                install_cmd=str(body.get("install_cmd") or ""),
+            )
+            handler._send_json(res)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
+        return True
+
+    if path == "/api/tools/decide":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "الموافقة متاحة للمالك فقط."}, 403)
+            return True
+        try:
+            res = decide_tool_request(db_path, int(body.get("id") or 0), bool(body.get("approve")), str(body.get("owner_note") or ""))
+            handler._send_json(res)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
         return True
 
     if path == "/api/chat/stream":
@@ -78,11 +144,17 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 user_role="owner" if is_owner else "user",
             )
             emit("stage", {"state": "reviewing"})
-            res = app_state.router.generate([{"role": "user", "content": prompt}], prompt, ctx, allow_cache=True)
-            ms = int((time.time() - t0) * 1000)
-            src = str(res.get("source") or res.get("model") or route_plan["primary"]).split(":")[0]
-            record_provider_call(db_path, src, ok=True, latency_ms=ms)
-            reply = str(res.get("reply") or "")
+            guarded = guard_identity_reply(prompt, uid, db_path, is_owner=is_owner)
+            if guarded is not None:
+                reply = guarded
+                src = "privacy-shield"
+                ms = 0
+            else:
+                res = app_state.router.generate([{"role": "user", "content": prompt}], prompt, ctx, allow_cache=True)
+                ms = int((time.time() - t0) * 1000)
+                src = str(res.get("source") or res.get("model") or route_plan["primary"]).split(":")[0]
+                record_provider_call(db_path, src, ok=True, latency_ms=ms)
+                reply = enforce_public_privacy(str(res.get("reply") or ""), is_owner=is_owner)
 
             emit("stage", {"state": "writing"})
             words = reply.split(" ")
