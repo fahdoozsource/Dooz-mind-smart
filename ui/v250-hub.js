@@ -483,7 +483,7 @@
     if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
   }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.4.6');
+    const d = await api('/api/apk/latest?client_version=2.4.7');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;
@@ -507,7 +507,7 @@
     }).catch(() => {});
   }
 
-  // v2.4.6: Clean 4-Tab Hub Grouping (replaces crowded 8-pill wrap!)
+  // v2.4.7: Clean 4-Tab Hub Grouping (replaces crowded 8-pill wrap!)
   (function initFourTabs() {
     const bar = document.getElementById('hub-4tabs');
     if (!bar) return;

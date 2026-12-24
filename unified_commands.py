@@ -361,6 +361,20 @@ def handle_unified_command(
         lines = [f"🎯 أولويات يومك ({g['date']}):"] + [f"• [{p['kind']}] {p['title']} — {p['detail']}" for p in g["priorities"]]
         return {"command": "goals", "channel": channel, "reply": "\n".join(lines)}
 
+    if cmd == "/theme":
+        import config as _cfg
+        t = _cfg.BRAND_THEME
+        return {
+            "command": "theme",
+            "channel": channel,
+            "reply": (
+                f"🎨 هوية ZiMiL v{_cfg.APP_VERSION} الرسمية:\n"
+                f"• اللون الأساسي: لبني/سماوي متوازن ({t['sky_primary']})\n"
+                f"• الخلفية المريحة للعين: ({t['bg_deep']})\n"
+                f"• اللمسة المعمارية الخفيّة (علم مصر): أحمر ({t['eg_red']}) · أبيض ({t['eg_white']}) · أسود ({t['eg_black']})"
+            ),
+        }
+
     if cmd == "/rules":
         from accuracy_guard import list_correction_rules
         rules = list_correction_rules(db_path, limit=10)
