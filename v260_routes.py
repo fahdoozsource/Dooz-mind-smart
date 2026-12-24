@@ -14,6 +14,7 @@ from typing import Any
 from ad_studio import build_ad_campaign, list_ad_campaigns
 from agent_arena import decide_tool_request, get_arena_board, record_arena_outcome, submit_tool_request
 from apk_updater import get_apk_update_info
+from builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
 from builder_studio import create_project, get_project_html, list_projects
 from knowledge_autopilot import (
     decide_pending_knowledge,
@@ -158,6 +159,11 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json(get_apk_update_info(client_version=cv, allow_network=live))
         return True
 
+    if path == "/api/builder/stack":
+        tgt = (query.get("target") or ["website"])[0]
+        handler._send_json(inspect_builder_tools(tgt))
+        return True
+
     if path == "/api/build/list":
         handler._send_json({"ok": True, "projects": list_projects(db_path, user_id=uid)})
         return True
@@ -287,6 +293,17 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             handler._send_json({"ok": False, "error": "الموافقة متاحة للمالك فقط."}, 403)
             return True
         handler._send_json(decide_pending_knowledge(db_path, int(body.get("id") or 0), bool(body.get("approve"))))
+        return True
+
+    if path == "/api/builder/architect":
+        handler._send_json(build_agent_prompt(str(body.get("goal") or ""), target=str(body.get("target") or "website")))
+        return True
+
+    if path == "/api/builder/request-tools":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "طلب الأدوات متاح للمالك فقط."}, 403)
+            return True
+        handler._send_json(request_missing_builder_tools(db_path, target=str(body.get("target") or "website")))
         return True
 
     if path == "/api/build/create":

@@ -239,6 +239,30 @@ def handle_unified_command(
         except ValueError as exc:
             return {"command": "build", "channel": channel, "reply": str(exc)}
 
+    if cmd == "/architect":
+        from builder_architect import build_agent_prompt, request_missing_builder_tools
+        if "|" in arg:
+            a_tgt, a_goal = [x.strip() for x in arg.split("|", 1)]
+        else:
+            a_tgt, a_goal = (arg or "website"), arg
+        plan = build_agent_prompt(a_goal or "مشروع احترافي حديث", target=a_tgt)
+        req_note = ""
+        if is_owner and plan["missing_bins"]:
+            qr = request_missing_builder_tools(db_path, target=plan["target"])
+            if qr["queued_count"]:
+                req_note = f"\n\n🧰 بنّاء طلب {qr['queued_count']} أداة ناقصة في صندوق موافقتك (/arena)!"
+        return {
+            "command": "architect",
+            "channel": channel,
+            "reply": (
+                f"🏗️ خطة بنّاء ({plan['label']}):\n"
+                f"• التقنيات الحديثة: {' + '.join(plan['recommended_stack'])}\n"
+                f"• الاستضافة المجانية: {plan['free_hosting']}\n"
+                f"• أدوات ناقصة الآن: {', '.join(plan['missing_bins']) or 'كل الأساسيات متوفرة!'}\n"
+                f"• ملاحظة الجهاز: {plan['device_note']}{req_note}"
+            )[:3800],
+        }
+
     if cmd == "/apk":
         from apk_updater import get_apk_update_info
         inf = get_apk_update_info(allow_network=False)

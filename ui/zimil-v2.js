@@ -1537,7 +1537,9 @@
           const pr = zEl('prompt');
           if (pr) pr.placeholder = m === 'agent'
             ? 'اكتب المهمة البرمجية أو البحثية العميقة للوكيل...'
-            : (m === 'research' ? 'اكتب موضوع البحث العميق (تقرير مصادر ومقارنات فقط بدون تعديل كود)...' : 'اكتب رسالتك');
+            : (m === 'builder'
+              ? 'اوصف الموقع أو التطبيق أو برنامج الكمبيوتر أو اللعبة اللي عايز بنّاء يبنيها بأحدث الأدوات...'
+              : (m === 'research' ? 'اكتب موضوع البحث العميق (تقرير مصادر ومقارنات فقط بدون تعديل كود)...' : 'اكتب رسالتك'));
         };
       });
       if (zEl('zp-close-panel')) zEl('zp-close-panel').onclick = () => document.querySelector('#zimil-mode-bar [data-zmode="chat"]')?.click();
@@ -1546,6 +1548,8 @@
         const pr = zEl('prompt');
         if (window._zimilMode === 'research' && pr && pr.value.trim() && !pr.value.startsWith('[🔍')) {
           pr.value = '[🔍 بحث عميق: قدّم تقريراً بمصادر موثقة وجداول مقارنة مبسطة فقط — ممنوع تعديل أي كود!]\n' + pr.value;
+        } else if (window._zimilMode === 'builder' && pr && pr.value.trim() && !pr.value.startsWith('[🏗️')) {
+          pr.value = '[🏗️ وضع البناء — بنّاء: ابنِ المشروع كاملاً بأحدث الأدوات المجانية الموثوقة بدون TODO، واذكر أي أداة ناقصة تحتاج موافقة المالك قبل التثبيت!]\n' + pr.value;
         }
       }, true);
 
