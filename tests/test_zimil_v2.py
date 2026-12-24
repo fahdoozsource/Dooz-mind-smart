@@ -1743,6 +1743,90 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("/zimil", Path("scripts/install_termux.sh").read_text(encoding="utf-8"))
         self.assertIn("logo)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
 
+    def test_v242_wake_intent_trends_handoff_and_sqlite_helper(self) -> None:
+        from scripts.gen_handoff import build_handoff_markdown
+        from termux_helper import explain_termux_error
+        from trend_radar import analyze_search_queries, fetch_trends
+        from wake_intent import check_wake_intent
+
+        # 1) Smart wake intent: triggers on real assistant calls, stays SILENT on human friend talk
+        with tempfile.TemporaryDirectory() as td:
+            w_db = Path(td) / "wake.sqlite3"
+            w_cmd = check_wake_intent("إيه يا زميلي افتح الكاميرا", db_path=w_db)
+            self.assertTrue(w_cmd["should_reply"])
+            self.assertEqual(w_cmd["mode"], "execute")
+
+            r1 = check_wake_intent("رد يا زميلي", db_path=w_db)
+            r2 = check_wake_intent("رد يا زميلي", db_path=w_db)
+            self.assertTrue(r1["should_reply"] and r2["should_reply"])
+            self.assertNotEqual(r1["ack_reply"], r2["ack_reply"])  # No immediate repeat!
+
+            w_friend = check_wake_intent("إيه يا زميلي عامل إيه فينك امبارح", db_path=w_db)
+            self.assertFalse(w_friend["should_reply"])
+            self.assertEqual(w_friend["mode"], "silent")
+
+            w_third = check_wake_intent("واحد زميلي قالي امبارح على القهوة", db_path=w_db)
+            self.assertFalse(w_third["should_reply"])
+
+        w_voice_mismatch = check_wake_intent("يا زميل افتح الكاميرا", owner_voice_match=False)
+        self.assertFalse(w_voice_mismatch["should_reply"])
+
+        # 2) Trend Radar owned by فتّاش + search-intent analyzer (offline-safe!)
+        tr = fetch_trends(geo="EG", mode="daily", allow_network=False)
+        self.assertTrue(tr["ok"])
+        self.assertIn("فتّاش", tr["owner_agent"])
+        an = analyze_search_queries(["ازاي اتعلم بايثون", "أفضل تطبيق ذكاء اصطناعي", "سعر موبايل جديد"])
+        self.assertEqual(an["total_queries"], 3)
+        self.assertGreaterEqual(len(an["intent_breakdown"]), 2)
+
+        # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
+        md = build_handoff_markdown()
+        self.assertIn("ZiMiL v2.4.2", md)
+        self.assertIn("wake_intent.py", md)
+        self.assertIn("trend_radar.py", md)
+        self.assertNotIn("6030962164", md)
+        self.assertNotIn("fake_live_key_termux_sim", md)
+
+        # 4) Termux error helper explains sqlite3 vs sqlite & missing zimil alias clearly
+        ex_sql = explain_termux_error("E: Unable to locate package sqlite3")
+        self.assertTrue(ex_sql["matched"])
+        self.assertIn("sqlite", " ".join(ex_sql["steps"]))
+        ex_zm = explain_termux_error("No command zimil found")
+        self.assertTrue(ex_zm["matched"])
+
+        # 5) Live HTTP endpoints: /api/wake/check, /api/trends?offline=1, /api/trends/analyze, /api/handoff
+        base = f"http://127.0.0.1:{self.port}"
+        req_w = urllib.request.Request(
+            base + "/api/wake/check",
+            data=json.dumps({"text": "إنت فين يا زميلي هتيجي القهوة"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_w, timeout=5) as r:
+            wr = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(wr["ok"])
+        self.assertFalse(wr["should_reply"])
+
+        with urllib.request.urlopen(base + "/api/trends?geo=EG&offline=1", timeout=5) as r:
+            td = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(td["ok"])
+
+        with urllib.request.urlopen(base + "/api/handoff?format=json", timeout=5) as r:
+            hd = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(hd["ok"])
+        self.assertIn("HANDOFF_PROMPT.md", hd["filename"])
+
+        req_c = urllib.request.Request(
+            base + "/api/command",
+            data=json.dumps({"command": "/wake يا زميل افتح يوتيوب", "channel": "telegram"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_c, timeout=5) as r:
+            cr = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(cr["ok"])
+        self.assertEqual(cr["command"], "wake")
+
 
 if __name__ == "__main__":
     unittest.main()

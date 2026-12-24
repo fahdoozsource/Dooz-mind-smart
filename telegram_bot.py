@@ -31,8 +31,11 @@ BOT_COMMANDS = [
     {"command": "plan", "description": "تحويل كلام طويل لخطة عمل مرقمة"},
     {"command": "reset", "description": "بدء موضوع جديد"},
     {"command": "logo", "description": "رابط تنزيل شعار ZiMiL الرسمي"},
+    {"command": "trends", "description": "رصد الترندات وما يبحث عنه الناس (فتّاش)"},
+    {"command": "wake", "description": "اختبار ذكاء النداء (يا زميلي vs الأصحاب)"},
     {"command": "arena", "description": "عرض رتب الوكلاء والميدان (للمالك فقط)"},
     {"command": "clean", "description": "تنظيف الملفات المؤقتة بموافقتك (للمالك فقط)"},
+    {"command": "handoff", "description": "برومت نقل تفاصيل المشروع لأي محادثة جديدة (للمالك)"},
 ]
 
 

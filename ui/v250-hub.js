@@ -334,6 +334,25 @@
       $('uc-out').innerHTML = `<div class="item" style="white-space:pre-wrap;">${esc(d.reply || d.error || '')}</div>`;
     };
   }
+  if ($('btn-tr-load')) {
+    $('btn-tr-load').onclick = async () => {
+      $('tr-out').textContent = 'جاري جلب الترندات وتحليل نية البحث...';
+      const d = await api(`/api/trends?geo=${encodeURIComponent($('tr-geo').value)}&mode=${encodeURIComponent($('tr-mode').value)}`);
+      if (!d.ok) { $('tr-out').textContent = d.error || 'تعذر التحميل.'; return; }
+      const list = (d.trends || []).map((t, i) =>
+        `<div class="item"><div><strong>${i + 1}. ${esc(t.title)}</strong><div class="muted">${esc(t.traffic)} • ${esc(t.intent_label)}</div></div></div>`
+      ).join('') || `<div class="muted">${esc(d.note || 'لا توجد بيانات')}</div>`;
+      const dom = d.analysis && d.analysis.dominant_intent ? `<div class="pill" style="margin-bottom:6px;">النية السائدة: ${esc(d.analysis.dominant_intent)} (${esc(d.source_status)})</div>` : '';
+      $('tr-out').innerHTML = dom + list;
+    };
+  }
+  if ($('btn-wk-test')) {
+    $('btn-wk-test').onclick = async () => {
+      const d = await api('/api/wake/check', { method: 'POST', body: JSON.stringify({ text: $('wk-txt').value }) });
+      const badge = d.should_reply ? `<span class="pill">هيرد (${esc(d.mode)})</span>` : '<span class="pill warn">هيفضل ساكت (مش موجه ليه)</span>';
+      $('wk-out').innerHTML = `<div class="item"><div>${badge} ${d.ack_reply ? `<strong>${esc(d.ack_reply)}</strong>` : ''}<div class="muted">الثقة: ${Math.round((d.confidence || 0) * 100)}% • ${(d.reasons || []).map(esc).join(' | ')}</div></div></div>`;
+    };
+  }
 
   loadMatrices();
 })();
