@@ -1,4 +1,4 @@
-"""Zimil Ai v2.4.1 Modular Toolkit:
+"""ZiMiL v2.4.1 Modular Toolkit:
 1) Daily 30-Second Brief (`build_daily_brief`): top 3 tasks + 3 habits + 1 verified shared-brain tip.
 2) Local Arabic/English OCR (`run_local_ocr`): zero-API receipt/contract/book reader via local `tesseract`
    (already installed on Termux!), extracts totals, dates & contract risk words.

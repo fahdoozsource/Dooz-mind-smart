@@ -578,7 +578,7 @@
         bubble.dataset.raw = content;
         row.appendChild(footer);
 
-        // Zimil Ai v2.4.2: sleek, non-intrusive post-reply check-in bar (distinctive Zimil UX)
+        // ZiMiL v2.4.2: sleek, non-intrusive post-reply check-in bar (distinctive Zimil UX)
         if (role !== 'user' && state.isOwner && String(content || '').trim().length > 15) {
           const checkin = document.createElement('div');
           checkin.className = 'zimil-checkin';
@@ -666,7 +666,7 @@
           ? 'الذكاء الاصطناعي الحي مفعّل. '
           : 'وضع المعاينة المحلي (بدون مفتاح API). ') + repoLine;
         card.innerHTML = `
-          <h1>أهلاً بيك في Zimil DooZ — زميل دوز</h1>
+          <h1>أهلاً بيك في ZiMiL — زميل</h1>
           <p>${escapeHtml(modeHint)}</p>
           <div class="quick-grid">
             <button class="quick-btn" type="button" id="welcome-link-repo">📁 ربط مستودع لهذه الصفحة</button>

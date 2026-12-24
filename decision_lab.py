@@ -1,4 +1,4 @@
-"""Zimil Ai v2.5.0 Decision Lab (`decision_lab.py`):
+"""ZiMiL v2.4.2 Decision Lab (`decision_lab.py`):
 1) Weighted Decision Matrix (`decision_matrices`): compare options across weighted
    criteria (cost, speed, risk, quality, etc.), compute ranked scores /10, and
    highlight sensitivity (which weight change flips the winner). 100% offline.

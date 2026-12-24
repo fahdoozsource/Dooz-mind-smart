@@ -1,4 +1,4 @@
-/* Zimil Ai v2.4.3 — Interactive Full-Body 3D-Shaded SVG Companion + Review Strip + Optional «زميلك» Alias + 3-Option Proposal Card */
+/* ZiMiL v2.4.3 — Interactive Full-Body 3D-Shaded SVG Companion + Review Strip + Optional «زميلك» Alias + 3-Option Proposal Card */
 (function () {
   if (window.__zimilAvatarLoaded) return;
   window.__zimilAvatarLoaded = true;
@@ -20,11 +20,11 @@
   }
   function applyBrand(choice) {
     const isZamilek = choice === 'زميلك';
-    const label = isZamilek ? 'زميلك' : 'Zimil Ai';
+    const label = isZamilek ? 'زميلك' : 'ZiMiL';
     try { localStorage.setItem(BRAND_KEY, label); } catch (_) {}
-    document.title = isZamilek ? 'زميلك — مساعدك الذكي' : 'Zimil Ai — زميل دوز';
+    document.title = isZamilek ? 'زميلك — مساعدك الذكي' : 'ZiMiL — زميل';
     const bn = document.querySelector('.brand-name');
-    if (bn) bn.textContent = isZamilek ? 'زميلك • مساعدك الشخصي' : 'Zimil Ai • زميل دوز';
+    if (bn) bn.textContent = isZamilek ? 'زميلك • مساعدك الشخصي' : 'ZiMiL • زميل';
     const cap = document.getElementById('za-brand-cap');
     if (cap) cap.textContent = label;
     const banner = document.getElementById('za-alias-banner');
@@ -41,7 +41,7 @@
     stage.setAttribute('aria-label', 'مجسم زميل التفاعلي');
     stage.innerHTML = `
       <div class="za-top-row">
-        <span class="za-cap"><strong id="za-brand-cap">Zimil Ai</strong> • <span id="za-state-lbl">جاهز معاك</span></span>
+        <span class="za-cap"><strong id="za-brand-cap">ZiMiL</strong> • <span id="za-state-lbl">جاهز معاك</span></span>
         <div class="za-ctrl">
           <span class="za-themes" title="لون المجسم على جهازك">
             <button type="button" class="za-dot" data-theme="blue" style="background:#38bdf8;" aria-label="أزرق"></button>
@@ -56,7 +56,7 @@
       <div id="za-alias-banner" class="za-alias-banner" style="display:none;">
         <span>تحب تسمّي المساعد على جهازك فقط:</span>
         <button type="button" data-alias="زميلك" class="za-pill-ok">«زميلك»</button>
-        <button type="button" data-alias="Zimil Ai" class="za-pill-sec">Zimil Ai</button>
+        <button type="button" data-alias="ZiMiL" class="za-pill-sec">ZiMiL</button>
       </div>
       <div class="za-body-wrap" id="za-body-wrap">
         <svg class="za-bot" viewBox="0 0 180 188" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="زميل">
@@ -166,6 +166,10 @@
     stage.querySelectorAll('[data-alias]').forEach((btn) => {
       btn.onclick = () => applyBrand(btn.dataset.alias);
     });
+    // Auto-enable lightweight mode on low-RAM Android devices (<= 2GB RAM) to save battery & CPU
+    if (navigator.deviceMemory && navigator.deviceMemory <= 2) {
+      stage.classList.add('za-lite');
+    }
     stage.querySelectorAll('[data-theme]').forEach((btn) => {
       btn.onclick = () => setTheme(btn.dataset.theme);
     });
@@ -288,7 +292,7 @@
     if (stage) stage.style.setProperty('--za-accent', col);
   }
 
-  // Live SSE streaming helper driving avatar animations step-by-step (v2.6.0)
+  // Live SSE streaming helper driving avatar animations step-by-step (v2.4.2)
   async function streamWithAvatar(message, { onDelta, onEval, onDone, onError } = {}) {
     setState('thinking');
     try {

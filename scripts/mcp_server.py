@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zimil Ai MCP Server (stdio JSON-RPC 2.0, zero external deps).
+"""ZiMiL MCP Server (stdio JSON-RPC 2.0, zero external deps).
 
 Allows VS Code / Cursor / desktop MCP clients to safely query Zimil's verified
 memory, playbooks, and Hub packs — strictly read-first with zero .env access.
@@ -77,7 +77,7 @@ def handle_rpc(msg: dict[str, Any], db_path: Path | None = None) -> dict[str, An
             "id": msg_id,
             "result": {
                 "protocolVersion": "2024-11-05",
-                "serverInfo": {"name": "zimil-ai-mcp", "version": config.APP_VERSION},
+                "serverInfo": {"name": "zimil-mcp", "version": config.APP_VERSION},
                 "capabilities": {"tools": {}},
             },
         }

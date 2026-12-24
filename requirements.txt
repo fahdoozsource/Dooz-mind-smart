@@ -1,4 +1,4 @@
-# Zimil Ai (زميل الذكاء الاصطناعي) works with Python standard library out of the box (zero mandatory deps).
+# ZiMiL (زميل الذكاء الاصطناعي) works with Python standard library out of the box (zero mandatory deps).
 # Built-in pure-Python Okapi BM25 + SQLite FTS5 + stdlib difflib fuzzy search need NO numpy/rank-bm25/rapidfuzz!
 #
 # Optional Termux-safe pure-Python packages (NO C/Rust/Fortran compilation — install with --only-binary=:all:):

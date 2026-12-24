@@ -1,4 +1,4 @@
-"""Zimil Ai v2.6.0 Hybrid BM25 + Cross-Tool Concept Linker (`memory_linker.py`):
+"""ZiMiL v2.4.2 Hybrid BM25 + Cross-Tool Concept Linker (`memory_linker.py`):
 Searches across ALL local Zimil tools in one shot (100% offline, zero heavy deps):
 - Decision Matrices (`decision_matrices`)
 - Hypotheses (`hypotheses`)

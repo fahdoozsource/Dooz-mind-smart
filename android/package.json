@@ -1,8 +1,8 @@
 {
-  "name": "zimil-ai-android",
-  "version": "2.6.0",
+  "name": "zimil-android",
+  "version": "2.4.2",
   "private": true,
-  "description": "Isolated Phase-2 Capacitor Android APK wrapper for Zimil Ai",
+  "description": "Isolated Phase-2 Capacitor Android APK wrapper for ZiMiL",
   "scripts": {
     "sync": "cap sync android"
   }
