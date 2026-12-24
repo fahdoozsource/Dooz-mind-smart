@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import secrets
 import time
@@ -44,8 +45,8 @@ def create_local_backup(memory: MemoryStore, backups_dir: Path | None = None) ->
     for old in files[_MAX_LOCAL_BACKUPS:]:
         try:
             old.unlink()
-        except OSError:
-            pass
+        except OSError as exc:
+            logging.getLogger(__name__).warning("النسخ الاحتياطي: تعذّر حذف نسخة قديمة (%s)", type(exc).__name__)
 
     return {
         "filename": filename,
@@ -72,8 +73,8 @@ def list_local_backups(backups_dir: Path | None = None) -> list[dict[str, Any]]:
             if isinstance(data, dict):
                 verified_count = len(data.get("verified") or [])
                 candidate_count = len(data.get("candidates") or [])
-        except (OSError, json.JSONDecodeError):
-            pass
+        except (OSError, json.JSONDecodeError) as exc:
+            logging.getLogger(__name__).warning("النسخ الاحتياطي: قراءة بيانات نسخة فشلت (%s)", type(exc).__name__)
         st = p.stat()
         out.append(
             {

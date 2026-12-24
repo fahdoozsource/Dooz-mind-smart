@@ -9,12 +9,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from pathlib import Path
 from typing import Any
 
 import config
+
+_log = logging.getLogger(__name__)
 
 DEFAULT_VAULT_PATH = config.DATA_DIR / "learning_vault.jsonl"
 MAX_VAULT_ENTRIES = 5000
@@ -73,8 +76,8 @@ def get_vault_stats(vault_path: Path | None = None) -> dict[str, Any]:
             try:
                 dom = str(json.loads(line).get("domain") or "general")
                 domains[dom] = domains.get(dom, 0) + 1
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("إحصاء الڤولت: سطر JSON غير صالح (%s)", type(exc).__name__)
     return {"ok": True, "count": count, "domains": domains, "path": str(p)}
 
 
@@ -92,7 +95,8 @@ def search_vault_offline(query: str, limit: int = 5, vault_path: Path | None = N
                 continue
             try:
                 rec = json.loads(line)
-            except Exception:
+            except Exception as exc:
+                _log.warning("بحث الڤولت: سطر JSON غير صالح (%s)", type(exc).__name__)
                 continue
             hay = (rec.get("prompt", "") + " " + rec.get("response", "")).lower()
             score = sum(1 for t in toks if t in hay)

@@ -22,6 +22,43 @@ _PBKDF2_ROUNDS = 200_000
 SESSION_TTL_SECONDS = 30 * 86400  # 30 days
 SESSION_COOKIE_NAME = "dooz_session"
 
+# --- Temporary login lockout (brute-force protection, in-memory, auto-cleaning) ---
+LOGIN_LOCKOUT_MAX_FAILURES = 5
+LOGIN_LOCKOUT_WINDOW_SECONDS = 300.0  # 5 minutes
+_login_failures: dict[str, list[float]] = {}
+_login_failures_lock = threading.Lock()
+
+
+def _prune_failures(key: str, now: float) -> list[float]:
+    """Return live failure timestamps for key (older than the window are dropped)."""
+    stamps = [t for t in _login_failures.get(key, []) if now - t < LOGIN_LOCKOUT_WINDOW_SECONDS]
+    if stamps:
+        _login_failures[key] = stamps
+    else:
+        _login_failures.pop(key, None)
+    return stamps
+
+
+def is_login_locked(key: str) -> bool:
+    """True when `key` reached LOGIN_LOCKOUT_MAX_FAILURES inside the window."""
+    with _login_failures_lock:
+        return len(_prune_failures(key, time.time())) >= LOGIN_LOCKOUT_MAX_FAILURES
+
+
+def record_login_failure(key: str) -> None:
+    """Count one failed attempt for `key` (username or ip:...)."""
+    now = time.time()
+    with _login_failures_lock:
+        stamps = _prune_failures(key, now)
+        stamps.append(now)
+        _login_failures[key] = stamps
+
+
+def record_login_success(key: str) -> None:
+    """Clear the failure counter after a successful login."""
+    with _login_failures_lock:
+        _login_failures.pop(key, None)
+
 
 def hash_password(password: str) -> str:
     """Hash a password using PBKDF2-HMAC-SHA256 with a random salt."""
@@ -44,7 +81,9 @@ def verify_password(password: str, stored_hash: str) -> bool:
         rounds = int(rounds_s)
         salt = base64.b64decode(salt_b64.encode("ascii"))
         expected = base64.b64decode(dk_b64.encode("ascii"))
-    except Exception:
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("verify_password: malformed stored hash (%s)", type(exc).__name__)
         return False
     actual = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"), salt, rounds)
     return hmac.compare_digest(actual, expected)

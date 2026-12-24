@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
 import sys
 
@@ -27,6 +28,16 @@ def is_dangerous_command(cmd: str) -> bool:
     return any(pattern.search(text) for pattern in _DANGEROUS_PATTERNS)
 
 
+# Shell metacharacters that enable injection / compound commands (rejected without shell=True).
+_INJECTION_CHARS: tuple[str, ...] = (";", "`", "$(", "\n", "|", ">", "<", "&")
+
+
+def has_injection_chars(cmd: str) -> bool:
+    """True when the command contains shell metacharacters (compound/injection risk)."""
+    text = cmd or ""
+    return any(ch in text for ch in _INJECTION_CHARS)
+
+
 def run_guarded_cmd(cmd: str, timeout: int = 30, ask_confirm: bool = True) -> str:
     """Execute a local shell command with denylist, timeout, and explicit confirmation."""
     clean = (cmd or "").strip()
@@ -34,14 +45,25 @@ def run_guarded_cmd(cmd: str, timeout: int = 30, ask_confirm: bool = True) -> st
         return "الأمر فارغ."
     if is_dangerous_command(clean):
         return "تم رفض الأمر لأنه يطابق نمطاً خطراً على النظام."
+    if has_injection_chars(clean):
+        return (
+            "⛔ أمر مركّب أو يحتوي محارف حقن (; | > < & ` $() — لن يُنفَّذ آلياً. "
+            "إن كنت متأكداً منه، نفّذه يدوياً في Terminal."
+        )
+    try:
+        parts = shlex.split(clean)
+    except ValueError:
+        return "⛔ تحليل الأمر فشل (علامات اقتباس غير متوازنة) — نفّذه يدوياً في Terminal."
+    if not parts:
+        return "الأمر فارغ."
     if ask_confirm:
         answer = input(f"تأكيد تنفيذ الأمر [{clean}]؟ (y/N): ").strip().lower()
         if answer not in ("y", "yes", "نعم"):
             return "تم إلغاء التنفيذ."
     try:
         proc = subprocess.run(
-            clean,
-            shell=True,
+            parts,
+            shell=False,
             cwd=str(config.BASE_DIR),
             text=True,
             capture_output=True,

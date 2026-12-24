@@ -8,9 +8,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY config.py router_memory.py web_app.py agent.py system_directive.txt requirements.txt ./
+# Copy every runtime module web_app imports (single-line COPYs keep the layer cache friendly).
+COPY *.py ./
+COPY system_directive.txt requirements.txt ./
 COPY tools ./tools
 COPY ui ./ui
+COPY scripts ./scripts
 
 RUN mkdir -p /app/data && useradd -m -u 10001 dooz && chown -R dooz:dooz /app
 USER dooz

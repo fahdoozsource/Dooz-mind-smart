@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.7")
+        self.assertEqual(config.APP_VERSION, "2.4.8")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -331,7 +331,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.7")
+        self.assertEqual(health["version"], "2.4.8")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -874,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.4.7", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.8", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1048,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.7")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.8")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1605,7 +1605,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.4.7")
+        self.assertEqual(config.APP_VERSION, "2.4.8")
         self.assertEqual(len(agents.AGENT_ROSTER), 16)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
@@ -1627,7 +1627,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.4.7", own)
+            self.assertIn("v2.4.8", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1753,12 +1753,16 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from trend_radar import analyze_search_queries, fetch_trends
         from wake_intent import check_wake_intent
 
-        # 1) STRICT 2-phrase wake intent: triggers ONLY on «يا زميل رد» or «بقول لك يا زميل»
+        # 1) STRICT 2-phrase wake intent: triggers ONLY on «رد يا زميل» or «بقول لك يا زميل»
+        #    (v2.4.8 FINAL per Fahd: OLD «يا زميل رد» is now REJECTED!)
         with tempfile.TemporaryDirectory() as td:
             w_db = Path(td) / "wake.sqlite3"
-            w_cmd = check_wake_intent("يا زميل رد افتح الكاميرا", db_path=w_db)
+            w_cmd = check_wake_intent("رد يا زميل افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_cmd["should_reply"])
             self.assertEqual(w_cmd["mode"], "execute")
+
+            w_old = check_wake_intent("يا زميل رد افتح الكاميرا", db_path=w_db)
+            self.assertFalse(w_old["should_reply"])  # OLD phrase now rejected
 
             r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
             r2 = check_wake_intent("بقولك يا زميل", db_path=w_db)
@@ -1772,7 +1776,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             w_third = check_wake_intent("واحد زميلي قالي امبارح على القهوة", db_path=w_db)
             self.assertFalse(w_third["should_reply"])
 
-        w_voice_mismatch = check_wake_intent("يا زميل افتح الكاميرا", owner_voice_match=False)
+        w_voice_mismatch = check_wake_intent("رد يا زميل افتح الكاميرا", owner_voice_match=False)
         self.assertFalse(w_voice_mismatch["should_reply"])
 
         # 2) Trend Radar owned by فتّاش + search-intent analyzer (offline-safe!)
@@ -1785,7 +1789,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.4.7", md)
+        self.assertIn("ZiMiL v2.4.8", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -1822,7 +1826,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         req_c = urllib.request.Request(
             base + "/api/command",
-            data=json.dumps({"command": "/wake يا زميل افتح يوتيوب", "channel": "telegram"}).encode("utf-8"),
+            data=json.dumps({"command": "/wake رد يا زميل افتح يوتيوب", "channel": "telegram"}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
@@ -2209,10 +2213,12 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from music_studio import draft_song, list_music_genres, produce_song
         from wake_intent import evaluate_wake_intent
 
-        # 1) STRICT 2-phrase wake word ONLY («يا زميل رد» / «بقول لك يا زميل»)
-        self.assertTrue(evaluate_wake_intent("يا زميل رد")["should_reply"])
+        # 1) STRICT 2-phrase wake word ONLY («رد يا زميل» / «بقول لك يا زميل») — v2.4.8 FINAL per Fahd
+        self.assertTrue(evaluate_wake_intent("رد يا زميل")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("رد يازميل")["should_reply"])  # accepted joined spelling
         self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
+        self.assertFalse(evaluate_wake_intent("يا زميل رد")["should_reply"])  # OLD phrase REJECTED now!
         self.assertFalse(evaluate_wake_intent("يا زميلي عامل إيه")["should_reply"])
         self.assertFalse(evaluate_wake_intent("يا زميلي")["should_reply"])
         self.assertFalse(evaluate_wake_intent("إيه يا زميلي افتح كاميرا")["should_reply"])
@@ -2308,7 +2314,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         import config
         # 1) Canonical theme config (balanced medium sky-blue + subtle Egyptian tricolor)
         t = config.BRAND_THEME
-        self.assertEqual(config.APP_VERSION, "2.4.7")
+        self.assertEqual(config.APP_VERSION, "2.4.8")
         self.assertEqual(t["sky_primary"], "#339ec9")
         self.assertEqual(t["eg_red"], "#ce1126")
 
@@ -2325,7 +2331,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("brand-eg-sig", idx)
-        self.assertIn("v2.4.7", idx)
+        self.assertIn("v2.4.8", idx)
 
         cap = json.loads(Path("android/capacitor.config.json").read_text(encoding="utf-8"))
         self.assertEqual(cap["plugins"]["StatusBar"]["backgroundColor"], "#247fa5")
