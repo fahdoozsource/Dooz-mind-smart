@@ -44,7 +44,7 @@
         <span class="za-cap"><strong id="za-brand-cap">ZiMiL</strong> • <span id="za-state-lbl">جاهز معاك</span></span>
         <div class="za-ctrl">
           <span class="za-themes" title="لون المجسم على جهازك">
-            <button type="button" class="za-dot" data-theme="blue" style="background:#38bdf8;" aria-label="أزرق"></button>
+            <button type="button" class="za-dot" data-theme="blue" style="background:#339ec9;" aria-label="أزرق"></button>
             <button type="button" class="za-dot" data-theme="emerald" style="background:#2ecc71;" aria-label="زمردي"></button>
             <button type="button" class="za-dot" data-theme="violet" style="background:#a855f7;" aria-label="بنفسجي"></button>
             <button type="button" class="za-dot" data-theme="amber" style="background:#f39c12;" aria-label="كهرماني"></button>
@@ -61,6 +61,7 @@
       <div class="za-body-wrap" id="za-body-wrap">
         <div class="za-holo-core" role="img" aria-label="ZiMiL AI Core">
           <div class="zhc-aura"></div>
+          <div class="zhc-eg-ring" aria-hidden="true"></div>
           <div class="zhc-ring zhc-r1"></div>
           <div class="zhc-ring zhc-r2"></div>
           <div class="zhc-ring zhc-r3"></div>
@@ -226,7 +227,7 @@
   }
 
   // Optional device-local avatar accent theme (blue | emerald | violet | amber)
-  const THEMES = { blue: '#4f9cff', emerald: '#2ecc71', violet: '#a855f7', amber: '#f39c12' };
+  const THEMES = { blue: '#339ec9', emerald: '#2ecc71', violet: '#a855f7', amber: '#f39c12' };
   function setTheme(name) {
     const col = THEMES[name] || THEMES.blue;
     try { localStorage.setItem('zimil_avatar_theme', name in THEMES ? name : 'blue'); } catch (_e) {}

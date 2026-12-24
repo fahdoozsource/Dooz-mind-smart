@@ -291,7 +291,7 @@
                   </div>
                 </div>`).join('') : '<div class="small-muted">✅ الذاكرة والنماذج نظيفة — لا توجد ملاحظات معلقة حالياً.</div>'}
             </div>
-            <details style="margin-top:6px;padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.22);" open>
+            <details style="margin-top:6px;padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(51,158,201,0.22);" open>
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🧰 مساعد جسر: ربط وتثبيت الأدوات الناقصة بسهولة</summary>
               <div id="zaud-helper-box" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"><span class="small-muted">جاري التحميل...</span></div>
             </details>`;
@@ -350,7 +350,7 @@
                 <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                   <code dir="ltr" style="font-size:0.68rem;padding:2px 6px;border-radius:6px;background:rgba(2,6,23,0.7);color:#bae6fd;">${esc(t.command)}</code>
                   <button class="mini-btn" type="button" data-copy-cmd="${esc(t.command)}">📋 نسخ</button>
-                  ${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener" style="font-size:0.7rem;color:#38bdf8;">اربط / افتح ↗</a>` : ''}
+                  ${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener" style="font-size:0.7rem;color:#339ec9;">اربط / افتح ↗</a>` : ''}
                 </div>
               </div>`).join('') : '<div class="small-muted">✅ ممتاز! كل الأدوات المقترحة جاهزة بالفعل.</div>')
               + (doneTools.length ? `<details style="margin-top:6px;"><summary class="small-muted" style="cursor:pointer;">✅ أدوات مثبتة وجاهزة (${doneTools.length})</summary><div class="small-muted" style="margin-top:4px;">${doneTools.map((x) => '• ' + esc(x.name)).join('<br>')}</div></details>` : '');
@@ -533,7 +533,7 @@
                   <div class="small-muted" data-zbench-out="${esc(m.id)}" style="display:none;padding:6px 8px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(167,139,250,0.28);margin-top:4px;font-size:0.72rem;"></div>
                 </div>`).join('') : '<div class="small-muted">✅ القائمة نظيفة — لا توجد نماذج في هذا القسم حالياً.</div>'}
             </div>
-            <details style="margin-top:8px;padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.22);">
+            <details style="margin-top:8px;padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(51,158,201,0.22);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🌐 مزودون مجانيون إضافيون (Groq / Mistral / Cloudflare / Cohere / Cerebras / SambaNova / HF)</summary>
               <div id="zr-providers-guide" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"><span class="small-muted">جاري التحميل...</span></div>
             </details>`;
@@ -547,7 +547,7 @@
                   <span class="badge ${p.configured ? 'ok' : ''}">${p.configured ? 'مربوط ✅' : esc(p.env_key)}</span>
                 </div>
                 <div class="small-muted">${esc(p.free_note)} • <em>${esc(p.best_for)}</em></div>
-                <a href="${esc(p.signup_url)}" target="_blank" rel="noopener" style="font-size:0.71rem;color:#38bdf8;">رابط الحصول على المفتاح المجاني ↗</a>
+                <a href="${esc(p.signup_url)}" target="_blank" rel="noopener" style="font-size:0.71rem;color:#339ec9;">رابط الحصول على المفتاح المجاني ↗</a>
               </div>`).join('');
           }).catch(() => {});
           body.querySelectorAll('[data-zbench]').forEach((b) => {
@@ -663,7 +663,7 @@
                 ${lfItems.length ? lfItems.map((f) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:8px;font-family:monospace;font-size:0.72rem;" dir="ltr"><span>${esc(f.path)}</span><span><strong style="color:#4ade80;">+${f.added}</strong> <strong style="color:#f87171;">-${f.deleted}</strong></span></div>`).join('') : '<div class="small-muted">لا توجد تغييرات مسجلة بعد.</div>'}
               </div>
             </details>
-            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.34);">
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(51,158,201,0.34);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🎯 محرك الأهداف المتعددة / Goal Engine (${goalItems.length})</summary>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                 <input class="field-input" id="zgoal-in" type="text" placeholder="مثال: بحث منافسين + صمّم صفحة + اختبرها + جهّز PR">
@@ -699,7 +699,7 @@
                 <div class="small-muted"><strong>☑️ المهام:</strong> ${taskItems.slice(0, 8).map((t) => `<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><span style="text-decoration:${t.done ? 'line-through' : 'none'};">${t.done ? '✅' : '⬜'} ${esc(t.title)}</span><div style="display:flex;gap:4px;"><button class="mini-btn" data-ztasktog="${t.id}" type="button">${t.done ? 'إعادة' : 'تم'}</button><button class="mini-btn" data-ztaskdel="${t.id}" type="button">حذف</button></div></div>`).join('') || 'لا توجد مهام بعد.'}</div>
               </div>
             </details>
-            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.25);">
+            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(51,158,201,0.25);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">📘 دفتر الوصفات المجربة / Playbooks (${pbItems.length})</summary>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                 <input class="field-input" id="zpb-title" type="text" placeholder="اسم الوصفة (مثال: نشر موقع على Cloudflare)">
@@ -1079,7 +1079,7 @@
           const d = await (await fetch('/api/user/connections')).json();
           const items = d.items || [];
           body.innerHTML = `
-            <div class="zimil-decision-item" style="background:rgba(15,23,42,0.72);border-color:rgba(56,189,248,0.28);">
+            <div class="zimil-decision-item" style="background:rgba(15,23,42,0.72);border-color:rgba(51,158,201,0.28);">
               <strong style="color:#7dd3fc;">🔌 دليل جسر: اربط أي منصة في ثوانٍ (قراءة + سحب + تعديل بأمان)</strong>
               <div style="display:flex;gap:6px;margin-top:6px;">
                 <input class="field-input" id="zc-guide-q" type="text" placeholder="اكتب اسم أي منصة (Notion, Telegram, Shopify, WordPress...)" style="flex:1;">
@@ -1103,7 +1103,7 @@
             const out = zEl('zc-guide-out');
             const g = await (await fetch('/api/connectors/guide?q=' + encodeURIComponent(q))).json();
             if (!out || !g.ok) return;
-            out.innerHTML = (g.items || []).slice(0, 6).map((p) => `<div style="padding:6px;border-radius:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.18);"><strong>${esc(p.name)}</strong> <span class="badge">${esc(p.env_key)}</span><div>الصلاحيات: ${esc(p.scopes)}</div><div>${esc(p.steps)}</div>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:#38bdf8;">رابط الإعداد الرسمي ↗</a>` : ''}</div>`).join('');
+            out.innerHTML = (g.items || []).slice(0, 6).map((p) => `<div style="padding:6px;border-radius:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(51,158,201,0.18);"><strong>${esc(p.name)}</strong> <span class="badge">${esc(p.env_key)}</span><div>الصلاحيات: ${esc(p.scopes)}</div><div>${esc(p.steps)}</div>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:#339ec9;">رابط الإعداد الرسمي ↗</a>` : ''}</div>`).join('');
           };
           zEl('zc-save').onclick = async () => {
             const sr = await (await fetch('/api/user/connections', {
@@ -1519,10 +1519,10 @@
       const modeStyle = document.createElement('style');
       modeStyle.textContent = `
         .zimil-mode-pill{cursor:pointer;white-space:nowrap;padding:4px 11px;border-radius:999px;font-size:.73rem;font-weight:700;background:rgba(15,23,42,.72);color:#cbd5e1;border:1px solid rgba(148,163,184,.25);transition:all .16s ease;}
-        .zimil-mode-pill.active{background:linear-gradient(135deg,rgba(14,165,233,.28),rgba(56,189,248,.16));color:#f0f9ff;border-color:rgba(56,189,248,.6);}
-        #zimil-live-overlay{position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 35%,rgba(14,165,233,.22),rgba(2,6,23,.97) 70%);backdrop-filter:blur(18px);color:#f8fafc;padding:20px;text-align:center;}
+        .zimil-mode-pill.active{background:linear-gradient(135deg,rgba(51,158,201,.28),rgba(51,158,201,.16));color:#f0f9ff;border-color:rgba(51,158,201,.6);}
+        #zimil-live-overlay{position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 35%,rgba(51,158,201,.22),rgba(2,6,23,.97) 70%);backdrop-filter:blur(18px);color:#f8fafc;padding:20px;text-align:center;}
         #zimil-live-overlay.open{display:flex;}
-        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#38bdf8,#0284c7 60%,#082f49);box-shadow:0 0 48px rgba(56,189,248,.55);transition:transform .2s ease;}
+        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#339ec9,#247fa5 60%,#082f49);box-shadow:0 0 48px rgba(51,158,201,.55);transition:transform .2s ease;}
         .zlive-orb.speaking{transform:scale(1.12);box-shadow:0 0 72px rgba(52,211,153,.75);background:radial-gradient(circle at 35% 35%,#34d399,#059669 60%,#064e3b);}
       `;
       document.head.appendChild(modeStyle);
@@ -1534,7 +1534,7 @@
       document.body.appendChild(diffModal);
       zEl('zgh-diff-close').onclick = () => diffModal.classList.remove('open');
 
-      // Live Voice Overlay (v2.4.6: TRUE Gemini Live-style continuous Camera/Screen VIDEO stream + auto frame sampling when you speak + optional 3.5s auto-watch!)
+      // Live Voice Overlay (v2.4.7: TRUE Gemini Live-style continuous Camera/Screen VIDEO stream + auto frame sampling when you speak + optional 3.5s auto-watch!)
       const liveOv = document.createElement('div');
       liveOv.id = 'zimil-live-overlay';
       liveOv.innerHTML = `
@@ -1544,7 +1544,7 @@
         </div>
         <div style="font-size:1.05rem;font-weight:800;">محادثة صوتية ومرئية مباشرة — ZiMiL Live</div>
         <div id="zlive-live-badge" style="display:none;font-size:.74rem;padding:3px 10px;border-radius:999px;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.55);color:#6ee7b7;font-weight:700;">🟢 يرى الآن مباشرة مع الصوت</div>
-        <img id="zlive-preview" alt="لقطة" style="display:none;max-width:140px;max-height:84px;border-radius:10px;border:1px solid rgba(56,189,248,.4);object-fit:cover;" />
+        <img id="zlive-preview" alt="لقطة" style="display:none;max-width:140px;max-height:84px;border-radius:10px;border:1px solid rgba(51,158,201,.4);object-fit:cover;" />
         <div id="zlive-status" class="small-muted" style="max-width:340px;font-size:.82rem;">اتكلم براحتك — ولما تفتح الكاميرا فيديو أو الشاشة هتابع معاك كل حاجة بتحركها تلقائياً!</div>
         <div id="zlive-transcript" style="max-width:440px;min-height:42px;font-size:.86rem;color:#bae6fd;line-height:1.5;"></div>
         <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:center;">
@@ -1976,7 +1976,7 @@
             try {
               const obj = JSON.parse(jsonTxt.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
               const cmd = esc(obj.command || '');
-              const lnk = obj.link ? `<a href="${esc(obj.link)}" target="_blank" rel="noopener" style="font-size:.72rem;color:#38bdf8;">موافقة وربط / فتح ↗</a>` : '';
+              const lnk = obj.link ? `<a href="${esc(obj.link)}" target="_blank" rel="noopener" style="font-size:.72rem;color:#339ec9;">موافقة وربط / فتح ↗</a>` : '';
               return `<div class="zimil-decision-item" style="margin:6px 0;border-color:rgba(52,211,153,.5);background:rgba(6,78,59,.22);">
                 <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><strong>🧰 طلب أداة: ${esc(obj.name || 'أداة')}</strong><span class="badge ok">${obj.free === false ? 'اختياري' : 'مجانية 100%'}</span></div>
                 <div class="small-muted">${esc(obj.why || '')}</div>

@@ -54,7 +54,7 @@ auto_update() {
   if [ -f config.py ]; then
     local ver
     ver="$(python3 -c 'import config; print(config.APP_VERSION)' 2>/dev/null || true)"
-    [ -n "$ver" ] && echo "[VER] Local ZiMiL: v${ver}"
+    [ -n "$ver" ] && printf "\033[38;5;74m[VER] Local ZiMiL: v%s\033[0m  \033[38;5;160m▬\033[37m▬\033[38;5;234m▬\033[0m\n" "$ver"
   fi
 }
 

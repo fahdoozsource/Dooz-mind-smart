@@ -59,13 +59,18 @@ def main() -> int:
             else:
                 shutil.copy2(src, out)
 
-    # Set dark navy adaptive background matching ZiMiL branding
+    # Set calm slate-cerulean adaptive background matching ZiMiL balanced sky-blue branding
     bg_xml = res / "values" / "ic_launcher_background.xml"
     bg_xml.parent.mkdir(parents=True, exist_ok=True)
     bg_xml.write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<resources>\n'
-        '    <color name="ic_launcher_background">#070D18</color>\n'
+        '    <color name="ic_launcher_background">#08131D</color>\n'
+        '    <color name="zimil_sky_primary">#339EC9</color>\n'
+        '    <color name="zimil_sky_deep">#247FA5</color>\n'
+        '    <color name="zimil_eg_red">#CE1126</color>\n'
+        '    <color name="zimil_eg_white">#F1F5F9</color>\n'
+        '    <color name="zimil_eg_black">#0B0E14</color>\n'
         '</resources>\n',
         encoding="utf-8",
     )

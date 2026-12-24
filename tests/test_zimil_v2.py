@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.6")
+        self.assertEqual(config.APP_VERSION, "2.4.7")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -331,7 +331,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.6")
+        self.assertEqual(health["version"], "2.4.7")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -874,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.4.6", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.7", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1048,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.6")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.7")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1605,7 +1605,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.4.6")
+        self.assertEqual(config.APP_VERSION, "2.4.7")
         self.assertEqual(len(agents.AGENT_ROSTER), 16)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
@@ -1627,7 +1627,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.4.6", own)
+            self.assertIn("v2.4.7", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1785,7 +1785,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.4.6", md)
+        self.assertIn("ZiMiL v2.4.7", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -2303,6 +2303,50 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         )
         with urllib.request.urlopen(req_ac, timeout=5) as r:
             self.assertEqual(json.loads(r.read().decode("utf-8"))["status"], "overconfident")
+
+    def test_v247_sky_blue_and_subtle_egypt_theme(self) -> None:
+        import config
+        # 1) Canonical theme config (balanced medium sky-blue + subtle Egyptian tricolor)
+        t = config.BRAND_THEME
+        self.assertEqual(config.APP_VERSION, "2.4.7")
+        self.assertEqual(t["sky_primary"], "#339ec9")
+        self.assertEqual(t["eg_red"], "#ce1126")
+
+        # 2) All web/PWA/Android surfaces synced
+        css = Path("ui/app.css").read_text(encoding="utf-8")
+        self.assertIn("--accent: #339ec9", css)
+        self.assertIn(".zhc-eg-ring", css)
+        self.assertIn(".brand-eg-sig", css)
+        self.assertIn("header.arena-header::after", css)
+
+        svg = Path("ui/icon.svg").read_text(encoding="utf-8")
+        self.assertIn("#339ec9", svg)
+        self.assertIn("#ce1126", svg)
+
+        idx = Path("ui/index.html").read_text(encoding="utf-8")
+        self.assertIn("brand-eg-sig", idx)
+        self.assertIn("v2.4.7", idx)
+
+        cap = json.loads(Path("android/capacitor.config.json").read_text(encoding="utf-8"))
+        self.assertEqual(cap["plugins"]["StatusBar"]["backgroundColor"], "#247fa5")
+
+        for sp in ("ui/v250-hub.html", "ui/analyze-me.html", "ui/coaches.html", "ui/logic-lab.html"):
+            h = Path(sp).read_text(encoding="utf-8")
+            self.assertIn('name="theme-color" content="#247fa5"', h, sp)
+            self.assertIn("rgba(206,17,38,0.72)", h, sp)
+
+        self.assertTrue(Path("builder_studio.py").is_file())  # Untouched!
+
+        # 3) Live /api/theme + /manifest.json
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/theme", timeout=5) as r:
+            td = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(td["ok"])
+        self.assertEqual(td["theme"]["sky_primary"], "#339ec9")
+        with urllib.request.urlopen(base + "/manifest.json", timeout=5) as r:
+            mf = json.loads(r.read().decode("utf-8"))
+        self.assertEqual(mf["theme_color"], "#2a8cb5")
+        self.assertIn("16 وكيلاً", mf["description"])
 
 if __name__ == "__main__":
     unittest.main()

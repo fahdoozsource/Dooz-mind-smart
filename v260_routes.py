@@ -203,6 +203,11 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json(build_daily_priorities(db_path))
         return True
 
+    if path == "/api/theme":
+        import config as _cfg
+        handler._send_json({"ok": True, "version": _cfg.APP_VERSION, "theme": _cfg.BRAND_THEME})
+        return True
+
     if path == "/api/accuracy/rules":
         handler._send_json({"ok": True, "rules": list_correction_rules(db_path)})
         return True
