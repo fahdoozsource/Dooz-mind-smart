@@ -1,6 +1,6 @@
 {
   "appId": "ai.zimil.app",
-  "appName": "Zimil Ai",
+  "appName": "ZiMiL",
   "webDir": "../ui",
   "server": {
     "androidScheme": "https",

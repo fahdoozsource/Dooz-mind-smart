@@ -1,4 +1,4 @@
-"""Zimil Ai v2.3.6 Modular Engine:
+"""ZiMiL v2.3.6 Modular Engine:
 - Secret Redactor Live (scrubs secrets/cards/phones before external LLM calls)
 - Workspace Snapshot ZIP exporter (strictly excludes .env, .git, DBs & secrets)
 - Token & Cost Tracker (transparent benchmark estimate)

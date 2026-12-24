@@ -1,4 +1,4 @@
-"""Zimil Ai v2.4.2 Reasoning & Logic Brain (`logic_brain.py`):
+"""ZiMiL v2.4.2 Reasoning & Logic Brain (`logic_brain.py`):
 1) Multi-round Forward-Chaining (`إذا [شروط] ← إذن [نتيجة]`).
 2) Domain-Agnostic Cause-Effect Concept Graph (`concept_edges`): works across ALL domains
    (coding, security, business/sales, mobile repair, finance/contracts, learning, habits, home)

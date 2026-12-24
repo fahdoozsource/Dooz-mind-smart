@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dooz key — Fast, safe .env secret manager for Zimil Ai (Termux & Ubuntu).
+"""dooz key — Fast, safe .env secret manager for ZiMiL (Termux & Ubuntu).
 
 Never echoes raw secrets to stdout and uses hidden input (`getpass`) so keys
 never enter shell history or terminal screenshots.
@@ -146,7 +146,7 @@ def check_env_safety(env_file: Path) -> tuple[bool, list[str]]:
 
 
 def _interactive_menu(env_file: Path) -> int:
-    print("Zimil Ai Quick Key Manager (.env - hidden input, never echoed)")
+    print("ZiMiL Quick Key Manager (.env - hidden input, never echoed)")
     print("-" * 58)
     for i, (name, desc) in enumerate(COMMON_KEYS, 1):
         print(f"  {i}) {name:<25} - {desc}")

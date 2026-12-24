@@ -1,4 +1,4 @@
-/* Zimil Ai v2.5.0 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
+/* ZiMiL v2.4.2 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -130,7 +130,7 @@
       ? d.alerts.map((a) => `<div class="pill warn">${esc(a.message)}</div>`).join(' ')
       : '<span class="pill ok">مفيش فواتير أو مواعيد قريبة في الـ 3 أيام الجاية!</span>';
   };
-  // v2.6.0: Real browser/PWA local notifications (deduped in localStorage, 5-min gentle poll)
+  // v2.4.2: Real browser/PWA local notifications (deduped in localStorage, 5-min gentle poll)
   function notifyDueAlerts() {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     api('/api/reminders/alerts').then((d) => {
@@ -139,7 +139,7 @@
         const key = a.uid + ':' + a.stage;
         if (!seen[key]) {
           seen[key] = Date.now();
-          new Notification('Zimil Ai تذكير', { body: a.message });
+          new Notification('ZiMiL تذكير', { body: a.message });
         }
       });
       localStorage.setItem('zimil_seen_alerts', JSON.stringify(seen));
@@ -157,7 +157,7 @@
   }
   setInterval(notifyDueAlerts, 300000);
 
-  // v2.6.0: Hybrid BM25 Search + Smart Task Router + Live SSE Stream + Self-Eval Rubric
+  // v2.4.2: Hybrid BM25 Search + Smart Task Router + Live SSE Stream + Self-Eval Rubric
   if ($('btn-sr-run')) {
     $('btn-sr-run').onclick = async () => {
       const d = await api('/api/search/all?q=' + encodeURIComponent($('sr-q').value));

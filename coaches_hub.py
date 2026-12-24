@@ -1,4 +1,4 @@
-"""Zimil Ai v2.3.9 Modular Engine:
+"""ZiMiL v2.3.9 Modular Engine:
 Three approved interactive coaches powered by مرايا + HR أفندي (strictly non-medical):
 1) «حلّل العلاقة / الشراكة» (Partner/Team Compatibility):
    - Two sides answer the same 8 questions separately via invite code.

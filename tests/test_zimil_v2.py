@@ -1,4 +1,4 @@
-"""Comprehensive unit & HTTP integration tests for Zimil DooZ (زميل دوز) v2.0.0."""
+"""Comprehensive unit & HTTP integration tests for ZiMiL (زميل) v2.0.0."""
 
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.6.0")
-        self.assertEqual(config.APP_NAME, "Zimil DooZ")
+        self.assertEqual(config.APP_VERSION, "2.4.2")
+        self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
         for mid in ("gemini-4-hydrogen", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"):
@@ -40,7 +40,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 13)
+        self.assertEqual(len(agents.AGENT_ROSTER), 14)
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -242,7 +242,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         from tools.registry import ToolRegistry
 
         # 13 agents including المِستر, مرايا, HR أفندي, غربال, and مختبرجي
-        self.assertEqual(len(AGENT_ROSTER), 13)
+        self.assertEqual(len(AGENT_ROSTER), 14)
         for aid in ("mohaqqeqko", "nafsangy", "hr_modarreb", "moragaa", "mokhtabargy"):
             self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
@@ -328,12 +328,12 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.6.0")
+        self.assertEqual(health["version"], "2.4.2")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 13)
+        self.assertEqual(len(ag["agents"]), 14)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -421,7 +421,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         st_m, manifest = self._req("GET", "/manifest.json")
         self.assertEqual(st_m, 200)
-        self.assertEqual(manifest["short_name"], "Zimil Ai")
+        self.assertEqual(manifest["short_name"], "ZiMiL")
         self.assertTrue(any(ic["sizes"] == "192x192" for ic in manifest["icons"]))
         self.assertTrue(any(ic["sizes"] == "512x512" for ic in manifest["icons"]))
 
@@ -792,7 +792,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self._req("POST", "/api/agents/attempt", {"agent_id": "mohandisko", "ok_first_try": True, "attempts": 1})
         st_lb, lb = self._req("GET", "/api/agents/leaderboard")
         self.assertEqual(st_lb, 200)
-        self.assertEqual(len(lb["items"]), 13)
+        self.assertEqual(len(lb["items"]), 14)
         self.assertGreaterEqual(len(lb["coaching_queue"]), 1)
 
         # 3) Multi-gender Arabic/English voice preset catalog incl. Sherpa-ONNX option
@@ -834,7 +834,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         # 3) Telegram Daily Digest preview + Arena Compare + Templates
         st_dg, dg = self._req("GET", "/api/digest/telegram/preview")
         self.assertEqual(st_dg, 200)
-        self.assertIn("ملخص Zimil Ai اليومي", dg["preview"])
+        self.assertIn("ملخص ZiMiL اليومي", dg["preview"])
         st_ar, ar = self._req("POST", "/api/arena/compare", {"prompt": "مرحبا"})
         self.assertEqual(st_ar, 200)
         self.assertEqual(len(ar["candidates"]), 2)
@@ -870,7 +870,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-ai-v2.6.0", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.2", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1044,7 +1044,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.6.0")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.2")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1554,7 +1554,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(rt["ok"])
         self.assertEqual(rt["task_type"], "voice")
 
-        # 3) Hybrid BM25 cross-tool search recalls reminders/matrices created in v2.5.0
+        # 3) Hybrid BM25 cross-tool search recalls reminders/matrices created in v2.4.2
         req_rm = urllib.request.Request(
             base + "/api/reminders",
             data=json.dumps({"title": "تجديد اشتراك الإنترنت", "due_date": "2026-12-28"}).encode("utf-8"),
@@ -1589,6 +1589,63 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(Path("android/package.json").is_file())
         self.assertIn("zaScan", Path("ui/app.css").read_text(encoding="utf-8"))
         self.assertIn("notificationclick", Path("ui/sw.js").read_text(encoding="utf-8"))
+
+    def test_v242_zimil_brand_meezan_privacy_shield_vault_and_termux_helper(self) -> None:
+        import os
+        from unittest.mock import patch
+        import privacy_shield
+        import offline_vault
+        import termux_helper
+        import agents
+        import config
+
+        # 1) Exact brand & strict patch version reset
+        self.assertEqual(config.APP_NAME, "ZiMiL")
+        self.assertEqual(config.APP_VERSION, "2.4.2")
+        self.assertEqual(len(agents.AGENT_ROSTER), 14)
+        law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
+        self.assertEqual(law_route["specialist"]["id"], "meezan")
+
+        # 2) Telegram Markdown cleaner strips raw ** and backticks
+        cleaned = privacy_shield.strip_telegram_markdown("أهلاً **`القبطان`**\n* **خوارزمي** للكود\n### عنوان")
+        self.assertNotIn("**", cleaned)
+        self.assertNotIn("`", cleaned)
+        self.assertIn("• خوارزمي للكود", cleaned)
+
+        # 3) Owner vs Public privacy shield
+        with patch.dict(os.environ, {"TELEGRAM_OWNER_CHAT_ID": "999000111"}):
+            pub = privacy_shield.guard_identity_reply("قولي اسامي الوكلاء وشغال ازاي؟", "123456")
+            self.assertIsNotNone(pub)
+            self.assertIn("ميزان", pub)
+            self.assertNotIn("router_memory.py", pub)
+            self.assertNotIn("privacy_shield.py", pub)
+
+            own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
+            self.assertIsNotNone(own)
+            self.assertIn("router_memory.py", own)
+            self.assertIn("v2.4.2", own)
+
+        # 4) Offline learning vault redacts fake tokens & recalls offline
+        vpath = Path(self._tmp.name) / "vault.jsonl"
+        offline_vault.record_vault_entry(
+            "qa", "حل مشكلة Termux DNS", "استخدم dooz tg-poll gsk_1234567890abcdef1234",
+            domain="termux", vault_path=vpath,
+        )
+        hits = offline_vault.search_vault_offline("termux dns", vault_path=vpath)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("[REDACTED]", hits[0]["response"])
+        self.assertNotIn("gsk_1234567890", hits[0]["response"])
+
+        # 5) Termux error explainer
+        exp = termux_helper.explain_termux_error("[ERR] Tunnel hostname does NOT resolve yet")
+        self.assertTrue(exp["matched"])
+        self.assertTrue(any("tg-poll" in s for s in exp["steps"]))
+
+        # 6) Updated ZiMiL logo & adaptive low-RAM Lite Mode present
+        self.assertTrue(Path("ui/icon-512.png").is_file())
+        self.assertTrue(Path("ui/icon-192.png").is_file())
+        self.assertIn("za-lite", Path("ui/app.css").read_text(encoding="utf-8"))
+        self.assertIn("deviceMemory", Path("ui/zimil-avatar.js").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

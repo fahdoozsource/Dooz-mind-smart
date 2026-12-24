@@ -1,1 +1,1 @@
-"""Test suite for Zimil DooZ (زميل دوز)."""
+"""Test suite for ZiMiL (زميل)."""

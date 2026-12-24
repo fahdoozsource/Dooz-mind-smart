@@ -1,4 +1,4 @@
-"""Zimil Ai v2.3.7 Modular Engine:
+"""ZiMiL v2.3.7 Modular Engine:
 Permission-Gated Phone Actions, Voice/Text Intent Parser, Local Notes & Tasks.
 
 Honest Android/Termux boundary:
