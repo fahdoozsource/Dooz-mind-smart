@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.5")
+        self.assertEqual(config.APP_VERSION, "2.4.6")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -331,7 +331,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.5")
+        self.assertEqual(health["version"], "2.4.6")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -874,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.4.5", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.6", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1048,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.5")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.6")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1605,7 +1605,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.4.5")
+        self.assertEqual(config.APP_VERSION, "2.4.6")
         self.assertEqual(len(agents.AGENT_ROSTER), 16)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
@@ -1627,7 +1627,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.4.5", own)
+            self.assertIn("v2.4.6", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1785,7 +1785,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.4.5", md)
+        self.assertIn("ZiMiL v2.4.6", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -2256,6 +2256,53 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertGreaterEqual(len(json.loads(r.read().decode("utf-8"))["genres"]), 12)
         with urllib.request.urlopen(base + "/api/goals/daily", timeout=5) as r:
             self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+
+    def test_v246_live_video_4tab_hub_colab_music_and_accuracy_guard(self) -> None:
+        from accuracy_guard import check_claim_calibration, list_correction_rules, record_correction
+        from music_studio import build_colab_music_notebook, draft_song
+
+        # 1) Accuracy & Calibration Risk Meter + Mistake-to-Rule Auto-Learner
+        ok_cal = check_claim_calibration("ممكن نجرّب الطريقة دي على نسخة صغيرة الأول.", has_sources=True)
+        self.assertEqual(ok_cal["status"], "grounded")
+        bad_cal = check_claim_calibration("مضمون 100% ومستحيل يفشل بنسبة 97%!")
+        self.assertEqual(bad_cal["status"], "overconfident")
+        self.assertGreaterEqual(bad_cal["risk_score"], 0.45)
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "v246.sqlite3"
+            rec = record_correction(db, "Termux", "sqlite3", "اسم الحزمة في Termux هو sqlite وليس sqlite3")
+            self.assertTrue(rec["ok"])
+            self.assertEqual(len(list_correction_rules(db)), 1)
+
+            # 2) Free Google Colab .ipynb generator for full vocals
+            dr = draft_song(db, "رحلة إسكندرية", genre="pop", dialect="egyptian")
+            nb = build_colab_music_notebook(db, dr["id"])
+            self.assertTrue(nb["ok"])
+            self.assertTrue(nb["filename"].endswith(".ipynb"))
+            self.assertIn("ACE-Step", json.dumps(nb["notebook"], ensure_ascii=False))
+
+        # 3) Live continuous <video> stream + 4-tab /hub dashboard verified
+        zv = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
+        self.assertIn('id="zlive-video"', zv)
+        self.assertIn("grabLiveVideoFrame", zv)
+        self.assertIn("zlive-auto-btn", zv)
+        self.assertIn("colab-notebook", zv)
+        hub_h = Path("ui/v250-hub.html").read_text(encoding="utf-8")
+        self.assertIn('id="hub-4tabs"', hub_h)
+        self.assertTrue(Path("builder_studio.py").is_file())  # Untouched per owner!
+
+        # 4) Live HTTP checks
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/api/accuracy/rules", timeout=5) as r:
+            self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
+        req_ac = urllib.request.Request(
+            base + "/api/accuracy/check",
+            data=json.dumps({"reply": "مضمون 100% نجاح"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_ac, timeout=5) as r:
+            self.assertEqual(json.loads(r.read().decode("utf-8"))["status"], "overconfident")
 
 if __name__ == "__main__":
     unittest.main()

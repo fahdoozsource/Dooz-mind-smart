@@ -483,7 +483,7 @@
     if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
   }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.4.5');
+    const d = await api('/api/apk/latest?client_version=2.4.6');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;
@@ -506,3 +506,22 @@
       ).join('');
     }).catch(() => {});
   }
+
+  // v2.4.6: Clean 4-Tab Hub Grouping (replaces crowded 8-pill wrap!)
+  (function initFourTabs() {
+    const bar = document.getElementById('hub-4tabs');
+    if (!bar) return;
+    const GROUPS = {
+      arena: ['pane-arena'],
+      learn: ['pane-smart', 'pane-digest', 'pane-ws'],
+      plan: ['pane-matrix', 'pane-hyp'],
+      sys: ['pane-rem', 'pane-health'],
+    };
+    const showGroup = (g) => {
+      const keep = new Set(GROUPS[g] || GROUPS.arena);
+      bar.querySelectorAll('[data-group]').forEach((b) => b.classList.toggle('active', b.dataset.group === g));
+      document.querySelectorAll('section.pane').forEach((sec) => sec.classList.toggle('hidden', !keep.has(sec.id)));
+    };
+    bar.querySelectorAll('[data-group]').forEach((b) => { b.onclick = () => showGroup(b.dataset.group); });
+    showGroup('arena');
+  })();

@@ -43,6 +43,7 @@ BOT_COMMANDS = [
     {"command": "study", "description": "بطاقات المراجعة الذكية والتكرار المتباعد"},
     {"command": "music", "description": "استوديو الأغاني والموسيقى (مسودة ثم إنتاج بعد موافقتك)"},
     {"command": "goals", "description": "أهم 3 أولويات ليومك من ذاكرتك المحلية"},
+    {"command": "rules", "description": "عرض القواعد اللي اتعلمها ZiMiL من تصحيحاتك"},
     {"command": "errors", "description": "صندوق أخطاء Termux وحلولها الفورية (للمالك فقط)"},
     {"command": "tools", "description": "رادار الأدوات الموثوقة والموافقة (للمالك فقط)"},
     {"command": "security", "description": "سجل صدّ الاحتيال والاختراق (للمالك فقط)"},

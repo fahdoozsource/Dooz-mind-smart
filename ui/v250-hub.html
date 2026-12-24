@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>مركز زميل الذكي — ZiMiL v2.4.5</title>
+  <title>مركز زميل الذكي — ZiMiL v2.4.6</title>
   <style>
     :root { --bg:#0b0f17; --card:#131a27; --line:#233047; --fg:#e8eefc; --muted:#9fb0cf; --acc:#4f9cff; --ok:#2ecc71; --warn:#f39c12; --bad:#e74c3c; }
     * { box-sizing:border-box; }
@@ -34,11 +34,14 @@
     .kpi { font-size:22px; font-weight:800; color:var(--ok); }
     .tg-box { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:#0d2138; border:1px solid #27588f; border-radius:12px; padding:12px; }
     .tg-box a { color:#7bc2ff; font-weight:700; text-decoration:none; }
+    .hub-4tab-bar { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-bottom:8px; }
+    .hub-4tab-bar .tab { text-align:center; padding:9px 6px; font-size:12.5px; border-radius:11px; }
+    @media (min-width:640px) { .hub-4tab-bar { grid-template-columns:repeat(4,1fr); } }
   </style>
 </head>
 <body>
   <header>
-    <h1>⌘ مركز تحكم ZiMiL <span class="muted">v2.4.5</span></h1>
+    <h1>⌘ مركز تحكم ZiMiL <span class="muted">v2.4.6</span></h1>
     <nav>
       <a href="/">الرئيسية</a>
       <a href="/logic-lab">مختبر المنطق</a>
@@ -54,7 +57,7 @@
     </div>
     <div id="apk-banner" class="tg-box" style="margin-bottom:12px;">
       <div>
-        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.5</span></strong>
+        <strong>📱 تطبيق ZiMiL للأندرويد <span id="apk-ver" class="pill ok">v2.4.6</span></strong>
         <div id="apk-note" class="muted">رابط متحدّث دائماً بأحدث التعديلات والميزات — اضغط للتنزيل والتثبيت المباشر على هاتفك.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -62,16 +65,13 @@
         <a id="apk-act-btn" class="btn sec" href="https://github.com/fahdoozsource/Dooz-mind-smart/actions/workflows/build-apk.yml" target="_blank" rel="noopener" style="text-decoration:none;margin:0;">رابط البناء الاحتياطي</a>
       </div>
     </div>
-    <div class="tabs">
-      <button class="tab active" data-tab="matrix">⚖️ مصفوفة القرارات</button>
-      <button class="tab" data-tab="hyp">🎯 سجل الفرضيات</button>
-      <button class="tab" data-tab="rem">🔔 التذكيرات المتزامنة</button>
-      <button class="tab" data-tab="ws">🗂️ المساحات والمراجعة</button>
-      <button class="tab" data-tab="digest">🎙️ خطة عمل وتلخيص</button>
-      <button class="tab" data-tab="smart">🔎 بحث وتوجيه وتقييم</button>
-      <button class="tab" data-tab="arena">🏆 الميدان والأدوات</button>
-      <button class="tab" data-tab="health">📊 المزودون والبوت</button>
+    <div class="hub-4tab-bar" id="hub-4tabs">
+      <button class="tab active" data-group="arena">🤖 الوكلاء والأدوات</button>
+      <button class="tab" data-group="learn">🧠 الذاكرة والتعلّم</button>
+      <button class="tab" data-group="plan">⚖️ القرارات والمشاريع</button>
+      <button class="tab" data-group="sys">⚙️ التطبيق والنظام</button>
     </div>
+    <div id="hub-sub-note" class="muted" style="font-size:12px;margin-bottom:8px;">عرض مجمّع ونظيف — اختر القسم من الأعلى للوصول لأدواته بهدوء بدون ازدحام.</div>
 
     <!-- #1 Weighted Matrix -->
     <section id="pane-matrix" class="pane">
@@ -348,6 +348,6 @@
       </div>
     </section>
   </main>
-  <script src="/v250-hub.js?v=2.4.5"></script>
+  <script src="/v250-hub.js?v=2.4.6"></script>
 </body>
 </html>
