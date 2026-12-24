@@ -1,0 +1,123 @@
+"""ZiMiL v2.4.2 Unified Cross-Channel Command Engine (`unified_commands.py`)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+
+def handle_unified_command(
+    text: str,
+    *,
+    db_path: Path,
+    channel: str = "web",
+    user_id: str = "owner",
+    is_owner: bool = False,
+) -> dict[str, Any] | None:
+    s = str(text or "").strip()
+    if not s.startswith("/"):
+        return None
+    parts = s.split(None, 1)
+    cmd = parts[0].split("@")[0].lower()
+    arg = parts[1].strip() if len(parts) > 1 else ""
+
+    if cmd == "/start":
+        from greeting_engine import pick_opener
+        return {"command": "start", "channel": channel, "reply": pick_opener(user_id, language="ar", is_first_ever=True)}
+
+    if cmd == "/help":
+        return {
+            "command": "help",
+            "channel": channel,
+            "reply": (
+                "أوامر ZiMiL الموحّدة (تشتغل على الويب وتيليجرام والتطبيق):\n"
+                "• /plan <كلامك> — خطة عمل مرقمة بالأولوية.\n"
+                "• /voice — تشغيل أو إيقاف الرد الصوتي الاختياري.\n"
+                "• /reset — فتح صفحة جديدة بترحيب مختلف.\n"
+                "• /logo — رابط تنزيل شعار ZiMiL الرسمي.\n"
+                "• /arena — رتب الوكلاء والمكافأة والعقاب (للمالك فقط).\n"
+                "• /clean — معاينة وتنظيف الملفات القديمة بموافقتك (للمالك فقط).\n"
+                "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط)."
+            ),
+        }
+
+    if cmd == "/logo":
+        return {
+            "command": "logo",
+            "channel": channel,
+            "reply": (
+                "شعار ZiMiL الرسمي جاهز للتنزيل:\n"
+                "• من المتصفح المحلي: /api/logo/download\n"
+                "• من Termux: zimil logo\n"
+                "• من GitHub مباشرة: https://raw.githubusercontent.com/fahdoozsource/Dooz-mind-smart/main/ui/icon-512.png"
+            ),
+        }
+
+    if cmd == "/voice":
+        from telegram_bot import get_chat_prefs, set_chat_pref
+        cur = get_chat_prefs(db_path, user_id)
+        nxt = not cur["voice_reply"]
+        set_chat_pref(db_path, user_id, voice_reply=nxt)
+        return {"command": "voice", "channel": channel, "reply": "تم تفعيل الرد الصوتي الاختياري." if nxt else "تم الرجوع للرد النصي فقط."}
+
+    if cmd == "/reset":
+        from telegram_bot import set_chat_pref
+        from greeting_engine import pick_opener
+        set_chat_pref(db_path, user_id, reset=True)
+        return {"command": "reset", "channel": channel, "reply": pick_opener(user_id, language="ar", is_first_ever=False)}
+
+    if cmd == "/plan":
+        if not arg:
+            return {"command": "plan", "channel": channel, "reply": "مثال: /plan لازم أراجع العميل بكرة وأبعت العرض"}
+        from knowledge_tools import voice_to_action_plan
+        try:
+            plan = voice_to_action_plan(arg)
+            lines = ["خطة العمل السريعة:"]
+            lines.extend(f"• [{t['priority']}] {t['task']}" for t in plan["tasks"])
+            if plan["dates"]:
+                lines.append("المواعيد: " + "، ".join(plan["dates"]))
+            if plan["missing_questions"]:
+                lines.append("نواقص: " + " ".join(plan["missing_questions"]))
+            return {"command": "plan", "channel": channel, "reply": "\n".join(lines)[:3500]}
+        except ValueError as exc:
+            return {"command": "plan", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/remind":
+        if not is_owner:
+            return {"command": "remind", "channel": channel, "reply": "أمر التذكيرات الخاصة متاح للمالك فقط."}
+        if "|" not in arg:
+            return {"command": "remind", "channel": channel, "reply": "الصيغة: /remind تجديد النت | 2027-01-15"}
+        title, date_str = [x.strip() for x in arg.split("|", 1)]
+        from sync_reminders import create_reminder
+        try:
+            it = create_reminder(db_path, "owner", title=title, due_date=date_str, source_channel=channel)
+            return {"command": "remind", "channel": channel, "reply": f"اتحفظ وتزامن على كل القنوات: {it['title']} — {it['due_date']} (v{it['version']})"}
+        except ValueError as exc:
+            return {"command": "remind", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/arena":
+        if not is_owner:
+            return {"command": "arena", "channel": channel, "reply": "لوحة الميدان والرتب متاحة للمالك فقط."}
+        from agent_arena import get_arena_board
+        data = get_arena_board(db_path)
+        lines = ["ميدان ZiMiL — رتب الوكلاء:"]
+        for b in data["board"][:14]:
+            flag = " [مراقبة]" if b["probation"] else ""
+            lines.append(f"{b['rank_icon']} {b['name']}: {b['points']} نقطة ({b['rank']}){flag}")
+        pend = [q for q in data["tool_requests"] if q["status"] == "pending"]
+        if pend:
+            lines.append(f"\nطلبات أدوات منتظرة موافقتك: {len(pend)}")
+        return {"command": "arena", "channel": channel, "reply": "\n".join(lines)[:3500]}
+
+    if cmd == "/clean":
+        if not is_owner:
+            return {"command": "clean", "channel": channel, "reply": "أمر التنظيف متاح للمالك فقط."}
+        from quota_guard import preview_multi_cleanup, execute_multi_cleanup
+        targets = ["cache", "temp_media", "logs"]
+        if any(w in arg.lower() for w in ("confirm", "نعم", "موافق")):
+            res = execute_multi_cleanup(db_path, targets, summary_notes="تنظيف يدوي بموافقة المالك عبر " + channel)
+            return {"command": "clean", "channel": channel, "reply": f"تم التنظيف بأمان: اتمسح {res['deleted']} ملف ({res['freed_kb']} KB) بعد حفظ ملخصهم في الذاكرة الأوفلاين."}
+        pre = preview_multi_cleanup(db_path, targets)
+        return {"command": "clean", "channel": channel, "reply": pre["message"] + "\nللتأكيد ابعت: /clean موافق"}
+
+    return None

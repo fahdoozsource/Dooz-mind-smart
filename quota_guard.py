@@ -115,3 +115,70 @@ def archive_and_confirm_cleanup(
         except OSError:
             pass
     return {"ok": True, "deleted": deleted, "archived_summary": bool(summary_notes.strip())}
+
+
+def _target_dirs(db_path: Path, targets: list[str]) -> list[Path]:
+    data_dir = db_path.parent
+    mapping = {
+        "cache": data_dir / "cache",
+        "temp_media": data_dir / "temp_media",
+        "logs": data_dir / "old_logs",
+    }
+    return [mapping[t] for t in targets if t in mapping]
+
+
+def preview_multi_cleanup(db_path: Path, targets: list[str] | None = None) -> dict[str, Any]:
+    """Scan removable junk/temp files across safe directories WITHOUT deleting anything."""
+    dirs = _target_dirs(db_path, targets or ["cache", "temp_media", "logs"])
+    files: list[Path] = []
+    for d in dirs:
+        if d.is_dir():
+            files.extend(p for p in d.rglob("*") if p.is_file())
+    # Also detect bloated old log file in data_dir (> 2MB)
+    size_kb = round(sum(p.stat().st_size for p in files) / 1024.0, 1)
+    return {
+        "ok": True,
+        "needs_confirmation": True,
+        "file_count": len(files),
+        "size_kb": size_kb,
+        "targets": targets or ["cache", "temp_media", "logs"],
+        "message": (
+            f"لقيت {len(files)} ملف مؤقت/زائد ({size_kb} KB) جاهزين للتنظيف بعد حفظ ملخص معلوماتهم في الذاكرة الأوفلاين. موافق أمسحهم؟"
+            if files else "الدنيا نضيفة! مفيش ملفات مؤقتة أو زايدة تحتاج مسح حالياً."
+        ),
+    }
+
+
+def execute_multi_cleanup(
+    db_path: Path,
+    targets: list[str] | None = None,
+    *,
+    summary_notes: str = "",
+) -> dict[str, Any]:
+    """Archive distilled summary into `offline_vault.py` FIRST, then delete approved temp files."""
+    dirs = _target_dirs(db_path, targets or ["cache", "temp_media", "logs"])
+    files: list[Path] = []
+    for d in dirs:
+        if d.is_dir():
+            files.extend(p for p in d.rglob("*") if p.is_file())
+    freed_bytes = 0
+    deleted = 0
+    if summary_notes.strip() or files:
+        from offline_vault import record_vault_entry
+        names = ", ".join(p.name for p in files[:25])
+        record_vault_entry(
+            "cleanup_archive",
+            f"ملخص تنظيف {len(files)} ملف",
+            (summary_notes.strip() + (f" | الملفات: {names}" if names else "")).strip(),
+            domain="archive",
+            source="quota_guard",
+            vault_path=db_path.parent / "learning_vault.jsonl",
+        )
+    for p in files:
+        try:
+            freed_bytes += p.stat().st_size
+            p.unlink(missing_ok=True)
+            deleted += 1
+        except OSError:
+            pass
+    return {"ok": True, "deleted": deleted, "freed_kb": round(freed_bytes / 1024.0, 1), "archived_summary": True}

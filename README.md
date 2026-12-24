@@ -13,12 +13,14 @@
 - **📡 `dooz tg-poll` في الخلفية دائماً:** الـ terminal بتاعك يفضل حر تماماً للكتابة والتعديل، وبيتحدث ويعيد التشغيل تلقائياً مع `dooz update` و`dooz restart`!
 - **🩺 مترجم أخطاء Termux (`termux_helper.py`) + وضع خفيف تلقائي للهواتف الضعيفة (`.za-lite`) + بناء `ZiMiL.apk` عبر GitHub Actions.**
 
-## أوامر Termux السريعة
+## أوامر Termux السريعة (`dooz` أو **`zimil`** — الاتنين شغالين بنفس الطريقة!)
 | الأمر | الوظيفة |
 |---|---|
-| `dooz update` | تحديث سريع من GitHub وإعادة التشغيل |
-| `dooz tg-poll` | تشغيل بوت تيليجرام **بدون نفق نهائياً** (يعمل على أي شبكة!) |
-| `dooz tg-hook` / `dooz tg-link` | ربط بوت تيليجرام بالنفق / عرض الرابط + QR |
-| `dooz key` | إدارة المفاتيح السرية بأمان (`TELEGRAM_OWNER_CHAT_ID`, إلخ) |
-| `dooz turbo` / `dooz eco` / `dooz stop` | نفق مجاني / توفير البطارية / إيقاف كامل |
-| `dooz map` | خريطة ملونة ومقسمة لكل ملفات المشروع |
+| `zimil update` / `dooz update` | تحديث سريع من GitHub وإعادة تشغيل السيرفر والبوت في الخلفية |
+| `zimil logo` / `dooz logo` | حفظ شعار **ZiMiL** مباشرة في `Downloads` بالموبايل لتيليجرام |
+| `zimil arena` / `dooz arena` | عرض رتب الوكلاء الـ 14 والمراقبة في Termux |
+| `zimil clean` / `dooz clean yes` | معاينة وتنظيف الملفات المؤقتة بعد حفظ ملخصها أوفلاين |
+| `zimil tg-poll` | تشغيل بوت تيليجرام **في الخلفية بدون نفق** (الـ Terminal حر!) |
+| `zimil key` | إدارة المفاتيح السرية بأمان (`TELEGRAM_OWNER_CHAT_ID`, إلخ) |
+| `zimil turbo` / `eco` / `stop` | نفق مجاني / توفير البطارية / إيقاف كامل |
+| `zimil map` | خريطة ملونة ومقسمة لكل ملفات المشروع |
