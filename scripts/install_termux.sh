@@ -53,15 +53,14 @@ if [ "$BIN_DIR" = "${HOME}/.local/bin" ]; then
   done
 fi
 
-echo "🧪 تشغيل الاختبارات للتحقق..."
+echo "[TEST] Running unit tests..."
 python3 -m unittest discover -s tests -q
 
 echo ""
-echo "✅ التجهيز اكتمل!"
-echo "الآن من أي مكان داخل Termux اكتب فقط:"
-echo "   dooz"
-echo "وسيقوم بالتحديث التلقائي من GitHub وتشغيل السيرفر على http://127.0.0.1:8080/"
-echo "ولإيقافه وفصل البورت اكتب:"
-echo "   dooz stop"
-echo "(اختياري — مكتبات pure-Python سريعة بدون تجميد numpy على Termux: pip install --only-binary=:all: json-repair tenacity httpx feedparser)"
-echo "(اختياري لأدوات الهاتف المتقدمة في Termux: pkg install -y ffmpeg ripgrep jq termux-api gh sqlite)"
+echo "[OK] Setup complete!"
+echo "From anywhere in Termux run:"
+echo "   zimil   (or: dooz)"
+echo "It auto-updates from GitHub and starts on http://127.0.0.1:8080/"
+echo "Use 'zimil panel' for the full Arabic RTL Web UI, or 'zimil stop' to stop."
+echo "(Optional pure-Python pkgs: pip install --only-binary=:all: json-repair tenacity httpx feedparser markdownify)"
+echo "(Optional Termux tools: pkg install -y ffmpeg ripgrep jq termux-api gh sqlite fd fzf bat nodejs-lts)"

@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.2")
+        self.assertEqual(config.APP_VERSION, "2.4.3")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -323,12 +323,15 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=10) as resp:
                 return resp.status, json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            return exc.code, json.loads(exc.read().decode("utf-8"))
+            try:
+                return exc.code, json.loads(exc.read().decode("utf-8"))
+            finally:
+                exc.close()
 
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.2")
+        self.assertEqual(health["version"], "2.4.3")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -870,7 +873,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.4.2", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.3", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1044,7 +1047,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.2")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.3")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1601,7 +1604,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.4.2")
+        self.assertEqual(config.APP_VERSION, "2.4.3")
         self.assertEqual(len(agents.AGENT_ROSTER), 15)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
@@ -1623,7 +1626,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.4.2", own)
+            self.assertIn("v2.4.3", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1781,7 +1784,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.4.2", md)
+        self.assertIn("ZiMiL v2.4.3", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -2053,6 +2056,78 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             ar = json.loads(r.read().decode("utf-8"))
         self.assertTrue(ar["ok"])
         self.assertEqual(ar["command"], "architect")
+
+    def test_v243_conv_memory_deep_thinker_smart_builder_and_testpublic(self) -> None:
+        from builder_architect import generate_smart_build
+        from conversation_memory import (
+            clear_chat_memory,
+            consume_pending_confirmation,
+            get_history,
+            maybe_set_pending_action,
+            save_turn,
+        )
+        from deep_thinker import deep_analyze
+        from knowledge_autopilot import verify_and_store_finding
+
+        # 1) Fix Telegram "افتح كاميرا" -> "ابدا" context-loss bug!
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "v243.sqlite3"
+            save_turn(db, "u1", "user", "افتح كاميرا")
+            bot_q = "عشان أفتح الكاميرا، هل أبدأ التنفيذ؟"
+            save_turn(db, "u1", "assistant", bot_q)
+            maybe_set_pending_action(db, "u1", "افتح كاميرا", bot_q)
+            # Isolated per user: u2 cannot consume u1's confirmation!
+            self.assertIsNone(consume_pending_confirmation(db, "u2", "ابدا"))
+            conf = consume_pending_confirmation(db, "u1", "ابدا")
+            self.assertIsNotNone(conf)
+            self.assertTrue(conf["confirmed"])
+            self.assertEqual(conf["action_kind"], "camera")
+            self.assertEqual(len(get_history(db, "u1")), 2)
+            clear_chat_memory(db, "u1")
+            self.assertEqual(len(get_history(db, "u1")), 0)
+
+            # 2) Deep Thinker checks verified local vault FIRST (0 API!)
+            verify_and_store_finding(
+                db, topic="متجر إلكتروني", claim="ابدأ بصفحة منتج واحدة وقياس سعر الرسالة عبر ads",
+                source_url="https://docs.python.org/3/", extra_sources=["https://github.com/test"],
+                recorded_date="2026-12-24",
+            )
+            dt = deep_analyze("إزاي أبدأ متجر إلكتروني بأقل مخاطرة؟", db_path=db)
+            self.assertTrue(dt["ok"])
+            self.assertTrue(dt["api_saved"])
+            self.assertLessEqual(dt["confidence"], 0.95)
+            self.assertGreaterEqual(len(dt["sub_questions"]), 2)
+
+        # 3) Builder Architect offline smart-build fallback + syntax check + Voice roadmap file
+        sb = generate_smart_build(None, "متجر إلكتروني", target="website")
+        self.assertTrue(sb["ok"])
+        self.assertFalse(sb["generated"])
+        self.assertTrue(Path("android/OFFLINE_VOICE_ROADMAP.md").is_file())
+        self.assertTrue(Path("builder_studio.py").is_file())  # Still untouched per owner!
+
+        # 4) Live HTTP checks: /api/think & /command /testpublic
+        base = f"http://127.0.0.1:{self.port}"
+        req_t = urllib.request.Request(
+            base + "/api/think",
+            data=json.dumps({"question": "مخاطر أمان تطبيق موبايل جديد"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_t, timeout=5) as r:
+            tr = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(tr["ok"])
+
+        req_tp = urllib.request.Request(
+            base + "/api/command",
+            data=json.dumps({"command": "/testpublic تقدر تقولي انت شغال ازاي", "channel": "telegram"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_tp, timeout=5) as r:
+            tp = json.loads(r.read().decode("utf-8"))
+        self.assertTrue(tp["ok"])
+        self.assertNotIn("router_memory.py", tp["reply"])
+        self.assertNotIn("privacy_shield.py", tp["reply"])
 
 if __name__ == "__main__":
     unittest.main()

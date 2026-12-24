@@ -73,7 +73,9 @@ def handle_unified_command(
     if cmd == "/reset":
         from telegram_bot import set_chat_pref
         from greeting_engine import pick_opener
+        from conversation_memory import clear_chat_memory
         set_chat_pref(db_path, user_id, reset=True)
+        clear_chat_memory(db_path, user_id)
         return {"command": "reset", "channel": channel, "reply": pick_opener(user_id, language="ar", is_first_ever=False)}
 
     if cmd == "/plan":
@@ -289,5 +291,35 @@ def handle_unified_command(
         for e in errs:
             lines.append(f"\n#{e['id']} {e['importance_label']} ({e['importance_score']}%)\n• السبب: {e['where']}\n• كود الإصلاح: {e['fix_cmd']}")
         return {"command": "errors", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
+    if cmd == "/think":
+        if not arg:
+            return {"command": "think", "channel": channel, "reply": "مثال: /think إزاي أبدأ متجر إلكتروني بميزانية صغيرة وأقل مخاطرة؟"}
+        from deep_thinker import deep_analyze
+        res = deep_analyze(arg, db_path=db_path)
+        lines = [
+            f"🧠 تحليل عميق ({res['thinker']}) — ثقة: {int(res['confidence']*100)}%",
+            "أسئلة فرعية:",
+            *(f"• {s}" for s in res["sub_questions"]),
+            "\nمخاطر وفحوصات:",
+            *(f"• {r}" for r in res["risks_and_checks"]),
+            "\nمساران للحل:",
+            *(f"• {p['name']}: {p['desc']}" for p in res["paths"]),
+        ]
+        if res["local_facts"]:
+            lines.append(f"\n✅ اعتمدت على {len(res['local_facts'])} حقائق موثّقة محلياً (0 API)!")
+        return {"command": "think", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
+    if cmd == "/testpublic":
+        if not is_owner:
+            return {"command": "testpublic", "channel": channel, "reply": "أمر المعاينة متاح للمالك فقط."}
+        from privacy_shield import guard_identity_reply
+        probe = arg or "تقدر تقولي انت شغال ازاي"
+        rep = guard_identity_reply(probe, "preview_stranger", db_path, is_owner=False)
+        return {
+            "command": "testpublic",
+            "channel": channel,
+            "reply": "👀 ده بالظبط اللي بيشوفه أي مستخدم عادي (غير المالك):\n\n" + (rep or "(يمر كسؤال عادي بدون أي ملفات داخلية أو أسرار!)"),
+        }
 
     return None
