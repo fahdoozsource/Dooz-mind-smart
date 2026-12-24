@@ -357,13 +357,23 @@
     $('btn-trd-scan').onclick = async () => {
       const d = await api('/api/tools/radar');
       if (!d.ok) { $('trd-out').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
-      const head = `<div class="pill" style="margin-bottom:6px;">مثبّت: ${d.installed_count} • ناقص: ${d.missing_count} • APK مستقبلي: ${d.apk_planned_count}</div>` +
-        `<div class="item"><div><strong>أمر التثبيت المدمج (بعد موافقتك فقط):</strong><br/><code>${esc(d.combined_install_cmd)}</code></div></div>`;
-      const rows = (d.tools || []).map((t) => {
-        const b = t.status === 'installed' ? '✅ مثبّت' : (t.status === 'apk_planned' ? '📦 APK' : '⬜ ناقص');
-        return `<div class="item"><div><strong>${b} ${esc(t.name)}</strong> <span class="pill">${esc(t.source)}</span><div class="muted">${esc(t.why)}<br/>بديل مجاني: ${esc(t.free_alt)}</div><code>${esc(t.install_cmd)}</code></div></div>`;
-      }).join('');
-      $('trd-out').innerHTML = head + rows;
+      const all = d.tools || [];
+      const pending = all.filter((t) => t.status !== 'installed');
+      const installed = all.filter((t) => t.status === 'installed');
+      const head = `<div class="pill" style="margin-bottom:6px;">مثبّت (مخفي): ${d.installed_count} • ناقص: ${d.missing_count} • APK مستقبلي: ${d.apk_planned_count}</div>` +
+        (d.missing_count ? `<div class="item"><div><strong>أمر تثبيت الناقص كله بمرة واحدة:</strong><br/><code dir="ltr">${esc(d.combined_install_cmd)}</code></div></div>` : '');
+      const cardFn = (t, i) => {
+        const isApk = t.status === 'apk_planned';
+        const b = isApk ? '📦 داخل APK فقط (CI)' : '⬜ غير مثبّت';
+        const safeCmd = String(t.install_cmd || '').replace(/'/g, "\\'");
+        const guide = isApk
+          ? 'تُبنى هذه الأداة تلقائياً على GitHub Actions داخل تطبيق ZiMiL.apk (مش داخل Termux لتوفير مساحتك وبطاريتك!).'
+          : 'لتثبيتها بأمان على Termux: اضغط «نسخ الأمر» والصقه في Termux واضغط Enter — لا يتم التثبيت بصمت من المتصفح.';
+        return `<div class="item"><div><strong>${b} ${esc(t.name)}</strong> <span class="pill">${esc(t.source)}</span><div class="muted">${esc(t.why)}<br/>بديل مجاني: ${esc(t.free_alt)}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button class="btn sec" type="button" onclick="const g=document.getElementById('trd-g-${i}');g.style.display=g.style.display==='none'?'block':'none';">📖 طريقة التفعيل بالتفصيل</button>${!isApk ? `<button class="btn" type="button" onclick="navigator.clipboard?.writeText('${safeCmd}').then(()=>alert('تم نسخ الأمر! الصقه في Termux'))">📋 نسخ الأمر</button>` : ''}</div><div id="trd-g-${i}" class="muted" style="display:none;margin-top:6px;">${esc(guide)}<br/><code dir="ltr">${esc(t.install_cmd)}</code></div></div></div>`;
+      };
+      const pendingHtml = pending.length ? pending.map(cardFn).join('') : '<div class="pill ok">✅ ممتاز! كل الأدوات المتاحة مثبّتة بالفعل.</div>';
+      const doneHtml = installed.length ? `<details style="margin-top:8px;"><summary class="muted" style="cursor:pointer;">✅ أدوات مثبّتة بالفعل ومخفية من القائمة (${installed.length})</summary><div class="muted" style="margin-top:6px;">${installed.map((x) => '• ' + esc(x.name)).join('<br/>')}</div></details>` : '';
+      $('trd-out').innerHTML = head + pendingHtml + doneHtml;
     };
   }
   if ($('btn-ad-gen')) {
@@ -473,7 +483,7 @@
     if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
   }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.4.3');
+    const d = await api('/api/apk/latest?client_version=2.4.4');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;

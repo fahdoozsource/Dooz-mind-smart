@@ -293,6 +293,12 @@ case "$CMD" in
     shift || true
     python3 -c "import sys, config; from privacy_shield import guard_identity_reply; print(guard_identity_reply(' '.join(sys.argv[1:]) or 'انت شغال ازاي', 'preview_stranger', config.DB_PATH, is_owner=False) or '(normal non-probe query)')" "$@"
     ;;
+  digest)
+    python3 -c "import config; from memory_fts import weekly_digest; d=weekly_digest(config.DB_PATH, vault_path=config.DB_PATH.parent/'learning_vault.jsonl'); print(f'[OK] Engine: {d[\"engine\"]} | Indexed: {d[\"total_indexed\"]}')"
+    ;;
+  study)
+    python3 -c "import config; from study_coach import generate_cards_from_knowledge, list_due_study_cards; g=generate_cards_from_knowledge(config.DB_PATH); print(f'[OK] New cards: {g[\"created\"]} | Total due: {len(list_due_study_cards(config.DB_PATH))}')"
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"

@@ -322,4 +322,20 @@ def handle_unified_command(
             "reply": "👀 ده بالظبط اللي بيشوفه أي مستخدم عادي (غير المالك):\n\n" + (rep or "(يمر كسؤال عادي بدون أي ملفات داخلية أو أسرار!)"),
         }
 
+    if cmd == "/digest":
+        from memory_fts import weekly_digest
+        d = weekly_digest(db_path, vault_path=db_path.parent / "learning_vault.jsonl")
+        return {"command": "digest", "channel": channel, "reply": d["summary_ar"]}
+
+    if cmd == "/study":
+        from study_coach import generate_cards_from_knowledge, list_due_study_cards
+        gen = generate_cards_from_knowledge(db_path, limit=5)
+        cards = list_due_study_cards(db_path, limit=5)
+        if not cards:
+            return {"command": "study", "channel": channel, "reply": gen.get("note") or "لا توجد بطاقات مراجعة بعد."}
+        lines = [f"🃏 بطاقات المراجعة ({len(cards)} — جديد: {gen['created']}):"]
+        for c in cards:
+            lines.append(f"\n• {c['question']}\n  ← {c['answer'][:140]} (موعد المراجعة: {c['due_at']})")
+        return {"command": "study", "channel": channel, "reply": "\n".join(lines)[:3800]}
+
     return None
