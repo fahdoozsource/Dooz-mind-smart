@@ -196,3 +196,34 @@ def build_agent_prompt(goal: str, target: str = "website") -> dict[str, Any]:
         **info,
         "specialized_prompt": prompt,
     }
+
+
+def generate_smart_build(
+    router: Any,
+    goal: str,
+    target: str = "website",
+    ctx: Any = None,
+) -> dict[str, Any]:
+    """Run `بنّاء` through ZiMiL's real connected LLM + automatic code syntax self-test!"""
+    from agents import auto_selftest_code_blocks
+
+    plan = build_agent_prompt(goal, target=target)
+    if router is None:
+        return {**plan, "generated": False, "source": "offline-plan", "reply": "", "selftest": {"checked": 0, "ok": True}}
+
+    res = router.generate(
+        [{"role": "user", "content": plan["specialized_prompt"]}],
+        plan["specialized_prompt"],
+        ctx,
+        allow_cache=False,
+    )
+    reply = str(res.get("reply") or "").strip()
+    src = str(res.get("source") or res.get("model") or "local")
+    st = auto_selftest_code_blocks(reply)
+    return {
+        **plan,
+        "generated": bool(reply and src != "demo-local"),
+        "source": src,
+        "reply": reply,
+        "selftest": st,
+    }
