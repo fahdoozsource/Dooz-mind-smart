@@ -33,8 +33,12 @@ from typing import Any
 _BIO_LOCK = threading.Lock()
 
 FACE_THRESHOLD = 0.80
+FRAME_MIN_SCORE = 0.66
 MOTION_MIN = 0.0012
 CHALLENGE_TTL_SECONDS = 180
+MAX_FAILURES = 3
+EMAIL_CODE_TTL_SECONDS = 600
+EMAIL_CODE_COOLDOWN_SECONDS = 60
 
 VALID_ACTIONS = ("owner_on", "passphrase_set", "owner_update", "owner_reset", "voice_train")
 
@@ -50,7 +54,20 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()
 
 
+def sanitize_frame_full(raw: Any) -> tuple[list[float], int, int]:
+    """Validate + normalize one grayscale frame; returns (unit vector, w, h)."""
+    vec = _sanitize_pixels(raw)
+    if isinstance(raw, dict) and raw.get("w") and raw.get("h"):
+        return vec, int(raw["w"]), int(raw["h"])
+    side = int(math.sqrt(len(vec))) or 0
+    return vec, side, side
+
+
 def sanitize_frame(raw: Any) -> list[float]:
+    return sanitize_frame_full(raw)[0]
+
+
+def _sanitize_pixels(raw: Any) -> list[float]:
     """Validate + normalize one grayscale frame payload {w,h,pixels} (or raw list).
 
     Returns a zero-mean, unit-norm vector. Raises ValueError on malformed input.
@@ -89,6 +106,30 @@ def _cosine(a: list[float], b: list[float]) -> float:
     if n == 0:
         return 0.0
     return max(0.0, min(1.0, sum(x * y for x, y in zip(a[:n], b[:n]))))
+
+
+def _regional_score(a: list[float], aw: int, ah: int, b: list[float], bw: int, bh: int) -> float:
+    """Weighted face similarity: full frame + eye/brow band (upper ~45%) + lower face.
+
+    The eye band carries the most identity detail at webcam resolution, so it is
+    weighted explicitly ('بصمة العين والملامح' at selfie scale — honest limits in
+    the module docstring: this is a lightweight matcher, not iris recognition).
+    """
+    full = _cosine(a, b)
+    if not aw or not ah or not bw or not bh or aw != bw or ah != bh:
+        return full
+    # Emphasize the eye/brow band by scaling it up BEFORE one renormalized cosine:
+    # stable (no fragile per-slice renormalization), and a different eye region
+    # drags the whole score down even if the rest of the frame vaguely matches.
+    split = int(ah * 0.45) * aw
+    weight = 1.8
+
+    def _emphasize(vec: list[float]) -> list[float]:
+        scaled = [(v * weight if i < split else v) for i, v in enumerate(vec)]
+        mag = math.sqrt(sum(v * v for v in scaled)) or 1.0
+        return [v / mag for v in scaled]
+
+    return round(max(0.0, min(1.0, 0.4 * full + 0.6 * _cosine(_emphasize(a), _emphasize(b)))), 4)
 
 
 def frame_motion(a: list[float], b: list[float]) -> float:
@@ -130,10 +171,32 @@ class FaceProfileStore:
                         voice_score REAL NOT NULL DEFAULT 0,
                         created_at REAL NOT NULL,
                         expires_at REAL NOT NULL,
-                        consumed_at REAL
+                        consumed_at REAL,
+                        face_failures INTEGER NOT NULL DEFAULT 0,
+                        voice_failures INTEGER NOT NULL DEFAULT 0,
+                        email_ok INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE TABLE IF NOT EXISTS email_codes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        owner_id TEXT NOT NULL,
+                        email TEXT NOT NULL,
+                        code_hash TEXT NOT NULL,
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        created_at REAL NOT NULL,
+                        expires_at REAL NOT NULL,
+                        used_at REAL
                     );
                     """
                 )
+                # Migrations for databases created before failure-counters/email existed.
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(biometric_challenges)").fetchall()}
+                for col, ddl in (
+                    ("face_failures", "INTEGER NOT NULL DEFAULT 0"),
+                    ("voice_failures", "INTEGER NOT NULL DEFAULT 0"),
+                    ("email_ok", "INTEGER NOT NULL DEFAULT 0"),
+                ):
+                    if col not in cols:
+                        conn.execute(f"ALTER TABLE biometric_challenges ADD COLUMN {col} {ddl}")
                 conn.commit()
 
     # ---------- face references ----------
@@ -153,10 +216,10 @@ class FaceProfileStore:
         with _BIO_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 for fr in frames[:4]:
-                    vec = sanitize_frame(fr)
+                    vec, fw, fh = sanitize_frame_full(fr)
                     conn.execute(
                         "INSERT INTO face_profiles (owner_id, label, embedding_json, created_at) VALUES (?, ?, ?, ?)",
-                        (str(owner_id), str(label or "")[:80], json.dumps(vec), now),
+                        (str(owner_id), str(label or "")[:80], json.dumps({"w": fw, "h": fh, "v": vec}), now),
                     )
                 conn.commit()
                 row = conn.execute(
@@ -177,7 +240,7 @@ class FaceProfileStore:
     def verify_face(self, owner_id: str, frames: list[Any]) -> dict[str, Any]:
         if not isinstance(frames, list) or not frames:
             raise ValueError("أرسل إطارات الكاميرا (frames) للتحقق من الوجه.")
-        probes = [sanitize_frame(fr) for fr in frames[:4]]
+        probes = [sanitize_frame_full(fr) for fr in frames[:4]]
         with _BIO_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 rows = conn.execute(
@@ -188,27 +251,44 @@ class FaceProfileStore:
             return {"ok": True, "enrolled": False, "matched": False, "score": 0.0,
                     "threshold": FACE_THRESHOLD,
                     "note": "لسه مفيش بصمة وش متسجلة — سجّلها مرة واحدة من الإعدادات."}
-        refs: list[list[float]] = []
+        refs: list[tuple[list[float], int, int]] = []
         for r in rows:
             try:
-                refs.append([float(x) for x in json.loads(r["embedding_json"])])
+                parsed = json.loads(r["embedding_json"])
+                if isinstance(parsed, dict):  # current format {w,h,v}
+                    vec = [float(x) for x in parsed.get("v") or []]
+                    rw, rh = int(parsed.get("w") or 0), int(parsed.get("h") or 0)
+                else:  # legacy plain-vector format
+                    vec = [float(x) for x in parsed]
+                    rw = rh = int(math.sqrt(len(vec))) if vec else 0
+                if vec:
+                    refs.append((vec, rw, rh))
             except Exception:
                 continue
-        best = 0.0
-        for p in probes:
-            for ref in refs:
-                sc = _cosine(p, ref)
-                if sc > best:
-                    best = sc
-        motion = frame_motion(probes[0], probes[1]) if len(probes) >= 2 else None
+        frame_scores: list[float] = []
+        for pvec, pw, ph in probes:
+            best_p = 0.0
+            for rvec, rw, rh in refs:
+                sc = _regional_score(pvec, pw, ph, rvec, rw, rh)
+                if sc > best_p:
+                    best_p = sc
+            frame_scores.append(round(best_p, 3))
+        best = max(frame_scores) if frame_scores else 0.0
+        worst = min(frame_scores) if frame_scores else 0.0
+        motion = frame_motion(probes[0][0], probes[1][0]) if len(probes) >= 2 else None
         move_ok = motion is None or motion >= MOTION_MIN
-        matched = best >= FACE_THRESHOLD and move_ok
+        # Every frame must look like the owner (a swapped-in second frame fails),
+        # the best must clear the strict bar, and the pair must show real motion.
+        matched = best >= FACE_THRESHOLD and worst >= FRAME_MIN_SCORE and move_ok
         return {
             "ok": True,
             "enrolled": True,
             "matched": matched,
             "score": round(best, 3),
+            "frame_scores": frame_scores,
+            "min_frame_score": round(worst, 3),
             "threshold": FACE_THRESHOLD,
+            "frame_threshold": FRAME_MIN_SCORE,
             "motion": round(motion, 4) if motion is not None else None,
             "move_ok": move_ok,
             "note": (
@@ -227,6 +307,7 @@ class FaceProfileStore:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 conn.execute("DELETE FROM face_profiles WHERE owner_id = ?", (str(owner_id),))
                 conn.execute("DELETE FROM biometric_challenges WHERE owner_id = ?", (str(owner_id),))
+                conn.execute("DELETE FROM email_codes WHERE owner_id = ?", (str(owner_id),))
                 conn.commit()
 
     # ---------- challenges ----------
@@ -267,6 +348,9 @@ class FaceProfileStore:
         chal["consumed"] = chal.get("consumed_at") is not None
         chal["face_ok"] = bool(chal["face_ok"])
         chal["voice_ok"] = bool(chal["voice_ok"])
+        chal["email_ok"] = bool(chal.get("email_ok"))
+        chal["face_failures"] = int(chal.get("face_failures") or 0)
+        chal["voice_failures"] = int(chal.get("voice_failures") or 0)
         return chal
 
     def mark_face(self, token: str, score: float) -> bool:
@@ -288,6 +372,80 @@ class FaceProfileStore:
                 )
                 conn.commit()
                 return cur.rowcount > 0
+
+    def mark_email(self, token: str) -> bool:
+        with _BIO_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                cur = conn.execute(
+                    "UPDATE biometric_challenges SET email_ok = 1 WHERE token_hash = ? AND consumed_at IS NULL",
+                    (_hash_token(token),),
+                )
+                conn.commit()
+                return cur.rowcount > 0
+
+    def bump_failure(self, token: str, kind: str) -> int:
+        """Count a failed face/voice attempt; returns the new failure count (0 if gone)."""
+        col = "face_failures" if kind == "face" else "voice_failures"
+        with _BIO_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    f"UPDATE biometric_challenges SET {col} = {col} + 1 WHERE token_hash = ? AND consumed_at IS NULL",
+                    (_hash_token(token),),
+                )
+                row = conn.execute(
+                    f"SELECT {col} AS c FROM biometric_challenges WHERE token_hash = ?", (_hash_token(token),)
+                ).fetchone()
+                conn.commit()
+                return int(row["c"]) if row else 0
+
+    # ---------- recovery-email codes (reset-only second channel) ----------
+
+    def last_email_code_at(self, owner_id: str) -> float:
+        with _BIO_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT MAX(created_at) AS m FROM email_codes WHERE owner_id = ?", (str(owner_id),)
+                ).fetchone()
+                return float(row["m"]) if row and row["m"] else 0.0
+
+    def create_email_code(self, owner_id: str, email: str) -> str:
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        now = time.time()
+        with _BIO_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT INTO email_codes (owner_id, email, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+                    (str(owner_id), str(email), _hash_token(code), now, now + EMAIL_CODE_TTL_SECONDS),
+                )
+                conn.commit()
+        return code
+
+    def verify_email_code(self, owner_id: str, code: str) -> bool:
+        """Single-use, expiring, max-3-attempts check against the LATEST live code."""
+        clean = str(code or "").strip()
+        if not clean:
+            return False
+        now = time.time()
+        with _BIO_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    """
+                    SELECT id, code_hash, attempts, expires_at FROM email_codes
+                    WHERE owner_id = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (str(owner_id),),
+                ).fetchone()
+                if not row:
+                    return False
+                if float(row["expires_at"]) < now or int(row["attempts"]) >= MAX_FAILURES:
+                    return False
+                if _hash_token(clean) == row["code_hash"]:
+                    conn.execute("UPDATE email_codes SET used_at = ? WHERE id = ?", (now, row["id"]))
+                    conn.commit()
+                    return True
+                conn.execute("UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?", (row["id"],))
+                conn.commit()
+                return False
 
     def consume(self, token: str) -> bool:
         with _BIO_LOCK:

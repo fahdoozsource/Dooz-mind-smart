@@ -95,6 +95,10 @@ class TestFaceStoreAndChallenges(unittest.TestCase):
             self.assertFalse(still["move_ok"])
             stranger = store.verify_face("o1", [_frame(24, invert=True), _frame(26, invert=True)])
             self.assertFalse(stranger["matched"])
+            # A swapped-in second frame (photo/video splice) fails the per-frame bar.
+            mixed = store.verify_face("o1", [_frame(25), _frame(24, invert=True)])
+            self.assertFalse(mixed["matched"])
+            self.assertLess(mixed["min_frame_score"], 0.66)
             # Reference vectors are never exposed by the metadata listing.
             self.assertNotIn("embedding_json", str(store.list_faces("o1")))
 
@@ -117,6 +121,38 @@ class TestFaceStoreAndChallenges(unittest.TestCase):
                 conn.execute("UPDATE biometric_challenges SET expires_at = 1")
                 conn.commit()
             self.assertTrue(store.get_challenge(chal2["token"])["expired"])
+
+
+class TestFailureLockoutAndEmailCodes(unittest.TestCase):
+    def test_failure_counters_and_email_code_lifecycle(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = FaceProfileStore(Path(td) / "x.sqlite3")
+            chal = store.create_challenge("o1", "owner_on")
+            self.assertEqual(store.bump_failure(chal["token"], "face"), 1)
+            self.assertEqual(store.bump_failure(chal["token"], "face"), 2)
+            self.assertEqual(store.bump_failure(chal["token"], "voice"), 1)
+            code = store.create_email_code("o1", "fahd@gmail.com")
+            wrong = "000000" if code != "000000" else "111111"
+            self.assertFalse(store.verify_email_code("o1", wrong))
+            self.assertFalse(store.verify_email_code("o1", wrong))
+            self.assertFalse(store.verify_email_code("o1", wrong))  # 3rd wrong kills it
+            self.assertFalse(store.verify_email_code("o1", code))   # even the right code now fails
+            code2 = store.create_email_code("o1", "fahd@gmail.com")
+            self.assertTrue(store.verify_email_code("o1", code2))
+            self.assertFalse(store.verify_email_code("o1", code2))  # single-use
+
+    def test_short_voice_samples_do_not_complete_training(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = VoiceProfileStore(Path(td) / "vs.sqlite3")
+            short = _feats(); short["duration_s"] = 0.4
+            for mood in VALID_MOODS:
+                store.enroll(short, mood=mood, owner_id="o9")
+            st = store.training_status("o9")
+            self.assertFalse(st["ready"])
+            self.assertEqual(sorted(st["short_moods"]), sorted(VALID_MOODS))
+            for mood in VALID_MOODS:  # one real-length sample per degree fixes it
+                store.enroll(_feats(), mood=mood, owner_id="o9")
+            self.assertTrue(store.training_status("o9")["ready"])
 
 
 class TestOwnerModePhrases(unittest.TestCase):
@@ -255,7 +291,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 for mood, freq in zip(VALID_MOODS, (130.0, 124.0, 142.0, 118.0, 152.0)):
                     st, body, _ = req(
                         "/api/auth/biometric/voice/verify",
-                        {"token": vtok, "wav_b64": base64.b64encode(_sine_wav(freq)).decode("ascii"), "mood": mood},
+                        {"token": vtok, "wav_b64": base64.b64encode(_sine_wav(freq, secs=2.0)).decode("ascii"), "mood": mood},
                         ua="PcUA-B",
                     )
                     self.assertEqual(st, 200, body)
@@ -277,6 +313,91 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=5)
+
+    def _boot(self, td: str):
+        from web_app import create_server
+
+        server, _state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def req(path, payload=None, cookie="", ua="PhoneUA-A"):
+            data = json.dumps(payload).encode() if payload is not None else None
+            r = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}", data=data,
+                headers={"Content-Type": "application/json", "User-Agent": ua},
+                method="POST" if payload is not None else "GET",
+            )
+            if cookie:
+                r.add_header("Cookie", cookie)
+            try:
+                with urllib.request.urlopen(r, timeout=20) as resp:
+                    return resp.status, json.loads(resp.read().decode() or "{}"), resp.headers.get_all("Set-Cookie")
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode() or "{}"), []
+
+        return server, thread, req
+
+    def test_face_challenge_locks_after_three_wrong_attempts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            server, thread, req = self._boot(td)
+            try:
+                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                cookie = cks[0].split(";")[0]
+                st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                st, body, _ = req("/api/auth/biometric/challenge", {"action": "owner_on"}, ua="PcUA-B")
+                tok = body["token"]
+                bad = [_frame(24, invert=True), _frame(26, invert=True)]
+                for i in (1, 2):
+                    st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": bad}, ua="PcUA-B")
+                    self.assertFalse(body.get("face_ok"))
+                    self.assertFalse(body.get("locked"))
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": bad}, ua="PcUA-B")
+                self.assertTrue(body.get("locked"), body)
+                # Challenge is dead: even the right face cannot revive it.
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": [_frame(25), _frame(27)]}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+            finally:
+                server.shutdown(); server.server_close(); thread.join(timeout=5)
+
+    def test_recovery_email_reset_channel(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            server, thread, req = self._boot(td)
+            db = Path(td) / "mind_memory.sqlite3"
+            try:
+                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                cookie = cks[0].split(";")[0]
+                st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                # Recovery email: wrong password rejected, right one stored (server-side).
+                st, body, _ = req("/api/auth/owner/email", {"email": "fahd@gmail.com", "password": "wrong-pw"}, cookie=cookie, ua="PhoneUA-A")
+                self.assertEqual(st, 403, body)
+                st, body, _ = req("/api/auth/owner/email", {"email": "fahd@gmail.com", "password": "pw-12345"}, cookie=cookie, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                self.assertEqual(AuthStore(db).recovery_email(), "fahd@gmail.com")
+                # Reset challenge + email code (SMTP sending itself is env-gated;
+                # the code is minted here exactly as the endpoint would mint it).
+                st, body, _ = req("/api/auth/biometric/challenge", {"action": "owner_reset"}, ua="PcUA-B")
+                self.assertEqual(st, 200, body)
+                tok = body["token"]
+                st, body, _ = req("/api/auth/owner/reset", {"token": tok}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)  # nothing confirmed yet
+                owner_id = str(AuthStore(db).get_owner()["id"])
+                code = FaceProfileStore(db).create_email_code(owner_id, "fahd@gmail.com")
+                st, body, _ = req("/api/auth/biometric/email/verify", {"token": tok, "code": "999999" if code != "999999" else "111111"}, ua="PcUA-B")
+                self.assertFalse(body.get("email_ok"))
+                st, body, _ = req("/api/auth/biometric/email/verify", {"token": tok, "code": code}, ua="PcUA-B")
+                self.assertTrue(body.get("email_ok"), body)
+                st, body, _ = req("/api/auth/owner/reset", {"token": tok}, ua="PcUA-B")
+                self.assertEqual(st, 200, body)
+                self.assertFalse(AuthStore(db).has_owner())
+                self.assertFalse(FaceProfileStore(db).has_face(owner_id))  # biometrics wiped too
+            finally:
+                server.shutdown(); server.server_close(); thread.join(timeout=5)
 
 
 if __name__ == "__main__":

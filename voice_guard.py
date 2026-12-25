@@ -86,25 +86,51 @@ def extract_wav_features(wav_bytes: bytes) -> dict[str, Any]:
     win = min(n, max(1024, sr // 3))
     start = max(0, (n - win) // 2)
     seg = samples[start : start + win]
-    min_lag = max(16, int(sr / 380))
-    max_lag = min(len(seg) // 2, int(sr / 70))
-    best_lag = 0
-    best_corr = -1.0
-    step = 2 if len(seg) > 3000 else 1
-    for lag in range(min_lag, max(min_lag + 1, max_lag), 2):
-        c = 0.0
-        for i in range(0, len(seg) - lag, step):
-            c += seg[i] * seg[i + lag]
-        if c > best_corr:
-            best_corr = c
-            best_lag = lag
-    f0_hz = round(float(sr) / best_lag, 1) if best_lag > 0 and best_corr > 0 else 0.0
+
+    def _f0_probe(part: list[float]) -> tuple[float, float]:
+        if len(part) < 128:
+            return 0.0, 0.0
+        min_lag = max(16, int(sr / 380))
+        max_lag = min(len(part) // 2, int(sr / 70))
+        if max_lag <= min_lag:
+            return 0.0, 0.0
+        energy = sum(x * x for x in part) or 1.0
+        best_lag = 0
+        best_corr = -1.0
+        step = 2 if len(part) > 3000 else 1
+        for lag in range(min_lag, max(min_lag + 1, max_lag), 2):
+            c = 0.0
+            for i in range(0, len(part) - lag, step):
+                c += part[i] * part[i + lag]
+            if c > best_corr:
+                best_corr = c
+                best_lag = lag
+        f0 = float(sr) / best_lag if best_lag > 0 and best_corr > 0 else 0.0
+        periodicity = max(0.0, best_corr / energy) if best_corr > 0 else 0.0
+        return f0, periodicity
+
+    # Three probes (start/middle/end of the active window): median pitch plus a
+    # stability score — a real single speaker holds a steadier pitch track than
+    # spliced or mismatched audio, which sharpens same-vs-different decisions.
+    _pw = max(512, len(seg) // 3)
+    _probes = []
+    for _off in (0, max(0, len(seg) - _pw) // 2, max(0, len(seg) - _pw)):
+        _probes.append(_f0_probe(seg[_off : _off + _pw]))
+    _f0s = sorted(p[0] for p in _probes if p[0] > 40)
+    f0_hz = round(_f0s[len(_f0s) // 2], 1) if _f0s else 0.0
+    periodicity = round(sum(p[1] for p in _probes) / max(1, len(_probes)), 4)
+    if len(_f0s) >= 2 and f0_hz > 0:
+        _mean = sum(_f0s) / len(_f0s)
+        _var = sum((x - _mean) ** 2 for x in _f0s) / len(_f0s)
+        pitch_stability = round(max(0.0, min(1.0, 1.0 - (math.sqrt(_var) / max(_mean, 1.0)))), 4)
+    else:
+        pitch_stability = 0.5
 
     # 12-band energy envelope profile (rough timbre / vocal-tract signature via temporal stride Goertzel)
     bands: list[float] = []
     probe = seg[: min(len(seg), 1024)]
     pn = len(probe)
-    for freq in (120, 220, 340, 500, 720, 1000, 1350, 1800, 2350, 3000, 3700, 4400):
+    for freq in (100, 160, 240, 340, 470, 630, 820, 1050, 1330, 1660, 2050, 2500, 3000, 3600, 4300, 5100):
         if freq >= sr / 2:
             bands.append(0.0)
             continue
@@ -141,6 +167,8 @@ def extract_wav_features(wav_bytes: bytes) -> dict[str, Any]:
         "bands": bands,
         "syllables_per_sec": syllables_per_sec,
         "duration_s": round(dur, 2),
+        "periodicity": periodicity,
+        "pitch_stability": pitch_stability,
     }
 
 
@@ -157,6 +185,8 @@ def sanitize_features(raw: dict[str, Any]) -> dict[str, Any]:
         "bands": [round(b, 4) for b in bands],
         "syllables_per_sec": max(0.0, min(15.0, float(raw.get("syllables_per_sec") or 0.0))),
         "duration_s": max(0.1, min(60.0, float(raw.get("duration_s") or 1.0))),
+        "periodicity": max(0.0, min(1.0, float(raw.get("periodicity") or 0.0))),
+        "pitch_stability": max(0.0, min(1.0, float(raw.get("pitch_stability") or 0.0))),
     }
 
 
@@ -202,7 +232,14 @@ def compare_features(probe: dict[str, Any], ref: dict[str, Any]) -> float:
     cent_sim = max(0.0, 1.0 - abs(pc - rc) / max(rc, 600.0)) if (pc > 0 and rc > 0) else 0.65
     pz, rz = float(probe.get("zcr") or 0.0), float(ref.get("zcr") or 0.0)
     zcr_sim = max(0.0, 1.0 - abs(pz - rz) / 0.25)
-    score = 0.45 * band_sim + 0.30 * pitch_sim + 0.15 * cent_sim + 0.10 * zcr_sim
+    pp, rp = float(probe.get("periodicity") or 0.0), float(ref.get("periodicity") or 0.0)
+    per_sim = max(0.0, 1.0 - abs(pp - rp) / 0.5) if (pp or rp) else 0.65
+    ps, rs = float(probe.get("pitch_stability") or 0.0), float(ref.get("pitch_stability") or 0.0)
+    stab_sim = max(0.0, 1.0 - abs(ps - rs) / 0.5) if (ps or rs) else 0.65
+    score = (
+        0.38 * band_sim + 0.22 * pitch_sim + 0.12 * per_sim + 0.08 * stab_sim
+        + 0.12 * cent_sim + 0.08 * zcr_sim
+    )
     return round(max(0.0, min(1.0, score)), 4)
 
 
@@ -304,22 +341,35 @@ class VoiceProfileStore:
         samples = self.list_samples(owner_id)
         covered = sorted({str(s.get("mood") or "normal") for s in samples})
         missing = [m for m in VALID_MOODS if m not in covered]
-        ready = not missing and len(samples) >= len(VALID_MOODS)
+        # Quality gate: a degree only counts when at least one sample of it is a
+        # real spoken stretch (>=1.2s) — short blips don't teach ZiMiL his voice.
+        short_moods = [
+            m for m in VALID_MOODS
+            if m in covered
+            and max(float(((s.get("features") or {}).get("duration_s") or 0.0)) for s in samples if str(s.get("mood")) == m) < 1.2
+        ]
+        ready = not missing and not short_moods and len(samples) >= len(VALID_MOODS)
+        if ready:
+            _msg = "تمام صوتك معروف ومميز جدا ✅"
+        elif missing:
+            _msg = (
+                f"بنحفظ درجات صوتك ({len(covered)}/5) — باقي: "
+                + "، ".join(MOOD_LABELS_AR.get(m, m) for m in missing)
+            )
+        else:
+            _msg = (
+                "درجات صوتك محفوظة بس قصيرة — سجّلها أطول شوية (ثانيتين+) لكل درجة: "
+                + "، ".join(MOOD_LABELS_AR.get(m, m) for m in short_moods)
+            )
         return {
             "ready": ready,
             "samples_count": len(samples),
             "covered_moods": covered,
             "missing_moods": missing,
+            "short_moods": short_moods,
             "required_moods": list(VALID_MOODS),
             "mood_labels_ar": {m: MOOD_LABELS_AR[m] for m in VALID_MOODS},
-            "message": (
-                "تمام صوتك معروف ومميز جدا ✅"
-                if ready
-                else (
-                    f"بنحفظ درجات صوتك ({len(covered)}/5) — باقي: "
-                    + "، ".join(MOOD_LABELS_AR.get(m, m) for m in missing)
-                )
-            ),
+            "message": _msg,
         }
 
     def clear_owner(self, owner_id: str = "owner") -> None:

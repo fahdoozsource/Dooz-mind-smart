@@ -619,6 +619,12 @@
             <button class="btn-secondary" id="owner-face-btn" type="button" style="flex:1;">📷 بصمة الوجه + الصوت</button>
           </div>
           <div id="owner-face-status" class="small-muted" style="margin-top:4px;"></div>
+          <label class="field-label" style="margin-top:8px;">
+            إيميل الاسترداد (للريست بس — كود يُبعت عليه)
+            <input class="field-input" id="owner-recovery-email-input" type="email" placeholder="you@gmail.com" dir="ltr" autocomplete="email">
+          </label>
+          <button class="btn-secondary" id="owner-email-save-btn" type="button" style="width:100%;">حفظ إيميل الاسترداد (بكلمة مرورك الحالية)</button>
+          <div id="owner-email-status" class="small-muted" style="margin-top:4px;"></div>
           <p class="small-muted">من جهاز جديد: افتح الدخول واكتب كلمة التعرف. ولو نسيت الحساب امسحه من تيليجرام: <span class="inline-code">/ownerreset confirm</span> ثم أنشئه: <span class="inline-code">/ownercreate USERNAME PASSWORD</span> (امسح الرسالة بعد النجاح).</p>
         </div>
 
@@ -654,11 +660,8 @@
       <div class="card" id="owner-phrase-card" style="margin-top:8px;display:none;">
         <strong style="font-size:0.86rem;">🔑 التعرف بكلمة السر (من جهاز جديد)</strong>
         <input class="field-input" id="auth-phrase-input" type="password" placeholder="كلمة التعرف" dir="auto" style="margin-top:6px;">
-        <div style="display:flex;gap:8px;margin-top:6px;">
-          <button class="btn-secondary" id="auth-phrase-btn" type="button" style="flex:1;">التعرف ودخول المالك</button>
-          <button class="btn-secondary" id="auth-phrase-mic-btn" type="button" title="قول كلمة التعرف بصوتك">🎙️ قولها</button>
-        </div>
-        <p class="small-muted">لو أنت صاحب المشروع وفتحت من جهاز جديد — اكتب كلمة التعرف هنا أو قولها بصوتك. ولا حاجة بتتحفظ على الجهاز.</p>
+        <button class="btn-secondary" id="auth-phrase-btn" type="button" style="width:100%;margin-top:6px;">التعرف ودخول المالك</button>
+        <p class="small-muted">كلمة التعرف تُكتب هنا كتابةً فقط — صوتك للتأكيد من بصمتك (تقول أي حاجة)، مش لقول الكلمة. ولا حاجة بتتحفظ على الجهاز.</p>
       </div>
       <div class="card" id="owner-biometric-card" style="margin-top:8px;display:none;">
         <strong style="font-size:0.86rem;">📷 تأكيد الكاميرا أولاً — ثم صوتك</strong>
@@ -685,6 +688,13 @@
           <summary>نسيت كل حاجة؟ إعادة تعيين حساب المالك</summary>
           <p class="small-muted">من تيليجرام (رقم شاتك بس): <span class="inline-code">/ownerreset confirm</span> هيبعتلك كود — الصقه هنا، أكّد بالكاميرا، وهيتنفّذ. من غير كود ممكن تبدأ من هنا (بصمة الوش تمنع غيرك).</p>
           <input class="field-input" id="owner-reset-code" type="text" placeholder="كود تيليجرام (اختياري)" dir="ltr" autocomplete="off" style="margin-top:6px;">
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <button class="btn-secondary" id="owner-email-start-btn" type="button" style="flex:1;">📧 ابعتلي كود على إيميلي</button>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input class="field-input" id="owner-email-code" type="text" inputmode="numeric" placeholder="كود الإيميل (6 أرقام)" dir="ltr" autocomplete="one-time-code" style="flex:1;">
+            <button class="btn-secondary" id="owner-email-verify-btn" type="button">تأكيد الكود</button>
+          </div>
           <button class="btn-danger" id="owner-reset-btn" type="button" style="width:100%;margin-top:6px;">♻️ إعادة تعيين حساب المالك</button>
         </details>
       </div>

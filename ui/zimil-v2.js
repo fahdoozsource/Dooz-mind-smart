@@ -1746,7 +1746,7 @@
         const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
         const _isOwnerOn = !_isOwnerOff && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك'));
         if (_isOwnerOn) {
-          const askMsg = 'تمام يا فهد 👑 علشان أشغّل وضع المالك: أكّد بالكاميرا وقولي كلمة التعرف بصوتك أو اكتبها — هفتحهالك دلوقتي.';
+          const askMsg = 'تمام يا فهد 👑 علشان أشغّل وضع المالك: اكتب كلمة التعرف كتابةً، والكاميرا هتتأكد من وشك لوحدها وبعدها هأكّد بصمة صوتك — هفتحهالك دلوقتي.';
           zEl('zlive-transcript').textContent = 'ZiMiL: ' + askMsg;
           zEl('zlive-status').textContent = askMsg;
           speakLiveReply(askMsg);
