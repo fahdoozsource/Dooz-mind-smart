@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import json
+import logging
 import mimetypes
 import os
 import sqlite3
@@ -179,22 +180,23 @@ def _transcribe_gemini(audio_bytes: bytes, ext: str, api_key: str) -> str:
 
 
 def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, str]:
+    _log = logging.getLogger(__name__)
     groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
     if groq_key:
         try:
             txt = _transcribe_groq(audio_bytes, ext, groq_key)
             if txt:
                 return txt, "groq-whisper"
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("تنصيف الصوت (groq): %s", type(exc).__name__)
     gem_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if gem_key:
         try:
             txt = _transcribe_gemini(audio_bytes, ext, gem_key)
             if txt:
                 return txt, "gemini-stt"
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("تنصيف الصوت (gemini): %s", type(exc).__name__)
     return "", "none"
 
 

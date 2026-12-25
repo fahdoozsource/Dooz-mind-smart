@@ -1,4 +1,4 @@
-/* ZiMiL v2.4.2 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
+/* ZiMiL v2.4.8 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -483,7 +483,7 @@
     if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
   }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.4.7');
+    const d = await api('/api/apk/latest?client_version=2.4.8');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;

@@ -1,11 +1,12 @@
 """ZiMiL v2.4.5 STRICT Wake-Word Filter (`wake_intent.py`).
 
-EXACT USER DIRECTIVE (updated per Fahd's explicit instruction):
+EXACT USER DIRECTIVE (updated per Fahd's explicit instruction — v2.4.8 FINAL):
 - Accept **ONLY** these **2 exact wake phrases** (ignoring minor Arabic spelling/punctuation differences):
-    1) **«يا زميل رد»**  (e.g. "يا زميل رد", "يازميل رد", "يا زميل، رد!")
+    1) **«رد يا زميل»**  (e.g. "رد يا زميل", "رد يازميل" — NOT «يا زميل رد»!)
     2) **«بقول لك يا زميل»** (e.g. "بقول لك يا زميل", "بقولك يا زميل")
-- **EVERYTHING ELSE** — including «يا زميلي», «إيه يا زميلي», «يا زميل» alone, «hey zimil»,
-  casual talk with friends, or third-person mentions — is **IGNORED (`should_reply=False`)**!
+- **EVERYTHING ELSE** — including **«يا زميل رد» (OLD — now REJECTED)**, «يا زميلي»,
+  «إيه يا زميلي», «يا زميل» alone, «hey zimil», casual talk with friends, or
+  third-person mentions — is **IGNORED (`should_reply=False`)**!
 """
 
 from __future__ import annotations
@@ -29,16 +30,16 @@ WAKE_REPLIES_EN: tuple[str, ...] = (
 )
 
 STRICT_WAKE_PHRASES: tuple[str, ...] = (
-    "يا زميل رد",
+    "رد يا زميل",
     "بقول لك يا زميل",
 )
 
 _TASHKEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 _PUNCT_RE = re.compile(r"[^\w\s\u0600-\u06FF]+")
 
-# STRICT: match ONLY «يا زميل رد» or «بقول لك يا زميل» (allow joined spaces: يازميل / بقولك)
+# STRICT: match ONLY «رد يا زميل» (or joined «رد يازميل») or «بقول لك يا زميل» (or «بقولك يا زميل»)
 _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("يا زميل رد", re.compile(r"(?:^|\s)يا\s*زميل\s+رد(?=\s|$)")),
+    ("رد يا زميل", re.compile(r"(?:^|\s)رد\s+يا\s*زميل(?=\s|$)")),
     ("بقول لك يا زميل", re.compile(r"(?:^|\s)بقول\s*ل?ك\s+يا\s*زميل(?=\s|$)")),
 )
 
@@ -73,7 +74,7 @@ def _pick_next_reply(db_path: Path | None) -> str:
 
 
 def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_ok: bool | None = None) -> dict[str, Any]:
-    """Return `should_reply=True` ONLY when «يا زميل رد» or «بقول لك يا زميل» is detected!"""
+    """Return `should_reply=True` ONLY when «رد يا زميل» or «بقول لك يا زميل» is detected!"""
     norm = normalize_wake_text(text)
     if not norm:
         return {
@@ -117,7 +118,7 @@ def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_
         "matched_phrase": "",
         "ack_reply": "",
         "command_tail": "",
-        "reasons": ["مرفوض — العبارات المسموحة فقط: «يا زميل رد» أو «بقول لك يا زميل»"],
+        "reasons": ["مرفوض — العبارات المسموحة فقط: «رد يا زميل» أو «بقول لك يا زميل»"],
         "allowed_phrases": list(STRICT_WAKE_PHRASES),
     }
 

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import sqlite3
 import time
 from pathlib import Path
@@ -112,8 +113,8 @@ def archive_and_confirm_cleanup(
         try:
             p.unlink(missing_ok=True)
             deleted += 1
-        except OSError:
-            pass
+        except OSError as exc:
+            logging.getLogger(__name__).warning("تنظيف الملفات: تعذّر حذف ملف (%s)", type(exc).__name__)
     return {"ok": True, "deleted": deleted, "archived_summary": bool(summary_notes.strip())}
 
 
@@ -179,6 +180,6 @@ def execute_multi_cleanup(
             freed_bytes += p.stat().st_size
             p.unlink(missing_ok=True)
             deleted += 1
-        except OSError:
-            pass
+        except OSError as exc:
+            logging.getLogger(__name__).warning("تنظيف المرفقات: تعذّر حذف ملف (%s)", type(exc).__name__)
     return {"ok": True, "deleted": deleted, "freed_kb": round(freed_bytes / 1024.0, 1), "archived_summary": True}

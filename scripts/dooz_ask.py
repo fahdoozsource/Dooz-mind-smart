@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import urllib.request
@@ -150,11 +151,19 @@ def main(argv: list[str] | None = None) -> int:
     if _DANGEROUS_RE.search(cmd):
         print("⛔ Blocked potentially destructive command for safety.")
         return 3
+    if any(ch in cmd for ch in (";", "`", "$(", "\n", "|", ">", "<", "&")):
+        print("⛔ Compound/injection command — NOT auto-run for safety. Copy the command above and run it manually if trusted.")
+        return 3
     if not sys.stdin.isatty():
         return 0
     ans = input("Run this command now? [y/N]: ").strip().lower()
     if ans in ("y", "yes", "نعم", "ايوة", "أيوة"):
-        return subprocess.call(cmd, shell=True)
+        try:
+            parts = shlex.split(cmd)
+        except ValueError:
+            print("⛔ Unbalanced quotes — copy the command above and run it manually.")
+            return 3
+        return subprocess.call(parts, shell=False)
     print("Cancelled.")
     return 0
 
