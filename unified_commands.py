@@ -107,6 +107,45 @@ def handle_unified_command(
         except ValueError as exc:
             return {"command": "remind", "channel": channel, "reply": str(exc)}
 
+    if cmd == "/ownerreset":
+        if not is_owner:
+            return {"command": "ownerreset", "channel": channel, "reply": "الأمر متاح للمالك فقط."}
+        if "confirm" not in arg.lower() and "تأكيد" not in arg:
+            return {
+                "command": "ownerreset",
+                "channel": channel,
+                "reply": "⚠️ ده هيمسح حساب المالك بالكامل وجلساته وكلمة التعرف (حسابات المستخدمين تفضل). للتأكيد اكتب:\n/ownerreset confirm\nثم أنشئ حساباً جديداً بـ:\n/ownercreate USERNAME PASSWORD",
+            }
+        from auth import AuthStore
+        res = AuthStore(db_path).reset_owner_account()
+        if not res.get("ok"):
+            return {"command": "ownerreset", "channel": channel, "reply": str(res.get("error") or "تعذر المسح.")}
+        return {
+            "command": "ownerreset",
+            "channel": channel,
+            "reply": "✅ تم مسح حساب المالك وجلساته وكلمة التعرف.\nأنشئ حساباً جديداً الآن:\n/ownercreate USERNAME PASSWORD\n(امسح رسالة البيانات من الشات بعد النجاح.)",
+        }
+
+    if cmd == "/ownercreate":
+        if not is_owner:
+            return {"command": "ownercreate", "channel": channel, "reply": "الأمر متاح للمالك فقط."}
+        parts = arg.split()
+        if len(parts) < 2:
+            return {"command": "ownercreate", "channel": channel, "reply": "الصيغة: /ownercreate USERNAME PASSWORD"}
+        from auth import AuthStore
+        store = AuthStore(db_path)
+        if store.has_owner():
+            return {"command": "ownercreate", "channel": channel, "reply": "يوجد حساب مالك بالفعل — امسحه أولاً بـ /ownerreset confirm"}
+        try:
+            owner = store.setup_owner(parts[0], " ".join(parts[1:]))
+        except (ValueError, PermissionError) as exc:
+            return {"command": "ownercreate", "channel": channel, "reply": str(exc)}
+        return {
+            "command": "ownercreate",
+            "channel": channel,
+            "reply": f"✅ تم إنشاء حساب المالك: {owner['username']}\nسجّل الدخول من الويب/التطبيق ثم عيّن كلمة التعرف من الإعدادات. (امسح رسالة البيانات.)",
+        }
+
     if cmd == "/arena":
         if not is_owner:
             return {"command": "arena", "channel": channel, "reply": "لوحة الميدان والرتب متاحة للمالك فقط."}

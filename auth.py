@@ -337,3 +337,93 @@ class AuthStore:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (_hash_token(token),))
                 conn.commit()
+
+    # ---- Owner device binding + recognition phrase (owner account on every device) ----
+    def _binding_get(self, k: str) -> str:
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+                )
+                conn.commit()
+                row = conn.execute("SELECT v FROM owner_binding WHERE k = ?", (k,)).fetchone()
+                return str(row[0]) if row else ""
+
+    def _binding_set(self, k: str, v: str) -> None:
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+                )
+                conn.execute(
+                    "INSERT INTO owner_binding(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                    (k, v),
+                )
+                conn.commit()
+
+    def has_owner_passphrase(self) -> bool:
+        return bool(self._binding_get("phrase_hash"))
+
+    def set_owner_passphrase(self, phrase: str) -> bool:
+        p = str(phrase or "").strip()
+        if len(p) < 4:
+            return False
+        self._binding_set("phrase_hash", hash_password(p))
+        return True
+
+    def set_owner_passphrase_checked(self, owner_id: str, current_password: str, phrase: str) -> dict[str, Any]:
+        """Set the recognition phrase after verifying the owner's current password."""
+        with _AUTH_LOCK:
+            row = None
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, password_hash FROM auth_users WHERE id = ? AND role = 'owner'",
+                    (owner_id,),
+                ).fetchone()
+            if not row:
+                raise PermissionError("حساب المالك غير موجود.")
+            if not verify_password(str(current_password or ""), row["password_hash"]):
+                raise PermissionError("كلمة المرور الحالية غير صحيحة.")
+        p = str(phrase or "").strip()
+        if len(p) < 4:
+            raise ValueError("كلمة التعرف قصيرة جداً — 4 أحرف على الأقل.")
+        self._binding_set("phrase_hash", hash_password(p))
+        return {"ok": True}
+
+    def verify_owner_passphrase(self, phrase: str) -> bool:
+        stored = self._binding_get("phrase_hash")
+        if not stored:
+            return False
+        return verify_password(str(phrase or ""), stored)
+
+    def bind_owner_device(self, fp: str) -> None:
+        if fp:
+            self._binding_set("device_fp", str(fp))
+
+    def owner_device_fp(self) -> str:
+        return self._binding_get("device_fp")
+
+    def unbind_owner_device(self) -> None:
+        self._binding_set("device_fp", "")
+
+    def get_owner(self) -> dict[str, Any] | None:
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, username, display_name, role, created_at FROM auth_users WHERE role = 'owner' LIMIT 1"
+                ).fetchone()
+        return dict(row) if row else None
+
+    def reset_owner_account(self) -> dict[str, Any]:
+        """Wipe the owner account + its sessions + device/passphrase bindings (regular users kept)."""
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute("SELECT id FROM auth_users WHERE role = 'owner' LIMIT 1").fetchone()
+                if not row:
+                    return {"ok": False, "error": "لا يوجد حساب مالك لمسحه."}
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (row["id"],))
+                conn.execute("DELETE FROM auth_users WHERE id = ?", (row["id"],))
+                conn.execute("CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+                conn.execute("DELETE FROM owner_binding")
+                conn.commit()
+                return {"ok": True}

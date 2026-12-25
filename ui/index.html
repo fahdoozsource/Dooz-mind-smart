@@ -598,6 +598,26 @@
             </div>
           </details>
         </div>
+        <div class="card" id="owner-device-card" style="margin-top:8px;">
+          <div class="card-row">
+            <strong style="font-size:0.86rem;">🔑 جهاز المالك وكلمة التعرف</strong>
+            <span class="badge" id="owner-device-status">…</span>
+          </div>
+          <label class="field-label">
+            كلمة التعرف (للجهاز الجديد — 4 أحرف على الأقل)
+            <input class="field-input" id="owner-phrase-input" type="text" placeholder="كلمة سر صغيرة يتفكر بها زميل" dir="auto">
+          </label>
+          <label class="field-label">
+            كلمة مرور المالك (للتأكيد)
+            <input class="field-input" id="owner-phrase-pass" type="password" placeholder="كلمة المرور الحالية" dir="ltr">
+          </label>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-primary" id="owner-phrase-btn" type="button" style="flex:1;">تعيين كلمة التعرف</button>
+            <button class="btn-secondary" id="owner-unbind-btn" type="button">فك ارتباط الجهاز</button>
+          </div>
+          <p class="small-muted">من جهاز جديد: افتح الدخول واكتب كلمة التعرف. ولو نسيت الحساب امسحه من تيليجرام: <span class="inline-code">/ownerreset confirm</span> ثم أنشئه: <span class="inline-code">/ownercreate USERNAME PASSWORD</span> (امسح الرسالة بعد النجاح).</p>
+        </div>
+
         <div style="display:flex;gap:6px;">
           <button class="btn-secondary" id="open-login-btn" type="button" style="flex:1;">تبديل / دخول</button>
           <button class="btn-danger" id="logout-btn" type="button" style="display:none;">خروج</button>
@@ -627,6 +647,12 @@
         <input class="field-input" id="auth-token-input" type="password" placeholder="رمز DOOZ_ACCESS_TOKEN إن كان مفعّلاً في .env" dir="ltr" style="width:100%;margin-bottom:5px;">
         <p class="small-muted">لا تحتاج هذا الحقل عند الدخول باسم المستخدم وكلمة المرور. يُستخدم فقط إذا فعّلت المتغير <span class="inline-code">DOOZ_ACCESS_TOKEN</span> داخل ملف <span class="inline-code">.env</span>.</p>
       </details>
+      <div class="card" id="owner-phrase-card" style="margin-top:8px;display:none;">
+        <strong style="font-size:0.86rem;">🔑 التعرف بكلمة السر (من جهاز جديد)</strong>
+        <input class="field-input" id="auth-phrase-input" type="password" placeholder="كلمة التعرف" dir="auto" style="margin-top:6px;">
+        <button class="btn-secondary" id="auth-phrase-btn" type="button" style="width:100%;">التعرف ودخول المالك</button>
+        <p class="small-muted">لو أنت صاحب المشروع وفتحت من جهاز جديد — اكتب كلمة التعرف هنا.</p>
+      </div>
       <button class="btn-primary" id="auth-submit-btn" type="button">دخول</button>
       <div class="small-muted" id="auth-err" style="color:var(--danger);"></div>
     </div>

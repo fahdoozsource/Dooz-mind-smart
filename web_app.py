@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import base64
 import json
@@ -433,6 +434,10 @@ def make_handler(app_state: DoozAppState):
                 return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_flag}"
             return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={30 * 86400}{secure_flag}"
 
+        def _owner_device_fp(self) -> str:
+            ua = (self.headers.get("User-Agent") or "").strip()
+            return hashlib.sha256(ua.encode("utf-8", "ignore")).hexdigest()[:32] if ua else ""
+
         def _token_matches_access_token(self) -> bool:
             required = config.get_access_token()
             if not required:
@@ -459,6 +464,23 @@ def make_handler(app_state: DoozAppState):
             if session_tok:
                 s_user = app_state.auth.get_session_user(session_tok)
                 if s_user:
+                    if s_user["role"] == "owner":
+                        bound_fp = app_state.auth.owner_device_fp()
+                        here_fp = self._owner_device_fp()
+                        if bound_fp and here_fp and bound_fp != here_fp:
+                            # New device: owner session is withheld until the recognition phrase.
+                            return {
+                                "authenticated": False,
+                                "user_id": "",
+                                "username": "",
+                                "display_name": "",
+                                "role": "",
+                                "is_owner": False,
+                                "auth_mode": "device_challenge",
+                                "has_owner": has_owner,
+                                "token_auth_enabled": tok_enabled,
+                                "device_challenge": True,
+                            }
                     return {
                         "authenticated": True,
                         "user_id": s_user["id"],
@@ -469,6 +491,7 @@ def make_handler(app_state: DoozAppState):
                         "auth_mode": "session",
                         "has_owner": has_owner,
                         "token_auth_enabled": tok_enabled,
+                        "device_challenge": False,
                     }
 
             if tok_enabled and self._token_matches_access_token():
@@ -637,6 +660,8 @@ def make_handler(app_state: DoozAppState):
                         "has_owner": actor["has_owner"],
                         "token_auth_enabled": actor["token_auth_enabled"],
                         "auth_mode": actor["auth_mode"],
+                        "device_challenge": bool(actor.get("device_challenge")),
+                        "passphrase_set": app_state.auth.has_owner_passphrase(),
                         "user": {
                             "id": actor["user_id"],
                             "username": actor["username"],
@@ -1457,6 +1482,7 @@ def make_handler(app_state: DoozAppState):
                         str(body.get("display_name") or ""),
                     )
                     token = app_state.auth.create_session_for_user(owner["id"])
+                    app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": owner, "is_owner": True},
                         extra_cookies=[self._session_cookie_header(token)],
@@ -1489,6 +1515,8 @@ def make_handler(app_state: DoozAppState):
                         return
                     _auth_mod.record_login_success(_uname_key)
                     token, user = res
+                    if user.get("role") == "owner":
+                        app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": user, "is_owner": user["role"] == "owner"},
                         extra_cookies=[self._session_cookie_header(token)],
@@ -1536,12 +1564,71 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
+            if path == "/api/auth/owner/phrase":
+                # Owner recognition from a NEW device via the small secret phrase (Fahd directive).
+                import auth as _auth_mod
+                if not app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد."}, 409)
+                    return
+                if not app_state.auth.has_owner_passphrase():
+                    self._send_json(
+                        {"ok": False, "error": "لم يتم تعيين كلمة التعرف بعد — سجّل دخولك الأول من جهازك ثم اعمل «تعيين كلمة التعرف»."},
+                        409,
+                    )
+                    return
+                _pk = "phrase:owner"
+                if _auth_mod.is_login_locked(_pk):
+                    self._send_json({"ok": False, "error": "تم إيقاف التعرف مؤقتاً بعد محاولات فاشلة — حاول بعد دقائق قليلة."}, 429)
+                    return
+                if not app_state.auth.verify_owner_passphrase(str(body.get("phrase") or "")):
+                    _auth_mod.record_login_failure(_pk)
+                    self._send_json({"ok": False, "error": "كلمة التعرف غير صحيحة."}, 401)
+                    return
+                _auth_mod.record_login_success(_pk)
+                owner_row = app_state.auth.get_owner()
+                if not owner_row:
+                    self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
+                    return
+                token = app_state.auth.create_session_for_user(owner_row["id"])
+                app_state.auth.bind_owner_device(self._owner_device_fp())
+                self._send_json(
+                    {"ok": True, "is_owner": True, "user": owner_row},
+                    extra_cookies=[self._session_cookie_header(token)],
+                )
+                return
+
             actor = self._resolve_actor()
             if not actor["authenticated"]:
-                self._send_json({"error": "مطلوب تسجيل الدخول أولاً.", "auth_mode": actor["auth_mode"]}, 401)
+                self._send_json({"error": "مطلوب تسجيل الدخول أولاً.", "auth_mode": actor["auth_mode"], "device_challenge": bool(actor.get("device_challenge"))}, 401)
                 return
 
             uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
+
+            if path == "/api/auth/owner/passphrase":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تعيين كلمة التعرف متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    app_state.auth.set_owner_passphrase_checked(
+                        uid, str(body.get("password") or ""), str(body.get("phrase") or "")
+                    )
+                except PermissionError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 403)
+                    return
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                app_state.auth.bind_owner_device(self._owner_device_fp())
+                self._send_json({"ok": True, "message": "تم تعيين كلمة التعرف وربط هذا الجهاز."})
+                return
+
+            if path == "/api/auth/owner/unbind":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فك الارتباط متاح للمالك فقط."}, 403)
+                    return
+                app_state.auth.unbind_owner_device()
+                self._send_json({"ok": True, "message": "تم فك ارتباط الجهاز — يُطلب التعرف من أي جهاز عند الدخول القادم."})
+                return
 
             if path == "/api/auth/owner/update":
                 if not is_owner or not app_state.auth.has_owner():
