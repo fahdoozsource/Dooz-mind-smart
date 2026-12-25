@@ -145,6 +145,85 @@ _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
 
 
+def _smtp_configured() -> bool:
+    """True when ZiMiL can actually send mail (DOOZ_SMTP_USER + password set
+    via `dooz key` on Fahd's Termux — for Gmail that password is an App
+    Password, NOT the account password)."""
+    import os as _os
+
+    return bool((_os.environ.get("DOOZ_SMTP_USER") or "").strip() and (_os.environ.get("DOOZ_SMTP_PASS") or "").strip())
+
+
+def _zimil_send_smtp_email(to_addr: str, subject: str, body_text: str) -> bool:
+    """Send one plain email through the configured SMTP relay. Returns False
+    (never raises) when SMTP is unset or delivery fails — callers degrade to
+    a clear Arabic error instead of crashing the request."""
+    import os as _os
+    import smtplib
+    from email.message import EmailMessage
+
+    user = (_os.environ.get("DOOZ_SMTP_USER") or "").strip()
+    pw = (_os.environ.get("DOOZ_SMTP_PASS") or "").strip()
+    if not user or not pw or not to_addr:
+        return False
+    host = (_os.environ.get("DOOZ_SMTP_HOST") or "smtp.gmail.com").strip()
+    try:
+        port = int((_os.environ.get("DOOZ_SMTP_PORT") or "587").strip())
+    except ValueError:
+        port = 587
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = user
+        msg["To"] = to_addr
+        msg.set_content(body_text)
+        with smtplib.SMTP(host, port, timeout=10) as srv:
+            srv.starttls()
+            srv.login(user, pw)
+            srv.send_message(msg)
+        return True
+    except Exception:
+        return False
+
+
+def _verify_owner_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tuple[str, float]:
+    """Record 18 (Fahd): is this Telegram voice note REALLY the owner?
+
+    Returns (decision, score) with decision in:
+    - "owner"       — enrolled voiceprint matched the speaker threshold;
+    - "not_owner"   — a voiceprint exists and this speaker is below it
+                      (short blips count as not proven → not_owner);
+    - "unavailable" — no voiceprint enrolled yet, audio missing, or the
+                      .ogg could not be decoded (ffmpeg absent on the
+                      server) — the caller may fall back to the
+                      owner-chat rule, never to silent execution.
+    """
+    try:
+        if not audio_b64:
+            return "unavailable", 0.0
+        samples = app_state.voice.list_samples(owner_id)
+        if not samples:
+            return "unavailable", 0.0
+        import base64 as _b64
+
+        from telegram_bot import convert_audio_to_wav16
+
+        raw = _b64.b64decode(str(audio_b64))
+        wav = convert_audio_to_wav16(raw, ".ogg")
+        if not wav:
+            return "unavailable", 0.0
+        feats = extract_wav_features(wav)
+        if float(feats.get("duration_s") or 0.0) < 1.2:
+            return "not_owner", 0.0
+        res = app_state.voice.verify(feats, owner_id)
+        score = float(res.get("score") or 0.0)
+        if res.get("speaker_is_owner"):
+            return "owner", score
+        return "not_owner", score
+    except Exception:
+        return "unavailable", 0.0
+
+
 def _guest_scope_for_path(path: str, method: str) -> str | None:
     """Record 17: map a request path to its guest-mode scope (None = unmapped)."""
     p = path or ""
@@ -494,7 +573,7 @@ def make_handler(app_state: DoozAppState):
                 return False
             p = path or ""
             if (
-                p in ("/api/auth/status", "/api/auth/logout", "/api/auth/guest", "/api/health", "/health/mind", "/api/auth/login")
+                p in ("/api/auth/status", "/api/auth/logout", "/api/auth/guest", "/api/health", "/health/mind", "/api/auth/login", "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-code", "/api/auth/password-reset", "/api/auth/password-reset/confirm")
                 or p.startswith("/api/auth/biometric/")
             ):
                 return False
@@ -1434,6 +1513,51 @@ def make_handler(app_state: DoozAppState):
                     return
                 txt_tg = str(parsed_tg["text"])
                 chat_id_tg = str(parsed_tg["chat_id"])
+                # Record 18 (Fahd): voice-dictated lent-phone mode — a voice
+                # note from ANYWHERE («تلفوني هيكون مع صاحبي، خليه يقدر
+                # يستخدم كذا وكذا بس») wakes ZiMiL for THIS intent, but runs
+                # ONLY after the speaker is proven the owner by voiceprint
+                # (when enrolled); typed text keeps the owner-chat rule. A
+                # proven stranger is refused out loud, never executed.
+                if parsed_tg.get("input_type") == "voice":
+                    from unified_commands import detect_guest_dictation as _detect_gdict
+                    from unified_commands import detect_guest_mode_phrase as _detect_gphrase
+
+                    if _detect_gdict(txt_tg) or _detect_gphrase(txt_tg):
+                        from privacy_shield import is_owner_telegram as _is_owner_tg_early
+
+                        _v_dec, _v_score = _verify_owner_voice_b64(
+                            app_state, self._canonical_owner_id(), str(parsed_tg.get("audio_b64") or "")
+                        )
+                        _owner_chat_early = _is_owner_tg_early(chat_id_tg)
+                        if _v_dec == "not_owner":
+                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت فهد: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
+                            send_telegram_reply(tok_tg, chat_id_tg, _refuse)
+                            self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "refused", "reply": _refuse})
+                            return
+                        if _v_dec == "unavailable" and not _owner_chat_early:
+                            _refuse2 = "⛔ ما قدرتش أتأكد إن الصوت صوت المالك (بصمة الصوت لسه مش مفعّلة أو الصوت قصير/مش مفهوم) — فعّل «بصمة الوجه + الصوت» في ZiMiL الأول وبعدين ابعت تاني، أو اكتب الأمر من شات المالك."
+                            send_telegram_reply(tok_tg, chat_id_tg, _refuse2)
+                            self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "unverified", "reply": _refuse2})
+                            return
+                        from unified_commands import handle_unified_command as _huc_guest
+
+                        _gres = _huc_guest(
+                            txt_tg,
+                            db_path=app_state.memory.db_path,
+                            channel="telegram",
+                            user_id=chat_id_tg,
+                            is_owner=(_v_dec == "owner") or _owner_chat_early,
+                            voice_verified=True if _v_dec == "owner" else None,
+                        )
+                        _greply = str((_gres or {}).get("reply") or "تم.")
+                        if _v_dec == "owner":
+                            _greply = "🎙️ تم التحقق بالصوت: الصوت صوت المالك ✅\n" + _greply
+                        elif _v_dec == "unavailable":
+                            _greply = "⚠️ ملحوظة: بصمة الصوت لسه مش مفعّلة على السيرفر — نفّذت بناءً على شات المالك. فعّل بصمة صوتك في ZiMiL لتأكيد إضافي بالصوت قبل أي تنفيذ عن بُعد.\n" + _greply
+                        send_telegram_reply(tok_tg, chat_id_tg, _greply)
+                        self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": _v_dec, "reply": _greply})
+                        return
                 cmd_res = handle_bot_command(txt_tg, chat_id_tg, app_state.memory.db_path)
                 if cmd_res is not None:
                     send_telegram_reply(tok_tg, chat_id_tg, cmd_res["reply"])
@@ -1642,6 +1766,113 @@ def make_handler(app_state: DoozAppState):
                 })
                 return
 
+            if path == "/api/auth/register":
+                # Record 18 (Fahd): the user registers HIMSELF with his own
+                # email + password — the owner no longer creates accounts
+                # one by one. When SMTP is configured on the server, the
+                # inbox must be proven with the emailed code before any
+                # session exists; without SMTP the account still works by
+                # email+password (password reset unlocks once SMTP is set).
+                if not app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
+                    return
+                try:
+                    _reg_user = app_state.auth.create_self_user(
+                        str(body.get("email") or ""), str(body.get("password") or "")
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                if _smtp_configured():
+                    _mail_sent = False
+                    try:
+                        _reg_code = app_state.auth.issue_email_code(_reg_user["email"], "register")
+                        _mail_sent = _zimil_send_smtp_email(
+                            _reg_user["email"],
+                            "ZiMiL — كود تأكيد حسابك",
+                            f"كود تأكيد حسابك في ZiMiL هو: {_reg_code}\n"
+                            "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
+                        )
+                    except ValueError:
+                        _mail_sent = False
+                    self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
+                    return
+                _reg_token = app_state.auth.create_session_for_user(_reg_user["id"])
+                self._send_json(
+                    {"ok": True, "needs_verification": False, "unverified_no_smtp": True, "user": _reg_user, "message": "✅ حسابك اتعمل وسجّل دخولك — ملحوظة: تأكيد الإيميل بالكود واسترداد كلمة المرور محتاجين ضبط SMTP على السيرفر (dooz key في Termux)."},
+                    extra_cookies=[self._session_cookie_header(_reg_token)],
+                )
+                return
+
+            if path == "/api/auth/verify-email":
+                _ver_email = str(body.get("email") or "")
+                if app_state.auth.verify_email_code(_ver_email, str(body.get("code") or ""), "register"):
+                    _ver_user = app_state.auth.confirm_user_email(_ver_email)
+                    if not _ver_user:
+                        self._send_json({"ok": False, "error": "الحساب مش موجود."}, 404)
+                        return
+                    _ver_token = app_state.auth.create_session_for_user(_ver_user["id"])
+                    self._send_json(
+                        {"ok": True, "user": {"id": _ver_user["id"], "username": _ver_user["username"], "display_name": _ver_user["display_name"], "role": _ver_user["role"], "email": _ver_user["email"], "email_verified": True}, "message": "✅ إيميلك اتأكد — أهلاً بيك في ZiMiL."},
+                        extra_cookies=[self._session_cookie_header(_ver_token)],
+                    )
+                    return
+                self._send_json({"ok": False, "error": "الكود غلط أو انتهى (10 دقائق/3 محاولات) — اطلب كود جديد."}, 400)
+                return
+
+            if path in ("/api/auth/resend-code", "/api/auth/password-reset"):
+                # Record 18: code delivery for register/reset — always a
+                # generic {"ok": true} so nobody can probe which emails exist.
+                _rc_purpose = "reset" if path == "/api/auth/password-reset" else "register"
+                _rc_email = str(body.get("email") or "")
+                if not _smtp_configured():
+                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
+                    return
+                if app_state.auth.user_by_email(_rc_email):
+                    try:
+                        _rc_code = app_state.auth.issue_email_code(_rc_email, _rc_purpose)
+                        if _rc_purpose == "reset":
+                            _zimil_send_smtp_email(
+                                _rc_email.strip().lower(),
+                                "ZiMiL — كود استرداد كلمة المرور",
+                                f"كود استرداد كلمة مرور حسابك في ZiMiL هو: {_rc_code}\n"
+                                "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش الاسترداد، تجاهل الرسالة وغيّر كلمة مرور بريدك لو حد غيرك طلبه.",
+                            )
+                        else:
+                            _zimil_send_smtp_email(
+                                _rc_email.strip().lower(),
+                                "ZiMiL — كود تأكيد حسابك",
+                                f"كود تأكيد حسابك في ZiMiL هو: {_rc_code}\n"
+                                "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
+                            )
+                    except ValueError:
+                        pass  # resend cooldown — stay generic
+                    except Exception:
+                        pass
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/auth/password-reset/confirm":
+                _rp_email = str(body.get("email") or "")
+                try:
+                    _rp_ok = app_state.auth.reset_user_password_by_code(
+                        _rp_email, str(body.get("code") or ""), str(body.get("password") or "")
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                if not _rp_ok:
+                    self._send_json({"ok": False, "error": "الكود غلط أو انتهى — اطلب كود استرداد جديد."}, 400)
+                    return
+                _rp_user = app_state.auth.user_by_email(_rp_email)
+                _rp_payload = {"ok": True, "message": "✅ كلمة المرور اتغيّرت — أهلاً بيك من جديد."}
+                if _rp_user:
+                    _rp_token = app_state.auth.create_session_for_user(_rp_user["id"])
+                    self._send_json(_rp_payload, extra_cookies=[self._session_cookie_header(_rp_token)])
+                    return
+                self._send_json(_rp_payload)
+                return
+
             if path == "/api/auth/setup":
                 if app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "تم إعداد حساب المالك بالفعل."}, 409)
@@ -1689,6 +1920,11 @@ def make_handler(app_state: DoozAppState):
                         return
                     _auth_mod.record_login_success(_uname_key)
                     token, user = res
+                    if user.get("role") == "user" and not user.get("email_verified") and _smtp_configured():
+                        # Record 18: account created by email but not yet proven
+                        # — no session until the emailed code is confirmed.
+                        self._send_json({"ok": False, "needs_verification": True, "email": user.get("email") or "", "error": "أكّد إيميلك بالكود اللي وصلّك على بريدك الأول (خانة «حساب جديد بالإيميل» ← تأكيد الكود)، أو اطلب كود جديد."})
+                        return
                     if user.get("role") == "owner":
                         app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
@@ -1813,7 +2049,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 _oid = self._canonical_owner_id(_a0.get("user_id") or "")
                 try:
-                    _rec = app_state.face.enroll_face(_oid, body.get("frames") or [], str(body.get("label") or ""))
+                    _rec = app_state.face.enroll_face(_oid, body.get("frames") or [], str(body.get("label") or ""), embedding=body.get("embedding"))
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                     return
@@ -1828,7 +2064,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 _oid = str(_chal.get("owner_id") or "owner")
                 try:
-                    _vres = app_state.face.verify_face(_oid, body.get("frames") or [])
+                    _vres = app_state.face.verify_face(_oid, body.get("frames") or [], embedding=body.get("embedding"))
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                     return
@@ -1943,33 +2179,15 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "استنى دقيقة قبل طلب كود جديد."}, 429)
                     return
                 _code = app_state.face.create_email_code(_oid, _stored_email)
-                _host = (_os.environ.get("DOOZ_SMTP_HOST") or "smtp.gmail.com").strip()
-                try:
-                    _port = int((_os.environ.get("DOOZ_SMTP_PORT") or "587").strip())
-                except ValueError:
-                    _port = 587
+                def _deliver_recovery() -> None:
+                    _zimil_send_smtp_email(
+                        _stored_email,
+                        "ZiMiL — كود إعادة تعيين حساب المالك",
+                        f"كود إعادة تعيين حساب المالك في ZiMiL هو: {_code}\n"
+                        "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتوش، تجاهل الرسالة (وغيّر كلمة مرور جيميلك لو حد غيرك طلبه).",
+                    )
 
-                def _send_mail() -> None:
-                    try:
-                        import smtplib
-                        from email.message import EmailMessage
-
-                        msg = EmailMessage()
-                        msg["Subject"] = "ZiMiL — كود إعادة تعيين حساب المالك"
-                        msg["From"] = _smtp_user
-                        msg["To"] = _stored_email
-                        msg.set_content(
-                            f"كود إعادة تعيين حساب المالك في ZiMiL هو: {_code}\n"
-                            "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتوش، تجاهل الرسالة (وغيّر كلمة مرور جيميلك لو حد غيرك طلبه)."
-                        )
-                        with smtplib.SMTP(_host, _port, timeout=10) as _s:
-                            _s.starttls()
-                            _s.login(_smtp_user, _smtp_pass)
-                            _s.send_message(msg)
-                    except Exception:
-                        pass
-
-                threading.Thread(target=_send_mail, daemon=True).start()
+                threading.Thread(target=_deliver_recovery, daemon=True).start()
                 _mail_masked = (_stored_email[0] + "***@" + _stored_email.split("@", 1)[-1]) if "@" in _stored_email else "إيميلك"
                 self._send_json({"ok": True, "message": f"📧 الكود اتبعت على {_mail_masked} — صالح 10 دقائق."})
                 return

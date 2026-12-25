@@ -34,6 +34,9 @@ _BIO_LOCK = threading.Lock()
 
 FACE_THRESHOLD = 0.80
 FRAME_MIN_SCORE = 0.66
+# Record 18: MediaPipe FaceEmbedder (computed on the device) deep-reference
+# bar — applied ONLY when both enrollment and probe carry a vector.
+FACE_EMBEDDING_THRESHOLD = 0.60
 MOTION_MIN = 0.0012
 CHALLENGE_TTL_SECONDS = 180
 MAX_FAILURES = 3
@@ -176,6 +179,12 @@ class FaceProfileStore:
                         voice_failures INTEGER NOT NULL DEFAULT 0,
                         email_ok INTEGER NOT NULL DEFAULT 0
                     );
+                    CREATE TABLE IF NOT EXISTS face_embedder_refs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        owner_id TEXT NOT NULL DEFAULT 'owner',
+                        embedding_json TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    );
                     CREATE TABLE IF NOT EXISTS email_codes (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         owner_id TEXT NOT NULL,
@@ -209,7 +218,23 @@ class FaceProfileStore:
                 ).fetchone()
                 return bool(row and row["c"])
 
-    def enroll_face(self, owner_id: str, frames: list[Any], label: str = "") -> dict[str, Any]:
+    @staticmethod
+    def _clean_embedding(raw: Any) -> list[float] | None:
+        """Validate a client-computed FaceEmbedder vector (512-d typical).
+        Returns a plain float list or None — never raises."""
+        try:
+            if not isinstance(raw, (list, tuple)) or not (16 <= len(raw) <= 4096):
+                return None
+            vals = [float(x) for x in raw]
+            if not all(math.isfinite(v) for v in vals):
+                return None
+            if sum(v * v for v in vals) <= 0:
+                return None
+            return vals
+        except Exception:
+            return None
+
+    def enroll_face(self, owner_id: str, frames: list[Any], label: str = "", embedding: Any = None) -> dict[str, Any]:
         if not isinstance(frames, list) or not frames:
             raise ValueError("أرسل إطارات الكاميرا (frames) لتسجيل بصمة الوجه.")
         now = time.time()
@@ -221,11 +246,25 @@ class FaceProfileStore:
                         "INSERT INTO face_profiles (owner_id, label, embedding_json, created_at) VALUES (?, ?, ?, ?)",
                         (str(owner_id), str(label or "")[:80], json.dumps({"w": fw, "h": fh, "v": vec}), now),
                     )
+                _emb_clean = self._clean_embedding(embedding)
+                _emb_stored = False
+                if _emb_clean:
+                    conn.execute(
+                        "INSERT INTO face_embedder_refs (owner_id, embedding_json, created_at) VALUES (?, ?, ?)",
+                        (str(owner_id), json.dumps(_emb_clean), now),
+                    )
+                    # keep the newest 3 deep references per owner
+                    conn.execute(
+                        "DELETE FROM face_embedder_refs WHERE owner_id = ? AND id NOT IN "
+                        "(SELECT id FROM face_embedder_refs WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 3)",
+                        (str(owner_id), str(owner_id)),
+                    )
+                    _emb_stored = True
                 conn.commit()
                 row = conn.execute(
                     "SELECT COUNT(*) AS c FROM face_profiles WHERE owner_id = ?", (str(owner_id),)
                 ).fetchone()
-        return {"ok": True, "owner_id": str(owner_id), "references": int(row["c"]) if row else 0, "created_at": now}
+        return {"ok": True, "owner_id": str(owner_id), "references": int(row["c"]) if row else 0, "embedding_stored": _emb_stored, "created_at": now}
 
     def list_faces(self, owner_id: str) -> list[dict[str, Any]]:
         """Metadata only — reference vectors are never sent back to any device."""
@@ -237,7 +276,7 @@ class FaceProfileStore:
                 ).fetchall()
         return [{"id": int(r["id"]), "label": r["label"], "created_at": r["created_at"]} for r in rows]
 
-    def verify_face(self, owner_id: str, frames: list[Any]) -> dict[str, Any]:
+    def verify_face(self, owner_id: str, frames: list[Any], embedding: Any = None) -> dict[str, Any]:
         if not isinstance(frames, list) or not frames:
             raise ValueError("أرسل إطارات الكاميرا (frames) للتحقق من الوجه.")
         probes = [sanitize_frame_full(fr) for fr in frames[:4]]
@@ -288,6 +327,41 @@ class FaceProfileStore:
             motion = frame_motion(probes[good_idx[0]][0], probes[good_idx[1]][0])
             move_ok = motion >= MOTION_MIN
         matched = best >= FACE_THRESHOLD and len(good_idx) >= need_good and move_ok
+        # Record 18 (Fahd's professional-upgrade ask): when the device computed
+        # a MediaPipe FaceEmbedder vector AND an enrollment stored one, the
+        # deep embedding must ALSO clear its bar — strictly stronger than the
+        # pixel rule. Devices without the embedder keep today's pixel-only
+        # decision (never weaker, never a lockout).
+        emb_score: float | None = None
+        emb_checked = False
+        emb_ok = True
+        _probe_emb = self._clean_embedding(embedding)
+        if _probe_emb is not None:
+            with _BIO_LOCK:
+                with contextlib.closing(_connect(self.db_path)) as conn:
+                    _erows = conn.execute(
+                        "SELECT embedding_json FROM face_embedder_refs WHERE owner_id = ? ORDER BY created_at DESC LIMIT 3",
+                        (str(owner_id),),
+                    ).fetchall()
+            _eref_vecs: list[list[float]] = []
+            for _er in _erows:
+                try:
+                    _v = json.loads(_er["embedding_json"])
+                    if isinstance(_v, list) and len(_v) == len(_probe_emb):
+                        _eref_vecs.append([float(x) for x in _v])
+                except Exception:
+                    continue
+            if _eref_vecs:
+                def _unit(v: list[float]) -> list[float]:
+                    _n = math.sqrt(sum(x * x for x in v)) or 1.0
+                    return [x / _n for x in v]
+
+                _probe_u = _unit(_probe_emb)
+                emb_score = max(_cosine(_probe_u, _unit(rv)) for rv in _eref_vecs)
+                emb_checked = True
+                emb_ok = emb_score >= FACE_EMBEDDING_THRESHOLD
+        _pixel_matched = matched
+        matched = matched and emb_ok
         return {
             "ok": True,
             "enrolled": True,
@@ -301,13 +375,21 @@ class FaceProfileStore:
             "frame_threshold": FRAME_MIN_SCORE,
             "motion": round(motion, 4) if motion is not None else None,
             "move_ok": move_ok,
+            "embedding_score": round(emb_score, 4) if emb_score is not None else None,
+            "embedding_checked": emb_checked,
+            "embedding_threshold": FACE_EMBEDDING_THRESHOLD,
+            "pixel_matched": _pixel_matched,
             "note": (
                 f"تطابق الوجه {int(best * 100)}% ✓"
                 if matched
                 else (
-                    "الصورة ثابتة زيادة — حرّك وشك شوية بين اللقطتين وجرّب تاني (حماية من صورة ثابتة)."
-                    if best >= FACE_THRESHOLD and not move_ok
-                    else f"الوش مش مطابق ({int(best * 100)}%) — تأكد إنك قدام الكاميرا في إضاءة كويسة."
+                    "بصمة الوجه العميقة (FaceEmbedder) مش مطابقة للمسجلة — قرّب وشك للكاميرا في إضاءة واضحة وجرّب تاني."
+                    if _pixel_matched and emb_checked and not emb_ok
+                    else (
+                        "الصورة ثابتة زيادة — حرّك وشك شوية بين اللقطتين وجرّب تاني (حماية من صورة ثابتة)."
+                        if best >= FACE_THRESHOLD and not move_ok
+                        else f"الوش مش مطابق ({int(best * 100)}%) — تأكد إنك قدام الكاميرا في إضاءة كويسة."
+                    )
                 )
             ),
         }
@@ -316,6 +398,7 @@ class FaceProfileStore:
         with _BIO_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 conn.execute("DELETE FROM face_profiles WHERE owner_id = ?", (str(owner_id),))
+                conn.execute("DELETE FROM face_embedder_refs WHERE owner_id = ?", (str(owner_id),))
                 conn.execute("DELETE FROM biometric_challenges WHERE owner_id = ?", (str(owner_id),))
                 conn.execute("DELETE FROM email_codes WHERE owner_id = ?", (str(owner_id),))
                 conn.commit()

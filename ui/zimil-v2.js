@@ -1554,6 +1554,7 @@
           <button type="button" id="zlive-auto-btn" class="btn-secondary" style="display:none;">⏱ وصف تلقائي</button>
           <button type="button" id="zlive-vid-stop" class="btn-secondary" style="display:none;">⏹ إيقاف</button>
           <button type="button" id="zlive-resume" class="btn-secondary">🔄 استكمال</button>
+          <button type="button" id="zlive-wake-btn" class="btn-secondary">👂 يا زميل</button>
           <button type="button" id="zlive-stop-talk" class="btn-secondary">✋ قاطع</button>
           <button type="button" id="zlive-close" class="btn-danger">إنهاء</button>
         </div>
@@ -1746,12 +1747,33 @@
         const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
         const _isOwnerReset = _saidNorm.includes('اعاده تعيين') && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz'));
         const _isGuestOff = _saidNorm.includes('الغاء وضع الضيف') || _saidNorm.includes('خرج من وضع الضيف') || _saidNorm.includes('رجعني من وضع الضيف');
-        const _isGuestOn = !_isGuestOff && _saidNorm.includes('وضع الضيف');
+        // Record 18: dictated scopes («تلفوني هيكون مع صاحبي وخليه يقدر
+        // يستخدم المحادثة والذاكرة بس») — mini-mirror of the server parser.
+        const _gsFound = new Set();
+        let _gsRest = ' ' + _saidNorm + ' ';
+        for (const k of ['محادثة صوتية', 'محادثه صوتيه', 'صوت مباشر', 'مكالمة صوتية']) {
+          if (_gsRest.includes(k)) { _gsFound.add('voice'); _gsRest = _gsRest.split(k).join(' '); }
+        }
+        const _gsMap = {
+          chat: ['محادثة', 'محادثه', 'الشات', 'دردشة', 'دردشه'],
+          memory: ['الذاكرة', 'الذاكره', 'الدروس'],
+          tools: ['الأدوات', 'الادوات', 'ادوات', 'مركز التحكم'],
+          pages: ['الصفحات', 'المواقع', 'الروابط'],
+        };
+        for (const [sc, kws] of Object.entries(_gsMap)) {
+          for (const k of kws) { if (_gsRest.includes(k)) { _gsFound.add(sc); break; } }
+        }
+        const _gscopes = ['chat', 'voice', 'memory', 'tools', 'pages'].filter((s) => _gsFound.has(s));
+        const _lentMark = ['هيكون مع', 'هيكون عند', 'هسيب', 'مع حد', 'مع صاحبي', 'عند صاحبي', 'لصاحبي', 'تليفوني هيكون'].some((m) => _saidNorm.includes(m));
+        const _isGuestOn = !_isGuestOff && (_saidNorm.includes('وضع الضيف') || (_lentMark && _gscopes.length > 0));
         if (_isGuestOn || _isGuestOff) {
           const _gmode = _isGuestOff ? 'off' : 'on';
+          const _gNames = { chat: 'المحادثة', voice: 'الصوت المباشر', memory: 'الذاكرة والدروس', tools: 'الأدوات', pages: 'الصفحات' };
           const gMsg = _isGuestOff
             ? 'تمام يا فهد 🔓 فك قفل وضع الضيف محتاج تأكيد بصمتك — هفتح نافذة التأكيد دلوقتي.'
-            : 'تمام يا فهد 🔒 وضع الضيف بيتفعّل من إعدادات المالك: حدّد الأماكن المسموحة وفعّله ببصمتك — هفتحها لك دلوقتي.';
+            : (_gscopes.length
+              ? 'تمام يا فهد 🔒 فهمت: اللي معاه التليفون هيقدر يستخدم بس ' + _gscopes.map((s) => _gNames[s] || s).join('، ') + ' — وأي حاجة تانية ممنوعة. هفتح إعدادات وضع الضيف وأحدّدها لك — أكّد ببصمتك وهيشتغل على طول.'
+              : 'تمام يا فهد 🔒 وضع الضيف بيتفعّل من إعدادات المالك: حدّد الأماكن المسموحة وفعّله ببصمتك — هفتحها لك دلوقتي.');
           zEl('zlive-transcript').textContent = 'ZiMiL: ' + gMsg;
           zEl('zlive-status').textContent = gMsg;
           speakLiveReply(gMsg);
@@ -1759,7 +1781,7 @@
           try { if (liveRec) liveRec.stop(); } catch (_) {}
           setTimeout(() => {
             try { liveOv.classList.remove('open'); } catch (_) {}
-            window.dispatchEvent(new CustomEvent('zimil:guest-mode', { detail: { mode: _gmode } }));
+            window.dispatchEvent(new CustomEvent('zimil:guest-mode', { detail: { mode: _gmode, scopes: _gscopes } }));
           }, 700);
           return;
         }
@@ -1984,6 +2006,60 @@
         if (fb) fb.style.display = SR ? 'none' : 'flex';
         startLiveListen();
       };
+      // Record 18 wake word: hands-free «يا زميل» opens the live session
+      // (browser SpeechRecognition — Chrome/Edge on Android; needs mic grant).
+      let wakeRec = null;
+      let wakeOn = false;
+      function syncWakeBtns() {
+        for (const id of ['btn-wake-word', 'zlive-wake-btn']) {
+          const b = zEl(id);
+          if (b) b.textContent = wakeOn ? '👂 بسمع «يا زميل»…' : '👂 يا زميل';
+        }
+      }
+      function stopWakeWord() {
+        wakeOn = false;
+        try { if (wakeRec) wakeRec.stop(); } catch (_) {}
+        wakeRec = null;
+        syncWakeBtns();
+      }
+      function startWakeWord() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          try { zEl('zlive-status').textContent = 'كلمة الاستيقاظ محتاجة متصفح فيه تعرف صوتي (Chrome أو Edge على أندرويد).'; } catch (_) {}
+          return;
+        }
+        wakeOn = true;
+        wakeRec = new SR();
+        wakeRec.lang = 'ar-EG';
+        wakeRec.continuous = true;
+        wakeRec.interimResults = false;
+        wakeRec.maxAlternatives = 1;
+        wakeRec.onresult = (e) => {
+          let tt = '';
+          for (const r of e.results) { tt += ' ' + r[0].transcript; }
+          const n = String(tt).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه');
+          if (n.includes('يا زميل') || n.includes('يا زميلي')) {
+            stopWakeWord();
+            liveActive = true;
+            liveOv.classList.add('open');
+            try { zEl('zlive-status').textContent = 'سمعتك — «يا زميل» ✅ اتكلم…'; } catch (_) {}
+            startLiveListen();
+          }
+        };
+        wakeRec.onend = () => { if (wakeOn && wakeRec) { try { wakeRec.start(); } catch (_) {} } };
+        wakeRec.onerror = (e) => {
+          const err = (e && e.error) || '';
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            stopWakeWord();
+            try { zEl('zlive-status').textContent = 'المايك/التعرف الصوتي مرفوض — اسمح للمتصفح بالميكروفون من إعدادات الجهاز.'; } catch (_) {}
+          }
+        };
+        try { wakeRec.start(); } catch (_) {}
+        syncWakeBtns();
+      }
+      for (const _wid of ['btn-wake-word', 'zlive-wake-btn']) {
+        if (zEl(_wid)) zEl(_wid).onclick = () => { if (wakeOn) stopWakeWord(); else startWakeWord(); };
+      }
       if (zEl('zlive-stop-talk')) zEl('zlive-stop-talk').onclick = stopLiveSpeech;
       if (zEl('zlive-resume')) zEl('zlive-resume').onclick = () => {
         const prev = localStorage.getItem('zimil_live_last_ctx') || '';

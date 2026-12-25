@@ -82,6 +82,74 @@ def detect_guest_mode_phrase(text: Any) -> str | None:
     return None
 
 
+# Record 18 (Fahd): voice/typed DICTATION of the lent-phone scopes —
+# «تلفوني هيكون مع صاحبي، خليه يقدر يستخدم المحادثة والذاكرة بس، وأي حاجة
+# تانية ممنوع الوصول ليها». The parser reads the allowed places out of the
+# sentence; everything not named stays forbidden (the record-17 gate).
+_GUEST_SCOPE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "chat": ("محادثة", "المحادثة", "الشات", "دردشة", "الكلام مع زميل", "يكلم زميل", "الكتابة لزميل"),
+    "voice": ("محادثة صوتية", "المحادثة الصوتية", "صوت مباشر", "الصوت المباشر", "مكالمة صوتية", "التحدث بصوت"),
+    "memory": ("الذاكرة", "ذاكرة", "الدروس", "درس", "الميموري"),
+    "tools": ("الأدوات", "ادوات", "مركز التحكم", "التحكم"),
+    "pages": ("الصفحات", "صفحات", "المواقع", "الروابط", "الصفحات الإضافية"),
+}
+_GUEST_LENT_MARKERS = (
+    "هيكون مع", "هيكون عند", "هيبقى مع", "هيبقي مع", "هسيب", "هخلي التليفون",
+    "تليفوني هيكون", "تلفوني هيكون", "التليفون هيكون", "التليفون هيبقى",
+    "مع حد", "مع صاحبي", "عند حد", "عند صاحبي", "لصاحبي", "لصاحبتي", "هيكون لحد",
+)
+_GUEST_ALLOW_MARKERS = ("يقدر", "يستخدم", "يستخد", "يوصل", "يفتح", "حدد", "ممنوع", "محظور", "فقط")
+
+
+def parse_guest_scopes(text: Any) -> list[str] | None:
+    """Read the allowed places out of free text (dictated or typed).
+
+    Returns the scopes in canonical GUEST_SCOPES order, or None when the
+    text names none of them. Voice phrases are scrubbed before the chat
+    scan so «محادثة صوتية» counts as voice only, not chat+voice.
+    """
+    probe = _normalize_ar(text)
+    if not probe:
+        return None
+    found: set[str] = set()
+    scrubbed = probe
+    for kw in _GUEST_SCOPE_KEYWORDS["voice"]:
+        nkw = _normalize_ar(kw)
+        if nkw in probe:
+            found.add("voice")
+            scrubbed = scrubbed.replace(nkw, " ")
+    for scope in ("memory", "tools", "pages", "chat"):
+        for kw in _GUEST_SCOPE_KEYWORDS[scope]:
+            if _normalize_ar(kw) in scrubbed:
+                found.add(scope)
+                break
+    if not found:
+        return None
+    order = ("chat", "voice", "memory", "tools", "pages")
+    return [s for s in order if s in found]
+
+
+def detect_guest_dictation(text: Any) -> dict[str, Any] | None:
+    """«تلفوني هيكون مع حد/صاحبي… يقدر يستخدم كذا وكذا بس» — the owner
+    dictates WHICH places the holder may use; the rest stays forbidden.
+    Requires a lent-phone marker + named scopes + an allow/forbid verb."""
+    probe = _normalize_ar(text)
+    if not probe:
+        return None
+    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+        if probe.startswith(pre):
+            probe = probe[len(pre):].strip()
+            break
+    scopes = parse_guest_scopes(text)
+    if not scopes:
+        return None
+    if any(_normalize_ar(m) in probe for m in _GUEST_LENT_MARKERS) and any(
+        _normalize_ar(m) in probe for m in _GUEST_ALLOW_MARKERS
+    ):
+        return {"mode": "on", "scopes": scopes}
+    return None
+
+
 def _normalize_ar(s: str) -> str:
     import re
 
@@ -135,39 +203,57 @@ def handle_unified_command(
     channel: str = "web",
     user_id: str = "owner",
     is_owner: bool = False,
+    voice_verified: bool | None = None,
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
 
     # Guest / lent-phone restriction mode (Fahd record 17): owner turns it on
     # or off from ANY of his channels (Telegram owner chat = remote control);
     # the lent device then only reaches the owner's allowed scopes.
+    guest_dict = detect_guest_dictation(s)
     guest_phrase = detect_guest_mode_phrase(s)
-    if guest_phrase:
+    if guest_dict or guest_phrase:
         if not is_owner:
             return {
                 "command": "guest_mode",
                 "channel": channel,
                 "reply": "وضع الضيف يتحكم فيه المالك فقط — أنت دلوقتي مستخدم عادي.",
             }
+        if voice_verified is False:
+            return {
+                "command": "guest_mode",
+                "channel": channel,
+                "reply": "⛔ الصوت مش صوت المالك — ما نفّذتش وضع الضيف. فعّل بصمة صوتك في ZiMiL أو نفّذ من حساب المالك.",
+            }
+        if guest_phrase == "off":
+            guest_dict = None  # explicit cancel always wins
         from auth import AuthStore
 
         _gstore = AuthStore(db_path)
         _grow = _gstore.get_owner()
         _goid = str(_grow["id"]) if _grow else "owner"
         _cur = _gstore.get_guest_mode()
-        if guest_phrase == "on":
+        if guest_dict or guest_phrase == "on":
             _target_fp = _gstore.owner_device_fp() or ""
-            _new = _gstore.set_guest_mode(True, _cur.get("allowed") or ["chat"], _target_fp)
+            _scopes = (
+                list(guest_dict["scopes"])
+                if guest_dict
+                else (parse_guest_scopes(s) or _cur.get("allowed") or ["chat"])
+            )
+            _new = _gstore.set_guest_mode(True, _scopes, _target_fp)
             _scope_names = {"chat": "المحادثة", "voice": "الصوت المباشر", "memory": "الذاكرة والدروس", "tools": "الأدوات", "pages": "الصفحات"}
             _allowed_txt = "، ".join(_scope_names.get(x, x) for x in (_new.get("allowed") or [])) or "ولا حاجة"
+            _src_note = " (من إملاءك)" if guest_dict else ""
             return {
                 "command": "guest_mode",
                 "channel": channel,
                 "action": "guest_on",
+                "allowed": list(_new.get("allowed") or []),
                 "reply": (
-                    "🔒 تم تفعيل وضع الضيف على تليفونك المسجل كجهاز مالك.\n"
-                    f"اللي معاه التليفون هيقدر يوصل بس لـ: {_allowed_txt}.\n"
-                    "غيّر المسموح من إعدادات ZiMiL ← «بصمة الوجه + الصوت» ← وضع الضيف. "
+                    "🔒 تم تفعيل وضع الضيف على تليفونك المسجل كجهاز مالك — شغال على طول.\n"
+                    f"اللي معاه التليفون هيقدر يوصل ويستخدم بس لـ: {_allowed_txt}{_src_note}.\n"
+                    "أي حاجة تانية ممنوع الوصول ليها.\n"
+                    "عدّل المسموح من إعدادات ZiMiL ← «بصمة الوجه + الصوت» ← وضع الضيف. "
                     "للإلغاء قول «الغاء وضع الضيف» هنا أو فك القفل ببصمتك على نفس الجهاز."
                 ),
             }

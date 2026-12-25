@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -389,6 +390,186 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
         gm2 = self.auth.set_guest_mode(False)
         self.assertFalse(gm2["enabled"])
         self.assertEqual(gm2["device_fp"], "")
+
+
+class TestRecord18SelfRegistration(unittest.TestCase):
+    """Bridge record 18 (Fahd): a user opens his OWN account with email +
+    password, proves the inbox with a 6-digit code, logs in by that email on
+    any device, and can reset a forgotten password by email code."""
+
+    def setUp(self) -> None:
+        import os as _os
+
+        self._saved_env = {k: _os.environ.get(k) for k in ("DOOZ_SMTP_USER", "DOOZ_SMTP_PASS", "DOOZ_SMTP_HOST", "DOOZ_SMTP_PORT")}
+        for k in self._saved_env:
+            _os.environ.pop(k, None)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.db_path = self.root / "app.sqlite3"
+        self.memory = MemoryStore(db_path=self.db_path, md_log_path=self.root / "decisions.md")
+        self.auth = AuthStore(db_path=self.db_path)
+
+    def tearDown(self) -> None:
+        import os as _os
+
+        for k, v in self._saved_env.items():
+            if v is None:
+                _os.environ.pop(k, None)
+            else:
+                _os.environ[k] = v
+        self.tmp.cleanup()
+
+    def _boot(self, td: str):
+        from web_app import create_server
+
+        server, _state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def req(path, payload=None, cookie="", ua="PhoneUA-A"):
+            import urllib.error as _ue
+            import urllib.request as _ur
+
+            data = json.dumps(payload).encode() if payload is not None else None
+            r = _ur.Request(
+                f"http://127.0.0.1:{port}{path}", data=data,
+                headers={"Content-Type": "application/json", "User-Agent": ua},
+                method="POST" if payload is not None else "GET",
+            )
+            if cookie:
+                r.add_header("Cookie", cookie)
+            try:
+                with _ur.urlopen(r, timeout=20) as resp:
+                    return resp.status, json.loads(resp.read().decode() or "{}"), resp.headers.get_all("Set-Cookie") or []
+            except _ue.HTTPError as e:
+                hdrs = e.headers.get_all("Set-Cookie") if e.headers else []
+                return e.code, json.loads(e.read().decode() or "{}"), hdrs or []
+
+        return server, thread, req
+
+    def test_self_register_code_lifecycle(self) -> None:
+        user = self.auth.create_self_user("Fresh@Example.com", "member-pass-9")
+        self.assertEqual(user["email"], "fresh@example.com")
+        self.assertFalse(user["email_verified"])
+        code = self.auth.issue_email_code("fresh@example.com", "register")
+        self.assertEqual(len(code), 6)
+        self.assertFalse(self.auth.verify_email_code("fresh@example.com", "000000", "register"))
+        self.assertTrue(self.auth.verify_email_code("fresh@example.com", code, "register"))
+        # single-use: the same code never works twice
+        self.assertFalse(self.auth.verify_email_code("fresh@example.com", code, "register"))
+        confirmed = self.auth.confirm_user_email("fresh@example.com")
+        self.assertTrue(confirmed["email_verified"])
+        self.assertIsNotNone(self.auth.authenticate("fresh@example.com", "member-pass-9"))
+
+    def test_self_register_validation(self) -> None:
+        self.auth.create_self_user("taken@example.com", "member-pass-9")
+        with self.assertRaises(ValueError):
+            self.auth.create_self_user("taken@example.com", "member-pass-9")
+        with self.assertRaises(ValueError):
+            self.auth.create_self_user("not-an-email", "member-pass-9")
+        with self.assertRaises(ValueError):
+            self.auth.create_self_user("short@example.com", "123")
+
+    def test_code_cooldown_attempts_and_expiry(self) -> None:
+        import sqlite3
+        import time as _time
+
+        self.auth.create_self_user("codes@example.com", "member-pass-9")
+        code = self.auth.issue_email_code("codes@example.com", "register")
+        with self.assertRaises(ValueError):
+            self.auth.issue_email_code("codes@example.com", "register")  # 60s cooldown
+        for _ in range(3):
+            self.assertFalse(self.auth.verify_email_code("codes@example.com", "999999", "register"))
+        # three strikes kill the code — even the right one now fails
+        self.assertFalse(self.auth.verify_email_code("codes@example.com", code, "register"))
+        # expired code fails too
+        with sqlite3.connect(str(self.db_path)) as conn:
+            conn.execute("UPDATE auth_email_codes SET last_sent_at = ?", (_time.time() - 120,))
+            conn.commit()
+        code2 = self.auth.issue_email_code("codes@example.com", "register")
+        with sqlite3.connect(str(self.db_path)) as conn:
+            conn.execute("UPDATE auth_email_codes SET expires_at = ?", (_time.time() - 1,))
+            conn.commit()
+        self.assertFalse(self.auth.verify_email_code("codes@example.com", code2, "register"))
+
+    def test_password_reset_by_email_code(self) -> None:
+        self.auth.create_self_user("resetme@example.com", "old-pass-99")
+        code = self.auth.issue_email_code("resetme@example.com", "reset")
+        self.assertFalse(self.auth.reset_user_password_by_code("resetme@example.com", "000000", "new-pass-99"))
+        with self.assertRaises(ValueError):
+            self.auth.reset_user_password_by_code("resetme@example.com", code, "123")  # too short — code kept
+        self.assertTrue(self.auth.reset_user_password_by_code("resetme@example.com", code, "new-pass-99"))
+        self.assertIsNone(self.auth.authenticate("resetme@example.com", "old-pass-99"))
+        self.assertIsNotNone(self.auth.authenticate("resetme@example.com", "new-pass-99"))
+        # receiving the reset code proved ownership of the inbox
+        self.assertTrue(self.auth.user_by_email("resetme@example.com")["email_verified"])
+
+    def test_http_register_without_smtp_logs_in_directly(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            server, thread, req = self._boot(td)
+            try:
+                st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "owner-secret-1"})
+                self.assertEqual(st, 200, body)
+                st, body, cks = req("/api/auth/register", {"email": "newphone@example.com", "password": "member-pass-9"})
+                self.assertEqual(st, 200, body)
+                self.assertTrue(body.get("ok"), body)
+                self.assertFalse(body.get("needs_verification"), body)
+                self.assertTrue(body.get("unverified_no_smtp"), body)
+                self.assertTrue(cks, "expected a session cookie")
+                # login by the email works right away (new-phone identity)
+                st, body, _ = req("/api/auth/login", {"username": "newphone@example.com", "password": "member-pass-9"})
+                self.assertEqual(st, 200, body)
+                self.assertTrue(body.get("ok"), body)
+            finally:
+                server.shutdown(); server.server_close(); thread.join(timeout=5)
+
+    def test_http_register_with_smtp_requires_the_code(self) -> None:
+        import os as _os
+        import re as _re
+
+        import web_app as _web
+
+        _os.environ["DOOZ_SMTP_USER"] = "zimil-sender@gmail.com"
+        _os.environ["DOOZ_SMTP_PASS"] = "fake-app-password"
+        captured: dict[str, str] = {}
+        _orig_send = _web._zimil_send_smtp_email
+
+        def _fake_send(to_addr, subject, body_text):
+            m = _re.search(r"(\d{6})", body_text or "")
+            captured["code"] = m.group(1) if m else ""
+            captured["to"] = to_addr
+            return True
+
+        _web._zimil_send_smtp_email = _fake_send
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                server, thread, req = self._boot(td)
+                try:
+                    st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "owner-secret-1"})
+                    self.assertEqual(st, 200, body)
+                    st, body, cks = req("/api/auth/register", {"email": "prove@example.com", "password": "member-pass-9"})
+                    self.assertEqual(st, 200, body)
+                    self.assertTrue(body.get("needs_verification"), body)
+                    self.assertEqual(captured.get("to"), "prove@example.com")
+                    self.assertTrue(captured.get("code"))
+                    # password alone is NOT enough before the inbox is proven
+                    st, body, cks2 = req("/api/auth/login", {"username": "prove@example.com", "password": "member-pass-9"})
+                    self.assertTrue(body.get("needs_verification"), body)
+                    self.assertFalse(cks2)
+                    # wrong code refused; right code opens the session
+                    st, body, _ = req("/api/auth/verify-email", {"email": "prove@example.com", "code": "000000"})
+                    self.assertEqual(st, 400, body)
+                    st, body, cks3 = req("/api/auth/verify-email", {"email": "prove@example.com", "code": captured["code"]})
+                    self.assertEqual(st, 200, body)
+                    self.assertTrue(cks3)
+                    st, body, _ = req("/api/auth/login", {"username": "prove@example.com", "password": "member-pass-9"})
+                    self.assertEqual(st, 200, body)
+                    self.assertTrue(body.get("ok"), body)
+                finally:
+                    server.shutdown(); server.server_close(); thread.join(timeout=5)
+        finally:
+            _web._zimil_send_smtp_email = _orig_send
 
 
 if __name__ == "__main__":

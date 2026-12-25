@@ -59,6 +59,20 @@ def _sine_wav(freq: float = 130.0, amp: float = 0.35, sr: int = 8000, secs: floa
     return buf.getvalue()
 
 
+def _wav_tone(freq: float = 220.0, seconds: float = 2.0, sr: int = 16000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = b"".join(
+            struct.pack("<h", int(12000 * math.sin(2 * math.pi * freq * i / sr)))
+            for i in range(int(sr * seconds))
+        )
+        wf.writeframes(frames)
+    return buf.getvalue()
+
+
 class TestVoiceTrainingDegrees(unittest.TestCase):
     def test_ready_only_after_all_five_degrees(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -133,6 +147,43 @@ class TestFaceStoreAndChallenges(unittest.TestCase):
                 conn.execute("UPDATE biometric_challenges SET expires_at = 1")
                 conn.commit()
             self.assertTrue(store.get_challenge(chal2["token"])["expired"])
+
+
+    def test_face_embedder_deep_reference_gate(self) -> None:
+        # Record 18: the device-computed FaceEmbedder vector is an ADDITIONAL
+        # bar — applied only when enrollment AND probe both carry one.
+        # Pixel-only devices keep today's decision (never weaker/locked out).
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "f.sqlite3"
+            store = FaceProfileStore(db)
+            good = [_frame(24, 22), _frame(28, 23)]
+            emb_a = [1.0] + [0.0] * 127
+            emb_near = [0.98, 0.19] + [0.0] * 126
+            emb_orth = [0.0, 1.0] + [0.0] * 126
+            enr = store.enroll_face("o1", good, embedding=emb_a)
+            self.assertTrue(enr["embedding_stored"])
+            r1 = store.verify_face("o1", good, embedding=emb_near)
+            self.assertTrue(r1["matched"], r1)
+            self.assertTrue(r1["embedding_checked"])
+            self.assertGreaterEqual(r1["embedding_score"], 0.9)
+            # pixels pass but the deep vector is a stranger's → blocked
+            r2 = store.verify_face("o1", good, embedding=emb_orth)
+            self.assertFalse(r2["matched"], r2)
+            self.assertTrue(r2["pixel_matched"])
+            self.assertIn("العميقة", r2["note"])
+            # legacy device (no vector): pixel-only decision, unchanged
+            r3 = store.verify_face("o1", good)
+            self.assertTrue(r3["matched"], r3)
+            self.assertFalse(r3["embedding_checked"])
+            # garbage vector ignored gracefully
+            r4 = store.verify_face("o1", good, embedding="junk")
+            self.assertTrue(r4["matched"], r4)
+            # wipe removes deep refs as well; pixel-only re-enroll ignores probes
+            store.wipe_owner("o1")
+            store.enroll_face("o1", good)
+            r5 = store.verify_face("o1", good, embedding=emb_orth)
+            self.assertTrue(r5["matched"], r5)
+            self.assertFalse(r5["embedding_checked"])
 
 
 class TestFailureLockoutAndEmailCodes(unittest.TestCase):
@@ -491,6 +542,102 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 self.assertNotEqual(st, 403, body)
             finally:
                 server.shutdown(); server.server_close(); thread.join(timeout=5)
+
+    def test_guest_dictation_parser_and_handler(self) -> None:
+        # Record 18: the owner DICTATES the lent phone's allowed places —
+        # «تلفوني هيكون مع صاحبي خليه يقدر يستخدم المحادثة والذاكرة بس».
+        from unified_commands import detect_guest_dictation, handle_unified_command, parse_guest_scopes
+
+        self.assertEqual(parse_guest_scopes("خليه يقدر يستخدم المحادثة الصوتية والذاكرة بس"), ["voice", "memory"])
+        self.assertEqual(
+            detect_guest_dictation("يا زميل تلفوني هيكون مع صاحبي خليه يقدر يستخدم المحادثة والدروس بس وأي حاجة تانية ممنوعة"),
+            {"mode": "on", "scopes": ["chat", "memory"]},
+        )
+        self.assertIsNone(detect_guest_dictation("بكلم صحبي عن المحادثة والدروس بكرة"))
+        self.assertIsNone(parse_guest_scopes("ايه اخبار النهارده"))
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "mind.sqlite3"
+            store = AuthStore(db)
+            store.setup_owner("fahd", "pw-12345")
+            res = handle_unified_command(
+                "تلفوني هيكون مع صاحبي خليه يقدر يستخدم المحادثة والذاكرة بس",
+                db_path=db, channel="telegram", user_id="111", is_owner=True,
+            )
+            self.assertEqual(res["action"], "guest_on")
+            self.assertEqual(res["allowed"], ["chat", "memory"])
+            self.assertTrue(store.get_guest_mode()["enabled"])
+            self.assertEqual(store.get_guest_mode()["allowed"], ["chat", "memory"])
+            # a proven-stranger voice (defense in depth at the handler) refused
+            store.set_guest_mode(False)
+            res2 = handle_unified_command(
+                "تلفوني هيكون مع صاحبي خليه يقدر يستخدم المحادثة بس",
+                db_path=db, channel="telegram", user_id="222", is_owner=True, voice_verified=False,
+            )
+            self.assertIn("مش صوت المالك", res2["reply"])
+            self.assertFalse(store.get_guest_mode()["enabled"])
+
+    def test_guest_dictation_by_owner_voice_note_over_telegram(self) -> None:
+        # Record 18 flagship (Fahd): dictate by VOICE NOTE from anywhere —
+        # ZiMiL transcribes it, proves the speaker is the owner by voiceprint,
+        # and scopes the lent phone immediately. A stranger's voice note is
+        # refused out loud and changes nothing. Sent from a NON-owner chat to
+        # prove the decision rests on the voiceprint, not the chat id.
+        import telegram_bot as _tg
+        from voice_guard import VoiceProfileStore, extract_wav_features
+
+        owner_wav = _wav_tone(220.0, 2.0)
+        stranger_wav = _wav_tone(880.0, 2.0)
+        dictation = "يا زميل تلفوني هيكون مع صاحبي خليه يقدر يستخدم المحادثة والذاكرة بس وكل حاجة تانية ممنوعة"
+        sent: list[str] = []
+        saved_env = {k: os.environ.get(k) for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_OWNER_CHAT_ID", "TELEGRAM_WEBHOOK_SECRET")}
+        os.environ["TELEGRAM_BOT_TOKEN"] = "dummy-token"
+        os.environ["TELEGRAM_OWNER_CHAT_ID"] = "999"
+        os.environ.pop("TELEGRAM_WEBHOOK_SECRET", None)
+        orig_dl, orig_stt = _tg._download_voice_bytes, _tg.transcribe_voice_note
+        orig_conv, orig_send = _tg.convert_audio_to_wav16, _tg.send_telegram_reply
+        current = {"wav": owner_wav}
+        _tg._download_voice_bytes = lambda token, fid, timeout=12: (current["wav"], ".ogg")
+        _tg.transcribe_voice_note = lambda audio_bytes, ext=".ogg": (dictation, "mock-stt")
+        _tg.convert_audio_to_wav16 = lambda audio_bytes, ext=".ogg": audio_bytes
+        _tg.send_telegram_reply = lambda token, chat_id, text, reply_markup=None: sent.append(str(text)) or True
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                server, thread, req = self._boot(td)
+                db = Path(td) / "mind_memory.sqlite3"
+                try:
+                    st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                    self.assertEqual(st, 200, body)
+                    store = AuthStore(db)
+                    owner_id = str(store.get_owner()["id"])
+                    vstore = VoiceProfileStore(db)
+                    vstore.enroll(extract_wav_features(owner_wav), mood="normal", label="test", owner_id=owner_id)
+                    vstore.set_lock(True, 0.9, owner_id=owner_id)
+                    payload = {"message": {"chat": {"id": 555}, "voice": {"file_id": "fake-file"}}}
+                    st, body, _ = req("/api/telegram/webhook", payload)
+                    self.assertEqual(st, 200, body)
+                    self.assertEqual(body.get("guest_voice"), "owner", body)
+                    self.assertTrue(any("تم التحقق بالصوت" in s for s in sent), sent)
+                    gm = store.get_guest_mode()
+                    self.assertTrue(gm["enabled"], gm)
+                    self.assertEqual(gm["allowed"], ["chat", "memory"])
+                    # stranger speaker: refused, nothing changes
+                    store.set_guest_mode(False)
+                    sent.clear()
+                    current["wav"] = stranger_wav
+                    st, body, _ = req("/api/telegram/webhook", payload)
+                    self.assertEqual(body.get("guest_voice"), "refused", body)
+                    self.assertTrue(any("مش صوت المالك" in s for s in sent), sent)
+                    self.assertFalse(store.get_guest_mode()["enabled"])
+                finally:
+                    server.shutdown(); server.server_close(); thread.join(timeout=5)
+        finally:
+            _tg._download_voice_bytes, _tg.transcribe_voice_note = orig_dl, orig_stt
+            _tg.convert_audio_to_wav16, _tg.send_telegram_reply = orig_conv, orig_send
+            for k, v in saved_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
     def test_recovery_email_reset_channel(self) -> None:
         with tempfile.TemporaryDirectory() as td:

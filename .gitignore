@@ -35,3 +35,8 @@ dooz_runtime_config.json
 Thumbs.db
 .vscode/
 .idea/
+
+# Record 18: external secrets vault — local secret files never enter git
+allowed_external/*
+!allowed_external/.gitkeep
+!allowed_external/README.md
