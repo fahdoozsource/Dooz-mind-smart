@@ -21,7 +21,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 
 # Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
 BRAND_THEME = {
@@ -256,12 +256,12 @@ MAX_TOOL_STEPS = 4
 def load_env(env_path: Path | None = None) -> None:
     """Load key=value pairs from .env without overriding already-exported vars."""
     target = env_path or ENV_FILE
-    if not target.exists():
-        return
-    try:
-        lines = target.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return
+    lines: list[str] = []
+    if target.exists():
+        try:
+            lines = target.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
     for raw_line in lines:
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -277,6 +277,15 @@ def load_env(env_path: Path | None = None) -> None:
             # Fill unset/EMPTY vars from .env (an old empty export must not block
             # a freshly saved GROQ_API_KEY/GEMINI_API_KEY). Real env values win.
             os.environ[key] = value
+    if env_path is None:
+        # Record 18 (Fahd): external secrets vault — extra .env-style secret
+        # files under allowed_external/ (gitignored, never committed) load
+        # AFTER the repo .env. Priority stays: real environment > repo .env
+        # > vault, and nothing already set is ever overridden.
+        _vault = Path(os.environ.get("DOOZ_SECRETS_DIR") or (BASE_DIR / "allowed_external")).resolve()
+        if _vault.is_dir():
+            for _extra in sorted(_vault.glob("*.env")):
+                load_env(_extra)
 
 
 def ensure_data_dir() -> None:

@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.5.0")
+        self.assertEqual(config.APP_VERSION, "2.6.0")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.5.0")
+        self.assertEqual(pkg["version"], "2.6.0")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.5.0", sw)
-        self.assertIn("(v2.5.0)", sw)
+        self.assertIn("zimil-v2.6.0", sw)
+        self.assertIn("(v2.6.0)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.5.0", idx)
+        self.assertIn("v2.6.0", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -280,7 +280,7 @@ class TestV248DocsUnified16(unittest.TestCase):
     def test_continuity_and_handoff_archive(self) -> None:
         cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
         self.assertIn("16 وكيلاً", cont)
-        self.assertIn("v2.5.0", cont)
+        self.assertIn("v2.6.0", cont)
         self.assertIn("رد يا زميل", cont)
 
         hand = Path("HANDOFF.md").read_text(encoding="utf-8")
@@ -442,7 +442,12 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
     def test_webhook_voice_gated_by_strict_wake_only(self) -> None:
         src = Path("web_app.py").read_text(encoding="utf-8")
         i_cmd = src.find("handle_bot_command(txt_tg")
-        i_gate = src.find('if parsed_tg.get("input_type") == "voice":')
+        # Record 18: the guest-dictation branch (lent-phone intent + obligatory
+        # owner-voiceprint proof) intentionally runs BEFORE the command
+        # delegation; the strict wake gate for every OTHER voice note still
+        # comes after the commands and silences everything else.
+        self.assertIn("_verify_owner_voice_b64", src[:i_cmd])
+        i_gate = src.find('if parsed_tg.get("input_type") == "voice":', i_cmd)
         self.assertGreater(i_cmd, 0)
         self.assertGreater(i_gate, i_cmd, "voice gate must come after commands")
         i_wake = src.find("evaluate_wake_intent(txt_tg)", i_gate)

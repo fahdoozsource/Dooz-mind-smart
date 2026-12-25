@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.5.0" />
+  <link rel="stylesheet" href="/app.css?v=2.6.0" />
 </head>
 <body class="arena-clean">
     <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
@@ -25,7 +25,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.5.0</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.6.0</span></span>
           </div>
         </div>
       </div>
@@ -114,6 +114,7 @@
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
         <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية ومرئية مباشرة مع ZiMiL">📞 مباشر</button>
+        <button type="button" class="arena-live-btn" id="btn-wake-word" title="كلمة الاستيقاظ: قول «يا زميل» في أي وقت فتفتح المحادثة المباشرة (Chrome/Edge)">👂 يا زميل</button>
       </div>
 
       <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
@@ -666,7 +667,7 @@
   <div class="modal" id="modal-auth">
     <div class="modal-card">
       <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول</h2>
-      <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم" dir="ltr" autocomplete="username">
+      <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم أو الإيميل" dir="ltr" autocomplete="username">
       <input class="field-input" id="auth-pass-input" type="password" placeholder="كلمة المرور" dir="ltr" autocomplete="current-password">
       <details class="auth-adv-details" id="auth-token-details">
         <summary>دخول متقدم برمز API (اختياري)</summary>
@@ -678,6 +679,39 @@
         <input class="field-input" id="auth-phrase-input" type="password" placeholder="كلمة التعرف" dir="auto" style="margin-top:6px;">
         <button class="btn-secondary" id="auth-phrase-btn" type="button" style="width:100%;margin-top:6px;">التعرف ودخول المالك</button>
         <p class="small-muted">كلمة التعرف تُكتب هنا كتابةً فقط — صوتك للتأكيد من بصمتك (تقول أي حاجة)، مش لقول الكلمة. ولا حاجة بتتحفظ على الجهاز.</p>
+      </div>
+      <div class="card" id="email-register-card" style="margin-top:8px;">
+        <strong style="font-size:0.86rem;">📧 حساب جديد بالإيميل — سجّل بنفسك من غير ما فهد يعملهولك</strong>
+        <div id="register-step-1">
+          <input class="field-input" id="reg-email-input" type="email" placeholder="بريدك الإلكتروني" dir="ltr" autocomplete="email" style="margin-top:6px;">
+          <input class="field-input" id="reg-pass-input" type="password" placeholder="كلمة مرور جديدة (٦ حروف على الأقل)" dir="ltr" autocomplete="new-password" style="margin-top:6px;">
+          <button class="btn-secondary" id="reg-submit-btn" type="button" style="width:100%;margin-top:6px;">📧 إنشاء الحساب وبعتلي كود التأكيد</button>
+        </div>
+        <div id="register-step-2" style="display:none;margin-top:6px;">
+          <div class="small-muted">وصّل كود التأكيد (٦ أرقام — صالح ١٠ دقائق) اللي وصلّك على بريدك:</div>
+          <input class="field-input" id="reg-code-input" type="text" inputmode="numeric" placeholder="كود التأكيد" dir="ltr" autocomplete="one-time-code" style="margin-top:6px;">
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <button class="btn-secondary" id="reg-verify-btn" type="button" style="flex:1;">✅ تأكيد الكود ودخول</button>
+            <button class="btn-secondary" id="reg-resend-btn" type="button">ابعت تاني</button>
+          </div>
+        </div>
+        <details class="auth-adv-details" style="margin-top:6px;" id="pass-reset-details">
+          <summary>نسيت كلمة المرور؟ استردّها بإيميلك</summary>
+          <input class="field-input" id="reset-email-input" type="email" placeholder="بريدك الإلكتروني المسجل" dir="ltr" autocomplete="email" style="margin-top:6px;">
+          <button class="btn-secondary" id="reset-send-btn" type="button" style="width:100%;margin-top:6px;">📧 ابعتلي كود الاسترداد</button>
+          <div id="reset-step-2" style="display:none;margin-top:6px;">
+            <input class="field-input" id="reset-code-input" type="text" inputmode="numeric" placeholder="كود الاسترداد (٦ أرقام)" dir="ltr" autocomplete="one-time-code">
+            <input class="field-input" id="reset-newpass-input" type="password" placeholder="كلمة مرور جديدة" dir="ltr" autocomplete="new-password" style="margin-top:6px;">
+            <button class="btn-secondary" id="reset-confirm-btn" type="button" style="width:100%;margin-top:6px;">🔑 تغيير كلمة المرور ودخول</button>
+          </div>
+        </details>
+        <p class="small-muted" style="margin-top:4px;">الكود بيوصل من سيرفر ZiMiL على بريدك (محتاج ضبط SMTP على السيرفر مرة واحدة — فهد بيضبطه بـ dooz key). لو SMTP مش مضبوط، الحساب بيشتغل بالإيميل وكلمة المرور بس والاسترداد بيبقى متاح بعد ضبطه. سجّل مرة واحدة بنفس الإيميل وهتلاقي محادثاتك وبياناتك على أي جهاز تاني.</p>
+      </div>
+      <div class="card" id="zimil-server-card" style="display:none;margin-top:8px;">
+        <strong style="font-size:0.86rem;">📱 الأبلكيشن — عنوان سيرفر ZiMiL</strong>
+        <input class="field-input" id="zimil-server-url" type="url" placeholder="https://your-server-address" dir="ltr" style="margin-top:6px;">
+        <button class="btn-secondary" id="zimil-server-save-btn" type="button" style="width:100%;margin-top:6px;">حفظ العنوان وإعادة تحميل</button>
+        <p class="small-muted" style="margin-top:4px;">في نسخة الأبلكيشن اكتب عنوان السيرفر اللي شغال عليه ZiMiL (لو النسخة مبنية بـ server.url جاهز مش هتحتاج ده).</p>
       </div>
       <div class="card" id="owner-biometric-card" style="margin-top:8px;display:none;">
         <strong style="font-size:0.86rem;">📷 تأكيد الكاميرا أولاً — ثم صوتك</strong>
@@ -725,13 +759,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/app.js?v=2.5.0"></script>
+  <script src="/app.js?v=2.6.0"></script>
 
   <!-- ZiMiL v2.0.0 Hub Modal -->
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.5.0</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.6.0</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
           <a href="/analyze-me" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;">🧠 حلّلني</a>
@@ -800,8 +834,8 @@
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
 
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.5.0"></script>
-  <script src="/zimil-avatar.js?v=2.5.0"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.6.0"></script>
+  <script src="/zimil-avatar.js?v=2.6.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

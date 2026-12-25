@@ -23,6 +23,13 @@ SESSION_TTL_SECONDS = 30 * 86400  # 30 days
 # Record 17 (Fahd): a registered USER account inactive for a full year is wiped
 # (account + chats + profile) — reinstalling later starts completely fresh.
 USER_INACTIVITY_TTL_SECONDS = 365 * 86400
+# Record 18 (Fahd): self-service email accounts — a user registers himself
+# with email + password, proves ownership with a 6-digit email code, and can
+# reset a forgotten password by the same channel. Codes are hashed, live
+# 10 minutes, allow 3 tries, and resend at most once a minute.
+EMAIL_CODE_TTL_SECONDS = 600
+EMAIL_CODE_MAX_ATTEMPTS = 3
+EMAIL_CODE_COOLDOWN_SECONDS = 60
 GUEST_SCOPES = ("chat", "voice", "memory", "tools", "pages")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SESSION_COOKIE_NAME = "dooz_session"
@@ -98,6 +105,10 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
 
 
+def _hash_matches(a: str, b: str) -> bool:
+    return hmac.compare_digest(str(a or ""), str(b or ""))
+
+
 def _connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path), timeout=10.0)
@@ -149,7 +160,23 @@ class AuthStore:
                 if "last_seen_at" not in cols:
                     conn.execute("ALTER TABLE auth_users ADD COLUMN last_seen_at REAL NOT NULL DEFAULT 0")
                     conn.execute("UPDATE auth_users SET last_seen_at = created_at WHERE last_seen_at = 0")
+                if "email_verified" not in cols:
+                    conn.execute("ALTER TABLE auth_users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
+                    conn.execute("UPDATE auth_users SET email_verified = 1 WHERE email != ''")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_users_email ON auth_users(email)")
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS auth_email_codes (
+                        email TEXT NOT NULL,
+                        purpose TEXT NOT NULL,
+                        code_hash TEXT NOT NULL,
+                        expires_at REAL NOT NULL,
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        last_sent_at REAL NOT NULL,
+                        PRIMARY KEY(email, purpose)
+                    )
+                    """
+                )
                 conn.commit()
 
     def has_owner(self) -> bool:
@@ -206,17 +233,17 @@ class AuthStore:
                 uid = f"u_{secrets.token_hex(8)}"
                 now = time.time()
                 conn.execute(
-                    "INSERT INTO auth_users(id, username, display_name, password_hash, role, email, last_seen_at, created_at) VALUES (?, ?, ?, ?, 'user', ?, ?, ?)",
+                    "INSERT INTO auth_users(id, username, display_name, password_hash, role, email, email_verified, last_seen_at, created_at) VALUES (?, ?, ?, ?, 'user', ?, 1, ?, ?)",
                     (uid, uname, disp, pw_hash, addr, now, now),
                 )
                 conn.commit()
-        return {"id": uid, "username": uname, "display_name": disp, "role": "user", "email": addr, "created_at": now}
+        return {"id": uid, "username": uname, "display_name": disp, "role": "user", "email": addr, "email_verified": True, "created_at": now}
 
     def list_users(self) -> list[dict[str, Any]]:
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 rows = conn.execute(
-                    "SELECT id, username, display_name, role, email, last_seen_at, created_at FROM auth_users ORDER BY (role = 'owner') DESC, created_at ASC"
+                    "SELECT id, username, display_name, role, email, email_verified, last_seen_at, created_at FROM auth_users ORDER BY (role = 'owner') DESC, created_at ASC"
                 ).fetchall()
         return [dict(r) for r in rows]
 
@@ -294,7 +321,7 @@ class AuthStore:
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 row = conn.execute(
-                    "SELECT id, username, display_name, password_hash, role, email, last_seen_at, created_at FROM auth_users "
+                    "SELECT id, username, display_name, password_hash, role, email, email_verified, last_seen_at, created_at FROM auth_users "
                     "WHERE username = ? OR (email = ? AND email != '' AND role = 'user')",
                     (uname, uname),
                 ).fetchone()
@@ -325,9 +352,137 @@ class AuthStore:
             "username": row["username"],
             "display_name": row["display_name"],
             "role": row["role"],
+            "email": row["email"] or "",
+            "email_verified": bool(row["email_verified"]),
             "created_at": row["created_at"],
         }
         return token, user
+
+    # ── Record 18: self-service email accounts (register / verify / reset) ──
+    def create_self_user(self, email: str, password: str) -> dict[str, Any]:
+        """Register a regular account from the email itself (Fahd: «المستخدم
+        نفسه يكتب إيميله» — the owner does not create accounts one by one).
+        The email becomes the username; the account starts UNverified until
+        the emailed code is confirmed (or forever if SMTP is not configured —
+        login by email+password still works then, password reset does not).
+        """
+        addr = self._normalize_email(email)
+        if not addr:
+            raise ValueError("اكتب إيميلك الأول.")
+        pw_hash = hash_password(password)
+        disp = addr.split("@", 1)[0][:60] or addr[:60]
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                if conn.execute("SELECT 1 FROM auth_users WHERE email = ?", (addr,)).fetchone():
+                    raise ValueError("الإيميل ده مسجل بالفعل — جرّب تسجيل الدخول.")
+                if conn.execute("SELECT 1 FROM auth_users WHERE username = ?", (addr,)).fetchone():
+                    raise ValueError("الإيميل ده مسجل بالفعل — جرّب تسجيل الدخول.")
+                conn.execute("DELETE FROM auth_email_codes WHERE email = ?", (addr,))
+                uid = f"u_{secrets.token_hex(8)}"
+                now = time.time()
+                conn.execute(
+                    "INSERT INTO auth_users(id, username, display_name, password_hash, role, email, email_verified, last_seen_at, created_at) VALUES (?, ?, ?, ?, 'user', ?, 0, ?, ?)",
+                    (uid, addr, disp, pw_hash, addr, now, now),
+                )
+                conn.commit()
+        return {"id": uid, "username": addr, "display_name": disp, "role": "user", "email": addr, "email_verified": False, "created_at": now}
+
+    def user_by_email(self, email: str) -> dict[str, Any] | None:
+        addr = (email or "").strip().lower()
+        if not addr:
+            return None
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, username, display_name, role, email, email_verified, last_seen_at, created_at FROM auth_users WHERE email = ?",
+                    (addr,),
+                ).fetchone()
+        return dict(row) if row else None
+
+    @staticmethod
+    def _email_code_hash(addr: str, purpose: str, code: str) -> str:
+        return hashlib.sha256(f"{addr}:{purpose}:{code}".encode("utf-8")).hexdigest()
+
+    def issue_email_code(self, email: str, purpose: str) -> str:
+        """Generate a fresh 6-digit code (purpose: register/reset). The caller
+        is responsible for DELIVERING it (SMTP) — it is never returned to a
+        client. Raises ValueError during the 60s resend cooldown."""
+        if purpose not in ("register", "reset"):
+            raise ValueError("purpose غير معروف")
+        addr = self._normalize_email(email)
+        if not addr:
+            raise ValueError("اكتب إيميلك الأول.")
+        code = f"{secrets.randbelow(1000000):06d}"
+        now = time.time()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                prev = conn.execute(
+                    "SELECT last_sent_at FROM auth_email_codes WHERE email = ? AND purpose = ?",
+                    (addr, purpose),
+                ).fetchone()
+                if prev and now - float(prev["last_sent_at"]) < EMAIL_CODE_COOLDOWN_SECONDS:
+                    wait = int(EMAIL_CODE_COOLDOWN_SECONDS - (now - float(prev["last_sent_at"])))
+                    raise ValueError(f"استنى {wait} ثانية قبل طلب كود جديد.")
+                conn.execute(
+                    "INSERT OR REPLACE INTO auth_email_codes(email, purpose, code_hash, expires_at, attempts, last_sent_at) VALUES (?, ?, ?, ?, 0, ?)",
+                    (addr, purpose, self._email_code_hash(addr, purpose, code), now + EMAIL_CODE_TTL_SECONDS, now),
+                )
+                conn.commit()
+        return code
+
+    def verify_email_code(self, email: str, code: str, purpose: str) -> bool:
+        """Single-use code check: 3 wrong tries or 10 minutes kill the code."""
+        addr = (email or "").strip().lower()
+        clean = (code or "").strip()
+        if not addr or len(clean) != 6:
+            return False
+        now = time.time()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT code_hash, expires_at, attempts FROM auth_email_codes WHERE email = ? AND purpose = ?",
+                    (addr, purpose),
+                ).fetchone()
+                if not row:
+                    return False
+                if float(row["expires_at"]) < now or int(row["attempts"]) >= EMAIL_CODE_MAX_ATTEMPTS:
+                    conn.execute("DELETE FROM auth_email_codes WHERE email = ? AND purpose = ?", (addr, purpose))
+                    conn.commit()
+                    return False
+                if _hash_matches(self._email_code_hash(addr, purpose, clean), row["code_hash"]):
+                    conn.execute("DELETE FROM auth_email_codes WHERE email = ? AND purpose = ?", (addr, purpose))
+                    conn.commit()
+                    return True
+                conn.execute(
+                    "UPDATE auth_email_codes SET attempts = attempts + 1 WHERE email = ? AND purpose = ?",
+                    (addr, purpose),
+                )
+                conn.commit()
+        return False
+
+    def confirm_user_email(self, email: str) -> dict[str, Any] | None:
+        addr = (email or "").strip().lower()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("UPDATE auth_users SET email_verified = 1 WHERE email = ?", (addr,))
+                conn.commit()
+        return self.user_by_email(addr)
+
+    def reset_user_password_by_code(self, email: str, code: str, new_password: str) -> bool:
+        """Password reset proven by the emailed code (also marks the email
+        verified — receiving the code proves ownership of the inbox)."""
+        addr = (email or "").strip().lower()
+        pw_hash = hash_password(new_password)  # validates length BEFORE consuming the code
+        if not self.verify_email_code(addr, code, "reset"):
+            return False
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                cur = conn.execute(
+                    "UPDATE auth_users SET password_hash = ?, email_verified = 1 WHERE email = ?",
+                    (pw_hash, addr),
+                )
+                conn.commit()
+                return cur.rowcount > 0
 
     def create_session_for_user(self, user_id: str) -> str:
         """Issue a fresh session token for an already-created user."""
@@ -404,7 +559,7 @@ class AuthStore:
                     "SELECT 1 FROM auth_users WHERE email = ? AND email != '' AND id != ?", (addr, user_id)
                 ).fetchone():
                     raise ValueError("الإيميل ده مسجل في حساب تاني بالفعل.")
-                conn.execute("UPDATE auth_users SET email = ? WHERE id = ?", (addr, user_id))
+                conn.execute("UPDATE auth_users SET email = ?, email_verified = 1 WHERE id = ?", (addr, user_id))
                 conn.commit()
         return {"ok": True, "email": addr}
 
