@@ -382,5 +382,34 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         import web_app  # noqa: F401  (import must succeed with the copied file set)
 
 
+class TestV248TgPollSilencePattern(unittest.TestCase):
+    """Bot-silence pattern (bridge record 7): tg_poll death = total silence → instant fix."""
+
+    def test_silence_matched_critical_with_ready_fix(self) -> None:
+        from termux_helper import explain_termux_error
+
+        for raw in (
+            "tg-poll is not running",
+            "bot not responding",
+            "البوت مش بيرد",
+            "البوت لا يرد",
+        ):
+            exp = explain_termux_error(raw)
+            self.assertTrue(exp["matched"], raw)
+            self.assertEqual(exp["importance"], "critical_must", raw)
+            self.assertIn("tg-poll stop", exp["fix_cmd"], raw)
+            self.assertTrue(any("رد يا زميل" in s for s in exp["steps"]), raw)
+
+    def test_existing_patterns_unaffected(self) -> None:
+        from termux_helper import explain_termux_error
+
+        dns = explain_termux_error("[ERR] Tunnel hostname does NOT resolve yet")
+        self.assertTrue(dns["matched"])
+        self.assertEqual(dns["importance"], "normal_should")
+        token = explain_termux_error("telegram_bot_token unauthorized 401")
+        self.assertTrue(token["matched"])
+        self.assertEqual(token["importance"], "critical_must")
+
+
 if __name__ == "__main__":
     unittest.main()
