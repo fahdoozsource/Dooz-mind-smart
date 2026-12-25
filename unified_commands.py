@@ -20,7 +20,9 @@ _OWNER_ON_PHRASES = (
     "شغل وضع دووز",
     "فعل وضع دووز",
     "dooz mode",
+    "fahdooooz go",
 )
+_OWNER_RESET_TARGETS = ("وضع المالك", "وضع مالك", "وضع دووز", "وضع دوز", "fahdooooz go", "fahdooooz")
 _OWNER_OFF_PHRASES = (
     "وضع مستخدم",
     "وضع المستخدم",
@@ -57,6 +59,10 @@ def detect_owner_mode_phrase(text: str) -> str | None:
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
+    # Reset intent (Fahd's exact phrases): «اعاده تعيين (او تعيين) وضع المالك/دووز/fahdooooz go».
+    # Checked BEFORE plain 'on' so «اعاده تعيين وضع المالك» never just enables.
+    if "اعاده تعيين" in probe and any(_normalize_ar(t) in probe for t in _OWNER_RESET_TARGETS):
+        return "reset"
     for p in _OWNER_OFF_PHRASES:
         pn = _normalize_ar(p)
         if probe == pn or probe.startswith(pn + " ") or probe.startswith(pn + "،"):
@@ -87,6 +93,53 @@ def handle_unified_command(
 
     # Owner-mode switch phrases (Fahd: «كلمتين من الشات» — typed or spoken, everywhere).
     mode_phrase = detect_owner_mode_phrase(s)
+    if mode_phrase == "reset":
+        if channel == "telegram" and not is_owner:
+            return {
+                "command": "owner_reset",
+                "channel": channel,
+                "reply": "إعادة تعيين وضع المالك من تيليجرام متاحة لرقم شات المالك فقط.",
+            }
+        if channel == "telegram" and is_owner:
+            from auth import AuthStore
+
+            _store = AuthStore(db_path)
+            _orow = _store.get_owner()
+            _oid = str(_orow["id"]) if _orow else "owner"
+            try:
+                from owner_biometrics import FaceProfileStore
+
+                _faces = FaceProfileStore(db_path)
+                _enrolled = _faces.has_face(_oid)
+            except Exception:
+                _faces, _enrolled = None, False
+            if _enrolled and _faces is not None:
+                _chal = _faces.create_challenge(_oid, "owner_reset", channel="telegram", chat_id=str(user_id))
+                return {
+                    "command": "owner_reset",
+                    "channel": channel,
+                    "action": "camera_required",
+                    "reply": (
+                        "♻️ إعادة تعيين وضع المالك: الكاميرا والصوت الأول (بيفتحوا لوحدهم في الويب)، وبعدين كود الإيميل، وبعدين تنفيذ الريست.\n"
+                        f"كود التأكيد (3 دقائق): {_chal['token']}\n"
+                        "افتح ZiMiL ← «وضع المالك» ← الصق الكود في «نسيت كل حاجة؟ إعادة تعيين حساب المالك» ← أكّد بالكاميرا والصوت ثم بكود الإيميل.\n"
+                        "(الكود سري — امسح الرسالة بعد الاستخدام.)"
+                    ),
+                }
+            return {
+                "command": "owner_reset",
+                "channel": channel,
+                "reply": "♻️ لإعادة تعيين حساب المالك اكتب: /ownerreset confirm",
+            }
+        return {
+            "command": "owner_reset",
+            "channel": channel,
+            "action": "open_owner_reset",
+            "reply": (
+                "♻️ تمام يا فهد — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، "
+                "وبعدين كود الإيميل (لو محفوظ)، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت."
+            ),
+        }
     if mode_phrase == "off":
         return {
             "command": "owner_off",

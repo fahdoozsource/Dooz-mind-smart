@@ -1,5 +1,5 @@
-// ZiMiL Offline App Mode Service Worker (v2.4.9)
-const CACHE_NAME = 'zimil-v2.4.9';
+// ZiMiL Offline App Mode Service Worker (v2.5.0)
+const CACHE_NAME = 'zimil-v2.5.0';
 const SHELL_ASSETS = [
   '/',
   '/app.css',

@@ -466,21 +466,39 @@ def make_handler(app_state: DoozAppState):
             sample must mark the same challenge too. Before enrollment (bootstrap)
             the challenge is not required — enrollment happens right after login."""
             face_needed, voice_needed, _vs = self._biometric_requirements(owner_id)
-            if not face_needed:
-                return True, ""
             chal = app_state.face.get_challenge(token or "")
+            if not face_needed:
+                # Bootstrap (no face yet): the only extra demand is the reset chain —
+                # when a recovery email is saved, its code is mandatory for a wipe.
+                if action == "owner_reset" and app_state.auth.recovery_email():
+                    if (
+                        chal and not chal.get("expired") and not chal.get("consumed")
+                        and str(chal.get("action")) == action
+                        and str(chal.get("owner_id")) == str(owner_id)
+                        and chal.get("email_ok")
+                    ):
+                        return True, ""
+                    return False, "📧 الريست محتاج كود إيميل الاسترداد — اطلبه من خانة إعادة التعيين واكتبه."
+                return True, ""
             if not chal or chal.get("expired") or chal.get("consumed"):
-                return False, "📷 لازم تأكيد الكاميرا أولاً — اضغط «تأكيد الكاميرا» وخليك قدامها ثانيتين."
+                return False, "📷 لازم تأكيد الكاميرا أولاً — الكاميرا بتفتح لوحدها، خليك قدامها ثانيتين."
             if str(chal.get("action")) != action or str(chal.get("owner_id")) != str(owner_id):
                 return False, "تحدي التأكيد ده مش للعملية دي — ابدأ التأكيد من جديد."
-            # Reset-only alternate channel: a verified recovery-email code marks
-            # the challenge (the inbox is the owner's second factor — Fahd record 14).
-            if action == "owner_reset" and chal.get("email_ok"):
-                return True, ""
             if not chal.get("face_ok"):
                 return False, "📷 بصمة وشك لسه مش متأكدة — أكّد بالكاميرا أولاً."
+            # Reset chain (Fahd record 15): camera + voice together, then the
+            # recovery-email code ورا بعض. If the voice keeps failing, a verified
+            # email code may substitute for the voice on THIS reset challenge
+            # (face is always mandatory); once an email is saved, its code is
+            # part of every wipe. Normal owner-on never accepts the email factor.
+            if action == "owner_reset":
+                if voice_needed and not chal.get("voice_ok") and not chal.get("email_ok"):
+                    return False, "🎙️ بصمة صوتك لسه مش متأكدة — جرّب تاني مع الكاميرا، أو كمّل بكود الإيميل."
+                if app_state.auth.recovery_email() and not chal.get("email_ok"):
+                    return False, "📧 باقي كود إيميل الاسترداد — اكتبه بعد الكاميرا والصوت."
+                return True, ""
             if voice_needed and not chal.get("voice_ok"):
-                return False, "🎙️ بصمة صوتك مطلوبة مع الكاميرا — سجّل الجملة القصيرة مرة واحدة."
+                return False, "🎙️ بصمة صوتك مطلوبة مع الكاميرا — قول أي حاجة بصوتك مرة واحدة."
             return True, ""
 
         def _consume_biometric(self, token: str) -> None:
@@ -1381,6 +1399,28 @@ def make_handler(app_state: DoozAppState):
                     save_turn,
                 )
                 tg_is_owner = is_owner_telegram(chat_id_tg)
+                # Passive voice learning (Fahd record 15): the owner's own voice
+                # notes quietly teach the voiceprint degree-by-degree from real
+                # conversation — long before the voice lock becomes a primary factor.
+                if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
+                    try:
+                        from telegram_bot import convert_audio_to_wav16
+                        from voice_guard import classify_voice_state
+
+                        _raw = base64.b64decode(str(parsed_tg["audio_b64"]))
+                        _wav = convert_audio_to_wav16(_raw, ".ogg")
+                        if _wav:
+                            _feats = extract_wav_features(_wav)
+                            if float(_feats.get("duration_s") or 0.0) >= 1.2:
+                                _mood = str((classify_voice_state(_feats) or {}).get("state") or "normal")
+                                if _mood not in ("normal", "tired", "happy", "calm", "loud"):
+                                    _mood = "normal"
+                                app_state.voice.enroll(
+                                    _feats, mood=_mood, label="محادثة صوتية",
+                                    owner_id=self._canonical_owner_id(),
+                                )
+                    except Exception:
+                        pass
                 # Handle yes/start/cancel confirmations against the previous turn (e.g. "افتح كاميرا" -> "ابدا")
                 conf_tg = consume_pending_confirmation(app_state.memory.db_path, chat_id_tg, txt_tg)
                 if conf_tg is not None:
@@ -1740,6 +1780,7 @@ def make_handler(app_state: DoozAppState):
                     "lock_message": "⛔ محاولات غلط كتير — اتقفل التحدي ده، ابدأ من جديد." if _locked else None,
                     "action": _chal.get("action"),
                     "voice_needed": _voice_needed,
+                    "voice_ready": bool(_vstatus.get("ready")),
                     "voice_training": _vstatus,
                 })
                 return

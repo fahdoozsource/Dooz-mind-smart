@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.9")
+        self.assertEqual(config.APP_VERSION, "2.5.0")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.4.9")
+        self.assertEqual(pkg["version"], "2.5.0")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.4.9", sw)
-        self.assertIn("(v2.4.9)", sw)
+        self.assertIn("zimil-v2.5.0", sw)
+        self.assertIn("(v2.5.0)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.4.9", idx)
+        self.assertIn("v2.5.0", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -280,7 +280,7 @@ class TestV248DocsUnified16(unittest.TestCase):
     def test_continuity_and_handoff_archive(self) -> None:
         cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
         self.assertIn("16 وكيلاً", cont)
-        self.assertIn("v2.4.9", cont)
+        self.assertIn("v2.5.0", cont)
         self.assertIn("رد يا زميل", cont)
 
         hand = Path("HANDOFF.md").read_text(encoding="utf-8")

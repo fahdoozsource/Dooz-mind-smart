@@ -169,6 +169,12 @@ class TestOwnerModePhrases(unittest.TestCase):
         self.assertEqual(detect_owner_mode_phrase("إلغاء وضع المالك"), "off")
         self.assertIsNone(detect_owner_mode_phrase("ايه اخبار الطقس النهارده في القاهره"))
         self.assertIsNone(detect_owner_mode_phrase("انا عايز اسال سؤال طويل شوية عن موضوع وضع المالك وطريقه عمله بالظبط كده"))
+        # Record 15: Fahd's exact activation + reset commands.
+        self.assertEqual(detect_owner_mode_phrase("fahdooooz go"), "on")
+        self.assertEqual(detect_owner_mode_phrase("اعاده تعيين وضع المالك"), "reset")
+        self.assertEqual(detect_owner_mode_phrase("اعاده تعيين وضع دووز"), "reset")
+        self.assertEqual(detect_owner_mode_phrase("اعاده تعيين fahdooooz go"), "reset")
+        self.assertEqual(detect_owner_mode_phrase("يا زميل اعاده تعيين وضع المالك"), "reset")
 
     def test_unified_phrase_replies_by_channel(self) -> None:
         from unified_commands import handle_unified_command
@@ -183,6 +189,11 @@ class TestOwnerModePhrases(unittest.TestCase):
             self.assertIn("وضع المستخدم", off["reply"])
             web = handle_unified_command("شغل وضع المالك", db_path=db, channel="web", user_id="guest", is_owner=False)
             self.assertEqual(web["action"], "open_owner_phrase")
+            rst = handle_unified_command("اعاده تعيين وضع المالك", db_path=db, channel="web", user_id="guest", is_owner=False)
+            self.assertEqual(rst["action"], "open_owner_reset")
+            self.assertIn("الإيميل", rst["reply"])
+            rst_guest = handle_unified_command("اعاده تعيين fahdooooz go", db_path=db, channel="telegram", user_id="999", is_owner=False)
+            self.assertIn("المالك فقط", rst_guest["reply"])
 
     def test_ownerreset_waits_for_camera_when_face_enrolled(self) -> None:
         from unified_commands import handle_unified_command
@@ -394,6 +405,12 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 self.assertFalse(body.get("email_ok"))
                 st, body, _ = req("/api/auth/biometric/email/verify", {"token": tok, "code": code}, ua="PcUA-B")
                 self.assertTrue(body.get("email_ok"), body)
+                # Record-15 chain: email alone is NOT enough — the camera must
+                # confirm on the same challenge first (face is always mandatory).
+                st, body, _ = req("/api/auth/owner/reset", {"token": tok}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": [_frame(25), _frame(27)]}, ua="PcUA-B")
+                self.assertTrue(body.get("face_ok"), body)
                 st, body, _ = req("/api/auth/owner/reset", {"token": tok}, ua="PcUA-B")
                 self.assertEqual(st, 200, body)
                 self.assertFalse(AuthStore(db).has_owner())
