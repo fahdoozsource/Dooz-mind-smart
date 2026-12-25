@@ -100,6 +100,16 @@
 ## حالة الفحوصات والخطوة الجاية
 - **الخطوة الجاية:** بعد مراجعة المالك لـ **PR #1** والضغط على نشر/
 
+## دفعة جسر Drive — سجل 10 + دفعة 9 (حساب المالك في كل مكان) — PR12 (25-12-2026)
+- **إصلاح CI الأحمر (سجل 10):** السبب الجذري `router_memory.py:3146` خيط `_safe_bg_audit` (audit_lesson 5 جولات + `safe_web_search`) يكتب في tempdir الاختبار بعد الـteardown → `OSError: [Errno 39] Directory not empty` · الحل: `tests/__init__.py` بـ `os.environ.setdefault("DOOZ_DISABLE_BG_AUDIT","1")` (المفتاح موجود في الكود أصلاً) — 6 تشغيلات بالعلم المحلي كلها OK · PR12 أخضر (run 51752959096).
+- **فهم فهد المعدّل + تنفيذه (دفعة 9):** جهاز جديد = كلمة سر صغيرة يتفكر بها زميل فوراً (مش إيميل/حساب) · أمر في الشات يمسح حساب المالك ويعيد إنشاءه · مكان للمالك يدير كل ده · النسخ القديمة تُعرض قبل الحذف (لا مشكلة مسجلة لأي نسخة الآن → قائمة الحذف فاضية) · التطبيق = تصميم المشروع الرئيسي ويتحدث تلقائياً من جهتي.
+  - `auth.py`: جدول `owner_binding` (phrase_hash PBKDF2 + device_fp) · `set/verify_owner_passphrase` · `bind/unbind_owner_device` · `reset_owner_account` (يمسح المالك وجلساته ويبقي حسابات المستخدمين).
+  - `web_app.py`: `_owner_device_fp` = SHA-256(User-Agent) · التحدي في `_resolve_actor` (جلسة مالك من جهاز مغاير → مرفوضة مع `device_challenge`) · `POST /api/auth/owner/phrase` (قفل 5 محاولات) و`owner/passphrase` (جلسة+كلمة مرور) و`owner/unbind` · ربط الجهاز عند setup/login/phrase · status يعيد `device_challenge` و`passphrase_set`.
+  - `unified_commands.py`: `/ownerreset confirm` + `/ownercreate USERNAME PASSWORD` (بوابة `is_owner` = chat id بتاعه في تيليجرام).
+  - `ui/index.html`: بطاقة «جهاز المالك وكلمة التعرف» في الإعدادات + خانة التعرف في نافذة الدخول · `ui/app.js`: ربط الأزرار وحالة البطاقة.
+- الفحوصات: unittest **116/116 OK** (3 جديدة: دورة passphrase/reset · تحدي الجهاز HTTP كامل · أوامر الشات) · HTML div 143/143 متوازن · `node --check` OK · py_compile OK (ruff غير متوفر محلياً وغائب من CI).
+- مفتوح: مفاتيح GROQ_API_KEY/GEMINI_API_KEY · متطلبات APK التحديث الذاتي · موافقة فهد ودمجه PR12 · أوامر الشات تُرسل من تيليجرام الخاص ومسح رسالة البيانات بعد النجاح.
+
 ## دفعة جسر Drive — سجل 8/9 — ZiMiL v2.4.9 (25-12-2026)
 - **بوابة الصوت (طلب فهد: النداء صوت بس):** في مسار webhook بتيليجرام — أي رسالة نصية تُرد عليها عادي بدون نداء إطلاقاً؛ الرسالة الصوتية توقظ زميل فقط بعبارتي «رد يا زميل»/«بقول لك يا زميل» (بدون عبارة = صمت تام) مع رد ack مباشر أو تنفيذ tail العبارة. الملف: `web_app.py` (بعد `handle_bot_command`).
 - **الرد الصوتي (صوت مباشر):** عند تفعيل `/voice` + مالك + رد ≤600 حرف → TTS عربي (`synthesize_tts_gemini`) → `sendAudio` بصيغة صحيحة (parameter `mime_type` في `send_telegram_voice_bytes`) مع رجوع تلقائي للرد النصي عند أي فشل. الملفات: `web_app.py` + `telegram_bot.py`.

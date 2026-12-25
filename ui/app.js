@@ -1999,6 +1999,12 @@
           if (el('auth-setup-box')) el('auth-setup-box').style.display = (!d.has_owner && state.isOwner) ? 'flex' : 'none';
           if (el('auth-users-box')) el('auth-users-box').style.display = (d.has_owner && state.isOwner) ? 'flex' : 'none';
           if (el('logout-btn')) el('logout-btn').style.display = (d.auth_mode === 'session' || d.auth_mode === 'token') ? '' : 'none';
+          if (el('owner-phrase-card')) el('owner-phrase-card').style.display = d.passphrase_set ? '' : 'none';
+          if (el('owner-device-status')) {
+            el('owner-device-status').textContent = d.device_challenge
+              ? 'جهاز جديد — اكتب كلمة التعرف'
+              : (d.passphrase_set ? 'كلمة التعرف معيّنة ✓' : 'كلمة التعرف غير معيّنة');
+          }
           if (d.has_owner && state.isOwner && el('auth-users-list')) {
             const ur = await apiFetch('/api/auth/users');
             if (ur.ok) {
@@ -2092,6 +2098,34 @@
         if (!r.ok || !d.ok) { toast(d.error || 'تعذر إنشاء حساب المالك'); return; }
         el('setup-pass-input').value = '';
         toast('تم تفعيل حساب المالك بنجاح');
+        await boot();
+      };
+      el('owner-phrase-btn').onclick = async () => {
+        const phrase = el('owner-phrase-input').value;
+        const password = el('owner-phrase-pass').value;
+        const r = await apiFetch('/api/auth/owner/passphrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, phrase }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) { toast(d.error || 'تعذر تعيين كلمة التعرف'); return; }
+        el('owner-phrase-input').value = '';
+        el('owner-phrase-pass').value = '';
+        toast('تم تعيين كلمة التعرف ✓');
+        await loadAuthStatus();
+      };
+      el('owner-unbind-btn').onclick = async () => {
+        const r = await apiFetch('/api/auth/owner/unbind', { method: 'POST' });
+        const d = await r.json().catch(() => ({}));
+        toast((d && d.message) || 'تم فك ارتباط الجهاز');
+        await loadAuthStatus();
+      };
+      el('auth-phrase-btn').onclick = async () => {
+        const phrase = el('auth-phrase-input').value;
+        const r = await fetch('/api/auth/owner/phrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phrase }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) { el('auth-err').textContent = d.error || 'كلمة التعرف غير صحيحة'; return; }
+        el('auth-phrase-input').value = '';
+        el('auth-err').textContent = '';
+        closeAll();
+        toast('تم التعرف — أهلاً بك يا فهد 👑');
         await boot();
       };
       el('add-user-btn').onclick = async () => {

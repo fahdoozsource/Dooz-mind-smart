@@ -156,5 +156,130 @@ class TestAuthAndBackup(unittest.TestCase):
                 backup.drive_restore_backup(self.memory, "bad/id")
 
 
+
+class TestOwnerPhraseAndDevice(unittest.TestCase):
+    """Owner recognition phrase + device binding + chat reset (owner-everywhere spec)."""
+
+    def test_passphrase_binding_and_reset_lifecycle(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = AuthStore(Path(td) / "auth.sqlite3")
+            self.assertFalse(store.set_owner_passphrase("abc"))
+            self.assertTrue(store.set_owner_passphrase("salam2026"))
+            self.assertTrue(store.has_owner_passphrase())
+            self.assertTrue(store.verify_owner_passphrase("salam2026"))
+            self.assertFalse(store.verify_owner_passphrase("wrong-phrase"))
+            store.setup_owner("fahd", "pw-12345")
+            store.bind_owner_device("fp-phone")
+            self.assertEqual(store.owner_device_fp(), "fp-phone")
+            store.create_user("guest1", "pw-12345")
+            res = store.reset_owner_account()
+            self.assertTrue(res["ok"])
+            self.assertFalse(store.has_owner())
+            self.assertEqual(store.owner_device_fp(), "")
+            self.assertFalse(store.has_owner_passphrase())
+            usernames = [u["username"] for u in store.list_users()]
+            self.assertIn("guest1", usernames)
+            store.setup_owner("fahd-new", "pw-67890")
+            self.assertTrue(store.has_owner())
+            self.assertTrue(store.reset_owner_account()["ok"])
+            self.assertFalse(store.has_owner())
+
+    def test_owner_session_device_challenge_over_http(self) -> None:
+        import threading
+        import urllib.error
+        import urllib.request
+
+        from auth import SESSION_COOKIE_NAME
+        from web_app import create_server
+
+        with tempfile.TemporaryDirectory() as td:
+            server, _state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            def req(path, payload=None, cookie="", ua="PhoneUA-A"):
+                data = json.dumps(payload).encode() if payload is not None else None
+                r = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{path}",
+                    data=data,
+                    headers={"Content-Type": "application/json", "User-Agent": ua},
+                    method="POST" if payload is not None else "GET",
+                )
+                if cookie:
+                    r.add_header("Cookie", cookie)
+                try:
+                    with urllib.request.urlopen(r, timeout=15) as resp:
+                        raw = resp.read().decode() or "{}"
+                        return resp.status, json.loads(raw), resp.headers.get_all("Set-Cookie")
+                except urllib.error.HTTPError as e:
+                    raw = e.read().decode() or "{}"
+                    return e.code, json.loads(raw), []
+
+            try:
+                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                cookie = cks[0].split(";")[0] if cks else ""
+                self.assertTrue(cookie.startswith(SESSION_COOKIE_NAME + "="), cookie)
+
+                st, body, _ = req("/api/auth/status", cookie=cookie, ua="PhoneUA-A")
+                self.assertTrue(body.get("authenticated"))
+                self.assertTrue(body.get("is_owner"))
+                self.assertFalse(body.get("device_challenge"))
+
+                st, body, _ = req("/api/auth/status", cookie=cookie, ua="PcUA-B")
+                self.assertFalse(body.get("authenticated"))
+                self.assertTrue(body.get("device_challenge"))
+
+                st, body, _ = req(
+                    "/api/auth/owner/passphrase",
+                    {"password": "pw-12345", "phrase": "salam2026"},
+                    cookie=cookie,
+                    ua="PhoneUA-A",
+                )
+                self.assertEqual(st, 200, body)
+                self.assertTrue(body.get("ok"))
+
+                st, body, _ = req("/api/auth/owner/phrase", {"phrase": "nope99"}, ua="PcUA-B")
+                self.assertEqual(st, 401)
+
+                st, body, cks2 = req("/api/auth/owner/phrase", {"phrase": "salam2026"}, ua="PcUA-B")
+                self.assertEqual(st, 200, body)
+                cookie2 = cks2[0].split(";")[0] if cks2 else ""
+                self.assertTrue(cookie2.startswith(SESSION_COOKIE_NAME + "="), cookie2)
+
+                st, body, _ = req("/api/auth/status", cookie=cookie2, ua="PcUA-B")
+                self.assertTrue(body.get("authenticated"))
+                self.assertTrue(body.get("is_owner"))
+                self.assertFalse(body.get("device_challenge"))
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+
+    def test_owner_chat_reset_and_recreate_commands(self) -> None:
+        from unified_commands import handle_unified_command
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "u.sqlite3"
+            ref = handle_unified_command("/ownerreset", db_path=db, channel="telegram", user_id="999", is_owner=False)
+            self.assertIn("للمالك فقط", ref["reply"])
+            warn = handle_unified_command("/ownerreset", db_path=db, channel="telegram", user_id="999", is_owner=True)
+            self.assertIn("confirm", warn["reply"])
+            AuthStore(db).setup_owner("fahd", "pw-12345")
+            done = handle_unified_command(
+                "/ownerreset confirm", db_path=db, channel="telegram", user_id="999", is_owner=True
+            )
+            self.assertIn("تم مسح", done["reply"])
+            self.assertFalse(AuthStore(db).has_owner())
+            made = handle_unified_command(
+                "/ownercreate fahd2 pw-67890", db_path=db, channel="telegram", user_id="999", is_owner=True
+            )
+            self.assertIn("تم إنشاء", made["reply"])
+            store = AuthStore(db)
+            self.assertTrue(store.has_owner())
+            self.assertEqual(store.get_owner()["username"], "fahd2")
+
+
 if __name__ == "__main__":
     unittest.main()
