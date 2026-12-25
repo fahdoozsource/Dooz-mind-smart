@@ -49,7 +49,7 @@ def _api_routes() -> list[str]:
     return sorted(routes)
 
 
-# File-by-file notes: what each living file is for + who may touch it (v2.4.8 FILE_NOTES).
+# File-by-file notes: what each living file is for + who may touch it (v2.4.9 FILE_NOTES).
 FILE_NOTES: list[tuple[str, str]] = [
     ("agent.py", "وكيل CLI محلي — تنفيذ أوامر شيل بحماية: denylist + رفض محارف الحقن + shlex/shell=False + تأكيد يدوي."),
     ("agents.py", "سجل الـ16 وكيلاً الرسمي (AGENT_ROSTER) + توزيع المهام — المصدر الوحيد لعدد الوكلاء وأسمائهم."),
@@ -102,7 +102,7 @@ FILE_NOTES: list[tuple[str, str]] = [
     ("web_routes_hub.py", "طبقة توجيه Hub: يمرر إلى v250 ثم v260 (سلسلة boolean-return)."),
     ("v250_routes.py", "مسارات إصدار 2.5/2.6 + تمرير لـ v260."),
     ("v260_routes.py", "أحدث المسارات (wake/check, trends, security …)."),
-    ("telegram_bot.py", "بوت تيليجرام: استقبال، أوامر، تنصيف صوت، مع خصوصية صارمة."),
+    ("telegram_bot.py", "بوت تيليجرام: استقبال، أوامر، تفريغ صوت، مع خصوصية صارمة."),
     ("auth.py", "مصادقة المالك/المستخدم: PBKDF2-200k + جلسات SQLite + قفل مؤقت بعد 5 محاولات فاشلة."),
     ("backup.py", "نسخ احترافي محلي + Google Drive + استعادة آمنة (المالك فقط)."),
     ("privacy_packs.py", "حزم خصوصية وتنظيف متقدمة."),

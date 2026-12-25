@@ -33,7 +33,7 @@ BOT_COMMANDS = [
     {"command": "reset", "description": "بدء موضوع جديد"},
     {"command": "logo", "description": "رابط تنزيل شعار ZiMiL الرسمي"},
     {"command": "trends", "description": "رصد الترندات وما يبحث عنه الناس (فتّاش)"},
-    {"command": "wake", "description": "اختبار ذكاء النداء (يا زميلي vs الأصحاب)"},
+    {"command": "wake", "description": "اختبار ذكاء النداء الصارم («رد يا زميل» أو «بقول لك يا زميل» فقط)"},
     {"command": "ads", "description": "تجهيز حملة إعلانية كاملة (هوك+نص+فيديو+صورة)"},
     {"command": "build", "description": "قوالب بناء أولية (للمراجعة من المالك)"},
     {"command": "architect", "description": "وكيل بنّاء المخصص للمواقع والتطبيقات والألعاب والبرامج"},
@@ -188,7 +188,7 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
             if txt:
                 return txt, "groq-whisper"
         except Exception as exc:
-            _log.warning("تنصيف الصوت (groq): %s", type(exc).__name__)
+            _log.warning("تفريغ الصوت (groq): %s", type(exc).__name__)
     gem_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if gem_key:
         try:
@@ -196,7 +196,7 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
             if txt:
                 return txt, "gemini-stt"
         except Exception as exc:
-            _log.warning("تنصيف الصوت (gemini): %s", type(exc).__name__)
+            _log.warning("تفريغ الصوت (gemini): %s", type(exc).__name__)
     return "", "none"
 
 
@@ -209,7 +209,9 @@ def send_telegram_reply(token: str, chat_id: str, text: str) -> bool:
     return bool(res.get("ok"))
 
 
-def send_telegram_voice_bytes(token: str, chat_id: str, audio_bytes: bytes, filename: str = "reply.mp3") -> bool:
+def send_telegram_voice_bytes(
+    token: str, chat_id: str, audio_bytes: bytes, filename: str = "reply.mp3", mime_type: str = "audio/mpeg"
+) -> bool:
     """Send optional Arabic TTS reply as Telegram audio/voice message."""
     if not token or not chat_id or not audio_bytes:
         return False
@@ -218,7 +220,7 @@ def send_telegram_voice_bytes(token: str, chat_id: str, audio_bytes: bytes, file
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n".encode("utf-8"),
         (
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"{filename}\"\r\n"
-            f"Content-Type: audio/mpeg\r\n\r\n"
+            f"Content-Type: {mime_type}\r\n\r\n"
         ).encode("utf-8") + audio_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8"),
     ]
     req = urllib.request.Request(

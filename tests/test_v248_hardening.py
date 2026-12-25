@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.8")
+        self.assertEqual(config.APP_VERSION, "2.4.9")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.4.8")
+        self.assertEqual(pkg["version"], "2.4.9")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.4.8", sw)
-        self.assertIn("(v2.4.8)", sw)
+        self.assertIn("zimil-v2.4.9", sw)
+        self.assertIn("(v2.4.9)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.4.8", idx)
+        self.assertIn("v2.4.9", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -280,7 +280,7 @@ class TestV248DocsUnified16(unittest.TestCase):
     def test_continuity_and_handoff_archive(self) -> None:
         cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
         self.assertIn("16 وكيلاً", cont)
-        self.assertIn("v2.4.8", cont)
+        self.assertIn("v2.4.9", cont)
         self.assertIn("رد يا زميل", cont)
 
         hand = Path("HANDOFF.md").read_text(encoding="utf-8")
@@ -409,6 +409,63 @@ class TestV248TgPollSilencePattern(unittest.TestCase):
         token = explain_termux_error("telegram_bot_token unauthorized 401")
         self.assertTrue(token["matched"])
         self.assertEqual(token["importance"], "critical_must")
+
+
+class TestV248DeferredFixes(unittest.TestCase):
+    """Deferred fixes (bridge record 7): tg_poll offset-after-success + /wake strict desc + «تفريغ» typo."""
+
+    def test_tg_poll_offset_advances_only_after_successful_forward(self) -> None:
+        src = Path("scripts/tg_poll.py").read_text(encoding="utf-8")
+        fwd = src.find("_forward_local(upd")
+        adv = src.find("offset = uid + 1")
+        self.assertGreater(fwd, 0)
+        self.assertGreater(adv, fwd, "offset must advance only after a successful forward")
+        self.assertIn("retry_backoff_s = 10", src)
+
+    def test_wake_bot_command_uses_strict_new_format(self) -> None:
+        from telegram_bot import BOT_COMMANDS
+
+        wake = next(c for c in BOT_COMMANDS if c["command"] == "wake")
+        self.assertIn("«رد يا زميل»", wake["description"])
+        self.assertIn("«بقول لك يا زميل»", wake["description"])
+        self.assertNotIn("يا زميلي", wake["description"])
+
+    def test_voice_log_uses_tafreeq_not_tanseeff(self) -> None:
+        self.assertNotIn("تنصيف", Path("telegram_bot.py").read_text(encoding="utf-8"))
+        self.assertNotIn("تنصيف", Path("scripts/gen_handoff.py").read_text(encoding="utf-8"))
+        self.assertIn("تفريغ الصوت", Path("telegram_bot.py").read_text(encoding="utf-8"))
+
+
+class TestV249VoiceWakeOwner(unittest.TestCase):
+    """v2.4.9: voice-only wake gating + telegram voice replies + owner directive (bridge records 8-9)."""
+
+    def test_webhook_voice_gated_by_strict_wake_only(self) -> None:
+        src = Path("web_app.py").read_text(encoding="utf-8")
+        i_cmd = src.find("handle_bot_command(txt_tg")
+        i_gate = src.find('if parsed_tg.get("input_type") == "voice":')
+        self.assertGreater(i_cmd, 0)
+        self.assertGreater(i_gate, i_cmd, "voice gate must come after commands")
+        i_wake = src.find("evaluate_wake_intent(txt_tg)", i_gate)
+        self.assertGreater(i_wake, i_gate, "voice branch must run the strict wake evaluator")
+        self.assertIn('"wake": "silenced"', src)
+
+    def test_telegram_voice_reply_wiring(self) -> None:
+        src = Path("web_app.py").read_text(encoding="utf-8")
+        self.assertIn("send_telegram_voice_bytes(", src)
+        self.assertIn('prefs_tg["voice_reply"]', src)
+        self.assertIn('"voice_sent": sent_voice_tg', src)
+        tb = Path("telegram_bot.py").read_text(encoding="utf-8")
+        self.assertIn('mime_type: str = "audio/mpeg"', tb)
+
+    def test_owner_directive_markers(self) -> None:
+        d = Path("system_directive.txt").read_text(encoding="utf-8")
+        self.assertIn("ملف المالك (فهد)", d)
+        self.assertIn("البث أولًا بأول", d)
+        self.assertIn("المراجعة الخُماسية", d)
+        self.assertIn("زميل يتعلّم ويحفظ ذاكرته الخاصة", d)
+        w = Path("DOOZ_WORKFLOW.md").read_text(encoding="utf-8")
+        self.assertIn("ملف المالك (فهد)", w)
+        self.assertIn("بلا «تم» قبل تحقق", w)
 
 
 if __name__ == "__main__":

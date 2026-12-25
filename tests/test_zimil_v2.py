@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.4.8")
+        self.assertEqual(config.APP_VERSION, "2.4.9")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -331,7 +331,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.4.8")
+        self.assertEqual(health["version"], "2.4.9")
         self.assertEqual(health["tools_count"], 24)
 
         st, ag = self._req("GET", "/api/agents")
@@ -874,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.4.8", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.4.9", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1048,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.8")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.4.9")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1376,23 +1376,32 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("بروتوكول المراجعة الداخلية المستمرة", sd_txt)
         self.assertIn("3 خيارات جاهزة", sd_txt)
 
-        # 4) Telegram webhook handles REAL voice notes via mocked download+STT cleanly (guest isolated)
-        with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "123:TESTTOKEN"}, clear=False), \
-             patch("telegram_bot._download_voice_bytes", return_value=(b"OggSfake", ".ogg")), \
-             patch("telegram_bot.transcribe_voice_note", return_value=("مرحبا يا زميل", "groq-whisper")), \
-             patch("telegram_bot.send_telegram_reply", return_value=True):
-            req = urllib.request.Request(
-                f"http://127.0.0.1:{self.port}/api/telegram/webhook",
-                data=json.dumps({"message": {"chat": {"id": 424242}, "voice": {"file_id": "abc123"}}}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                tg_v = json.loads(resp.read().decode("utf-8"))
+        # 4) Voice notes are STRICTLY wake-gated (v2.4.9 per Fahd): no phrase -> silent,
+        #    with «رد يا زميل» -> normal STT reply. (Text stays free-form elsewhere.)
+        def _post_voice(transcript: str) -> dict:
+            with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "123:TESTTOKEN"}, clear=False), \
+                 patch("telegram_bot._download_voice_bytes", return_value=(b"OggSfake", ".ogg")), \
+                 patch("telegram_bot.transcribe_voice_note", return_value=(transcript, "groq-whisper")), \
+                 patch("telegram_bot.send_telegram_reply", return_value=True):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{self.port}/api/telegram/webhook",
+                    data=json.dumps({"message": {"chat": {"id": 424242}, "voice": {"file_id": "abc123"}}}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+
+        tg_v = _post_voice("مرحبا يا زميل")
         self.assertTrue(tg_v["ok"])
         self.assertEqual(tg_v["input_type"], "voice")
-        self.assertEqual(tg_v["stt"], "groq-whisper")
-        self.assertIn("سمعتك", tg_v["reply"])
+        self.assertEqual(tg_v.get("wake"), "silenced")
+
+        tg_w = _post_voice("رد يا زميل مرحبا بك")
+        self.assertTrue(tg_w["ok"])
+        self.assertEqual(tg_w["input_type"], "voice")
+        self.assertEqual(tg_w["stt"], "groq-whisper")
+        self.assertIn("سمعتك", tg_w["reply"])
 
         # 5) dooz tg-hook helper script wired in dooz.sh
         self.assertTrue(Path("scripts/tg_setup.py").is_file())
@@ -1605,7 +1614,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.4.8")
+        self.assertEqual(config.APP_VERSION, "2.4.9")
         self.assertEqual(len(agents.AGENT_ROSTER), 16)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
@@ -1627,7 +1636,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.4.8", own)
+            self.assertIn("v2.4.9", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1789,7 +1798,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.4.8", md)
+        self.assertIn("ZiMiL v2.4.9", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -2314,7 +2323,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         import config
         # 1) Canonical theme config (balanced medium sky-blue + subtle Egyptian tricolor)
         t = config.BRAND_THEME
-        self.assertEqual(config.APP_VERSION, "2.4.8")
+        self.assertEqual(config.APP_VERSION, "2.4.9")
         self.assertEqual(t["sky_primary"], "#339ec9")
         self.assertEqual(t["eg_red"], "#ce1126")
 
@@ -2331,7 +2340,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("brand-eg-sig", idx)
-        self.assertIn("v2.4.8", idx)
+        self.assertIn("v2.4.9", idx)
 
         cap = json.loads(Path("android/capacitor.config.json").read_text(encoding="utf-8"))
         self.assertEqual(cap["plugins"]["StatusBar"]["backgroundColor"], "#247fa5")
