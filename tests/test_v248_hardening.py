@@ -411,5 +411,30 @@ class TestV248TgPollSilencePattern(unittest.TestCase):
         self.assertEqual(token["importance"], "critical_must")
 
 
+class TestV248DeferredFixes(unittest.TestCase):
+    """Deferred fixes (bridge record 7): tg_poll offset-after-success + /wake strict desc + «تفريغ» typo."""
+
+    def test_tg_poll_offset_advances_only_after_successful_forward(self) -> None:
+        src = Path("scripts/tg_poll.py").read_text(encoding="utf-8")
+        fwd = src.find("_forward_local(upd")
+        adv = src.find("offset = uid + 1")
+        self.assertGreater(fwd, 0)
+        self.assertGreater(adv, fwd, "offset must advance only after a successful forward")
+        self.assertIn("retry_backoff_s = 10", src)
+
+    def test_wake_bot_command_uses_strict_new_format(self) -> None:
+        from telegram_bot import BOT_COMMANDS
+
+        wake = next(c for c in BOT_COMMANDS if c["command"] == "wake")
+        self.assertIn("«رد يا زميل»", wake["description"])
+        self.assertIn("«بقول لك يا زميل»", wake["description"])
+        self.assertNotIn("يا زميلي", wake["description"])
+
+    def test_voice_log_uses_tafreeq_not_tanseeff(self) -> None:
+        self.assertNotIn("تنصيف", Path("telegram_bot.py").read_text(encoding="utf-8"))
+        self.assertNotIn("تنصيف", Path("scripts/gen_handoff.py").read_text(encoding="utf-8"))
+        self.assertIn("تفريغ الصوت", Path("telegram_bot.py").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
