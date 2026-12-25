@@ -720,7 +720,9 @@
           if (probe.startsWith(pre)) { probe = probe.slice(pre.length).trim(); break; }
         }
         const offs = ['وضع مستخدم', 'وضع المستخدم', 'ارجع وضع مستخدم', 'رجعني وضع مستخدم', 'الغاء وضع المالك', 'خروج من وضع المالك', 'شيل وضع المالك', 'user mode'];
-        const ons = ['وضع المالك', 'وضع مالك', 'فعل وضع المالك', 'شغل وضع المالك', 'شغلي وضع المالك', 'افتح وضع المالك', 'تفعيل وضع المالك', 'owner mode', 'وضع دووز', 'وضع دوز', 'شغل وضع دووز', 'فعل وضع دووز', 'dooz mode'];
+        const ons = ['وضع المالك', 'وضع مالك', 'فعل وضع المالك', 'شغل وضع المالك', 'شغلي وضع المالك', 'افتح وضع المالك', 'تفعيل وضع المالك', 'owner mode', 'وضع دووز', 'وضع دوز', 'شغل وضع دووز', 'فعل وضع دووز', 'dooz mode', 'fahdooooz go'];
+        const resetTargets = ['وضع المالك', 'وضع مالك', 'وضع دووز', 'وضع دوز', 'fahdooooz go', 'fahdooooz'];
+        if (probe.includes(normalizeOwnerSwitchText('اعاده تعيين')) && resetTargets.some((t) => probe.includes(normalizeOwnerSwitchText(t)))) return 'reset';
         for (const p of offs) { const pn = normalizeOwnerSwitchText(p); if (probe === pn || probe.startsWith(pn + ' ') || probe.startsWith(pn + '،')) return 'off'; }
         for (const p of ons) { const pn = normalizeOwnerSwitchText(p); if (probe === pn || probe.startsWith(pn + ' ') || probe.startsWith(pn + '،')) return 'on'; }
         if (probe.split(' ').length <= 6) {
@@ -752,6 +754,7 @@
         // Fahd: the camera opens BY ITSELF — no capture button needed.
         setTimeout(() => { if (bioState.token && !bioState.busy) bioConfirmCamera(); }, 150);
       }
+      window.addEventListener('zimil:owner-reset', () => { bioStart('owner_reset'); });
       async function bioStart(action, presetToken) {
         bioState.action = action || 'owner_on';
         bioState.faceOk = false; bioState.voiceOk = false; bioState.emailOk = false;
@@ -792,10 +795,8 @@
       }
       async function bioCameraFrames() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('الكاميرا غير متاحة في هذا المتصفح');
-        if (!bioState.stream) bioState.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+        await bioEnsureStream();
         const video = el('owner-cam-video');
-        video.srcObject = bioState.stream; video.style.display = '';
-        await video.play().catch(() => {});
         await new Promise((res) => setTimeout(res, 350));
         const f1 = captureFaceFrame(video);
         bioStatus('تمام.. حرّك وشك سنة صغيرة كده ↙↗');
@@ -816,17 +817,21 @@
             bioStatus('لسه مفيش بصمة وش متسجلة — اكتب كلمة التعرف وادخل المالك، وبعدين هنسجّل بصمة وشك من الإعدادات.');
             return;
           }
-          bioStatus('📷 الكاميرا مفتوحة… بص قدامها');
-          const frames = await bioCameraFrames();
+          bioStatus('📷🎙️ الكاميرا والمايك مفتوحين مع بعض… بص قدامها وقول أي حاجة بصوتك');
+          const liveStream = await bioEnsureStream();
           const sb = el('owner-cam-stop-btn'); if (sb) sb.style.display = '';
+          const recHandle = bioStartRecorder(liveStream); // mic records WHILE the camera looks
+          const frames = await bioCameraFrames();
+          const voiceBlob = await bioRecorderBlob(recHandle);
           if (!bioState.faceEnrolled && state.isOwner && state.hasOwner) {
             const r = await fetch('/api/auth/biometric/face/enroll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ frames }) });
             const d = await r.json().catch(() => ({}));
             if (!r.ok || !d.ok) { bioStatus(d.error || 'تعذر تسجيل بصمة الوش'); return; }
             state.faceEnrolled = true; bioState.faceEnrolled = true; bioState.faceOk = true;
-            bioStatus('✅ بصمة وشك اتحفظت على السيرفر — دلوقتي صوتك…');
+            bioStatus('✅ بصمة وشك اتحفظت على السيرفر — بنراجع صوتك اللي اتسجل مع الكاميرا…');
             showBiometricBox();
-            setTimeout(() => bioRecordVoice(true), 500);
+            if (voiceBlob) await bioSendVoiceBlob(voiceBlob, '');
+            else bioRecordVoice(true);
             return;
           }
           const r = await fetch('/api/auth/biometric/face/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token, frames }) });
@@ -834,8 +839,10 @@
           if (d.voice_training) bioVoiceStatus(d.voice_training);
           if (r.ok && d.face_ok) {
             bioState.faceOk = true; bioState.voiceNeeded = !!d.voice_needed;
+            if (d.voice_ready) bioState.voiceNeeded = true;
             showBiometricBox();
-            bioStatus('✅ اتأكدت بالكاميرا يا فهد — دلوقتي صوتك…');
+            bioStatus('✅ الوش اتأكد — بنراجع صوتك اللي اتسجل معاه في نفس اللحظة…');
+            if (voiceBlob) { await bioSendVoiceBlob(voiceBlob, ''); return; }
             setTimeout(() => bioRecordVoice(true), 500);
           } else if (d.locked) {
             bioState.faceOk = false; bioState.token = '';
@@ -877,6 +884,70 @@
         }
         return arrayBufferToBase64(bytes.buffer);
       }
+      async function bioEnsureStream() {
+        if (!bioState.stream) bioState.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+        const video = el('owner-cam-video');
+        video.srcObject = bioState.stream; video.style.display = '';
+        await video.play().catch(() => {});
+        return bioState.stream;
+      }
+      function bioStartRecorder(stream) {
+        try {
+          const chunks = [];
+          const rec = new MediaRecorder(stream);
+          rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+          const done = new Promise((res) => { rec.onstop = () => res(); });
+          rec.start();
+          return { rec, chunks, done, t0: Date.now() };
+        } catch (e) { return null; }
+      }
+      async function bioRecorderBlob(handle) {
+        if (!handle) return null;
+        const waitMs = Math.max(0, 3000 - (Date.now() - handle.t0));
+        if (waitMs) await new Promise((r) => setTimeout(r, waitMs));
+        try { handle.rec.stop(); } catch (e) {}
+        await handle.done;
+        return new Blob(handle.chunks, { type: handle.rec.mimeType || 'audio/webm' });
+      }
+      async function bioBlobToWavB64(blob) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ac = new AC();
+        try {
+          const audio = await ac.decodeAudioData((await blob.arrayBuffer()).slice(0));
+          return await audioBufferToWavB64(audio);
+        } finally { await ac.close().catch(() => {}); }
+      }
+      function bioHandleVoiceResponse(r, d) {
+        if (d.voice_training) bioVoiceStatus(d.voice_training);
+        if (d.voice_ok) bioState.voiceOk = true;
+        if (d.locked) {
+          bioState.token = ''; bioState.faceOk = false; bioState.voiceOk = false;
+          bioStatus((d.lock_message || '⛔ اتقفل التحدي — ابدأ من جديد.') + (bioState.action === 'owner_reset' ? ' أو كمّل بكود الإيميل من خانة إعادة التعيين.' : ''));
+          toast('⛔ محاولات صوت غلط كتير — ابدأ من جديد');
+        } else if (r.ok && d.ok) {
+          if (d.mode === 'enroll') {
+            bioStatus('🎙️ ' + ((d.voice_training && d.voice_training.message) || 'اتحفظت عينة صوتك'));
+          } else {
+            bioStatus('🎙️ صوتك اتعرف (' + Math.round((d.score || 0) * 100) + '%) ✓');
+          }
+          if (d.voice_training && d.voice_training.ready) toast('تمام صوتك معروف ومميز جدا ✅');
+          if (bioState.action === 'owner_on' && (d.mode === 'verify' || !bioState.voiceNeeded || (d.voice_training && d.voice_training.ready))) {
+            const pin = el('auth-phrase-input');
+            if (pin && pin.value.trim()) { el('auth-phrase-btn').click(); }
+            else if (pin) { pin.focus(); }
+          }
+        } else {
+          bioStatus(((d.error || 'ما قدرتش أقرا الصوت — جرّب تاني أقرب للمايك.') + ' خليك معايا… اضغط «🎙️ سجّل صوتي» وجرّب تاني.') + (typeof d.attempts_left === 'number' ? ` (باقي ${d.attempts_left} محاولات)` : ''));
+        }
+      }
+      async function bioSendVoiceBlob(blob, mood) {
+        let wav_b64 = '';
+        try { wav_b64 = await bioBlobToWavB64(blob); }
+        catch (e) { bioStatus('المتصفح ما عرفش يحوّل التسجيل — جرّب Chrome الحديث.'); return; }
+        const r = await fetch('/api/auth/biometric/voice/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token, wav_b64, mood: mood || '' }) });
+        const d = await r.json().catch(() => ({}));
+        bioHandleVoiceResponse(r, d);
+      }
       async function bioRecordVoice(auto) {
         if (bioState.busy) return;
         bioState.busy = true;
@@ -900,41 +971,7 @@
           await new Promise((r) => setTimeout(r, 3000));
           rec.stop(); await done;
           if (ownStream) stream.getTracks().forEach((t) => t.stop());
-          let wav_b64 = '';
-          try {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            const ac = new AC();
-            const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-            const audio = await ac.decodeAudioData((await blob.arrayBuffer()).slice(0));
-            wav_b64 = await audioBufferToWavB64(audio);
-            await ac.close().catch(() => {});
-          } catch (e) {
-            bioStatus('المتصفح ما عرفش يحوّل التسجيل — جرّب Chrome الحديث.');
-            return;
-          }
-          const r = await fetch('/api/auth/biometric/voice/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token, wav_b64, mood }) });
-          const d = await r.json().catch(() => ({}));
-          if (d.voice_training) bioVoiceStatus(d.voice_training);
-          if (d.voice_ok) bioState.voiceOk = true;
-          if (d.locked) {
-            bioState.token = ''; bioState.faceOk = false; bioState.voiceOk = false;
-            bioStatus(d.lock_message || '⛔ اتقفل التحدي — ابدأ من جديد.');
-            toast('⛔ محاولات صوت غلط كتير — ابدأ من جديد');
-          } else if (r.ok && d.ok) {
-            if (d.mode === 'enroll') {
-              bioStatus('🎙️ ' + ((d.voice_training && d.voice_training.message) || 'اتحفظت عينة صوتك'));
-            } else {
-              bioStatus('🎙️ صوتك اتعرف (' + Math.round((d.score || 0) * 100) + '%) ✓');
-            }
-            if (d.voice_training && d.voice_training.ready) toast('تمام صوتك معروف ومميز جدا ✅');
-            if (bioState.action === 'owner_on' && (d.mode === 'verify' || (d.voice_training && d.voice_training.ready))) {
-              const pin = el('auth-phrase-input');
-              if (pin && pin.value.trim()) { el('auth-phrase-btn').click(); }
-              else if (pin) { pin.focus(); }
-            }
-          } else {
-            bioStatus((d.error || 'ما قدرتش أقرا الصوت — جرّب تاني أقرب للمايك.') + (typeof d.attempts_left === 'number' ? ` (باقي ${d.attempts_left} محاولات)` : ''));
-          }
+          await bioSendVoiceBlob(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), mood);
         } catch (err) {
           bioStatus('تعذر التسجيل الصوتي: ' + (err.message || err));
         } finally { bioState.busy = false; }
@@ -957,7 +994,14 @@
             await boot();
             return;
           }
-          addMessageElement('model', '🔑 تمام يا فهد — اكتب كلمة التعرف كتابةً، والكاميرا هتفتح وتتأكد لوحدها وبعدها صوتك، وهيتفعّل فوراً.');
+          if (ownerSwitch === 'reset') {
+            addMessageElement('model', '♻️ تمام يا فهد — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، وبعدين كود الإيميل، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت.');
+            openModal('modal-auth');
+            await bioStart('owner_reset');
+            const resetBtn = el('owner-reset-btn'); if (resetBtn) resetBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+          }
+          addMessageElement('model', '🔑 تمام يا فهد — اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض ويتأكدوا مع بعض، وهيتفعّل فوراً.');
           const phraseCard = el('owner-phrase-card'); if (phraseCard) phraseCard.style.display = '';
           openModal('modal-auth');
           await bioStart('owner_on');

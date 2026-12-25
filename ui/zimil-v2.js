@@ -1744,9 +1744,26 @@
         // hear «وضع المالك», ask for the secret word (voice or typed), open the gate.
         const _saidNorm = String(said).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا');
         const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
-        const _isOwnerOn = !_isOwnerOff && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك'));
+        const _isOwnerReset = _saidNorm.includes('اعاده تعيين') && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz'));
+        const _isOwnerOn = !_isOwnerOff && !_isOwnerReset && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz go'));
+        if (_isOwnerReset) {
+          const resetMsg = 'تمام يا فهد ♻️ إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول مع بعض، وبعدين كود الإيميل، وبعدين التنفيذ — هفتح خانة إعادة التعيين دلوقتي.';
+          zEl('zlive-transcript').textContent = 'ZiMiL: ' + resetMsg;
+          zEl('zlive-status').textContent = resetMsg;
+          speakLiveReply(resetMsg);
+          liveActive = false;
+          try { if (liveRec) liveRec.stop(); } catch (_) {}
+          setTimeout(() => {
+            try { liveOv.classList.remove('open'); } catch (_) {}
+            const m = document.getElementById('modal-auth'); if (m) m.classList.add('open');
+            const ov = document.getElementById('overlay'); if (ov) ov.classList.add('open');
+            const rb = document.getElementById('owner-reset-btn'); if (rb) rb.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            window.dispatchEvent(new CustomEvent('zimil:owner-reset'));
+          }, 700);
+          return;
+        }
         if (_isOwnerOn) {
-          const askMsg = 'تمام يا فهد 👑 علشان أشغّل وضع المالك: اكتب كلمة التعرف كتابةً، والكاميرا هتتأكد من وشك لوحدها وبعدها هأكّد بصمة صوتك — هفتحهالك دلوقتي.';
+          const askMsg = 'تمام يا فهد 👑 علشان أشغّل وضع المالك: اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض — بص وقول أي حاجة بصوتك، وهأكد الاتنين مع بعض — هفتحهالك دلوقتي.';
           zEl('zlive-transcript').textContent = 'ZiMiL: ' + askMsg;
           zEl('zlive-status').textContent = askMsg;
           speakLiveReply(askMsg);
