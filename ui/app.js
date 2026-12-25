@@ -745,6 +745,19 @@
           if (sel && miss.length) sel.value = miss[0];
         }
       }
+      function detectGuestModeText(t) {
+        let probe = normalizeOwnerSwitchText(t);
+        if (!probe) return null;
+        for (const pre of ['رد يا زميل ', 'بقول لك يا زميل ', 'بقولك يا زميل ', 'يا زميل ']) {
+          if (probe.startsWith(pre)) { probe = probe.slice(pre.length).trim(); break; }
+        }
+        const offs = ['الغاء وضع الضيف', 'إلغاء وضع الضيف', 'خرج من وضع الضيف', 'رجعني من وضع الضيف'];
+        const ons = ['وضع الضيف', 'فعل وضع الضيف', 'شغل وضع الضيف', 'تفعيل وضع الضيف'];
+        const hit = (arr) => arr.some((x) => { const pn = normalizeOwnerSwitchText(x); return probe === pn || probe.startsWith(pn + ' ') || probe.includes(pn); });
+        if (hit(offs)) return 'off';
+        if (hit(ons)) return 'on';
+        return null;
+      }
       function showBiometricBox() {
         const c = el('owner-biometric-card'); if (c) c.style.display = '';
         const vb = el('owner-voice-box'); if (vb) vb.style.display = bioState.faceOk ? '' : 'none';
@@ -934,6 +947,7 @@
             showBiometricBox();
             bioStatus('✅ الوش اتأكد — بنراجع صوتك اللي اتسجل معاه في نفس اللحظة…');
             if (voiceBlob) { await bioSendVoiceBlob(voiceBlob, ''); return; }
+            maybeGuestSubmit();
             setTimeout(() => bioRecordVoice(true), 500);
           } else if (d.locked) {
             bioState.faceOk = false; bioState.token = '';
@@ -1022,6 +1036,7 @@
             bioStatus('🎙️ صوتك اتعرف (' + Math.round((d.score || 0) * 100) + '%) ✓');
           }
           if (d.voice_training && d.voice_training.ready) toast('تمام صوتك معروف ومميز جدا ✅');
+          maybeGuestSubmit();
           if (bioState.action === 'owner_on' && (d.mode === 'verify' || !bioState.voiceNeeded || (d.voice_training && d.voice_training.ready))) {
             const pin = el('auth-phrase-input');
             if (pin && pin.value.trim()) { el('auth-phrase-btn').click(); }
@@ -1071,9 +1086,110 @@
         } finally { bioState.busy = false; }
       }
 
+      function hideGuestEl(id, show) { const n = el(id); if (n) n.style.display = show ? '' : 'none'; }
+      function applyGuestLock() {
+        const gm = state.guestMode;
+        const locked = Boolean(gm && gm.active);
+        const banner = el('guest-lock-banner');
+        if (banner) banner.style.display = locked ? '' : 'none';
+        if (!locked) {
+          for (const id of ['btn-settings', 'btn-account', 'btn-zimil-hub', 'btn-tools', 'btn-top-menu', 'btn-memory', 'btn-git', 'btn-live-voice-open', 'btn-tts', 'btn-new-chat']) hideGuestEl(id, true);
+          if (el('btn-usage')) el('btn-usage').style.display = state.isOwner ? '' : 'none';
+          return;
+        }
+        const allowed = gm.allowed || [];
+        const names = { chat: 'المحادثة', voice: 'الصوت المباشر', memory: 'الذاكرة', tools: 'الأدوات', pages: 'الصفحات' };
+        if (el('guest-lock-scopes')) el('guest-lock-scopes').textContent = allowed.map((s) => names[s] || s).join('، ') || 'لا شيء بعد';
+        hideGuestEl('btn-settings', false);
+        hideGuestEl('btn-account', false);
+        hideGuestEl('btn-usage', false);
+        hideGuestEl('btn-zimil-hub', allowed.includes('pages'));
+        hideGuestEl('btn-tools', allowed.includes('tools'));
+        hideGuestEl('btn-top-menu', allowed.includes('tools'));
+        hideGuestEl('btn-git', allowed.includes('tools'));
+        hideGuestEl('btn-memory', allowed.includes('memory'));
+        hideGuestEl('btn-live-voice-open', allowed.includes('voice'));
+        hideGuestEl('btn-tts', allowed.includes('voice'));
+        hideGuestEl('btn-new-chat', allowed.includes('chat'));
+      }
+      function fillGuestSettings() {
+        const gm = state.guestMode;
+        if (!gm) return;
+        const btn = el('guest-save-btn');
+        const st = el('guest-mode-status');
+        if (gm.active) {
+          for (const s of ['chat', 'voice', 'memory', 'tools', 'pages']) {
+            const c = el('guest-scope-' + s);
+            if (c) c.checked = (gm.allowed || []).includes(s);
+          }
+          if (btn) btn.textContent = '🔓 إلغاء وضع الضيف (ببصمتك)';
+          if (st) st.textContent = '🔒 وضع الضيف مفعّل على الجهاز ده حالياً — الفك ببصمة المالك.';
+        } else {
+          if (btn) btn.textContent = '🔒 تفعيل وضع الضيف على الجهاز ده';
+          if (st) st.textContent = state.isOwner ? 'وضع الضيف مش مفعّل على الجهاز ده.' : '';
+        }
+      }
+      function guestAllowedFromBoxes() {
+        return ['chat', 'voice', 'memory', 'tools', 'pages'].filter((s) => { const c = el('guest-scope-' + s); return c && c.checked; });
+      }
+      async function submitGuestToggle() {
+        const pend = bioState.guestPending;
+        if (!pend) return;
+        const r = await fetch('/api/auth/guest', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: pend.enabled, allowed: pend.allowed, biometric_token: bioState.token || '' }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) {
+          bioState.guestPending = null;
+          toast(pend.enabled ? '🔒 وضع الضيف اتفعّل على الجهاز ده' : '🔓 اتشال وضع الضيف');
+          bioStatus(pend.enabled ? '🔒 وضع الضيف شغال — وصول الجهاز ده متحدد دلوقتي.' : '🔓 وضع الضيف اتشال — كل حاجة رجعت.');
+          await loadAuthStatus();
+        } else {
+          bioStatus(d.error || 'تعذر تنفيذ وضع الضيف');
+        }
+      }
+      function maybeGuestSubmit() {
+        if (bioState.action !== 'guest_toggle' || !bioState.guestPending) return;
+        if (bioState.faceOk && (!bioState.voiceNeeded || bioState.voiceOk)) submitGuestToggle();
+      }
+      async function startGuestToggleFlow(enabled, allowed) {
+        bioState.guestPending = { enabled: Boolean(enabled), allowed: allowed || [] };
+        if (state.faceEnrolled) {
+          openModal('modal-auth');
+          await bioStart('guest_toggle');
+          bioStatus(enabled ? '🔒 أكّد ببصمتك (كاميرا+صوت) لتفعيل وضع الضيف على الجهاز ده…' : '🔓 أكّد ببصمتك (كاميرا+صوت) لإلغاء وضع الضيف…');
+        } else {
+          await submitGuestToggle();
+        }
+      }
+      async function handleGuestPhrase(mode) {
+        if (mode === 'off' && state.guestMode && state.guestMode.active) {
+          openModal('modal-auth');
+          await startGuestToggleFlow(false, state.guestMode.allowed || []);
+          return;
+        }
+        openModal('modal-settings');
+        setTimeout(() => { const gb = el('guest-mode-box'); if (gb) gb.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 300);
+      }
+      window.addEventListener('zimil:guest-mode', (e) => { handleGuestPhrase((e.detail && e.detail.mode) || 'on'); });
+
       async function sendMessage() {
         const text = promptInput.value.trim();
         if (!text || state.sending) return;
+        const guestSwitch = detectGuestModeText(text);
+        if (guestSwitch) {
+          promptInput.value = '';
+          autoGrow();
+          addMessageElement('user', text);
+          if (guestSwitch === 'off' && state.guestMode && state.guestMode.active) {
+            addMessageElement('model', '🔓 تمام يا فهد — فك قفل وضع الضيف محتاج تأكيد بصمتك (الكاميرا والصوت بيفتحوا دلوقتي).');
+          } else {
+            addMessageElement('model', '🔒 وضع الضيف: حدّد الأماكن المسموحة وفعّله من إعدادات المالك ← «وضع الضيف» (التفعيل والفك ببصمتك). فتحتها لك دلوقتي.');
+          }
+          await handleGuestPhrase(guestSwitch);
+          return;
+        }
         const ownerSwitch = detectOwnerModeText(text);
         if (ownerSwitch) {
           promptInput.value = '';
@@ -2404,6 +2520,9 @@
               : (d.passphrase_set ? 'كلمة التعرف معيّنة ✓' : 'كلمة التعرف غير معيّنة');
           }
           if (el('owner-email-status') && d.recovery_email_set) el('owner-email-status').textContent = '📧 إيميل الاسترداد محفوظ على السيرفر ✓';
+          state.guestMode = d.guest_mode || null;
+          fillGuestSettings();
+          applyGuestLock();
           if (el('owner-face-status')) {
             el('owner-face-status').textContent = d.biometric_face_enrolled
               ? ('📷 بصمة الوش متسجلة ✓' + (d.voice_training_ready ? ' • 🎙️ تمام صوتك معروف ومميز جدا ✅' : ' • 🎙️ بنحفظ درجات صوتك — دوس «بصمة الوجه + الصوت» لتكميلها'))
@@ -2584,6 +2703,13 @@
         toast('✅ اتمسح حساب المالك وبصماته من السيرفر — أنشئ حساباً جديداً من تيليجرام /ownercreate');
         closeAll();
         await boot();
+      };
+      if (el('guest-save-btn')) el('guest-save-btn').onclick = async () => {
+        const isActive = Boolean(state.guestMode && state.guestMode.active);
+        await startGuestToggleFlow(!isActive, guestAllowedFromBoxes());
+      };
+      if (el('guest-unlock-btn')) el('guest-unlock-btn').onclick = async () => {
+        await startGuestToggleFlow(false, (state.guestMode && state.guestMode.allowed) || []);
       };
       if (el('owner-email-save-btn')) el('owner-email-save-btn').onclick = async () => {
         const email = (el('owner-recovery-email-input')?.value || '').trim();

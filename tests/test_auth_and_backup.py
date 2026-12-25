@@ -281,5 +281,115 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             self.assertEqual(store.get_owner()["username"], "fahd2")
 
 
+class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
+    """Bridge record 17: user email identity + cross-device restore, the
+    1-year inactivity purge, and the guest/lent-phone restriction store."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.db_path = self.root / "app.sqlite3"
+        self.memory = MemoryStore(db_path=self.db_path, md_log_path=self.root / "decisions.md")
+        self.auth = AuthStore(db_path=self.db_path)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_email_login_and_duplicate_rules(self) -> None:
+        self.auth.setup_owner("fahd", "owner-secret-1")
+        user = self.auth.create_user("member1", "member-pass-1", "عضو", email="Member1@Example.com")
+        self.assertEqual(user["email"], "member1@example.com")
+        # Login by username AND by email both work (new-phone restore identity).
+        self.assertIsNotNone(self.auth.authenticate("member1", "member-pass-1"))
+        self.assertIsNotNone(self.auth.authenticate("member1@example.com", "member-pass-1"))
+        self.assertIsNone(self.auth.authenticate("member1@example.com", "wrong-pass"))
+        # Duplicate email and malformed email are rejected at creation.
+        with self.assertRaises(ValueError):
+            self.auth.create_user("member2", "member-pass-2", email="member1@example.com")
+        with self.assertRaises(ValueError):
+            self.auth.create_user("member3", "member-pass-3", email="not-an-email")
+
+    def test_set_user_email_checked_password_gate(self) -> None:
+        user = self.auth.create_user("member1", "member-pass-1")
+        with self.assertRaises(PermissionError):
+            self.auth.set_user_email_checked(user["id"], "wrong-pass", "m1@example.com")
+        res = self.auth.set_user_email_checked(user["id"], "member-pass-1", "M1@Example.com")
+        self.assertEqual(res["email"], "m1@example.com")
+        self.assertIsNotNone(self.auth.authenticate("m1@example.com", "member-pass-1"))
+        other = self.auth.create_user("member2", "member-pass-2")
+        with self.assertRaises(ValueError):
+            self.auth.set_user_email_checked(other["id"], "member-pass-2", "m1@example.com")
+
+    def test_one_year_inactivity_purge_spares_owner_and_fresh(self) -> None:
+        import sqlite3
+        import time as _time
+
+        owner = self.auth.setup_owner("fahd", "owner-secret-1")
+        stale = self.auth.create_user("olduser", "member-pass-1")
+        fresh = self.auth.create_user("newuser", "member-pass-2")
+        old_ts = _time.time() - (366 * 86400)
+        with sqlite3.connect(str(self.db_path)) as conn:
+            conn.execute("UPDATE auth_users SET last_seen_at = ? WHERE id IN (?, ?)", (old_ts, stale["id"], owner["id"]))
+            conn.commit()
+        # Stale user cannot log in anymore (self-purge on authenticate).
+        self.assertIsNone(self.auth.authenticate("olduser", "member-pass-1"))
+        # Startup sweep: fresh user + owner survive regardless of age.
+        purged = self.auth.purge_stale_users()
+        self.assertNotIn(fresh["id"], purged)
+        self.assertNotIn(owner["id"], purged)
+        self.assertIsNotNone(self.auth.authenticate("fahd", "owner-secret-1"))
+        self.assertIsNotNone(self.auth.authenticate("newuser", "member-pass-2"))
+
+    def test_store_purges_wipe_chats_and_profile(self) -> None:
+        from router_memory import ChatStore
+
+        user = self.auth.create_user("member1", "member-pass-1")
+        self.memory.upsert_profile_fact(user["id"], "style", "tone", "هادي", source="test")
+        self.assertTrue(self.memory.get_user_profile(user["id"]))
+        chats = ChatStore(path=self.root / "chats_history.json")
+        chats.create_chat(title="محادثة العضو", user_id=user["id"], user_role="user")
+        self.assertTrue(chats.summary_payload(user["id"], "user")["chats"])
+        self.memory.purge_user_data(user["id"])
+        chats.purge_user(user["id"])
+        self.assertFalse(self.memory.get_user_profile(user["id"]))
+        # Owner's default chat is untouched by a user purge.
+        self.assertTrue(chats.summary_payload("owner", "owner")["chats"])
+
+    def test_old_schema_db_migrates_email_columns(self) -> None:
+        # Pre-record-17 databases have no email/last_seen_at columns — opening
+        # them must migrate additively and keep existing logins working.
+        import sqlite3
+
+        legacy = self.root / "legacy.sqlite3"
+        with sqlite3.connect(str(legacy)) as conn:
+            conn.execute(
+                "CREATE TABLE auth_users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, "
+                "display_name TEXT NOT NULL DEFAULT '', password_hash TEXT NOT NULL, "
+                "role TEXT NOT NULL, created_at REAL NOT NULL)"
+            )
+            import time as _time
+
+            conn.execute(
+                "INSERT INTO auth_users VALUES ('u_old', 'legacy1', 'قديم', ?, 'user', ?)",
+                (hash_password("member-pass-1"), _time.time() - 1000),
+            )
+            conn.commit()
+        store = AuthStore(legacy)
+        self.assertIsNotNone(store.authenticate("legacy1", "member-pass-1"))
+        users = store.list_users()
+        self.assertEqual(users[0]["email"], "")
+        self.assertGreater(users[0]["last_seen_at"], 0)
+
+    def test_guest_mode_store_roundtrip_and_scope_filter(self) -> None:
+        self.assertFalse(self.auth.get_guest_mode()["enabled"])
+        gm = self.auth.set_guest_mode(True, ["chat", "bogus", "voice", "chat"], device_fp="fp123")
+        self.assertTrue(gm["enabled"])
+        self.assertEqual(gm["allowed"], ["chat", "voice"])
+        self.assertEqual(gm["device_fp"], "fp123")
+        gm2 = self.auth.set_guest_mode(False)
+        self.assertFalse(gm2["enabled"])
+        self.assertEqual(gm2["device_fp"], "")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -206,6 +206,23 @@ class TestOwnerModePhrases(unittest.TestCase):
             self.assertIn("الإيميل", rst["reply"])
             rst_guest = handle_unified_command("اعاده تعيين fahdooooz go", db_path=db, channel="telegram", user_id="999", is_owner=False)
             self.assertIn("المالك فقط", rst_guest["reply"])
+            # Record 17: guest/lent-phone mode phrases (Telegram remote control).
+            from unified_commands import detect_guest_mode_phrase
+
+            self.assertEqual(detect_guest_mode_phrase("وضع الضيف"), "on")
+            self.assertEqual(detect_guest_mode_phrase("يا زميل فعل وضع الضيف"), "on")
+            self.assertEqual(detect_guest_mode_phrase("الغاء وضع الضيف"), "off")
+            self.assertIsNone(detect_guest_mode_phrase("ايه اخبار الطقس النهارده"))
+            _gstore = AuthStore(db)
+            _gstore.setup_owner("fahd", "pw-12345")
+            gon = handle_unified_command("وضع الضيف", db_path=db, channel="telegram", user_id="111", is_owner=True)
+            self.assertEqual(gon["action"], "guest_on")
+            self.assertTrue(_gstore.get_guest_mode()["enabled"])
+            goff = handle_unified_command("الغاء وضع الضيف", db_path=db, channel="telegram", user_id="111", is_owner=True)
+            self.assertEqual(goff["action"], "guest_off")
+            self.assertFalse(_gstore.get_guest_mode()["enabled"])
+            gguest = handle_unified_command("وضع الضيف", db_path=db, channel="telegram", user_id="999", is_owner=False)
+            self.assertIn("المالك فقط", gguest["reply"])
 
     def test_ownerreset_waits_for_camera_when_face_enrolled(self) -> None:
         from unified_commands import handle_unified_command
@@ -423,6 +440,55 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                     self.assertFalse(body.get("locked"), body)
                 st, body, _ = req("/api/auth/biometric/voice/verify", {"token": tok, "features": wrong}, ua="PcUA-B")
                 self.assertTrue(body.get("locked"), body)  # 6th failure locks
+            finally:
+                server.shutdown(); server.server_close(); thread.join(timeout=5)
+
+    def test_guest_mode_gate_targets_lent_device(self) -> None:
+        # Record 17: guest mode enabled for THIS device fingerprint locks the
+        # lent phone (user AND owner sessions) to the allowed scopes; other
+        # devices are unaffected; the toggle endpoint lifts it.
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as td:
+            server, thread, req = self._boot(td)
+            db = Path(td) / "mind_memory.sqlite3"
+            try:
+                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                cookie_owner = cks[0].split(";")[0]
+                AuthStore(db).create_user("member1", "member-pass-1", email="m1@example.com")
+                # Email login works over HTTP too (new-phone restore identity).
+                st, body, cks = req("/api/auth/login", {"username": "m1@example.com", "password": "member-pass-1"}, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                cookie_user = cks[0].split(";")[0]
+                fp_a = hashlib.sha256("PhoneUA-A".encode()).hexdigest()[:32]
+                AuthStore(db).set_guest_mode(True, ["chat"], fp_a)
+                # Lent device: settings write + memory read are refused…
+                st, body, _ = req("/api/settings", {"thinking_level": "low"}, cookie=cookie_user, ua="PhoneUA-A")
+                self.assertEqual(st, 403, body)
+                self.assertTrue(body.get("guest_mode"))
+                st, body, _ = req("/api/memory", None, cookie=cookie_user, ua="PhoneUA-A")
+                self.assertEqual(st, 403, body)
+                # …even for the owner session still open on that phone.
+                st, body, _ = req("/api/settings", {"thinking_level": "low"}, cookie=cookie_owner, ua="PhoneUA-A")
+                self.assertEqual(st, 403, body)
+                self.assertTrue(body.get("guest_mode"))
+                # Allowed scope (chat) still works on the lent device.
+                st, body, _ = req("/api/chats", None, cookie=cookie_user, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                # A different device is not the guest target.
+                st, body, _ = req("/api/settings", {"thinking_level": "low"}, cookie=cookie_user, ua="PcUA-B")
+                self.assertNotEqual(st, 403, body)
+                self.assertFalse(body.get("guest_mode"))
+                # Status reports the lock for this device.
+                st, body, _ = req("/api/auth/status", None, cookie=cookie_user, ua="PhoneUA-A")
+                self.assertTrue(body["guest_mode"]["active"], body)
+                self.assertEqual(body["guest_mode"]["allowed"], ["chat"])
+                # Owner lifts it (no face enrolled yet -> bootstrap biometric pass).
+                st, body, _ = req("/api/auth/guest", {"enabled": False, "allowed": ["chat"]}, cookie=cookie_owner, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                st, body, _ = req("/api/settings", {"thinking_level": "low"}, cookie=cookie_user, ua="PhoneUA-A")
+                self.assertNotEqual(st, 403, body)
             finally:
                 server.shutdown(); server.server_close(); thread.join(timeout=5)
 

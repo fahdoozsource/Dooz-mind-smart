@@ -20,6 +20,11 @@ _AUTH_LOCK = threading.RLock()
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
 _PBKDF2_ROUNDS = 200_000
 SESSION_TTL_SECONDS = 30 * 86400  # 30 days
+# Record 17 (Fahd): a registered USER account inactive for a full year is wiped
+# (account + chats + profile) — reinstalling later starts completely fresh.
+USER_INACTIVITY_TTL_SECONDS = 365 * 86400
+GUEST_SCOPES = ("chat", "voice", "memory", "tools", "pages")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SESSION_COOKIE_NAME = "dooz_session"
 
 # --- Temporary login lockout (brute-force protection, in-memory, auto-cleaning) ---
@@ -136,6 +141,15 @@ class AuthStore:
                     """
                 )
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_sessions_exp ON auth_sessions(expires_at)")
+                # Record 17 migrations: per-user email (restore identity across
+                # devices) + last activity (1-year inactivity purge). Additive only.
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(auth_users)").fetchall()}
+                if "email" not in cols:
+                    conn.execute("ALTER TABLE auth_users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
+                if "last_seen_at" not in cols:
+                    conn.execute("ALTER TABLE auth_users ADD COLUMN last_seen_at REAL NOT NULL DEFAULT 0")
+                    conn.execute("UPDATE auth_users SET last_seen_at = created_at WHERE last_seen_at = 0")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_users_email ON auth_users(email)")
                 conn.commit()
 
     def has_owner(self) -> bool:
@@ -169,31 +183,40 @@ class AuthStore:
                 conn.commit()
         return {"id": uid, "username": uname, "display_name": disp, "role": "owner", "created_at": now}
 
-    def create_user(self, username: str, password: str, display_name: str = "", role: str = "user") -> dict[str, Any]:
+    def _normalize_email(self, email: str) -> str:
+        addr = (email or "").strip().lower()
+        if addr and not _EMAIL_RE.match(addr):
+            raise ValueError("صيغة الإيميل غير صحيحة.")
+        return addr
+
+    def create_user(self, username: str, password: str, display_name: str = "", role: str = "user", email: str = "") -> dict[str, Any]:
         """Create a regular user account (owner privilege required at handler layer)."""
         if role not in ("user",):
             raise ValueError("يمكن إضافة حسابات مستخدمين عاديين فقط (حساب المالك واحد).")
         uname = self._normalize_username(username)
+        addr = self._normalize_email(email)
         disp = (display_name or uname).strip()[:60]
         pw_hash = hash_password(password)
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 if conn.execute("SELECT 1 FROM auth_users WHERE username = ?", (uname,)).fetchone():
                     raise ValueError("اسم المستخدم مستخدم بالفعل.")
+                if addr and conn.execute("SELECT 1 FROM auth_users WHERE email = ? AND email != ''", (addr,)).fetchone():
+                    raise ValueError("الإيميل ده مسجل في حساب تاني بالفعل.")
                 uid = f"u_{secrets.token_hex(8)}"
                 now = time.time()
                 conn.execute(
-                    "INSERT INTO auth_users(id, username, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'user', ?)",
-                    (uid, uname, disp, pw_hash, now),
+                    "INSERT INTO auth_users(id, username, display_name, password_hash, role, email, last_seen_at, created_at) VALUES (?, ?, ?, ?, 'user', ?, ?, ?)",
+                    (uid, uname, disp, pw_hash, addr, now, now),
                 )
                 conn.commit()
-        return {"id": uid, "username": uname, "display_name": disp, "role": "user", "created_at": now}
+        return {"id": uid, "username": uname, "display_name": disp, "role": "user", "email": addr, "created_at": now}
 
     def list_users(self) -> list[dict[str, Any]]:
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 rows = conn.execute(
-                    "SELECT id, username, display_name, role, created_at FROM auth_users ORDER BY (role = 'owner') DESC, created_at ASC"
+                    "SELECT id, username, display_name, role, email, last_seen_at, created_at FROM auth_users ORDER BY (role = 'owner') DESC, created_at ASC"
                 ).fetchall()
         return [dict(r) for r in rows]
 
@@ -258,25 +281,44 @@ class AuthStore:
                 }
 
     def authenticate(self, username: str, password: str) -> tuple[str, dict[str, Any]] | None:
-        """Verify credentials and issue a new opaque session token (only hash stored)."""
+        """Verify credentials and issue a new opaque session token (only hash stored).
+
+        Record 17: the login name may be the username OR the account email
+        (regular users only — the owner keeps username/passphrase login), so a
+        user who changed phones just types his email and his server-side data
+        (chats/profile) is restored on the new device.
+        """
         uname = (username or "").strip().lower()
         if not uname or not password:
             return None
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 row = conn.execute(
-                    "SELECT id, username, display_name, password_hash, role, created_at FROM auth_users WHERE username = ?",
-                    (uname,),
+                    "SELECT id, username, display_name, password_hash, role, email, last_seen_at, created_at FROM auth_users "
+                    "WHERE username = ? OR (email = ? AND email != '' AND role = 'user')",
+                    (uname, uname),
                 ).fetchone()
                 if not row or not verify_password(password, row["password_hash"]):
                     return None
-                token = secrets.token_urlsafe(32)
                 now = time.time()
+                # One-year inactivity: the account (and, via the startup sweep,
+                # its chats/profile) is wiped — reinstalling starts fresh.
+                if (
+                    row["role"] == "user"
+                    and float(row["last_seen_at"] or 0) > 0
+                    and float(row["last_seen_at"]) < now - USER_INACTIVITY_TTL_SECONDS
+                ):
+                    conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (row["id"],))
+                    conn.execute("DELETE FROM auth_users WHERE id = ?", (row["id"],))
+                    conn.commit()
+                    return None
+                token = secrets.token_urlsafe(32)
                 conn.execute("DELETE FROM auth_sessions WHERE expires_at < ?", (now,))
                 conn.execute(
                     "INSERT INTO auth_sessions(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
                     (_hash_token(token), row["id"], now, now + SESSION_TTL_SECONDS),
                 )
+                conn.execute("UPDATE auth_users SET last_seen_at = ? WHERE id = ?", (now, row["id"]))
                 conn.commit()
         user = {
             "id": row["id"],
@@ -309,7 +351,7 @@ class AuthStore:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 row = conn.execute(
                     """
-                    SELECT u.id, u.username, u.display_name, u.role, u.created_at, s.expires_at
+                    SELECT u.id, u.username, u.display_name, u.role, u.email, u.last_seen_at, u.created_at, s.expires_at
                     FROM auth_sessions s
                     JOIN auth_users u ON u.id = s.user_id
                     WHERE s.token_hash = ?
@@ -322,6 +364,10 @@ class AuthStore:
                     conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (th,))
                     conn.commit()
                     return None
+                # Throttled activity touch (feeds the 1-year inactivity purge).
+                if float(row["last_seen_at"] or 0) < now - 3600:
+                    conn.execute("UPDATE auth_users SET last_seen_at = ? WHERE id = ?", (now, row["id"]))
+                    conn.commit()
         return {
             "id": row["id"],
             "username": row["username"],
@@ -337,6 +383,90 @@ class AuthStore:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (_hash_token(token),))
                 conn.commit()
+
+    def set_user_email_checked(self, user_id: str, current_password: str, email: str) -> dict[str, Any]:
+        """Record 17: a regular user attaches/updates his account email after
+        verifying his current password — this email becomes his cross-device
+        restore identity (login by email on a new phone brings his data back).
+        """
+        addr = self._normalize_email(email)
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, password_hash, role FROM auth_users WHERE id = ? AND role = 'user'",
+                    (user_id,),
+                ).fetchone()
+                if not row:
+                    raise PermissionError("حساب المستخدم غير موجود.")
+                if not verify_password(current_password, row["password_hash"]):
+                    raise PermissionError("كلمة المرور الحالية غير صحيحة.")
+                if addr and conn.execute(
+                    "SELECT 1 FROM auth_users WHERE email = ? AND email != '' AND id != ?", (addr, user_id)
+                ).fetchone():
+                    raise ValueError("الإيميل ده مسجل في حساب تاني بالفعل.")
+                conn.execute("UPDATE auth_users SET email = ? WHERE id = ?", (addr, user_id))
+                conn.commit()
+        return {"ok": True, "email": addr}
+
+    def purge_stale_users(self) -> list[str]:
+        """Record 17 (Fahd's 1-year rule): wipe regular USER accounts inactive
+        for over a year (auth rows here; chats/profile swept by the caller).
+        The owner account is NEVER purged. Returns the purged user ids."""
+        cutoff = time.time() - USER_INACTIVITY_TTL_SECONDS
+        purged: list[str] = []
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                rows = conn.execute(
+                    "SELECT id FROM auth_users WHERE role = 'user' AND last_seen_at > 0 AND last_seen_at < ?",
+                    (cutoff,),
+                ).fetchall()
+                for r in rows:
+                    uid = str(r["id"])
+                    conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (uid,))
+                    conn.execute("DELETE FROM auth_users WHERE id = ?", (uid,))
+                    purged.append(uid)
+                conn.commit()
+        return purged
+
+    # ---- Guest / phone-restriction mode (Fahd record 17) ----
+    def get_guest_mode(self) -> dict[str, Any]:
+        raw = self._binding_get("guest_mode").strip()
+        if not raw:
+            return {"enabled": False, "allowed": ["chat"], "device_fp": ""}
+        try:
+            import json as _json
+
+            data = _json.loads(raw)
+            if isinstance(data, dict):
+                allowed = [s for s in (data.get("allowed") or []) if str(s) in GUEST_SCOPES]
+                return {
+                    "enabled": bool(data.get("enabled")),
+                    "allowed": allowed,
+                    "device_fp": str(data.get("device_fp") or ""),
+                }
+        except Exception:
+            pass
+        return {"enabled": False, "allowed": ["chat"], "device_fp": ""}
+
+    def set_guest_mode(self, enabled: bool, allowed: Any = None, device_fp: str = "") -> dict[str, Any]:
+        import json as _json
+
+        cur = self.get_guest_mode()
+        if allowed is None:
+            allowed_list = cur["allowed"]
+        else:
+            allowed_list = []
+            for s in allowed or []:
+                s = str(s)
+                if s in GUEST_SCOPES and s not in allowed_list:
+                    allowed_list.append(s)
+        payload = {
+            "enabled": bool(enabled),
+            "allowed": allowed_list,
+            "device_fp": str(device_fp or "") if enabled else "",
+        }
+        self._binding_set("guest_mode", _json.dumps(payload, ensure_ascii=False))
+        return payload
 
     # ---- Owner device binding + recognition phrase (owner account on every device) ----
     def _binding_get(self, k: str) -> str:
