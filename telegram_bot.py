@@ -209,7 +209,9 @@ def send_telegram_reply(token: str, chat_id: str, text: str) -> bool:
     return bool(res.get("ok"))
 
 
-def send_telegram_voice_bytes(token: str, chat_id: str, audio_bytes: bytes, filename: str = "reply.mp3") -> bool:
+def send_telegram_voice_bytes(
+    token: str, chat_id: str, audio_bytes: bytes, filename: str = "reply.mp3", mime_type: str = "audio/mpeg"
+) -> bool:
     """Send optional Arabic TTS reply as Telegram audio/voice message."""
     if not token or not chat_id or not audio_bytes:
         return False
@@ -218,7 +220,7 @@ def send_telegram_voice_bytes(token: str, chat_id: str, audio_bytes: bytes, file
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n".encode("utf-8"),
         (
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"{filename}\"\r\n"
-            f"Content-Type: audio/mpeg\r\n\r\n"
+            f"Content-Type: {mime_type}\r\n\r\n"
         ).encode("utf-8") + audio_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8"),
     ]
     req = urllib.request.Request(
