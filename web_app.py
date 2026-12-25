@@ -250,6 +250,21 @@ class DoozAppState:
         )
 
 
+def _telegram_webhook_gate(expected_sec: str, got_sec: str, client_ip: str) -> tuple[bool, str]:
+    """Fail-closed Telegram webhook gate (v2.4.8).
+
+    Empty secret => only loopback callers are allowed; set secret => constant-time compare.
+    Returns (allowed, error_message).
+    """
+    if not expected_sec:
+        if client_ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return True, ""
+        return False, "Webhook غير مفعّل (سر تيليجرام غير مضبوط) — رفض للحماية."
+    if not hmac.compare_digest(expected_sec, got_sec):
+        return False, "Unauthorized webhook secret"
+    return True, ""
+
+
 def _manifest_json() -> dict[str, Any]:
     return {
         "name": "ZiMiL — زميل",
@@ -1225,8 +1240,9 @@ def make_handler(app_state: DoozAppState):
                 from provider_health import record_provider_call
                 expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
                 got_sec = str(self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
-                if expected_sec and got_sec != expected_sec:
-                    self._send_json({"ok": False, "error": "Unauthorized webhook secret"}, 403)
+                _wg_ok, _wg_err = _telegram_webhook_gate(expected_sec, got_sec, str(self.client_address[0] or ""))
+                if not _wg_ok:
+                    self._send_json({"ok": False, "error": _wg_err}, 403)
                     return
                 msg_obj = body.get("message") or body.get("edited_message") or {}
                 tok_tg = (_os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
@@ -1418,14 +1434,25 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/auth/login":
                 # Support username/password accounts AND legacy DOOZ_ACCESS_TOKEN login.
+                import auth as _auth_mod
+                _client_ip = str(self.client_address[0] or "unknown")
                 if body.get("username") or body.get("password"):
+                    _uname_key = "user:" + str(body.get("username") or "").strip().lower()
+                    if _auth_mod.is_login_locked(_uname_key):
+                        self._send_json(
+                            {"ok": False, "error": "تم إيقاف تسجيل الدخول مؤقتاً بعد محاولات فاشلة متتالية — حاول بعد دقائق قليلة."},
+                            429,
+                        )
+                        return
                     res = app_state.auth.authenticate(
                         str(body.get("username") or ""),
                         str(body.get("password") or ""),
                     )
                     if not res:
+                        _auth_mod.record_login_failure(_uname_key)
                         self._send_json({"ok": False, "error": "بيانات الدخول غير صحيحة."}, 401)
                         return
+                    _auth_mod.record_login_success(_uname_key)
                     token, user = res
                     self._send_json(
                         {"ok": True, "user": user, "is_owner": user["role"] == "owner"},
@@ -1440,10 +1467,19 @@ def make_handler(app_state: DoozAppState):
                         return
                     self._send_json({"ok": True, "auth_enabled": False})
                     return
+                _token_key = "ip:" + _client_ip
+                if _auth_mod.is_login_locked(_token_key):
+                    self._send_json(
+                        {"ok": False, "error": "تم إيقاف تسجيل الدخول مؤقتاً بعد محاولات فاشلة متتالية — حاول بعد دقائق قليلة."},
+                        429,
+                    )
+                    return
                 provided = str(body.get("token") or "").strip()
                 if not provided or not hmac.compare_digest(provided, required):
+                    _auth_mod.record_login_failure(_token_key)
                     self._send_json({"ok": False, "error": "رمز الدخول غير صحيح."}, 401)
                     return
+                _auth_mod.record_login_success(_token_key)
                 proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
                 secure_flag = "; Secure" if proto == "https" else ""
                 self._send_json(

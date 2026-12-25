@@ -91,7 +91,6 @@ case "$CMD" in
     auto_update
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
-    python3 "$REPO_DIR/scripts/gen_handoff.py" >/dev/null 2>&1 || true
     if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env && ! grep -qE '^PUBLIC_BASE_URL=https://' .env; then
       if [ -f data/tg_poll.pid ]; then kill "$(cat data/tg_poll.pid)" 2>/dev/null || true; rm -f data/tg_poll.pid; fi
       nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
@@ -112,7 +111,6 @@ case "$CMD" in
     fi
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
-    python3 "$REPO_DIR/scripts/gen_handoff.py" >/dev/null 2>&1 || true
     if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env && ! grep -qE '^PUBLIC_BASE_URL=https://' .env; then
       if [ -f data/tg_poll.pid ]; then kill "$(cat data/tg_poll.pid)" 2>/dev/null || true; rm -f data/tg_poll.pid; fi
       nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
@@ -309,6 +307,9 @@ case "$CMD" in
   rules)
     python3 -c "import config; from accuracy_guard import list_correction_rules; rs=list_correction_rules(config.DB_PATH); print('\n'.join(f'- [{r[\"topic\"]}] {r[\"right_rule\"]}' for r in rs) or 'No saved correction rules yet.')"
     ;;
+  theme)
+    python3 -c "import config; t=config.BRAND_THEME; print('ZiMiL brand theme:'); [print(f'  {k} = {v}') for k,v in t.items()]"
+    ;;
   tg-poll)
     sub="${2:-start}"
     PID_POLL="$REPO_DIR/data/tg_poll.pid"
@@ -355,13 +356,15 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice + commands) & print t.me link
   dooz tg-poll         Run Telegram bot in BACKGROUND (terminal stays FREE, no tunnel!)
+  dooz rules           Show accuracy-guard correction rules (read-only)
   dooz tg-poll status  Check/stop background Telegram bot (or: tg-poll stop | tg-poll fg)
   dooz tg-link         Show clear Telegram Bot link + QR code immediately
+  dooz theme           Show ZiMiL brand theme colors (read-only)
   dooz logo            Save ZiMiL logo straight to Phone Downloads (/sdcard/Download)
-  dooz arena           Show 14-agent Ranks & Probation scoreboard right in Termux
+  dooz arena           Show 16-agent Ranks & Probation scoreboard right in Termux
   dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
   dooz trends [EG|tech] Live trends & search-intent radar (alias: zimil trends)
-  dooz wake "<text>"   Test smart wake-word intent filter (يا زميلي vs friend talk)
+  dooz wake "<text>"   Test strict wake-word filter (رد يا زميل / بقول لك يا زميل only)
   dooz tools           Owner-only Trusted Tools Radar + 1-block missing installer
   dooz ads "<product>" Generate ready-to-publish ad campaign pack (hooks/copy/script)
   dooz know "<query>"  Search 5-round verified local knowledge vault (0 API)
