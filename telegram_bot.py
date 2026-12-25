@@ -33,7 +33,7 @@ BOT_COMMANDS = [
     {"command": "reset", "description": "بدء موضوع جديد"},
     {"command": "logo", "description": "رابط تنزيل شعار ZiMiL الرسمي"},
     {"command": "trends", "description": "رصد الترندات وما يبحث عنه الناس (فتّاش)"},
-    {"command": "wake", "description": "اختبار ذكاء النداء (يا زميلي vs الأصحاب)"},
+    {"command": "wake", "description": "اختبار ذكاء النداء الصارم («رد يا زميل» أو «بقول لك يا زميل» فقط)"},
     {"command": "ads", "description": "تجهيز حملة إعلانية كاملة (هوك+نص+فيديو+صورة)"},
     {"command": "build", "description": "قوالب بناء أولية (للمراجعة من المالك)"},
     {"command": "architect", "description": "وكيل بنّاء المخصص للمواقع والتطبيقات والألعاب والبرامج"},
@@ -188,7 +188,7 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
             if txt:
                 return txt, "groq-whisper"
         except Exception as exc:
-            _log.warning("تنصيف الصوت (groq): %s", type(exc).__name__)
+            _log.warning("تفريغ الصوت (groq): %s", type(exc).__name__)
     gem_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if gem_key:
         try:
@@ -196,7 +196,7 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
             if txt:
                 return txt, "gemini-stt"
         except Exception as exc:
-            _log.warning("تنصيف الصوت (gemini): %s", type(exc).__name__)
+            _log.warning("تفريغ الصوت (gemini): %s", type(exc).__name__)
     return "", "none"
 
 

@@ -62,25 +62,28 @@ def main() -> int:
     print("[POLL] Zero-tunnel long-polling ACTIVE! Send text/voice to @" + bot_user + " (Ctrl+C to stop).")
 
     offset = 0
+    retry_backoff_s = 10
     while True:
         try:
             res = _tg_call(token, "getUpdates", {"offset": offset, "timeout": 25, "allowed_updates": ["message", "edited_message"]})
             if not res.get("ok"):
-                time.sleep(3)
+                time.sleep(retry_backoff_s)
                 continue
             for upd in res.get("result") or []:
                 uid = int(upd.get("update_id") or 0)
-                if uid >= offset:
-                    offset = uid + 1
                 try:
                     _forward_local(upd, secret, port=port)
                 except Exception as exc:
-                    print(f"[WARN] Local forward error: {exc}")
+                    print(f"[WARN] Local forward failed (offset held, will retry): {exc}")
+                    time.sleep(retry_backoff_s)
+                    break
+                if uid >= offset:
+                    offset = uid + 1
         except KeyboardInterrupt:
             print("\n[POLL] Stopped cleanly.")
             return 0
         except Exception:
-            time.sleep(3)
+            time.sleep(retry_backoff_s)
 
 
 if __name__ == "__main__":
