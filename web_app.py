@@ -145,6 +145,22 @@ _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
 
 
+def _guest_scope_for_path(path: str, method: str) -> str | None:
+    """Record 17: map a request path to its guest-mode scope (None = unmapped)."""
+    p = path or ""
+    if p in ("/chat", "/chat/stream") or p.startswith("/api/chats"):
+        return "chat"
+    if p.startswith("/api/voice") or p.startswith("/api/tts") or p.startswith("/api/live"):
+        return "voice"
+    if p.startswith("/api/memory") or p.startswith("/api/owner-memory") or p.startswith("/api/lessons") or p.startswith("/api/profile"):
+        return "memory"
+    if p.startswith(("/api/tools", "/api/github", "/api/system", "/api/search", "/api/agents", "/api/connectors", "/api/providers", "/api/backups")):
+        return "tools"
+    if method == "GET" and p.endswith(".html"):
+        return "pages"
+    return None
+
+
 class DoozAppState:
     """Holds shared thread-safe services for a server instance."""
 
@@ -170,6 +186,16 @@ class DoozAppState:
             self.chats = ChatStore()
             self.runtime_cfg = RuntimeConfigStore()
             self.backups_dir = config.get_backups_dir()
+
+        # Record 17 (Fahd's 1-year rule): sweep registered USER accounts that
+        # have been inactive for over a year (auth rows + chats + profile data).
+        # The owner account is never purged. Silent on any failure.
+        try:
+            for _stale_uid in self.auth.purge_stale_users():
+                self.chats.purge_user(_stale_uid)
+                self.memory.purge_user_data(_stale_uid)
+        except Exception:
+            pass
 
         cfg = self.runtime_cfg.get()
         self.suite = AgentMemoryHub(db_path=self.memory.db_path)
@@ -441,6 +467,43 @@ def make_handler(app_state: DoozAppState):
         def _owner_device_fp(self) -> str:
             ua = (self.headers.get("User-Agent") or "").strip()
             return hashlib.sha256(ua.encode("utf-8", "ignore")).hexdigest()[:32] if ua else ""
+
+        def _guest_mode_here(self) -> dict[str, Any] | None:
+            """Active guest config IF it targets this device, else None."""
+            try:
+                gm = app_state.auth.get_guest_mode()
+            except Exception:
+                return None
+            if not gm.get("enabled"):
+                return None
+            target = str(gm.get("device_fp") or "")
+            here = self._owner_device_fp()
+            if target and here and target != here:
+                return None
+            return gm
+
+        def _guest_blocked(self, path: str, method: str) -> bool:
+            """Record 17 guest/phone-restriction gate (Fahd): when guest mode
+            targets THIS device, requests outside the owner's allowed scopes
+            are refused — for user AND owner sessions alike, because the lent
+            phone may still hold the owner's login. Unlock surfaces (biometric
+            challenge/verify, the guest toggle itself, status/login/logout)
+            always pass so the owner can re-authenticate and lift the lock."""
+            gm = self._guest_mode_here()
+            if not gm:
+                return False
+            p = path or ""
+            if (
+                p in ("/api/auth/status", "/api/auth/logout", "/api/auth/guest", "/api/health", "/health/mind", "/api/auth/login")
+                or p.startswith("/api/auth/biometric/")
+            ):
+                return False
+            if method == "GET" and p in ("/api/settings", "/api/models"):
+                return False
+            scope = _guest_scope_for_path(p, method)
+            if scope is None:
+                return method != "GET"
+            return scope not in (gm.get("allowed") or [])
 
         def _canonical_owner_id(self, uid: str = "") -> str:
             """One stable server-side id for all owner biometrics (never stored on devices)."""
@@ -739,6 +802,10 @@ def make_handler(app_state: DoozAppState):
                             app_state.voice.training_status(self._canonical_owner_id(actor.get("user_id") or "")).get("ready")
                         ) if actor.get("has_owner") else False,
                         "recovery_email_set": bool(app_state.auth.recovery_email()) if actor.get("has_owner") else False,
+                        "guest_mode": {
+                            "active": bool(self._guest_mode_here()),
+                            "allowed": (self._guest_mode_here() or {}).get("allowed") or [],
+                        },
                         "user": {
                             "id": actor["user_id"],
                             "username": actor["username"],
@@ -756,6 +823,10 @@ def make_handler(app_state: DoozAppState):
                 return
 
             uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
+
+            if self._guest_blocked(path, "GET"):
+                self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
+                return
 
             if path == "/api/auth/users":
                 if not is_owner:
@@ -1952,6 +2023,49 @@ def make_handler(app_state: DoozAppState):
 
             uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
 
+            if self._guest_blocked(path, "POST"):
+                self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
+                return
+
+            if path == "/api/auth/guest":
+                # Record 17: owner toggles the lent-phone restriction. Enabling
+                # targets THIS device fingerprint; lifting it needs the live
+                # biometric gate (action guest_toggle) like other sensitive
+                # switches. Telegram (owner chat) toggles via unified phrases.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "وضع الضيف يتحكم فيه المالك فقط."}, 403)
+                    return
+                _gtok = str(body.get("biometric_token") or "")
+                _gok, _gerr = self._check_biometric_token(self._canonical_owner_id(uid), _gtok, "guest_toggle")
+                if not _gok:
+                    self._send_json({"ok": False, "error": _gerr, "camera_required": True}, 403)
+                    return
+                _genabled = bool(body.get("enabled"))
+                _gallowed = body.get("allowed") if isinstance(body.get("allowed"), list) else None
+                _gm2 = app_state.auth.set_guest_mode(_genabled, _gallowed, self._owner_device_fp() if _genabled else "")
+                self._consume_biometric(_gtok)
+                self._send_json({"ok": True, "guest_mode": _gm2})
+                return
+
+            if path == "/api/auth/me/email":
+                # Record 17: a regular user attaches the email that restores
+                # his account data on a new phone (password-checked).
+                if urole != "user" or is_owner:
+                    self._send_json({"ok": False, "error": "إيميل الاسترجاع للمستخدمين العاديين — المالك بيحفظ إيميل الاسترداد من خانته الخاصة."}, 403)
+                    return
+                try:
+                    _mer = app_state.auth.set_user_email_checked(
+                        uid, str(body.get("password") or ""), str(body.get("email") or "")
+                    )
+                except PermissionError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 403)
+                    return
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True, **_mer})
+                return
+
             if path == "/api/auth/owner/passphrase":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تعيين كلمة التعرف متاح للمالك فقط."}, 403)
@@ -2043,6 +2157,7 @@ def make_handler(app_state: DoozAppState):
                         str(body.get("password") or ""),
                         str(body.get("display_name") or ""),
                         role="user",
+                        email=str(body.get("email") or ""),
                     )
                     self._send_json({"ok": True, "created": created, "users": app_state.auth.list_users()})
                 except ValueError as exc:

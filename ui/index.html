@@ -12,6 +12,11 @@
   <link rel="stylesheet" href="/app.css?v=2.5.0" />
 </head>
 <body class="arena-clean">
+    <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
+      <strong>🔒 وضع الضيف مفعّل على الجهاز ده</strong>
+      <div class="small-muted" style="margin-top:4px;">المالك حدّد الوصول لأماكن معينة بس: <span id="guest-lock-scopes"></span></div>
+      <button class="btn-secondary" id="guest-unlock-btn" type="button" style="margin-top:6px;">🔓 فك القفل — تأكيد بصمة المالك</button>
+    </div>
   <div id="app">
     <header class="arena-header">
       <div class="head-group">
@@ -625,6 +630,17 @@
           </label>
           <button class="btn-secondary" id="owner-email-save-btn" type="button" style="width:100%;">حفظ إيميل الاسترداد (بكلمة مرورك الحالية)</button>
           <div id="owner-email-status" class="small-muted" style="margin-top:4px;"></div>
+          <div id="guest-mode-box" style="margin-top:12px;border-top:1px dashed rgba(255,255,255,.15);padding-top:10px;">
+            <strong style="font-size:0.85rem;">🔒 وضع الضيف (تليفونك مع حد)</strong>
+            <p class="small-muted">فعّله قبل ما تسيب تليفونك لحد: اللي ماسكه هيقدر يوصل بس للأماكن اللي تحددها هنا — على الجهاز ده. الفك بيحتاج بصمتك (كاميرا+صوت)، وتقدر تفعّل/تلغي من تيليجرام برضه («وضع الضيف» / «الغاء وضع الضيف»).</p>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-chat" checked> 💬 المحادثة مع زميل</label>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-voice"> 🎙️ المحادثة الصوتية المباشرة</label>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-memory"> 🧠 الذاكرة والدروس</label>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-tools"> 🧰 الأدوات ومركز التحكم</label>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-pages"> 🗂️ الصفحات الإضافية</label>
+            <button class="btn-secondary" id="guest-save-btn" type="button" style="width:100%;margin-top:6px;">🔒 تفعيل وضع الضيف على الجهاز ده</button>
+            <div id="guest-mode-status" class="small-muted" style="margin-top:4px;"></div>
+          </div>
           <p class="small-muted">من جهاز جديد: افتح الدخول واكتب كلمة التعرف. ولو نسيت الحساب امسحه من تيليجرام: <span class="inline-code">/ownerreset confirm</span> ثم أنشئه: <span class="inline-code">/ownercreate USERNAME PASSWORD</span> (امسح الرسالة بعد النجاح).</p>
         </div>
 

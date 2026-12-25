@@ -1745,6 +1745,24 @@
         const _saidNorm = String(said).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا');
         const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
         const _isOwnerReset = _saidNorm.includes('اعاده تعيين') && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz'));
+        const _isGuestOff = _saidNorm.includes('الغاء وضع الضيف') || _saidNorm.includes('خرج من وضع الضيف') || _saidNorm.includes('رجعني من وضع الضيف');
+        const _isGuestOn = !_isGuestOff && _saidNorm.includes('وضع الضيف');
+        if (_isGuestOn || _isGuestOff) {
+          const _gmode = _isGuestOff ? 'off' : 'on';
+          const gMsg = _isGuestOff
+            ? 'تمام يا فهد 🔓 فك قفل وضع الضيف محتاج تأكيد بصمتك — هفتح نافذة التأكيد دلوقتي.'
+            : 'تمام يا فهد 🔒 وضع الضيف بيتفعّل من إعدادات المالك: حدّد الأماكن المسموحة وفعّله ببصمتك — هفتحها لك دلوقتي.';
+          zEl('zlive-transcript').textContent = 'ZiMiL: ' + gMsg;
+          zEl('zlive-status').textContent = gMsg;
+          speakLiveReply(gMsg);
+          liveActive = false;
+          try { if (liveRec) liveRec.stop(); } catch (_) {}
+          setTimeout(() => {
+            try { liveOv.classList.remove('open'); } catch (_) {}
+            window.dispatchEvent(new CustomEvent('zimil:guest-mode', { detail: { mode: _gmode } }));
+          }, 700);
+          return;
+        }
         const _isOwnerOn = !_isOwnerOff && !_isOwnerReset && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz go'));
         if (_isOwnerReset) {
           const resetMsg = 'تمام يا فهد ♻️ إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول مع بعض، وبعدين كود الإيميل، وبعدين التنفيذ — هفتح خانة إعادة التعيين دلوقتي.';

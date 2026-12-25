@@ -55,6 +55,31 @@ _OWNER_OFF_PHRASES = (
     "شيل وضع المالك",
     "user mode",
 )
+# Record 17 (Fahd): lent-phone restriction mode — «وضع الضيف».
+_GUEST_ON_PHRASES = ("وضع الضيف", "فعل وضع الضيف", "شغل وضع الضيف", "تفعيل وضع الضيف", "افتح وضع الضيف")
+_GUEST_OFF_PHRASES = ("الغاء وضع الضيف", "إلغاء وضع الضيف", "خرج من وضع الضيف", "رجعني من وضع الضيف", "الغاء تقييد التليفون")
+
+
+def detect_guest_mode_phrase(text: Any) -> str | None:
+    """«وضع الضيف» on/off — same tolerant matching as the owner-mode detector."""
+    probe = _normalize_ar(text)
+    if not probe:
+        return None
+    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+        if probe.startswith(pre):
+            probe = probe[len(pre):].strip()
+            break
+    for phrases, val in ((_GUEST_OFF_PHRASES, "off"), (_GUEST_ON_PHRASES, "on")):
+        for ph in phrases:
+            pn = _normalize_ar(ph)
+            if probe == pn or probe.startswith(pn + " ") or probe.startswith(pn + "،"):
+                return val
+    if len(probe.split()) <= 6:
+        for phrases, val in ((_GUEST_OFF_PHRASES, "off"), (_GUEST_ON_PHRASES, "on")):
+            for ph in phrases:
+                if _normalize_ar(ph) in probe:
+                    return val
+    return None
 
 
 def _normalize_ar(s: str) -> str:
@@ -112,6 +137,47 @@ def handle_unified_command(
     is_owner: bool = False,
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
+
+    # Guest / lent-phone restriction mode (Fahd record 17): owner turns it on
+    # or off from ANY of his channels (Telegram owner chat = remote control);
+    # the lent device then only reaches the owner's allowed scopes.
+    guest_phrase = detect_guest_mode_phrase(s)
+    if guest_phrase:
+        if not is_owner:
+            return {
+                "command": "guest_mode",
+                "channel": channel,
+                "reply": "وضع الضيف يتحكم فيه المالك فقط — أنت دلوقتي مستخدم عادي.",
+            }
+        from auth import AuthStore
+
+        _gstore = AuthStore(db_path)
+        _grow = _gstore.get_owner()
+        _goid = str(_grow["id"]) if _grow else "owner"
+        _cur = _gstore.get_guest_mode()
+        if guest_phrase == "on":
+            _target_fp = _gstore.owner_device_fp() or ""
+            _new = _gstore.set_guest_mode(True, _cur.get("allowed") or ["chat"], _target_fp)
+            _scope_names = {"chat": "المحادثة", "voice": "الصوت المباشر", "memory": "الذاكرة والدروس", "tools": "الأدوات", "pages": "الصفحات"}
+            _allowed_txt = "، ".join(_scope_names.get(x, x) for x in (_new.get("allowed") or [])) or "ولا حاجة"
+            return {
+                "command": "guest_mode",
+                "channel": channel,
+                "action": "guest_on",
+                "reply": (
+                    "🔒 تم تفعيل وضع الضيف على تليفونك المسجل كجهاز مالك.\n"
+                    f"اللي معاه التليفون هيقدر يوصل بس لـ: {_allowed_txt}.\n"
+                    "غيّر المسموح من إعدادات ZiMiL ← «بصمة الوجه + الصوت» ← وضع الضيف. "
+                    "للإلغاء قول «الغاء وضع الضيف» هنا أو فك القفل ببصمتك على نفس الجهاز."
+                ),
+            }
+        _gstore.set_guest_mode(False)
+        return {
+            "command": "guest_mode",
+            "channel": channel,
+            "action": "guest_off",
+            "reply": "🔓 تم إلغاء وضع الضيف — كل حاجة رجعت زي ما كانت على كل الأجهزة.",
+        }
 
     # Owner-mode switch phrases (Fahd: «كلمتين من الشات» — typed or spoken, everywhere).
     mode_phrase = detect_owner_mode_phrase(s)
