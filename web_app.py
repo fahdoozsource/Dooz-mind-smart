@@ -1806,14 +1806,19 @@ def make_handler(app_state: DoozAppState):
                     _vbefore = app_state.voice.training_status(_oid)
                     if _vbefore.get("ready") and _vset.get("lock_enabled"):
                         _vr = app_state.voice.verify(_feats, owner_id=_oid)
-                        _attempts_left = _BIO_MAX_FAILURES
+                        # Fahd record 16: once the FACE has passed live, the gate
+                        # stays with him on voice (noise/other voices around him):
+                        # he gets more voice retries to bring the mic closer and
+                        # re-speak — the challenge TTL still bounds brute force.
+                        _voice_cap = 6 if _chal.get("face_ok") else _BIO_MAX_FAILURES
+                        _attempts_left = _voice_cap
                         _locked = False
                         if _vr.get("speaker_is_owner"):
                             app_state.face.mark_voice(_tok, float(_vr.get("score") or 0.0))
                         else:
                             _fails = app_state.face.bump_failure(_tok, "voice")
-                            _attempts_left = max(0, _BIO_MAX_FAILURES - _fails)
-                            _locked = _fails >= _BIO_MAX_FAILURES
+                            _attempts_left = max(0, _voice_cap - _fails)
+                            _locked = _fails >= _voice_cap
                             if _locked:
                                 app_state.face.consume(_tok)
                         self._send_json({
@@ -1822,7 +1827,7 @@ def make_handler(app_state: DoozAppState):
                             "voice_ok": bool(_vr.get("speaker_is_owner")),
                             "attempts_left": _attempts_left,
                             "locked": _locked,
-                            "lock_message": "⛔ محاولات صوت غلط كتير — اتقفل التحدي، ابدأ من جديد." if _locked else None,
+                            "lock_message": "⛔ جرّبت كتير والصوت لسه مش متأكد — اتقفل التحدي ده، ابدأ من جديد (في مكان أهدى أو المايك أقرب)." if _locked else None,
                             "voice_training": _vbefore,
                         })
                         return

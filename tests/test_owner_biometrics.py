@@ -99,6 +99,18 @@ class TestFaceStoreAndChallenges(unittest.TestCase):
             mixed = store.verify_face("o1", [_frame(25), _frame(24, invert=True)])
             self.assertFalse(mixed["matched"])
             self.assertLess(mixed["min_frame_score"], 0.66)
+            # Record 16: a stranger crossing ONE of four frames must not fail
+            # the real owner — good majority (3/4) + motion between good frames.
+            crossing = store.verify_face(
+                "o1", [_frame(25), _frame(27), _frame(24, invert=True), _frame(26)]
+            )
+            self.assertTrue(crossing["matched"], crossing)
+            self.assertEqual(crossing["good_frames"], 3)
+            # ...but a swapped MAJORITY (2 good of 4) still fails.
+            spliced = store.verify_face(
+                "o1", [_frame(25), _frame(24, invert=True), _frame(26, invert=True), _frame(27)]
+            )
+            self.assertFalse(spliced["matched"], spliced)
             # Reference vectors are never exposed by the metadata listing.
             self.assertNotIn("embedding_json", str(store.list_faces("o1")))
 
@@ -373,6 +385,44 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 # Challenge is dead: even the right face cannot revive it.
                 st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": [_frame(25), _frame(27)]}, ua="PcUA-B")
                 self.assertEqual(st, 403, body)
+            finally:
+                server.shutdown(); server.server_close(); thread.join(timeout=5)
+
+    def test_voice_retries_stay_open_after_face_passes(self) -> None:
+        # Record 16: face passed live but voice keeps failing (noise/other
+        # voices) — the gate stays with him: cap is 6 voice tries, not 3.
+        with tempfile.TemporaryDirectory() as td:
+            server, thread, req = self._boot(td)
+            db = Path(td) / "mind_memory.sqlite3"
+            try:
+                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                cookie = cks[0].split(";")[0]
+                st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                oid = str(AuthStore(db).get_owner()["id"])
+                vstore = VoiceProfileStore(db)
+                for mood in VALID_MOODS:
+                    vstore.enroll(_feats(), mood=mood, owner_id=oid)
+                self.assertTrue(vstore.training_status(oid)["ready"])
+                vstore.set_lock(True, owner_id=oid)
+                st, body, _ = req("/api/auth/biometric/challenge", {"action": "owner_on"}, ua="PcUA-B")
+                tok = body["token"]
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": [_frame(25), _frame(27)]}, ua="PcUA-B")
+                self.assertTrue(body.get("face_ok"), body)
+                wrong = {"f0_hz": 320.0, "zcr": 0.3, "rms": 0.2, "centroid_hz": 3000.0,
+                         "bands": [40.0] * 12, "syllables_per_sec": 3.4, "duration_s": 2.5}
+                for i in (1, 2, 3):
+                    st, body, _ = req("/api/auth/biometric/voice/verify", {"token": tok, "features": wrong}, ua="PcUA-B")
+                    self.assertEqual(st, 200, body)
+                    self.assertFalse(body.get("voice_ok"), body)
+                    self.assertFalse(body.get("locked"), f"locked too early at try {i}: {body}")
+                self.assertEqual(body.get("attempts_left"), 3)  # cap 6 after face pass
+                for i in (4, 5):
+                    st, body, _ = req("/api/auth/biometric/voice/verify", {"token": tok, "features": wrong}, ua="PcUA-B")
+                    self.assertFalse(body.get("locked"), body)
+                st, body, _ = req("/api/auth/biometric/voice/verify", {"token": tok, "features": wrong}, ua="PcUA-B")
+                self.assertTrue(body.get("locked"), body)  # 6th failure locks
             finally:
                 server.shutdown(); server.server_close(); thread.join(timeout=5)
 

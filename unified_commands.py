@@ -23,6 +23,28 @@ _OWNER_ON_PHRASES = (
     "fahdooooz go",
 )
 _OWNER_RESET_TARGETS = ("وضع المالك", "وضع مالك", "وضع دووز", "وضع دوز", "fahdooooz go", "fahdooooz")
+
+
+def _owner_webapp_markup() -> dict[str, Any] | None:
+    """Telegram WebApp button opening the ZiMiL page (camera+mic live there).
+
+    Only when PUBLIC_BASE_URL is configured on the server; None otherwise so
+    replies degrade to plain text. Works from any phone/device — the biometric
+    templates live on the server, so the camera of THAT device verifies him.
+    """
+    try:
+        from config import get_public_base_url
+
+        base = get_public_base_url()
+    except Exception:
+        base = ""
+    if not base or not base.startswith(("http://", "https://")):
+        return None
+    return {
+        "inline_keyboard": [
+            [{"text": "📷🎙️ افتح كاميرا ZiMiL هنا", "web_app": {"url": base}}]
+        ]
+    }
 _OWNER_OFF_PHRASES = (
     "وضع مستخدم",
     "وضع المستخدم",
@@ -163,10 +185,13 @@ def handle_unified_command(
                 "command": "owner_on",
                 "channel": channel,
                 "action": "owner_mode_on",
+                "reply_markup": _owner_webapp_markup(),
                 "reply": (
                     "👑 وضع المالك مفعّل هنا برقم شاتك يا فهد.\n"
                     "وللعمليات الحساسة (تغيير كلمة المرور/التعرف أو إعادة تعيين الحساب) "
-                    "هيتطلب تأكيد الكاميرا أولاً من الويب/التطبيق — وبعدها بصمة صوتك بتكمل التأكيد."
+                    "هيتطلب تأكيد الكاميرا+الصوت مع بعض — اضغط زر «افتح كاميرا ZiMiL هنا» تحت "
+                    "وستفتح من أي جهاز تفتح منه (بصماتك متخزنة على السيرفر، مش على جهازك). "
+                    "لو الكاميرا ما فتحتش جوه تيليجرام على جهازك، افتح رابط ZiMiL في المتصفح."
                 ),
             }
         return {
@@ -305,10 +330,11 @@ def handle_unified_command(
                 "command": "ownerreset",
                 "channel": channel,
                 "action": "camera_required",
+                "reply_markup": _owner_webapp_markup() if channel == "telegram" else None,
                 "reply": (
-                    "📷 الريست هنا محتاج تأكيد الكاميرا أولاً (حماية من الاحتيال).\n"
+                    "📷 الريست هنا محتاج تأكيد الكاميرا+الصوت أولاً (حماية من الاحتيال).\n"
                     f"كود التأكيد (3 دقائق): {chal['token']}\n"
-                    "افتح ZiMiL في الويب/التطبيق ← قول/اكتب «وضع المالك» ← أكّد بالكاميرا ← "
+                    "اضغط زر «افتح كاميرا ZiMiL هنا» تحت أو افتح ZiMiL في الويب/التطبيق ← قول/اكتب «وضع المالك» ← أكّد بالكاميرا والصوت ← "
                     "الصق الكود في «إعادة تعيين حساب المالك» وهيتنفّذ فوراً.\n"
                     "(الكود ده سري — امسح الرسالة دي بعد الاستخدام.)"
                 ),

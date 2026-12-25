@@ -224,12 +224,16 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
     return "", "none"
 
 
-def send_telegram_reply(token: str, chat_id: str, text: str) -> bool:
+def send_telegram_reply(token: str, chat_id: str, text: str, reply_markup: dict | None = None) -> bool:
     if not token or not chat_id or not text:
         return False
     from privacy_shield import strip_telegram_markdown
     clean = strip_telegram_markdown(text)[:3800]
-    res = _tg_api_json(token, "sendMessage", {"chat_id": chat_id, "text": clean}, timeout=8)
+    payload: dict[str, Any] = {"chat_id": chat_id, "text": clean}
+    if isinstance(reply_markup, dict) and reply_markup.get("inline_keyboard"):
+        # e.g. a WebApp button that opens the ZiMiL page (camera+mic) inside Telegram.
+        payload["reply_markup"] = reply_markup
+    res = _tg_api_json(token, "sendMessage", payload, timeout=8)
     return bool(res.get("ok"))
 
 

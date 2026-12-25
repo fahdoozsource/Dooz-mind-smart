@@ -793,15 +793,106 @@
         }
         return { w: S, h: S, pixels: px };
       }
+      let _bioLandmarker = null;
+      let _bioLandmarkerPromise = null;
+      async function bioLoadLandmarker() {
+        // Record 16 (modern upgrade): MediaPipe FaceLandmarker aligns the face
+        // (eye-line rotation/scale) before capture — steadier matches across
+        // pose/distance. Pure progressive enhancement: ANY failure (offline,
+        // old browser, no model) falls back to today's raw capture silently.
+        // The server still matches PIXELS — alignment can never forge a match.
+        if (_bioLandmarker) return _bioLandmarker;
+        if (_bioLandmarkerPromise) return _bioLandmarkerPromise;
+        _bioLandmarkerPromise = (async () => {
+          try {
+            const mod = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+            const vision = await mod.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+            const opts = {
+              baseOptions: {
+                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+                delegate: 'CPU',
+              },
+              runningMode: 'IMAGE',
+              numFaces: 1,
+            };
+            _bioLandmarker = await mod.FaceLandmarker.createFromOptions(vision, opts);
+            return _bioLandmarker;
+          } catch (e) { return null; }
+        })();
+        return _bioLandmarkerPromise;
+      }
+      async function captureFaceFrameSmart(video) {
+        try {
+          const lm = await bioLoadLandmarker();
+          if (!lm) return captureFaceFrame(video);
+          const vw = video.videoWidth || 0, vh = video.videoHeight || 0;
+          if (!vw || !vh) return captureFaceFrame(video);
+          const sc = document.createElement('canvas'); sc.width = vw; sc.height = vh;
+          sc.getContext('2d').drawImage(video, 0, 0);
+          const res = lm.detect(sc);
+          const pts = res && res.faceLandmarks && res.faceLandmarks[0];
+          if (!pts || pts.length < 10) return captureFaceFrame(video);
+          const PX = (p) => ({ x: p.x * vw, y: p.y * vh });
+          let eR, eL;
+          if (pts.length > 473) { eR = PX(pts[468]); eL = PX(pts[473]); }
+          else { eR = PX(pts[33]); eL = PX(pts[362]); }
+          const mx = (eR.x + eL.x) / 2, my = (eR.y + eL.y) / 2;
+          const dx = eL.x - eR.x, dy = eL.y - eR.y;
+          const dist = Math.hypot(dx, dy);
+          if (!(dist > 1)) return captureFaceFrame(video);
+          const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+          const k = 24 / dist;
+          const S = 64;
+          const c = document.createElement('canvas'); c.width = S; c.height = S;
+          const ctx = c.getContext('2d');
+          const m = new DOMMatrix().translate(32, 27).rotate(-ang).scale(k, k).translate(-mx, -my);
+          const full = new DOMMatrix([-1, 0, 0, 1, S, 0]).multiply(m);
+          ctx.setTransform(full.a, full.b, full.c, full.d, full.e, full.f);
+          ctx.drawImage(video, 0, 0);
+          const data = ctx.getImageData(0, 0, S, S).data;
+          const px = [];
+          for (let i = 0; i < data.length; i += 4) px.push(Math.round((((data[i] * 0.299) + (data[i + 1] * 0.587) + (data[i + 2] * 0.114)) / 255) * 1000) / 1000);
+          return { w: S, h: S, pixels: px };
+        } catch (e) { return captureFaceFrame(video); }
+      }
       async function bioCameraFrames() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('الكاميرا غير متاحة في هذا المتصفح');
         await bioEnsureStream();
         const video = el('owner-cam-video');
         await new Promise((res) => setTimeout(res, 350));
-        const f1 = captureFaceFrame(video);
-        bioStatus('تمام.. حرّك وشك سنة صغيرة كده ↙↗');
-        await new Promise((res) => setTimeout(res, 700));
-        return [f1, captureFaceFrame(video)];
+        // Record 16: 4 frames — the server now accepts a GOOD majority, so a
+        // stranger crossing one frame (or a noisy capture) no longer fails him.
+        const frames = [await captureFaceFrameSmart(video)];
+        bioStatus('تمام.. حرّك وشك سنة صغيرة كده ↙↗ وقول أي حاجة بصوتك — ولو حد عدى جنبك عادي كمّل');
+        for (let i = 0; i < 3; i++) {
+          await new Promise((res) => setTimeout(res, 450));
+          frames.push(await captureFaceFrameSmart(video));
+        }
+        return frames;
+      }
+      let _micMeterTimer = null;
+      function bioMicMeter(stream, active) {
+        const bar = el('owner-mic-fill');
+        const wrap = el('owner-mic-meter');
+        if (!bar || !wrap) return;
+        if (_micMeterTimer) { clearInterval(_micMeterTimer); _micMeterTimer = null; }
+        wrap.style.display = active ? '' : 'none';
+        if (!active || !stream) return;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!bioState._meterCtx) bioState._meterCtx = new AC();
+          const ac = bioState._meterCtx;
+          const src = ac.createMediaStreamSource(stream);
+          const an = ac.createAnalyser(); an.fftSize = 256;
+          src.connect(an);
+          const buf = new Uint8Array(an.frequencyBinCount);
+          _micMeterTimer = setInterval(() => {
+            an.getByteTimeDomainData(buf);
+            let peak = 0;
+            for (let i = 0; i < buf.length; i++) { const v = Math.abs(buf[i] - 128) / 128; if (v > peak) peak = v; }
+            bar.style.width = Math.min(100, Math.round(peak * 140)) + '%';
+          }, 120);
+        } catch (e) {}
       }
       function bioStopCamera() {
         if (bioState.stream) { bioState.stream.getTracks().forEach((t) => t.stop()); bioState.stream = null; }
@@ -953,6 +1044,7 @@
         bioState.busy = true;
         const moodEl = el('owner-voice-mood');
         const mood = auto ? '' : (moodEl ? moodEl.value : 'normal');
+        if (typeof MediaRecorder === 'undefined') { bioStatus('متصفحك ما يدعمش التسجيل الصوتي (MediaRecorder) — جرّب Chrome أو Edge الحديث.'); bioState.busy = false; return; }
         try {
           if (!bioState.token) await bioStart(bioState.action);
           if (bioState.faceEnrolled && !bioState.faceOk) { bioStatus('📷 الكاميرا أولاً يا فهد — أكّد بيها وبعدين نسجّل صوتك.'); return; }
@@ -967,9 +1059,11 @@
           rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
           const done = new Promise((res) => { rec.onstop = () => res(); });
           rec.start();
+          bioMicMeter(stream, true);
           bioStatus(auto ? '🎙️ قول أي حاجة بصوتك دلوقتي (~3 ثوانٍ) — ده تأكيد بصمة صوتك…' : '🎙️ اتكلم دلوقتي (~3 ثوانٍ) بصوتك بالدرجة المختارة…');
           await new Promise((r) => setTimeout(r, 3000));
           rec.stop(); await done;
+          bioMicMeter(null, false);
           if (ownStream) stream.getTracks().forEach((t) => t.stop());
           await bioSendVoiceBlob(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), mood);
         } catch (err) {
