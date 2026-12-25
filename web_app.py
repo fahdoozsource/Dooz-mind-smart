@@ -1236,6 +1236,7 @@ def make_handler(app_state: DoozAppState):
                     get_chat_prefs,
                     handle_bot_command,
                     send_telegram_reply,
+                    send_telegram_voice_bytes,
                 )
                 from provider_health import record_provider_call
                 expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
@@ -1267,6 +1268,21 @@ def make_handler(app_state: DoozAppState):
                         "reply": cmd_res["reply"],
                     })
                     return
+                # Fahd directive (bridge record 9): wake gating applies to VOICE ONLY —
+                # any text is answered freely; a voice note wakes ZiMiL ONLY on the
+                # 2 strict phrases («رد يا زميل» / «بقول لك يا زميل»), otherwise silent.
+                if parsed_tg.get("input_type") == "voice":
+                    from wake_intent import evaluate_wake_intent
+                    wv_tg = evaluate_wake_intent(txt_tg)
+                    if not wv_tg.get("should_reply"):
+                        self._send_json({"ok": True, "ignored": True, "input_type": "voice", "wake": "silenced"})
+                        return
+                    if wv_tg.get("mode") == "ack":
+                        ack_tg = str(wv_tg.get("ack_reply") or "سامعك، أمرك.")
+                        send_telegram_reply(tok_tg, chat_id_tg, ack_tg)
+                        self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "reply": ack_tg, "wake": "ack"})
+                        return
+                    txt_tg = str(wv_tg.get("command_tail") or txt_tg)[:600]
                 from privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
                 from greeting_engine import format_turn_reply
                 from quota_guard import record_and_check_quota
@@ -1344,13 +1360,32 @@ def make_handler(app_state: DoozAppState):
                 except Exception:
                     pass
                 prefs_tg = get_chat_prefs(app_state.memory.db_path, chat_id_tg)
-                send_telegram_reply(tok_tg, chat_id_tg, reply_tg)
+                sent_voice_tg = False
+                if tg_is_owner and prefs_tg["voice_reply"] and reply_tg and len(reply_tg) <= 600:
+                    try:
+                        cfg_tts = app_state.runtime_cfg.get()
+                        audio_tg, mime_tg, _meta_tg = synthesize_tts_gemini(
+                            text=reply_tg,
+                            model_id=str(cfg_tts.get("tts_model") or "").strip() or None,
+                            voice=str(cfg_tts.get("tts_voice") or "").strip() or None,
+                            style_key=str(cfg_tts.get("tts_style") or "msa_modern").strip(),
+                        )
+                        if audio_tg:
+                            sent_voice_tg = send_telegram_voice_bytes(
+                                tok_tg, chat_id_tg, audio_tg,
+                                filename="zimil_reply.wav", mime_type=mime_tg,
+                            )
+                    except Exception:
+                        sent_voice_tg = False
+                if not sent_voice_tg:
+                    send_telegram_reply(tok_tg, chat_id_tg, reply_tg)
                 self._send_json({
                     "ok": True,
                     "chat_id": chat_id_tg,
                     "input_type": parsed_tg.get("input_type", "text"),
                     "stt": parsed_tg.get("stt", "none"),
                     "voice_reply_pref": prefs_tg["voice_reply"],
+                    "voice_sent": sent_voice_tg,
                     "reply": reply_tg,
                     "source": str(res_tg.get("source") or res_tg.get("model") or "local"),
                 })

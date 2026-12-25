@@ -49,7 +49,7 @@ def _api_routes() -> list[str]:
     return sorted(routes)
 
 
-# File-by-file notes: what each living file is for + who may touch it (v2.4.8 FILE_NOTES).
+# File-by-file notes: what each living file is for + who may touch it (v2.4.9 FILE_NOTES).
 FILE_NOTES: list[tuple[str, str]] = [
     ("agent.py", "وكيل CLI محلي — تنفيذ أوامر شيل بحماية: denylist + رفض محارف الحقن + shlex/shell=False + تأكيد يدوي."),
     ("agents.py", "سجل الـ16 وكيلاً الرسمي (AGENT_ROSTER) + توزيع المهام — المصدر الوحيد لعدد الوكلاء وأسمائهم."),
