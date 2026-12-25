@@ -720,7 +720,7 @@
           if (probe.startsWith(pre)) { probe = probe.slice(pre.length).trim(); break; }
         }
         const offs = ['وضع مستخدم', 'وضع المستخدم', 'ارجع وضع مستخدم', 'رجعني وضع مستخدم', 'الغاء وضع المالك', 'خروج من وضع المالك', 'شيل وضع المالك', 'user mode'];
-        const ons = ['وضع المالك', 'وضع مالك', 'فعل وضع المالك', 'شغل وضع المالك', 'شغلي وضع المالك', 'افتح وضع المالك', 'تفعيل وضع المالك', 'owner mode'];
+        const ons = ['وضع المالك', 'وضع مالك', 'فعل وضع المالك', 'شغل وضع المالك', 'شغلي وضع المالك', 'افتح وضع المالك', 'تفعيل وضع المالك', 'owner mode', 'وضع دووز', 'وضع دوز', 'شغل وضع دووز', 'فعل وضع دووز', 'dooz mode'];
         for (const p of offs) { const pn = normalizeOwnerSwitchText(p); if (probe === pn || probe.startsWith(pn + ' ') || probe.startsWith(pn + '،')) return 'off'; }
         for (const p of ons) { const pn = normalizeOwnerSwitchText(p); if (probe === pn || probe.startsWith(pn + ' ') || probe.startsWith(pn + '،')) return 'on'; }
         if (probe.split(' ').length <= 6) {
