@@ -301,6 +301,13 @@ def get_access_token() -> str:
     return (os.environ.get("DOOZ_ACCESS_TOKEN") or "").strip()
 
 
+def get_public_base_url() -> str:
+    """Public ZiMiL URL (e.g. https://…trycloudflare.com) for Telegram WebApp buttons.
+
+    Empty when unset — callers must degrade gracefully (no button)."""
+    return (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+
+
 def get_allowed_origins() -> list[str]:
     raw = (os.environ.get("DOOZ_ALLOWED_ORIGINS") or "").strip()
     if not raw:

@@ -275,11 +275,19 @@ class FaceProfileStore:
             frame_scores.append(round(best_p, 3))
         best = max(frame_scores) if frame_scores else 0.0
         worst = min(frame_scores) if frame_scores else 0.0
-        motion = frame_motion(probes[0][0], probes[1][0]) if len(probes) >= 2 else None
-        move_ok = motion is None or motion >= MOTION_MIN
-        # Every frame must look like the owner (a swapped-in second frame fails),
-        # the best must clear the strict bar, and the pair must show real motion.
-        matched = best >= FACE_THRESHOLD and worst >= FRAME_MIN_SCORE and move_ok
+        # Fahd record 16: a stranger crossing the frame (or one noisy capture)
+        # must not fail the real owner — the MAJORITY of frames must look like
+        # him (best clears the strict bar; >=60% of frames good, at least 2;
+        # real motion between two GOOD frames). A swapped-in majority still
+        # fails, and a still photo still fails the motion check.
+        good_idx = [i for i, sc in enumerate(frame_scores) if sc >= FRAME_MIN_SCORE]
+        need_good = max(2, math.ceil(0.6 * len(frame_scores))) if frame_scores else 2
+        motion: float | None = None
+        move_ok = False
+        if len(good_idx) >= 2:
+            motion = frame_motion(probes[good_idx[0]][0], probes[good_idx[1]][0])
+            move_ok = motion >= MOTION_MIN
+        matched = best >= FACE_THRESHOLD and len(good_idx) >= need_good and move_ok
         return {
             "ok": True,
             "enrolled": True,
@@ -287,6 +295,8 @@ class FaceProfileStore:
             "score": round(best, 3),
             "frame_scores": frame_scores,
             "min_frame_score": round(worst, 3),
+            "good_frames": len(good_idx),
+            "frames_needed": need_good,
             "threshold": FACE_THRESHOLD,
             "frame_threshold": FRAME_MIN_SCORE,
             "motion": round(motion, 4) if motion is not None else None,
