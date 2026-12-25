@@ -136,6 +136,8 @@ from phone_actions import (
     set_phone_permission,
     toggle_task,
 )
+from owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
+from owner_biometrics import FaceProfileStore
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
@@ -171,6 +173,7 @@ class DoozAppState:
         cfg = self.runtime_cfg.get()
         self.suite = AgentMemoryHub(db_path=self.memory.db_path)
         self.voice = VoiceProfileStore(db_path=self.memory.db_path)
+        self.face = FaceProfileStore(db_path=self.memory.db_path)
         self.videos_dir = config.get_generated_videos_dir(Path(data_dir).resolve() if data_dir is not None else None)
         # Migrate legacy single global repo once onto the lone legacy chat (never copied to new chats).
         if cfg.get("github_repo"):
@@ -438,6 +441,50 @@ def make_handler(app_state: DoozAppState):
             ua = (self.headers.get("User-Agent") or "").strip()
             return hashlib.sha256(ua.encode("utf-8", "ignore")).hexdigest()[:32] if ua else ""
 
+        def _canonical_owner_id(self, uid: str = "") -> str:
+            """One stable server-side id for all owner biometrics (never stored on devices)."""
+            try:
+                ow = app_state.auth.get_owner()
+                if ow:
+                    return str(ow["id"])
+            except Exception:
+                pass
+            return str(uid or "owner")
+
+        def _biometric_requirements(self, owner_id: str) -> tuple[bool, bool, dict[str, Any]]:
+            face_needed = app_state.face.has_face(owner_id)
+            vstatus = app_state.voice.training_status(owner_id)
+            vlock = bool(app_state.voice.get_settings(owner_id).get("lock_enabled"))
+            voice_needed = bool(face_needed and vstatus.get("ready") and vlock)
+            return face_needed, voice_needed, vstatus
+
+        def _check_biometric_token(self, owner_id: str, token: str, action: str) -> tuple[bool, str]:
+            """Camera-first gate (Fahd): once a face is enrolled, sensitive owner switches
+            need a live, unexpired, face-marked challenge for THIS action. When the
+            voiceprint is fully trained AND the voice lock is on, a matched voice
+            sample must mark the same challenge too. Before enrollment (bootstrap)
+            the challenge is not required — enrollment happens right after login."""
+            face_needed, voice_needed, _vs = self._biometric_requirements(owner_id)
+            if not face_needed:
+                return True, ""
+            chal = app_state.face.get_challenge(token or "")
+            if not chal or chal.get("expired") or chal.get("consumed"):
+                return False, "📷 لازم تأكيد الكاميرا أولاً — اضغط «تأكيد الكاميرا» وخليك قدامها ثانيتين."
+            if str(chal.get("action")) != action or str(chal.get("owner_id")) != str(owner_id):
+                return False, "تحدي التأكيد ده مش للعملية دي — ابدأ التأكيد من جديد."
+            if not chal.get("face_ok"):
+                return False, "📷 بصمة وشك لسه مش متأكدة — أكّد بالكاميرا أولاً."
+            if voice_needed and not chal.get("voice_ok"):
+                return False, "🎙️ بصمة صوتك مطلوبة مع الكاميرا — سجّل الجملة القصيرة مرة واحدة."
+            return True, ""
+
+        def _consume_biometric(self, token: str) -> None:
+            if token:
+                try:
+                    app_state.face.consume(str(token))
+                except Exception:
+                    pass
+
         def _token_matches_access_token(self) -> bool:
             required = config.get_access_token()
             if not required:
@@ -662,6 +709,12 @@ def make_handler(app_state: DoozAppState):
                         "auth_mode": actor["auth_mode"],
                         "device_challenge": bool(actor.get("device_challenge")),
                         "passphrase_set": app_state.auth.has_owner_passphrase(),
+                        "biometric_face_enrolled": bool(
+                            app_state.face.has_face(self._canonical_owner_id(actor.get("user_id") or ""))
+                        ) if actor.get("has_owner") else False,
+                        "voice_training_ready": bool(
+                            app_state.voice.training_status(self._canonical_owner_id(actor.get("user_id") or "")).get("ready")
+                        ) if actor.get("has_owner") else False,
                         "user": {
                             "id": actor["user_id"],
                             "username": actor["username"],
@@ -1062,11 +1115,15 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "إعدادات بصمة الصوت متاحة للمالك فقط."}, 403)
                     return
+                _oid = self._canonical_owner_id(uid)
                 self._send_json({
                     "ok": True,
-                    "settings": app_state.voice.get_settings(uid),
-                    "samples": app_state.voice.list_samples(uid),
+                    "settings": app_state.voice.get_settings(_oid),
+                    "samples": app_state.voice.list_samples(_oid),
                     "moods": MOOD_LABELS_AR,
+                    "voice_training": app_state.voice.training_status(_oid),
+                    "face_enrolled": app_state.face.has_face(_oid),
+                    "faces": app_state.face.list_faces(_oid),
                 })
                 return
 
@@ -1589,12 +1646,156 @@ def make_handler(app_state: DoozAppState):
                 if not owner_row:
                     self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
                     return
+                # Camera-first (Fahd): once the owner's face is enrolled, the phrase
+                # alone no longer opens owner mode — a live camera-marked challenge is required.
+                _bio_tok = str(body.get("biometric_token") or "")
+                _bio_ok, _bio_err = self._check_biometric_token(str(owner_row["id"]), _bio_tok, "owner_on")
+                if not _bio_ok:
+                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
+                    return
+                self._consume_biometric(_bio_tok)
                 token = app_state.auth.create_session_for_user(owner_row["id"])
                 app_state.auth.bind_owner_device(self._owner_device_fp())
                 self._send_json(
                     {"ok": True, "is_owner": True, "user": owner_row},
                     extra_cookies=[self._session_cookie_header(token)],
                 )
+                return
+
+            # ---- Owner biometrics: camera-first challenges + voice training (server-only data) ----
+            if path == "/api/auth/biometric/challenge":
+                _action = str(body.get("action") or "owner_on")
+                if _action not in _BIO_VALID_ACTIONS:
+                    self._send_json({"ok": False, "error": "إجراء غير معروف للتأكيد البيومتري."}, 400)
+                    return
+                if app_state.auth.has_owner():
+                    _oid = self._canonical_owner_id()
+                else:
+                    _a0 = self._resolve_actor()
+                    if not (_a0.get("is_owner") and _a0.get("auth_mode") == "local_open"):
+                        self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد — فعّل حساب المالك أولاً من الجهاز المحلي."}, 409)
+                        return
+                    _oid = "owner"
+                _chal = app_state.face.create_challenge(_oid, _action, channel="web")
+                _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
+                self._send_json({
+                    "ok": True,
+                    "token": _chal["token"],
+                    "action": _action,
+                    "expires_in": _chal["expires_in"],
+                    "face_enrolled": _face_needed,
+                    "voice_needed": _voice_needed,
+                    "voice_training": _vstatus,
+                })
+                return
+
+            if path == "/api/auth/biometric/face/enroll":
+                _a0 = self._resolve_actor()
+                if not _a0.get("authenticated") or not _a0.get("is_owner"):
+                    self._send_json({"ok": False, "error": "تسجيل بصمة الوجه متاح للمالك بعد تسجيل الدخول فقط."}, 403)
+                    return
+                _oid = self._canonical_owner_id(_a0.get("user_id") or "")
+                try:
+                    _rec = app_state.face.enroll_face(_oid, body.get("frames") or [], str(body.get("label") or ""))
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True, **_rec, "face_enrolled": True})
+                return
+
+            if path == "/api/auth/biometric/face/verify":
+                _tok = str(body.get("token") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed"):
+                    self._send_json({"ok": False, "error": "تحدي التأكيد خلص أو غلط — ابدأ التأكيد من جديد (3 دقائق).", "camera_required": True}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                try:
+                    _vres = app_state.face.verify_face(_oid, body.get("frames") or [])
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                if _vres.get("matched"):
+                    app_state.face.mark_face(_tok, float(_vres.get("score") or 0.0))
+                _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
+                self._send_json({
+                    **_vres,
+                    "face_ok": bool(_vres.get("matched")),
+                    "action": _chal.get("action"),
+                    "voice_needed": _voice_needed,
+                    "voice_training": _vstatus,
+                })
+                return
+
+            if path == "/api/auth/biometric/voice/verify":
+                _tok = str(body.get("token") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed"):
+                    self._send_json({"ok": False, "error": "تحدي التأكيد خلص أو غلط — ابدأ التأكيد من جديد (3 دقائق).", "camera_required": True}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                if app_state.face.has_face(_oid) and not _chal.get("face_ok"):
+                    self._send_json({"ok": False, "error": "📷 أكّد بالكاميرا أولاً — وبعدها نحفظ صوتك.", "camera_required": True}, 403)
+                    return
+                try:
+                    _feats = body.get("features")
+                    if not _feats and body.get("wav_b64"):
+                        _feats = extract_wav_features(base64.b64decode(str(body["wav_b64"]), validate=True))
+                    if not isinstance(_feats, dict):
+                        self._send_json({"ok": False, "error": "أرسل wav_b64 (مقطع صوتي قصير)."}, 400)
+                        return
+                    _vset = app_state.voice.get_settings(_oid)
+                    _vbefore = app_state.voice.training_status(_oid)
+                    if _vbefore.get("ready") and _vset.get("lock_enabled"):
+                        _vr = app_state.voice.verify(_feats, owner_id=_oid)
+                        if _vr.get("speaker_is_owner"):
+                            app_state.face.mark_voice(_tok, float(_vr.get("score") or 0.0))
+                        self._send_json({
+                            "ok": True, "mode": "verify", **_vr,
+                            "face_ok": bool(_chal.get("face_ok")),
+                            "voice_ok": bool(_vr.get("speaker_is_owner")),
+                            "voice_training": _vbefore,
+                        })
+                        return
+                    _mood = str(body.get("mood") or "")
+                    if _mood not in ("normal", "tired", "happy", "calm", "loud"):
+                        _mood = (_vbefore.get("missing_moods") or ["normal"])[0]
+                    _rec = app_state.voice.enroll(_feats, mood=_mood, owner_id=_oid)
+                    _vafter = app_state.voice.training_status(_oid)
+                    self._send_json({
+                        "ok": True, "mode": "enroll", "item": _rec,
+                        "face_ok": bool(_chal.get("face_ok")),
+                        "voice_ok": bool(_chal.get("voice_ok")),
+                        "voice_training": _vafter,
+                        "message": _vafter.get("message"),
+                    })
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/auth/owner/reset":
+                _tok = str(body.get("token") or body.get("code") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed"):
+                    self._send_json({"ok": False, "error": "التحدي خلص أو غلط — ابدأ من تيليجرام بـ /ownerreset تاني.", "camera_required": True}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                _face_needed, _voice_needed, _vst = self._biometric_requirements(_oid)
+                if _face_needed:
+                    _ok_bio, _err_bio = self._check_biometric_token(_oid, _tok, "owner_reset")
+                    if not _ok_bio:
+                        self._send_json({"ok": False, "error": _err_bio, "camera_required": True}, 403)
+                        return
+                elif str(_chal.get("channel")) != "telegram":
+                    # No face enrolled yet: only a code issued inside the OWNER's
+                    # Telegram chat may wipe the account — never an anonymous web hit.
+                    self._send_json({"ok": False, "error": "لإعادة التعيين بدون بصمة وش مسجلة: ابدأ من تيليجرام (رقم شات المالك) بـ /ownerreset confirm وخد الكود هنا.", "camera_required": True}, 403)
+                    return
+                _res = app_state.auth.reset_owner_account()
+                if not _res.get("ok"):
+                    self._send_json({"ok": False, "error": str(_res.get("error") or "تعذر المسح.")}, 409)
+                    return
+                self._send_json({"ok": True, "message": "✅ تم مسح حساب المالك وكل بصماته من السيرفر. أنشئ حساباً جديداً من تيليجرام بـ /ownercreate أو من الجهاز المحلي."})
                 return
 
             actor = self._resolve_actor()
@@ -1608,6 +1809,11 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تعيين كلمة التعرف متاح للمالك فقط."}, 403)
                     return
+                _bio_tok = str(body.get("biometric_token") or "")
+                _bio_ok, _bio_err = self._check_biometric_token(self._canonical_owner_id(uid), _bio_tok, "passphrase_set")
+                if not _bio_ok:
+                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
+                    return
                 try:
                     app_state.auth.set_owner_passphrase_checked(
                         uid, str(body.get("password") or ""), str(body.get("phrase") or "")
@@ -1619,6 +1825,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                     return
                 app_state.auth.bind_owner_device(self._owner_device_fp())
+                self._consume_biometric(_bio_tok)
                 self._send_json({"ok": True, "message": "تم تعيين كلمة التعرف وربط هذا الجهاز."})
                 return
 
@@ -1637,6 +1844,11 @@ def make_handler(app_state: DoozAppState):
                 if uid == "owner":
                     self._send_json({"ok": False, "error": "سجّل دخولك بحساب المالك أولاً."}, 401)
                     return
+                _bio_tok = str(body.get("biometric_token") or "")
+                _bio_ok, _bio_err = self._check_biometric_token(self._canonical_owner_id(uid), _bio_tok, "owner_update")
+                if not _bio_ok:
+                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
+                    return
                 try:
                     updated = app_state.auth.update_owner(
                         owner_id=uid,
@@ -1645,6 +1857,7 @@ def make_handler(app_state: DoozAppState):
                         new_password=str(body.get("new_password") or ""),
                         new_display_name=str(body.get("new_display_name") or ""),
                     )
+                    self._consume_biometric(_bio_tok)
                     fresh_token = app_state.auth.create_session_for_user(updated["id"])
                     self._send_json(
                         {"ok": True, "user": updated, "is_owner": True},

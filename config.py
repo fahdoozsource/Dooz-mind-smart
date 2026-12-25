@@ -273,8 +273,10 @@ def load_env(env_path: Path | None = None) -> None:
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1]
-        if key:
-            os.environ.setdefault(key, value)
+        if key and not os.environ.get(key):
+            # Fill unset/EMPTY vars from .env (an old empty export must not block
+            # a freshly saved GROQ_API_KEY/GEMINI_API_KEY). Real env values win.
+            os.environ[key] = value
 
 
 def ensure_data_dir() -> None:

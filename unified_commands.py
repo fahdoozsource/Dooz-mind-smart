@@ -5,6 +5,70 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+_OWNER_ON_PHRASES = (
+    "وضع المالك",
+    "وضع مالك",
+    "فعل وضع المالك",
+    "شغل وضع المالك",
+    "شغلي وضع المالك",
+    "افتح وضع المالك",
+    "تفعيل وضع المالك",
+    "تشغيل وضع المالك",
+    "owner mode",
+)
+_OWNER_OFF_PHRASES = (
+    "وضع مستخدم",
+    "وضع المستخدم",
+    "ارجع وضع مستخدم",
+    "رجعني وضع مستخدم",
+    "الغاء وضع المالك",
+    "خروج من وضع المالك",
+    "شيل وضع المالك",
+    "user mode",
+)
+
+
+def _normalize_ar(s: str) -> str:
+    import re
+
+    t = str(s or "").strip().lower()
+    t = re.sub(r"[\u064b-\u0652\u0640]", "", t)
+    t = t.replace("إ", "ا").replace("أ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def detect_owner_mode_phrase(text: str) -> str | None:
+    """Detect the two-word owner-switch commands (typed or voice-transcribed).
+
+    Returns 'on' / 'off' / None. 'off' phrases are checked FIRST because
+    «الغاء وضع المالك» contains «وضع المالك». Short wake prefixes
+    («يا زميل», «رد يا زميل») are tolerated; long ordinary chat is left alone.
+    """
+    norm = _normalize_ar(text)
+    if not norm:
+        return None
+    probe = norm
+    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+        if probe.startswith(pre):
+            probe = probe[len(pre):].strip()
+            break
+    for p in _OWNER_OFF_PHRASES:
+        pn = _normalize_ar(p)
+        if probe == pn or probe.startswith(pn + " ") or probe.startswith(pn + "،"):
+            return "off"
+    for p in _OWNER_ON_PHRASES:
+        pn = _normalize_ar(p)
+        if probe == pn or probe.startswith(pn + " ") or probe.startswith(pn + "،"):
+            return "on"
+    if len(probe.split()) <= 6:
+        for p in _OWNER_OFF_PHRASES:
+            if _normalize_ar(p) in probe:
+                return "off"
+        for p in _OWNER_ON_PHRASES:
+            if _normalize_ar(p) in probe:
+                return "on"
+    return None
+
 
 def handle_unified_command(
     text: str,
@@ -15,6 +79,49 @@ def handle_unified_command(
     is_owner: bool = False,
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
+
+    # Owner-mode switch phrases (Fahd: «كلمتين من الشات» — typed or spoken, everywhere).
+    mode_phrase = detect_owner_mode_phrase(s)
+    if mode_phrase == "off":
+        return {
+            "command": "owner_off",
+            "channel": channel,
+            "action": "user_mode",
+            "reply": (
+                "تم الرجوع إلى وضع المستخدم 👤\n"
+                "صلاحيات المالك مقفولة دلوقتي. كل بيانات المالك محفوظة على السيرفر (زميل ذات نفسه) "
+                "ومش متخزنة على أي جهاز — وفي الويب/التطبيق الخروج بيتمسح أثر الجلسة من الجهاز فوراً."
+            ),
+        }
+    if mode_phrase == "on":
+        if channel == "telegram" and not is_owner:
+            return {
+                "command": "owner_on",
+                "channel": channel,
+                "reply": "وضع المالك من تيليجرام متاح لرقم شات المالك فقط — أنت دلوقتي مستخدم عادي.",
+            }
+        if channel == "telegram" and is_owner:
+            return {
+                "command": "owner_on",
+                "channel": channel,
+                "action": "owner_mode_on",
+                "reply": (
+                    "👑 وضع المالك مفعّل هنا برقم شاتك يا فهد.\n"
+                    "وللعمليات الحساسة (تغيير كلمة المرور/التعرف أو إعادة تعيين الحساب) "
+                    "هيتطلب تأكيد الكاميرا أولاً من الويب/التطبيق — وبعدها بصمة صوتك بتكمل التأكيد."
+                ),
+            }
+        return {
+            "command": "owner_on",
+            "channel": channel,
+            "action": "open_owner_phrase",
+            "reply": (
+                "🔑 تمام يا فهد — وضع المالك على بُعد كلمة التعرف.\n"
+                "اكتبها هنا أو قولها بصوتك، ولو بصمة وشك متسجلة هنأكّد بالكاميرا أولاً (ثوانٍ). "
+                "ولا حاجة بتتخزن على جهازك — كل البيانات على السيرفر."
+            ),
+        }
+
     if not s.startswith("/"):
         return None
     parts = s.split(None, 1)
@@ -47,7 +154,9 @@ def handle_unified_command(
                 "• /tools — رادار الأدوات الموثوقة والموافقة (للمالك فقط).\n"
                 "• /security — سجل صدّ الاحتيال والهندسة الاجتماعية (للمالك فقط).\n"
                 "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
-                "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط)."
+                "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط).\n"
+                "• «وضع المالك» — كلمتين (صوت أو كتابة): تفتح كلمة التعرف/تأكيد الكاميرا لتشغيل وضع المالك.\n"
+                "• «وضع مستخدم» — كلمتين: ترجعك لوضع المستخدم فوراً."
             ),
         }
 
@@ -117,7 +226,36 @@ def handle_unified_command(
                 "reply": "⚠️ ده هيمسح حساب المالك بالكامل وجلساته وكلمة التعرف (حسابات المستخدمين تفضل). للتأكيد اكتب:\n/ownerreset confirm\nثم أنشئ حساباً جديداً بـ:\n/ownercreate USERNAME PASSWORD",
             }
         from auth import AuthStore
-        res = AuthStore(db_path).reset_owner_account()
+
+        store = AuthStore(db_path)
+        owner_row = store.get_owner()
+        owner_id = str(owner_row["id"]) if owner_row else "owner"
+        try:
+            from owner_biometrics import FaceProfileStore
+
+            face_store = FaceProfileStore(db_path)
+            face_enrolled = face_store.has_face(owner_id)
+        except Exception:
+            face_store, face_enrolled = None, False
+        if face_enrolled and face_store is not None:
+            # Camera-first (Fahd): the wipe itself waits for live face confirmation
+            # in the web/app; Telegram (owner chat only) issues the one-time code.
+            chal = face_store.create_challenge(
+                owner_id, "owner_reset", channel=channel, chat_id=str(user_id) if channel == "telegram" else ""
+            )
+            return {
+                "command": "ownerreset",
+                "channel": channel,
+                "action": "camera_required",
+                "reply": (
+                    "📷 الريست هنا محتاج تأكيد الكاميرا أولاً (حماية من الاحتيال).\n"
+                    f"كود التأكيد (3 دقائق): {chal['token']}\n"
+                    "افتح ZiMiL في الويب/التطبيق ← قول/اكتب «وضع المالك» ← أكّد بالكاميرا ← "
+                    "الصق الكود في «إعادة تعيين حساب المالك» وهيتنفّذ فوراً.\n"
+                    "(الكود ده سري — امسح الرسالة دي بعد الاستخدام.)"
+                ),
+            }
+        res = store.reset_owner_account()
         if not res.get("ok"):
             return {"command": "ownerreset", "channel": channel, "reply": str(res.get("error") or "تعذر المسح.")}
         return {
