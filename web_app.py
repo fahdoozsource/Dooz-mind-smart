@@ -137,6 +137,7 @@ from phone_actions import (
     toggle_task,
 )
 from owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
+from owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
 from owner_biometrics import FaceProfileStore
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
 
@@ -472,6 +473,10 @@ def make_handler(app_state: DoozAppState):
                 return False, "📷 لازم تأكيد الكاميرا أولاً — اضغط «تأكيد الكاميرا» وخليك قدامها ثانيتين."
             if str(chal.get("action")) != action or str(chal.get("owner_id")) != str(owner_id):
                 return False, "تحدي التأكيد ده مش للعملية دي — ابدأ التأكيد من جديد."
+            # Reset-only alternate channel: a verified recovery-email code marks
+            # the challenge (the inbox is the owner's second factor — Fahd record 14).
+            if action == "owner_reset" and chal.get("email_ok"):
+                return True, ""
             if not chal.get("face_ok"):
                 return False, "📷 بصمة وشك لسه مش متأكدة — أكّد بالكاميرا أولاً."
             if voice_needed and not chal.get("voice_ok"):
@@ -715,6 +720,7 @@ def make_handler(app_state: DoozAppState):
                         "voice_training_ready": bool(
                             app_state.voice.training_status(self._canonical_owner_id(actor.get("user_id") or "")).get("ready")
                         ) if actor.get("has_owner") else False,
+                        "recovery_email_set": bool(app_state.auth.recovery_email()) if actor.get("has_owner") else False,
                         "user": {
                             "id": actor["user_id"],
                             "username": actor["username"],
@@ -1715,12 +1721,23 @@ def make_handler(app_state: DoozAppState):
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                     return
+                _attempts_left = _BIO_MAX_FAILURES
+                _locked = False
                 if _vres.get("matched"):
                     app_state.face.mark_face(_tok, float(_vres.get("score") or 0.0))
+                elif _vres.get("enrolled"):
+                    _fails = app_state.face.bump_failure(_tok, "face")
+                    _attempts_left = max(0, _BIO_MAX_FAILURES - _fails)
+                    _locked = _fails >= _BIO_MAX_FAILURES
+                    if _locked:
+                        app_state.face.consume(_tok)
                 _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
                 self._send_json({
                     **_vres,
                     "face_ok": bool(_vres.get("matched")),
+                    "attempts_left": _attempts_left,
+                    "locked": _locked,
+                    "lock_message": "⛔ محاولات غلط كتير — اتقفل التحدي ده، ابدأ من جديد." if _locked else None,
                     "action": _chal.get("action"),
                     "voice_needed": _voice_needed,
                     "voice_training": _vstatus,
@@ -1748,14 +1765,28 @@ def make_handler(app_state: DoozAppState):
                     _vbefore = app_state.voice.training_status(_oid)
                     if _vbefore.get("ready") and _vset.get("lock_enabled"):
                         _vr = app_state.voice.verify(_feats, owner_id=_oid)
+                        _attempts_left = _BIO_MAX_FAILURES
+                        _locked = False
                         if _vr.get("speaker_is_owner"):
                             app_state.face.mark_voice(_tok, float(_vr.get("score") or 0.0))
+                        else:
+                            _fails = app_state.face.bump_failure(_tok, "voice")
+                            _attempts_left = max(0, _BIO_MAX_FAILURES - _fails)
+                            _locked = _fails >= _BIO_MAX_FAILURES
+                            if _locked:
+                                app_state.face.consume(_tok)
                         self._send_json({
                             "ok": True, "mode": "verify", **_vr,
                             "face_ok": bool(_chal.get("face_ok")),
                             "voice_ok": bool(_vr.get("speaker_is_owner")),
+                            "attempts_left": _attempts_left,
+                            "locked": _locked,
+                            "lock_message": "⛔ محاولات صوت غلط كتير — اتقفل التحدي، ابدأ من جديد." if _locked else None,
                             "voice_training": _vbefore,
                         })
+                        return
+                    if float(_feats.get("duration_s") or 0.0) < 1.2:
+                        self._send_json({"ok": False, "error": "المقطع قصير زيادة — اتكلم ثانيتين على الأقل عشان بصمة صوتك تتقاس صح."}, 400)
                         return
                     _mood = str(body.get("mood") or "")
                     if _mood not in ("normal", "tired", "happy", "calm", "loud"):
@@ -1773,6 +1804,73 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
+            if path == "/api/auth/biometric/email/start":
+                _tok = str(body.get("token") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed") or str(_chal.get("action")) != "owner_reset":
+                    self._send_json({"ok": False, "error": "ابدأ إعادة التعيين الأول (وضع المالك ← نسيت كل حاجة) وبعدين اطلب كود الإيميل."}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                _stored_email = app_state.auth.recovery_email()
+                if not _stored_email:
+                    self._send_json({"ok": False, "error": "لسه مفيش إيميل استرداد محفوظ — احفظه من الإعدادات: «بصمة الوجه + الصوت» وبكلمة مرورك.", "camera_required": True}, 409)
+                    return
+                import os as _os
+
+                _smtp_user = (_os.environ.get("DOOZ_SMTP_USER") or "").strip()
+                _smtp_pass = (_os.environ.get("DOOZ_SMTP_PASS") or "").strip()
+                if not _smtp_user or not _smtp_pass:
+                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password).", "camera_required": True}, 503)
+                    return
+                if time.time() - app_state.face.last_email_code_at(_oid) < 60:
+                    self._send_json({"ok": False, "error": "استنى دقيقة قبل طلب كود جديد."}, 429)
+                    return
+                _code = app_state.face.create_email_code(_oid, _stored_email)
+                _host = (_os.environ.get("DOOZ_SMTP_HOST") or "smtp.gmail.com").strip()
+                try:
+                    _port = int((_os.environ.get("DOOZ_SMTP_PORT") or "587").strip())
+                except ValueError:
+                    _port = 587
+
+                def _send_mail() -> None:
+                    try:
+                        import smtplib
+                        from email.message import EmailMessage
+
+                        msg = EmailMessage()
+                        msg["Subject"] = "ZiMiL — كود إعادة تعيين حساب المالك"
+                        msg["From"] = _smtp_user
+                        msg["To"] = _stored_email
+                        msg.set_content(
+                            f"كود إعادة تعيين حساب المالك في ZiMiL هو: {_code}\n"
+                            "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتوش، تجاهل الرسالة (وغيّر كلمة مرور جيميلك لو حد غيرك طلبه)."
+                        )
+                        with smtplib.SMTP(_host, _port, timeout=10) as _s:
+                            _s.starttls()
+                            _s.login(_smtp_user, _smtp_pass)
+                            _s.send_message(msg)
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_send_mail, daemon=True).start()
+                _mail_masked = (_stored_email[0] + "***@" + _stored_email.split("@", 1)[-1]) if "@" in _stored_email else "إيميلك"
+                self._send_json({"ok": True, "message": f"📧 الكود اتبعت على {_mail_masked} — صالح 10 دقائق."})
+                return
+
+            if path == "/api/auth/biometric/email/verify":
+                _tok = str(body.get("token") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed") or str(_chal.get("action")) != "owner_reset":
+                    self._send_json({"ok": False, "error": "ابدأ إعادة التعيين الأول وبعدين أكّد كود الإيميل."}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                if app_state.face.verify_email_code(_oid, str(body.get("code") or "")):
+                    app_state.face.mark_email(_tok)
+                    self._send_json({"ok": True, "email_ok": True, "message": "✅ الإيميل اتأكد — دوس «إعادة تعيين» وهيتنفّذ."})
+                    return
+                self._send_json({"ok": False, "error": "الكود غلط أو خلص — اكتب أحدث كود من إيميلك (3 محاولات كحد أقصى وبعدها الكود بيتلغي)."})
+                return
+
             if path == "/api/auth/owner/reset":
                 _tok = str(body.get("token") or body.get("code") or "")
                 _chal = app_state.face.get_challenge(_tok)
@@ -1781,15 +1879,18 @@ def make_handler(app_state: DoozAppState):
                     return
                 _oid = str(_chal.get("owner_id") or "owner")
                 _face_needed, _voice_needed, _vst = self._biometric_requirements(_oid)
-                if _face_needed:
-                    _ok_bio, _err_bio = self._check_biometric_token(_oid, _tok, "owner_reset")
-                    if not _ok_bio:
-                        self._send_json({"ok": False, "error": _err_bio, "camera_required": True}, 403)
-                        return
-                elif str(_chal.get("channel")) != "telegram":
-                    # No face enrolled yet: only a code issued inside the OWNER's
-                    # Telegram chat may wipe the account — never an anonymous web hit.
-                    self._send_json({"ok": False, "error": "لإعادة التعيين بدون بصمة وش مسجلة: ابدأ من تيليجرام (رقم شات المالك) بـ /ownerreset confirm وخد الكود هنا.", "camera_required": True}, 403)
+                _ok_bio, _err_bio = self._check_biometric_token(_oid, _tok, "owner_reset")
+                _telegram_bootstrap = (not _face_needed) and str(_chal.get("channel")) == "telegram"
+                if not _ok_bio or (not _face_needed and not _chal.get("email_ok") and not _telegram_bootstrap):
+                    # Channels that may wipe the account: face+voice challenge,
+                    # a verified recovery-email code, or (pre-enrollment only) a
+                    # code issued inside the OWNER's Telegram chat. Never an
+                    # anonymous web hit.
+                    self._send_json({
+                        "ok": False,
+                        "error": _err_bio or "لإعادة التعيين: أكّد بالكاميرا (+الصوت) أو بكود إيميل الاسترداد — أو ابدأ من تيليجرام بـ /ownerreset confirm.",
+                        "camera_required": True,
+                    }, 403)
                     return
                 _res = app_state.auth.reset_owner_account()
                 if not _res.get("ok"):
@@ -1827,6 +1928,23 @@ def make_handler(app_state: DoozAppState):
                 app_state.auth.bind_owner_device(self._owner_device_fp())
                 self._consume_biometric(_bio_tok)
                 self._send_json({"ok": True, "message": "تم تعيين كلمة التعرف وربط هذا الجهاز."})
+                return
+
+            if path == "/api/auth/owner/email":
+                if not is_owner or uid == "owner" or not app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "حفظ إيميل الاسترداد متاح لحساب المالك المسجل فقط."}, 403)
+                    return
+                try:
+                    _saved = app_state.auth.set_recovery_email_checked(
+                        uid, str(body.get("password") or ""), str(body.get("email") or "")
+                    )
+                except PermissionError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 403)
+                    return
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True, "message": "اتحفظ إيميل الاسترداد على السيرفر ✓ — هيتبعت عليه كود عند إعادة التعيين فقط."})
                 return
 
             if path == "/api/auth/owner/unbind":

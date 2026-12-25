@@ -731,7 +731,7 @@
       }
 
       // ---- Owner biometrics: camera first, then voice degrees (all data server-side only) ----
-      const bioState = { token: '', action: 'owner_on', faceEnrolled: false, faceOk: false, voiceOk: false, voiceNeeded: false, voiceReady: false, stream: null, busy: false };
+      const bioState = { token: '', action: 'owner_on', faceEnrolled: false, faceOk: false, voiceOk: false, emailOk: false, voiceNeeded: false, voiceReady: false, stream: null, busy: false };
       function bioStatus(msg) { const s = el('owner-bio-status'); if (s) s.textContent = msg; }
       function bioVoiceStatus(vt) {
         const s = el('owner-voice-status');
@@ -748,13 +748,17 @@
         const vb = el('owner-voice-box'); if (vb) vb.style.display = bioState.faceOk ? '' : 'none';
         const cb = el('owner-cam-btn'); if (cb) cb.textContent = bioState.faceEnrolled ? '📷 تأكيد الكاميرا' : '📷 تسجيل بصمة الوجه';
       }
+      function bioAutoRun() {
+        // Fahd: the camera opens BY ITSELF — no capture button needed.
+        setTimeout(() => { if (bioState.token && !bioState.busy) bioConfirmCamera(); }, 150);
+      }
       async function bioStart(action, presetToken) {
         bioState.action = action || 'owner_on';
-        bioState.faceOk = false; bioState.voiceOk = false;
+        bioState.faceOk = false; bioState.voiceOk = false; bioState.emailOk = false;
         bioState.token = presetToken || '';
         bioState.faceEnrolled = !!state.faceEnrolled;
         showBiometricBox();
-        if (presetToken) { bioStatus('📷 حط وشك قدام الكاميرا واضغط «تأكيد الكاميرا»…'); return bioState; }
+        if (presetToken) { bioStatus('📷 الكاميرا بتفتح لوحدها…'); bioAutoRun(); return bioState; }
         try {
           const r = await fetch('/api/auth/biometric/challenge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: bioState.action }) });
           const d = await r.json().catch(() => ({}));
@@ -764,14 +768,15 @@
           bioState.voiceNeeded = !!d.voice_needed;
           bioVoiceStatus(d.voice_training);
           bioStatus(bioState.faceEnrolled
-            ? '📷 الكاميرا أولاً: اضغط تأكيد وخليك قدامها (هنحرّك وشنا لحظة صغيرة).'
-            : 'لسه مفيش بصمة وش — بعد الوصول للمالك هنسجّلها من الإعدادات.');
+            ? '📷 الكاميرا بتفتح لوحدها دلوقتي… خليك قدامها ثانيتين.'
+            : 'لسه مفيش بصمة وش — اكتب كلمة التعرف وادخل، وبعدين نسجلها.');
           showBiometricBox();
+          if (bioState.faceEnrolled) bioAutoRun();
         } catch (e) { bioStatus('تعذر الاتصال بالسيرفر'); }
         return bioState;
       }
       function captureFaceFrame(video) {
-        const S = 48;
+        const S = 64;
         const c = document.createElement('canvas'); c.width = S; c.height = S;
         const ctx = c.getContext('2d');
         const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
@@ -787,7 +792,7 @@
       }
       async function bioCameraFrames() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('الكاميرا غير متاحة في هذا المتصفح');
-        if (!bioState.stream) bioState.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        if (!bioState.stream) bioState.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
         const video = el('owner-cam-video');
         video.srcObject = bioState.stream; video.style.display = '';
         await video.play().catch(() => {});
@@ -807,7 +812,11 @@
         bioState.busy = true;
         try {
           if (!bioState.token) { await bioStart(bioState.action); if (!bioState.token) return; }
-          bioStatus('📷 بفتح الكاميرا…');
+          if (!bioState.faceEnrolled && !(state.isOwner && state.hasOwner)) {
+            bioStatus('لسه مفيش بصمة وش متسجلة — اكتب كلمة التعرف وادخل المالك، وبعدين هنسجّل بصمة وشك من الإعدادات.');
+            return;
+          }
+          bioStatus('📷 الكاميرا مفتوحة… بص قدامها');
           const frames = await bioCameraFrames();
           const sb = el('owner-cam-stop-btn'); if (sb) sb.style.display = '';
           if (!bioState.faceEnrolled && state.isOwner && state.hasOwner) {
@@ -815,8 +824,9 @@
             const d = await r.json().catch(() => ({}));
             if (!r.ok || !d.ok) { bioStatus(d.error || 'تعذر تسجيل بصمة الوش'); return; }
             state.faceEnrolled = true; bioState.faceEnrolled = true; bioState.faceOk = true;
-            bioStatus('✅ بصمة وشك اتحفظت على السيرفر — دلوقتي نحفظ صوتك بدرجاته 👇');
+            bioStatus('✅ بصمة وشك اتحفظت على السيرفر — دلوقتي صوتك…');
             showBiometricBox();
+            setTimeout(() => bioRecordVoice(true), 500);
             return;
           }
           const r = await fetch('/api/auth/biometric/face/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token, frames }) });
@@ -825,10 +835,15 @@
           if (r.ok && d.face_ok) {
             bioState.faceOk = true; bioState.voiceNeeded = !!d.voice_needed;
             showBiometricBox();
-            bioStatus('✅ اتأكدت بالكاميرا يا فهد — ' + (bioState.voiceNeeded ? 'سجّل صوتك مرة واحدة كمان:' : 'بصمة صوتك (لو حابب) من تحت 👇'));
+            bioStatus('✅ اتأكدت بالكاميرا يا فهد — دلوقتي صوتك…');
+            setTimeout(() => bioRecordVoice(true), 500);
+          } else if (d.locked) {
+            bioState.faceOk = false; bioState.token = '';
+            bioStatus(d.lock_message || '⛔ اتقفل التحدي — ابدأ من جديد بقول «وضع المالك».');
+            toast('⛔ محاولات كتير غلط — ابدأ من جديد');
           } else {
             bioState.faceOk = false;
-            bioStatus(d.error || d.note || 'التأكيد بالكاميرا ما تمش — جرّب تاني في إضاءة أوضح.');
+            bioStatus((d.error || d.note || 'التأكيد بالكاميرا ما تمش — جرّب تاني في إضاءة أوضح.') + (typeof d.attempts_left === 'number' ? ` (باقي ${d.attempts_left} محاولات)` : ''));
           }
         } catch (err) {
           bioStatus('تعذر فتح الكاميرا: ' + (err.message || err));
@@ -862,24 +877,29 @@
         }
         return arrayBufferToBase64(bytes.buffer);
       }
-      async function bioRecordVoice() {
+      async function bioRecordVoice(auto) {
         if (bioState.busy) return;
         bioState.busy = true;
         const moodEl = el('owner-voice-mood');
-        const mood = moodEl ? moodEl.value : 'normal';
+        const mood = auto ? '' : (moodEl ? moodEl.value : 'normal');
         try {
           if (!bioState.token) await bioStart(bioState.action);
           if (bioState.faceEnrolled && !bioState.faceOk) { bioStatus('📷 الكاميرا أولاً يا فهد — أكّد بيها وبعدين نسجّل صوتك.'); return; }
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          let stream = bioState.stream;
+          let ownStream = false;
+          if (!(stream && stream.getAudioTracks && stream.getAudioTracks().length)) {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            ownStream = true;
+          }
           const chunks = [];
           const rec = new MediaRecorder(stream);
           rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
           const done = new Promise((res) => { rec.onstop = () => res(); });
           rec.start();
-          bioStatus('🎙️ اتكلم دلوقتي (~3 ثوانٍ) بصوتك بالدرجة المختارة…');
+          bioStatus(auto ? '🎙️ قول أي حاجة بصوتك دلوقتي (~3 ثوانٍ) — ده تأكيد بصمة صوتك…' : '🎙️ اتكلم دلوقتي (~3 ثوانٍ) بصوتك بالدرجة المختارة…');
           await new Promise((r) => setTimeout(r, 3000));
           rec.stop(); await done;
-          stream.getTracks().forEach((t) => t.stop());
+          if (ownStream) stream.getTracks().forEach((t) => t.stop());
           let wav_b64 = '';
           try {
             const AC = window.AudioContext || window.webkitAudioContext;
@@ -896,15 +916,24 @@
           const d = await r.json().catch(() => ({}));
           if (d.voice_training) bioVoiceStatus(d.voice_training);
           if (d.voice_ok) bioState.voiceOk = true;
-          if (r.ok && d.ok) {
+          if (d.locked) {
+            bioState.token = ''; bioState.faceOk = false; bioState.voiceOk = false;
+            bioStatus(d.lock_message || '⛔ اتقفل التحدي — ابدأ من جديد.');
+            toast('⛔ محاولات صوت غلط كتير — ابدأ من جديد');
+          } else if (r.ok && d.ok) {
             if (d.mode === 'enroll') {
               bioStatus('🎙️ ' + ((d.voice_training && d.voice_training.message) || 'اتحفظت عينة صوتك'));
             } else {
               bioStatus('🎙️ صوتك اتعرف (' + Math.round((d.score || 0) * 100) + '%) ✓');
             }
             if (d.voice_training && d.voice_training.ready) toast('تمام صوتك معروف ومميز جدا ✅');
+            if (bioState.action === 'owner_on' && (d.mode === 'verify' || (d.voice_training && d.voice_training.ready))) {
+              const pin = el('auth-phrase-input');
+              if (pin && pin.value.trim()) { el('auth-phrase-btn').click(); }
+              else if (pin) { pin.focus(); }
+            }
           } else {
-            bioStatus(d.error || 'ما قدرتش أقرا الصوت — جرّب تاني أقرب للمايك.');
+            bioStatus((d.error || 'ما قدرتش أقرا الصوت — جرّب تاني أقرب للمايك.') + (typeof d.attempts_left === 'number' ? ` (باقي ${d.attempts_left} محاولات)` : ''));
           }
         } catch (err) {
           bioStatus('تعذر التسجيل الصوتي: ' + (err.message || err));
@@ -928,7 +957,7 @@
             await boot();
             return;
           }
-          addMessageElement('model', '🔑 تمام يا فهد — وضع المالك: أكّد بالكاميرا وقولي كلمة التعرف (كتابة أو صوتاً) وهيتفعّل فوراً.');
+          addMessageElement('model', '🔑 تمام يا فهد — اكتب كلمة التعرف كتابةً، والكاميرا هتفتح وتتأكد لوحدها وبعدها صوتك، وهيتفعّل فوراً.');
           const phraseCard = el('owner-phrase-card'); if (phraseCard) phraseCard.style.display = '';
           openModal('modal-auth');
           await bioStart('owner_on');
@@ -2202,6 +2231,7 @@
           state.hasOwner = Boolean(d.has_owner);
           state.faceEnrolled = Boolean(d.biometric_face_enrolled);
           state.voiceReady = Boolean(d.voice_training_ready);
+          state.recoveryEmailSet = Boolean(d.recovery_email_set);
           state.authMode = d.auth_mode || 'local_open';
           state.isOwner = Boolean(d.is_owner);
           state.role = d.role || 'guest';
@@ -2235,6 +2265,7 @@
               ? 'جهاز جديد — اكتب كلمة التعرف'
               : (d.passphrase_set ? 'كلمة التعرف معيّنة ✓' : 'كلمة التعرف غير معيّنة');
           }
+          if (el('owner-email-status') && d.recovery_email_set) el('owner-email-status').textContent = '📧 إيميل الاسترداد محفوظ على السيرفر ✓';
           if (el('owner-face-status')) {
             el('owner-face-status').textContent = d.biometric_face_enrolled
               ? ('📷 بصمة الوش متسجلة ✓' + (d.voice_training_ready ? ' • 🎙️ تمام صوتك معروف ومميز جدا ✅' : ' • 🎙️ بنحفظ درجات صوتك — دوس «بصمة الوجه + الصوت» لتكميلها'))
@@ -2398,20 +2429,6 @@
         await bioStart('voice_train');
         toast(state.faceEnrolled ? '📷 أكّد بالكاميرا وبعدين كمّل درجات صوتك' : '📷 سجّل بصمة وشك الأول');
       };
-      if (el('auth-phrase-mic-btn')) el('auth-phrase-mic-btn').onclick = () => {
-        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) { toast('المايك يحتاج Chrome على رابط آمن'); return; }
-        const rec = new SR();
-        rec.lang = 'ar-EG'; rec.interimResults = false;
-        rec.onresult = (ev) => {
-          const t = (ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript) || '';
-          const inp = el('auth-phrase-input');
-          if (inp && t.trim()) { inp.value = t.trim(); el('auth-phrase-btn').click(); }
-        };
-        rec.onerror = () => toast('تعذر التقاط الصوت — تأكد من إذن المايك');
-        rec.start();
-        toast('🎙️ قول كلمة التعرف…');
-      };
       if (el('owner-reset-btn')) el('owner-reset-btn').onclick = async () => {
         const codeEl = el('owner-reset-code');
         const code = codeEl ? codeEl.value.trim() : '';
@@ -2420,15 +2437,49 @@
           toast('📷 أكّد بالكاميرا الأول وبعدين دوس إعادة التعيين تاني');
           return;
         }
-        if (bioState.faceEnrolled && !bioState.faceOk) { toast('📷 أكّد بالكاميرا الأول'); return; }
-        if (bioState.voiceNeeded && !bioState.voiceOk) { toast('🎙️ سجّل صوتك مرة واحدة كمان'); return; }
+        if (bioState.faceEnrolled && !bioState.faceOk && !bioState.emailOk) { toast('📷 أكّد بالكاميرا أو بكود الإيميل الأول'); return; }
+        if (bioState.voiceNeeded && !bioState.voiceOk && !bioState.emailOk) { toast('🎙️ سجّل صوتك مرة واحدة كمان'); return; }
         const r = await fetch('/api/auth/owner/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) { toast(d.error || 'تعذر إعادة التعيين'); return; }
-        bioState.token = ''; bioState.faceOk = false; bioState.voiceOk = false; bioStopCamera();
+        bioState.token = ''; bioState.faceOk = false; bioState.voiceOk = false; bioState.emailOk = false; bioStopCamera();
         toast('✅ اتمسح حساب المالك وبصماته من السيرفر — أنشئ حساباً جديداً من تيليجرام /ownercreate');
         closeAll();
         await boot();
+      };
+      if (el('owner-email-save-btn')) el('owner-email-save-btn').onclick = async () => {
+        const email = (el('owner-recovery-email-input')?.value || '').trim();
+        const password = el('owner-phrase-pass') ? el('owner-phrase-pass').value : '';
+        const stEl = el('owner-email-status');
+        if (!email) { if (stEl) stEl.textContent = 'اكتب الإيميل الأول.'; return; }
+        if (!password) { if (stEl) stEl.textContent = 'اكتب كلمة مرورك الحالية في حقل «كلمة مرور المالك (للتأكيد)» فوق الأول.'; return; }
+        const r = await apiFetch('/api/auth/owner/email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) {
+          state.recoveryEmailSet = true;
+          if (stEl) stEl.textContent = 'اتحفظ إيميل الاسترداد على السيرفر ✓';
+          toast('📧 اتحفظ إيميل الاسترداد');
+          const pp = el('owner-phrase-pass'); if (pp) pp.value = '';
+        } else if (stEl) stEl.textContent = d.error || 'تعذر الحفظ';
+      };
+      if (el('owner-email-start-btn')) el('owner-email-start-btn').onclick = async () => {
+        if (bioState.action !== 'owner_reset' || !bioState.token) await bioStart('owner_reset');
+        if (!bioState.token) return;
+        const r = await fetch('/api/auth/biometric/email/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token }) });
+        const d = await r.json().catch(() => ({}));
+        bioStatus(d.message || d.error || 'تعذر إرسال الكود');
+        if (r.ok && d.ok) toast('📧 الكود اتبعت على إيميلك');
+      };
+      if (el('owner-email-verify-btn')) el('owner-email-verify-btn').onclick = async () => {
+        const code = (el('owner-email-code')?.value || '').trim();
+        if (!bioState.token) { toast('ابدأ إعادة التعيين الأول'); return; }
+        const r = await fetch('/api/auth/biometric/email/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token, code }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) {
+          bioState.emailOk = true;
+          bioStatus('✅ الإيميل اتأكد — دوس «إعادة تعيين» وهيتنفّذ.');
+          toast('✅ اتأكد الإيميل');
+        } else bioStatus(d.error || 'الكود غلط');
       };
       el('open-login-btn').onclick = () => openModal('modal-auth');
       el('logout-btn').onclick = async () => {

@@ -39,6 +39,8 @@ COMMON_KEYS: list[tuple[str, str]] = [
     ("OPENAI_API_KEY", "OpenAI API key (optional)"),
     ("ANTHROPIC_API_KEY", "Anthropic Claude API key (optional)"),
     ("DOOZ_ACCESS_TOKEN", "Optional extra API access token (use gen)"),
+    ("DOOZ_SMTP_USER", "Gmail address ZiMiL sends recovery codes from"),
+    ("DOOZ_SMTP_PASS", "Gmail App Password for DOOZ_SMTP_USER (not your login password)"),
 ]
 
 _KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
