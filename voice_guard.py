@@ -297,6 +297,38 @@ class VoiceProfileStore:
             out.append({"id": int(r["id"]), "mood": r["mood"], "label": r["label"], "features": f, "created_at": r["created_at"]})
         return out
 
+    def training_status(self, owner_id: str = "owner") -> dict[str, Any]:
+        """Fahd directive: the voiceprint is 'fully learned' only when samples
+        cover EVERY mood/degree (normal, tired, happy, calm, loud) — then ZiMiL
+        tells him exactly: «تمام صوتك معروف ومميز جدا»."""
+        samples = self.list_samples(owner_id)
+        covered = sorted({str(s.get("mood") or "normal") for s in samples})
+        missing = [m for m in VALID_MOODS if m not in covered]
+        ready = not missing and len(samples) >= len(VALID_MOODS)
+        return {
+            "ready": ready,
+            "samples_count": len(samples),
+            "covered_moods": covered,
+            "missing_moods": missing,
+            "required_moods": list(VALID_MOODS),
+            "mood_labels_ar": {m: MOOD_LABELS_AR[m] for m in VALID_MOODS},
+            "message": (
+                "تمام صوتك معروف ومميز جدا ✅"
+                if ready
+                else (
+                    f"بنحفظ درجات صوتك ({len(covered)}/5) — باقي: "
+                    + "، ".join(MOOD_LABELS_AR.get(m, m) for m in missing)
+                )
+            ),
+        }
+
+    def clear_owner(self, owner_id: str = "owner") -> None:
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("DELETE FROM voice_profiles WHERE owner_id = ?", (str(owner_id),))
+                conn.execute("DELETE FROM voice_settings WHERE owner_id = ?", (str(owner_id),))
+                conn.commit()
+
     def delete_sample(self, sample_id: int, owner_id: str = "owner") -> bool:
         with _VOICE_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:

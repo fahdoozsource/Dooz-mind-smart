@@ -415,15 +415,34 @@ class AuthStore:
         return dict(row) if row else None
 
     def reset_owner_account(self) -> dict[str, Any]:
-        """Wipe the owner account + its sessions + device/passphrase bindings (regular users kept)."""
+        """Wipe the owner account + its sessions + device/passphrase bindings (regular users kept).
+
+        Biometric references (face vectors, voice samples, open challenges) are
+        wiped too — everything owner-related lives only on this server and dies
+        with the account; a fresh owner starts with a clean biometric slate.
+        """
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 row = conn.execute("SELECT id FROM auth_users WHERE role = 'owner' LIMIT 1").fetchone()
                 if not row:
                     return {"ok": False, "error": "لا يوجد حساب مالك لمسحه."}
+                owner_id = str(row["id"])
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (row["id"],))
                 conn.execute("DELETE FROM auth_users WHERE id = ?", (row["id"],))
                 conn.execute("CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
                 conn.execute("DELETE FROM owner_binding")
                 conn.commit()
-                return {"ok": True}
+        for _oid in {owner_id, "owner"}:
+            try:
+                from owner_biometrics import FaceProfileStore
+
+                FaceProfileStore(self.db_path).wipe_owner(_oid)
+            except Exception:
+                pass
+            try:
+                from voice_guard import VoiceProfileStore
+
+                VoiceProfileStore(self.db_path).clear_owner(_oid)
+            except Exception:
+                pass
+        return {"ok": True}

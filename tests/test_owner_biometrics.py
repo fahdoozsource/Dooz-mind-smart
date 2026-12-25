@@ -1,0 +1,283 @@
+"""Owner biometrics + mode-switch phrases (bridge records 12-13).
+
+Covers: camera-first challenges (single-use, expiring), face enroll/verify with
+liveness motion, voice-degree training («تمام صوتك معروف ومميز جدا»), the
+«وضع المالك»/«وضع مستخدم» phrase detector (typed or voice-transcribed),
+Telegram owner-reset gating behind the camera, and safe GROQ/GEMINI key
+detection (configured booleans only — values never exposed).
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import math
+import os
+import sqlite3
+import struct
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+import wave
+from pathlib import Path
+from unittest import mock
+
+import config
+from auth import AuthStore
+from owner_biometrics import FaceProfileStore
+from voice_guard import VALID_MOODS, VoiceProfileStore
+
+
+def _frame(cx: float = 24, cy: float = 22, invert: bool = False) -> dict:
+    px = []
+    for y in range(48):
+        for x in range(48):
+            v = 0.25 + 0.3 * (x / 48) + 0.15 * (y / 48)
+            v += 0.45 * math.exp(-(((x - cx) ** 2 + (y - cy) ** 2) / 120.0))
+            if invert:
+                v = 1.0 - v
+            px.append(round(max(0.0, min(1.0, v)), 4))
+    return {"w": 48, "h": 48, "pixels": px}
+
+
+def _feats(f0: float = 130.0, band: float = 8.0) -> dict:
+    return {
+        "f0_hz": f0, "zcr": 0.08, "rms": 0.2, "centroid_hz": 900.0,
+        "bands": [band] * 12, "syllables_per_sec": 3.4, "duration_s": 2.5,
+    }
+
+
+def _sine_wav(freq: float = 130.0, amp: float = 0.35, sr: int = 8000, secs: float = 1.0) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
+        frames = [int(max(-32767, min(32767, amp * 32767 * math.sin(2 * math.pi * freq * i / sr)))) for i in range(int(sr * secs))]
+        wf.writeframes(struct.pack(f"<{len(frames)}h", *frames))
+    return buf.getvalue()
+
+
+class TestVoiceTrainingDegrees(unittest.TestCase):
+    def test_ready_only_after_all_five_degrees(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = VoiceProfileStore(Path(td) / "v.sqlite3")
+            st = store.training_status("owner-x")
+            self.assertFalse(st["ready"])
+            self.assertEqual(st["missing_moods"], list(VALID_MOODS))
+            for mood in VALID_MOODS[:-1]:
+                store.enroll(_feats(), mood=mood, owner_id="owner-x")
+                self.assertFalse(store.training_status("owner-x")["ready"])
+            store.enroll(_feats(), mood=VALID_MOODS[-1], owner_id="owner-x")
+            st = store.training_status("owner-x")
+            self.assertTrue(st["ready"])
+            self.assertEqual(st["message"], "تمام صوتك معروف ومميز جدا ✅")
+            store.clear_owner("owner-x")
+            self.assertFalse(store.training_status("owner-x")["ready"])
+
+
+class TestFaceStoreAndChallenges(unittest.TestCase):
+    def test_enroll_verify_motion_and_stranger(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "f.sqlite3"
+            store = FaceProfileStore(db)
+            self.assertFalse(store.has_face("o1"))
+            res = store.verify_face("o1", [_frame(25), _frame(27)])
+            self.assertFalse(res["enrolled"])
+            store.enroll_face("o1", [_frame(24), _frame(26)])
+            self.assertTrue(store.has_face("o1"))
+            ok = store.verify_face("o1", [_frame(25), _frame(27)])
+            self.assertTrue(ok["matched"], ok)
+            self.assertTrue(ok["move_ok"])
+            still = store.verify_face("o1", [_frame(25), _frame(25)])
+            self.assertFalse(still["matched"])
+            self.assertFalse(still["move_ok"])
+            stranger = store.verify_face("o1", [_frame(24, invert=True), _frame(26, invert=True)])
+            self.assertFalse(stranger["matched"])
+            # Reference vectors are never exposed by the metadata listing.
+            self.assertNotIn("embedding_json", str(store.list_faces("o1")))
+
+    def test_challenge_lifecycle_expiry_and_single_use(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "c.sqlite3"
+            store = FaceProfileStore(db)
+            chal = store.create_challenge("o1", "owner_on")
+            got = store.get_challenge(chal["token"])
+            self.assertIsNotNone(got)
+            self.assertEqual(got["action"], "owner_on")
+            self.assertFalse(got["face_ok"])
+            self.assertTrue(store.mark_face(chal["token"], 0.95))
+            self.assertTrue(store.get_challenge(chal["token"])["face_ok"])
+            self.assertTrue(store.consume(chal["token"]))
+            self.assertTrue(store.get_challenge(chal["token"])["consumed"])
+            self.assertFalse(store.consume(chal["token"]))
+            chal2 = store.create_challenge("o1", "owner_on")
+            with sqlite3.connect(str(db)) as conn:
+                conn.execute("UPDATE biometric_challenges SET expires_at = 1")
+                conn.commit()
+            self.assertTrue(store.get_challenge(chal2["token"])["expired"])
+
+
+class TestOwnerModePhrases(unittest.TestCase):
+    def test_detector_on_off_and_ordinary_chat(self) -> None:
+        from unified_commands import detect_owner_mode_phrase
+
+        self.assertEqual(detect_owner_mode_phrase("وضع المالك"), "on")
+        self.assertEqual(detect_owner_mode_phrase("يا زميل شغل وضع المالك"), "on")
+        self.assertEqual(detect_owner_mode_phrase("رد يا زميل وضع المالك"), "on")
+        self.assertEqual(detect_owner_mode_phrase("وضع مستخدم"), "off")
+        self.assertEqual(detect_owner_mode_phrase("ارجع وضع مستخدم"), "off")
+        self.assertEqual(detect_owner_mode_phrase("إلغاء وضع المالك"), "off")
+        self.assertIsNone(detect_owner_mode_phrase("ايه اخبار الطقس النهارده في القاهره"))
+        self.assertIsNone(detect_owner_mode_phrase("انا عايز اسال سؤال طويل شوية عن موضوع وضع المالك وطريقه عمله بالظبط كده"))
+
+    def test_unified_phrase_replies_by_channel(self) -> None:
+        from unified_commands import handle_unified_command
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "u.sqlite3"
+            guest = handle_unified_command("وضع المالك", db_path=db, channel="telegram", user_id="999", is_owner=False)
+            self.assertIn("المالك فقط", guest["reply"])
+            owner_tg = handle_unified_command("وضع المالك", db_path=db, channel="telegram", user_id="111", is_owner=True)
+            self.assertIn("مفعّل", owner_tg["reply"])
+            off = handle_unified_command("وضع مستخدم", db_path=db, channel="telegram", user_id="111", is_owner=True)
+            self.assertIn("وضع المستخدم", off["reply"])
+            web = handle_unified_command("شغل وضع المالك", db_path=db, channel="web", user_id="guest", is_owner=False)
+            self.assertEqual(web["action"], "open_owner_phrase")
+
+    def test_ownerreset_waits_for_camera_when_face_enrolled(self) -> None:
+        from unified_commands import handle_unified_command
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "r.sqlite3"
+            store = AuthStore(db)
+            owner = store.setup_owner("fahd", "pw-12345")
+            FaceProfileStore(db).enroll_face(str(owner["id"]), [_frame(24), _frame(26)])
+            res = handle_unified_command("/ownerreset confirm", db_path=db, channel="telegram", user_id="111", is_owner=True)
+            self.assertIn("الكاميرا", res["reply"])
+            self.assertIn("كود", res["reply"])
+            self.assertTrue(AuthStore(db).has_owner())  # NOT wiped yet
+
+
+class TestProviderKeysSafeDetection(unittest.TestCase):
+    def test_groq_gemini_configured_without_leaking_values(self) -> None:
+        env = {"GROQ_API_KEY": "gsk-test-secret-value", "GEMINI_API_KEY": "aiza-test-secret-value"}
+        with mock.patch.dict(os.environ, env, clear=False):
+            prov = config.detect_configured_providers()
+            self.assertTrue(prov["groq"]["configured"])
+            self.assertTrue(prov["gemini"]["configured"])
+            self.assertNotIn("gsk-test-secret-value", str(prov))
+            self.assertNotIn("aiza-test-secret-value", str(prov))
+
+    def test_load_env_fills_previously_empty_values(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            env_file = Path(td) / ".env"
+            env_file.write_text("GROQ_API_KEY=from-file-123\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"GROQ_API_KEY": ""}, clear=False):
+                config.load_env(env_file)
+                self.assertEqual(os.environ.get("GROQ_API_KEY"), "from-file-123")
+
+
+class TestBiometricGateOverHttp(unittest.TestCase):
+    def test_camera_first_phrase_passphrase_and_voice_training(self) -> None:
+        from web_app import create_server
+
+        with tempfile.TemporaryDirectory() as td:
+            server, _state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            def req(path, payload=None, cookie="", ua="PhoneUA-A"):
+                data = json.dumps(payload).encode() if payload is not None else None
+                r = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{path}", data=data,
+                    headers={"Content-Type": "application/json", "User-Agent": ua},
+                    method="POST" if payload is not None else "GET",
+                )
+                if cookie:
+                    r.add_header("Cookie", cookie)
+                try:
+                    with urllib.request.urlopen(r, timeout=20) as resp:
+                        return resp.status, json.loads(resp.read().decode() or "{}"), resp.headers.get_all("Set-Cookie")
+                except urllib.error.HTTPError as e:
+                    return e.code, json.loads(e.read().decode() or "{}"), []
+
+            frames_good = [_frame(25), _frame(27)]
+            frames_bad = [_frame(24, invert=True), _frame(26, invert=True)]
+            try:
+                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                cookie_a = cks[0].split(";")[0]
+
+                # Bootstrap: phrase set works before any face exists.
+                st, body, _ = req("/api/auth/owner/passphrase", {"password": "pw-12345", "phrase": "salam2026"}, cookie=cookie_a, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+
+                # Enroll the face (owner session).
+                st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie_a, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                self.assertTrue(body.get("face_enrolled"))
+
+                # New device: the correct phrase ALONE is no longer enough.
+                st, body, _ = req("/api/auth/owner/phrase", {"phrase": "salam2026"}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+                self.assertTrue(body.get("camera_required"))
+
+                # Challenge + wrong face -> rejected; right face -> phrase opens owner mode.
+                st, body, _ = req("/api/auth/biometric/challenge", {"action": "owner_on"}, ua="PcUA-B")
+                self.assertEqual(st, 200, body)
+                tok = body["token"]
+                self.assertTrue(body.get("face_enrolled"))
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": frames_bad}, ua="PcUA-B")
+                self.assertFalse(body.get("face_ok"))
+                st, body, _ = req("/api/auth/owner/phrase", {"phrase": "salam2026", "biometric_token": tok}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": frames_good}, ua="PcUA-B")
+                self.assertTrue(body.get("face_ok"), body)
+                st, body, cks2 = req("/api/auth/owner/phrase", {"phrase": "salam2026", "biometric_token": tok}, ua="PcUA-B")
+                self.assertEqual(st, 200, body)
+                self.assertTrue(body.get("is_owner"))
+                cookie_b = cks2[0].split(";")[0]  # PcUA-B is now the bound owner device
+                # Single-use: the same token cannot open a second session.
+                st, body, _ = req("/api/auth/owner/phrase", {"phrase": "salam2026", "biometric_token": tok}, ua="PcUA-C")
+                self.assertEqual(st, 403, body)
+
+                # Voice training is camera-first too: voice before face -> 403.
+                st, body, _ = req("/api/auth/biometric/challenge", {"action": "voice_train"}, ua="PcUA-B")
+                vtok = body["token"]
+                wav_b64 = base64.b64encode(_sine_wav(130.0)).decode("ascii")
+                st, body, _ = req("/api/auth/biometric/voice/verify", {"token": vtok, "wav_b64": wav_b64, "mood": "normal"}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": vtok, "frames": frames_good}, ua="PcUA-B")
+                self.assertTrue(body.get("face_ok"), body)
+                for mood, freq in zip(VALID_MOODS, (130.0, 124.0, 142.0, 118.0, 152.0)):
+                    st, body, _ = req(
+                        "/api/auth/biometric/voice/verify",
+                        {"token": vtok, "wav_b64": base64.b64encode(_sine_wav(freq)).decode("ascii"), "mood": mood},
+                        ua="PcUA-B",
+                    )
+                    self.assertEqual(st, 200, body)
+                    self.assertEqual(body.get("mode"), "enroll")
+                self.assertTrue(body["voice_training"]["ready"], body)
+                self.assertEqual(body["voice_training"]["message"], "تمام صوتك معروف ومميز جدا ✅")
+
+                # Changing the recognition phrase now also needs the camera.
+                st, body, _ = req("/api/auth/owner/passphrase", {"password": "pw-12345", "phrase": "newphrase7"}, cookie=cookie_b, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+                self.assertTrue(body.get("camera_required"))
+                st, body, _ = req("/api/auth/biometric/challenge", {"action": "passphrase_set"}, cookie=cookie_b, ua="PcUA-B")
+                ptok = body["token"]
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": ptok, "frames": frames_good}, ua="PcUA-B")
+                self.assertTrue(body.get("face_ok"), body)
+                st, body, _ = req("/api/auth/owner/passphrase", {"password": "pw-12345", "phrase": "newphrase7", "biometric_token": ptok}, cookie=cookie_b, ua="PcUA-B")
+                self.assertEqual(st, 200, body)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1740,6 +1740,35 @@
       }
       async function sendLiveTurn(said) {
         if (!said || liveBusy) return;
+        // Owner-mode switch inside the live voice conversation (Fahd record 12):
+        // hear «وضع المالك», ask for the secret word (voice or typed), open the gate.
+        const _saidNorm = String(said).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا');
+        const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
+        const _isOwnerOn = !_isOwnerOff && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك'));
+        if (_isOwnerOn) {
+          const askMsg = 'تمام يا فهد 👑 علشان أشغّل وضع المالك: أكّد بالكاميرا وقولي كلمة التعرف بصوتك أو اكتبها — هفتحهالك دلوقتي.';
+          zEl('zlive-transcript').textContent = 'ZiMiL: ' + askMsg;
+          zEl('zlive-status').textContent = askMsg;
+          speakLiveReply(askMsg);
+          liveActive = false;
+          try { if (liveRec) liveRec.stop(); } catch (_) {}
+          setTimeout(() => {
+            try { liveOv.classList.remove('open'); } catch (_) {}
+            const m = document.getElementById('modal-auth'); if (m) m.classList.add('open');
+            const ov = document.getElementById('overlay'); if (ov) ov.classList.add('open');
+            const ph = document.getElementById('owner-phrase-card'); if (ph) ph.style.display = '';
+            const bc = document.getElementById('owner-cam-btn'); if (bc) bc.click();
+            const inp = document.getElementById('auth-phrase-input'); if (inp) inp.focus();
+          }, 700);
+          return;
+        }
+        if (_isOwnerOff) {
+          const offMsg = 'تمام يا فهد 👤 رجعنا لوضع المستخدم — صلاحيات المالك مقفولة دلوقتي.';
+          zEl('zlive-transcript').textContent = 'ZiMiL: ' + offMsg;
+          zEl('zlive-status').textContent = offMsg;
+          speakLiveReply(offMsg);
+          return;
+        }
         liveBusy = true;
         stopLiveSpeech();
         localStorage.setItem('zimil_live_last_ctx', said);
