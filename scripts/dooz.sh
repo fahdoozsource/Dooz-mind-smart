@@ -356,8 +356,10 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice + commands) & print t.me link
   dooz tg-poll         Run Telegram bot in BACKGROUND (terminal stays FREE, no tunnel!)
+  dooz rules           Show accuracy-guard correction rules (read-only)
   dooz tg-poll status  Check/stop background Telegram bot (or: tg-poll stop | tg-poll fg)
   dooz tg-link         Show clear Telegram Bot link + QR code immediately
+  dooz theme           Show ZiMiL brand theme colors (read-only)
   dooz logo            Save ZiMiL logo straight to Phone Downloads (/sdcard/Download)
   dooz arena           Show 16-agent Ranks & Probation scoreboard right in Termux
   dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
