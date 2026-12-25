@@ -6,7 +6,7 @@
 ## 1) هوية المشروع وحالة الريبو
 - **المشروع:** `fahdoozsource/Dooz-mind-smart` — الاسم الرسمي الدقيق: **`ZiMiL`** (زميل)
 - **الإصدار الحالي:** **`v2.4.9`**
-- **الفرع الحالي:** `arena/b2e7a0ed-dooz-mind-smart` (آخر commit: `6ff47b9`)
+- **الفرع الحالي:** `arena/b2e7a0ed-dooz-mind-smart` (آخر commit: `c6d50fd`)
 - **مجلد التشغيل في Termux:** `~/zimil` (الاختصارات: **`zimil`** و **`dooz`**)
 - **بوت تيليجرام:** `@Zimildoozbot` (`https://t.me/Zimildoozbot`) — ID المالك محفوظ محلياً فقط في `.env` تحت `TELEGRAM_OWNER_CHAT_ID` (لا يُكتب أبداً في الكود أو Git!).
 - **مشروع منفصل (لا يُخلط مع كود التشغيل):** `Dooz Fix Phone` (فقط تكامل FAQ خارجي عبر Cloudflare Worker).
