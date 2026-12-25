@@ -100,6 +100,11 @@
 ## حالة الفحوصات والخطوة الجاية
 - **الخطوة الجاية:** بعد مراجعة المالك لـ **PR #1** والضغط على نشر/
 
+## دفعة جسر Drive — سجل رقم 7 (25-12-2026)
+- خطأ صمت البوت سُجّل رسمياً في الجسر (سجل 7): الاستلام عملية `tg_poll` منفصلة (`scripts/tg_poll.py`) لا يبدأها ولا يديرها `restart.sh` (يقتل web_app فقط) — موتها = صمت تام؛ الحل الناجح فوراً مع فهد: `dooz tg-poll stop/start/status`. قواعد دائمة جديدة: أي صندوق Termux فيه restart يشمل إجبارياً إعادة تشغيل tg-poll + `status` + اختبار «رد يا زميل»، وأي خطأ مستقبلي يُسجَّل فوراً في الجسر + صندوق الأخطاء.
+- كود (بند (2) المعتمد فقط): `termux_helper.py` نمط صمت جديد أولاً في `_PATTERNS` (9 كلمات مفتاحية للصمت/البوت لا يرد، `critical_must`/99، fix جاهز `dooz tg-poll stop && dooz tg-poll start && dooz tg-poll status`، خطوات تشمل اختبار «رد يا زميل») + اختباران جديدان `TestV248TgPollSilencePattern` في `tests/test_v248_hardening.py` (مطابقة + عدم تأثر الأنماط القديمة).
+- الفحص الستة: py_compile OK · bash -n OK · node 5/5 · zimil_tree 0 OTHER · gen_handoff 24,033 بايت أسرار 0 · unittest Ran **107 OK** (28.346s). إصلاحات v2.4.9 المؤجلة (tg_poll offset بعد التمرير + وصف /wake الجديد + تصحيح «تنصيف» لوج telegram_bot) مسجّلة في الجسر بلا كود — بانتظار اعتماد فهد مع خطة وضع المالك.
+
 ## دفعة جسر Drive — سجل رقم 3 (25-12-2026)
 - نُفِّذ حكم المراجعة على سجل 2 (ملف «ZiMiL — حكم المراجعة على v2.4.8 (سجل 2)» + تعليقه على الجسر): **كل التأكيدات المطلوبة مؤكَّدة بالسطور دون أي تعديل كود** — dooz.sh theme)310-311/auto-gen محذوف restart)90-update)102 (الوحيد 248 يدوي)/مساعدة 359-362 · system_directive 1+89 «16» (Remotion/HF_TOKEN=0) · unified:41 · قفل user+ip (web_app 1440/1452/1455 و1470/1479/1482 + تصفير auth:57-60) · compare_digest:263 + loopback:260 · رفض حقن agent:32,50 + dooz_ask:154-155 · logging type-only (auth:86 وbackup:49,77 وvault:80,99 وquota:117,184 وtg:191) · README:47 «موزّع» و0 .py و0 HANDOFF_PROMPT · node --check 5/5.
 - الفحص الستة (إعادة واقعية): py_compile OK · bash -n OK · node --check 5/5 · zimil_tree 0 OTHER · gen_handoff 24,033 بايت أسرار 0 · unittest Ran 105 OK (27.296s). CI على GitHub: أخضر (run 51702522668 — pass).

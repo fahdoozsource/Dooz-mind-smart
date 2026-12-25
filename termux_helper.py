@@ -18,6 +18,29 @@ from typing import Any
 # (match keywords, where, why, steps, copy_paste_fix_cmd, importance_level, importance_score)
 _PATTERNS: list[tuple[tuple[str, ...], str, str, list[str], str, str, int]] = [
     (
+        (
+            "tg-poll is not running",
+            "tg_poll is not running",
+            "bot not responding",
+            "bot is not responding",
+            "البوت لا يرد",
+            "البوت مش بيرد",
+            "بوت مش بيرد",
+            "صمت البوت",
+            "البوت صامت",
+        ),
+        "صمت بوت تيليجرام: عملية tg_poll (الاستلام) واقفة",
+        "الخادم والويب لوحدهما مش كفاية — الاستلام من تيليجرام عملية tg_poll منفصلة (scripts/tg_poll.py) وrestart.sh يقتل web_app فقط ولا يعيد تشغيلها، فأي موت للعملية = صمت تام بدون أي رسالة خطأ.",
+        [
+            "أعد تشغيل الاستلام: dooz tg-poll stop ثم dooz tg-poll start",
+            "تأكد بالحالة: dooz tg-poll status — لازم يقولك شغّالة في الخلفية",
+            "اختبر في تيليجرام: ابعت «رد يا زميل» وتأكد إن البوت رد فوراً",
+        ],
+        "dooz tg-poll stop && dooz tg-poll start && dooz tg-poll status",
+        "critical_must",
+        99,
+    ),
+    (
         ("does not resolve", "temporary failure in name resolution", "resolve host"),
         "DNS شبكة الموبايل لسه مش شايف رابط النفق المؤقت",
         "روابط trycloudflare.com الجديدة بتاخد 5–15 ثانية عشان تسمّع في DNS، أو بعض شبكات الموبايل بتعطّلها.",
