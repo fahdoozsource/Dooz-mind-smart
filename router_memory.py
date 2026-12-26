@@ -2699,6 +2699,12 @@ class ModelRouter:
             base,
             f"الوقت والتاريخ الحالي: **{ti['now_iso']} ({ti['timezone']})**{drift_note}. سنة اليوم هي **{ti['year']}** — عند أي بحث ويب عن معلومات حديثة استخدم السنة الحالية ولا تبحث بسنوات قديمة مثل 2024 إلا إذا طلب المستخدم ذلك صراحة.",
         ]
+        _aname = str(getattr(ctx, "assistant_name", "") or "").strip() if ctx is not None else ""
+        if _aname and _aname != "زميل":
+            sections.append(
+                f"اسمك لهذا المستخدم هو «{_aname}» (اختاره بنفسه من إعدادات حسابه). "
+                f"لو سألك عن اسمك أو قدّمت نفسك، قول «{_aname}»."
+            )
         try:
             from providers_extra import active_skills_prompt_snippet
 

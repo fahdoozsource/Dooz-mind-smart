@@ -8,6 +8,7 @@ import base64
 import json
 import sys
 import time
+import threading
 import urllib.parse
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -345,6 +346,7 @@ class DoozAppState:
         user_id: str = "owner",
         user_role: str = "owner",
         event_cb: Any = None,
+        assistant_name: str = "",
     ) -> ToolContext:
         return ToolContext(
             source="web",
@@ -357,6 +359,7 @@ class DoozAppState:
             user_id=user_id,
             user_role=user_role,
             event_cb=event_cb,
+            assistant_name=assistant_name,
         )
 
 
@@ -438,6 +441,8 @@ def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
 
 def make_handler(app_state: DoozAppState):
     """Create a RequestHandler bound to the supplied DoozAppState."""
+
+    bio_cooldown: dict[str, float] = {}  # device key -> epoch when a new challenge is allowed
 
     index_path = config.UI_DIR / "index.html"
     icon_path = config.UI_DIR / "icon.svg"
@@ -546,6 +551,9 @@ def make_handler(app_state: DoozAppState):
         def _owner_device_fp(self) -> str:
             ua = (self.headers.get("User-Agent") or "").strip()
             return hashlib.sha256(ua.encode("utf-8", "ignore")).hexdigest()[:32] if ua else ""
+
+        def _bio_cooldown_key(self) -> str:
+            return self._owner_device_fp() + "|" + (self.headers.get("CF-Connecting-IP") or "")
 
         def _guest_mode_here(self) -> dict[str, Any] | None:
             """Active guest config IF it targets this device, else None."""
@@ -666,8 +674,29 @@ def make_handler(app_state: DoozAppState):
             # Preserved for backward compatibility and unit-test patching.
             if config.get_access_token():
                 return self._token_matches_access_token()
-            client_ip = (self.client_address[0] if self.client_address else "").strip()
-            return client_ip in ("127.0.0.1", "::1", "localhost")
+            return self._is_direct_local()
+
+        def _is_direct_local(self) -> bool:
+            """Loopback peer, local Host and no proxy headers: a tunnel or proxy is never local."""
+            peer = (self.client_address[0] if self.client_address else "").strip()
+            if peer not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                return False
+            if any(self.headers.get(h) for h in ("CF-Connecting-IP", "X-Forwarded-For", "X-Forwarded-Host", "Forwarded")):
+                return False
+            host = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname or ""
+            return host in ("", "127.0.0.1", "localhost", "::1")
+
+        def _cross_origin_blocked(self) -> bool:
+            """Refuse state-changing requests sent by another website's page."""
+            origin = (self.headers.get("Origin") or "").strip()
+            if not origin or urllib.parse.urlsplit(origin).netloc == (self.headers.get("Host") or ""):
+                return False
+            allowed = config.get_allowed_origins()
+            if "*" in allowed or origin in allowed:
+                return False
+            self.close_connection = True
+            self._send_json({"ok": False, "error": "طلب من موقع غير مسموح."}, 403)
+            return True
 
         def _resolve_actor(self) -> dict[str, Any]:
             has_owner = app_state.auth.has_owner()
@@ -770,6 +799,10 @@ def make_handler(app_state: DoozAppState):
 
         def do_GET(self) -> None:
             path, query = self._parsed_url()
+
+            if path == "/terms":
+                self._send_bytes((index_path.parent / "terms.html").read_bytes(), "text/html; charset=utf-8")
+                return
 
             if path == "/":
                 if not index_path.exists():
@@ -890,6 +923,7 @@ def make_handler(app_state: DoozAppState):
                             "username": actor["username"],
                             "display_name": actor["display_name"],
                             "role": actor["role"],
+                            "assistant_name": app_state.auth.assistant_name(actor["user_id"]),
                         }
                         if actor["authenticated"] and actor["user_id"]
                         else None,
@@ -1471,7 +1505,9 @@ def make_handler(app_state: DoozAppState):
             self._send_json({"error": f"المسار غير موجود: {path}"}, 404)
 
         def do_POST(self) -> None:
-            path, _ = self._parsed_url()
+            path, query = self._parsed_url()
+            if self._cross_origin_blocked():
+                return
 
             try:
                 body = self._read_json()
@@ -1662,6 +1698,7 @@ def make_handler(app_state: DoozAppState):
                     session_repo="",
                     user_id="owner" if tg_is_owner else bkey,
                     user_role="owner" if tg_is_owner else "user",
+                    assistant_name=app_state.auth.assistant_name("owner") if tg_is_owner else "",
                 )
                 tg_msgs = get_history(app_state.memory.db_path, chat_id_tg, limit=8) + [{"role": "user", "content": txt_tg}]
                 res_tg = app_state.router.generate(tg_msgs, txt_tg, tg_ctx, allow_cache=True)
@@ -1775,6 +1812,9 @@ def make_handler(app_state: DoozAppState):
                 # email+password (password reset unlocks once SMTP is set).
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
+                    return
+                if body.get("accept_terms") is not True:
+                    self._send_json({"ok": False, "error": "لازم توافق على شروط الاستخدام علشان تكمل التسجيل."}, 400)
                     return
                 try:
                     _reg_user = app_state.auth.create_self_user(
@@ -2029,6 +2069,10 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد — فعّل حساب المالك أولاً من الجهاز المحلي."}, 409)
                         return
                     _oid = "owner"
+                _wait = bio_cooldown.get(self._bio_cooldown_key(), 0.0) - time.time()
+                if _wait > 0:
+                    self._send_json({"ok": False, "error": f"⛔ استنى {int(_wait) + 1} ثانية وبعدين جرّب تاني.", "locked": True}, 429)
+                    return
                 _chal = app_state.face.create_challenge(_oid, _action, channel="web")
                 _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
                 self._send_json({
@@ -2078,6 +2122,7 @@ def make_handler(app_state: DoozAppState):
                     _locked = _fails >= _BIO_MAX_FAILURES
                     if _locked:
                         app_state.face.consume(_tok)
+                        bio_cooldown[self._bio_cooldown_key()] = time.time() + 60
                 _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
                 self._send_json({
                     **_vres,
@@ -2128,6 +2173,7 @@ def make_handler(app_state: DoozAppState):
                             _locked = _fails >= _voice_cap
                             if _locked:
                                 app_state.face.consume(_tok)
+                                bio_cooldown[self._bio_cooldown_key()] = time.time() + 60
                         self._send_json({
                             "ok": True, "mode": "verify", **_vr,
                             "face_ok": bool(_chal.get("face_ok")),
@@ -2243,6 +2289,15 @@ def make_handler(app_state: DoozAppState):
 
             if self._guest_blocked(path, "POST"):
                 self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
+                return
+
+            if path == "/api/auth/assistant-name":
+                try:
+                    app_state.auth.set_assistant_name(uid or "", str(body.get("name") or ""))
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True})
                 return
 
             if path == "/api/auth/guest":
@@ -2712,6 +2767,7 @@ def make_handler(app_state: DoozAppState):
                         session_repo=active.get("github_repo") or "",
                         user_id=uid,
                         user_role=urole,
+                        assistant_name=app_state.auth.assistant_name(uid),
                     ),
                 )
                 self._send_json(res, status=200 if res.get("ok") else 400)
@@ -3464,6 +3520,7 @@ def make_handler(app_state: DoozAppState):
                         session_repo=session_repo,
                         user_id=uid,
                         user_role=urole,
+                        assistant_name=app_state.auth.assistant_name(uid),
                     )
                     try:
                         res = app_state.router.generate(window, prompt, ctx)
@@ -3502,6 +3559,7 @@ def make_handler(app_state: DoozAppState):
                     user_id=uid,
                     user_role=urole,
                     event_cb=_emit,
+                    assistant_name=app_state.auth.assistant_name(uid),
                 )
                 try:
                     _emit("status", {"message": "جاري التحليل والتنفيذ..."})
@@ -3524,6 +3582,8 @@ def make_handler(app_state: DoozAppState):
 
         def do_DELETE(self) -> None:
             path, query = self._parsed_url()
+            if self._cross_origin_blocked():
+                return
             actor = self._resolve_actor()
             if not actor["authenticated"]:
                 self._send_json({"error": "مطلوب تسجيل الدخول أولاً."}, 401)

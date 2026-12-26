@@ -38,7 +38,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Phase-2 opt-in Foreground Service for locked-screen wake-word «يا زميل» -->
+        <!-- Phase-2 opt-in Foreground Service for locked-screen wake-word «رد يا زميل» -->
         <service
             android:name=".ZimilVoiceService"
             android:exported="false"

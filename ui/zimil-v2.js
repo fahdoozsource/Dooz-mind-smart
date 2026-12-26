@@ -1554,7 +1554,7 @@
           <button type="button" id="zlive-auto-btn" class="btn-secondary" style="display:none;">⏱ وصف تلقائي</button>
           <button type="button" id="zlive-vid-stop" class="btn-secondary" style="display:none;">⏹ إيقاف</button>
           <button type="button" id="zlive-resume" class="btn-secondary">🔄 استكمال</button>
-          <button type="button" id="zlive-wake-btn" class="btn-secondary">👂 يا زميل</button>
+          <button type="button" id="zlive-wake-btn" class="btn-secondary">👂 رد يا زميل</button>
           <button type="button" id="zlive-stop-talk" class="btn-secondary">✋ قاطع</button>
           <button type="button" id="zlive-close" class="btn-danger">إنهاء</button>
         </div>
@@ -1723,21 +1723,53 @@
       }
       function stopLiveSpeech() {
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+        try { if (liveAudio) liveAudio.pause(); } catch (_) {}
+        try { liveSpeechId++; } catch (_) {}
         setLiveOrb('listening');
       }
-      function speakLiveReply(replyTxt) {
-        if (!window.speechSynthesis || !liveActive) {
-          setLiveOrb('listening');
-          if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم تاني...';
-          return;
+      let liveAudio = null;
+      let liveSpeechId = 0;
+      function liveSpeechDone() {
+        setLiveOrb('listening');
+        if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم...';
+      }
+      function liveSpeechStarted() {
+        setLiveOrb('speaking');
+        zEl('zlive-status').textContent = 'بيتكلم — قاطعني في أي وقت!';
+      }
+      // Browsers cut long utterances, so the fallback speaks sentence by sentence.
+      function speakInSentences(text, id) {
+        if (!window.speechSynthesis) { liveSpeechDone(); return; }
+        const parts = text.match(/[^.!?؟\n]{1,180}[.!?؟\n]*/g) || [text];
+        const lang = /[\u0600-\u06FF]/.test(text) ? 'ar-EG' : 'en-US';
+        parts.forEach((part, i) => {
+          const u = new SpeechSynthesisUtterance(part);
+          u.lang = lang;
+          u.onstart = liveSpeechStarted;
+          if (i === parts.length - 1) u.onend = u.onerror = () => { if (id === liveSpeechId) liveSpeechDone(); };
+          window.speechSynthesis.speak(u);
+        });
+      }
+      // Same server voice as the chat; the browser voice is only the fallback.
+      async function speakLiveReply(replyTxt) {
+        if (!liveActive) { liveSpeechDone(); return; }
+        const id = ++liveSpeechId;
+        try {
+          const res = await fetch('/api/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: replyTxt.slice(0, 900) }),
+          });
+          if (!res.ok) throw new Error('tts ' + res.status);
+          const url = URL.createObjectURL(await res.blob());
+          if (id !== liveSpeechId) return URL.revokeObjectURL(url);
+          liveAudio = new Audio(url);
+          liveAudio.onended = () => { URL.revokeObjectURL(url); if (id === liveSpeechId) liveSpeechDone(); };
+          liveSpeechStarted();
+          await liveAudio.play();
+        } catch (_) {
+          if (id === liveSpeechId) speakInSentences(replyTxt, id);
         }
-        const u = new SpeechSynthesisUtterance(replyTxt);
-        u.lang = /[a-zA-Z]{8,}/.test(replyTxt) && !/[\u0600-\u06FF]/.test(replyTxt) ? 'en-US' : 'ar-EG';
-        u.rate = 1.03;
-        u.onstart = () => { setLiveOrb('speaking'); zEl('zlive-status').textContent = 'بيتكلم — قاطعني في أي وقت!'; };
-        u.onend = () => { setLiveOrb('listening'); if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم...'; };
-        u.onerror = () => { setLiveOrb('listening'); if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم...'; };
-        window.speechSynthesis.speak(u);
       }
       async function sendLiveTurn(said) {
         if (!said || liveBusy) return;
@@ -2006,14 +2038,14 @@
         if (fb) fb.style.display = SR ? 'none' : 'flex';
         startLiveListen();
       };
-      // Record 18 wake word: hands-free «يا زميل» opens the live session
+      // Hands-free wake: only «رد يا زميل» or «بقولك يا زميل» opens the live session
       // (browser SpeechRecognition — Chrome/Edge on Android; needs mic grant).
       let wakeRec = null;
       let wakeOn = false;
       function syncWakeBtns() {
         for (const id of ['btn-wake-word', 'zlive-wake-btn']) {
           const b = zEl(id);
-          if (b) b.textContent = wakeOn ? '👂 بسمع «يا زميل»…' : '👂 يا زميل';
+          if (b) b.textContent = wakeOn ? '👂 بسمع «رد يا زميل»…' : '👂 رد يا زميل';
         }
       }
       function stopWakeWord() {
@@ -2038,11 +2070,11 @@
           let tt = '';
           for (const r of e.results) { tt += ' ' + r[0].transcript; }
           const n = String(tt).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه');
-          if (n.includes('يا زميل') || n.includes('يا زميلي')) {
+          if (/(^|\s)(رد|بقول\s*ل?ك)\s+يا\s*زميل(?=[\s.,!?؟،]|$)/.test(n)) {
             stopWakeWord();
             liveActive = true;
             liveOv.classList.add('open');
-            try { zEl('zlive-status').textContent = 'سمعتك — «يا زميل» ✅ اتكلم…'; } catch (_) {}
+            try { zEl('zlive-status').textContent = 'سمعتك ✅ اتكلم…'; } catch (_) {}
             startLiveListen();
           }
         };

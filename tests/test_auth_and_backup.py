@@ -511,7 +511,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             try:
                 st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "owner-secret-1"})
                 self.assertEqual(st, 200, body)
-                st, body, cks = req("/api/auth/register", {"email": "newphone@example.com", "password": "member-pass-9"})
+                st, body, cks = req("/api/auth/register", {"email": "newphone@example.com", "password": "member-pass-9", "accept_terms": True})
                 self.assertEqual(st, 200, body)
                 self.assertTrue(body.get("ok"), body)
                 self.assertFalse(body.get("needs_verification"), body)
@@ -548,7 +548,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 try:
                     st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "owner-secret-1"})
                     self.assertEqual(st, 200, body)
-                    st, body, cks = req("/api/auth/register", {"email": "prove@example.com", "password": "member-pass-9"})
+                    st, body, cks = req("/api/auth/register", {"email": "prove@example.com", "password": "member-pass-9", "accept_terms": True})
                     self.assertEqual(st, 200, body)
                     self.assertTrue(body.get("needs_verification"), body)
                     self.assertEqual(captured.get("to"), "prove@example.com")
@@ -570,6 +570,53 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                     server.shutdown(); server.server_close(); thread.join(timeout=5)
         finally:
             _web._zimil_send_smtp_email = _orig_send
+
+
+class TestAssistantNameStore(unittest.TestCase):
+    """Batch 4: per-account assistant display name — asked once, then locked."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = Path(self.tmp.name) / "chat.db"
+        self.auth = AuthStore(self.db)
+        self.auth.create_self_user("old-db@example.com", "user-pass-99")
+
+    def test_legacy_row_defaults_to_zamil(self) -> None:
+        user = self.auth.user_by_email("old-db@example.com")
+        # raw column stays empty until the one-time choice; the accessor
+        # presents the «زميل» default for unchosen accounts.
+        self.assertFalse(user["assistant_name"])
+        self.assertEqual(self.auth.assistant_name(user["id"]), "زميل")
+
+    def test_unknown_and_blank_users_fall_back(self) -> None:
+        self.assertEqual(self.auth.assistant_name(""), "زميل")
+        self.assertEqual(self.auth.assistant_name("u_missing"), "زميل")
+
+    def test_invalid_names_rejected(self) -> None:
+        user = self.auth.user_by_email("old-db@example.com")
+        for bad in ("", "مساعد", "ZAMIL", "zimil", None, 42):
+            with self.assertRaises(ValueError):
+                self.auth.set_assistant_name(user["id"], bad)
+
+    def test_padded_choice_is_normalized(self) -> None:
+        user = self.auth.user_by_email("old-db@example.com")
+        self.assertEqual(self.auth.set_assistant_name(user["id"], "  ZiMiL  "), "ZiMiL")
+        self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiL")
+
+    def test_first_choice_locks_and_persists(self) -> None:
+        user = self.auth.user_by_email("old-db@example.com")
+        self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiL"), "ZiMiL")
+        self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiL")
+        with self.assertRaises(ValueError):
+            self.auth.set_assistant_name(user["id"], "زميل")
+        with self.assertRaises(ValueError):
+            self.auth.set_assistant_name(user["id"], "ZiMiL")
+        # survives a store reopen; a missing account cannot be given a name
+        reopened = AuthStore(self.db)
+        self.assertEqual(reopened.assistant_name(user["id"]), "ZiMiL")
+        with self.assertRaises(ValueError):
+            reopened.set_assistant_name("u_missing", "ZiMiL")
 
 
 if __name__ == "__main__":

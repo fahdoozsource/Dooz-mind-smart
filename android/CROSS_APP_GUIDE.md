@@ -3,7 +3,7 @@
 All permissions are strictly **opt-in** and consent-gated (ask once per scope; destructive actions always confirm).
 
 1. **Open Any App / Game / Camera / Link (`Intents`):** Works natively on Android 8–15 once granted.
-2. **Locked-Screen Voice Wake (`"يا زميل"`):** Uses `ZimilWakeService.template.kt` (`FOREGROUND_SERVICE_MICROPHONE`).
+2. **Locked-Screen Voice Wake (`"رد يا زميل"`):** Uses `ZimilWakeService.template.kt` (`FOREGROUND_SERVICE_MICROPHONE`).
 3. **Cross-App Reading & Writing (`ZimilAccessibilityService.template.kt`):**
    - Strictly opt-in via Android Settings → Accessibility → ZiMiL.
    - Reads visible screen text and taps/types ONLY after user confirmation.

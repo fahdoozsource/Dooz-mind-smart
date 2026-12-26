@@ -96,6 +96,35 @@ def call_cloudflare_text(
     }
 
 
+_ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+
+
+def _english_image_prompt(prompt: str) -> str:
+    """FLUX reads English best: translate an Arabic image description first
+    via the Cloudflare text model. Any failure (no keys, network, empty or
+    still-Arabic reply) keeps the caller's original prompt untouched."""
+    text = (prompt or "").strip()
+    if not text or not _ARABIC_RE.search(text):
+        return text
+    cfg = config.get_cloudflare_config()
+    if not cfg["account_id"] or not cfg["api_token"]:
+        return text
+    try:
+        translated, _usage = call_cloudflare_text(
+            "@cf/meta/llama-3.1-8b-instruct",
+            [{"role": "user", "content": text}],
+            "Translate the following image description into English only. "
+            "Reply with the translation and nothing else — no quotes, no commentary.",
+            timeout=20,
+        )
+    except Exception:
+        return text
+    translated = (translated or "").strip().strip('"').strip("'").strip()
+    if not translated or _ARABIC_RE.search(translated):
+        return text
+    return translated[:1000]
+
+
 def generate_image_cloudflare(
     prompt: str,
     out_dir: Path | None = None,
@@ -108,6 +137,7 @@ def generate_image_cloudflare(
         raise ValueError("اكتب وصف الصورة أولاً.")
     if len(clean_prompt) > 1000:
         raise ValueError("وصف الصورة طويل جداً (الحد الأقصى 1000 حرف).")
+    clean_prompt = _english_image_prompt(clean_prompt)
     cfg = config.get_cloudflare_config()
     if not cfg["account_id"] or not cfg["api_token"]:
         raise RuntimeError(

@@ -24,7 +24,7 @@
         <div class="brand-wrap">
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
-            <span class="brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
+            <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
             <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.6.0</span></span>
           </div>
         </div>
@@ -114,7 +114,7 @@
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
         <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية ومرئية مباشرة مع ZiMiL">📞 مباشر</button>
-        <button type="button" class="arena-live-btn" id="btn-wake-word" title="كلمة الاستيقاظ: قول «يا زميل» في أي وقت فتفتح المحادثة المباشرة (Chrome/Edge)">👂 يا زميل</button>
+        <button type="button" class="arena-live-btn" id="btn-wake-word" title="كلمة الاستيقاظ: قول «رد يا زميل» في أي وقت فتفتح المحادثة المباشرة (Chrome/Edge)">👂 رد يا زميل</button>
       </div>
 
       <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
@@ -682,9 +682,11 @@
       </div>
       <div class="card" id="email-register-card" style="margin-top:8px;">
         <strong style="font-size:0.86rem;">📧 حساب جديد بالإيميل — سجّل بنفسك من غير ما فهد يعملهولك</strong>
+        <div class="small-muted" style="margin-top:4px;">ZiMiL مساعد ذكي بيردّ ويحلّل ويفكّر وبيفتكر محادثاتك — بياناتك بتفضل على جهازك وبترجعلك على أي جهاز تاني بنفس الإيميل.</div>
         <div id="register-step-1">
           <input class="field-input" id="reg-email-input" type="email" placeholder="بريدك الإلكتروني" dir="ltr" autocomplete="email" style="margin-top:6px;">
           <input class="field-input" id="reg-pass-input" type="password" placeholder="كلمة مرور جديدة (٦ حروف على الأقل)" dir="ltr" autocomplete="new-password" style="margin-top:6px;">
+          <label style="display:block;margin-top:6px;font-size:0.85rem;"><input type="checkbox" id="reg-accept-terms"> أوافق على <a href="/terms" target="_blank" rel="noopener">شروط الاستخدام</a></label>
           <button class="btn-secondary" id="reg-submit-btn" type="button" style="width:100%;margin-top:6px;">📧 إنشاء الحساب وبعتلي كود التأكيد</button>
         </div>
         <div id="register-step-2" style="display:none;margin-top:6px;">
@@ -843,5 +845,15 @@
       });
     }
   </script>
+  <div id="zimil-name-dialog" style="display:none;position:fixed;inset:0;background:rgba(10,22,38,.72);z-index:9998;align-items:center;justify-content:center;padding:16px;">
+    <div class="card" style="max-width:420px;width:100%;text-align:center;">
+      <strong>👋 أهلاً بيك في ZiMiL</strong>
+      <p class="small-muted" style="margin-top:6px;">تحب تنادي مساعدك بإيه؟ هتختار مرة واحدة وهتفضل على حسابك في أي جهاز.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button class="btn-secondary" type="button" id="zimil-name-zamil" style="flex:1;">زميل</button>
+        <button class="btn-secondary" type="button" id="zimil-name-zimil" style="flex:1;">ZiMiL</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

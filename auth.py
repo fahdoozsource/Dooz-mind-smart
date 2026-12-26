@@ -30,6 +30,10 @@ USER_INACTIVITY_TTL_SECONDS = 365 * 86400
 EMAIL_CODE_TTL_SECONDS = 600
 EMAIL_CODE_MAX_ATTEMPTS = 3
 EMAIL_CODE_COOLDOWN_SECONDS = 60
+# Batch 4 (record 22 + Fahd's spelling confirmation 26-12-2026): per-account
+# assistant display name. Default «زميل»; the account owner may pick «ZiMiL»
+# once (stored in auth_users.assistant_name, NULL until chosen).
+ASSISTANT_NAMES = ("زميل", "ZiMiL")
 GUEST_SCOPES = ("chat", "voice", "memory", "tools", "pages")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SESSION_COOKIE_NAME = "dooz_session"
@@ -163,6 +167,10 @@ class AuthStore:
                 if "email_verified" not in cols:
                     conn.execute("ALTER TABLE auth_users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
                     conn.execute("UPDATE auth_users SET email_verified = 1 WHERE email != ''")
+                if "assistant_name" not in cols:
+                    # Batch 4: per-account assistant display name (NULL = not
+                    # chosen yet; «زميل» is shown until the one-time choice).
+                    conn.execute("ALTER TABLE auth_users ADD COLUMN assistant_name TEXT")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_users_email ON auth_users(email)")
                 conn.execute(
                     """
@@ -387,6 +395,44 @@ class AuthStore:
                 conn.commit()
         return {"id": uid, "username": addr, "display_name": disp, "role": "user", "email": addr, "email_verified": False, "created_at": now}
 
+    def assistant_name(self, user_id: str) -> str:
+        """Assistant display name for this account («زميل» shown until the
+        owner picks once — batch 4). Never raises: unknown/garbage falls
+        back to the default so status payloads stay safe."""
+        uid = str(user_id or "")
+        if not uid:
+            return ASSISTANT_NAMES[0]
+        try:
+            with _AUTH_LOCK:
+                with contextlib.closing(_connect(self.db_path)) as conn:
+                    row = conn.execute(
+                        "SELECT assistant_name FROM auth_users WHERE id = ?", (uid,)
+                    ).fetchone()
+        except Exception:
+            return ASSISTANT_NAMES[0]
+        name = str(row["assistant_name"] or "") if row else ""
+        return name if name in ASSISTANT_NAMES else ASSISTANT_NAMES[0]
+
+    def set_assistant_name(self, user_id: str, name: str) -> str:
+        """Store the one-time assistant-name choice for an account.
+        Locks after the first successful set («يُسأل مرة واحدة»)."""
+        chosen = str(name or "").strip()
+        if chosen not in ASSISTANT_NAMES:
+            raise ValueError("اسم المساعد لازم يكون «زميل» أو «ZiMiL».")
+        uid = str(user_id or "")
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT assistant_name FROM auth_users WHERE id = ?", (uid,)
+                ).fetchone()
+                if not row:
+                    raise ValueError("الحساب مش موجود.")
+                if str(row["assistant_name"] or ""):
+                    raise ValueError("اسم المساعد اتحدد من قبل لهذا الحساب.")
+                conn.execute("UPDATE auth_users SET assistant_name = ? WHERE id = ?", (chosen, uid))
+                conn.commit()
+        return chosen
+
     def user_by_email(self, email: str) -> dict[str, Any] | None:
         addr = (email or "").strip().lower()
         if not addr:
@@ -394,7 +440,7 @@ class AuthStore:
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 row = conn.execute(
-                    "SELECT id, username, display_name, role, email, email_verified, last_seen_at, created_at FROM auth_users WHERE email = ?",
+                        "SELECT id, username, display_name, role, email, email_verified, last_seen_at, created_at, assistant_name FROM auth_users WHERE email = ?",
                     (addr,),
                 ).fetchone()
         return dict(row) if row else None
