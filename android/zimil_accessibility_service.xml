@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ZiMiL lent-phone fence (record 18): only WINDOW_STATE_CHANGED events are
+     inspected for their package name; window CONTENT is never retrieved
+     (canRetrieveWindowContent=false) and password fields are skipped in code. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="100"
+    android:canRetrieveWindowContent="false" />

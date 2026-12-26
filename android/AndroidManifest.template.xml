@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Record 16: owner-mode camera+voice confirmation inside the app WebView
+         (getUserMedia) — same pages as the website, camera of THIS device. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -34,7 +38,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Phase-2 opt-in Foreground Service for locked-screen wake-word «يا زميل» -->
+        <!-- Phase-2 opt-in Foreground Service for locked-screen wake-word «رد يا زميل» -->
         <service
             android:name=".ZimilVoiceService"
             android:exported="false"

@@ -639,21 +639,21 @@
       font-size: 0.86rem;
       outline: none;
     }
-    .field-textarea { min-height: 110px; resize: vertical; line-height: 1.55; }
+    .field-textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
     .field-input:focus, .field-textarea:focus, .field-select:focus { border-color: var(--accent); }
 
     .btn-primary {
-      padding: 9px 12px;
+      padding: 7px 10px;
       border: none;
-      border-radius: 10px;
+      border-radius: 9px;
       background: var(--accent-dark);
       color: #fff;
-      font-size: 0.84rem;
+      font-size: 0.8rem;
       font-weight: 700;
       cursor: pointer;
     }
     .btn-secondary {
-      padding: 8px 11px;
+      padding: 6px 9px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--panel-2);
@@ -672,8 +672,8 @@
     }
 
     .card {
-      padding: 10px 12px;
-      border-radius: 12px;
+      padding: 8px 10px;
+      border-radius: 11px;
       background: var(--panel-2);
       border: 1px solid var(--border);
       display: flex;
@@ -1953,3 +1953,86 @@ header.arena-header::after {
 .zhc-aura {
   background: radial-gradient(circle, rgba(51, 158, 201, 0.34) 0%, rgba(36, 127, 165, 0.14) 45%, transparent 72%);
 }
+
+/* ===== Record 26 — Claude design proposal: «فانوس» companion + sky light theme + unified shell =====
+   Additive layer only: layout polish, glass-drop mascot restyle of the existing
+   avatar stage (#zimil-stage), light theme via variables, sidebar/composer unification.
+   Individual transform properties (translate/rotate/scale) are used in keyframes so they
+   compose with any existing centering transforms instead of replacing them. */
+body.z-light {
+  --bg: #e9f4fb; --panel: #ffffff; --panel-2: #f1f8fe; --surface: #ffffff;
+  --border: #bcdcf2; --text: #0a2e45; --muted: #55788f;
+  --shadow: 0 12px 32px rgba(36, 127, 165, 0.18);
+}
+#chat-box { max-width: 880px; margin-inline-start: auto; margin-inline-end: auto; }
+#composer {
+  max-width: 920px; margin-inline-start: auto; margin-inline-end: auto;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 26px; box-shadow: var(--shadow);
+}
+.drawer { width: min(340px, 90vw); }
+#drawer-account-btn { margin-top: 12px; width: 100%; }
+#btn-tools-visible { border-color: rgba(77,182,222,.55); color: #7dd3fc; background: rgba(51,158,201,.14); }
+
+/* فانوس: a glass drop with a light inside, floating orbiting pieces, per-state motion */
+#zimil-stage { text-align: center; padding: 12px 12px 2px; }
+#zimil-stage .za-body-wrap { justify-content: center; align-items: center; flex-wrap: wrap; gap: 14px 22px; }
+#zimil-stage .za-holo-core { width: 118px; height: 140px; transition: scale .45s ease, height .45s ease; }
+#zimil-stage .zhc-sphere {
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(120% 95% at 32% 16%, rgba(255,255,255,.60), rgba(255,255,255,.07) 44%, rgba(77,182,222,.12) 74%, rgba(36,127,165,.30) 100%);
+  border: 1px solid rgba(147,213,245,.55);
+  box-shadow: inset 0 0 24px rgba(147,213,245,.35), inset 0 -16px 26px rgba(36,127,165,.38), 0 12px 30px rgba(0,0,0,.35);
+  animation: zf-float 4.4s ease-in-out infinite;
+}
+#zimil-stage .zhc-plasma {
+  background: radial-gradient(circle at 50% 55%, rgba(190,235,255,.95), rgba(77,182,222,.55) 45%, rgba(36,127,165,0) 72%);
+  animation: zf-core 2.6s ease-in-out infinite;
+}
+#zimil-stage .zhc-spec { top: 12%; left: 18%; width: 18%; height: 26%; opacity: .8; }
+#zimil-stage .zhc-ring { border: 1.5px dashed rgba(125,211,252,.55); opacity: .75; }
+#zimil-stage .zhc-ring.zhc-r2 { animation: zf-orbit 16s linear infinite; }
+#zimil-stage .zhc-ring.zhc-r3 { animation: zf-orbit-r 22s linear infinite; }
+#zimil-stage .zhc-aura { background: radial-gradient(circle, rgba(77,182,222,.28), transparent 65%); }
+#zimil-stage .za-journey { justify-content: center; flex-wrap: wrap; }
+#zimil-stage.state-listening .zhc-sphere { animation: zf-tilt 2.1s ease-in-out infinite; }
+#zimil-stage.state-listening .zhc-plasma { filter: brightness(1.3); }
+#zimil-stage.state-thinking .zhc-plasma, #zimil-stage.state-searching .zhc-plasma { animation-duration: .85s; filter: hue-rotate(18deg) brightness(1.12); }
+#zimil-stage.state-reviewing .zhc-sphere { animation-duration: 2.2s; }
+#zimil-stage.state-writing .zhc-plasma, #zimil-stage.state-speaking .zhc-plasma { filter: brightness(1.18); animation-duration: 1.5s; }
+#zimil-stage.state-unsure .zhc-sphere { filter: sepia(.55) saturate(.55) brightness(.78); animation: zf-droop 3.2s ease-in-out infinite; }
+#zimil-stage.state-done .zhc-sphere { animation: zf-pop .7s ease; }
+#zimil-stage.za-mini { padding-bottom: 0; }
+#zimil-stage.za-mini .za-holo-core { scale: .52; height: 78px; }
+#zimil-stage.za-mini .za-journey, #zimil-stage.za-mini .za-proposal { display: none; }
+body.z-light #zimil-stage .zhc-sphere { box-shadow: inset 0 0 24px rgba(36,127,165,.28), inset 0 -16px 26px rgba(36,127,165,.22), 0 12px 30px rgba(36,127,165,.22); }
+@keyframes zf-float { 0%,100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+@keyframes zf-tilt { 0%,100% { rotate: -4deg; translate: 0 -2px; } 50% { rotate: 4deg; translate: 0 -5px; } }
+@keyframes zf-pop { 0% { scale: 1; } 40% { scale: 1.09; translate: 0 -6px; } 100% { scale: 1; } }
+@keyframes zf-droop { 0%,100% { translate: 0 3px; } 50% { translate: 0 6px; } }
+@keyframes zf-orbit { from { rotate: 0deg; } to { rotate: 360deg; } }
+@keyframes zf-orbit-r { from { rotate: 360deg; } to { rotate: 0deg; } }
+@keyframes zf-core { 0%,100% { scale: 1; opacity: .9; } 50% { scale: 1.12; opacity: 1; } }
+
+/* ===== Record 27 — one clean design language on every surface (Fahd) =====
+   Drawers, popups, hub panels, cards, fields and buttons now share the same
+   radii, spacing and focus treatment as the main page (original work). */
+.card { border-radius: 18px; }
+.drawer { background: var(--panel); }
+.drawer-head {
+  padding: 14px 16px; border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; background: var(--panel); z-index: 3;
+}
+.drawer-body { padding: 14px 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+.modal .card { border-radius: 22px; padding: 20px; }
+.btn-primary, .btn-secondary, .btn-danger { border-radius: 12px; }
+.mini-btn { border-radius: 999px; }
+.field-input, .field-textarea, select.field-input, input.field-input {
+  border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+}
+.field-input:focus-visible, .field-textarea:focus-visible, textarea:focus-visible,
+input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.zimil-tab { border-radius: 999px; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+*::-webkit-scrollbar-track { background: transparent; }

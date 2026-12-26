@@ -233,6 +233,17 @@ def _is_safe_public_url(url: str) -> bool:
     return True
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Record 26: every redirect hop must pass the same public-URL validation
+    as the original URL, otherwise a public page could bounce the fetcher
+    into a private/internal address (SSRF via redirect)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _is_safe_public_url(str(newurl)):
+            raise ValueError("الرابط حوّل لعنوان غير مسموح (redirect → عنوان داخلي).")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _strip_html(raw_html: str) -> str:
     txt = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", raw_html)
     txt = re.sub(r"(?s)<[^>]+>", " ", txt)
@@ -248,7 +259,8 @@ def digest_text_or_url(source_text: str = "", url: str = "") -> dict[str, Any]:
         if not _is_safe_public_url(u):
             raise ValueError("الرابط غير مسموح به (يجب أن يكون رابط HTTP/HTTPS عام وآمن).")
         req = urllib.request.Request(u, headers={"User-Agent": "ZiMiL-Digest/2.4.2"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        _opener = urllib.request.build_opener(_SafeRedirectHandler())
+        with _opener.open(req, timeout=10) as resp:
             ctype = str(resp.headers.get("Content-Type") or "").lower()
             data = resp.read(250_000)
         if "pdf" in ctype or u.lower().endswith(".pdf"):

@@ -1,5 +1,5 @@
-// ZiMiL Offline App Mode Service Worker (v2.4.9)
-const CACHE_NAME = 'zimil-v2.4.9';
+// ZiMiL Offline App Mode Service Worker (v2.6.1)
+const CACHE_NAME = 'zimil-v2.6.2';
 const SHELL_ASSETS = [
   '/',
   '/app.css',
@@ -12,6 +12,7 @@ const SHELL_ASSETS = [
   '/logic-lab',
   '/hub',
   '/manifest.json',
+  '/terms',
   '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',

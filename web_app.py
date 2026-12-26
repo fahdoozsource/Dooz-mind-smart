@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import base64
 import json
 import sys
 import time
+import threading
 import urllib.parse
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,7 +17,7 @@ from typing import Any
 
 import backup
 import config
-from auth import SESSION_COOKIE_NAME, AuthStore
+from auth import OWNER_SESSION_TTL_SECONDS, SESSION_COOKIE_NAME, AuthStore
 from web_routes_hub import handle_hub_delete, handle_hub_get, handle_hub_post
 from router_memory import (
     ChatStore,
@@ -135,10 +137,108 @@ from phone_actions import (
     set_phone_permission,
     toggle_task,
 )
+from owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
+from owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
+from owner_biometrics import FaceProfileStore
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
+
+
+def _smtp_configured() -> bool:
+    """True when ZiMiL can actually send mail (DOOZ_SMTP_USER + password set
+    via `dooz key` on Fahd's Termux — for Gmail that password is an App
+    Password, NOT the account password)."""
+    import os as _os
+
+    return bool((_os.environ.get("DOOZ_SMTP_USER") or "").strip() and (_os.environ.get("DOOZ_SMTP_PASS") or "").strip())
+
+
+def _zimil_send_smtp_email(to_addr: str, subject: str, body_text: str) -> bool:
+    """Send one plain email through the configured SMTP relay. Returns False
+    (never raises) when SMTP is unset or delivery fails — callers degrade to
+    a clear Arabic error instead of crashing the request."""
+    import os as _os
+    import smtplib
+    from email.message import EmailMessage
+
+    user = (_os.environ.get("DOOZ_SMTP_USER") or "").strip()
+    pw = (_os.environ.get("DOOZ_SMTP_PASS") or "").strip()
+    if not user or not pw or not to_addr:
+        return False
+    host = (_os.environ.get("DOOZ_SMTP_HOST") or "smtp.gmail.com").strip()
+    try:
+        port = int((_os.environ.get("DOOZ_SMTP_PORT") or "587").strip())
+    except ValueError:
+        port = 587
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = user
+        msg["To"] = to_addr
+        msg.set_content(body_text)
+        with smtplib.SMTP(host, port, timeout=10) as srv:
+            srv.starttls()
+            srv.login(user, pw)
+            srv.send_message(msg)
+        return True
+    except Exception:
+        return False
+
+
+def _verify_owner_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tuple[str, float]:
+    """Record 18 (Fahd): is this Telegram voice note REALLY the owner?
+
+    Returns (decision, score) with decision in:
+    - "owner"       — enrolled voiceprint matched the speaker threshold;
+    - "not_owner"   — a voiceprint exists and this speaker is below it
+                      (short blips count as not proven → not_owner);
+    - "unavailable" — no voiceprint enrolled yet, audio missing, or the
+                      .ogg could not be decoded (ffmpeg absent on the
+                      server) — the caller may fall back to the
+                      owner-chat rule, never to silent execution.
+    """
+    try:
+        if not audio_b64:
+            return "unavailable", 0.0
+        samples = app_state.voice.list_samples(owner_id)
+        if not samples:
+            return "unavailable", 0.0
+        import base64 as _b64
+
+        from telegram_bot import convert_audio_to_wav16
+
+        raw = _b64.b64decode(str(audio_b64))
+        wav = convert_audio_to_wav16(raw, ".ogg")
+        if not wav:
+            return "unavailable", 0.0
+        feats = extract_wav_features(wav)
+        if float(feats.get("duration_s") or 0.0) < 1.2:
+            return "not_owner", 0.0
+        res = app_state.voice.verify(feats, owner_id)
+        score = float(res.get("score") or 0.0)
+        if res.get("speaker_is_owner"):
+            return "owner", score
+        return "not_owner", score
+    except Exception:
+        return "unavailable", 0.0
+
+
+def _guest_scope_for_path(path: str, method: str) -> str | None:
+    """Record 17: map a request path to its guest-mode scope (None = unmapped)."""
+    p = path or ""
+    if p in ("/chat", "/chat/stream") or p.startswith("/api/chats"):
+        return "chat"
+    if p.startswith("/api/voice") or p.startswith("/api/tts") or p.startswith("/api/live"):
+        return "voice"
+    if p.startswith("/api/memory") or p.startswith("/api/owner-memory") or p.startswith("/api/lessons") or p.startswith("/api/profile"):
+        return "memory"
+    if p.startswith(("/api/tools", "/api/github", "/api/system", "/api/search", "/api/agents", "/api/connectors", "/api/providers", "/api/backups")):
+        return "tools"
+    if method == "GET" and p.endswith(".html"):
+        return "pages"
+    return None
 
 
 class DoozAppState:
@@ -167,9 +267,20 @@ class DoozAppState:
             self.runtime_cfg = RuntimeConfigStore()
             self.backups_dir = config.get_backups_dir()
 
+        # Record 17 (Fahd's 1-year rule): sweep registered USER accounts that
+        # have been inactive for over a year (auth rows + chats + profile data).
+        # The owner account is never purged. Silent on any failure.
+        try:
+            for _stale_uid in self.auth.purge_stale_users():
+                self.chats.purge_user(_stale_uid)
+                self.memory.purge_user_data(_stale_uid)
+        except Exception:
+            pass
+
         cfg = self.runtime_cfg.get()
         self.suite = AgentMemoryHub(db_path=self.memory.db_path)
         self.voice = VoiceProfileStore(db_path=self.memory.db_path)
+        self.face = FaceProfileStore(db_path=self.memory.db_path)
         self.videos_dir = config.get_generated_videos_dir(Path(data_dir).resolve() if data_dir is not None else None)
         # Migrate legacy single global repo once onto the lone legacy chat (never copied to new chats).
         if cfg.get("github_repo"):
@@ -235,6 +346,7 @@ class DoozAppState:
         user_id: str = "owner",
         user_role: str = "owner",
         event_cb: Any = None,
+        assistant_name: str = "",
     ) -> ToolContext:
         return ToolContext(
             source="web",
@@ -247,6 +359,7 @@ class DoozAppState:
             user_id=user_id,
             user_role=user_role,
             event_cb=event_cb,
+            assistant_name=assistant_name,
         )
 
 
@@ -328,6 +441,9 @@ def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
 
 def make_handler(app_state: DoozAppState):
     """Create a RequestHandler bound to the supplied DoozAppState."""
+
+    # Record 24: biometric cooldown + login lockout live in the auth DB
+    # (auth store) so restarts cannot reset an attacker's counters.
 
     index_path = config.UI_DIR / "index.html"
     icon_path = config.UI_DIR / "icon.svg"
@@ -433,6 +549,125 @@ def make_handler(app_state: DoozAppState):
                 return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_flag}"
             return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={30 * 86400}{secure_flag}"
 
+        def _trusted_client_ip(self) -> str:
+            # Record 26: CF-Connecting-IP is trusted only when CF-Ray is also
+            # present (the Cloudflare edge sets it on every proxied request).
+            # A directly exposed server must not let callers spoof their IP
+            # to dodge rate limits / cooldown keys.
+            if self.headers.get("CF-Ray") and self.headers.get("CF-Connecting-IP"):
+                return str(self.headers.get("CF-Connecting-IP")).strip()
+            return str(self.client_address[0] if self.client_address else "") or ""
+
+        def _owner_device_fp(self) -> str:
+            ua = (self.headers.get("User-Agent") or "").strip()
+            return hashlib.sha256(ua.encode("utf-8", "ignore")).hexdigest()[:32] if ua else ""
+
+        def _bio_cooldown_key(self) -> str:
+            return self._owner_device_fp() + "|" + self._trusted_client_ip()
+
+        def _guest_mode_here(self) -> dict[str, Any] | None:
+            """Active guest config IF it targets this device, else None."""
+            try:
+                gm = app_state.auth.get_guest_mode()
+            except Exception:
+                return None
+            if not gm.get("enabled"):
+                return None
+            target = str(gm.get("device_fp") or "")
+            here = self._owner_device_fp()
+            if target and here and target != here:
+                return None
+            return gm
+
+        def _guest_blocked(self, path: str, method: str) -> bool:
+            """Record 17 guest/phone-restriction gate (Fahd): when guest mode
+            targets THIS device, requests outside the owner's allowed scopes
+            are refused — for user AND owner sessions alike, because the lent
+            phone may still hold the owner's login. Unlock surfaces (biometric
+            challenge/verify, the guest toggle itself, status/login/logout)
+            always pass so the owner can re-authenticate and lift the lock."""
+            gm = self._guest_mode_here()
+            if not gm:
+                return False
+            p = path or ""
+            if (
+                p in ("/api/auth/status", "/api/auth/logout", "/api/auth/guest", "/api/health", "/health/mind", "/api/auth/login", "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-code", "/api/auth/password-reset", "/api/auth/password-reset/confirm")
+                or p.startswith("/api/auth/biometric/")
+            ):
+                return False
+            if method == "GET" and p in ("/api/settings", "/api/models"):
+                return False
+            scope = _guest_scope_for_path(p, method)
+            if scope is None:
+                return method != "GET"
+            return scope not in (gm.get("allowed") or [])
+
+        def _canonical_owner_id(self, uid: str = "") -> str:
+            """One stable server-side id for all owner biometrics (never stored on devices)."""
+            try:
+                ow = app_state.auth.get_owner()
+                if ow:
+                    return str(ow["id"])
+            except Exception:
+                pass
+            return str(uid or "owner")
+
+        def _biometric_requirements(self, owner_id: str) -> tuple[bool, bool, dict[str, Any]]:
+            face_needed = app_state.face.has_face(owner_id)
+            vstatus = app_state.voice.training_status(owner_id)
+            vlock = bool(app_state.voice.get_settings(owner_id).get("lock_enabled"))
+            voice_needed = bool(face_needed and vstatus.get("ready") and vlock)
+            return face_needed, voice_needed, vstatus
+
+        def _check_biometric_token(self, owner_id: str, token: str, action: str) -> tuple[bool, str]:
+            """Camera-first gate (Fahd): once a face is enrolled, sensitive owner switches
+            need a live, unexpired, face-marked challenge for THIS action. When the
+            voiceprint is fully trained AND the voice lock is on, a matched voice
+            sample must mark the same challenge too. Before enrollment (bootstrap)
+            the challenge is not required — enrollment happens right after login."""
+            face_needed, voice_needed, _vs = self._biometric_requirements(owner_id)
+            chal = app_state.face.get_challenge(token or "")
+            if not face_needed:
+                # Bootstrap (no face yet): the only extra demand is the reset chain —
+                # when a recovery email is saved, its code is mandatory for a wipe.
+                if action == "owner_reset" and app_state.auth.recovery_email():
+                    if (
+                        chal and not chal.get("expired") and not chal.get("consumed")
+                        and str(chal.get("action")) == action
+                        and str(chal.get("owner_id")) == str(owner_id)
+                        and chal.get("email_ok")
+                    ):
+                        return True, ""
+                    return False, "📧 الريست محتاج كود إيميل الاسترداد — اطلبه من خانة إعادة التعيين واكتبه."
+                return True, ""
+            if not chal or chal.get("expired") or chal.get("consumed"):
+                return False, "📷 لازم تأكيد الكاميرا أولاً — الكاميرا بتفتح لوحدها، خليك قدامها ثانيتين."
+            if str(chal.get("action")) != action or str(chal.get("owner_id")) != str(owner_id):
+                return False, "تحدي التأكيد ده مش للعملية دي — ابدأ التأكيد من جديد."
+            if not chal.get("face_ok"):
+                return False, "📷 بصمة وشك لسه مش متأكدة — أكّد بالكاميرا أولاً."
+            # Reset chain (Fahd record 15): camera + voice together, then the
+            # recovery-email code ورا بعض. If the voice keeps failing, a verified
+            # email code may substitute for the voice on THIS reset challenge
+            # (face is always mandatory); once an email is saved, its code is
+            # part of every wipe. Normal owner-on never accepts the email factor.
+            if action == "owner_reset":
+                if voice_needed and not chal.get("voice_ok") and not chal.get("email_ok"):
+                    return False, "🎙️ بصمة صوتك لسه مش متأكدة — جرّب تاني مع الكاميرا، أو كمّل بكود الإيميل."
+                if app_state.auth.recovery_email() and not chal.get("email_ok"):
+                    return False, "📧 باقي كود إيميل الاسترداد — اكتبه بعد الكاميرا والصوت."
+                return True, ""
+            if voice_needed and not chal.get("voice_ok"):
+                return False, "🎙️ بصمة صوتك مطلوبة مع الكاميرا — قول أي حاجة بصوتك مرة واحدة."
+            return True, ""
+
+        def _consume_biometric(self, token: str) -> None:
+            if token:
+                try:
+                    app_state.face.consume(str(token))
+                except Exception:
+                    pass
+
         def _token_matches_access_token(self) -> bool:
             required = config.get_access_token()
             if not required:
@@ -449,8 +684,29 @@ def make_handler(app_state: DoozAppState):
             # Preserved for backward compatibility and unit-test patching.
             if config.get_access_token():
                 return self._token_matches_access_token()
-            client_ip = (self.client_address[0] if self.client_address else "").strip()
-            return client_ip in ("127.0.0.1", "::1", "localhost")
+            return self._is_direct_local()
+
+        def _is_direct_local(self) -> bool:
+            """Loopback peer, local Host and no proxy headers: a tunnel or proxy is never local."""
+            peer = (self.client_address[0] if self.client_address else "").strip()
+            if peer not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                return False
+            if any(self.headers.get(h) for h in ("CF-Connecting-IP", "X-Forwarded-For", "X-Forwarded-Host", "Forwarded")):
+                return False
+            host = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname or ""
+            return host in ("", "127.0.0.1", "localhost", "::1")
+
+        def _cross_origin_blocked(self) -> bool:
+            """Refuse state-changing requests sent by another website's page."""
+            origin = (self.headers.get("Origin") or "").strip()
+            if not origin or urllib.parse.urlsplit(origin).netloc == (self.headers.get("Host") or ""):
+                return False
+            allowed = config.get_allowed_origins()
+            if "*" in allowed or origin in allowed:
+                return False
+            self.close_connection = True
+            self._send_json({"ok": False, "error": "طلب من موقع غير مسموح."}, 403)
+            return True
 
         def _resolve_actor(self) -> dict[str, Any]:
             has_owner = app_state.auth.has_owner()
@@ -459,6 +715,23 @@ def make_handler(app_state: DoozAppState):
             if session_tok:
                 s_user = app_state.auth.get_session_user(session_tok)
                 if s_user:
+                    if s_user["role"] == "owner":
+                        bound_fp = app_state.auth.owner_device_fp()
+                        here_fp = self._owner_device_fp()
+                        if bound_fp and here_fp and bound_fp != here_fp:
+                            # New device: owner session is withheld until the recognition phrase.
+                            return {
+                                "authenticated": False,
+                                "user_id": "",
+                                "username": "",
+                                "display_name": "",
+                                "role": "",
+                                "is_owner": False,
+                                "auth_mode": "device_challenge",
+                                "has_owner": has_owner,
+                                "token_auth_enabled": tok_enabled,
+                                "device_challenge": True,
+                            }
                     return {
                         "authenticated": True,
                         "user_id": s_user["id"],
@@ -469,6 +742,7 @@ def make_handler(app_state: DoozAppState):
                         "auth_mode": "session",
                         "has_owner": has_owner,
                         "token_auth_enabled": tok_enabled,
+                        "device_challenge": False,
                     }
 
             if tok_enabled and self._token_matches_access_token():
@@ -535,6 +809,10 @@ def make_handler(app_state: DoozAppState):
 
         def do_GET(self) -> None:
             path, query = self._parsed_url()
+
+            if path == "/terms":
+                self._send_bytes((index_path.parent / "terms.html").read_bytes(), "text/html; charset=utf-8")
+                return
 
             if path == "/":
                 if not index_path.exists():
@@ -637,11 +915,25 @@ def make_handler(app_state: DoozAppState):
                         "has_owner": actor["has_owner"],
                         "token_auth_enabled": actor["token_auth_enabled"],
                         "auth_mode": actor["auth_mode"],
+                        "device_challenge": bool(actor.get("device_challenge")),
+                        "passphrase_set": app_state.auth.has_owner_passphrase(),
+                        "biometric_face_enrolled": bool(
+                            app_state.face.has_face(self._canonical_owner_id(actor.get("user_id") or ""))
+                        ) if actor.get("has_owner") else False,
+                        "voice_training_ready": bool(
+                            app_state.voice.training_status(self._canonical_owner_id(actor.get("user_id") or "")).get("ready")
+                        ) if actor.get("has_owner") else False,
+                        "recovery_email_set": bool(app_state.auth.recovery_email()) if actor.get("has_owner") else False,
+                        "guest_mode": {
+                            "active": bool(self._guest_mode_here()),
+                            "allowed": (self._guest_mode_here() or {}).get("allowed") or [],
+                        },
                         "user": {
                             "id": actor["user_id"],
                             "username": actor["username"],
                             "display_name": actor["display_name"],
                             "role": actor["role"],
+                            "assistant_name": app_state.auth.assistant_name(actor["user_id"]),
                         }
                         if actor["authenticated"] and actor["user_id"]
                         else None,
@@ -654,6 +946,10 @@ def make_handler(app_state: DoozAppState):
                 return
 
             uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
+
+            if self._guest_blocked(path, "GET"):
+                self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
+                return
 
             if path == "/api/auth/users":
                 if not is_owner:
@@ -1034,14 +1330,41 @@ def make_handler(app_state: DoozAppState):
 
 
             if path == "/api/voice/profile":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إعدادات بصمة الصوت متاحة للمالك فقط."}, 403)
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تشوف بصمة صوتك على حسابك."}, 401)
                     return
+                _oid = self._canonical_owner_id(uid) if is_owner else uid
                 self._send_json({
                     "ok": True,
-                    "settings": app_state.voice.get_settings(uid),
-                    "samples": app_state.voice.list_samples(uid),
+                    "settings": app_state.voice.get_settings(_oid),
+                    "samples": app_state.voice.list_samples(_oid),
                     "moods": MOOD_LABELS_AR,
+                    "voice_training": app_state.voice.training_status(_oid),
+                    "face_enrolled": app_state.face.has_face(_oid) if is_owner else False,
+                    "faces": app_state.face.list_faces(_oid) if is_owner else [],
+                })
+                return
+
+            if path == "/api/offline-pack":
+                # Record 25: compact per-account knowledge pack the client caches
+                # so ZiMiL keeps answering from the user's own saved data while
+                # the server or the internet is down. Full server power returns
+                # automatically on reconnect and queued requests flush in order.
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "تسجيل الدخول مطلوب لحزمة الأوفلاين."}, 403)
+                    return
+                _lessons = app_state.memory.list_lessons(limit=200, status="verified")
+                self._send_json({
+                    "ok": True,
+                    "version": config.APP_VERSION,
+                    "generated_at": time.time(),
+                    "assistant_name": app_state.auth.assistant_name(uid),
+                    "is_owner": bool(is_owner),
+                    "lessons": [
+                        {"kind": str(it.get("kind") or ""), "title": str(it.get("title") or ""), "fix": str(it.get("fix") or "")}
+                        for it in _lessons
+                    ],
+                    "profile": app_state.memory.profile_prompt_context(uid),
                 })
                 return
 
@@ -1215,7 +1538,9 @@ def make_handler(app_state: DoozAppState):
             self._send_json({"error": f"المسار غير موجود: {path}"}, 404)
 
         def do_POST(self) -> None:
-            path, _ = self._parsed_url()
+            path, query = self._parsed_url()
+            if self._cross_origin_blocked():
+                return
 
             try:
                 body = self._read_json()
@@ -1257,6 +1582,51 @@ def make_handler(app_state: DoozAppState):
                     return
                 txt_tg = str(parsed_tg["text"])
                 chat_id_tg = str(parsed_tg["chat_id"])
+                # Record 18 (Fahd): voice-dictated lent-phone mode — a voice
+                # note from ANYWHERE («تلفوني هيكون مع صاحبي، خليه يقدر
+                # يستخدم كذا وكذا بس») wakes ZiMiL for THIS intent, but runs
+                # ONLY after the speaker is proven the owner by voiceprint
+                # (when enrolled); typed text keeps the owner-chat rule. A
+                # proven stranger is refused out loud, never executed.
+                if parsed_tg.get("input_type") == "voice":
+                    from unified_commands import detect_guest_dictation as _detect_gdict
+                    from unified_commands import detect_guest_mode_phrase as _detect_gphrase
+
+                    if _detect_gdict(txt_tg) or _detect_gphrase(txt_tg):
+                        from privacy_shield import is_owner_telegram as _is_owner_tg_early
+
+                        _v_dec, _v_score = _verify_owner_voice_b64(
+                            app_state, self._canonical_owner_id(), str(parsed_tg.get("audio_b64") or "")
+                        )
+                        _owner_chat_early = _is_owner_tg_early(chat_id_tg)
+                        if _v_dec == "not_owner":
+                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت فهد: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
+                            send_telegram_reply(tok_tg, chat_id_tg, _refuse)
+                            self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "refused", "reply": _refuse})
+                            return
+                        if _v_dec == "unavailable" and not _owner_chat_early:
+                            _refuse2 = "⛔ ما قدرتش أتأكد إن الصوت صوت المالك (بصمة الصوت لسه مش مفعّلة أو الصوت قصير/مش مفهوم) — فعّل «بصمة الوجه + الصوت» في ZiMiL الأول وبعدين ابعت تاني، أو اكتب الأمر من شات المالك."
+                            send_telegram_reply(tok_tg, chat_id_tg, _refuse2)
+                            self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "unverified", "reply": _refuse2})
+                            return
+                        from unified_commands import handle_unified_command as _huc_guest
+
+                        _gres = _huc_guest(
+                            txt_tg,
+                            db_path=app_state.memory.db_path,
+                            channel="telegram",
+                            user_id=chat_id_tg,
+                            is_owner=(_v_dec == "owner") or _owner_chat_early,
+                            voice_verified=True if _v_dec == "owner" else None,
+                        )
+                        _greply = str((_gres or {}).get("reply") or "تم.")
+                        if _v_dec == "owner":
+                            _greply = "🎙️ تم التحقق بالصوت: الصوت صوت المالك ✅\n" + _greply
+                        elif _v_dec == "unavailable":
+                            _greply = "⚠️ ملحوظة: بصمة الصوت لسه مش مفعّلة على السيرفر — نفّذت بناءً على شات المالك. فعّل بصمة صوتك في ZiMiL لتأكيد إضافي بالصوت قبل أي تنفيذ عن بُعد.\n" + _greply
+                        send_telegram_reply(tok_tg, chat_id_tg, _greply)
+                        self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": _v_dec, "reply": _greply})
+                        return
                 cmd_res = handle_bot_command(txt_tg, chat_id_tg, app_state.memory.db_path)
                 if cmd_res is not None:
                     send_telegram_reply(tok_tg, chat_id_tg, cmd_res["reply"])
@@ -1293,6 +1663,28 @@ def make_handler(app_state: DoozAppState):
                     save_turn,
                 )
                 tg_is_owner = is_owner_telegram(chat_id_tg)
+                # Passive voice learning (Fahd record 15): the owner's own voice
+                # notes quietly teach the voiceprint degree-by-degree from real
+                # conversation — long before the voice lock becomes a primary factor.
+                if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
+                    try:
+                        from telegram_bot import convert_audio_to_wav16
+                        from voice_guard import classify_voice_state
+
+                        _raw = base64.b64decode(str(parsed_tg["audio_b64"]))
+                        _wav = convert_audio_to_wav16(_raw, ".ogg")
+                        if _wav:
+                            _feats = extract_wav_features(_wav)
+                            if float(_feats.get("duration_s") or 0.0) >= 1.2:
+                                _mood = str((classify_voice_state(_feats) or {}).get("state") or "normal")
+                                if _mood not in ("normal", "tired", "happy", "calm", "loud"):
+                                    _mood = "normal"
+                                app_state.voice.enroll(
+                                    _feats, mood=_mood, label="محادثة صوتية",
+                                    owner_id=self._canonical_owner_id(),
+                                )
+                    except Exception:
+                        pass
                 # Handle yes/start/cancel confirmations against the previous turn (e.g. "افتح كاميرا" -> "ابدا")
                 conf_tg = consume_pending_confirmation(app_state.memory.db_path, chat_id_tg, txt_tg)
                 if conf_tg is not None:
@@ -1339,6 +1731,7 @@ def make_handler(app_state: DoozAppState):
                     session_repo="",
                     user_id="owner" if tg_is_owner else bkey,
                     user_role="owner" if tg_is_owner else "user",
+                    assistant_name=app_state.auth.assistant_name("owner") if tg_is_owner else "",
                 )
                 tg_msgs = get_history(app_state.memory.db_path, chat_id_tg, limit=8) + [{"role": "user", "content": txt_tg}]
                 res_tg = app_state.router.generate(tg_msgs, txt_tg, tg_ctx, allow_cache=True)
@@ -1402,7 +1795,7 @@ def make_handler(app_state: DoozAppState):
                 if len(msg) > 600:
                     self._send_json({"ok": False, "error": "الرسالة طويلة جداً للضيف (الحد 600 حرف)."}, 400)
                     return
-                client_ip = str(self.headers.get("CF-Connecting-IP") or self.client_address[0] or "anon")
+                client_ip = self._trusted_client_ip() or "anon"
                 import os as _os
                 rpm = max(3, min(60, int(_os.environ.get("DOOZ_GUEST_RPM") or "12")))
                 now_ts = time.time()
@@ -1443,6 +1836,116 @@ def make_handler(app_state: DoozAppState):
                 })
                 return
 
+            if path == "/api/auth/register":
+                # Record 18 (Fahd): the user registers HIMSELF with his own
+                # email + password — the owner no longer creates accounts
+                # one by one. When SMTP is configured on the server, the
+                # inbox must be proven with the emailed code before any
+                # session exists; without SMTP the account still works by
+                # email+password (password reset unlocks once SMTP is set).
+                if not app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
+                    return
+                if body.get("accept_terms") is not True:
+                    self._send_json({"ok": False, "error": "لازم توافق على شروط الاستخدام علشان تكمل التسجيل."}, 400)
+                    return
+                try:
+                    _reg_user = app_state.auth.create_self_user(
+                        str(body.get("email") or ""), str(body.get("password") or "")
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                if _smtp_configured():
+                    _mail_sent = False
+                    try:
+                        _reg_code = app_state.auth.issue_email_code(_reg_user["email"], "register")
+                        _mail_sent = _zimil_send_smtp_email(
+                            _reg_user["email"],
+                            "ZiMiL — كود تأكيد حسابك",
+                            f"كود تأكيد حسابك في ZiMiL هو: {_reg_code}\n"
+                            "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
+                        )
+                    except ValueError:
+                        _mail_sent = False
+                    self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
+                    return
+                _reg_token = app_state.auth.create_session_for_user(_reg_user["id"])
+                self._send_json(
+                    {"ok": True, "needs_verification": False, "unverified_no_smtp": True, "user": _reg_user, "message": "✅ حسابك اتعمل وسجّل دخولك — ملحوظة: تأكيد الإيميل بالكود واسترداد كلمة المرور محتاجين ضبط SMTP على السيرفر (dooz key في Termux)."},
+                    extra_cookies=[self._session_cookie_header(_reg_token)],
+                )
+                return
+
+            if path == "/api/auth/verify-email":
+                _ver_email = str(body.get("email") or "")
+                if app_state.auth.verify_email_code(_ver_email, str(body.get("code") or ""), "register"):
+                    _ver_user = app_state.auth.confirm_user_email(_ver_email)
+                    if not _ver_user:
+                        self._send_json({"ok": False, "error": "الحساب مش موجود."}, 404)
+                        return
+                    _ver_token = app_state.auth.create_session_for_user(_ver_user["id"])
+                    self._send_json(
+                        {"ok": True, "user": {"id": _ver_user["id"], "username": _ver_user["username"], "display_name": _ver_user["display_name"], "role": _ver_user["role"], "email": _ver_user["email"], "email_verified": True}, "message": "✅ إيميلك اتأكد — أهلاً بيك في ZiMiL."},
+                        extra_cookies=[self._session_cookie_header(_ver_token)],
+                    )
+                    return
+                self._send_json({"ok": False, "error": "الكود غلط أو انتهى (10 دقائق/3 محاولات) — اطلب كود جديد."}, 400)
+                return
+
+            if path in ("/api/auth/resend-code", "/api/auth/password-reset"):
+                # Record 18: code delivery for register/reset — always a
+                # generic {"ok": true} so nobody can probe which emails exist.
+                _rc_purpose = "reset" if path == "/api/auth/password-reset" else "register"
+                _rc_email = str(body.get("email") or "")
+                if not _smtp_configured():
+                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
+                    return
+                if app_state.auth.user_by_email(_rc_email):
+                    try:
+                        _rc_code = app_state.auth.issue_email_code(_rc_email, _rc_purpose)
+                        if _rc_purpose == "reset":
+                            _zimil_send_smtp_email(
+                                _rc_email.strip().lower(),
+                                "ZiMiL — كود استرداد كلمة المرور",
+                                f"كود استرداد كلمة مرور حسابك في ZiMiL هو: {_rc_code}\n"
+                                "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش الاسترداد، تجاهل الرسالة وغيّر كلمة مرور بريدك لو حد غيرك طلبه.",
+                            )
+                        else:
+                            _zimil_send_smtp_email(
+                                _rc_email.strip().lower(),
+                                "ZiMiL — كود تأكيد حسابك",
+                                f"كود تأكيد حسابك في ZiMiL هو: {_rc_code}\n"
+                                "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
+                            )
+                    except ValueError:
+                        pass  # resend cooldown — stay generic
+                    except Exception:
+                        pass
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/auth/password-reset/confirm":
+                _rp_email = str(body.get("email") or "")
+                try:
+                    _rp_ok = app_state.auth.reset_user_password_by_code(
+                        _rp_email, str(body.get("code") or ""), str(body.get("password") or "")
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                if not _rp_ok:
+                    self._send_json({"ok": False, "error": "الكود غلط أو انتهى — اطلب كود استرداد جديد."}, 400)
+                    return
+                _rp_user = app_state.auth.user_by_email(_rp_email)
+                _rp_payload = {"ok": True, "message": "✅ كلمة المرور اتغيّرت — أهلاً بيك من جديد."}
+                if _rp_user:
+                    _rp_token = app_state.auth.create_session_for_user(_rp_user["id"])
+                    self._send_json(_rp_payload, extra_cookies=[self._session_cookie_header(_rp_token)])
+                    return
+                self._send_json(_rp_payload)
+                return
+
             if path == "/api/auth/setup":
                 if app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "تم إعداد حساب المالك بالفعل."}, 409)
@@ -1456,7 +1959,8 @@ def make_handler(app_state: DoozAppState):
                         str(body.get("password") or ""),
                         str(body.get("display_name") or ""),
                     )
-                    token = app_state.auth.create_session_for_user(owner["id"])
+                    token = app_state.auth.create_session_for_user(owner["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS)
+                    app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": owner, "is_owner": True},
                         extra_cookies=[self._session_cookie_header(token)],
@@ -1473,7 +1977,8 @@ def make_handler(app_state: DoozAppState):
                 _client_ip = str(self.client_address[0] or "unknown")
                 if body.get("username") or body.get("password"):
                     _uname_key = "user:" + str(body.get("username") or "").strip().lower()
-                    if _auth_mod.is_login_locked(_uname_key):
+                    _ip_key = "ipuser:" + _client_ip
+                    if app_state.auth.login_locked(_uname_key) or app_state.auth.login_locked(_ip_key, max_failures=15):
                         self._send_json(
                             {"ok": False, "error": "تم إيقاف تسجيل الدخول مؤقتاً بعد محاولات فاشلة متتالية — حاول بعد دقائق قليلة."},
                             429,
@@ -1484,11 +1989,20 @@ def make_handler(app_state: DoozAppState):
                         str(body.get("password") or ""),
                     )
                     if not res:
-                        _auth_mod.record_login_failure(_uname_key)
+                        app_state.auth.record_login_failure(_uname_key)
+                        app_state.auth.record_login_failure(_ip_key)
                         self._send_json({"ok": False, "error": "بيانات الدخول غير صحيحة."}, 401)
                         return
-                    _auth_mod.record_login_success(_uname_key)
+                    app_state.auth.record_login_success(_uname_key)
+                    app_state.auth.record_login_success(_ip_key)
                     token, user = res
+                    if user.get("role") == "user" and not user.get("email_verified") and _smtp_configured():
+                        # Record 18: account created by email but not yet proven
+                        # — no session until the emailed code is confirmed.
+                        self._send_json({"ok": False, "needs_verification": True, "email": user.get("email") or "", "error": "أكّد إيميلك بالكود اللي وصلّك على بريدك الأول (خانة «حساب جديد بالإيميل» ← تأكيد الكود)، أو اطلب كود جديد."})
+                        return
+                    if user.get("role") == "owner":
+                        app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": user, "is_owner": user["role"] == "owner"},
                         extra_cookies=[self._session_cookie_header(token)],
@@ -1503,7 +2017,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": True, "auth_enabled": False})
                     return
                 _token_key = "ip:" + _client_ip
-                if _auth_mod.is_login_locked(_token_key):
+                if app_state.auth.login_locked(_token_key):
                     self._send_json(
                         {"ok": False, "error": "تم إيقاف تسجيل الدخول مؤقتاً بعد محاولات فاشلة متتالية — حاول بعد دقائق قليلة."},
                         429,
@@ -1511,10 +2025,10 @@ def make_handler(app_state: DoozAppState):
                     return
                 provided = str(body.get("token") or "").strip()
                 if not provided or not hmac.compare_digest(provided, required):
-                    _auth_mod.record_login_failure(_token_key)
+                    app_state.auth.record_login_failure(_token_key)
                     self._send_json({"ok": False, "error": "رمز الدخول غير صحيح."}, 401)
                     return
-                _auth_mod.record_login_success(_token_key)
+                app_state.auth.record_login_success(_token_key)
                 proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
                 secure_flag = "; Secure" if proto == "https" else ""
                 self._send_json(
@@ -1531,17 +2045,385 @@ def make_handler(app_state: DoozAppState):
                     {"ok": True},
                     extra_cookies=[
                         self._session_cookie_header("", clear=True),
-                        "dooz_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+                        "dooz_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+                        + ("; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""),
                     ],
                 )
                 return
 
+            if path == "/api/auth/owner/phrase":
+                # Owner recognition from a NEW device via the small secret phrase (Fahd directive).
+                import auth as _auth_mod
+                if not app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد."}, 409)
+                    return
+                if not app_state.auth.has_owner_passphrase():
+                    self._send_json(
+                        {"ok": False, "error": "لم يتم تعيين كلمة التعرف بعد — سجّل دخولك الأول من جهازك ثم اعمل «تعيين كلمة التعرف»."},
+                        409,
+                    )
+                    return
+                _pk = "phrase:owner"
+                if app_state.auth.login_locked(_pk):
+                    self._send_json({"ok": False, "error": "تم إيقاف التعرف مؤقتاً بعد محاولات فاشلة — حاول بعد دقائق قليلة."}, 429)
+                    return
+                if not app_state.auth.verify_owner_passphrase(str(body.get("phrase") or "")):
+                    app_state.auth.record_login_failure(_pk)
+                    self._send_json({"ok": False, "error": "كلمة التعرف غير صحيحة."}, 401)
+                    return
+                app_state.auth.record_login_success(_pk)
+                owner_row = app_state.auth.get_owner()
+                if not owner_row:
+                    self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
+                    return
+                # Camera-first (Fahd): once the owner's face is enrolled, the phrase
+                # alone no longer opens owner mode — a live camera-marked challenge is required.
+                _bio_tok = str(body.get("biometric_token") or "")
+                _bio_ok, _bio_err = self._check_biometric_token(str(owner_row["id"]), _bio_tok, "owner_on")
+                if not _bio_ok:
+                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
+                    return
+                self._consume_biometric(_bio_tok)
+                token = app_state.auth.create_session_for_user(owner_row["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS)
+                app_state.auth.bind_owner_device(self._owner_device_fp())
+                self._send_json(
+                    {"ok": True, "is_owner": True, "user": owner_row},
+                    extra_cookies=[self._session_cookie_header(token)],
+                )
+                return
+
+            # ---- Owner biometrics: camera-first challenges + voice training (server-only data) ----
+            if path == "/api/auth/biometric/challenge":
+                _action = str(body.get("action") or "owner_on")
+                if _action not in _BIO_VALID_ACTIONS:
+                    self._send_json({"ok": False, "error": "إجراء غير معروف للتأكيد البيومتري."}, 400)
+                    return
+                if app_state.auth.has_owner():
+                    _oid = self._canonical_owner_id()
+                else:
+                    _a0 = self._resolve_actor()
+                    if not (_a0.get("is_owner") and _a0.get("auth_mode") == "local_open"):
+                        self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد — فعّل حساب المالك أولاً من الجهاز المحلي."}, 409)
+                        return
+                    _oid = "owner"
+                _wait = app_state.auth.bio_cooldown_until(self._bio_cooldown_key()) - time.time()
+                if _wait > 0:
+                    self._send_json({"ok": False, "error": f"⛔ استنى {int(_wait) + 1} ثانية وبعدين جرّب تاني.", "locked": True}, 429)
+                    return
+                _chal = app_state.face.create_challenge(_oid, _action, channel="web")
+                _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
+                self._send_json({
+                    "ok": True,
+                    "token": _chal["token"],
+                    "action": _action,
+                    "expires_in": _chal["expires_in"],
+                    "face_enrolled": _face_needed,
+                    "voice_needed": _voice_needed,
+                    "voice_training": _vstatus,
+                })
+                return
+
+            if path == "/api/auth/biometric/face/enroll":
+                _a0 = self._resolve_actor()
+                if not _a0.get("authenticated") or not _a0.get("is_owner"):
+                    self._send_json({"ok": False, "error": "تسجيل بصمة الوجه متاح للمالك بعد تسجيل الدخول فقط."}, 403)
+                    return
+                _oid = self._canonical_owner_id(_a0.get("user_id") or "")
+                try:
+                    _rec = app_state.face.enroll_face(_oid, body.get("frames") or [], str(body.get("label") or ""), embedding=body.get("embedding"))
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True, **_rec, "face_enrolled": True})
+                return
+
+            if path == "/api/auth/biometric/face/verify":
+                _tok = str(body.get("token") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed"):
+                    self._send_json({"ok": False, "error": "تحدي التأكيد خلص أو غلط — ابدأ التأكيد من جديد (3 دقائق).", "camera_required": True}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                try:
+                    _vres = app_state.face.verify_face(_oid, body.get("frames") or [], embedding=body.get("embedding"))
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                _attempts_left = _BIO_MAX_FAILURES
+                _locked = False
+                if _vres.get("matched"):
+                    app_state.face.mark_face(_tok, float(_vres.get("score") or 0.0))
+                elif _vres.get("enrolled"):
+                    _fails = app_state.face.bump_failure(_tok, "face")
+                    _attempts_left = max(0, _BIO_MAX_FAILURES - _fails)
+                    _locked = _fails >= _BIO_MAX_FAILURES
+                    if _locked:
+                        app_state.face.consume(_tok)
+                        app_state.auth.set_bio_cooldown(self._bio_cooldown_key(), 60)
+                _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
+                self._send_json({
+                    **_vres,
+                    "face_ok": bool(_vres.get("matched")),
+                    "attempts_left": _attempts_left,
+                    "locked": _locked,
+                    "lock_message": "⛔ محاولات غلط كتير — اتقفل التحدي ده، ابدأ من جديد." if _locked else None,
+                    "action": _chal.get("action"),
+                    "voice_needed": _voice_needed,
+                    "voice_ready": bool(_vstatus.get("ready")),
+                    "voice_training": _vstatus,
+                })
+                return
+
+            if path == "/api/auth/biometric/voice/verify":
+                _tok = str(body.get("token") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed"):
+                    self._send_json({"ok": False, "error": "تحدي التأكيد خلص أو غلط — ابدأ التأكيد من جديد (3 دقائق).", "camera_required": True}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                if app_state.face.has_face(_oid) and not _chal.get("face_ok"):
+                    self._send_json({"ok": False, "error": "📷 أكّد بالكاميرا أولاً — وبعدها نحفظ صوتك.", "camera_required": True}, 403)
+                    return
+                try:
+                    _feats = body.get("features")
+                    if not _feats and body.get("wav_b64"):
+                        _feats = extract_wav_features(base64.b64decode(str(body["wav_b64"]), validate=True))
+                    if not isinstance(_feats, dict):
+                        self._send_json({"ok": False, "error": "أرسل wav_b64 (مقطع صوتي قصير)."}, 400)
+                        return
+                    _vset = app_state.voice.get_settings(_oid)
+                    _vbefore = app_state.voice.training_status(_oid)
+                    if _vbefore.get("ready") and _vset.get("lock_enabled"):
+                        _vr = app_state.voice.verify(_feats, owner_id=_oid)
+                        # Fahd record 16: once the FACE has passed live, the gate
+                        # stays with him on voice (noise/other voices around him):
+                        # he gets more voice retries to bring the mic closer and
+                        # re-speak — the challenge TTL still bounds brute force.
+                        _voice_cap = 6 if _chal.get("face_ok") else _BIO_MAX_FAILURES
+                        _attempts_left = _voice_cap
+                        _locked = False
+                        if _vr.get("speaker_is_owner"):
+                            app_state.face.mark_voice(_tok, float(_vr.get("score") or 0.0))
+                        else:
+                            _fails = app_state.face.bump_failure(_tok, "voice")
+                            _attempts_left = max(0, _voice_cap - _fails)
+                            _locked = _fails >= _voice_cap
+                            if _locked:
+                                app_state.face.consume(_tok)
+                                app_state.auth.set_bio_cooldown(self._bio_cooldown_key(), 60)
+                        self._send_json({
+                            "ok": True, "mode": "verify", **_vr,
+                            "face_ok": bool(_chal.get("face_ok")),
+                            "voice_ok": bool(_vr.get("speaker_is_owner")),
+                            "attempts_left": _attempts_left,
+                            "locked": _locked,
+                            "lock_message": "⛔ جرّبت كتير والصوت لسه مش متأكد — اتقفل التحدي ده، ابدأ من جديد (في مكان أهدى أو المايك أقرب)." if _locked else None,
+                            "voice_training": _vbefore,
+                        })
+                        return
+                    if float(_feats.get("duration_s") or 0.0) < 1.2:
+                        self._send_json({"ok": False, "error": "المقطع قصير زيادة — اتكلم ثانيتين على الأقل عشان بصمة صوتك تتقاس صح."}, 400)
+                        return
+                    _mood = str(body.get("mood") or "")
+                    if _mood not in ("normal", "tired", "happy", "calm", "loud"):
+                        _mood = (_vbefore.get("missing_moods") or ["normal"])[0]
+                    _rec = app_state.voice.enroll(_feats, mood=_mood, owner_id=_oid)
+                    _vafter = app_state.voice.training_status(_oid)
+                    self._send_json({
+                        "ok": True, "mode": "enroll", "item": _rec,
+                        "face_ok": bool(_chal.get("face_ok")),
+                        "voice_ok": bool(_chal.get("voice_ok")),
+                        "voice_training": _vafter,
+                        "message": _vafter.get("message"),
+                    })
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/auth/biometric/email/start":
+                _tok = str(body.get("token") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed") or str(_chal.get("action")) != "owner_reset":
+                    self._send_json({"ok": False, "error": "ابدأ إعادة التعيين الأول (وضع المالك ← نسيت كل حاجة) وبعدين اطلب كود الإيميل."}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                _stored_email = app_state.auth.recovery_email()
+                if not _stored_email:
+                    self._send_json({"ok": False, "error": "لسه مفيش إيميل استرداد محفوظ — احفظه من الإعدادات: «بصمة الوجه + الصوت» وبكلمة مرورك.", "camera_required": True}, 409)
+                    return
+                import os as _os
+
+                _smtp_user = (_os.environ.get("DOOZ_SMTP_USER") or "").strip()
+                _smtp_pass = (_os.environ.get("DOOZ_SMTP_PASS") or "").strip()
+                if not _smtp_user or not _smtp_pass:
+                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password).", "camera_required": True}, 503)
+                    return
+                if time.time() - app_state.face.last_email_code_at(_oid) < 60:
+                    self._send_json({"ok": False, "error": "استنى دقيقة قبل طلب كود جديد."}, 429)
+                    return
+                _code = app_state.face.create_email_code(_oid, _stored_email)
+                def _deliver_recovery() -> None:
+                    _zimil_send_smtp_email(
+                        _stored_email,
+                        "ZiMiL — كود إعادة تعيين حساب المالك",
+                        f"كود إعادة تعيين حساب المالك في ZiMiL هو: {_code}\n"
+                        "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتوش، تجاهل الرسالة (وغيّر كلمة مرور جيميلك لو حد غيرك طلبه).",
+                    )
+
+                threading.Thread(target=_deliver_recovery, daemon=True).start()
+                _mail_masked = (_stored_email[0] + "***@" + _stored_email.split("@", 1)[-1]) if "@" in _stored_email else "إيميلك"
+                self._send_json({"ok": True, "message": f"📧 الكود اتبعت على {_mail_masked} — صالح 10 دقائق."})
+                return
+
+            if path == "/api/auth/biometric/email/verify":
+                _tok = str(body.get("token") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed") or str(_chal.get("action")) != "owner_reset":
+                    self._send_json({"ok": False, "error": "ابدأ إعادة التعيين الأول وبعدين أكّد كود الإيميل."}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                if app_state.face.verify_email_code(_oid, str(body.get("code") or "")):
+                    app_state.face.mark_email(_tok)
+                    self._send_json({"ok": True, "email_ok": True, "message": "✅ الإيميل اتأكد — دوس «إعادة تعيين» وهيتنفّذ."})
+                    return
+                self._send_json({"ok": False, "error": "الكود غلط أو خلص — اكتب أحدث كود من إيميلك (3 محاولات كحد أقصى وبعدها الكود بيتلغي)."})
+                return
+
+            if path == "/api/auth/owner/reset":
+                _tok = str(body.get("token") or body.get("code") or "")
+                _chal = app_state.face.get_challenge(_tok)
+                if not _chal or _chal.get("expired") or _chal.get("consumed"):
+                    self._send_json({"ok": False, "error": "التحدي خلص أو غلط — ابدأ من تيليجرام بـ /ownerreset تاني.", "camera_required": True}, 403)
+                    return
+                _oid = str(_chal.get("owner_id") or "owner")
+                _face_needed, _voice_needed, _vst = self._biometric_requirements(_oid)
+                _ok_bio, _err_bio = self._check_biometric_token(_oid, _tok, "owner_reset")
+                _telegram_bootstrap = (not _face_needed) and str(_chal.get("channel")) == "telegram"
+                if not _ok_bio or (not _face_needed and not _chal.get("email_ok") and not _telegram_bootstrap):
+                    # Channels that may wipe the account: face+voice challenge,
+                    # a verified recovery-email code, or (pre-enrollment only) a
+                    # code issued inside the OWNER's Telegram chat. Never an
+                    # anonymous web hit.
+                    self._send_json({
+                        "ok": False,
+                        "error": _err_bio or "لإعادة التعيين: أكّد بالكاميرا (+الصوت) أو بكود إيميل الاسترداد — أو ابدأ من تيليجرام بـ /ownerreset confirm.",
+                        "camera_required": True,
+                    }, 403)
+                    return
+                _res = app_state.auth.reset_owner_account()
+                if not _res.get("ok"):
+                    self._send_json({"ok": False, "error": str(_res.get("error") or "تعذر المسح.")}, 409)
+                    return
+                self._send_json({"ok": True, "message": "✅ تم مسح حساب المالك وكل بصماته من السيرفر. أنشئ حساباً جديداً من تيليجرام بـ /ownercreate أو من الجهاز المحلي."})
+                return
+
             actor = self._resolve_actor()
             if not actor["authenticated"]:
-                self._send_json({"error": "مطلوب تسجيل الدخول أولاً.", "auth_mode": actor["auth_mode"]}, 401)
+                self._send_json({"error": "مطلوب تسجيل الدخول أولاً.", "auth_mode": actor["auth_mode"], "device_challenge": bool(actor.get("device_challenge"))}, 401)
                 return
 
             uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
+
+            if self._guest_blocked(path, "POST"):
+                self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
+                return
+
+            if path == "/api/auth/assistant-name":
+                try:
+                    app_state.auth.set_assistant_name(uid or "", str(body.get("name") or ""))
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/auth/guest":
+                # Record 17: owner toggles the lent-phone restriction. Enabling
+                # targets THIS device fingerprint; lifting it needs the live
+                # biometric gate (action guest_toggle) like other sensitive
+                # switches. Telegram (owner chat) toggles via unified phrases.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "وضع الضيف يتحكم فيه المالك فقط."}, 403)
+                    return
+                _gtok = str(body.get("biometric_token") or "")
+                _gok, _gerr = self._check_biometric_token(self._canonical_owner_id(uid), _gtok, "guest_toggle")
+                if not _gok:
+                    self._send_json({"ok": False, "error": _gerr, "camera_required": True}, 403)
+                    return
+                _genabled = bool(body.get("enabled"))
+                _gallowed = body.get("allowed") if isinstance(body.get("allowed"), list) else None
+                _gm2 = app_state.auth.set_guest_mode(_genabled, _gallowed, self._owner_device_fp() if _genabled else "")
+                self._consume_biometric(_gtok)
+                self._send_json({"ok": True, "guest_mode": _gm2})
+                return
+
+            if path == "/api/auth/me/email":
+                # Record 17: a regular user attaches the email that restores
+                # his account data on a new phone (password-checked).
+                if urole != "user" or is_owner:
+                    self._send_json({"ok": False, "error": "إيميل الاسترجاع للمستخدمين العاديين — المالك بيحفظ إيميل الاسترداد من خانته الخاصة."}, 403)
+                    return
+                try:
+                    _mer = app_state.auth.set_user_email_checked(
+                        uid, str(body.get("password") or ""), str(body.get("email") or "")
+                    )
+                except PermissionError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 403)
+                    return
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True, **_mer})
+                return
+
+            if path == "/api/auth/owner/passphrase":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تعيين كلمة التعرف متاح للمالك فقط."}, 403)
+                    return
+                _bio_tok = str(body.get("biometric_token") or "")
+                _bio_ok, _bio_err = self._check_biometric_token(self._canonical_owner_id(uid), _bio_tok, "passphrase_set")
+                if not _bio_ok:
+                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
+                    return
+                try:
+                    app_state.auth.set_owner_passphrase_checked(
+                        uid, str(body.get("password") or ""), str(body.get("phrase") or "")
+                    )
+                except PermissionError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 403)
+                    return
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                app_state.auth.bind_owner_device(self._owner_device_fp())
+                self._consume_biometric(_bio_tok)
+                self._send_json({"ok": True, "message": "تم تعيين كلمة التعرف وربط هذا الجهاز."})
+                return
+
+            if path == "/api/auth/owner/email":
+                if not is_owner or uid == "owner" or not app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "حفظ إيميل الاسترداد متاح لحساب المالك المسجل فقط."}, 403)
+                    return
+                try:
+                    _saved = app_state.auth.set_recovery_email_checked(
+                        uid, str(body.get("password") or ""), str(body.get("email") or "")
+                    )
+                except PermissionError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 403)
+                    return
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True, "message": "اتحفظ إيميل الاسترداد على السيرفر ✓ — هيتبعت عليه كود عند إعادة التعيين فقط."})
+                return
+
+            if path == "/api/auth/owner/unbind":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فك الارتباط متاح للمالك فقط."}, 403)
+                    return
+                app_state.auth.unbind_owner_device()
+                self._send_json({"ok": True, "message": "تم فك ارتباط الجهاز — يُطلب التعرف من أي جهاز عند الدخول القادم."})
+                return
 
             if path == "/api/auth/owner/update":
                 if not is_owner or not app_state.auth.has_owner():
@@ -1549,6 +2431,11 @@ def make_handler(app_state: DoozAppState):
                     return
                 if uid == "owner":
                     self._send_json({"ok": False, "error": "سجّل دخولك بحساب المالك أولاً."}, 401)
+                    return
+                _bio_tok = str(body.get("biometric_token") or "")
+                _bio_ok, _bio_err = self._check_biometric_token(self._canonical_owner_id(uid), _bio_tok, "owner_update")
+                if not _bio_ok:
+                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
                     return
                 try:
                     updated = app_state.auth.update_owner(
@@ -1558,6 +2445,7 @@ def make_handler(app_state: DoozAppState):
                         new_password=str(body.get("new_password") or ""),
                         new_display_name=str(body.get("new_display_name") or ""),
                     )
+                    self._consume_biometric(_bio_tok)
                     fresh_token = app_state.auth.create_session_for_user(updated["id"])
                     self._send_json(
                         {"ok": True, "user": updated, "is_owner": True},
@@ -1579,6 +2467,7 @@ def make_handler(app_state: DoozAppState):
                         str(body.get("password") or ""),
                         str(body.get("display_name") or ""),
                         role="user",
+                        email=str(body.get("email") or ""),
                     )
                     self._send_json({"ok": True, "created": created, "users": app_state.auth.list_users()})
                 except ValueError as exc:
@@ -1915,6 +2804,7 @@ def make_handler(app_state: DoozAppState):
                         session_repo=active.get("github_repo") or "",
                         user_id=uid,
                         user_role=urole,
+                        assistant_name=app_state.auth.assistant_name(uid),
                     ),
                 )
                 self._send_json(res, status=200 if res.get("ok") else 400)
@@ -2298,8 +3188,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/voice/enroll":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تسجيل بصمة الصوت متاح للمالك فقط."}, 403)
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تسجّل بصمة صوتك على حسابك."}, 403)
                     return
                 try:
                     feats = body.get("features")
@@ -2333,8 +3223,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/voice/lock":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "قفل صوت المالك متاح للمالك فقط."}, 403)
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تفعّل قفل بصمة صوتك على حسابك."}, 403)
                     return
                 thr = body.get("threshold")
                 st_v = app_state.voice.set_lock(
@@ -2667,6 +3557,7 @@ def make_handler(app_state: DoozAppState):
                         session_repo=session_repo,
                         user_id=uid,
                         user_role=urole,
+                        assistant_name=app_state.auth.assistant_name(uid),
                     )
                     try:
                         res = app_state.router.generate(window, prompt, ctx)
@@ -2705,6 +3596,7 @@ def make_handler(app_state: DoozAppState):
                     user_id=uid,
                     user_role=urole,
                     event_cb=_emit,
+                    assistant_name=app_state.auth.assistant_name(uid),
                 )
                 try:
                     _emit("status", {"message": "جاري التحليل والتنفيذ..."})
@@ -2727,6 +3619,8 @@ def make_handler(app_state: DoozAppState):
 
         def do_DELETE(self) -> None:
             path, query = self._parsed_url()
+            if self._cross_origin_blocked():
+                return
             actor = self._resolve_actor()
             if not actor["authenticated"]:
                 self._send_json({"error": "مطلوب تسجيل الدخول أولاً."}, 401)
@@ -2774,8 +3668,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/voice/sample":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "حذف عينة الصوت متاح للمالك فقط."}, 403)
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تحذف عينات صوتك."}, 403)
                     return
                 raw_id = (query.get("id") or [""])[0]
                 if not raw_id.isdigit():

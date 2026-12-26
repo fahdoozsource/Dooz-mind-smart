@@ -14,6 +14,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
 
 # Backups, temporary files, and logs
 *.bak
@@ -35,3 +36,13 @@ dooz_runtime_config.json
 Thumbs.db
 .vscode/
 .idea/
+
+# Record 18: external secrets vault — local secret files never enter git
+allowed_external/*
+!allowed_external/.gitkeep
+!allowed_external/README.md
+
+# APK signing keystore (never commit, never back up)
+*.jks
+*.keystore
+keystore.b64.txt

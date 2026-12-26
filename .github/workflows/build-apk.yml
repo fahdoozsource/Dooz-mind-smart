@@ -2,6 +2,11 @@ name: Build ZiMiL Android APK (Free $0)
 
 on:
   workflow_dispatch:
+    inputs:
+      server_url:
+        description: "ZiMiL server URL baked into the APK (empty = bundled UI, set it in-app later)"
+        required: false
+        default: ""
   push:
     tags:
       - 'v*-apk'
@@ -29,8 +34,29 @@ jobs:
       - name: Validate isolated Android scaffold
         run: |
           python3 -m json.tool android/capacitor.config.json > /dev/null
-          python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.template.xml')"
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.template.xml'); ET.parse('android/zimil_accessibility_service.xml')"
           echo "[OK] Android config & manifest template valid."
+
+      - name: Inject server URL into Capacitor config (optional)
+        env:
+          ZIMIL_SERVER_URL: ${{ inputs.server_url || vars.PUBLIC_BASE_URL }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          url = (os.environ.get("ZIMIL_SERVER_URL") or "").strip()
+          if not url:
+              print("[INFO] no server URL supplied - APK ships the bundled UI; the server address can be set inside the app.")
+              raise SystemExit(0)
+          cfg_path = pathlib.Path("android/capacitor.config.json")
+          cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+          server = cfg.setdefault("server", {})
+          server["url"] = url
+          if url.startswith("http://"):
+              server["cleartext"] = True
+              print("[WARN] http server URL - cleartext enabled for this build (LAN/Tailscale use only).")
+          cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          print("[OK] server.url =", url)
+          PY
 
       - name: Generate Capacitor Android project & compile APK
         working-directory: android
@@ -40,11 +66,102 @@ jobs:
             npx cap add android
           fi
           npx cap copy android
+          # Record 18 (Fahd): real native layer — lent-phone accessibility
+          # fence + wake service sources, their accessibility config, and the
+          # CAMERA / RECORD_AUDIO permissions the owner gate needs in the APK.
+          mkdir -p android/app/src/main/java/ai/zimil/app android/app/src/main/res/xml
+          cp ZimilAccessibilityService.template.kt android/app/src/main/java/ai/zimil/app/ZimilAccessibilityService.kt
+          cp ZimilWakeService.template.kt android/app/src/main/java/ai/zimil/app/ZimilWakeService.kt
+          cp zimil_accessibility_service.xml android/app/src/main/res/xml/zimil_accessibility_service.xml
+          python3 - <<'PY'
+          import pathlib
+          mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          s = mp.read_text(encoding="utf-8")
+          perms = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.CAMERA",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+              "android.permission.POST_NOTIFICATIONS",
+          ]
+          block = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms)
+          block += '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
+          block += '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n'
+          mi = s.find("<manifest")
+          assert mi >= 0, "manifest element not found"
+          i = s.find(">", mi)
+          assert i > mi, "manifest open tag not closed"
+          s = s[: i + 1] + "\n" + block + s[i + 1 :]
+          services = '''    <service
+              android:name=".ZimilAccessibilityService"
+              android:exported="false"
+              android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+              <intent-filter>
+                  <action android:name="android.accessibilityservice.AccessibilityService" />
+              </intent-filter>
+              <meta-data
+                  android:name="android.accessibilityservice"
+                  android:resource="@xml/zimil_accessibility_service" />
+          </service>
+          <service
+              android:name=".ZimilWakeService"
+              android:exported="false"
+              android:foregroundServiceType="microphone" />
+          '''
+          assert "</application>" in s, "application close tag not found"
+          s = s.replace("</application>", services + "</application>", 1)
+          mp.write_text(s, encoding="utf-8")
+          print("[OK] AndroidManifest patched with ZiMiL permissions + services")
+          PY
           python3 ../scripts/generate_android_icons.py
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../ZiMiL.apk
+          ls -lh ../ZiMiL.apk
+
+      - name: Sign release APK (optional — real keystore from GitHub Secrets)
+        env:
+          ZIMIL_KEYSTORE_B64: ${{ secrets.ZIMIL_KEYSTORE_B64 }}
+          ZIMIL_KEYSTORE_PASSWORD: ${{ secrets.ZIMIL_KEYSTORE_PASSWORD }}
+          ZIMIL_KEY_ALIAS: ${{ secrets.ZIMIL_KEY_ALIAS }}
+        working-directory: android
+        run: |
+          if [ -z "$ZIMIL_KEYSTORE_B64" ]; then
+            echo "[INFO] No ZIMIL_KEYSTORE_B64 secret — keeping the debug-signed APK. Fahd: create a keystore once (keytool) and add the three ZIMIL_KEY_* secrets to enable real signing."
+            exit 0
+          fi
+          echo "$ZIMIL_KEYSTORE_B64" | base64 -d > release.keystore
+          python3 - <<'PY'
+          import pathlib
+          g = pathlib.Path("app/build.gradle")
+          s = g.read_text(encoding="utf-8")
+          if "signingConfig signingConfigs.release" not in s:
+              a = s.find("buildTypes")
+              assert a >= 0, "buildTypes not found"
+              b = s.find("release {", a)
+              assert b >= 0, "release buildType not found"
+              s = s[: b + len("release {")] + "\n            signingConfig signingConfigs.release" + s[b + len("release {"):]
+          if "signingConfigs" not in s:
+              s = s.replace("android {", """android {
+              signingConfigs {
+                  release {
+                      storeFile file('../release.keystore')
+                      storePassword System.getenv('ZIMIL_KEYSTORE_PASSWORD') ?: ''
+                      keyAlias System.getenv('ZIMIL_KEY_ALIAS') ?: 'zimil'
+                      keyPassword System.getenv('ZIMIL_KEYSTORE_PASSWORD') ?: ''
+                  }
+              }""", 1)
+          g.write_text(s, encoding="utf-8")
+          print("[OK] release signingConfig injected")
+          PY
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../ZiMiL.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort | tail -1 || true)
+          if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --verbose ../ZiMiL.apk | head -5; fi
           ls -lh ../ZiMiL.apk
 
       - name: Upload ZiMiL.apk artifact

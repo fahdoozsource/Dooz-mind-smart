@@ -5,6 +5,7 @@ Extracted from legacy `router_memory.py` for clean modular maintenance (v2.4.1).
 from __future__ import annotations
 
 from collections import Counter
+import contextlib
 import difflib
 import json
 import math

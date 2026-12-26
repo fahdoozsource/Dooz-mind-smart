@@ -1255,6 +1255,22 @@ class MemoryStore:
                 conn.commit()
         return True
 
+    def purge_user_data(self, user_id: str) -> None:
+        """Record 17: wipe every user-scoped row (1-year inactivity purge sweep).
+        Tables are probed defensively so older DBs without a table skip cleanly."""
+        uid = str(user_id or "").strip()
+        if not uid:
+            return
+        init_db(self.db_path)
+        with _DB_LOCK:
+            with contextlib.closing(_connect_db(self.db_path)) as conn:
+                for tbl in ("user_profiles", "decision_log", "usage_log", "user_connections", "mistake_patterns"):
+                    try:
+                        conn.execute(f"DELETE FROM {tbl} WHERE user_id = ?", (uid,))
+                    except Exception:
+                        pass
+                conn.commit()
+
     def get_user_profile(self, user_id: str) -> list[dict[str, Any]]:
         init_db(self.db_path)
         uid = (user_id or "owner").strip()[:64] or "owner"
@@ -1889,6 +1905,20 @@ class ChatStore:
                 self._set_active_id_for(remaining_visible[0]["id"], user_id, user_role)
             self._save()
             return self.summary_payload(user_id, user_role)
+
+    def purge_user(self, user_id: str) -> None:
+        """Record 17: delete ALL chats owned by a purged user (1-year rule sweep)."""
+        uid = str(user_id or "").strip()
+        if not uid:
+            return
+        with self._lock:
+            self._data["chats"] = [c for c in self._data.get("chats", []) if c.get("owner_user_id") != uid]
+            by_user = self._data.get("active_by_user") or {}
+            by_user.pop(uid, None)
+            self._data["active_by_user"] = by_user
+            if self._data.get("active_id") and all(c["id"] != self._data["active_id"] for c in self._data["chats"]):
+                self._data["active_id"] = self._data["chats"][0]["id"] if self._data["chats"] else ""
+            self._save()
 
     def clear_active_chat(self, user_id: str = "owner", user_role: str = "owner") -> dict[str, Any]:
         with self._lock:
@@ -2669,6 +2699,18 @@ class ModelRouter:
             base,
             f"الوقت والتاريخ الحالي: **{ti['now_iso']} ({ti['timezone']})**{drift_note}. سنة اليوم هي **{ti['year']}** — عند أي بحث ويب عن معلومات حديثة استخدم السنة الحالية ولا تبحث بسنوات قديمة مثل 2024 إلا إذا طلب المستخدم ذلك صراحة.",
         ]
+        _aname = str(getattr(ctx, "assistant_name", "") or "").strip() if ctx is not None else ""
+        if _aname and _aname != "ZiMiL":
+            sections.append(
+                f"اسمك لهذا المستخدم هو «{_aname}» (اختاره بنفسه من إعدادات حسابه). "
+                f"لو سألك عن اسمك أو قدّمت نفسك، قول «{_aname}»."
+            )
+        sections.append(
+            "أسلوب الشرح (قاعدة فهد الثابتة): لو نفّذت خطوات أو عدّلت حاجة أو شغّلت أدوات، "
+            "اشرح للمستخدم باختصار وبوضوح كل خطوة عملتها — إيه الخطوة، عملت فيها إيه، "
+            "وإيه اللي لقيته أو عدّلته — ثم اختم بردّك النهائي. اختصر الشرح على الخطوات "
+            "المهمة فعلاً ولا تكرر نفسك، وفي الأسئلة البسيطة رد مباشرة من غير شرح خطوات."
+        )
         try:
             from providers_extra import active_skills_prompt_snippet
 
