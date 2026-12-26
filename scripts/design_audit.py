@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ZiMiL design audit (record 28, v1) — a small zero-dependency guardrail.
+"""ZiMiL design audit (record 28 v1, record 29 v2) — a small zero-dependency guardrail.
 
 Fahd's phone screenshots showed three classes of breakage reaching him:
   1. a fetch path the native fetch-rewriter did not prefix with the server
@@ -39,6 +39,48 @@ def _rule_bodies(css: str, selector: str) -> list[str]:
 
 def _norm(body: str) -> str:
     return re.sub(r"\s+", "", body)
+
+
+def _hex_rgb(value: str) -> tuple[int, int, int]:
+    h = value.strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _rel_luminance(value: str) -> float:
+    def _lin(c8: int) -> float:
+        c = c8 / 255.0
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (_lin(v) for v in _hex_rgb(value))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast_ratio(fg: str, bg: str) -> float:
+    """WCAG 2.x contrast ratio between two hex colors."""
+    lf, lb = _rel_luminance(fg), _rel_luminance(bg)
+    hi, lo = max(lf, lb), min(lf, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _first_vars(css: str) -> dict[str, str]:
+    """First hex value per CSS custom property (the dark :root theme)."""
+    out: dict[str, str] = {}
+    for name, val in re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\b", css):
+        out.setdefault(name, val.lower())
+    return out
+
+
+def _block_vars(css: str, selector: str) -> dict[str, str]:
+    """Hex custom properties defined inside one selector block."""
+    m = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    if not m:
+        return {}
+    return {
+        name.lower(): val.lower()
+        for name, val in re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\b", m.group(1))
+    }
 
 
 def audit_ui(root: Path) -> list[str]:
@@ -111,6 +153,65 @@ def audit_ui(root: Path) -> list[str]:
                 "emblem/name may be cropped by adaptive-icon masks again"
             )
 
+    # 5) Screenshot harness must exist (record 29): visuals are verified with
+    #    ui_shot.py at phone widths, not by impression.
+    shot = _read(root / "scripts" / "ui_shot.py")
+    if not shot:
+        issues.append("scripts/ui_shot.py is missing; UI changes cannot be screenshot-verified at phone widths")
+    else:
+        for marker in ("360", "390", "430", "OVERFLOW_JS"):
+            if marker not in shot:
+                issues.append(f"scripts/ui_shot.py is missing {marker!r}; the phone-width overflow check weakened")
+
+    # 6) Design tokens single source: core tokens defined once in app.css and
+    #    mirrored identically in zimil-pages.css for the shared names.
+    if css:
+        core_tokens = ("--bg", "--panel", "--panel-2", "--surface", "--border", "--text", "--muted", "--accent")
+        dark_vars = _first_vars(css)
+        for tok in core_tokens:
+            if tok not in dark_vars:
+                issues.append(f"design token {tok} is not defined in ui/app.css :root")
+        pages_vars = _first_vars(_read(ui / "zimil-pages.css"))
+        for tok, val in pages_vars.items():
+            if tok in dark_vars and dark_vars[tok] != val:
+                issues.append(
+                    f"design token {tok} drifted: app.css={dark_vars[tok]} vs zimil-pages.css={val} "
+                    "(single source violated)"
+                )
+
+    # 7) Stage width guard: the companion stage must size to the viewport.
+    if css:
+        stage_bodies = [_norm(b) for b in _rule_bodies(css, "body.arena-clean #zimil-stage")]
+        if stage_bodies and not any("94vw" in b or "100vw" in b for b in stage_bodies):
+            issues.append(
+                "#zimil-stage has no viewport-relative width guard (min(94vw, ...)); "
+                "it can overflow narrow phones again"
+            )
+
+    # 8) WCAG contrast for the theme text pairs actually used (AA normal text).
+    if css:
+        pairs: list[tuple[str, str, str, str]] = []
+        for label, vars_ in (("dark", _first_vars(css)), ("light", _block_vars(css, "body.z-light"))):
+            for fg_tok, bg_tok in (("--text", "--bg"), ("--text", "--panel"), ("--muted", "--bg"), ("--muted", "--panel")):
+                if vars_.get(fg_tok) and vars_.get(bg_tok):
+                    pairs.append((f"{label} {fg_tok} on {bg_tok}", vars_[fg_tok], vars_[bg_tok], label))
+        banner_m = re.search(
+            r'id="zimil-offline-banner"[^>]*style="([^"]+)"',
+            _read(ui / "index.html"),
+        )
+        if banner_m:
+            style = banner_m.group(1)
+            fg_m = re.search(r"(?:^|;)color:(#[0-9a-fA-F]{3,6})", style)
+            bg_m = re.search(r"background:(#[0-9a-fA-F]{3,6})", style)
+            if fg_m and bg_m:
+                pairs.append(("offline banner text", fg_m.group(1), bg_m.group(1), "banner"))
+        for label, fg, bg, _theme in pairs:
+            ratio = contrast_ratio(fg, bg)
+            if ratio < 4.5:
+                issues.append(
+                    f"contrast too low for {label}: {fg} on {bg} = {ratio:.2f} (< 4.5 WCAG AA)"
+                )
+
     return issues
 
 
@@ -124,8 +225,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f" - {issue}")
         return 1
     print(
-        "[OK] design audit passed: fetch-path coverage, health retry, "
-        "composer wrap, avatar stack, icon safe-zone"
+        "[OK] design audit passed: fetch coverage, health retry, composer wrap, "
+        "avatar stack, icon safe-zone, tokens, contrast, screenshot harness"
     )
     return 0
 

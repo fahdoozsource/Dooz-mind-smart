@@ -73,5 +73,40 @@ class TestDesignAudit(unittest.TestCase):
             self.assertIn("single-row nowrap", joined)
 
 
+class TestDesignAuditContrast(unittest.TestCase):
+    def test_contrast_ratio_known_values(self) -> None:
+        audit = _load_audit()
+        self.assertAlmostEqual(audit.contrast_ratio("#000000", "#ffffff"), 21.0, places=1)
+        self.assertAlmostEqual(audit.contrast_ratio("#ffffff", "#000000"), 21.0, places=1)
+        # Classic borderline grey: just under the 4.5 AA threshold on white.
+        self.assertLess(audit.contrast_ratio("#777777", "#ffffff"), 4.5)
+        self.assertGreaterEqual(audit.contrast_ratio("#767676", "#ffffff"), 4.5)
+
+    def test_low_contrast_light_token_is_detected(self) -> None:
+        audit = _load_audit()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ui = root / "ui"
+            ui.mkdir()
+            (ui / "app.js").write_text(
+                "window.fetch = (input) => { if (typeof input === 'string' && input.startsWith('/') && !input.startsWith('//')) input = 'http://127.0.0.1:8080' + input; };\n"
+                "async function loadHealth() { await fetch('/health/mind'); }\n"
+                "zimilShowOfflineBanner(true);\n"
+                "setInterval(() => loadHealth(), 15000);\n",
+                encoding="utf-8",
+            )
+            (ui / "app.css").write_text(
+                ":root { --bg:#08131d; --panel:#0d1d2b; --panel-2:#12273a; --surface:#17324a; --border:#214866; --text:#f1f5f9; --muted:#94a3b8; --accent:#339ec9; }\n"
+                "body.z-light { --bg:#e9f4fb; --panel:#ffffff; --text:#0a2e45; --muted:#55788f; }\n"
+                ".arena-composer-meta { display:flex; flex-wrap:wrap; }\n"
+                "#zimil-stage .za-body-wrap { flex-direction:column; }\n"
+                "#zimil-stage .za-journey { flex-wrap:nowrap; }\n"
+                "body.arena-clean #zimil-stage { width:min(94vw,430px); }\n",
+                encoding="utf-8",
+            )
+            problems = audit.audit_ui(root)
+            self.assertTrue(any("contrast too low" in p and "light" in p for p in problems), problems)
+
+
 if __name__ == "__main__":
     unittest.main()
