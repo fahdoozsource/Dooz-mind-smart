@@ -129,7 +129,7 @@ jobs:
           ZIMIL_KEYSTORE_PASSWORD: ${{ secrets.ZIMIL_KEYSTORE_PASSWORD }}
           ZIMIL_KEY_PASSWORD: ${{ secrets.ZIMIL_KEY_PASSWORD }}
           ZIMIL_KEY_ALIAS: ${{ secrets.ZIMIL_KEY_ALIAS }}
-        working-directory: android
+        working-directory: android/android
         run: |
           if [ -z "$ZIMIL_KEYSTORE_B64" ]; then
             echo "[INFO] No ZIMIL_KEYSTORE_B64 secret — keeping the debug-signed APK. Fahd: create a keystore once (keytool) and add the three ZIMIL_KEY_* secrets to enable real signing."
