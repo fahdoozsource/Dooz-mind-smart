@@ -56,5 +56,49 @@ class TestUiShot(unittest.TestCase):
         self.assertEqual(ui_shot.main(["--widths", "10"]), 2)
 
 
+class TestUiShotRecord30(unittest.TestCase):
+    def test_overflow_js_excludes_intentional_offcanvas(self) -> None:
+        # Record 30 root cause of the red main run: closed fixed drawers are
+        # transformed fully off-screen on purpose; their children must not
+        # count as overflow offenders.
+        ui_shot = _load_ui_shot()
+        self.assertIn("isOffscreenFixed", ui_shot.OVERFLOW_JS)
+        self.assertIn("visibility", ui_shot.OVERFLOW_JS)
+        self.assertIn("position === 'fixed'", ui_shot.OVERFLOW_JS)
+
+    def test_overflow_js_is_valid_javascript(self) -> None:
+        import shutil
+        import subprocess
+        import tempfile
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        ui_shot = _load_ui_shot()
+        with tempfile.TemporaryDirectory() as td:
+            probe = Path(td) / "probe.js"
+            probe.write_text("const OVERFLOW_JS = " + ui_shot.OVERFLOW_JS + ";\n", encoding="utf-8")
+            proc = subprocess.run([node, "--check", str(probe)], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_icon_sheet_builds_when_renderer_available(self) -> None:
+        import shutil
+        import tempfile
+
+        ui_shot = _load_ui_shot()
+        try:
+            import PIL  # noqa: F401
+            have_renderer = True
+        except Exception:
+            have_renderer = bool(shutil.which("montage") or shutil.which("convert"))
+        if not have_renderer:
+            self.skipTest("no Pillow/ImageMagick renderer available")
+        with tempfile.TemporaryDirectory() as td:
+            sheet = ui_shot.build_icon_sheet(Path(td))
+            self.assertTrue(sheet.is_file())
+            self.assertGreater(sheet.stat().st_size, 1000)
+            self.assertEqual(sheet.name, "icon-sheet.png")
+
+
 if __name__ == "__main__":
     unittest.main()
