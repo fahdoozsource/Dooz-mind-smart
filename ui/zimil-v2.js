@@ -1713,6 +1713,7 @@
 
       // Live Voice Conversation Overlay (v2.4.4 FIXED: uses real POST /chat, interim captions, 3 orb states & real barge-in!)
       let liveRec = null;
+      let liveLastSpeech = Date.now();  // record 25: 60s silence closes the live session
       let liveActive = false;
       let liveBusy = false;
       function setLiveOrb(mode) {
@@ -1917,6 +1918,7 @@
             if (ev.results[i].isFinal) finalTxt += t + ' ';
             else interim += t;
           }
+          if (interim.trim() || finalTxt.trim()) liveLastSpeech = Date.now();
           if (interim.trim()) {
             zEl('zlive-transcript').textContent = 'بيسمعك: ' + interim.trim();
           }
@@ -1930,8 +1932,18 @@
             zEl('zlive-status').textContent = 'لازم تسمح بإذن الميكروفون من إعدادات المتصفح أولاً.';
           }
         };
-        liveRec.onend = () => { if (liveActive) { setTimeout(() => { try { liveRec.start(); } catch (_) {} }, 180); } };
+        liveRec.onend = () => {
+          if (!liveActive) return;
+          if (Date.now() - liveLastSpeech > 60000) {
+            liveActive = false;
+            try { zEl('zlive-status').textContent = 'سكتّ دقيقة كاملة — قفلت المحادثة. ناديني تاني بـ«رد يا زميل».'; } catch (_) {}
+            try { if (liveOv) liveOv.classList.remove('open'); } catch (_) {}
+            return;
+          }
+          setTimeout(() => { try { liveRec.start(); } catch (_) {} }, 180);
+        };
         setLiveOrb('listening');
+        liveLastSpeech = Date.now();
         zEl('zlive-status').textContent = 'سامعك — اتكلم الآن...';
         try { liveRec.start(); } catch (_) {}
       }

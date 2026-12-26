@@ -17,7 +17,7 @@ from typing import Any
 
 import backup
 import config
-from auth import SESSION_COOKIE_NAME, AuthStore
+from auth import OWNER_SESSION_TTL_SECONDS, SESSION_COOKIE_NAME, AuthStore
 from web_routes_hub import handle_hub_delete, handle_hub_get, handle_hub_post
 from router_memory import (
     ChatStore,
@@ -1321,18 +1321,41 @@ def make_handler(app_state: DoozAppState):
 
 
             if path == "/api/voice/profile":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إعدادات بصمة الصوت متاحة للمالك فقط."}, 403)
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تشوف بصمة صوتك على حسابك."}, 401)
                     return
-                _oid = self._canonical_owner_id(uid)
+                _oid = self._canonical_owner_id(uid) if is_owner else uid
                 self._send_json({
                     "ok": True,
                     "settings": app_state.voice.get_settings(_oid),
                     "samples": app_state.voice.list_samples(_oid),
                     "moods": MOOD_LABELS_AR,
                     "voice_training": app_state.voice.training_status(_oid),
-                    "face_enrolled": app_state.face.has_face(_oid),
-                    "faces": app_state.face.list_faces(_oid),
+                    "face_enrolled": app_state.face.has_face(_oid) if is_owner else False,
+                    "faces": app_state.face.list_faces(_oid) if is_owner else [],
+                })
+                return
+
+            if path == "/api/offline-pack":
+                # Record 25: compact per-account knowledge pack the client caches
+                # so ZiMiL keeps answering from the user's own saved data while
+                # the server or the internet is down. Full server power returns
+                # automatically on reconnect and queued requests flush in order.
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "تسجيل الدخول مطلوب لحزمة الأوفلاين."}, 403)
+                    return
+                _lessons = app_state.memory.list_lessons(limit=200, status="verified")
+                self._send_json({
+                    "ok": True,
+                    "version": config.APP_VERSION,
+                    "generated_at": time.time(),
+                    "assistant_name": app_state.auth.assistant_name(uid),
+                    "is_owner": bool(is_owner),
+                    "lessons": [
+                        {"kind": str(it.get("kind") or ""), "title": str(it.get("title") or ""), "fix": str(it.get("fix") or "")}
+                        for it in _lessons
+                    ],
+                    "profile": app_state.memory.profile_prompt_context(uid),
                 })
                 return
 
@@ -1927,7 +1950,7 @@ def make_handler(app_state: DoozAppState):
                         str(body.get("password") or ""),
                         str(body.get("display_name") or ""),
                     )
-                    token = app_state.auth.create_session_for_user(owner["id"])
+                    token = app_state.auth.create_session_for_user(owner["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS)
                     app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": owner, "is_owner": True},
@@ -2052,7 +2075,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
                     return
                 self._consume_biometric(_bio_tok)
-                token = app_state.auth.create_session_for_user(owner_row["id"])
+                token = app_state.auth.create_session_for_user(owner_row["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS)
                 app_state.auth.bind_owner_device(self._owner_device_fp())
                 self._send_json(
                     {"ok": True, "is_owner": True, "user": owner_row},
@@ -3156,8 +3179,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/voice/enroll":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تسجيل بصمة الصوت متاح للمالك فقط."}, 403)
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تسجّل بصمة صوتك على حسابك."}, 403)
                     return
                 try:
                     feats = body.get("features")
@@ -3191,8 +3214,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/voice/lock":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "قفل صوت المالك متاح للمالك فقط."}, 403)
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تفعّل قفل بصمة صوتك على حسابك."}, 403)
                     return
                 thr = body.get("threshold")
                 st_v = app_state.voice.set_lock(
@@ -3636,8 +3659,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/voice/sample":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "حذف عينة الصوت متاح للمالك فقط."}, 403)
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تحذف عينات صوتك."}, 403)
                     return
                 raw_id = (query.get("id") or [""])[0]
                 if not raw_id.isdigit():
