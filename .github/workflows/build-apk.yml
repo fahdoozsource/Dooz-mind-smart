@@ -127,6 +127,7 @@ jobs:
         env:
           ZIMIL_KEYSTORE_B64: ${{ secrets.ZIMIL_KEYSTORE_B64 }}
           ZIMIL_KEYSTORE_PASSWORD: ${{ secrets.ZIMIL_KEYSTORE_PASSWORD }}
+          ZIMIL_KEY_PASSWORD: ${{ secrets.ZIMIL_KEY_PASSWORD }}
           ZIMIL_KEY_ALIAS: ${{ secrets.ZIMIL_KEY_ALIAS }}
         working-directory: android
         run: |
@@ -135,6 +136,7 @@ jobs:
             exit 0
           fi
           echo "$ZIMIL_KEYSTORE_B64" | base64 -d > release.keystore
+          ls -l release.keystore
           python3 - <<'PY'
           import pathlib
           g = pathlib.Path("app/build.gradle")
@@ -145,14 +147,14 @@ jobs:
               b = s.find("release {", a)
               assert b >= 0, "release buildType not found"
               s = s[: b + len("release {")] + "\n            signingConfig signingConfigs.release" + s[b + len("release {"):]
-          if "signingConfigs" not in s:
+          if "signingConfigs {" not in s:
               s = s.replace("android {", """android {
               signingConfigs {
                   release {
                       storeFile file('../release.keystore')
                       storePassword System.getenv('ZIMIL_KEYSTORE_PASSWORD') ?: ''
                       keyAlias System.getenv('ZIMIL_KEY_ALIAS') ?: 'zimil'
-                      keyPassword System.getenv('ZIMIL_KEYSTORE_PASSWORD') ?: ''
+                      keyPassword System.getenv('ZIMIL_KEY_PASSWORD') ?: System.getenv('ZIMIL_KEYSTORE_PASSWORD') ?: ''
                   }
               }""", 1)
           g.write_text(s, encoding="utf-8")
