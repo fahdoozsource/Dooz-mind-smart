@@ -2,7 +2,7 @@
 """ZiMiL project backup to Google Drive (record 25, Fahd's standing rule).
 
 Zips the whole project (code, UI, scripts, Android templates, tests, docs —
-never .env, vault secrets, databases or .git) and uploads it to Google Drive
+never .env, vault secrets, databases, signing keystores or .git) and uploads it to Google Drive
 with a clear dated Arabic name, then trashes older project backups keeping
 the newest three. Runs automatically at the end of `dooz update` (quietly
 skips when GOOGLE_DRIVE_* keys are not configured) and on demand via
@@ -31,7 +31,7 @@ from backup import _drive_get_access_token, drive_status  # noqa: E402
 
 _SKIP_DIRS = {".git", "__pycache__", ".ruff_cache", "node_modules", ".venv", "venv",
               "data", "dist", "build", "out", "target", ".cache", ".pytest_cache"}
-_SKIP_SUFFIXES = (".pyc", ".sqlite3", ".db", ".apk")
+_SKIP_SUFFIXES = (".pyc", ".sqlite3", ".db", ".apk", ".jks", ".keystore", ".pem", ".key")
 _NAME_PREFIX = "ZiMiL — نسخة المشروع الكاملة — "
 
 
@@ -48,7 +48,7 @@ def _collect_files(root: Path) -> list[Path]:
             dirnames[:] = []
             continue
         for fn in filenames:
-            if fn == ".env" or (fn.endswith(".env") and fn != ".env.example"):
+            if fn == ".env" or (fn.endswith(".env") and fn != ".env.example") or fn == "keystore.b64.txt":
                 continue
             if Path(fn).suffix in _SKIP_SUFFIXES:
                 continue
