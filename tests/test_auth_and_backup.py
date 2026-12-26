@@ -692,12 +692,16 @@ class TestDriveBackupCollect(unittest.TestCase):
             (root / "data").mkdir()
             (root / "data" / "mind.sqlite3").write_text("x", encoding="utf-8")
             (root / "code.py").write_text("x = 1", encoding="utf-8")
+            (root / "zimil-release.jks").write_bytes(b"PRIVATEKEY")
+            (root / "keystore.b64.txt").write_text("QUJD", encoding="utf-8")
             names = {p.relative_to(root).as_posix() for p in mod._collect_files(root)}
         self.assertIn(".env.example", names)
         self.assertIn("code.py", names)
         self.assertNotIn(".env", names)
         self.assertNotIn("allowed_external/vault.env", names)
         self.assertFalse(any(n.endswith(".sqlite3") for n in names))
+        self.assertNotIn("zimil-release.jks", names)
+        self.assertNotIn("keystore.b64.txt", names)
 
 
 if __name__ == "__main__":

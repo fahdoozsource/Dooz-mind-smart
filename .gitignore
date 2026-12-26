@@ -41,3 +41,8 @@ Thumbs.db
 allowed_external/*
 !allowed_external/.gitkeep
 !allowed_external/README.md
+
+# APK signing keystore (never commit, never back up)
+*.jks
+*.keystore
+keystore.b64.txt
