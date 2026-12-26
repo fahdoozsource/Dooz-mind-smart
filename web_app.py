@@ -442,7 +442,8 @@ def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
 def make_handler(app_state: DoozAppState):
     """Create a RequestHandler bound to the supplied DoozAppState."""
 
-    bio_cooldown: dict[str, float] = {}  # device key -> epoch when a new challenge is allowed
+    # Record 24: biometric cooldown + login lockout live in the auth DB
+    # (auth store) so restarts cannot reset an attacker's counters.
 
     index_path = config.UI_DIR / "index.html"
     icon_path = config.UI_DIR / "icon.svg"
@@ -1944,7 +1945,8 @@ def make_handler(app_state: DoozAppState):
                 _client_ip = str(self.client_address[0] or "unknown")
                 if body.get("username") or body.get("password"):
                     _uname_key = "user:" + str(body.get("username") or "").strip().lower()
-                    if _auth_mod.is_login_locked(_uname_key):
+                    _ip_key = "ipuser:" + _client_ip
+                    if app_state.auth.login_locked(_uname_key) or app_state.auth.login_locked(_ip_key, max_failures=15):
                         self._send_json(
                             {"ok": False, "error": "تم إيقاف تسجيل الدخول مؤقتاً بعد محاولات فاشلة متتالية — حاول بعد دقائق قليلة."},
                             429,
@@ -1955,10 +1957,12 @@ def make_handler(app_state: DoozAppState):
                         str(body.get("password") or ""),
                     )
                     if not res:
-                        _auth_mod.record_login_failure(_uname_key)
+                        app_state.auth.record_login_failure(_uname_key)
+                        app_state.auth.record_login_failure(_ip_key)
                         self._send_json({"ok": False, "error": "بيانات الدخول غير صحيحة."}, 401)
                         return
-                    _auth_mod.record_login_success(_uname_key)
+                    app_state.auth.record_login_success(_uname_key)
+                    app_state.auth.record_login_success(_ip_key)
                     token, user = res
                     if user.get("role") == "user" and not user.get("email_verified") and _smtp_configured():
                         # Record 18: account created by email but not yet proven
@@ -1981,7 +1985,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": True, "auth_enabled": False})
                     return
                 _token_key = "ip:" + _client_ip
-                if _auth_mod.is_login_locked(_token_key):
+                if app_state.auth.login_locked(_token_key):
                     self._send_json(
                         {"ok": False, "error": "تم إيقاف تسجيل الدخول مؤقتاً بعد محاولات فاشلة متتالية — حاول بعد دقائق قليلة."},
                         429,
@@ -1989,10 +1993,10 @@ def make_handler(app_state: DoozAppState):
                     return
                 provided = str(body.get("token") or "").strip()
                 if not provided or not hmac.compare_digest(provided, required):
-                    _auth_mod.record_login_failure(_token_key)
+                    app_state.auth.record_login_failure(_token_key)
                     self._send_json({"ok": False, "error": "رمز الدخول غير صحيح."}, 401)
                     return
-                _auth_mod.record_login_success(_token_key)
+                app_state.auth.record_login_success(_token_key)
                 proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
                 secure_flag = "; Secure" if proto == "https" else ""
                 self._send_json(
@@ -2009,7 +2013,8 @@ def make_handler(app_state: DoozAppState):
                     {"ok": True},
                     extra_cookies=[
                         self._session_cookie_header("", clear=True),
-                        "dooz_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+                        "dooz_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+                        + ("; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""),
                     ],
                 )
                 return
@@ -2027,14 +2032,14 @@ def make_handler(app_state: DoozAppState):
                     )
                     return
                 _pk = "phrase:owner"
-                if _auth_mod.is_login_locked(_pk):
+                if app_state.auth.login_locked(_pk):
                     self._send_json({"ok": False, "error": "تم إيقاف التعرف مؤقتاً بعد محاولات فاشلة — حاول بعد دقائق قليلة."}, 429)
                     return
                 if not app_state.auth.verify_owner_passphrase(str(body.get("phrase") or "")):
-                    _auth_mod.record_login_failure(_pk)
+                    app_state.auth.record_login_failure(_pk)
                     self._send_json({"ok": False, "error": "كلمة التعرف غير صحيحة."}, 401)
                     return
-                _auth_mod.record_login_success(_pk)
+                app_state.auth.record_login_success(_pk)
                 owner_row = app_state.auth.get_owner()
                 if not owner_row:
                     self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
@@ -2069,7 +2074,7 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد — فعّل حساب المالك أولاً من الجهاز المحلي."}, 409)
                         return
                     _oid = "owner"
-                _wait = bio_cooldown.get(self._bio_cooldown_key(), 0.0) - time.time()
+                _wait = app_state.auth.bio_cooldown_until(self._bio_cooldown_key()) - time.time()
                 if _wait > 0:
                     self._send_json({"ok": False, "error": f"⛔ استنى {int(_wait) + 1} ثانية وبعدين جرّب تاني.", "locked": True}, 429)
                     return
@@ -2122,7 +2127,7 @@ def make_handler(app_state: DoozAppState):
                     _locked = _fails >= _BIO_MAX_FAILURES
                     if _locked:
                         app_state.face.consume(_tok)
-                        bio_cooldown[self._bio_cooldown_key()] = time.time() + 60
+                        app_state.auth.set_bio_cooldown(self._bio_cooldown_key(), 60)
                 _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
                 self._send_json({
                     **_vres,
@@ -2173,7 +2178,7 @@ def make_handler(app_state: DoozAppState):
                             _locked = _fails >= _voice_cap
                             if _locked:
                                 app_state.face.consume(_tok)
-                                bio_cooldown[self._bio_cooldown_key()] = time.time() + 60
+                                app_state.auth.set_bio_cooldown(self._bio_cooldown_key(), 60)
                         self._send_json({
                             "ok": True, "mode": "verify", **_vr,
                             "face_ok": bool(_chal.get("face_ok")),

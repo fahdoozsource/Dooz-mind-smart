@@ -2045,14 +2045,76 @@
       function syncWakeBtns() {
         for (const id of ['btn-wake-word', 'zlive-wake-btn']) {
           const b = zEl(id);
-          if (b) b.textContent = wakeOn ? '👂 بسمع «رد يا زميل»…' : '👂 رد يا زميل';
+          if (b) b.textContent = wakeOn ? '👂 بسمعك… قول «رد يا زميل»' : '👂 شغّل الاستيقاظ «رد يا زميل»';
         }
       }
       function stopWakeWord() {
         wakeOn = false;
+        try { localStorage.setItem('zimil_wake_on', '0'); } catch (_) {}
         try { if (wakeRec) wakeRec.stop(); } catch (_) {}
         wakeRec = null;
         syncWakeBtns();
+      }
+      async function blobToWavB64(blob) {
+        const _buf = await blob.arrayBuffer();
+        const _Ctx = window.AudioContext || window.webkitAudioContext;
+        const _actx = new _Ctx();
+        try {
+          const audio = await _actx.decodeAudioData(_buf.slice(0));
+          const ch = audio.getChannelData(0);
+          const sr = audio.sampleRate;
+          const bytes = new Uint8Array(44 + ch.length * 2);
+          const dv = new DataView(bytes.buffer);
+          const wstr = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+          wstr(0, 'RIFF'); dv.setUint32(4, 36 + ch.length * 2, true); wstr(8, 'WAVEfmt ');
+          dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+          dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true);
+          dv.setUint16(34, 16, true); wstr(36, 'data'); dv.setUint32(40, ch.length * 2, true);
+          for (let i = 0; i < ch.length; i++) {
+            const v = Math.max(-1, Math.min(1, ch[i]));
+            dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+          }
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          return btoa(bin);
+        } finally { try { _actx.close(); } catch (_) {} }
+      }
+      async function wakeVoiceGate() {
+        // «بصوتي بس» (Fahd): after the wake phrase, record a short sample and
+        // verify the enrolled voiceprint server-side before opening the live
+        // session. No voiceprint enrolled (or any failure) -> text wake wins.
+        let proceed = true;
+        let voiceNote = 'سمعتك ✅ اتكلم…';
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mr = new MediaRecorder(stream);
+          const parts = [];
+          mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+          const stopped = new Promise((res) => { mr.onstop = res; });
+          mr.start();
+          try { zEl('zlive-status').textContent = 'سمعت النداء… بتأكد من صوتك 🎙️'; } catch (_) {}
+          await new Promise((r) => setTimeout(r, 1700));
+          mr.stop();
+          stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+          await stopped;
+          const wav_b64 = await blobToWavB64(new Blob(parts));
+          const resp = await fetch('/api/voice/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wav_b64 }) });
+          const d = await resp.json();
+          if (d && d.enrolled && d.lock_enabled && !d.matched) {
+            proceed = false;
+          } else if (d && d.enrolled && d.matched) {
+            voiceNote = 'صوتك متطابق ✅ اتكلم…';
+          }
+        } catch (_) { proceed = true; }
+        if (proceed) {
+          liveActive = true;
+          liveOv.classList.add('open');
+          try { zEl('zlive-status').textContent = voiceNote; } catch (_) {}
+          startLiveListen();
+        } else {
+          try { zEl('zlive-status').textContent = 'سمعت حد غير صاحب الصوت — فضلت ساكت حفاظاً على الخصوصية.'; } catch (_) {}
+          startWakeWord();
+        }
       }
       function startWakeWord() {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -2061,6 +2123,7 @@
           return;
         }
         wakeOn = true;
+        try { localStorage.setItem('zimil_wake_on', '1'); } catch (_) {}
         wakeRec = new SR();
         wakeRec.lang = 'ar-EG';
         wakeRec.continuous = true;
@@ -2072,10 +2135,7 @@
           const n = String(tt).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه');
           if (/(^|\s)(رد|بقول\s*ل?ك)\s+يا\s*زميل(?=[\s.,!?؟،]|$)/.test(n)) {
             stopWakeWord();
-            liveActive = true;
-            liveOv.classList.add('open');
-            try { zEl('zlive-status').textContent = 'سمعتك ✅ اتكلم…'; } catch (_) {}
-            startLiveListen();
+            wakeVoiceGate();
           }
         };
         wakeRec.onend = () => { if (wakeOn && wakeRec) { try { wakeRec.start(); } catch (_) {} } };
@@ -2092,6 +2152,17 @@
       for (const _wid of ['btn-wake-word', 'zlive-wake-btn']) {
         if (zEl(_wid)) zEl(_wid).onclick = () => { if (wakeOn) stopWakeWord(); else startWakeWord(); };
       }
+      // Hands-free means hands-free: if the owner left wake-word ON, resume
+      // listening automatically on load (and on first touch if the browser
+      // needed a gesture) — no button press to talk to ZiMiL.
+      try {
+        if (localStorage.getItem('zimil_wake_on') === '1') {
+          const _autoWake = () => { if (!wakeOn) startWakeWord(); };
+          _autoWake();
+          window.addEventListener('pointerdown', _autoWake, { once: true });
+          window.addEventListener('keydown', _autoWake, { once: true });
+        }
+      } catch (_) {}
       if (zEl('zlive-stop-talk')) zEl('zlive-stop-talk').onclick = stopLiveSpeech;
       if (zEl('zlive-resume')) zEl('zlive-resume').onclick = () => {
         const prev = localStorage.getItem('zimil_live_last_ctx') || '';

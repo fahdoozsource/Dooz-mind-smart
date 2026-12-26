@@ -585,19 +585,24 @@ class TestAssistantNameStore(unittest.TestCase):
     def test_legacy_row_defaults_to_zamil(self) -> None:
         user = self.auth.user_by_email("old-db@example.com")
         # raw column stays empty until the one-time choice; the accessor
-        # presents the «زميل» default for unchosen accounts.
+        # presents the «ZiMiL» base name for unchosen accounts.
         self.assertFalse(user["assistant_name"])
-        self.assertEqual(self.auth.assistant_name(user["id"]), "زميل")
+        self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiL")
 
     def test_unknown_and_blank_users_fall_back(self) -> None:
-        self.assertEqual(self.auth.assistant_name(""), "زميل")
-        self.assertEqual(self.auth.assistant_name("u_missing"), "زميل")
+        self.assertEqual(self.auth.assistant_name(""), "ZiMiL")
+        self.assertEqual(self.auth.assistant_name("u_missing"), "ZiMiL")
 
     def test_invalid_names_rejected(self) -> None:
         user = self.auth.user_by_email("old-db@example.com")
-        for bad in ("", "مساعد", "ZAMIL", "zimil", None, 42):
+        for bad in ("", "مساعد", "ZAMIL", "zimil", "زميل", None, 42):
             with self.assertRaises(ValueError):
                 self.auth.set_assistant_name(user["id"], bad)
+
+    def test_alt_name_accepted_as_choice(self) -> None:
+        user = self.auth.user_by_email("old-db@example.com")
+        self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiLK DoOoZ"), "ZiMiLK DoOoZ")
+        self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiLK DoOoZ")
 
     def test_padded_choice_is_normalized(self) -> None:
         user = self.auth.user_by_email("old-db@example.com")
@@ -609,7 +614,7 @@ class TestAssistantNameStore(unittest.TestCase):
         self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiL"), "ZiMiL")
         self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiL")
         with self.assertRaises(ValueError):
-            self.auth.set_assistant_name(user["id"], "زميل")
+            self.auth.set_assistant_name(user["id"], "ZiMiLK DoOoZ")
         with self.assertRaises(ValueError):
             self.auth.set_assistant_name(user["id"], "ZiMiL")
         # survives a store reopen; a missing account cannot be given a name
@@ -617,6 +622,46 @@ class TestAssistantNameStore(unittest.TestCase):
         self.assertEqual(reopened.assistant_name(user["id"]), "ZiMiL")
         with self.assertRaises(ValueError):
             reopened.set_assistant_name("u_missing", "ZiMiL")
+
+
+class TestPersistentLockouts(unittest.TestCase):
+    """Record 24: login lockout + biometric cooldown persist in SQLite so a
+    server restart cannot reset an attacker's counters."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = Path(self.tmp.name) / "chat.db"
+        self.auth = AuthStore(self.db)
+
+    def test_login_lockout_survives_reopen(self) -> None:
+        key = "user:target@example.com"
+        self.assertFalse(self.auth.login_locked(key))
+        for _ in range(5):
+            self.auth.record_login_failure(key)
+        self.assertTrue(self.auth.login_locked(key))
+        reopened = AuthStore(self.db)
+        self.assertTrue(reopened.login_locked(key))
+        reopened.record_login_success(key)
+        self.assertFalse(reopened.login_locked(key))
+        self.assertFalse(AuthStore(self.db).login_locked(key))
+
+    def test_login_lockout_is_per_key(self) -> None:
+        for _ in range(5):
+            self.auth.record_login_failure("ip:203.0.113.9")
+        self.assertTrue(self.auth.login_locked("ip:203.0.113.9"))
+        self.assertFalse(self.auth.login_locked("ip:198.51.100.7"))
+        self.assertFalse(self.auth.login_locked("user:someone@example.com"))
+        self.assertFalse(self.auth.login_locked(""))
+
+    def test_bio_cooldown_survives_reopen(self) -> None:
+        import time as _time
+
+        until = self.auth.set_bio_cooldown("fp-device|203.0.113.9", 60)
+        self.assertGreater(until, _time.time())
+        reopened = AuthStore(self.db)
+        self.assertGreater(reopened.bio_cooldown_until("fp-device|203.0.113.9"), _time.time())
+        self.assertEqual(reopened.bio_cooldown_until("unknown-key"), 0.0)
 
 
 if __name__ == "__main__":

@@ -29,6 +29,14 @@ while true; do
     DOOZ_HOST="${DOOZ_HOST:-127.0.0.1}" DOOZ_PORT="${DOOZ_PORT:-8080}" bash scripts/start.sh >> data/boot.log 2>&1 || true
   fi
 
+  # Keep Telegram poller alive (record 24: a silent bot usually = dead poller)
+  if ! pgrep -f '[t]g_poll.py' >/dev/null 2>&1; then
+    if [ -f .env ] && grep -qE '^TELEGRAM_BOT_TOKEN=.+' .env; then
+      nohup python3 scripts/tg_poll.py >> data/tg_poll.log 2>&1 < /dev/null &
+      echo $! > data/tg_poll.pid
+    fi
+  fi
+
   # Keep cloudflared tunnel alive & auto-reconnecting (unless eco mode is ON)
   if [ ! -f data/.eco_mode ] && command -v cloudflared >/dev/null 2>&1; then
     # Auto-switch: if PUBLIC_BASE_URL (Named Tunnel) is set, skip quick trycloudflare mode (zero conflict!)
