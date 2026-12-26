@@ -168,7 +168,8 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 24)
+        self.assertEqual(len(names), 25)
+        self.assertIn("design_check", names)
         self.assertIn("generate_image", names)
 
         owner_ctx = ToolContext(allow_write=True, user_role="owner")
@@ -332,7 +333,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
         self.assertEqual(health["version"], "2.6.0")
-        self.assertEqual(health["tools_count"], 24)
+        self.assertEqual(health["tools_count"], 25)
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
@@ -874,7 +875,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.6.4", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.6.5", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:

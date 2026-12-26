@@ -491,6 +491,33 @@ def _tool_system_health(_args: dict[str, Any], ctx: ToolContext) -> dict[str, An
         "mode": "live" if config.has_live_provider() else "demo",
     }
 
+def _tool_design_check(_args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 30: let ZiMiL self-check the project design from chat.
+
+    Runs the zero-dependency static design audit (scripts/design_audit.py):
+    fetch-path coverage for the bundled APK, health-banner lifecycle, phone
+    layout markers (composer wrap / avatar stack), adaptive-icon safe zone,
+    design-token drift, and WCAG contrast. Read-only; works on the phone
+    server itself with no browser required.
+    """
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[1]
+    audit_path = root / "scripts" / "design_audit.py"
+    if not audit_path.is_file():
+        return {"ok": False, "error": "أداة فحص التصميم غير موجودة على هذا الجهاز."}
+    spec = importlib.util.spec_from_file_location("zimil_design_audit", str(audit_path))
+    if spec is None or spec.loader is None:
+        return {"ok": False, "error": "تعذّر تحميل أداة فحص التصميم."}
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    issues = mod.audit_ui(root)
+    if issues:
+        summary = "⚠️ فحص التصميم لقى " + str(len(issues)) + " مشكلة:\n" + "\n".join("- " + i for i in issues)
+    else:
+        summary = "✅ فحص التصميم سليم: تغطية مسارات الاتصال، إعادة فحص الصحة، التفاف شريط الأدوات، تكديس المجسّم، منطقة أمان الأيقونة، التوكنز، والتباين — كلها تمام."
+    return {"ok": not issues, "issues": issues, "summary": summary}
+
 
 def _tool_memory_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     query = str(args.get("query") or "").strip()
@@ -1465,6 +1492,15 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={},
             handler=_tool_system_health,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="design_check",
+            description="فحص تصميم الواجهة ذاتياً (للمساعد نفسه): تغطية مسارات السيرفر في التطبيق، حياة تنبيه الاتصال، مقاسات الموبايل (شريط الأدوات والمجسّم)، منطقة أمان الأيقونة، انحراف التوكنز، وتباين الألوان WCAG. استدعِها عندما يُطلب التحقق من التصميم أو عند العمل على الواجهة.",
+            permission="read_only",
+            parameters={},
+            handler=_tool_design_check,
         )
     )
     registry.register(
