@@ -2578,6 +2578,30 @@
         } catch (err) {}
       }
 
+      function applyAssistantName(name) {
+        const nm = name || 'زميل';
+        const brand = el('zimil-brand-name');
+        if (brand && brand.firstChild && brand.firstChild.nodeType === 3) brand.firstChild.nodeValue = nm;
+        document.title = nm === 'ZiMiL' ? 'ZiMiL — مساعدك الذكي' : ('ZiMiL — ' + nm);
+      }
+      function maybeAskAssistantName() {
+        try {
+          if (!state.currentUser) return;
+          if (localStorage.getItem('zimil_name_asked')) return;
+          const dlg = el('zimil-name-dialog');
+          if (!dlg) return;
+          dlg.style.display = 'flex';
+          const pick = async (nm) => {
+            dlg.style.display = 'none';
+            try { localStorage.setItem('zimil_name_asked', nm); } catch (_) {}
+            applyAssistantName(nm);
+            state.assistantName = nm;
+            try { await regPost('/api/auth/assistant-name', { name: nm }); } catch (_) {}
+          };
+          const _b1 = el('zimil-name-zamil'); if (_b1) _b1.onclick = () => pick('زميل');
+          const _b2 = el('zimil-name-zimil'); if (_b2) _b2.onclick = () => pick('ZiMiL');
+        } catch (_) {}
+      }
       async function loadAuthStatus() {
         try {
           const res = await fetch('/api/auth/status');
@@ -2591,6 +2615,9 @@
           state.isOwner = Boolean(d.is_owner);
           state.role = d.role || 'guest';
           state.currentUser = d.user || null;
+          state.assistantName = (d.user && d.user.assistant_name) || 'زميل';
+          applyAssistantName(state.assistantName);
+          maybeAskAssistantName();
           if (el('btn-usage')) el('btn-usage').style.display = state.isOwner ? '' : 'none';
           document.body.classList.toggle('is-regular-user', !state.isOwner);
           if (!state.isOwner) document.body.classList.remove('preview-as-user');
@@ -3257,7 +3284,9 @@ ${url}`;
       if (el('reg-submit-btn')) el('reg-submit-btn').onclick = async () => {
         const email = el('reg-email-input').value.trim();
         const password = el('reg-pass-input').value;
-        const { data } = await regPost('/api/auth/register', { email, password });
+        const _termsOk = el('reg-accept-terms') && el('reg-accept-terms').checked;
+        if (!_termsOk) { el('auth-err').textContent = 'لازم توافق على شروط الاستخدام الأول علشان تكمل التسجيل.'; return; }
+        const { data } = await regPost('/api/auth/register', { email, password, accept_terms: true });
         if (data.ok && data.needs_verification) {
           el('auth-err').textContent = '';
           state.regEmail = data.email || email;

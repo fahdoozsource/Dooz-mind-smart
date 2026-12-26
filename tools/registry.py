@@ -26,6 +26,7 @@ class ToolContext:
     user_id: str = "owner"
     user_role: str = "owner"
     event_cb: Callable[[str, dict[str, Any]], None] | None = None
+    assistant_name: str = ""  # batch 4: per-account display name (prompt persona)
 
 
 @dataclass
