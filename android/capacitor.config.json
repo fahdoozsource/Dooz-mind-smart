@@ -5,10 +5,10 @@
   "backgroundColor": "#08131d",
   "server": {
     "androidScheme": "https",
-    "cleartext": false
+    "cleartext": true
   },
   "android": {
-    "allowMixedContent": false,
+    "allowMixedContent": true,
     "backgroundColor": "#08131d"
   },
   "plugins": {
