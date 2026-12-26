@@ -5,15 +5,39 @@
       try {
         const _cap = window.Capacitor;
         if (_cap && _cap.isNativePlatform && _cap.isNativePlatform()) {
-          const _base = String(localStorage.getItem('zimil_server_url') || '').replace(/\/+$/, '');
-          if (_base) {
-            const _origFetch = window.fetch.bind(window);
-            window.fetch = (input, init) => {
-              if (typeof input === 'string' && input.startsWith('/api/')) input = _base + input;
-              return _origFetch(input, init);
-            };
-            window.__zimilApiBase = _base;
-          }
+          const _isBundledUi = (() => {
+            try {
+              return location.protocol === 'file:' || location.protocol === 'capacitor:' ||
+                ((location.protocol === 'https:' || location.protocol === 'http:') &&
+                  (location.hostname === 'localhost' || location.hostname.endsWith('.localhost') || location.hostname === '127.0.0.1') &&
+                  !location.port);
+            } catch (_) { return false; }
+          })();
+          const _zimilBase = () => {
+            try {
+              const _saved = String(localStorage.getItem('zimil_server_url') || '').replace(/\/+$/, '');
+              if (_saved) return _saved;
+            } catch (_) {}
+            // Bundled APK files have no server origin: the owner's Termux server
+            // on this same phone is the safe default. When the WebView already
+            // loaded the UI from a real server URL, keep relative URLs untouched.
+            return _isBundledUi ? 'http://127.0.0.1:8080' : '';
+          };
+          const _origFetch = window.fetch.bind(window);
+          window.fetch = (input, init) => {
+            try {
+              const _baseNow = _zimilBase();
+              if (_baseNow && typeof input === 'string' && input.startsWith('/') && !input.startsWith('//')) {
+                input = _baseNow + input;
+              } else if (_baseNow && input && typeof input === 'object' && typeof input.url === 'string' && input.url.startsWith('/') && !input.url.startsWith('//') && typeof Request !== 'undefined') {
+                input = new Request(_baseNow + input.url, input);
+              }
+            } catch (_) {}
+            return _origFetch(input, init);
+          };
+          try {
+            Object.defineProperty(window, '__zimilApiBase', { configurable: true, get: _zimilBase });
+          } catch (_) { window.__zimilApiBase = _zimilBase(); }
         }
       } catch (e) {}
       const state = {
@@ -1277,6 +1301,20 @@
         const b = el('zimil-offline-banner');
         if (b) b.style.display = show ? 'block' : 'none';
       }
+      let zimilHealthFailures = 0;
+      let zimilHealthInFlight = false;
+      function zimilHealthOk() {
+        zimilHealthFailures = 0;
+        zimilShowOfflineBanner(false);
+        if (zimilOutboxRead().length) setTimeout(zimilFlushOutbox, 600);
+      }
+      function zimilHealthFailed() {
+        zimilHealthFailures = Math.min(zimilHealthFailures + 1, 99);
+        if (zimilHealthFailures >= 2) {
+          el('mode-label').textContent = 'غير متصل';
+          zimilShowOfflineBanner(true);
+        }
+      }
       function zimilOutboxRead() {
         try { const q = JSON.parse(localStorage.getItem('zimil_outbox') || '[]'); return Array.isArray(q) ? q : []; } catch (_) { return []; }
       }
@@ -1298,8 +1336,9 @@
         await sendMessage();
         if (zimilOutboxRead().length) setTimeout(zimilFlushOutbox, 4000);
       }
-      window.addEventListener('online', () => { zimilShowOfflineBanner(false); zimilSyncPack(); setTimeout(zimilFlushOutbox, 800); });
+      window.addEventListener('online', () => { zimilHealthFailures = 0; loadHealth(); zimilSyncPack(); setTimeout(() => { if (zimilOutboxRead().length) zimilFlushOutbox(); }, 800); });
       setInterval(() => { if (navigator.onLine && !state.sending && zimilOutboxRead().length) zimilFlushOutbox(); }, 30000);
+      setInterval(() => { if (document.visibilityState !== 'hidden') loadHealth(); }, 15000);
       setInterval(zimilSyncPack, 5 * 60 * 1000);
       zimilSyncPack();
 
@@ -1534,6 +1573,8 @@
                   }
                 }
                 speakEgyptian(accumulated, false);
+                zimilHealthFailures = 0;
+                zimilShowOfflineBanner(false);
               } else if (eventName === 'error') {
                 throw new Error(payload.error || 'خطأ غير متوقع');
               }
@@ -1562,21 +1603,29 @@
       }
 
       async function loadHealth() {
+        if (zimilHealthInFlight) return;
+        zimilHealthInFlight = true;
+        const _ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const _timer = _ctl ? setTimeout(() => _ctl.abort(), 8000) : null;
         try {
-          const res = await fetch('/health/mind');
-          if (!res.ok) return;
+          const _opts = { cache: 'no-store' };
+          if (_ctl) _opts.signal = _ctl.signal;
+          const res = await fetch('/health/mind', _opts);
+          if (!res.ok) { zimilHealthFailed(); return; }
           const data = await res.json();
           state.mode = data.mode || 'demo';
           el('mode-dot').classList.toggle('live', state.mode === 'live');
           const ver = data.version ? (' • v' + data.version) : '';
           el('mode-label').textContent = (state.mode === 'live' ? 'حي' : 'معاينة') + ver;
-          if (!zimilOutboxRead().length) zimilShowOfflineBanner(false);
+          zimilHealthOk();
           state.pendingLessons = data.pending_lessons || 0;
           el('mem-stats-badge').textContent = (data.verified_lessons !== undefined ? data.verified_lessons : (data.lessons || 0)) + ' موثّق';
           el('btn-memory').textContent = state.pendingLessons > 0 ? ('الذاكرة (' + state.pendingLessons + ')') : 'الذاكرة';
         } catch (err) {
-          el('mode-label').textContent = 'غير متصل';
-          zimilShowOfflineBanner(true);
+          zimilHealthFailed();
+        } finally {
+          if (_timer) clearTimeout(_timer);
+          zimilHealthInFlight = false;
         }
       }
 
