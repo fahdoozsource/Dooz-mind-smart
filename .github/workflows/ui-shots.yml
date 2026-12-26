@@ -1,0 +1,46 @@
+name: ZiMiL UI screenshots (phone widths)
+
+# Record 29: "ZiMiL's eyes" — capture the real UI at 360/390/430px widths with
+# Playwright and measure actual horizontal overflow in the rendered layout.
+# Runs manually (Actions tab -> Run workflow) and automatically on main when
+# UI files change. A red run means overflow was found; screenshots are kept
+# as artifacts for visual review either way.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ui/**'
+      - 'scripts/ui_shot.py'
+      - 'scripts/design_audit.py'
+
+permissions:
+  contents: read
+
+jobs:
+  ui-shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Playwright + Chromium
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+
+      - name: Capture UI at phone widths + measure overflow
+        run: python3 scripts/ui_shot.py --out shots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zimil-ui-shots
+          path: shots/
+          retention-days: 14

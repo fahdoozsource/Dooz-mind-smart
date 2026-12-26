@@ -1961,7 +1961,7 @@ header.arena-header::after {
    compose with any existing centering transforms instead of replacing them. */
 body.z-light {
   --bg: #e9f4fb; --panel: #ffffff; --panel-2: #f1f8fe; --surface: #ffffff;
-  --border: #bcdcf2; --text: #0a2e45; --muted: #55788f;
+  --border: #bcdcf2; --text: #0a2e45; --muted: #4a6d82;
   --shadow: 0 12px 32px rgba(36, 127, 165, 0.18);
 }
 #chat-box { max-width: 880px; margin-inline-start: auto; margin-inline-end: auto; }
