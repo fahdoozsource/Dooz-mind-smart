@@ -549,12 +549,21 @@ def make_handler(app_state: DoozAppState):
                 return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_flag}"
             return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={30 * 86400}{secure_flag}"
 
+        def _trusted_client_ip(self) -> str:
+            # Record 26: CF-Connecting-IP is trusted only when CF-Ray is also
+            # present (the Cloudflare edge sets it on every proxied request).
+            # A directly exposed server must not let callers spoof their IP
+            # to dodge rate limits / cooldown keys.
+            if self.headers.get("CF-Ray") and self.headers.get("CF-Connecting-IP"):
+                return str(self.headers.get("CF-Connecting-IP")).strip()
+            return str(self.client_address[0] if self.client_address else "") or ""
+
         def _owner_device_fp(self) -> str:
             ua = (self.headers.get("User-Agent") or "").strip()
             return hashlib.sha256(ua.encode("utf-8", "ignore")).hexdigest()[:32] if ua else ""
 
         def _bio_cooldown_key(self) -> str:
-            return self._owner_device_fp() + "|" + (self.headers.get("CF-Connecting-IP") or "")
+            return self._owner_device_fp() + "|" + self._trusted_client_ip()
 
         def _guest_mode_here(self) -> dict[str, Any] | None:
             """Active guest config IF it targets this device, else None."""
@@ -1786,7 +1795,7 @@ def make_handler(app_state: DoozAppState):
                 if len(msg) > 600:
                     self._send_json({"ok": False, "error": "الرسالة طويلة جداً للضيف (الحد 600 حرف)."}, 400)
                     return
-                client_ip = str(self.headers.get("CF-Connecting-IP") or self.client_address[0] or "anon")
+                client_ip = self._trusted_client_ip() or "anon"
                 import os as _os
                 rpm = max(3, min(60, int(_os.environ.get("DOOZ_GUEST_RPM") or "12")))
                 now_ts = time.time()

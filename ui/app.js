@@ -3504,3 +3504,55 @@ ${url}`;
 
       boot();
     })();
+
+/* Record 26: Claude design-proposal wiring — visible tools button, sidebar account row,
+   sky light theme, and فانوس state helpers on top of the existing avatar engine. */
+(function () {
+  function ready(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else fn();
+  }
+  ready(function () {
+    const byId = (id) => document.getElementById(id);
+    const clickProxy = (id) => { const el = byId(id); if (el) el.click(); };
+
+    const toolsBtn = byId('btn-tools-visible');
+    if (toolsBtn) toolsBtn.onclick = () => clickProxy('btn-tools');
+
+    const accBtn = byId('drawer-account-btn');
+    if (accBtn) accBtn.onclick = () => {
+      document.querySelectorAll('.drawer, .modal').forEach((n) => n.classList.remove('open'));
+      clickProxy('btn-account');
+    };
+
+    const themeBtn = byId('btn-theme-toggle');
+    function applyTheme(light) {
+      document.body.classList.toggle('z-light', !!light);
+      if (themeBtn) themeBtn.textContent = light ? '🌙' : '☀️';
+    }
+    let savedLight = false;
+    try { savedLight = localStorage.getItem('zimil_light') === '1'; } catch (_) {}
+    applyTheme(savedLight);
+    if (themeBtn) themeBtn.onclick = () => {
+      const now = !document.body.classList.contains('z-light');
+      applyTheme(now);
+      try { localStorage.setItem('zimil_light', now ? '1' : '0'); } catch (_) {}
+    };
+
+    /* فانوس: public state helper + shrink once the conversation is underway */
+    window.zimilFanoos = function (state) {
+      try {
+        if (window.ZimilAvatar && window.ZimilAvatar.setState) window.ZimilAvatar.setState(state);
+      } catch (_) {}
+    };
+    function maybeShrink() {
+      const stage = byId('zimil-stage');
+      const chatBox = byId('chat-box');
+      if (stage && chatBox && chatBox.children.length > 6) stage.classList.add('za-mini');
+    }
+    const liveBtn = byId('btn-live-voice-open');
+    if (liveBtn) liveBtn.addEventListener('click', () => { window.zimilFanoos('listening'); maybeShrink(); });
+    const sendBtn = byId('send-btn');
+    if (sendBtn) sendBtn.addEventListener('click', () => setTimeout(maybeShrink, 400));
+  });
+})();
