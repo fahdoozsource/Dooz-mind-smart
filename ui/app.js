@@ -1298,8 +1298,106 @@
         await sendMessage();
         if (zimilOutboxRead().length) setTimeout(zimilFlushOutbox, 4000);
       }
-      window.addEventListener('online', () => { zimilShowOfflineBanner(false); setTimeout(zimilFlushOutbox, 800); });
+      window.addEventListener('online', () => { zimilShowOfflineBanner(false); zimilSyncPack(); setTimeout(zimilFlushOutbox, 800); });
       setInterval(() => { if (navigator.onLine && !state.sending && zimilOutboxRead().length) zimilFlushOutbox(); }, 30000);
+      setInterval(zimilSyncPack, 5 * 60 * 1000);
+      zimilSyncPack();
+
+      // Offline knowledge pack (record 25): while online we cache a compact
+      // per-account pack (verified lessons + profile) so ZiMiL keeps answering
+      // from the user's own saved data with server/internet down. Anything
+      // that truly needs the server is queued and flushed on reconnect.
+      function zimilPackRead() {
+        try { const pk = JSON.parse(localStorage.getItem('zimil_pack') || 'null'); return (pk && Array.isArray(pk.lessons)) ? pk : null; } catch (_) { return null; }
+      }
+      async function zimilSyncPack() {
+        if (!navigator.onLine) return;
+        try {
+          const res = await fetch('/api/offline-pack');
+          if (!res.ok) return;
+          const pack = await res.json();
+          if (pack && pack.ok) {
+            try { localStorage.setItem('zimil_pack', JSON.stringify(pack)); } catch (_) {
+              try { localStorage.setItem('zimil_pack', JSON.stringify(Object.assign({}, pack, { lessons: (pack.lessons || []).slice(0, 60) }))); } catch (_) {}
+            }
+            zimilSyncUpgradeBtn(pack);
+          }
+        } catch (_) {}
+      }
+      function zimilPurgeLocal() {
+        try { localStorage.removeItem('zimil_pack'); } catch (_) {}
+        try { localStorage.removeItem('zimil_outbox'); } catch (_) {}
+      }
+      function zimilNormAr(t) {
+        return String(t || '').toLowerCase().replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+      }
+      function zimilOfflineAnswer(text) {
+        const q = zimilNormAr(text);
+        if (!q) return '';
+        if (/^(سلام|اهلا|هاي|صباح الخير|مساء الخير)/.test(q) || (q.length <= 14 && /(عامل ايه|اخبارك|ازيك|حمدلله|hello|hi)/.test(q))) {
+          return 'أهلاً بيك! 👋 السيرفر فاصل دلوقتي، بس أنا معاك من ذاكرة جهازك — اسألني عن أي معلومة محفوظة عندك (دروسك وملفك جاهزين)، وأي حاجة محتاجة السيرفر هحفظها وتتنفذ أول ما يرجع بكامل القوة.';
+        }
+        const pack = zimilPackRead();
+        if (!pack || !pack.lessons || !pack.lessons.length) return '';
+        const qt = new Set(q.split(' ').filter((w) => w.length > 2));
+        let best = null; let bestScore = 0;
+        for (const l of pack.lessons) {
+          const hay = zimilNormAr((l.title || '') + ' ' + (l.fix || ''));
+          let score = 0;
+          qt.forEach((w) => { if (hay.indexOf(w) >= 0) score += 1; });
+          if (score > bestScore) { bestScore = score; best = l; }
+        }
+        if (best && bestScore >= Math.min(2, qt.size)) {
+          return 'لقيت دي في ذاكرتك المحفوظة على جهازك:\n' + (best.title ? '• ' + best.title + '\n' : '') + (best.fix || '');
+        }
+        return '';
+      }
+      function zimilSyncUpgradeBtn(pack) {
+        const b = el('zimil-name-upgrade');
+        if (!b) return;
+        const nm = (pack && pack.assistant_name) || state.assistantName || '';
+        b.style.display = (nm === 'ZiMiL') ? '' : 'none';
+      }
+      (function _bindNameUpgrade() {
+        const b = el('zimil-name-upgrade');
+        if (!b) return;
+        b.onclick = async () => {
+          if (!window.confirm('«ZiMiLK DoOoZ» اسم نهائي — ما ينفعش يرجع بعده لـ ZiMiL أبداً (إلا بحذف الحساب). متأكد؟')) return;
+          try {
+            const { data } = await regPost('/api/auth/assistant-name', { name: 'ZiMiLK DoOoZ' });
+            if (data && data.ok) {
+              state.assistantName = 'ZiMiLK DoOoZ';
+              applyAssistantName('ZiMiLK DoOoZ');
+              b.style.display = 'none';
+              toast('تم — اسم المساعد دلوقتي ZiMiLK DoOoZ (نهائي).');
+            }
+          } catch (_) { toast('حصلت مشكلة — جرّب تاني.'); }
+        };
+      })();
+      // Owner power auto-off (record 25): idle 10 minutes, or the page is
+      // closed/reloaded/hidden away -> revoke the owner session server-side
+      // and wipe local owner-scoped data (pack + outbox).
+      (function _ownerAutoOff() {
+        let _idleTimer = null;
+        const _reset = () => {
+          if (_idleTimer) clearTimeout(_idleTimer);
+          _idleTimer = setTimeout(async () => {
+            if (state.isOwner) {
+              try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+              zimilPurgeLocal();
+              location.reload();
+            }
+          }, 10 * 60 * 1000);
+        };
+        ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, _reset, { passive: true }));
+        _reset();
+        window.addEventListener('pagehide', () => {
+          if (state.isOwner) {
+            try { navigator.sendBeacon('/api/auth/logout', ''); } catch (_) {}
+            zimilPurgeLocal();
+          }
+        });
+      })();
 
       async function sendMessage() {
         const text = promptInput.value.trim();
@@ -1329,6 +1427,7 @@
           if (ownerSwitch === 'off') {
             addMessageElement('model', '👤 تمام — رجعنا لوضع المستخدم. بمسح جلسة المالك من الجهاز دلوقتي (بياناتك محفوظة على السيرفر أماناً).');
             await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+            zimilPurgeLocal();
             state.activeMessages = []; state.chats = []; state.githubRepo = '';
             updateGithubBadge();
             renderWelcome();
@@ -1443,9 +1542,14 @@
           await loadChats(false);
         } catch (err) {
           if (err && err.name === 'TypeError') {
-            zimilQueueOffline(text);
             zimilShowOfflineBanner(true);
-            botRef.bubble.textContent = '⚠️ السيرفر فاصل دلوقتي — حفظت طلبك وهيتنفذ أول ما السيرفر يرجع لوحده (في انتظار التنفيذ: ' + zimilOutboxRead().length + ').';
+            const _off = zimilOfflineAnswer(text);
+            if (_off) {
+              botRef.bubble.textContent = _off + '\n\n(من ذاكرة جهازك الأوفلاين — السيرفر فاصل دلوقتي، وكل بياناتك هتتحدث أول ما يرجع.)';
+            } else {
+              zimilQueueOffline(text);
+              botRef.bubble.textContent = '⚠️ السيرفر فاصل دلوقتي — طلبك محتاج السيرفر فحفظته، وهيتنفذ بكامل القوة أول ما يرجع لوحده (في انتظار التنفيذ: ' + zimilOutboxRead().length + '). اسألني عن أي معلومة محفوظة عندك في الوقت ده.';
+            }
           } else {
             botRef.bubble.textContent = err.message || 'حصل خطأ في الاتصال بالسيرفر.';
           }
@@ -2655,6 +2759,8 @@
           state.currentUser = d.user || null;
           state.assistantName = (d.user && d.user.assistant_name) || 'ZiMiL';
           applyAssistantName(state.assistantName);
+          zimilSyncUpgradeBtn({ assistant_name: state.assistantName });
+          zimilSyncPack();
           maybeAskAssistantName();
           if (el('btn-usage')) el('btn-usage').style.display = state.isOwner ? '' : 'none';
           document.body.classList.toggle('is-regular-user', !state.isOwner);
@@ -2914,6 +3020,7 @@
       el('open-login-btn').onclick = () => openModal('modal-auth');
       el('logout-btn').onclick = async () => {
         await fetch('/api/auth/logout', { method: 'POST' });
+        zimilPurgeLocal();
         el('owner-mem-panel').classList.remove('show');
         state.activeMessages = [];
         state.chats = [];

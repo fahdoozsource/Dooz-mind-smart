@@ -21,6 +21,7 @@ _AUTH_LOCK = threading.RLock()
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
 _PBKDF2_ROUNDS = 200_000
 SESSION_TTL_SECONDS = 30 * 86400  # 30 days
+OWNER_SESSION_TTL_SECONDS = 6 * 3600  # record 25: owner power sessions are short-lived
 # Record 17 (Fahd): a registered USER account inactive for a full year is wiped
 # (account + chats + profile) — reinstalling later starts completely fresh.
 USER_INACTIVITY_TTL_SECONDS = 365 * 86400
@@ -369,9 +370,10 @@ class AuthStore:
                     return None
                 token = secrets.token_urlsafe(32)
                 conn.execute("DELETE FROM auth_sessions WHERE expires_at < ?", (now,))
+                _ttl = OWNER_SESSION_TTL_SECONDS if row["role"] == "owner" else SESSION_TTL_SECONDS
                 conn.execute(
                     "INSERT INTO auth_sessions(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                    (_hash_token(token), row["id"], now, now + SESSION_TTL_SECONDS),
+                    (_hash_token(token), row["id"], now, now + _ttl),
                 )
                 conn.execute("UPDATE auth_users SET last_seen_at = ? WHERE id = ?", (now, row["id"]))
                 conn.commit()
@@ -434,13 +436,19 @@ class AuthStore:
         return name if name in ASSISTANT_NAMES else ASSISTANT_NAMES[0]
 
     def set_assistant_name(self, user_id: str, name: str) -> str:
-        """Store the one-time assistant-name choice for an account.
-        Locks after the first successful set («يُسأل مرة واحدة»)."""
+        """Store the per-account assistant-name choice (Fahd record 25).
+
+        Rule: the base name («ZiMiL») is a soft choice — it may later be
+        upgraded, exactly once, to the second name («ZiMiLK DoOoZ»). The
+        second name is FINAL: once chosen it can never be changed (only a
+        deleted-and-recreated account can pick again).
+        """
         chosen = str(name or "").strip()
         if chosen not in ASSISTANT_NAMES:
             raise ValueError(
                 f"اسم المساعد لازم يكون «{ASSISTANT_NAMES[0]}» أو «{ASSISTANT_NAMES[1]}»."
             )
+        base, final = ASSISTANT_NAMES[0], ASSISTANT_NAMES[1]
         uid = str(user_id or "")
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
@@ -449,7 +457,12 @@ class AuthStore:
                 ).fetchone()
                 if not row:
                     raise ValueError("الحساب مش موجود.")
-                if str(row["assistant_name"] or ""):
+                current = str(row["assistant_name"] or "")
+                if current == final:
+                    raise ValueError("«ZiMiLK DoOoZ» اسم نهائي لهذا الحساب — ما يتغيرش أبداً.")
+                if current == base and chosen == base:
+                    return base  # re-picking the base name is a harmless no-op
+                if current == base and chosen != final:
                     raise ValueError("اسم المساعد اتحدد من قبل لهذا الحساب.")
                 conn.execute("UPDATE auth_users SET assistant_name = ? WHERE id = ?", (chosen, uid))
                 conn.commit()
@@ -638,7 +651,7 @@ class AuthStore:
                 conn.commit()
                 return cur.rowcount > 0
 
-    def create_session_for_user(self, user_id: str) -> str:
+    def create_session_for_user(self, user_id: str, ttl_seconds: float = SESSION_TTL_SECONDS) -> str:
         """Issue a fresh session token for an already-created user."""
         token = secrets.token_urlsafe(32)
         now = time.time()
@@ -646,7 +659,7 @@ class AuthStore:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 conn.execute(
                     "INSERT INTO auth_sessions(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                    (_hash_token(token), user_id, now, now + SESSION_TTL_SECONDS),
+                    (_hash_token(token), user_id, now, now + float(ttl_seconds)),
                 )
                 conn.commit()
         return token

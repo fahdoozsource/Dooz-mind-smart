@@ -24,9 +24,30 @@ while true; do
     continue
   fi
 
-  # Keep local Zimil server alive
+  # Keep local Zimil server alive + Telegram-alert the owner when it died & recovered (record 25)
   if ! pgrep -f '[p]ython3 web_app.py' >/dev/null 2>&1; then
+    touch data/.zimil_was_down
     DOOZ_HOST="${DOOZ_HOST:-127.0.0.1}" DOOZ_PORT="${DOOZ_PORT:-8080}" bash scripts/start.sh >> data/boot.log 2>&1 || true
+  elif [ -f data/.zimil_was_down ]; then
+    rm -f data/.zimil_was_down
+    python3 - <<'PYEOF' >> data/watchdog.log 2>&1 || true
+import json, urllib.request
+vals = {}
+try:
+    for line in open(".env", encoding="utf-8"):
+        line = line.strip()
+        if "=" in line and not line.startswith("#"):
+            k, v = line.split("=", 1)
+            vals[k.strip()] = v.strip()
+except Exception:
+    vals = {}
+tok = vals.get("TELEGRAM_BOT_TOKEN", "")
+chat = vals.get("TELEGRAM_OWNER_CHAT_ID", "")
+if tok and chat:
+    body = json.dumps({"chat_id": chat, "text": "⚠️ سيرفر ZiMiL كان واقع ورجع شغال دلوقتي تلقائياً (الواتش دوج)."}).encode()
+    req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=body, headers={"Content-Type": "application/json"})
+    urllib.request.urlopen(req, timeout=15).read()
+PYEOF
   fi
 
   # Keep Telegram poller alive (record 24: a silent bot usually = dead poller)

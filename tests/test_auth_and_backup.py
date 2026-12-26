@@ -613,13 +613,17 @@ class TestAssistantNameStore(unittest.TestCase):
         user = self.auth.user_by_email("old-db@example.com")
         self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiL"), "ZiMiL")
         self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiL")
-        with self.assertRaises(ValueError):
-            self.auth.set_assistant_name(user["id"], "ZiMiLK DoOoZ")
+        # base name re-pick is a no-op; the final name is a one-way upgrade
+        self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiL"), "ZiMiL")
+        self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiLK DoOoZ"), "ZiMiLK DoOoZ")
+        self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiLK DoOoZ")
         with self.assertRaises(ValueError):
             self.auth.set_assistant_name(user["id"], "ZiMiL")
+        with self.assertRaises(ValueError):
+            self.auth.set_assistant_name(user["id"], "ZiMiLK DoOoZ")
         # survives a store reopen; a missing account cannot be given a name
         reopened = AuthStore(self.db)
-        self.assertEqual(reopened.assistant_name(user["id"]), "ZiMiL")
+        self.assertEqual(reopened.assistant_name(user["id"]), "ZiMiLK DoOoZ")
         with self.assertRaises(ValueError):
             reopened.set_assistant_name("u_missing", "ZiMiL")
 
@@ -662,6 +666,38 @@ class TestPersistentLockouts(unittest.TestCase):
         reopened = AuthStore(self.db)
         self.assertGreater(reopened.bio_cooldown_until("fp-device|203.0.113.9"), _time.time())
         self.assertEqual(reopened.bio_cooldown_until("unknown-key"), 0.0)
+
+
+class TestDriveBackupCollect(unittest.TestCase):
+    """Record 25: the automatic Drive project backup must never pack secrets."""
+
+    def test_collect_excludes_secrets_and_databases(self) -> None:
+        import importlib.util
+        import tempfile
+        from pathlib import Path as _P
+
+        spec = importlib.util.spec_from_file_location(
+            "zimil_drive_backup_script",
+            _P(__file__).resolve().parent.parent / "scripts" / "drive_backup.py",
+        )
+        self.assertIsNotNone(spec)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as td:
+            root = _P(td)
+            (root / ".env").write_text("SECRET=1", encoding="utf-8")
+            (root / ".env.example").write_text("EXAMPLE=", encoding="utf-8")
+            (root / "allowed_external").mkdir()
+            (root / "allowed_external" / "vault.env").write_text("K=1", encoding="utf-8")
+            (root / "data").mkdir()
+            (root / "data" / "mind.sqlite3").write_text("x", encoding="utf-8")
+            (root / "code.py").write_text("x = 1", encoding="utf-8")
+            names = {p.relative_to(root).as_posix() for p in mod._collect_files(root)}
+        self.assertIn(".env.example", names)
+        self.assertIn("code.py", names)
+        self.assertNotIn(".env", names)
+        self.assertNotIn("allowed_external/vault.env", names)
+        self.assertFalse(any(n.endswith(".sqlite3") for n in names))
 
 
 if __name__ == "__main__":

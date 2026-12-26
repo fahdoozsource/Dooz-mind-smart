@@ -152,20 +152,22 @@ class TestSecurityGate(_SecurityGateServerCase):
         with self.assertRaises(ValueError):
             self.state.auth.set_assistant_name("u_missing", "ZiMiL")
         self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiL"), "ZiMiL")
-        self.assertEqual(self.state.auth.assistant_name(uid), "ZiMiL")
+        self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiL"), "ZiMiL")  # base re-pick = no-op
+        self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiLK DoOoZ"), "ZiMiLK DoOoZ")  # one-way upgrade
+        self.assertEqual(self.state.auth.assistant_name(uid), "ZiMiLK DoOoZ")
         with self.assertRaises(ValueError):
-            self.state.auth.set_assistant_name(uid, "ZiMiLK DoOoZ")
+            self.state.auth.set_assistant_name(uid, "ZiMiL")  # final name never changes back
 
-        # HTTP endpoint agrees: a locked choice is refused with 400.
+        # HTTP endpoint agrees: a final choice is refused with 400.
         token = self.state.auth.create_session_for_user(uid)
         cookie = f"{SESSION_COOKIE_NAME}={token}"
         status, text, _ = self._req(
             "/api/auth/assistant-name", method="POST",
-            body={"name": "ZiMiLK DoOoZ"}, headers={"Cookie": cookie},
+            body={"name": "ZiMiL"}, headers={"Cookie": cookie},
         )
         self.assertEqual(status, 400, text)
 
-        # A fresh account chooses once through the endpoint, then locks.
+        # A fresh account: base first (still changeable), then the final name locks.
         user2 = self.state.auth.create_self_user("second@example.com", "user-pass-123")
         token2 = self.state.auth.create_session_for_user(user2["id"])
         cookie2 = f"{SESSION_COOKIE_NAME}={token2}"
@@ -178,9 +180,92 @@ class TestSecurityGate(_SecurityGateServerCase):
             "/api/auth/assistant-name", method="POST",
             body={"name": "ZiMiLK DoOoZ"}, headers={"Cookie": cookie2},
         )
+        self.assertEqual(status, 200, text)
+        status, text, _ = self._req(
+            "/api/auth/assistant-name", method="POST",
+            body={"name": "ZiMiL"}, headers={"Cookie": cookie2},
+        )
         self.assertEqual(status, 400, text)
-        self.assertEqual(self.state.auth.assistant_name(user2["id"]), "ZiMiL")
+        self.assertEqual(self.state.auth.assistant_name(user2["id"]), "ZiMiLK DoOoZ")
 
+    def test_offline_pack_requires_login_and_carries_lessons(self) -> None:
+        from auth import SESSION_COOKIE_NAME
+
+        status, text, _ = self._setup_owner()
+        self.assertEqual(status, 200, text)
+
+        # with an owner account present, anonymous callers get no pack
+        status, text, _ = self._req("/api/offline-pack")
+        self.assertEqual(status, 401, text)
+
+        self.state.memory.save_lesson(
+            "network", "WiFi drops at night", "router reboots daily", "enable scheduled restart",
+            status="verified",
+        )
+        owner = self.state.auth.get_owner()
+        token = self.state.auth.create_session_for_user(owner["id"])
+        cookie = f"{SESSION_COOKIE_NAME}={token}"
+        status, text, _ = self._req("/api/offline-pack", headers={"Cookie": cookie})
+        self.assertEqual(status, 200, text)
+        pack = json.loads(text)
+        self.assertTrue(pack.get("ok"))
+        self.assertEqual(pack.get("assistant_name"), "ZiMiL")
+        titles = [str(it.get("title") or "") for it in pack.get("lessons") or []]
+        self.assertIn("WiFi drops at night", titles)
+
+    def test_voice_enroll_open_to_regular_user_own_account(self) -> None:
+        from auth import SESSION_COOKIE_NAME
+
+        status, text, _ = self._setup_owner()
+        self.assertEqual(status, 200, text)
+        user = self.state.auth.create_self_user("voiceuser@example.com", "user-pass-123")
+        token = self.state.auth.create_session_for_user(user["id"])
+        cookie = f"{SESSION_COOKIE_NAME}={token}"
+        mine = {
+            "f0_hz": 110, "zcr": 0.08, "rms": 0.12, "centroid_hz": 1400,
+            "bands": [9.0, 8.0, 7.0, 2.0, 1.5, 1.2, 1.0, 1.0, 0.8, 0.8, 0.6, 0.6, 0.5, 0.5, 0.4, 0.4],
+            "syllables_per_sec": 3.0, "duration_s": 2.0, "periodicity": 0.85, "pitch_stability": 0.9,
+        }
+        alien = {
+            "f0_hz": 320, "zcr": 0.3, "rms": 0.05, "centroid_hz": 4200,
+            "bands": [0.4, 0.4, 0.5, 0.6, 1.0, 1.5, 2.5, 5.0, 7.0, 8.0, 9.0, 8.5, 7.0, 5.0, 3.0, 2.0],
+            "syllables_per_sec": 4.5, "duration_s": 2.0, "periodicity": 0.3, "pitch_stability": 0.4,
+        }
+        # a regular user enrolls + locks on their OWN account (records 24/25)
+        status, text, _ = self._req(
+            "/api/voice/enroll", method="POST",
+            body={"features": mine, "mood": "normal"}, headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 200, text)
+        self.assertTrue(json.loads(text).get("ok"))
+        status, text, _ = self._req(
+            "/api/voice/lock", method="POST",
+            body={"enabled": True, "threshold": 0.85}, headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 200, text)
+        self.assertTrue(json.loads(text)["settings"]["lock_enabled"])
+        # own voice matches; a stranger's voice is refused (Fahd: «لو حد غير المستخدم ميردش عليه»)
+        status, text, _ = self._req(
+            "/api/voice/verify", method="POST", body={"features": mine}, headers={"Cookie": cookie}
+        )
+        self.assertEqual(status, 200, text)
+        self.assertTrue(json.loads(text).get("matched"))
+        status, text, _ = self._req(
+            "/api/voice/verify", method="POST", body={"features": alien}, headers={"Cookie": cookie}
+        )
+        self.assertEqual(status, 200, text)
+        verdict = json.loads(text)
+        self.assertFalse(verdict.get("matched"))
+        self.assertFalse(verdict.get("speaker_is_owner"))
+        # anonymous cannot enroll or lock (global auth gate)
+        status, text, _ = self._req(
+            "/api/voice/enroll", method="POST", body={"features": mine}
+        )
+        self.assertEqual(status, 401, text)
+        status, text, _ = self._req(
+            "/api/voice/lock", method="POST", body={"enabled": True}
+        )
+        self.assertEqual(status, 401, text)
 
 if __name__ == "__main__":
     unittest.main()
