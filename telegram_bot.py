@@ -179,6 +179,30 @@ def _transcribe_gemini(audio_bytes: bytes, ext: str, api_key: str) -> str:
     return " ".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip()
 
 
+def convert_audio_to_wav16(audio_bytes: bytes, ext: str = ".ogg") -> bytes | None:
+    """Convert a Telegram voice note (ogg/opus) to 16kHz mono 16-bit WAV bytes.
+
+    Uses the system `ffmpeg` when present (installed on the owner's Termux);
+    returns None silently otherwise so passive voice learning never breaks chat.
+    """
+    import shutil
+    import subprocess
+
+    ff = shutil.which("ffmpeg")
+    if not ff or not audio_bytes:
+        return None
+    try:
+        proc = subprocess.run(
+            [ff, "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "wav", "pipe:1"],
+            input=audio_bytes, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25,
+        )
+        if proc.returncode == 0 and len(proc.stdout) > 2048:
+            return proc.stdout
+    except Exception:
+        return None
+    return None
+
+
 def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, str]:
     _log = logging.getLogger(__name__)
     groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
@@ -200,12 +224,16 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
     return "", "none"
 
 
-def send_telegram_reply(token: str, chat_id: str, text: str) -> bool:
+def send_telegram_reply(token: str, chat_id: str, text: str, reply_markup: dict | None = None) -> bool:
     if not token or not chat_id or not text:
         return False
     from privacy_shield import strip_telegram_markdown
     clean = strip_telegram_markdown(text)[:3800]
-    res = _tg_api_json(token, "sendMessage", {"chat_id": chat_id, "text": clean}, timeout=8)
+    payload: dict[str, Any] = {"chat_id": chat_id, "text": clean}
+    if isinstance(reply_markup, dict) and reply_markup.get("inline_keyboard"):
+        # e.g. a WebApp button that opens the ZiMiL page (camera+mic) inside Telegram.
+        payload["reply_markup"] = reply_markup
+    res = _tg_api_json(token, "sendMessage", payload, timeout=8)
     return bool(res.get("ok"))
 
 
@@ -254,8 +282,13 @@ def extract_telegram_input(msg_obj: dict[str, Any], bot_token: str) -> dict[str,
                 "error_reply": "وصلتني رسالتك الصوتية، لكن TELEGRAM_BOT_TOKEN غير مضبوط على السيرفر لتحميلها.",
             }
         tmp_path = None
+        audio_b64 = ""
         try:
             audio_bytes, ext = _download_voice_bytes(bot_token, str(voice["file_id"]))
+            if len(audio_bytes) <= 1_500_000:
+                # Kept (bounded) so the server can passively learn the owner's
+                # voiceprint from real conversation — never persisted on devices.
+                audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
             with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tf:
                 tf.write(audio_bytes)
                 tmp_path = Path(tf.name)
@@ -272,5 +305,5 @@ def extract_telegram_input(msg_obj: dict[str, Any], bot_token: str) -> dict[str,
                 "input_type": "voice",
                 "error_reply": "وصلتني رسالتك الصوتية لكن مفيش مفتاح تفريغ صوت متاح حالياً (GROQ_API_KEY أو GEMINI_API_KEY).",
             }
-        return {"ok": True, "chat_id": chat_id, "text": transcript[:600], "input_type": "voice", "stt": stt}
+        return {"ok": True, "chat_id": chat_id, "text": transcript[:600], "input_type": "voice", "stt": stt, "audio_b64": audio_b64}
     return {"ok": False, "ignored": True}

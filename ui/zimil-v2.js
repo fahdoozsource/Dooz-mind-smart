@@ -1554,6 +1554,7 @@
           <button type="button" id="zlive-auto-btn" class="btn-secondary" style="display:none;">⏱ وصف تلقائي</button>
           <button type="button" id="zlive-vid-stop" class="btn-secondary" style="display:none;">⏹ إيقاف</button>
           <button type="button" id="zlive-resume" class="btn-secondary">🔄 استكمال</button>
+          <button type="button" id="zlive-wake-btn" class="btn-secondary">👂 رد يا زميل</button>
           <button type="button" id="zlive-stop-talk" class="btn-secondary">✋ قاطع</button>
           <button type="button" id="zlive-close" class="btn-danger">إنهاء</button>
         </div>
@@ -1712,6 +1713,7 @@
 
       // Live Voice Conversation Overlay (v2.4.4 FIXED: uses real POST /chat, interim captions, 3 orb states & real barge-in!)
       let liveRec = null;
+      let liveLastSpeech = Date.now();  // record 25: 60s silence closes the live session
       let liveActive = false;
       let liveBusy = false;
       function setLiveOrb(mode) {
@@ -1722,24 +1724,141 @@
       }
       function stopLiveSpeech() {
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+        try { if (liveAudio) liveAudio.pause(); } catch (_) {}
+        try { liveSpeechId++; } catch (_) {}
         setLiveOrb('listening');
       }
-      function speakLiveReply(replyTxt) {
-        if (!window.speechSynthesis || !liveActive) {
-          setLiveOrb('listening');
-          if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم تاني...';
-          return;
+      let liveAudio = null;
+      let liveSpeechId = 0;
+      function liveSpeechDone() {
+        setLiveOrb('listening');
+        if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم...';
+      }
+      function liveSpeechStarted() {
+        setLiveOrb('speaking');
+        zEl('zlive-status').textContent = 'بيتكلم — قاطعني في أي وقت!';
+      }
+      // Browsers cut long utterances, so the fallback speaks sentence by sentence.
+      function speakInSentences(text, id) {
+        if (!window.speechSynthesis) { liveSpeechDone(); return; }
+        const parts = text.match(/[^.!?؟\n]{1,180}[.!?؟\n]*/g) || [text];
+        const lang = /[\u0600-\u06FF]/.test(text) ? 'ar-EG' : 'en-US';
+        parts.forEach((part, i) => {
+          const u = new SpeechSynthesisUtterance(part);
+          u.lang = lang;
+          u.onstart = liveSpeechStarted;
+          if (i === parts.length - 1) u.onend = u.onerror = () => { if (id === liveSpeechId) liveSpeechDone(); };
+          window.speechSynthesis.speak(u);
+        });
+      }
+      // Same server voice as the chat; the browser voice is only the fallback.
+      async function speakLiveReply(replyTxt) {
+        if (!liveActive) { liveSpeechDone(); return; }
+        const id = ++liveSpeechId;
+        try {
+          const res = await fetch('/api/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: replyTxt.slice(0, 900) }),
+          });
+          if (!res.ok) throw new Error('tts ' + res.status);
+          const url = URL.createObjectURL(await res.blob());
+          if (id !== liveSpeechId) return URL.revokeObjectURL(url);
+          liveAudio = new Audio(url);
+          liveAudio.onended = () => { URL.revokeObjectURL(url); if (id === liveSpeechId) liveSpeechDone(); };
+          liveSpeechStarted();
+          await liveAudio.play();
+        } catch (_) {
+          if (id === liveSpeechId) speakInSentences(replyTxt, id);
         }
-        const u = new SpeechSynthesisUtterance(replyTxt);
-        u.lang = /[a-zA-Z]{8,}/.test(replyTxt) && !/[\u0600-\u06FF]/.test(replyTxt) ? 'en-US' : 'ar-EG';
-        u.rate = 1.03;
-        u.onstart = () => { setLiveOrb('speaking'); zEl('zlive-status').textContent = 'بيتكلم — قاطعني في أي وقت!'; };
-        u.onend = () => { setLiveOrb('listening'); if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم...'; };
-        u.onerror = () => { setLiveOrb('listening'); if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم...'; };
-        window.speechSynthesis.speak(u);
       }
       async function sendLiveTurn(said) {
         if (!said || liveBusy) return;
+        // Owner-mode switch inside the live voice conversation (Fahd record 12):
+        // hear «وضع المالك», ask for the secret word (voice or typed), open the gate.
+        const _saidNorm = String(said).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا');
+        const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
+        const _isOwnerReset = _saidNorm.includes('اعاده تعيين') && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz'));
+        const _isGuestOff = _saidNorm.includes('الغاء وضع الضيف') || _saidNorm.includes('خرج من وضع الضيف') || _saidNorm.includes('رجعني من وضع الضيف');
+        // Record 18: dictated scopes («تلفوني هيكون مع صاحبي وخليه يقدر
+        // يستخدم المحادثة والذاكرة بس») — mini-mirror of the server parser.
+        const _gsFound = new Set();
+        let _gsRest = ' ' + _saidNorm + ' ';
+        for (const k of ['محادثة صوتية', 'محادثه صوتيه', 'صوت مباشر', 'مكالمة صوتية']) {
+          if (_gsRest.includes(k)) { _gsFound.add('voice'); _gsRest = _gsRest.split(k).join(' '); }
+        }
+        const _gsMap = {
+          chat: ['محادثة', 'محادثه', 'الشات', 'دردشة', 'دردشه'],
+          memory: ['الذاكرة', 'الذاكره', 'الدروس'],
+          tools: ['الأدوات', 'الادوات', 'ادوات', 'مركز التحكم'],
+          pages: ['الصفحات', 'المواقع', 'الروابط'],
+        };
+        for (const [sc, kws] of Object.entries(_gsMap)) {
+          for (const k of kws) { if (_gsRest.includes(k)) { _gsFound.add(sc); break; } }
+        }
+        const _gscopes = ['chat', 'voice', 'memory', 'tools', 'pages'].filter((s) => _gsFound.has(s));
+        const _lentMark = ['هيكون مع', 'هيكون عند', 'هسيب', 'مع حد', 'مع صاحبي', 'عند صاحبي', 'لصاحبي', 'تليفوني هيكون'].some((m) => _saidNorm.includes(m));
+        const _isGuestOn = !_isGuestOff && (_saidNorm.includes('وضع الضيف') || (_lentMark && _gscopes.length > 0));
+        if (_isGuestOn || _isGuestOff) {
+          const _gmode = _isGuestOff ? 'off' : 'on';
+          const _gNames = { chat: 'المحادثة', voice: 'الصوت المباشر', memory: 'الذاكرة والدروس', tools: 'الأدوات', pages: 'الصفحات' };
+          const gMsg = _isGuestOff
+            ? 'تمام يا فهد 🔓 فك قفل وضع الضيف محتاج تأكيد بصمتك — هفتح نافذة التأكيد دلوقتي.'
+            : (_gscopes.length
+              ? 'تمام يا فهد 🔒 فهمت: اللي معاه التليفون هيقدر يستخدم بس ' + _gscopes.map((s) => _gNames[s] || s).join('، ') + ' — وأي حاجة تانية ممنوعة. هفتح إعدادات وضع الضيف وأحدّدها لك — أكّد ببصمتك وهيشتغل على طول.'
+              : 'تمام يا فهد 🔒 وضع الضيف بيتفعّل من إعدادات المالك: حدّد الأماكن المسموحة وفعّله ببصمتك — هفتحها لك دلوقتي.');
+          zEl('zlive-transcript').textContent = 'ZiMiL: ' + gMsg;
+          zEl('zlive-status').textContent = gMsg;
+          speakLiveReply(gMsg);
+          liveActive = false;
+          try { if (liveRec) liveRec.stop(); } catch (_) {}
+          setTimeout(() => {
+            try { liveOv.classList.remove('open'); } catch (_) {}
+            window.dispatchEvent(new CustomEvent('zimil:guest-mode', { detail: { mode: _gmode, scopes: _gscopes } }));
+          }, 700);
+          return;
+        }
+        const _isOwnerOn = !_isOwnerOff && !_isOwnerReset && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz go'));
+        if (_isOwnerReset) {
+          const resetMsg = 'تمام يا فهد ♻️ إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول مع بعض، وبعدين كود الإيميل، وبعدين التنفيذ — هفتح خانة إعادة التعيين دلوقتي.';
+          zEl('zlive-transcript').textContent = 'ZiMiL: ' + resetMsg;
+          zEl('zlive-status').textContent = resetMsg;
+          speakLiveReply(resetMsg);
+          liveActive = false;
+          try { if (liveRec) liveRec.stop(); } catch (_) {}
+          setTimeout(() => {
+            try { liveOv.classList.remove('open'); } catch (_) {}
+            const m = document.getElementById('modal-auth'); if (m) m.classList.add('open');
+            const ov = document.getElementById('overlay'); if (ov) ov.classList.add('open');
+            const rb = document.getElementById('owner-reset-btn'); if (rb) rb.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            window.dispatchEvent(new CustomEvent('zimil:owner-reset'));
+          }, 700);
+          return;
+        }
+        if (_isOwnerOn) {
+          const askMsg = 'تمام يا فهد 👑 علشان أشغّل وضع المالك: اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض — بص وقول أي حاجة بصوتك، وهأكد الاتنين مع بعض — هفتحهالك دلوقتي.';
+          zEl('zlive-transcript').textContent = 'ZiMiL: ' + askMsg;
+          zEl('zlive-status').textContent = askMsg;
+          speakLiveReply(askMsg);
+          liveActive = false;
+          try { if (liveRec) liveRec.stop(); } catch (_) {}
+          setTimeout(() => {
+            try { liveOv.classList.remove('open'); } catch (_) {}
+            const m = document.getElementById('modal-auth'); if (m) m.classList.add('open');
+            const ov = document.getElementById('overlay'); if (ov) ov.classList.add('open');
+            const ph = document.getElementById('owner-phrase-card'); if (ph) ph.style.display = '';
+            const bc = document.getElementById('owner-cam-btn'); if (bc) bc.click();
+            const inp = document.getElementById('auth-phrase-input'); if (inp) inp.focus();
+          }, 700);
+          return;
+        }
+        if (_isOwnerOff) {
+          const offMsg = 'تمام يا فهد 👤 رجعنا لوضع المستخدم — صلاحيات المالك مقفولة دلوقتي.';
+          zEl('zlive-transcript').textContent = 'ZiMiL: ' + offMsg;
+          zEl('zlive-status').textContent = offMsg;
+          speakLiveReply(offMsg);
+          return;
+        }
         liveBusy = true;
         stopLiveSpeech();
         localStorage.setItem('zimil_live_last_ctx', said);
@@ -1799,6 +1918,7 @@
             if (ev.results[i].isFinal) finalTxt += t + ' ';
             else interim += t;
           }
+          if (interim.trim() || finalTxt.trim()) liveLastSpeech = Date.now();
           if (interim.trim()) {
             zEl('zlive-transcript').textContent = 'بيسمعك: ' + interim.trim();
           }
@@ -1812,8 +1932,18 @@
             zEl('zlive-status').textContent = 'لازم تسمح بإذن الميكروفون من إعدادات المتصفح أولاً.';
           }
         };
-        liveRec.onend = () => { if (liveActive) { setTimeout(() => { try { liveRec.start(); } catch (_) {} }, 180); } };
+        liveRec.onend = () => {
+          if (!liveActive) return;
+          if (Date.now() - liveLastSpeech > 60000) {
+            liveActive = false;
+            try { zEl('zlive-status').textContent = 'سكتّ دقيقة كاملة — قفلت المحادثة. ناديني تاني بـ«رد يا زميل».'; } catch (_) {}
+            try { if (liveOv) liveOv.classList.remove('open'); } catch (_) {}
+            return;
+          }
+          setTimeout(() => { try { liveRec.start(); } catch (_) {} }, 180);
+        };
         setLiveOrb('listening');
+        liveLastSpeech = Date.now();
         zEl('zlive-status').textContent = 'سامعك — اتكلم الآن...';
         try { liveRec.start(); } catch (_) {}
       }
@@ -1920,6 +2050,131 @@
         if (fb) fb.style.display = SR ? 'none' : 'flex';
         startLiveListen();
       };
+      // Hands-free wake: only «رد يا زميل» or «بقولك يا زميل» opens the live session
+      // (browser SpeechRecognition — Chrome/Edge on Android; needs mic grant).
+      let wakeRec = null;
+      let wakeOn = false;
+      function syncWakeBtns() {
+        for (const id of ['btn-wake-word', 'zlive-wake-btn']) {
+          const b = zEl(id);
+          if (b) b.textContent = wakeOn ? '👂 بسمعك… قول «رد يا زميل»' : '👂 شغّل الاستيقاظ «رد يا زميل»';
+        }
+      }
+      function stopWakeWord() {
+        wakeOn = false;
+        try { localStorage.setItem('zimil_wake_on', '0'); } catch (_) {}
+        try { if (wakeRec) wakeRec.stop(); } catch (_) {}
+        wakeRec = null;
+        syncWakeBtns();
+      }
+      async function blobToWavB64(blob) {
+        const _buf = await blob.arrayBuffer();
+        const _Ctx = window.AudioContext || window.webkitAudioContext;
+        const _actx = new _Ctx();
+        try {
+          const audio = await _actx.decodeAudioData(_buf.slice(0));
+          const ch = audio.getChannelData(0);
+          const sr = audio.sampleRate;
+          const bytes = new Uint8Array(44 + ch.length * 2);
+          const dv = new DataView(bytes.buffer);
+          const wstr = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+          wstr(0, 'RIFF'); dv.setUint32(4, 36 + ch.length * 2, true); wstr(8, 'WAVEfmt ');
+          dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+          dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true);
+          dv.setUint16(34, 16, true); wstr(36, 'data'); dv.setUint32(40, ch.length * 2, true);
+          for (let i = 0; i < ch.length; i++) {
+            const v = Math.max(-1, Math.min(1, ch[i]));
+            dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+          }
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          return btoa(bin);
+        } finally { try { _actx.close(); } catch (_) {} }
+      }
+      async function wakeVoiceGate() {
+        // «بصوتي بس» (Fahd): after the wake phrase, record a short sample and
+        // verify the enrolled voiceprint server-side before opening the live
+        // session. No voiceprint enrolled (or any failure) -> text wake wins.
+        let proceed = true;
+        let voiceNote = 'سمعتك ✅ اتكلم…';
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mr = new MediaRecorder(stream);
+          const parts = [];
+          mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+          const stopped = new Promise((res) => { mr.onstop = res; });
+          mr.start();
+          try { zEl('zlive-status').textContent = 'سمعت النداء… بتأكد من صوتك 🎙️'; } catch (_) {}
+          await new Promise((r) => setTimeout(r, 1700));
+          mr.stop();
+          stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+          await stopped;
+          const wav_b64 = await blobToWavB64(new Blob(parts));
+          const resp = await fetch('/api/voice/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wav_b64 }) });
+          const d = await resp.json();
+          if (d && d.enrolled && d.lock_enabled && !d.matched) {
+            proceed = false;
+          } else if (d && d.enrolled && d.matched) {
+            voiceNote = 'صوتك متطابق ✅ اتكلم…';
+          }
+        } catch (_) { proceed = true; }
+        if (proceed) {
+          liveActive = true;
+          liveOv.classList.add('open');
+          try { zEl('zlive-status').textContent = voiceNote; } catch (_) {}
+          startLiveListen();
+        } else {
+          try { zEl('zlive-status').textContent = 'سمعت حد غير صاحب الصوت — فضلت ساكت حفاظاً على الخصوصية.'; } catch (_) {}
+          startWakeWord();
+        }
+      }
+      function startWakeWord() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          try { zEl('zlive-status').textContent = 'كلمة الاستيقاظ محتاجة متصفح فيه تعرف صوتي (Chrome أو Edge على أندرويد).'; } catch (_) {}
+          return;
+        }
+        wakeOn = true;
+        try { localStorage.setItem('zimil_wake_on', '1'); } catch (_) {}
+        wakeRec = new SR();
+        wakeRec.lang = 'ar-EG';
+        wakeRec.continuous = true;
+        wakeRec.interimResults = false;
+        wakeRec.maxAlternatives = 1;
+        wakeRec.onresult = (e) => {
+          let tt = '';
+          for (const r of e.results) { tt += ' ' + r[0].transcript; }
+          const n = String(tt).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه');
+          if (/(^|\s)(رد|بقول\s*ل?ك)\s+يا\s*زميل(?=[\s.,!?؟،]|$)/.test(n)) {
+            stopWakeWord();
+            wakeVoiceGate();
+          }
+        };
+        wakeRec.onend = () => { if (wakeOn && wakeRec) { try { wakeRec.start(); } catch (_) {} } };
+        wakeRec.onerror = (e) => {
+          const err = (e && e.error) || '';
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            stopWakeWord();
+            try { zEl('zlive-status').textContent = 'المايك/التعرف الصوتي مرفوض — اسمح للمتصفح بالميكروفون من إعدادات الجهاز.'; } catch (_) {}
+          }
+        };
+        try { wakeRec.start(); } catch (_) {}
+        syncWakeBtns();
+      }
+      for (const _wid of ['btn-wake-word', 'zlive-wake-btn']) {
+        if (zEl(_wid)) zEl(_wid).onclick = () => { if (wakeOn) stopWakeWord(); else startWakeWord(); };
+      }
+      // Hands-free means hands-free: if the owner left wake-word ON, resume
+      // listening automatically on load (and on first touch if the browser
+      // needed a gesture) — no button press to talk to ZiMiL.
+      try {
+        if (localStorage.getItem('zimil_wake_on') === '1') {
+          const _autoWake = () => { if (!wakeOn) startWakeWord(); };
+          _autoWake();
+          window.addEventListener('pointerdown', _autoWake, { once: true });
+          window.addEventListener('keydown', _autoWake, { once: true });
+        }
+      } catch (_) {}
       if (zEl('zlive-stop-talk')) zEl('zlive-stop-talk').onclick = stopLiveSpeech;
       if (zEl('zlive-resume')) zEl('zlive-resume').onclick = () => {
         const prev = localStorage.getItem('zimil_live_last_ctx') || '';

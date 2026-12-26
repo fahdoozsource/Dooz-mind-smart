@@ -1,5 +1,5 @@
 // TEMPLATE (Phase-2 Android Foreground Service) — Smart Locked-Screen Wake Trigger for ZiMiL.
-// Supports: "يا زميل", "يا زميلي", "إيه يا زميلي", "رد يا زميلي", "يا ZiMiL", "Hey ZiMiL".
+// Supports ONLY: "رد يا زميل" and "بقولك يا زميل" (Fahd batch 4; wake_intent.py is the single source of truth).
 // IMPORTANT: Always gate transcripts through `wake_intent.py` (POST /api/wake/check or offline mirror)
 // so casual friend conversations ("إنت فين يا زميلي", "عامل إيه يا زميلي", "واحد زميلي قالي") stay SILENT!
 package ai.zimil.app

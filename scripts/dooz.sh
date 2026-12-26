@@ -117,6 +117,9 @@ case "$CMD" in
       echo $! > data/tg_poll.pid
       echo "[OK] Background tg-poll auto-synced & running (terminal stays FREE)."
     fi
+    # Record 25: refreshed Drive project backup (quietly skips when Drive
+    # keys are absent; never fails the update)
+    python3 scripts/drive_backup.py --quiet || true
     open_browser_hint
     ;;
   test)
@@ -343,6 +346,9 @@ case "$CMD" in
       fi
     fi
     ;;
+  backup-drive)
+    python3 scripts/drive_backup.py
+    ;;
   help|-h|--help)
     cat << 'EOF'
 dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RTL UI):
@@ -374,6 +380,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server
   dooz test         Run full offline unit test suite
+  dooz backup-drive Upload a fresh project backup zip to Google Drive (record 25)
   dooz restart      Restart server with update check
   dooz status       Show server status and recent logs
   dooz eco          Battery saver: stop tunnel & wake-lock (keeps local Zimil ready)

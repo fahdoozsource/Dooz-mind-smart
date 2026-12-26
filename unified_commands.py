@@ -5,6 +5,196 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+_OWNER_ON_PHRASES = (
+    "وضع المالك",
+    "وضع مالك",
+    "فعل وضع المالك",
+    "شغل وضع المالك",
+    "شغلي وضع المالك",
+    "افتح وضع المالك",
+    "تفعيل وضع المالك",
+    "تشغيل وضع المالك",
+    "owner mode",
+    "وضع دووز",
+    "وضع دوز",
+    "شغل وضع دووز",
+    "فعل وضع دووز",
+    "dooz mode",
+    "fahdooooz go",
+)
+_OWNER_RESET_TARGETS = ("وضع المالك", "وضع مالك", "وضع دووز", "وضع دوز", "fahdooooz go", "fahdooooz")
+
+
+def _owner_webapp_markup() -> dict[str, Any] | None:
+    """Telegram WebApp button opening the ZiMiL page (camera+mic live there).
+
+    Only when PUBLIC_BASE_URL is configured on the server; None otherwise so
+    replies degrade to plain text. Works from any phone/device — the biometric
+    templates live on the server, so the camera of THAT device verifies him.
+    """
+    try:
+        from config import get_public_base_url
+
+        base = get_public_base_url()
+    except Exception:
+        base = ""
+    if not base or not base.startswith(("http://", "https://")):
+        return None
+    return {
+        "inline_keyboard": [
+            [{"text": "📷🎙️ افتح كاميرا ZiMiL هنا", "web_app": {"url": base}}]
+        ]
+    }
+_OWNER_OFF_PHRASES = (
+    "وضع مستخدم",
+    "وضع المستخدم",
+    "ارجع وضع مستخدم",
+    "رجعني وضع مستخدم",
+    "الغاء وضع المالك",
+    "خروج من وضع المالك",
+    "شيل وضع المالك",
+    "user mode",
+)
+# Record 17 (Fahd): lent-phone restriction mode — «وضع الضيف».
+_GUEST_ON_PHRASES = ("وضع الضيف", "فعل وضع الضيف", "شغل وضع الضيف", "تفعيل وضع الضيف", "افتح وضع الضيف")
+_GUEST_OFF_PHRASES = ("الغاء وضع الضيف", "إلغاء وضع الضيف", "خرج من وضع الضيف", "رجعني من وضع الضيف", "الغاء تقييد التليفون")
+
+
+def detect_guest_mode_phrase(text: Any) -> str | None:
+    """«وضع الضيف» on/off — same tolerant matching as the owner-mode detector."""
+    probe = _normalize_ar(text)
+    if not probe:
+        return None
+    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+        if probe.startswith(pre):
+            probe = probe[len(pre):].strip()
+            break
+    for phrases, val in ((_GUEST_OFF_PHRASES, "off"), (_GUEST_ON_PHRASES, "on")):
+        for ph in phrases:
+            pn = _normalize_ar(ph)
+            if probe == pn or probe.startswith(pn + " ") or probe.startswith(pn + "،"):
+                return val
+    if len(probe.split()) <= 6:
+        for phrases, val in ((_GUEST_OFF_PHRASES, "off"), (_GUEST_ON_PHRASES, "on")):
+            for ph in phrases:
+                if _normalize_ar(ph) in probe:
+                    return val
+    return None
+
+
+# Record 18 (Fahd): voice/typed DICTATION of the lent-phone scopes —
+# «تلفوني هيكون مع صاحبي، خليه يقدر يستخدم المحادثة والذاكرة بس، وأي حاجة
+# تانية ممنوع الوصول ليها». The parser reads the allowed places out of the
+# sentence; everything not named stays forbidden (the record-17 gate).
+_GUEST_SCOPE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "chat": ("محادثة", "المحادثة", "الشات", "دردشة", "الكلام مع زميل", "يكلم زميل", "الكتابة لزميل"),
+    "voice": ("محادثة صوتية", "المحادثة الصوتية", "صوت مباشر", "الصوت المباشر", "مكالمة صوتية", "التحدث بصوت"),
+    "memory": ("الذاكرة", "ذاكرة", "الدروس", "درس", "الميموري"),
+    "tools": ("الأدوات", "ادوات", "مركز التحكم", "التحكم"),
+    "pages": ("الصفحات", "صفحات", "المواقع", "الروابط", "الصفحات الإضافية"),
+}
+_GUEST_LENT_MARKERS = (
+    "هيكون مع", "هيكون عند", "هيبقى مع", "هيبقي مع", "هسيب", "هخلي التليفون",
+    "تليفوني هيكون", "تلفوني هيكون", "التليفون هيكون", "التليفون هيبقى",
+    "مع حد", "مع صاحبي", "عند حد", "عند صاحبي", "لصاحبي", "لصاحبتي", "هيكون لحد",
+)
+_GUEST_ALLOW_MARKERS = ("يقدر", "يستخدم", "يستخد", "يوصل", "يفتح", "حدد", "ممنوع", "محظور", "فقط")
+
+
+def parse_guest_scopes(text: Any) -> list[str] | None:
+    """Read the allowed places out of free text (dictated or typed).
+
+    Returns the scopes in canonical GUEST_SCOPES order, or None when the
+    text names none of them. Voice phrases are scrubbed before the chat
+    scan so «محادثة صوتية» counts as voice only, not chat+voice.
+    """
+    probe = _normalize_ar(text)
+    if not probe:
+        return None
+    found: set[str] = set()
+    scrubbed = probe
+    for kw in _GUEST_SCOPE_KEYWORDS["voice"]:
+        nkw = _normalize_ar(kw)
+        if nkw in probe:
+            found.add("voice")
+            scrubbed = scrubbed.replace(nkw, " ")
+    for scope in ("memory", "tools", "pages", "chat"):
+        for kw in _GUEST_SCOPE_KEYWORDS[scope]:
+            if _normalize_ar(kw) in scrubbed:
+                found.add(scope)
+                break
+    if not found:
+        return None
+    order = ("chat", "voice", "memory", "tools", "pages")
+    return [s for s in order if s in found]
+
+
+def detect_guest_dictation(text: Any) -> dict[str, Any] | None:
+    """«تلفوني هيكون مع حد/صاحبي… يقدر يستخدم كذا وكذا بس» — the owner
+    dictates WHICH places the holder may use; the rest stays forbidden.
+    Requires a lent-phone marker + named scopes + an allow/forbid verb."""
+    probe = _normalize_ar(text)
+    if not probe:
+        return None
+    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+        if probe.startswith(pre):
+            probe = probe[len(pre):].strip()
+            break
+    scopes = parse_guest_scopes(text)
+    if not scopes:
+        return None
+    if any(_normalize_ar(m) in probe for m in _GUEST_LENT_MARKERS) and any(
+        _normalize_ar(m) in probe for m in _GUEST_ALLOW_MARKERS
+    ):
+        return {"mode": "on", "scopes": scopes}
+    return None
+
+
+def _normalize_ar(s: str) -> str:
+    import re
+
+    t = str(s or "").strip().lower()
+    t = re.sub(r"[\u064b-\u0652\u0640]", "", t)
+    t = t.replace("إ", "ا").replace("أ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def detect_owner_mode_phrase(text: str) -> str | None:
+    """Detect the two-word owner-switch commands (typed or voice-transcribed).
+
+    Returns 'on' / 'off' / None. 'off' phrases are checked FIRST because
+    «الغاء وضع المالك» contains «وضع المالك». Short wake prefixes
+    («يا زميل», «رد يا زميل») are tolerated; long ordinary chat is left alone.
+    """
+    norm = _normalize_ar(text)
+    if not norm:
+        return None
+    probe = norm
+    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+        if probe.startswith(pre):
+            probe = probe[len(pre):].strip()
+            break
+    # Reset intent (Fahd's exact phrases): «اعاده تعيين (او تعيين) وضع المالك/دووز/fahdooooz go».
+    # Checked BEFORE plain 'on' so «اعاده تعيين وضع المالك» never just enables.
+    if "اعاده تعيين" in probe and any(_normalize_ar(t) in probe for t in _OWNER_RESET_TARGETS):
+        return "reset"
+    for p in _OWNER_OFF_PHRASES:
+        pn = _normalize_ar(p)
+        if probe == pn or probe.startswith(pn + " ") or probe.startswith(pn + "،"):
+            return "off"
+    for p in _OWNER_ON_PHRASES:
+        pn = _normalize_ar(p)
+        if probe == pn or probe.startswith(pn + " ") or probe.startswith(pn + "،"):
+            return "on"
+    if len(probe.split()) <= 6:
+        for p in _OWNER_OFF_PHRASES:
+            if _normalize_ar(p) in probe:
+                return "off"
+        for p in _OWNER_ON_PHRASES:
+            if _normalize_ar(p) in probe:
+                return "on"
+    return None
+
 
 def handle_unified_command(
     text: str,
@@ -13,8 +203,160 @@ def handle_unified_command(
     channel: str = "web",
     user_id: str = "owner",
     is_owner: bool = False,
+    voice_verified: bool | None = None,
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
+
+    # Guest / lent-phone restriction mode (Fahd record 17): owner turns it on
+    # or off from ANY of his channels (Telegram owner chat = remote control);
+    # the lent device then only reaches the owner's allowed scopes.
+    guest_dict = detect_guest_dictation(s)
+    guest_phrase = detect_guest_mode_phrase(s)
+    if guest_dict or guest_phrase:
+        if not is_owner:
+            return {
+                "command": "guest_mode",
+                "channel": channel,
+                "reply": "وضع الضيف يتحكم فيه المالك فقط — أنت دلوقتي مستخدم عادي.",
+            }
+        if voice_verified is False:
+            return {
+                "command": "guest_mode",
+                "channel": channel,
+                "reply": "⛔ الصوت مش صوت المالك — ما نفّذتش وضع الضيف. فعّل بصمة صوتك في ZiMiL أو نفّذ من حساب المالك.",
+            }
+        if guest_phrase == "off":
+            guest_dict = None  # explicit cancel always wins
+        from auth import AuthStore
+
+        _gstore = AuthStore(db_path)
+        _grow = _gstore.get_owner()
+        _goid = str(_grow["id"]) if _grow else "owner"
+        _cur = _gstore.get_guest_mode()
+        if guest_dict or guest_phrase == "on":
+            _target_fp = _gstore.owner_device_fp() or ""
+            _scopes = (
+                list(guest_dict["scopes"])
+                if guest_dict
+                else (parse_guest_scopes(s) or _cur.get("allowed") or ["chat"])
+            )
+            _new = _gstore.set_guest_mode(True, _scopes, _target_fp)
+            _scope_names = {"chat": "المحادثة", "voice": "الصوت المباشر", "memory": "الذاكرة والدروس", "tools": "الأدوات", "pages": "الصفحات"}
+            _allowed_txt = "، ".join(_scope_names.get(x, x) for x in (_new.get("allowed") or [])) or "ولا حاجة"
+            _src_note = " (من إملاءك)" if guest_dict else ""
+            return {
+                "command": "guest_mode",
+                "channel": channel,
+                "action": "guest_on",
+                "allowed": list(_new.get("allowed") or []),
+                "reply": (
+                    "🔒 تم تفعيل وضع الضيف على تليفونك المسجل كجهاز مالك — شغال على طول.\n"
+                    f"اللي معاه التليفون هيقدر يوصل ويستخدم بس لـ: {_allowed_txt}{_src_note}.\n"
+                    "أي حاجة تانية ممنوع الوصول ليها.\n"
+                    "عدّل المسموح من إعدادات ZiMiL ← «بصمة الوجه + الصوت» ← وضع الضيف. "
+                    "للإلغاء قول «الغاء وضع الضيف» هنا أو فك القفل ببصمتك على نفس الجهاز."
+                ),
+            }
+        _gstore.set_guest_mode(False)
+        return {
+            "command": "guest_mode",
+            "channel": channel,
+            "action": "guest_off",
+            "reply": "🔓 تم إلغاء وضع الضيف — كل حاجة رجعت زي ما كانت على كل الأجهزة.",
+        }
+
+    # Owner-mode switch phrases (Fahd: «كلمتين من الشات» — typed or spoken, everywhere).
+    mode_phrase = detect_owner_mode_phrase(s)
+    if mode_phrase == "reset":
+        if channel == "telegram" and not is_owner:
+            return {
+                "command": "owner_reset",
+                "channel": channel,
+                "reply": "إعادة تعيين وضع المالك من تيليجرام متاحة لرقم شات المالك فقط.",
+            }
+        if channel == "telegram" and is_owner:
+            from auth import AuthStore
+
+            _store = AuthStore(db_path)
+            _orow = _store.get_owner()
+            _oid = str(_orow["id"]) if _orow else "owner"
+            try:
+                from owner_biometrics import FaceProfileStore
+
+                _faces = FaceProfileStore(db_path)
+                _enrolled = _faces.has_face(_oid)
+            except Exception:
+                _faces, _enrolled = None, False
+            if _enrolled and _faces is not None:
+                _chal = _faces.create_challenge(_oid, "owner_reset", channel="telegram", chat_id=str(user_id))
+                return {
+                    "command": "owner_reset",
+                    "channel": channel,
+                    "action": "camera_required",
+                    "reply": (
+                        "♻️ إعادة تعيين وضع المالك: الكاميرا والصوت الأول (بيفتحوا لوحدهم في الويب)، وبعدين كود الإيميل، وبعدين تنفيذ الريست.\n"
+                        f"كود التأكيد (3 دقائق): {_chal['token']}\n"
+                        "افتح ZiMiL ← «وضع المالك» ← الصق الكود في «نسيت كل حاجة؟ إعادة تعيين حساب المالك» ← أكّد بالكاميرا والصوت ثم بكود الإيميل.\n"
+                        "(الكود سري — امسح الرسالة بعد الاستخدام.)"
+                    ),
+                }
+            return {
+                "command": "owner_reset",
+                "channel": channel,
+                "reply": "♻️ لإعادة تعيين حساب المالك اكتب: /ownerreset confirm",
+            }
+        return {
+            "command": "owner_reset",
+            "channel": channel,
+            "action": "open_owner_reset",
+            "reply": (
+                "♻️ تمام يا فهد — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، "
+                "وبعدين كود الإيميل (لو محفوظ)، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت."
+            ),
+        }
+    if mode_phrase == "off":
+        return {
+            "command": "owner_off",
+            "channel": channel,
+            "action": "user_mode",
+            "reply": (
+                "تم الرجوع إلى وضع المستخدم 👤\n"
+                "صلاحيات المالك مقفولة دلوقتي. كل بيانات المالك محفوظة على السيرفر (زميل ذات نفسه) "
+                "ومش متخزنة على أي جهاز — وفي الويب/التطبيق الخروج بيتمسح أثر الجلسة من الجهاز فوراً."
+            ),
+        }
+    if mode_phrase == "on":
+        if channel == "telegram" and not is_owner:
+            return {
+                "command": "owner_on",
+                "channel": channel,
+                "reply": "وضع المالك من تيليجرام متاح لرقم شات المالك فقط — أنت دلوقتي مستخدم عادي.",
+            }
+        if channel == "telegram" and is_owner:
+            return {
+                "command": "owner_on",
+                "channel": channel,
+                "action": "owner_mode_on",
+                "reply_markup": _owner_webapp_markup(),
+                "reply": (
+                    "👑 وضع المالك مفعّل هنا برقم شاتك يا فهد.\n"
+                    "وللعمليات الحساسة (تغيير كلمة المرور/التعرف أو إعادة تعيين الحساب) "
+                    "هيتطلب تأكيد الكاميرا+الصوت مع بعض — اضغط زر «افتح كاميرا ZiMiL هنا» تحت "
+                    "وستفتح من أي جهاز تفتح منه (بصماتك متخزنة على السيرفر، مش على جهازك). "
+                    "لو الكاميرا ما فتحتش جوه تيليجرام على جهازك، افتح رابط ZiMiL في المتصفح."
+                ),
+            }
+        return {
+            "command": "owner_on",
+            "channel": channel,
+            "action": "open_owner_phrase",
+            "reply": (
+                "🔑 تمام يا فهد — وضع المالك على بُعد كلمة التعرف.\n"
+                "اكتب كلمة التعرف هنا (كتابةً فقط — الصوت لتأكيد بصمتك مش لقول الكلمة)، والكاميرا والصوت هيتأكدوا تلقائياً بعدها. "
+                "ولا حاجة بتتخزن على جهازك — كل البيانات على السيرفر."
+            ),
+        }
+
     if not s.startswith("/"):
         return None
     parts = s.split(None, 1)
@@ -47,7 +389,9 @@ def handle_unified_command(
                 "• /tools — رادار الأدوات الموثوقة والموافقة (للمالك فقط).\n"
                 "• /security — سجل صدّ الاحتيال والهندسة الاجتماعية (للمالك فقط).\n"
                 "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
-                "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط)."
+                "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط).\n"
+                "• «وضع المالك» — كلمتين (صوت أو كتابة): تفتح كلمة التعرف/تأكيد الكاميرا لتشغيل وضع المالك.\n"
+                "• «وضع مستخدم» — كلمتين: ترجعك لوضع المستخدم فوراً."
             ),
         }
 
@@ -106,6 +450,75 @@ def handle_unified_command(
             return {"command": "remind", "channel": channel, "reply": f"اتحفظ وتزامن على كل القنوات: {it['title']} — {it['due_date']} (v{it['version']})"}
         except ValueError as exc:
             return {"command": "remind", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/ownerreset":
+        if not is_owner:
+            return {"command": "ownerreset", "channel": channel, "reply": "الأمر متاح للمالك فقط."}
+        if "confirm" not in arg.lower() and "تأكيد" not in arg:
+            return {
+                "command": "ownerreset",
+                "channel": channel,
+                "reply": "⚠️ ده هيمسح حساب المالك بالكامل وجلساته وكلمة التعرف (حسابات المستخدمين تفضل). للتأكيد اكتب:\n/ownerreset confirm\nثم أنشئ حساباً جديداً بـ:\n/ownercreate USERNAME PASSWORD",
+            }
+        from auth import AuthStore
+
+        store = AuthStore(db_path)
+        owner_row = store.get_owner()
+        owner_id = str(owner_row["id"]) if owner_row else "owner"
+        try:
+            from owner_biometrics import FaceProfileStore
+
+            face_store = FaceProfileStore(db_path)
+            face_enrolled = face_store.has_face(owner_id)
+        except Exception:
+            face_store, face_enrolled = None, False
+        if face_enrolled and face_store is not None:
+            # Camera-first (Fahd): the wipe itself waits for live face confirmation
+            # in the web/app; Telegram (owner chat only) issues the one-time code.
+            chal = face_store.create_challenge(
+                owner_id, "owner_reset", channel=channel, chat_id=str(user_id) if channel == "telegram" else ""
+            )
+            return {
+                "command": "ownerreset",
+                "channel": channel,
+                "action": "camera_required",
+                "reply_markup": _owner_webapp_markup() if channel == "telegram" else None,
+                "reply": (
+                    "📷 الريست هنا محتاج تأكيد الكاميرا+الصوت أولاً (حماية من الاحتيال).\n"
+                    f"كود التأكيد (3 دقائق): {chal['token']}\n"
+                    "اضغط زر «افتح كاميرا ZiMiL هنا» تحت أو افتح ZiMiL في الويب/التطبيق ← قول/اكتب «وضع المالك» ← أكّد بالكاميرا والصوت ← "
+                    "الصق الكود في «إعادة تعيين حساب المالك» وهيتنفّذ فوراً.\n"
+                    "(الكود ده سري — امسح الرسالة دي بعد الاستخدام.)"
+                ),
+            }
+        res = store.reset_owner_account()
+        if not res.get("ok"):
+            return {"command": "ownerreset", "channel": channel, "reply": str(res.get("error") or "تعذر المسح.")}
+        return {
+            "command": "ownerreset",
+            "channel": channel,
+            "reply": "✅ تم مسح حساب المالك وجلساته وكلمة التعرف.\nأنشئ حساباً جديداً الآن:\n/ownercreate USERNAME PASSWORD\n(امسح رسالة البيانات من الشات بعد النجاح.)",
+        }
+
+    if cmd == "/ownercreate":
+        if not is_owner:
+            return {"command": "ownercreate", "channel": channel, "reply": "الأمر متاح للمالك فقط."}
+        parts = arg.split()
+        if len(parts) < 2:
+            return {"command": "ownercreate", "channel": channel, "reply": "الصيغة: /ownercreate USERNAME PASSWORD"}
+        from auth import AuthStore
+        store = AuthStore(db_path)
+        if store.has_owner():
+            return {"command": "ownercreate", "channel": channel, "reply": "يوجد حساب مالك بالفعل — امسحه أولاً بـ /ownerreset confirm"}
+        try:
+            owner = store.setup_owner(parts[0], " ".join(parts[1:]))
+        except (ValueError, PermissionError) as exc:
+            return {"command": "ownercreate", "channel": channel, "reply": str(exc)}
+        return {
+            "command": "ownercreate",
+            "channel": channel,
+            "reply": f"✅ تم إنشاء حساب المالك: {owner['username']}\nسجّل الدخول من الويب/التطبيق ثم عيّن كلمة التعرف من الإعدادات. (امسح رسالة البيانات.)",
+        }
 
     if cmd == "/arena":
         if not is_owner:

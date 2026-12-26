@@ -9,9 +9,14 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.4.9" />
+  <link rel="stylesheet" href="/app.css?v=2.6.0" />
 </head>
 <body class="arena-clean">
+    <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
+      <strong>🔒 وضع الضيف مفعّل على الجهاز ده</strong>
+      <div class="small-muted" style="margin-top:4px;">المالك حدّد الوصول لأماكن معينة بس: <span id="guest-lock-scopes"></span></div>
+      <button class="btn-secondary" id="guest-unlock-btn" type="button" style="margin-top:6px;">🔓 فك القفل — تأكيد بصمة المالك</button>
+    </div>
   <div id="app">
     <header class="arena-header">
       <div class="head-group">
@@ -19,14 +24,15 @@
         <div class="brand-wrap">
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
-            <span class="brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.4.9</span></span>
+            <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.6.0</span></span>
           </div>
         </div>
       </div>
       <div class="head-group">
         <button class="icon-btn preview-toggle-btn" id="btn-preview-user" type="button" title="معاينة المستخدم العام" style="display:none;">👁</button>
         <button class="icon-btn" id="btn-new-chat" type="button" title="محادثة جديدة">+</button>
+        <button class="icon-btn" id="btn-theme-toggle" type="button" title="الوضع الفاتح / الداكن">☀️</button>
         <button class="icon-btn header-menu-btn" id="btn-top-menu" type="button" title="مركز التحكم الموحّد" aria-label="مركز التحكم الموحّد"><span>⌘</span></button>
       </div>
     </header>
@@ -109,6 +115,8 @@
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
         <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية ومرئية مباشرة مع ZiMiL">📞 مباشر</button>
+        <button type="button" class="arena-live-btn" id="btn-wake-word" title="تشغيل/إيقاف الاستماع الدائم: لما يشتغل قول «رد يا زميل» أو «بقولك يا زميل» بصوتك فتفتح المحادثة من غير زرار (Chrome/Edge)">👂 استماع دائم «رد يا زميل»</button>
+        <button type="button" class="arena-live-btn" id="btn-tools-visible" title="كل الأدوات في مكان واحد">🧰 الأدوات</button>
       </div>
 
       <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
@@ -245,6 +253,7 @@
       <button class="btn-primary" id="drawer-new-chat" type="button">+ فتح محادثة جديدة وحفظ القديمة</button>
       <input class="field-input" id="chat-search" type="search" placeholder="بحث...">
       <div id="chats-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <button class="btn-secondary" id="drawer-account-btn" type="button" style="margin-top:12px;width:100%;">👤 حسابي والإعدادات</button>
     </div>
   </aside>
 
@@ -598,9 +607,51 @@
             </div>
           </details>
         </div>
+        <div class="card" id="owner-device-card" style="margin-top:8px;">
+          <div class="card-row">
+            <strong style="font-size:0.86rem;">🔑 جهاز المالك وكلمة التعرف</strong>
+            <span class="badge" id="owner-device-status">…</span>
+          </div>
+          <label class="field-label">
+            كلمة التعرف (للجهاز الجديد — 4 أحرف على الأقل)
+            <input class="field-input" id="owner-phrase-input" type="text" placeholder="كلمة سر صغيرة يتفكر بها زميل" dir="auto">
+          </label>
+          <label class="field-label">
+            كلمة مرور المالك (للتأكيد)
+            <input class="field-input" id="owner-phrase-pass" type="password" placeholder="كلمة المرور الحالية" dir="ltr">
+          </label>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-primary" id="owner-phrase-btn" type="button" style="flex:1;">تعيين كلمة التعرف</button>
+            <button class="btn-secondary" id="owner-unbind-btn" type="button">فك ارتباط الجهاز</button>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button class="btn-secondary" id="owner-face-btn" type="button" style="flex:1;">📷 بصمة الوجه + الصوت</button>
+          </div>
+          <div id="owner-face-status" class="small-muted" style="margin-top:4px;"></div>
+          <label class="field-label" style="margin-top:8px;">
+            إيميل الاسترداد (للريست بس — كود يُبعت عليه)
+            <input class="field-input" id="owner-recovery-email-input" type="email" placeholder="you@gmail.com" dir="ltr" autocomplete="email">
+          </label>
+          <button class="btn-secondary" id="owner-email-save-btn" type="button" style="width:100%;">حفظ إيميل الاسترداد (بكلمة مرورك الحالية)</button>
+          <div id="owner-email-status" class="small-muted" style="margin-top:4px;"></div>
+          <div id="guest-mode-box" style="margin-top:12px;border-top:1px dashed rgba(255,255,255,.15);padding-top:10px;">
+            <strong style="font-size:0.85rem;">🔒 وضع الضيف (تليفونك مع حد)</strong>
+            <p class="small-muted">فعّله قبل ما تسيب تليفونك لحد: اللي ماسكه هيقدر يوصل بس للأماكن اللي تحددها هنا — على الجهاز ده. الفك بيحتاج بصمتك (كاميرا+صوت)، وتقدر تفعّل/تلغي من تيليجرام برضه («وضع الضيف» / «الغاء وضع الضيف»).</p>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-chat" checked> 💬 المحادثة مع زميل</label>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-voice"> 🎙️ المحادثة الصوتية المباشرة</label>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-memory"> 🧠 الذاكرة والدروس</label>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-tools"> 🧰 الأدوات ومركز التحكم</label>
+            <label style="display:block;margin:4px 0;"><input type="checkbox" id="guest-scope-pages"> 🗂️ الصفحات الإضافية</label>
+            <button class="btn-secondary" id="guest-save-btn" type="button" style="width:100%;margin-top:6px;">🔒 تفعيل وضع الضيف على الجهاز ده</button>
+            <div id="guest-mode-status" class="small-muted" style="margin-top:4px;"></div>
+          </div>
+          <p class="small-muted">من جهاز جديد: افتح الدخول واكتب كلمة التعرف. ولو نسيت الحساب امسحه من تيليجرام: <span class="inline-code">/ownerreset confirm</span> ثم أنشئه: <span class="inline-code">/ownercreate USERNAME PASSWORD</span> (امسح الرسالة بعد النجاح).</p>
+        </div>
+
         <div style="display:flex;gap:6px;">
           <button class="btn-secondary" id="open-login-btn" type="button" style="flex:1;">تبديل / دخول</button>
           <button class="btn-danger" id="logout-btn" type="button" style="display:none;">خروج</button>
+          <button class="btn-secondary" id="zimil-name-upgrade" type="button" style="display:none;margin-top:6px;">تغيير اسم المساعد لـ ZiMiLK DoOoZ (نهائي)</button>
         </div>
       </div>
 
@@ -620,13 +671,93 @@
   <div class="modal" id="modal-auth">
     <div class="modal-card">
       <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول</h2>
-      <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم" dir="ltr" autocomplete="username">
+      <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم أو الإيميل" dir="ltr" autocomplete="username">
       <input class="field-input" id="auth-pass-input" type="password" placeholder="كلمة المرور" dir="ltr" autocomplete="current-password">
       <details class="auth-adv-details" id="auth-token-details">
         <summary>دخول متقدم برمز API (اختياري)</summary>
         <input class="field-input" id="auth-token-input" type="password" placeholder="رمز DOOZ_ACCESS_TOKEN إن كان مفعّلاً في .env" dir="ltr" style="width:100%;margin-bottom:5px;">
         <p class="small-muted">لا تحتاج هذا الحقل عند الدخول باسم المستخدم وكلمة المرور. يُستخدم فقط إذا فعّلت المتغير <span class="inline-code">DOOZ_ACCESS_TOKEN</span> داخل ملف <span class="inline-code">.env</span>.</p>
       </details>
+      <div class="card" id="owner-phrase-card" style="margin-top:8px;display:none;">
+        <strong style="font-size:0.86rem;">🔑 التعرف بكلمة السر (من جهاز جديد)</strong>
+        <input class="field-input" id="auth-phrase-input" type="password" placeholder="كلمة التعرف" dir="auto" style="margin-top:6px;">
+        <button class="btn-secondary" id="auth-phrase-btn" type="button" style="width:100%;margin-top:6px;">التعرف ودخول المالك</button>
+        <p class="small-muted">كلمة التعرف تُكتب هنا كتابةً فقط — صوتك للتأكيد من بصمتك (تقول أي حاجة)، مش لقول الكلمة. ولا حاجة بتتحفظ على الجهاز.</p>
+      </div>
+      <div class="card" id="email-register-card" style="margin-top:8px;">
+        <strong style="font-size:0.86rem;">📧 حساب جديد بالإيميل — سجّل بنفسك من غير ما فهد يعملهولك</strong>
+        <div class="small-muted" style="margin-top:4px;">ZiMiL مساعد ذكي بيردّ ويحلّل ويفكّر وبيفتكر محادثاتك — بياناتك بتفضل على جهازك وبترجعلك على أي جهاز تاني بنفس الإيميل.</div>
+        <div id="register-step-1">
+          <input class="field-input" id="reg-email-input" type="email" placeholder="بريدك الإلكتروني" dir="ltr" autocomplete="email" style="margin-top:6px;">
+          <input class="field-input" id="reg-pass-input" type="password" placeholder="كلمة مرور جديدة (٦ حروف على الأقل)" dir="ltr" autocomplete="new-password" style="margin-top:6px;">
+          <label style="display:block;margin-top:6px;font-size:0.85rem;"><input type="checkbox" id="reg-accept-terms"> أوافق على <a href="/terms" target="_blank" rel="noopener">شروط الاستخدام</a></label>
+          <button class="btn-secondary" id="reg-submit-btn" type="button" style="width:100%;margin-top:6px;">📧 إنشاء الحساب وبعتلي كود التأكيد</button>
+        </div>
+        <div id="register-step-2" style="display:none;margin-top:6px;">
+          <div class="small-muted">وصّل كود التأكيد (٦ أرقام — صالح ١٠ دقائق) اللي وصلّك على بريدك:</div>
+          <input class="field-input" id="reg-code-input" type="text" inputmode="numeric" placeholder="كود التأكيد" dir="ltr" autocomplete="one-time-code" style="margin-top:6px;">
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <button class="btn-secondary" id="reg-verify-btn" type="button" style="flex:1;">✅ تأكيد الكود ودخول</button>
+            <button class="btn-secondary" id="reg-resend-btn" type="button">ابعت تاني</button>
+          </div>
+        </div>
+        <details class="auth-adv-details" style="margin-top:6px;" id="pass-reset-details">
+          <summary>نسيت كلمة المرور؟ استردّها بإيميلك</summary>
+          <input class="field-input" id="reset-email-input" type="email" placeholder="بريدك الإلكتروني المسجل" dir="ltr" autocomplete="email" style="margin-top:6px;">
+          <button class="btn-secondary" id="reset-send-btn" type="button" style="width:100%;margin-top:6px;">📧 ابعتلي كود الاسترداد</button>
+          <div id="reset-step-2" style="display:none;margin-top:6px;">
+            <input class="field-input" id="reset-code-input" type="text" inputmode="numeric" placeholder="كود الاسترداد (٦ أرقام)" dir="ltr" autocomplete="one-time-code">
+            <input class="field-input" id="reset-newpass-input" type="password" placeholder="كلمة مرور جديدة" dir="ltr" autocomplete="new-password" style="margin-top:6px;">
+            <button class="btn-secondary" id="reset-confirm-btn" type="button" style="width:100%;margin-top:6px;">🔑 تغيير كلمة المرور ودخول</button>
+          </div>
+        </details>
+        <p class="small-muted" style="margin-top:4px;">الكود بيوصل من سيرفر ZiMiL على بريدك (محتاج ضبط SMTP على السيرفر مرة واحدة — فهد بيضبطه بـ dooz key). لو SMTP مش مضبوط، الحساب بيشتغل بالإيميل وكلمة المرور بس والاسترداد بيبقى متاح بعد ضبطه. سجّل مرة واحدة بنفس الإيميل وهتلاقي محادثاتك وبياناتك على أي جهاز تاني.</p>
+      </div>
+      <div class="card" id="zimil-server-card" style="display:none;margin-top:8px;">
+        <strong style="font-size:0.86rem;">📱 الأبلكيشن — عنوان سيرفر ZiMiL</strong>
+        <input class="field-input" id="zimil-server-url" type="url" placeholder="https://your-server-address" dir="ltr" style="margin-top:6px;">
+        <button class="btn-secondary" id="zimil-server-save-btn" type="button" style="width:100%;margin-top:6px;">حفظ العنوان وإعادة تحميل</button>
+        <p class="small-muted" style="margin-top:4px;">في نسخة الأبلكيشن اكتب عنوان السيرفر اللي شغال عليه ZiMiL (لو النسخة مبنية بـ server.url جاهز مش هتحتاج ده).</p>
+      </div>
+      <div class="card" id="owner-biometric-card" style="margin-top:8px;display:none;">
+        <strong style="font-size:0.86rem;">📷 تأكيد الكاميرا أولاً — ثم صوتك</strong>
+        <video id="owner-cam-video" autoplay playsinline muted style="width:100%;border-radius:12px;margin-top:6px;display:none;background:#000;"></video>
+        <div id="owner-bio-status" class="small-muted" style="margin-top:6px;">جاهز…</div>
+        <div id="owner-mic-meter" style="display:none;margin-top:6px;height:8px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;">
+          <div id="owner-mic-fill" style="height:100%;width:0%;background:#4ade80;transition:width .12s;"></div>
+        </div>
+        <p class="small-muted" style="margin-top:4px;">🎙️ الشريط الأخضر = صوتك واصل للمايك — قرّب المايك من بُقك لحد ما يتحرك وقت الكلام (شغال مع الكاميرا، والضوضاء حواليك متعالجة تلقائياً).</p>
+        <div style="display:flex;gap:8px;margin-top:6px;">
+          <button class="btn-primary" id="owner-cam-btn" type="button" style="flex:1;">📷 تأكيد الكاميرا</button>
+          <button class="btn-secondary" id="owner-cam-stop-btn" type="button" style="display:none;">إيقاف</button>
+        </div>
+        <div id="owner-voice-box" style="display:none;margin-top:8px;">
+          <div id="owner-voice-status" class="small-muted"></div>
+          <label class="field-label" style="margin-top:4px;">درجة الصوت
+            <select class="field-select" id="owner-voice-mood">
+              <option value="normal">طبيعي ومتزن</option>
+              <option value="tired">تعبان أو مجهود</option>
+              <option value="happy">مبسوط أو متحمس</option>
+              <option value="calm">هادي أو حزين</option>
+              <option value="loud">بصوت عالي / سريع</option>
+            </select>
+          </label>
+          <button class="btn-secondary" id="owner-voice-btn" type="button" style="width:100%;margin-top:6px;">🎙️ سجّل صوتي بالدرجة دي</button>
+        </div>
+        <details class="auth-adv-details" style="margin-top:8px;">
+          <summary>نسيت كل حاجة؟ إعادة تعيين حساب المالك</summary>
+          <p class="small-muted">سلسلة الريست ورا بعض: الكاميرا والصوت الأول مع بعض (بيفتحوا لوحدهم)، وبعدين كود إيميل الاسترداد، وبعدين التنفيذ. من تيليجرام (رقم شاتك بس): <span class="inline-code">/ownerreset confirm</span> هيبعتلك كود تأكيد إضافي.</p>
+          <input class="field-input" id="owner-reset-code" type="text" placeholder="كود تيليجرام (اختياري)" dir="ltr" autocomplete="off" style="margin-top:6px;">
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <button class="btn-secondary" id="owner-email-start-btn" type="button" style="flex:1;">📧 ابعتلي كود على إيميلي</button>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input class="field-input" id="owner-email-code" type="text" inputmode="numeric" placeholder="كود الإيميل (6 أرقام)" dir="ltr" autocomplete="one-time-code" style="flex:1;">
+            <button class="btn-secondary" id="owner-email-verify-btn" type="button">تأكيد الكود</button>
+          </div>
+          <button class="btn-danger" id="owner-reset-btn" type="button" style="width:100%;margin-top:6px;">♻️ إعادة تعيين حساب المالك</button>
+        </details>
+      </div>
       <button class="btn-primary" id="auth-submit-btn" type="button">دخول</button>
       <div class="small-muted" id="auth-err" style="color:var(--danger);"></div>
     </div>
@@ -634,13 +765,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/app.js?v=2.4.9"></script>
+  <script src="/app.js?v=2.6.0"></script>
 
   <!-- ZiMiL v2.0.0 Hub Modal -->
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="max-width:600px;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.4.9</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.6.0</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
           <a href="/analyze-me" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;">🧠 حلّلني</a>
@@ -709,8 +840,8 @@
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
 
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.4.9"></script>
-  <script src="/zimil-avatar.js?v=2.4.9"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.6.0"></script>
+  <script src="/zimil-avatar.js?v=2.6.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -718,5 +849,16 @@
       });
     }
   </script>
+  <div id="zimil-name-dialog" style="display:none;position:fixed;inset:0;background:rgba(10,22,38,.72);z-index:9998;align-items:center;justify-content:center;padding:16px;">
+    <div class="card" style="max-width:420px;width:100%;text-align:center;">
+      <strong>👋 أهلاً بيك في ZiMiL</strong>
+      <p class="small-muted" style="margin-top:6px;">تحب تنادي مساعدك بإيه؟ «ZiMiL» الاسم الأساسي وتقدر تغيّره بعدين لـ«ZiMiLK DoOoZ» — لكن «ZiMiLK DoOoZ» نهائي، ما بيرجعش أبداً إلا بحذف الحساب.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button class="btn-secondary" type="button" id="zimil-name-main" style="flex:1;">ZiMiL (الاسم الأساسي)</button>
+        <button class="btn-secondary" type="button" id="zimil-name-alt" style="flex:1;">ZiMiLK DoOoZ (الاسم الثاني)</button>
+      </div>
+    </div>
+  </div>
+  <div id="zimil-offline-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#7a3b06;color:#fff;text-align:center;padding:8px 12px;font-size:0.9rem;">⚠️ السيرفر فاصل دلوقتي — رسايلك بتتحفظ وبتتنفذ أول ما يرجع. الواجهة والدروس المحفوظة لسه شغالة.</div>
 </body>
 </html>
