@@ -137,6 +137,18 @@ jobs:
           fi
           echo "$ZIMIL_KEYSTORE_B64" | base64 -d > release.keystore
           ls -l release.keystore
+          echo "::error::KS_SIZE=$(stat -c %s release.keystore)"
+          if keytool -list -keystore release.keystore -storepass "$ZIMIL_KEYSTORE_PASSWORD" -alias "${ZIMIL_KEY_ALIAS:-zimil}" >/dev/null 2>&1; then
+            echo "::error::STORE_PASSWORD_OK"
+          else
+            echo "::error::STORE_PASSWORD_WRONG_OR_B64_BAD"
+          fi
+          KP="${ZIMIL_KEY_PASSWORD:-$ZIMIL_KEYSTORE_PASSWORD}"
+          if keytool -certreq -alias "${ZIMIL_KEY_ALIAS:-zimil}" -keystore release.keystore -storepass "$ZIMIL_KEYSTORE_PASSWORD" -keypass "$KP" -file /tmp/zimil-test.csr >/dev/null 2>&1; then
+            echo "::error::KEY_PASSWORD_OK"
+          else
+            echo "::error::KEY_PASSWORD_WRONG"
+          fi
           python3 - <<'PY'
           import pathlib
           g = pathlib.Path("app/build.gradle")
@@ -159,8 +171,10 @@ jobs:
               }""", 1)
           g.write_text(s, encoding="utf-8")
           print("[OK] release signingConfig injected")
+          print("::error::INJECTION_OK")
           PY
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon || { echo "::error::GRADLE_RELEASE_FAILED"; exit 1; }
+          echo "::error::GRADLE_RELEASE_OK" 
           cp app/build/outputs/apk/release/app-release.apk ../ZiMiL.apk
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort | tail -1 || true)
           if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --verbose ../ZiMiL.apk | head -5; fi
