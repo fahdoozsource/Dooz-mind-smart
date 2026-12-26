@@ -2036,3 +2036,67 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
 *::-webkit-scrollbar-track { background: transparent; }
+
+/* ===== Record 28 — Fahd screenshot review fixes (measurements) =====
+   Goal: nothing important clips off a phone screen, and the companion reads
+   as one centered figure with its journey steps in a single row beneath it.
+   This is an additive override layer only; older layers stay untouched so
+   their states (listening/thinking/done/unsure/mini) keep working. */
+.arena-composer-meta {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  min-width: 0;
+}
+.arena-composer-meta .arena-pill-select {
+  flex: 1 1 128px;
+  min-width: 0;
+  max-width: none;
+}
+.arena-composer-meta .arena-live-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: 0;
+}
+.arena-composer-meta #btn-wake-word { flex: 1 1 170px; }
+#zimil-stage .za-body-wrap {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+#zimil-stage .za-side-info {
+  flex: 0 1 auto;
+  width: 100%;
+  align-items: center;
+}
+#zimil-stage .za-journey {
+  flex-wrap: nowrap;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#zimil-stage .za-journey::-webkit-scrollbar { display: none; }
+#zimil-stage .za-journey span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  padding: 3px 8px;
+}
+#zimil-stage .za-journey i { flex: 0 0 auto; }
+#zimil-stage .za-holo-core {
+  width: clamp(96px, 30vw, 118px);
+  height: clamp(116px, 36vw, 140px);
+}
+body.arena-clean #zimil-stage {
+  width: min(94vw, 430px) !important;
+  max-width: 430px !important;
+  box-sizing: border-box;
+}
+@media (max-width: 480px) {
+  .arena-composer-meta { padding-inline: 8px; }
+  .arena-composer-meta .arena-pill-select { flex-basis: 118px; }
+  #zimil-stage .za-holo-core { width: 104px; height: 124px; }
+  #zimil-stage .za-journey span { font-size: 0.68rem; padding: 2px 6px; }
+}
