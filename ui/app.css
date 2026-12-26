@@ -2013,3 +2013,26 @@ body.z-light #zimil-stage .zhc-sphere { box-shadow: inset 0 0 24px rgba(36,127,1
 @keyframes zf-orbit { from { rotate: 0deg; } to { rotate: 360deg; } }
 @keyframes zf-orbit-r { from { rotate: 360deg; } to { rotate: 0deg; } }
 @keyframes zf-core { 0%,100% { scale: 1; opacity: .9; } 50% { scale: 1.12; opacity: 1; } }
+
+/* ===== Record 27 — one clean design language on every surface (Fahd) =====
+   Drawers, popups, hub panels, cards, fields and buttons now share the same
+   radii, spacing and focus treatment as the main page (original work). */
+.card { border-radius: 18px; }
+.drawer { background: var(--panel); }
+.drawer-head {
+  padding: 14px 16px; border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; background: var(--panel); z-index: 3;
+}
+.drawer-body { padding: 14px 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+.modal .card { border-radius: 22px; padding: 20px; }
+.btn-primary, .btn-secondary, .btn-danger { border-radius: 12px; }
+.mini-btn { border-radius: 999px; }
+.field-input, .field-textarea, select.field-input, input.field-input {
+  border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+}
+.field-input:focus-visible, .field-textarea:focus-visible, textarea:focus-visible,
+input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.zimil-tab { border-radius: 999px; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+*::-webkit-scrollbar-track { background: transparent; }
