@@ -114,7 +114,7 @@
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
         <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية ومرئية مباشرة مع ZiMiL">📞 مباشر</button>
-        <button type="button" class="arena-live-btn" id="btn-wake-word" title="كلمة الاستيقاظ: قول «رد يا زميل» في أي وقت فتفتح المحادثة المباشرة (Chrome/Edge)">👂 رد يا زميل</button>
+        <button type="button" class="arena-live-btn" id="btn-wake-word" title="تشغيل/إيقاف الاستماع الدائم: لما يشتغل قول «رد يا زميل» أو «بقولك يا زميل» بصوتك فتفتح المحادثة من غير زرار (Chrome/Edge)">👂 استماع دائم «رد يا زميل»</button>
       </div>
 
       <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
@@ -850,10 +850,11 @@
       <strong>👋 أهلاً بيك في ZiMiL</strong>
       <p class="small-muted" style="margin-top:6px;">تحب تنادي مساعدك بإيه؟ هتختار مرة واحدة وهتفضل على حسابك في أي جهاز.</p>
       <div style="display:flex;gap:8px;margin-top:10px;">
-        <button class="btn-secondary" type="button" id="zimil-name-zamil" style="flex:1;">زميل</button>
-        <button class="btn-secondary" type="button" id="zimil-name-zimil" style="flex:1;">ZiMiL</button>
+        <button class="btn-secondary" type="button" id="zimil-name-main" style="flex:1;">ZiMiL (الاسم الأساسي)</button>
+        <button class="btn-secondary" type="button" id="zimil-name-alt" style="flex:1;">ZiMiLK DoOoZ (الاسم الثاني)</button>
       </div>
     </div>
   </div>
+  <div id="zimil-offline-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#7a3b06;color:#fff;text-align:center;padding:8px 12px;font-size:0.9rem;">⚠️ السيرفر فاصل دلوقتي — رسايلك بتتحفظ وبتتنفذ أول ما يرجع. الواجهة والدروس المحفوظة لسه شغالة.</div>
 </body>
 </html>

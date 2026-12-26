@@ -1271,6 +1271,36 @@
       }
       window.addEventListener('zimil:guest-mode', (e) => { handleGuestPhrase((e.detail && e.detail.mode) || 'on', e.detail && e.detail.scopes); });
 
+      // Offline outbox (record 24): while the server is down, chat requests are
+      // kept in localStorage and sent automatically the moment it returns.
+      function zimilShowOfflineBanner(show) {
+        const b = el('zimil-offline-banner');
+        if (b) b.style.display = show ? 'block' : 'none';
+      }
+      function zimilOutboxRead() {
+        try { const q = JSON.parse(localStorage.getItem('zimil_outbox') || '[]'); return Array.isArray(q) ? q : []; } catch (_) { return []; }
+      }
+      function zimilQueueOffline(msg) {
+        try {
+          const q = zimilOutboxRead();
+          q.push({ text: String(msg || ''), ts: Date.now() });
+          while (q.length > 20) q.shift();
+          localStorage.setItem('zimil_outbox', JSON.stringify(q));
+        } catch (_) {}
+      }
+      async function zimilFlushOutbox() {
+        if (state.sending || !navigator.onLine) return;
+        const q = zimilOutboxRead();
+        if (!q.length) return;
+        const item = q.shift();
+        try { localStorage.setItem('zimil_outbox', JSON.stringify(q)); } catch (_) {}
+        promptInput.value = item.text || '';
+        await sendMessage();
+        if (zimilOutboxRead().length) setTimeout(zimilFlushOutbox, 4000);
+      }
+      window.addEventListener('online', () => { zimilShowOfflineBanner(false); setTimeout(zimilFlushOutbox, 800); });
+      setInterval(() => { if (navigator.onLine && !state.sending && zimilOutboxRead().length) zimilFlushOutbox(); }, 30000);
+
       async function sendMessage() {
         const text = promptInput.value.trim();
         if (!text || state.sending) return;
@@ -1412,7 +1442,13 @@
           }
           await loadChats(false);
         } catch (err) {
-          botRef.bubble.textContent = err.message || 'حصل خطأ في الاتصال بالسيرفر.';
+          if (err && err.name === 'TypeError') {
+            zimilQueueOffline(text);
+            zimilShowOfflineBanner(true);
+            botRef.bubble.textContent = '⚠️ السيرفر فاصل دلوقتي — حفظت طلبك وهيتنفذ أول ما السيرفر يرجع لوحده (في انتظار التنفيذ: ' + zimilOutboxRead().length + ').';
+          } else {
+            botRef.bubble.textContent = err.message || 'حصل خطأ في الاتصال بالسيرفر.';
+          }
           botRef.bubble.dataset.raw = botRef.bubble.textContent;
         } finally {
           state.sending = false;
@@ -1430,11 +1466,13 @@
           el('mode-dot').classList.toggle('live', state.mode === 'live');
           const ver = data.version ? (' • v' + data.version) : '';
           el('mode-label').textContent = (state.mode === 'live' ? 'حي' : 'معاينة') + ver;
+          if (!zimilOutboxRead().length) zimilShowOfflineBanner(false);
           state.pendingLessons = data.pending_lessons || 0;
           el('mem-stats-badge').textContent = (data.verified_lessons !== undefined ? data.verified_lessons : (data.lessons || 0)) + ' موثّق';
           el('btn-memory').textContent = state.pendingLessons > 0 ? ('الذاكرة (' + state.pendingLessons + ')') : 'الذاكرة';
         } catch (err) {
           el('mode-label').textContent = 'غير متصل';
+          zimilShowOfflineBanner(true);
         }
       }
 
@@ -2579,7 +2617,7 @@
       }
 
       function applyAssistantName(name) {
-        const nm = name || 'زميل';
+        const nm = name || 'ZiMiL';
         const brand = el('zimil-brand-name');
         if (brand && brand.firstChild && brand.firstChild.nodeType === 3) brand.firstChild.nodeValue = nm;
         document.title = nm === 'ZiMiL' ? 'ZiMiL — مساعدك الذكي' : ('ZiMiL — ' + nm);
@@ -2598,8 +2636,8 @@
             state.assistantName = nm;
             try { await regPost('/api/auth/assistant-name', { name: nm }); } catch (_) {}
           };
-          const _b1 = el('zimil-name-zamil'); if (_b1) _b1.onclick = () => pick('زميل');
-          const _b2 = el('zimil-name-zimil'); if (_b2) _b2.onclick = () => pick('ZiMiL');
+          const _b1 = el('zimil-name-main'); if (_b1) _b1.onclick = () => pick('ZiMiL');
+          const _b2 = el('zimil-name-alt'); if (_b2) _b2.onclick = () => pick('ZiMiLK DoOoZ');
         } catch (_) {}
       }
       async function loadAuthStatus() {
@@ -2615,7 +2653,7 @@
           state.isOwner = Boolean(d.is_owner);
           state.role = d.role || 'guest';
           state.currentUser = d.user || null;
-          state.assistantName = (d.user && d.user.assistant_name) || 'زميل';
+          state.assistantName = (d.user && d.user.assistant_name) || 'ZiMiL';
           applyAssistantName(state.assistantName);
           maybeAskAssistantName();
           if (el('btn-usage')) el('btn-usage').style.display = state.isOwner ? '' : 'none';

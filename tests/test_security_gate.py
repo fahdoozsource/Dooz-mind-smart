@@ -140,13 +140,13 @@ class TestSecurityGate(_SecurityGateServerCase):
     def test_assistant_name_chosen_once_per_account(self) -> None:
         from auth import ASSISTANT_NAMES, SESSION_COOKIE_NAME
 
-        self.assertEqual(ASSISTANT_NAMES, ("زميل", "ZiMiL"))
+        self.assertEqual(ASSISTANT_NAMES, ("ZiMiL", "ZiMiLK DoOoZ"))
         status, text, _ = self._setup_owner()
         self.assertEqual(status, 200, text)
 
         user = self.state.auth.create_self_user("named@example.com", "user-pass-123")
         uid = user["id"]
-        self.assertEqual(self.state.auth.assistant_name(uid), "زميل")
+        self.assertEqual(self.state.auth.assistant_name(uid), "ZiMiL")  # base name until chosen
         with self.assertRaises(ValueError):
             self.state.auth.set_assistant_name(uid, "مساعد")
         with self.assertRaises(ValueError):
@@ -154,14 +154,14 @@ class TestSecurityGate(_SecurityGateServerCase):
         self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiL"), "ZiMiL")
         self.assertEqual(self.state.auth.assistant_name(uid), "ZiMiL")
         with self.assertRaises(ValueError):
-            self.state.auth.set_assistant_name(uid, "زميل")
+            self.state.auth.set_assistant_name(uid, "ZiMiLK DoOoZ")
 
         # HTTP endpoint agrees: a locked choice is refused with 400.
         token = self.state.auth.create_session_for_user(uid)
         cookie = f"{SESSION_COOKIE_NAME}={token}"
         status, text, _ = self._req(
             "/api/auth/assistant-name", method="POST",
-            body={"name": "زميل"}, headers={"Cookie": cookie},
+            body={"name": "ZiMiLK DoOoZ"}, headers={"Cookie": cookie},
         )
         self.assertEqual(status, 400, text)
 
@@ -176,7 +176,7 @@ class TestSecurityGate(_SecurityGateServerCase):
         self.assertEqual(status, 200, text)
         status, text, _ = self._req(
             "/api/auth/assistant-name", method="POST",
-            body={"name": "زميل"}, headers={"Cookie": cookie2},
+            body={"name": "ZiMiLK DoOoZ"}, headers={"Cookie": cookie2},
         )
         self.assertEqual(status, 400, text)
         self.assertEqual(self.state.auth.assistant_name(user2["id"]), "ZiMiL")

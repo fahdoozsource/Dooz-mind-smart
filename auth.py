@@ -6,6 +6,7 @@ import base64
 import contextlib
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import sqlite3
@@ -33,7 +34,7 @@ EMAIL_CODE_COOLDOWN_SECONDS = 60
 # Batch 4 (record 22 + Fahd's spelling confirmation 26-12-2026): per-account
 # assistant display name. Default «زميل»; the account owner may pick «ZiMiL»
 # once (stored in auth_users.assistant_name, NULL until chosen).
-ASSISTANT_NAMES = ("زميل", "ZiMiL")
+ASSISTANT_NAMES = ("ZiMiL", "ZiMiLK DoOoZ")  # Fahd: base name ZiMiL; second choice ZiMiLK DoOoZ
 GUEST_SCOPES = ("chat", "voice", "memory", "tools", "pages")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SESSION_COOKIE_NAME = "dooz_session"
@@ -182,6 +183,25 @@ class AuthStore:
                         attempts INTEGER NOT NULL DEFAULT 0,
                         last_sent_at REAL NOT NULL,
                         PRIMARY KEY(email, purpose)
+                    )
+                    """
+                )
+                # Persistent brute-force state (record 24): login lockouts and
+                # biometric cooldowns survive server restarts — in-memory
+                # counters reset on every restart, which attackers could force.
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS auth_login_failures (
+                        key TEXT PRIMARY KEY,
+                        stamps TEXT NOT NULL DEFAULT '[]'
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS auth_bio_cooldowns (
+                        key TEXT PRIMARY KEY,
+                        until_ts REAL NOT NULL DEFAULT 0
                     )
                     """
                 )
@@ -418,7 +438,9 @@ class AuthStore:
         Locks after the first successful set («يُسأل مرة واحدة»)."""
         chosen = str(name or "").strip()
         if chosen not in ASSISTANT_NAMES:
-            raise ValueError("اسم المساعد لازم يكون «زميل» أو «ZiMiL».")
+            raise ValueError(
+                f"اسم المساعد لازم يكون «{ASSISTANT_NAMES[0]}» أو «{ASSISTANT_NAMES[1]}»."
+            )
         uid = str(user_id or "")
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
@@ -432,6 +454,92 @@ class AuthStore:
                 conn.execute("UPDATE auth_users SET assistant_name = ? WHERE id = ?", (chosen, uid))
                 conn.commit()
         return chosen
+
+    # --- Persistent login lockout + biometric cooldown (record 24) ---
+    # Same semantics as the module-level in-memory helpers, but stored in
+    # SQLite so a server restart cannot reset an attacker's counters.
+
+    def _lockout_stamps(self, conn: Any, key: str, now: float) -> list[float]:
+        row = conn.execute(
+            "SELECT stamps FROM auth_login_failures WHERE key = ?", (key,)
+        ).fetchone()
+        stamps: list[float] = []
+        if row:
+            try:
+                raw = json.loads(str(row["stamps"] or "[]"))
+                if isinstance(raw, list):
+                    stamps = [float(t) for t in raw if now - float(t) < LOGIN_LOCKOUT_WINDOW_SECONDS]
+            except Exception:
+                stamps = []
+        if stamps:
+            conn.execute(
+                "INSERT OR REPLACE INTO auth_login_failures(key, stamps) VALUES(?, ?)",
+                (key, json.dumps(stamps)),
+            )
+        elif row:
+            conn.execute("DELETE FROM auth_login_failures WHERE key = ?", (key,))
+        conn.commit()
+        return stamps
+
+    def login_locked(self, key: str, max_failures: int = LOGIN_LOCKOUT_MAX_FAILURES) -> bool:
+        k = str(key or "")
+        if not k:
+            return False
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                return len(self._lockout_stamps(conn, k, time.time())) >= int(max_failures)
+
+    def record_login_failure(self, key: str) -> None:
+        k = str(key or "")
+        if not k:
+            return
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                now = time.time()
+                stamps = self._lockout_stamps(conn, k, now)
+                stamps.append(now)
+                conn.execute(
+                    "INSERT OR REPLACE INTO auth_login_failures(key, stamps) VALUES(?, ?)",
+                    (k, json.dumps(stamps)),
+                )
+                conn.commit()
+
+    def record_login_success(self, key: str) -> None:
+        k = str(key or "")
+        if not k:
+            return
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("DELETE FROM auth_login_failures WHERE key = ?", (k,))
+                conn.commit()
+
+    def bio_cooldown_until(self, key: str) -> float:
+        k = str(key or "")
+        if not k:
+            return 0.0
+        try:
+            with _AUTH_LOCK:
+                with contextlib.closing(_connect(self.db_path)) as conn:
+                    row = conn.execute(
+                        "SELECT until_ts FROM auth_bio_cooldowns WHERE key = ?", (k,)
+                    ).fetchone()
+            return float(row["until_ts"]) if row else 0.0
+        except Exception:
+            return 0.0
+
+    def set_bio_cooldown(self, key: str, seconds: float = 60.0) -> float:
+        k = str(key or "")
+        if not k:
+            return 0.0
+        until = time.time() + max(0.0, float(seconds))
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO auth_bio_cooldowns(key, until_ts) VALUES(?, ?)",
+                    (k, until),
+                )
+                conn.commit()
+        return until
 
     def user_by_email(self, email: str) -> dict[str, Any] | None:
         addr = (email or "").strip().lower()

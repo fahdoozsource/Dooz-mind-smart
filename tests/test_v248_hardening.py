@@ -248,8 +248,8 @@ class TestV248VersionAndBrand(unittest.TestCase):
         self.assertEqual(pkg["version"], "2.6.0")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.6.0", sw)
-        self.assertIn("(v2.6.0)", sw)
+        self.assertIn("zimil-v2.6.1", sw)
+        self.assertIn("(v2.6.1)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("v2.6.0", idx)

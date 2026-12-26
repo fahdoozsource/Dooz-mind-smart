@@ -639,21 +639,21 @@
       font-size: 0.86rem;
       outline: none;
     }
-    .field-textarea { min-height: 110px; resize: vertical; line-height: 1.55; }
+    .field-textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
     .field-input:focus, .field-textarea:focus, .field-select:focus { border-color: var(--accent); }
 
     .btn-primary {
-      padding: 9px 12px;
+      padding: 7px 10px;
       border: none;
-      border-radius: 10px;
+      border-radius: 9px;
       background: var(--accent-dark);
       color: #fff;
-      font-size: 0.84rem;
+      font-size: 0.8rem;
       font-weight: 700;
       cursor: pointer;
     }
     .btn-secondary {
-      padding: 8px 11px;
+      padding: 6px 9px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--panel-2);
@@ -672,8 +672,8 @@
     }
 
     .card {
-      padding: 10px 12px;
-      border-radius: 12px;
+      padding: 8px 10px;
+      border-radius: 11px;
       background: var(--panel-2);
       border: 1px solid var(--border);
       display: flex;

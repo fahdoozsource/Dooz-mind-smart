@@ -123,6 +123,47 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk ../ZiMiL.apk
           ls -lh ../ZiMiL.apk
 
+      - name: Sign release APK (optional — real keystore from GitHub Secrets)
+        env:
+          ZIMIL_KEYSTORE_B64: ${{ secrets.ZIMIL_KEYSTORE_B64 }}
+          ZIMIL_KEYSTORE_PASSWORD: ${{ secrets.ZIMIL_KEYSTORE_PASSWORD }}
+          ZIMIL_KEY_ALIAS: ${{ secrets.ZIMIL_KEY_ALIAS }}
+        working-directory: android
+        run: |
+          if [ -z "$ZIMIL_KEYSTORE_B64" ]; then
+            echo "[INFO] No ZIMIL_KEYSTORE_B64 secret — keeping the debug-signed APK. Fahd: create a keystore once (keytool) and add the three ZIMIL_KEY_* secrets to enable real signing."
+            exit 0
+          fi
+          echo "$ZIMIL_KEYSTORE_B64" | base64 -d > release.keystore
+          python3 - <<'PY'
+          import pathlib
+          g = pathlib.Path("app/build.gradle")
+          s = g.read_text(encoding="utf-8")
+          if "signingConfig signingConfigs.release" not in s:
+              a = s.find("buildTypes")
+              assert a >= 0, "buildTypes not found"
+              b = s.find("release {", a)
+              assert b >= 0, "release buildType not found"
+              s = s[: b + len("release {")] + "\n            signingConfig signingConfigs.release" + s[b + len("release {"):]
+          if "signingConfigs" not in s:
+              s = s.replace("android {", """android {
+              signingConfigs {
+                  release {
+                      storeFile file('../release.keystore')
+                      storePassword System.getenv('ZIMIL_KEYSTORE_PASSWORD') ?: ''
+                      keyAlias System.getenv('ZIMIL_KEY_ALIAS') ?: 'zimil'
+                      keyPassword System.getenv('ZIMIL_KEYSTORE_PASSWORD') ?: ''
+                  }
+              }""", 1)
+          g.write_text(s, encoding="utf-8")
+          print("[OK] release signingConfig injected")
+          PY
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../ZiMiL.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort | tail -1 || true)
+          if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --verbose ../ZiMiL.apk | head -5; fi
+          ls -lh ../ZiMiL.apk
+
       - name: Upload ZiMiL.apk artifact
         uses: actions/upload-artifact@v4
         with:
