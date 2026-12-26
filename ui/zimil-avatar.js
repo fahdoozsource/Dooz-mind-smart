@@ -13,6 +13,7 @@
     writing:   { label: 'بيكتبلك الرد...', step: 4 },
     speaking:  { label: 'بيتكلم معاك...',  step: 4 },
     done:      { label: 'تمت المراجعة ✓',  step: 5 },
+    unsure:    { label: 'مش متأكد — بدوّر على مصدر...', step: 0 },
   };
 
   function getBrand() {
