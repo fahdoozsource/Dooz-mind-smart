@@ -258,7 +258,7 @@ public class ZimilWakeService extends Service {
             @Override
             public void run() {
                 JSONObject resp = postJson("http://127.0.0.1:8080/api/wake/check",
-                        new JSONObject().put("text", text));
+                        jsonPair("text", text));
                 if (resp == null || !resp.optBoolean("should_reply", false)) {
                     return; // silent — casual talk or no wake phrase
                 }
@@ -310,7 +310,7 @@ public class ZimilWakeService extends Service {
             @Override
             public void run() {
                 postJson("http://127.0.0.1:8080/api/bubble/action",
-                        new JSONObject().put("action", "live"));
+                        jsonPair("action", "live"));
             }
         }).start();
     }
@@ -323,6 +323,14 @@ public class ZimilWakeService extends Service {
                 startActivity(i);
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    private JSONObject jsonPair(String key, String value) {
+        try {
+            return new JSONObject().put(key, value);
+        } catch (Exception ignored) {
+            return new JSONObject();
         }
     }
 
