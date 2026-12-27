@@ -34,7 +34,7 @@ jobs:
       - name: Validate isolated Android scaffold
         run: |
           python3 -m json.tool android/capacitor.config.json > /dev/null
-          python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.template.xml'); ET.parse('android/zimil_accessibility_service.xml'); ET.parse('android/zimil_shortcuts.xml')"
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.template.xml'); ET.parse('android/zimil_accessibility_service.xml')"
           echo "[OK] Android config & manifest template valid."
 
       - name: Inject server URL into Capacitor config (optional)
@@ -73,9 +73,8 @@ jobs:
           cp ZimilAccessibilityService.template.kt android/app/src/main/java/ai/zimil/app/ZimilAccessibilityService.kt
           cp ZimilWakeService.template.kt android/app/src/main/java/ai/zimil/app/ZimilWakeService.kt
           cp zimil_accessibility_service.xml android/app/src/main/res/xml/zimil_accessibility_service.xml
-          cp ZimilBubbleService.template.kt android/app/src/main/java/ai/zimil/app/ZimilBubbleService.kt
-          cp ZimilBubbleShortcutActivity.template.kt android/app/src/main/java/ai/zimil/app/ZimilBubbleShortcutActivity.kt
-          cp zimil_shortcuts.xml android/app/src/main/res/xml/zimil_shortcuts.xml
+          cp ZimilBubbleService.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleService.java
+          cp ZimilBubbleShortcutActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleShortcutActivity.java
           python3 - <<'PY'
           import pathlib
           mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
@@ -123,15 +122,20 @@ jobs:
               android:excludeFromRecents="true"
               android:launchMode="singleInstance"
               android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+          <activity-alias
+              android:name=".ZimilBubbleAlias"
+              android:label="كرة زميل العائمة"
+              android:icon="@mipmap/ic_launcher"
+              android:targetActivity=".ZimilBubbleShortcutActivity"
+              android:exported="true">
+              <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+              </intent-filter>
+          </activity-alias>
           '''
           assert "</application>" in s, "application close tag not found"
           s = s.replace("</application>", services + "</application>", 1)
-          ma = s.find('android:name=".MainActivity"')
-          assert ma >= 0, "MainActivity not found"
-          tag_end = s.find(">", ma)
-          assert tag_end > ma, "MainActivity open tag not closed"
-          meta = chr(10) + '        <meta-data android:name="android.app.shortcuts" android:resource="@xml/zimil_shortcuts" />'
-          s = s[: tag_end + 1] + meta + s[tag_end + 1 :]
           mp.write_text(s, encoding="utf-8")
           print("[OK] AndroidManifest patched with ZiMiL permissions + services")
           PY
