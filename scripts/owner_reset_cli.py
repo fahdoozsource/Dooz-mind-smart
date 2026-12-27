@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """``dooz rest <username>`` / ``dooz rest <username> go`` — Record 31.
 
-Fahd directive (easy Termux words, exact spelling):
-  dooz rest fahdooooz       -> reset the OWNER ACCOUNT (password + sessions
+the owner directive (easy Termux words, exact spelling):
+  dooz rest <كلمة التعرف> -> reset the OWNER ACCOUNT (password + sessions
                                + pending codes deleted; the account can be
                                re-registered from scratch in the ZiMiL UI)
-  dooz rest fahdooooz go    -> OWNER MODE reset as well: secret-phrase
+  dooz rest <كلمة التعرف> go -> OWNER MODE reset as well: secret-phrase
                                binding + face/voice biometrics cleared, so
                                the owner re-enrolls from scratch in the
                                ZiMiL control panel.

@@ -281,6 +281,7 @@
 
       function stopSpeaking() {
         ttsSeq += 1;
+        if (typeof abortTtsSegs === 'function') { try { abortTtsSegs(); } catch (err) {} }
         if (activeAudio) {
           const oldAudio = activeAudio;
           activeAudio = null;
@@ -393,6 +394,130 @@
         }
       }
 
+      // Record 32d: voice+text word-for-word sync. Segments arrive with the
+      // stream (event 'tts_segment'); each is fetched+played in order while
+      // its words are highlighted on screen; the next segment prefetches
+      // during playback so audio never waits. Stop aborts everything at once.
+      let ttsSegSeq = 0;
+      let ttsSegBusy = false;
+      let activeSegRef = null;
+      let activeSegAudio = null;
+      let activeSegUrl = null;
+      let liveSegCtx = null; // {bubble, getText, done}
+      const ttsSegQueue = [];
+      const ttsSegPrefetch = new Map();
+
+      function escapeSegHtml(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function renderStreamBubble() {
+        if (!liveSegCtx || !liveSegCtx.bubble || liveSegCtx.done) return;
+        const full = liveSegCtx.getText() || '';
+        const seg = activeSegRef;
+        if (seg && ttsSegBusy) {
+          const a = Math.min(seg.start, full.length);
+          const b = Math.min(Math.max(seg.start, seg.end), full.length);
+          liveSegCtx.bubble.innerHTML =
+            escapeSegHtml(full.slice(0, a)) +
+            '<mark class="zimil-karaoke">' + escapeSegHtml(full.slice(a, b)) + '</mark>' +
+            escapeSegHtml(full.slice(b));
+        } else {
+          renderMarkdownSafe(liveSegCtx.bubble, full);
+        }
+      }
+
+      async function fetchSegAudio(seg, mySeq) {
+        const clean = stripCodeForSpeech(seg.text || '').trim();
+        if (!clean) return null;
+        const res = await apiFetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: clean.slice(0, 900), model: state.ttsModel, voice: state.ttsVoice, style: state.ttsStyle }),
+        });
+        if (!res.ok) throw new Error('tts segment failed');
+        const blob = await res.blob();
+        if (mySeq !== ttsSegSeq) return null;
+        return URL.createObjectURL(blob);
+      }
+
+      async function ttsSegPlayer() {
+        if (ttsSegBusy) return;
+        ttsSegBusy = true;
+        const mySeq = ttsSegSeq;
+        try {
+          while (ttsSegQueue.length && mySeq === ttsSegSeq) {
+            const seg = ttsSegQueue.shift();
+            activeSegRef = seg;
+            renderStreamBubble();
+            if (ttsSegQueue.length && !ttsSegPrefetch.has(ttsSegQueue[0].index)) {
+              const nx = ttsSegQueue[0];
+              ttsSegPrefetch.set(nx.index, fetchSegAudio(nx, mySeq).catch(() => null));
+            }
+            let url = null;
+            try {
+              const pf = ttsSegPrefetch.get(seg.index);
+              if (pf) ttsSegPrefetch.delete(seg.index);
+              url = pf ? await pf : await fetchSegAudio(seg, mySeq);
+            } catch (err) { url = null; }
+            if (mySeq !== ttsSegSeq) break;
+            const clean = stripCodeForSpeech(seg.text || '').trim();
+            if (!url && clean && ('speechSynthesis' in window)) {
+              try {
+                const u = new SpeechSynthesisUtterance(clean.slice(0, 700));
+                const vs = window.speechSynthesis.getVoices() || [];
+                u.voice = vs.find((v) => /^ar/i.test(v.lang)) || null;
+                u.lang = 'ar-EG';
+                u.rate = 1.0;
+                window.speechSynthesis.speak(u);
+                await new Promise((r) => setTimeout(r, Math.min(5000, 350 + clean.split(/\s+/).length * 330)));
+              } catch (err) {}
+              continue;
+            }
+            if (!url) continue;
+            activeSegUrl = url;
+            const audio = new Audio(url);
+            activeSegAudio = audio;
+            const waitEnd = new Promise((resolve) => {
+              let settled = false;
+              const done = () => { if (!settled) { settled = true; resolve(); } };
+              audio.onended = done;
+              audio.onerror = done;
+              const chk = setInterval(() => {
+                if (mySeq !== ttsSegSeq) { clearInterval(chk); try { audio.pause(); } catch (e) {} done(); }
+              }, 180);
+              audio.addEventListener('ended', () => clearInterval(chk));
+              audio.play().catch(done);
+            });
+            await waitEnd;
+            if (activeSegAudio === audio) activeSegAudio = null;
+            if (activeSegUrl === url) { try { URL.revokeObjectURL(url); } catch (e) {} activeSegUrl = null; }
+          }
+        } catch (err) {
+        } finally {
+          ttsSegBusy = false;
+          activeSegRef = null;
+          if (mySeq !== ttsSegSeq) { ttsSegQueue.length = 0; ttsSegPrefetch.clear(); }
+          if (liveSegCtx && liveSegCtx.done && !ttsSegQueue.length) liveSegCtx = null;
+        }
+      }
+
+      function enqueueTtsSeg(seg) {
+        if (!seg || typeof seg.text !== 'string' || !seg.text.trim()) return;
+        ttsSegQueue.push(seg);
+        ttsSegPlayer();
+      }
+
+      function abortTtsSegs() {
+        ttsSegSeq += 1;
+        ttsSegQueue.length = 0;
+        ttsSegPrefetch.clear();
+        activeSegRef = null;
+        if (activeSegAudio) { try { activeSegAudio.pause(); } catch (e) {} activeSegAudio = null; }
+        if (activeSegUrl) { try { URL.revokeObjectURL(activeSegUrl); } catch (e) {} activeSegUrl = null; }
+        if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+      }
+
       function formatRoutingLabel(reason) {
         const map = {
           'deep: code/analysis': 'توجيه تلقائي: عميق',
@@ -437,7 +562,7 @@
       }
 
       const STEP_PHASE_MAP_AR = {
-        agents: 'تشكيل فريق الوكلاء',
+        agents: 'تشكيل الفريق',
         route: 'اختيار أسرع وأدق نموذج',
         memory: 'مراجعة الذاكرة والخبرات السابقة',
         model: 'تفكير وتحليل',
@@ -864,7 +989,7 @@
         promptInput.style.height = Math.min(promptInput.scrollHeight, window.innerHeight * 0.4) + 'px';
       }
 
-      // ---- Owner-mode switch phrases («كلمتين من الشات» — typed or spoken, Fahd record 12) ----
+      // ---- Owner-mode switch phrases («كلمتين من الشات» — typed or spoken, the owner record 12) ----
       function normalizeOwnerSwitchText(t) {
         return String(t || '').toLowerCase()
           .replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '')
@@ -950,7 +1075,7 @@
         const cb = el('owner-cam-btn'); if (cb) cb.textContent = bioState.faceEnrolled ? '📷 تأكيد الكاميرا' : '📷 تسجيل بصمة الوجه';
       }
       function bioAutoRun() {
-        // Fahd: the camera opens BY ITSELF — no capture button needed.
+        // the owner: the camera opens BY ITSELF — no capture button needed.
         setTimeout(() => { if (bioState.token && !bioState.busy) bioConfirmCamera(); }, 150);
       }
       window.addEventListener('zimil:owner-reset', () => { bioStart('owner_reset'); });
@@ -1023,7 +1148,7 @@
       let _bioEmbedder = null;
       let _bioEmbedderPromise = null;
       async function bioLoadEmbedder() {
-        // Record 18 (Fahd's professional-upgrade ask): MediaPipe FaceEmbedder
+        // Record 18 (the owner's professional-upgrade ask): MediaPipe FaceEmbedder
         // computes a deep face vector ON THIS DEVICE (no server deps, works on
         // Termux). Progressive enhancement like the landmarker: any failure
         // (offline, old browser) → null → server falls back to pixels only.
@@ -1221,7 +1346,7 @@
       }
       function pickRecorderMime(stream) {
         // Record 18: prefer Opus — smallest cleanest voice, decodes cheapest
-        // on the server side (Fahd's Termux). Silent fallback to defaults.
+        // on the server side (the owner's Termux). Silent fallback to defaults.
         const prefs = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
         for (const m of prefs) {
           try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return new MediaRecorder(stream, { mimeType: m }); } catch (e) {}
@@ -1559,6 +1684,7 @@
       const stopGenBtn = el('btn-stop-gen');
       const setStopUI = (on) => { if (stopGenBtn) stopGenBtn.style.display = on ? '' : 'none'; };
       if (stopGenBtn) stopGenBtn.onclick = async () => {
+        stopSpeaking();
         try {
           await apiFetch('/api/chat/stop', {
             method: 'POST',
@@ -1684,13 +1810,17 @@
         const botRef = addMessageElement('model', 'جاري التفكير والتنفيذ...');
         const liveSteps = [];
         let accumulated = '';
+        let usedSegTts = false;
+        if (state.voiceOut) {
+          liveSegCtx = { bubble: botRef.bubble, getText: () => accumulated, done: false };
+        }
         upsertStepsBox(botRef.row, botRef.bubble, liveSteps, true);
 
         try {
           const res = await apiFetch('/chat/stream', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: text }),
+            body: JSON.stringify({ prompt: text, voice: Boolean(state.voiceOut) }),
           });
           if (!res.ok || !res.body) {
             const errData = await res.json().catch(() => ({}));
@@ -1730,8 +1860,12 @@
               } else if (eventName === 'delta') {
                 accumulated += payload.text || '';
                 botRef.bubble.dataset.raw = accumulated;
-                renderMarkdownSafe(botRef.bubble, accumulated);
+                if (liveSegCtx && !liveSegCtx.done) renderStreamBubble();
+                else renderMarkdownSafe(botRef.bubble, accumulated);
                 chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'tts_segment') {
+                usedSegTts = true;
+                enqueueTtsSeg(payload);
               } else if (eventName === 'done') {
                 accumulated = payload.reply || accumulated;
                 finalMeta = payload.meta || null;
@@ -1756,10 +1890,13 @@
                     toast('تعلّم النظام ' + finalMeta.learned_candidates + ' درساً جديداً بانتظار اعتمادك');
                   }
                 }
-                speakEgyptian(accumulated, false);
+                if (liveSegCtx) liveSegCtx.done = true;
+                if (!usedSegTts) speakEgyptian(accumulated, false);
                 zimilHealthFailures = 0;
                 zimilShowOfflineBanner(false);
               } else if (eventName === 'stopped') {
+                abortTtsSegs();
+                liveSegCtx = null;
                 accumulated = payload.reply || accumulated;
                 botRef.bubble.dataset.raw = accumulated;
                 renderMarkdownSafe(botRef.bubble, accumulated);
@@ -2262,12 +2399,12 @@
           vb.className = verdictMap[item.audit_verdict].cls;
           const pct = item.audit_confidence ? ' ' + item.audit_confidence + '%' : '';
           const rds = item.audit_rounds ? ' • ' + item.audit_rounds + ' جولات' : '';
-          vb.textContent = 'المِستر: ' + verdictMap[item.audit_verdict].text + pct + rds;
+          vb.textContent = 'التدقيق العلمي: ' + verdictMap[item.audit_verdict].text + pct + rds;
           left.appendChild(vb);
         } else {
           const nb = document.createElement('span');
           nb.className = 'badge';
-          nb.textContent = 'المِستر: لم يُفحص بعد';
+          nb.textContent = 'التدقيق العلمي: لم يُفحص بعد';
           left.appendChild(nb);
         }
         head.appendChild(left);
@@ -2290,7 +2427,7 @@
               if (!r.ok || !d.ok) {
                 toast(d.error || 'تعذر الفحص');
               } else {
-                toast(d.auto_approved ? 'تم الفحص والاعتماد تلقائياً (تحقق 100%)' : 'انتهى فحص المِستر (' + (d.rounds || 1) + ' جولات)');
+                toast(d.auto_approved ? 'تم الفحص والاعتماد تلقائياً (تحقق 100%)' : 'انتهى الفحص العلمي (' + (d.rounds || 1) + ' جولات)');
                 if (typeof onUpdated === 'function') await onUpdated();
               }
             } catch (_) {
@@ -3355,7 +3492,7 @@
           body: JSON.stringify({ voice_enabled: state.voiceOut }),
         }).catch(() => {});
         if (state.voiceOut) {
-          speakEgyptian('مرحباً فهد، الصوت العربي الحديث جاهز للعمل معك الآن.', true);
+          speakEgyptian('مرحباً بك، الصوت العربي الحديث جاهز للعمل معك الآن.', true);
         } else {
           stopSpeaking();
         }
@@ -3367,7 +3504,7 @@
         state.ttsStyle = el('set-tts-style').value;
         const sample = state.ttsStyle === 'egyptian_soft'
           ? 'أهلاً يا زميل، دي تجربة للصوت المصري الهادئ.'
-          : 'مرحباً فهد، هذه تجربة للصوت العربي الحديث باللغة الفصحى الواضحة.';
+          : 'مرحباً المالك، هذه تجربة للصوت العربي الحديث باللغة الفصحى الواضحة.';
         speakEgyptian(sample, true, el('test-tts-btn'));
       };
 
@@ -3695,7 +3832,7 @@ ${url}`;
         }
       };
 
-      // Record 18 (Fahd): self-service email registration / code verification
+      // Record 18 (the owner): self-service email registration / code verification
       // / password reset — the user opens his own account from any device.
       async function regPost(path, payload) {
         const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });

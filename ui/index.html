@@ -106,8 +106,8 @@
         <select id="zmode-select" class="arena-pill-select" title="وضع المحادثة">
           <option value="chat">💬 شات عادي</option>
           <option value="agent">🤖 وكيل مهام</option>
-          <option value="builder">🏗️ بنّاء (مواقع/تطبيقات/ألعاب)</option>
-          <option value="music">🎵 أغاني وموسيقى (موزّع)</option>
+          <option value="builder">🏗️ بناء مواقع وتطبيقات وألعاب</option>
+          <option value="music">🎵 أغاني وموسيقى</option>
           <option value="research">🔍 بحث عميق</option>
           <option value="practice">🎯 تدريب وتعلّم</option>
           <option value="media">🎬 صور وفيديو</option>
@@ -123,7 +123,7 @@
       <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
       <div id="zimil-music-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.95);border:1px solid rgba(244,63,94,0.4);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:0.82rem;color:#fda4af;">🎵 استوديو موزّع للأغاني والموسيقى (كلمات ← موافقتك ← إنتاج!)</strong>
+          <strong style="font-size:0.82rem;color:#fda4af;">🎵 استوديو الأغاني والموسيقى (كلمات ← موافقتك ← إنتاج!)</strong>
           <button type="button" id="zmu-close-panel" class="mini-btn">✕</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -430,7 +430,7 @@
       <div class="card" id="zimil-quick-lesson-card" style="margin-top:6px;">
         <div class="card-row">
           <strong style="font-size:0.84rem;">إضافة درس سريعة (خانة واحدة)</strong>
-          <span class="badge">ذات نفسي</span>
+          <span class="badge">التعلّم الذاتي</span>
         </div>
         <textarea class="field-textarea" id="quick-lesson-input" style="min-height:56px;" placeholder="مثال: لما التيرمكس يعلق الحل: نقفل السيرفر بـ dooz stop ونشغله تاني"></textarea>
         <button class="btn-secondary" id="quick-lesson-parse-btn" type="button">تحليل ومعاينة الدرس</button>
@@ -522,7 +522,7 @@
       </div>
 
       <div class="toggle-row">
-        <span>اعتماد تلقائي للدروس المؤكّدة 100% فقط (المِستر)</span>
+        <span>اعتماد تلقائي للدروس المؤكّدة 100% فقط (تدقيق علمي صارم)</span>
         <input type="checkbox" id="set-auto-approve-audit" style="width:18px;height:18px;">
       </div>
 
@@ -784,7 +784,7 @@
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
-        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (17)</button>
+        <button class="zimil-tab active" data-ztab="agents" type="button">القدرات (17)</button>
         <button class="zimil-tab" data-ztab="skills" type="button">المهارات</button>
         <button class="zimil-tab" data-ztab="audit" type="button">مراجعة دورية</button>
         <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>
@@ -804,7 +804,7 @@
   <div class="modal" id="modal-media">
     <div class="modal-card">
       <div class="card-row">
-        <h2 style="font-size:1rem;color:var(--accent);">رسّام • تحليل صورة / فيديو / YouTube</h2>
+        <h2 style="font-size:1rem;color:var(--accent);">تحليل صورة / فيديو / YouTube</h2>
         <button class="icon-btn" type="button" data-close="modal-media">✕</button>
       </div>
       <label class="field-label">ارفع صورة أو فيديو قصير أو ملف (PDF / DOCX / TXT حتى 20MB)
@@ -813,7 +813,7 @@
       <label class="field-label">أو رابط YouTube عام
         <input class="field-input" id="media-yt-input" type="url" placeholder="https://www.youtube.com/watch?v=..." dir="ltr">
       </label>
-      <label class="field-label">ماذا تريد من رسّام؟
+      <label class="field-label">ماذا تريد تحليله؟
         <input class="field-input" id="media-prompt-input" type="text" value="حلّل هذا المحتوى بدقة واختصار وبالعربية.">
       </label>
       <div style="display:flex;flex-direction:column;gap:6px;">
@@ -831,7 +831,7 @@
   <div class="modal" id="modal-image-gen">
     <div class="modal-card">
       <div class="card-row">
-        <h2 style="font-size:1rem;color:var(--accent);">رسّام • توليد صورة مجانية (FLUX.1)</h2>
+        <h2 style="font-size:1rem;color:var(--accent);">توليد صورة مجانية (FLUX.1)</h2>
         <button class="icon-btn" type="button" data-close="modal-image-gen">✕</button>
       </div>
       <p class="small-muted">يستخدم Cloudflare Workers AI المجاني (يتطلب CLOUDFLARE_ACCOUNT_ID و CLOUDFLARE_API_TOKEN في .env).</p>

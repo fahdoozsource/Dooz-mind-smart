@@ -1,6 +1,6 @@
 """ZiMiL v2.4.5 STRICT Wake-Word Filter (`wake_intent.py`).
 
-EXACT USER DIRECTIVE (updated per Fahd's explicit instruction — v2.4.8 FINAL):
+EXACT USER DIRECTIVE (updated per the owner's explicit instruction — v2.4.8 FINAL):
 - Accept **ONLY** these **2 exact wake phrases** (ignoring minor Arabic spelling/punctuation differences):
     1) **«رد يا زميل»**  (e.g. "رد يا زميل", "رد يازميل" — NOT «يا زميل رد»!)
     2) **«بقول لك يا زميل»** (e.g. "بقول لك يا زميل", "بقولك يا زميل")

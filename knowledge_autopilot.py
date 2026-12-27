@@ -1,6 +1,6 @@
 """ZiMiL v2.4.2 Cross-Domain Verified Knowledge Vault & Smart Merge Engine (`knowledge_autopilot.py`).
 
-Implements Fahd's upgraded self-learning rules:
+Implements the owner's upgraded self-learning rules:
 - Comprehensive `WORLD_SOURCE_REGISTRY` covering ALL world domains (code/AI, science/nature/animals/space,
   health education, authentic religion/history, law/economy/Egypt, news/trends) PLUS explicit
   `untrusted_verify_only` flags for social media / rumors so ZiMiL analyzes BOTH sides objectively!

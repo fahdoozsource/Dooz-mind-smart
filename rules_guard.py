@@ -1,6 +1,6 @@
 """Record 32: owner's standing rules store + user reports store.
 
-Rules: Fahd dictates rules in his own words (teach-back in the private
+Rules: the owner dictates rules in his own words (teach-back in the private
 owner chat), confirms, and they are saved here grouped by category so
 every rule sits with its kind. The الظابط (rules officer agent) reviews
 all agents against them; the active block is injected into ZiMiL's
@@ -163,7 +163,7 @@ class RulesStore:
         return self.update(rule_id, status="deleted")
 
     def ensure_defaults(self) -> int:
-        """Record 32b (Fahd strict rule): seed the immediate-documentation rule once."""
+        """Record 32b (the owner strict rule): seed the immediate-documentation rule once."""
         seeded = 0
         defaults = [
             (
@@ -171,12 +171,39 @@ class RulesStore:
                 "أي مشكلة وحلها، أو معلومة أو بحث موثّق ومضمون ومعتمد عن حاجة جديدة، "
                 "لازم يتحفظ فوراً في ذاكرة زميل (درس أو قاعدة) وإحنا بنتكلم — من غير تأجيل "
                 "ومن غير انتظار طلب المالك. دي قاعدة صارمة من المالك لازم تمشي عليها دايماً.",
+                "الذاكرة والتعلم",
+                "all",
+            ),
+            (
+                "قاعدة صارمة: الوصف العام يُعاد كتابته كاملاً مع كل تعديل",
+                "مع كل تعديل أو ميزة جديدة أو تغيير في حاجة قديمة: يُمسح الوصف العام للمشروع "
+                "(README) كله ويُعاد كتابته من أوله وجديد بكل الإضافات والتعديلات وكل المميزات "
+                "الحالية وفايدتها للمستخدم — ممنوع الترقيع الجزئي. المستخدم لازم يعرف أي ميزة "
+                "موجودة وهتفيده في إيه، وأي حاجة اتغيرت أو اتضافت. قاعدة صارمة من المالك.",
+                "الوصف والنشر",
+                "all",
+            ),
+            (
+                "قاعدة صارمة: ممنوع ذكر اسم المالك أو البنية الداخلية",
+                "ممنوع منعاً باتاً ذكر اسم المالك الشخصي أو أي أسماء أو تفاصيل عن الطبقات "
+                "الداخلية في أي ملف أو كود أو رد أو واجهة تظهر للمستخدمين أو العامة. "
+                "تُذكر القدرات والفوائد فقط بلغة المستخدم. قاعدة صارمة من المالك.",
+                "الخصوصية",
+                "all",
+            ),
+            (
+                "قاعدة صارمة: أي قاعدة جديدة بموافقة المالك أولاً",
+                "أي قاعدة جديدة يقولها المالك: تُعرض عليه بصياغتها الدقيقة أولاً، ولا تُحفظ في "
+                "قواعد زميل إلا بعد تأكيده الصريح «موافقة» — وبعد الموافقة تُحفظ فوراً كقاعدة "
+                "دائمة. قاعدة صارمة من المالك.",
+                "القواعد",
+                "owner",
             ),
         ]
         existing = {str(r.get("title") or "") for r in self.list_rules(include_deleted=True)}
-        for title, body in defaults:
+        for title, body, category, audience in defaults:
             if title not in existing:
-                self.create(body, title=title, category="الذاكرة والتعلم", applies_to="all", audience="all", source="owner-default")
+                self.create(body, title=title, category=category, applies_to="all", audience=audience, source="owner-default")
                 seeded += 1
         return seeded
 
@@ -307,7 +334,7 @@ class ReportsStore:
 
 
 class OwnerNotifyStore:
-    """Proactive owner notifications: ZiMiL thinks of something, Fahd gets
+    """Proactive owner notifications: ZiMiL thinks of something, the owner gets
     a bell ping, taps, and replies naturally in the private room (32b)."""
 
     def __init__(self, db_path: Path) -> None:

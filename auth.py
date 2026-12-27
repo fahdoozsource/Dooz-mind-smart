@@ -22,20 +22,20 @@ _USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
 _PBKDF2_ROUNDS = 200_000
 SESSION_TTL_SECONDS = 30 * 86400  # 30 days
 OWNER_SESSION_TTL_SECONDS = 6 * 3600  # record 25: owner power sessions are short-lived
-# Record 17 (Fahd): a registered USER account inactive for a full year is wiped
+# Record 17 (the owner): a registered USER account inactive for a full year is wiped
 # (account + chats + profile) — reinstalling later starts completely fresh.
 USER_INACTIVITY_TTL_SECONDS = 365 * 86400
-# Record 18 (Fahd): self-service email accounts — a user registers himself
+# Record 18 (the owner): self-service email accounts — a user registers himself
 # with email + password, proves ownership with a 6-digit email code, and can
 # reset a forgotten password by the same channel. Codes are hashed, live
 # 10 minutes, allow 3 tries, and resend at most once a minute.
 EMAIL_CODE_TTL_SECONDS = 600
 EMAIL_CODE_MAX_ATTEMPTS = 3
 EMAIL_CODE_COOLDOWN_SECONDS = 60
-# Batch 4 (record 22 + Fahd's spelling confirmation 26-12-2026): per-account
+# Batch 4 (record 22 + the owner's spelling confirmation 26-12-2026): per-account
 # assistant display name. Default «زميل»; the account owner may pick «ZiMiL»
 # once (stored in auth_users.assistant_name, NULL until chosen).
-ASSISTANT_NAMES = ("ZiMiL", "ZiMiLK DoOoZ")  # Fahd: base name ZiMiL; second choice ZiMiLK DoOoZ
+ASSISTANT_NAMES = ("ZiMiL", "ZiMiLK DoOoZ")  # the owner: base name ZiMiL; second choice ZiMiLK DoOoZ
 GUEST_SCOPES = ("chat", "voice", "memory", "tools", "pages")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SESSION_COOKIE_NAME = "dooz_session"
@@ -394,7 +394,7 @@ class AuthStore:
 
     # ── Record 18: self-service email accounts (register / verify / reset) ──
     def create_self_user(self, email: str, password: str) -> dict[str, Any]:
-        """Register a regular account from the email itself (Fahd: «المستخدم
+        """Register a regular account from the email itself (the owner: «المستخدم
         نفسه يكتب إيميله» — the owner does not create accounts one by one).
         The email becomes the username; the account starts UNverified until
         the emailed code is confirmed (or forever if SMTP is not configured —
@@ -440,7 +440,7 @@ class AuthStore:
         return name if name in ASSISTANT_NAMES else ASSISTANT_NAMES[0]
 
     def set_assistant_name(self, user_id: str, name: str) -> str:
-        """Store the per-account assistant-name choice (Fahd record 25).
+        """Store the per-account assistant-name choice (the owner record 25).
 
         Rule: the base name («ZiMiL») is a soft choice — it may later be
         upgraded, exactly once, to the second name («ZiMiLK DoOoZ»). The
@@ -735,7 +735,7 @@ class AuthStore:
         return {"ok": True, "email": addr}
 
     def purge_stale_users(self) -> list[str]:
-        """Record 17 (Fahd's 1-year rule): wipe regular USER accounts inactive
+        """Record 17 (the owner's 1-year rule): wipe regular USER accounts inactive
         for over a year (auth rows here; chats/profile swept by the caller).
         The owner account is NEVER purged. Returns the purged user ids."""
         cutoff = time.time() - USER_INACTIVITY_TTL_SECONDS
@@ -754,7 +754,7 @@ class AuthStore:
                 conn.commit()
         return purged
 
-    # ---- Guest / phone-restriction mode (Fahd record 17) ----
+    # ---- Guest / phone-restriction mode (the owner record 17) ----
     def get_guest_mode(self) -> dict[str, Any]:
         raw = self._binding_get("guest_mode").strip()
         if not raw:

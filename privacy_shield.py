@@ -62,7 +62,7 @@ def is_architecture_probe(text: str) -> bool:
 def public_agents_overview() -> str:
     """Public-safe introduction (Record 31): ZiMiL speaks as itself ALONE.
 
-    Fahd directive: never mention the agents/team/count to users or the
+    the owner directive: never mention the agents/team/count to users or the
     public — the user knows ZiMiL as ZiMiL, working solo. Full team details
     live exclusively in owner mode (owner_self_report / owner UI).
     """

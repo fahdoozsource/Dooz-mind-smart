@@ -55,7 +55,7 @@ _OWNER_OFF_PHRASES = (
     "شيل وضع المالك",
     "user mode",
 )
-# Record 17 (Fahd): lent-phone restriction mode — «وضع الضيف».
+# Record 17 (the owner): lent-phone restriction mode — «وضع الضيف».
 _GUEST_ON_PHRASES = ("وضع الضيف", "فعل وضع الضيف", "شغل وضع الضيف", "تفعيل وضع الضيف", "افتح وضع الضيف")
 _GUEST_OFF_PHRASES = ("الغاء وضع الضيف", "إلغاء وضع الضيف", "خرج من وضع الضيف", "رجعني من وضع الضيف", "الغاء تقييد التليفون")
 
@@ -82,7 +82,7 @@ def detect_guest_mode_phrase(text: Any) -> str | None:
     return None
 
 
-# Record 18 (Fahd): voice/typed DICTATION of the lent-phone scopes —
+# Record 18 (the owner): voice/typed DICTATION of the lent-phone scopes —
 # «تلفوني هيكون مع صاحبي، خليه يقدر يستخدم المحادثة والذاكرة بس، وأي حاجة
 # تانية ممنوع الوصول ليها». The parser reads the allowed places out of the
 # sentence; everything not named stays forbidden (the record-17 gate).
@@ -174,7 +174,7 @@ def detect_owner_mode_phrase(text: str) -> str | None:
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
-    # Reset intent (Fahd's exact phrases): «اعاده تعيين (او تعيين) وضع المالك/دووز/fahdooooz go».
+    # Reset intent (the owner's exact phrases): «اعاده تعيين (او تعيين) وضع المالك/دووز/fahdooooz go».
     # Checked BEFORE plain 'on' so «اعاده تعيين وضع المالك» never just enables.
     if "اعاده تعيين" in probe and any(_normalize_ar(t) in probe for t in _OWNER_RESET_TARGETS):
         return "reset"
@@ -207,7 +207,7 @@ def handle_unified_command(
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
 
-    # Guest / lent-phone restriction mode (Fahd record 17): owner turns it on
+    # Guest / lent-phone restriction mode (the owner record 17): owner turns it on
     # or off from ANY of his channels (Telegram owner chat = remote control);
     # the lent device then only reaches the owner's allowed scopes.
     guest_dict = detect_guest_dictation(s)
@@ -265,7 +265,7 @@ def handle_unified_command(
             "reply": "🔓 تم إلغاء وضع الضيف — كل حاجة رجعت زي ما كانت على كل الأجهزة.",
         }
 
-    # Owner-mode switch phrases (Fahd: «كلمتين من الشات» — typed or spoken, everywhere).
+    # Owner-mode switch phrases (the owner: «كلمتين من الشات» — typed or spoken, everywhere).
     mode_phrase = detect_owner_mode_phrase(s)
     if mode_phrase == "reset":
         if channel == "telegram" and not is_owner:
@@ -310,7 +310,7 @@ def handle_unified_command(
             "channel": channel,
             "action": "open_owner_reset",
             "reply": (
-                "♻️ تمام يا فهد — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، "
+                "♻️ تمام يا المالك — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، "
                 "وبعدين كود الإيميل (لو محفوظ)، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت."
             ),
         }
@@ -339,7 +339,7 @@ def handle_unified_command(
                 "action": "owner_mode_on",
                 "reply_markup": _owner_webapp_markup(),
                 "reply": (
-                    "👑 وضع المالك مفعّل هنا برقم شاتك يا فهد.\n"
+                    "👑 وضع المالك مفعّل هنا برقم شاتك يا المالك.\n"
                     "وللعمليات الحساسة (تغيير كلمة المرور/التعرف أو إعادة تعيين الحساب) "
                     "هيتطلب تأكيد الكاميرا+الصوت مع بعض — اضغط زر «افتح كاميرا ZiMiL هنا» تحت "
                     "وستفتح من أي جهاز تفتح منه (بصماتك متخزنة على السيرفر، مش على جهازك). "
@@ -351,7 +351,7 @@ def handle_unified_command(
             "channel": channel,
             "action": "open_owner_phrase",
             "reply": (
-                "🔑 تمام يا فهد — وضع المالك على بُعد كلمة التعرف.\n"
+                "🔑 تمام يا المالك — وضع المالك على بُعد كلمة التعرف.\n"
                 "اكتب كلمة التعرف هنا (كتابةً فقط — الصوت لتأكيد بصمتك مش لقول الكلمة)، والكاميرا والصوت هيتأكدوا تلقائياً بعدها. "
                 "ولا حاجة بتتخزن على جهازك — كل البيانات على السيرفر."
             ),
@@ -473,7 +473,7 @@ def handle_unified_command(
         except Exception:
             face_store, face_enrolled = None, False
         if face_enrolled and face_store is not None:
-            # Camera-first (Fahd): the wipe itself waits for live face confirmation
+            # Camera-first (the owner): the wipe itself waits for live face confirmation
             # in the web/app; Telegram (owner chat only) issues the one-time code.
             chal = face_store.create_challenge(
                 owner_id, "owner_reset", channel=channel, chat_id=str(user_id) if channel == "telegram" else ""
