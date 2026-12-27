@@ -158,6 +158,8 @@ def _smtp_configured() -> bool:
 def _owner_reset_email() -> str:
     """Record 31: owner-account password reset codes go ONLY to the owner's
     approved Gmail (Fahd directive), configurable via ZIMIL_OWNER_EMAIL."""
+    import os as _os
+
     return ((_os.environ.get("ZIMIL_OWNER_EMAIL") or "").strip().lower() or "fahdfarouk94@gmail.com")
 
 
