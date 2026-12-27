@@ -70,8 +70,8 @@ jobs:
           # fence + wake service sources, their accessibility config, and the
           # CAMERA / RECORD_AUDIO permissions the owner gate needs in the APK.
           mkdir -p android/app/src/main/java/ai/zimil/app android/app/src/main/res/xml
-          cp ZimilAccessibilityService.template.kt android/app/src/main/java/ai/zimil/app/ZimilAccessibilityService.kt
-          cp ZimilWakeService.template.kt android/app/src/main/java/ai/zimil/app/ZimilWakeService.kt
+          cp ZimilAccessibilityService.template.java android/app/src/main/java/ai/zimil/app/ZimilAccessibilityService.java
+          cp ZimilWakeService.template.java android/app/src/main/java/ai/zimil/app/ZimilWakeService.java
           cp zimil_accessibility_service.xml android/app/src/main/res/xml/zimil_accessibility_service.xml
           cp ZimilBubbleService.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleService.java
           cp ZimilBubbleShortcutActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleShortcutActivity.java

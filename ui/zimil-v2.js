@@ -749,6 +749,9 @@
             if (!d.ok) { body.innerHTML = '<div class="small-muted">📜 مكان القواعد للمالك فقط.</div>'; return; }
             const cats = d.categories || [];
             const grouped = d.grouped || {};
+            const _ruleById = {};
+            for (const _items2 of Object.values(grouped)) for (const _r2 of _items2) _ruleById[_r2.id] = _r2;
+            let _editingRuleId = null;
             const catOpts = cats.map((c) => `<option value="${esc(c.id)}">${esc(c.icon)} ${esc(c.label_ar)}</option>`).join('');
             let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(245,158,11,0.4);">
               <strong style="color:#fcd34d;">📜 مكتب القواعد — مراجعة صارمة قبل أي حفظ 🎖️</strong>
@@ -767,10 +770,25 @@
             for (const c of cats) {
               const items = grouped[c.id] || [];
               html += `<div class="zimil-menu-group-title" style="margin-top:10px;">${esc(c.icon)} ${esc(c.label_ar)} (${items.length})</div>`;
-              html += items.length ? items.map((r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span> <span class="badge ${r.audience === 'all' ? 'ok' : ''}">${r.audience === 'all' ? '👥 للمالك والمستخدمين' : '👑 للمالك بس'}</span></span><button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></div></div>`).join('') : '<div class="small-muted">لسه مفيش قواعد هنا.</div>';
+              html += items.length ? items.map((r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span> <span class="badge ${r.audience === 'all' ? 'ok' : ''}">${r.audience === 'all' ? '👥 للمالك والمستخدمين' : '👑 للمالك بس'}</span></span><button class="mini-btn" data-zruleedit="${r.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></div></div>`).join('') : '<div class="small-muted">لسه مفيش قواعد هنا.</div>';
             }
             html += `<div class="zimil-menu-group-title" style="margin-top:14px;">🚩 شكاوى المستخدمين على ردود زميل</div><div id="zrep-list"><div class="small-muted">بنجيب الشكاوى…</div></div>`;
             body.innerHTML = html;
+            body.querySelectorAll('[data-zruleedit]').forEach((b) => {
+              b.onclick = () => {
+                const r = _ruleById[Number(b.dataset.zruleedit)];
+                if (!r) return;
+                _editingRuleId = r.id;
+                if (zEl('zrule-body')) zEl('zrule-body').value = r.body || '';
+                if (zEl('zrule-cat')) zEl('zrule-cat').value = r.category || '';
+                if (zEl('zrule-aud')) zEl('zrule-aud').value = r.audience || 'owner';
+                if (zEl('zrule-applies')) zEl('zrule-applies').value = r.applies_to || 'all';
+                const _ad2 = zEl('zrule-add');
+                if (_ad2) _ad2.textContent = '💾 حفظ التعديل';
+                if (zEl('zrule-body')) zEl('zrule-body').focus();
+                zToast('✏️ عدّل نص القاعدة وبعدين دوس «حفظ التعديل»');
+              };
+            });
             body.querySelectorAll('[data-zruledel]').forEach((b) => {
               b.onclick = async () => {
                 const rr = await _rpost({ action: 'delete', id: Number(b.dataset.zruledel) });
@@ -786,9 +804,12 @@
             };
             const _ad = zEl('zrule-add');
             if (_ad) _ad.onclick = async () => {
-              const rr = await _rpost({ action: 'create', body: (zEl('zrule-body') || {}).value || '', category: (zEl('zrule-cat') || {}).value || '', applies_to: (zEl('zrule-applies') || {}).value || 'all', audience: (zEl('zrule-aud') || {}).value || 'owner' });
-              zToast(rr.ok ? '✅ اتحفظت القاعدة وهتتطبق على الكل' : (rr.error || 'تعذر الحفظ'));
-              if (rr.ok) render();
+              const _payload = { body: (zEl('zrule-body') || {}).value || '', category: (zEl('zrule-cat') || {}).value || '', applies_to: (zEl('zrule-applies') || {}).value || 'all', audience: (zEl('zrule-aud') || {}).value || 'owner' };
+              if (_editingRuleId) _payload.action = 'update', _payload.id = _editingRuleId;
+              else _payload.action = 'create';
+              const rr = await _rpost(_payload);
+              zToast(rr.ok ? (_editingRuleId ? '✅ اتعدّلت القاعدة' : '✅ اتحفظت القاعدة وهتتطبق على الكل') : (rr.error || 'تعذر الحفظ'));
+              if (rr.ok) { _editingRuleId = null; render(); }
             };
             // reports list
             try {
@@ -805,6 +826,78 @@
             } catch (_) {}
           };
           await render();
+          return;
+        }
+        if (tab === 'memory') {
+          // Record 32g: memory mirror — view (and for the owner: edit/delete)
+          // everything ZiMiL saved. Non-owners only see verified lessons.
+          const _mpost = async (url, payload) => {
+            const rr = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            return rr.json();
+          };
+          let _editingLessonId = null;
+          const render = async (q) => {
+            const url = '/api/memory?limit=40' + (q ? '&q=' + encodeURIComponent(q) : '');
+            const d = await (await fetch(url)).json();
+            const items = d.items || [];
+            const owner = !!d.is_owner;
+            let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(251,191,36,0.4);">
+              <strong style="color:#fcd34d;">🧠 مرآة الذاكرة — كل اللي زميل حافظه</strong>
+              <div class="small-muted" style="margin-top:4px;">${owner ? 'أنت المالك: تقدر تعدّل أو تحذف أي درس محفوظ من هنا مباشرة.' : 'بتشوف الدروس المعتمدة فقط. التعديل والحذف للمالك.'}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <input class="field-input" id="zmem-q" type="text" placeholder="دوّر في الذاكرة…" value="${esc(q || '')}" style="max-width:230px;">
+                <button class="mini-btn" id="zmem-search" type="button">🔍 بحث</button>
+              </div>
+              ${owner ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zmem-title" type="text" placeholder="عنوان الدرس">
+                <textarea class="field-input" id="zmem-fix" rows="2" placeholder="الحل / الخلاصة"></textarea>
+                <input class="field-input" id="zmem-tags" type="text" placeholder="وسوم (مفصولة بفاصلة)">
+                <button class="btn-primary" id="zmem-save" type="button" style="align-self:flex-start;padding:4px 12px;font-size:.78rem;">💾 حفظ التعديل</button>
+              </div>` : ''}
+            </div>`;
+            html += items.length ? items.map((it) => `<div class="zimil-decision-item" style="padding:7px 10px;">
+              <div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;">
+                <span><strong>${esc(it.title || '')}</strong> <span class="badge ${it.status === 'verified' ? 'ok' : ''}">${esc(it.status || '')}</span></span>
+                ${owner ? `<span style="white-space:nowrap;"><button class="mini-btn" data-zmemedit="${it.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zmemdel="${it.id}" type="button">🗑️ حذف</button></span>` : ''}
+              </div>
+              <div class="small-muted" style="margin-top:2px;">${esc(it.fix || '')}</div>
+              ${it.root_cause ? `<div class="small-muted">السبب: ${esc(it.root_cause)}</div>` : ''}
+            </div>`).join('') : '<div class="small-muted">لسه مفيش دروس مطابقة.</div>';
+            body.innerHTML = html;
+            const _sq = zEl('zmem-search');
+            if (_sq) _sq.onclick = () => render((zEl('zmem-q') || {}).value || '');
+            if (owner) {
+              const _sv = zEl('zmem-save');
+              if (_sv) _sv.onclick = async () => {
+                if (!_editingLessonId) { zToast('دوس «تعديل» على درس الأول'); return; }
+                const rr = await _mpost('/api/memory/edit', { id: _editingLessonId, title: (zEl('zmem-title') || {}).value || '', fix: (zEl('zmem-fix') || {}).value || '', tags: (zEl('zmem-tags') || {}).value || '' });
+                zToast(rr.ok ? '✅ اتعدّل الدرس' : (rr.error || 'تعذر التعديل'));
+                if (rr.ok) { _editingLessonId = null; render((zEl('zmem-q') || {}).value || ''); }
+              };
+              const _byId = {};
+              items.forEach((it) => { _byId[it.id] = it; });
+              body.querySelectorAll('[data-zmemedit]').forEach((b) => {
+                b.onclick = () => {
+                  const it = _byId[Number(b.dataset.zmemedit)];
+                  if (!it) return;
+                  _editingLessonId = it.id;
+                  if (zEl('zmem-title')) zEl('zmem-title').value = it.title || '';
+                  if (zEl('zmem-fix')) zEl('zmem-fix').value = it.fix || '';
+                  if (zEl('zmem-tags')) zEl('zmem-tags').value = it.tags || '';
+                  zToast('✏️ عدّل الدرس وبعدين دوس «حفظ التعديل»');
+                };
+              });
+              body.querySelectorAll('[data-zmemdel]').forEach((b) => {
+                b.onclick = async () => {
+                  if (!window.confirm('تحذف الدرس ده نهائياً من ذاكرة زميل؟')) return;
+                  const rr = await _mpost('/api/memory/delete', { id: Number(b.dataset.zmemdel) });
+                  zToast(rr.ok ? '🗑️ اتحذف الدرس' : (rr.error || 'تعذر الحذف'));
+                  if (rr.ok) render((zEl('zmem-q') || {}).value || '');
+                };
+              });
+            }
+          };
+          await render('');
           return;
         }
         if (tab === 'bench') {
@@ -2417,6 +2510,22 @@
         } catch (_) {}
       };
       zimilConsumeBubble();
+      // Record 32g: one tap grants the microphone so the APK wake service
+      // («رد يا زميل») is allowed to listen; the toggle itself lives on the
+      // floating bubble panel.
+      const _wakeBtn = zEl('zimil-wake-enable');
+      if (_wakeBtn) {
+        _wakeBtn.onclick = async () => {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream.getTracks().forEach((tr) => tr.stop());
+            _wakeBtn.textContent = '✅ الميكروفون متفعل — شغّل «الاستماع لندائي» من الكرة';
+            zToast('🎙️ الميكروفون جاهز — افتح الكرة العائمة وشغّل الاستماع لندائي');
+          } catch (_) {
+            zToast('⚠️ الميكروفون محتاج إذنك من المتصفح الأول');
+          }
+        };
+      }
       document.addEventListener('visibilitychange', () => { if (!document.hidden) zimilConsumeBubble(); });
       if (zEl('zlive-vid-stop')) zEl('zlive-vid-stop').onclick = stopLiveVideo;
       if (zEl('zlive-auto-btn')) zEl('zlive-auto-btn').onclick = () => {

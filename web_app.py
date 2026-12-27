@@ -267,6 +267,14 @@ def _seed_master_knowledge(memory) -> int:
          "Record 32f: اقتراحات المالك والمساعد وحالتها حتى لا يضيع شيء منها",
          "تم في 32f: توحيد الإصدار 2.7.0، أربع قواعد صارمة جديدة (فحص التكرار، مراجعة ثلاثية، ترقيم موحّد، زميل يعرف كل شيء)، أسماء إنجليزية جديدة للوكلاء، إشعار تيليجرام وجرس للتقرير الدوري، حفظ التقرير كدرس بالتاريخ والساعة عند إخفائه، كرة عائمة v1 (محادثة حية/كاميرا وفيديو/شاشة مباشرة/إيقاف). قادم بالترتيب: مهارات منتقاة بأسلوب ECC (مستندات أوفيس حقيقية، محاضرة تتحول أسئلة وتلخيصاً صوتياً، مرآة الذاكرة، لقطة بداية المهمة)، تنظيم ملفات المشروع في مجلدات موضوعية على مراحل آمنة، تقوية الكرة العائمة بعد تجربتها على موبايل المالك. وكيل «الصيّاد» المقترح (مسودات فقط + موافقة المالك على كل إرسال + فحص قانوني) بانتظار قرار المالك. ملحوظة: فيديوهات 13-15 من ملخص الدردشة التانية لم تصل بعد.",
          "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث خريطة المشروع وحالة التطوير (Record 32g)",
+         "Record 32g: تحديث خريطة المشروع بعد دفعة 32f — الإصدار 2.7.1 و33 أداة",
+         "الإصدار الحالي 2.7.1 موحّد في كل مكان عبر bump_version مع فحص CI. الأدوات: 33 أداة داخلية (أضيفت create_office_document لمستندات docx/xlsx/pptx حقيقية تحتاج مكتبات python-docx/openpyxl/python-pptx أو أمر تثبيتها، وlecture_to_questions لتحويل المحاضرات لأسئلة استذكار وملخص صوتي أُوفلاين). قواعد زميل الصارمة: 10 (المراجعة الثلاثية انقسمت: تعديل النفس للمالك فقط، وأي مهمة مطلوبة من مالك أو مستخدم تُراجَع ثلاث مرات قبل وبعد؛ وتقارير الشغل للمالك فقط ممنوع نشرها عاماً). النداء الصوتي: خدمة أندرويد دائمة تسمع «رد يا زميل» و«بقول لك يا زميل» فقط عبر فحص الخادم wake/check، وكلما سمعته ردّت وفتحت المحادثة الحية. مرآة الذاكرة: تبويب «الذاكرة» في مركز التحكم لعرض ما حفظه زميل وتعديله وحذفه (تعديل وحذف للمالك). لقطة بداية المهمة: كل مهمة جديدة تحفظ لقطة git (الرئيس الحالي والملفات المعدلة) لمراجعة ما تغيّر فيها. إشعارات المالك تصل على كل الأسطح: جرس الواجهة + تيليجرام (أمرا /digest و/notify للمالك فقط). خطاف تحقق بعد أي تعديل كود: فحص صياغة وتكرار تعريفات تلقائياً.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "مشكلة وحل: مشروع Capacitor بلا Kotlin — القوالب الأصلية Java",
+         "Record 32f/32g: بناء APK فشل أول مرة، وخدمتا أندرويد قديمتان كانتا لا تُبنيان أصلاً بصمت",
+         "السبب: المشروع الأندرويد المولّد بـCapacitor لا يحمل إضافة Kotlin، فملفات القوالب .kt كانت تُنسخ وتُتجاهل ولا تُترجم أبداً (خدمة النداء وسياج وضع الضيف نامتا مبكراً بنفس الطريقة رغم وجودهما في الـmanifest). الإصلاح: كل القوالب الأصلية في المشروع Java تُبنى أكيداً بـjavac (الكرة العائمة، خدمة النداء الصوتي، سياج وضع الضيف). درس الاختصار الثابت: الاشتباه به في فشل ربط موارد aapt2 فاستُبدل بأيقونة درج تطبيقات عبر activity-alias. القاعدة الدائمة: أي قالب أصلي جديد يكون Java ما لم تُفعَّل Kotlin صراحة في المشروع المولّد، وبناء APK الناجح وحده هو الدليل.",
+         "master-knowledge,owner-strict"),
     ]
     saved = 0
     for kind, title, root, fix, tags in seeds:
@@ -2911,6 +2919,44 @@ def make_handler(app_state: DoozAppState):
                     )
                 except ValueError as exc:
                     self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/api/memory/edit":
+                # Record 32g: memory mirror — owner edits a saved lesson.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تعديل الذاكرة للمالك فقط."}, 403)
+                    return
+                try:
+                    _lid = int(body.get("id") or 0)
+                except (TypeError, ValueError):
+                    _lid = 0
+                if not _lid:
+                    self._send_json({"ok": False, "error": "رقم الدرس غير صالح."}, 400)
+                    return
+                _upd = app_state.memory.update_lesson(
+                    _lid,
+                    title=body.get("title"),
+                    root_cause=body.get("root_cause"),
+                    fix=body.get("fix"),
+                    tags=body.get("tags"),
+                )
+                self._send_json({"ok": bool(_upd), "lesson": _upd})
+                return
+
+            if path == "/api/memory/delete":
+                # Record 32g: memory mirror — owner deletes a saved lesson.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "حذف الذاكرة للمالك فقط."}, 403)
+                    return
+                try:
+                    _dlisted = int(body.get("id") or 0)
+                except (TypeError, ValueError):
+                    _dlisted = 0
+                if not _dlisted:
+                    self._send_json({"ok": False, "error": "رقم الدرس غير صالح."}, 400)
+                    return
+                _del = app_state.memory.delete_lesson(_dlisted)
+                self._send_json({"ok": bool(_del)})
                 return
 
             if path == "/api/memory/verify":
