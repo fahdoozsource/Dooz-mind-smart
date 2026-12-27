@@ -206,21 +206,21 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertFalse(
             reg.execute(
                 "github_branch_write",
-                {"repo": "fahdoozsource/Dooz-mind-smart", "branch": "zimil/t", "path": "a.txt", "content": "hi"},
+                {"repo": "exampleowner/Dooz-mind-smart", "branch": "zimil/t", "path": "a.txt", "content": "hi"},
                 user_ctx,
             )["ok"]
         )
         self.assertFalse(
             reg.execute(
                 "github_branch_write",
-                {"repo": "fahdoozsource/Dooz-mind-smart", "branch": "main", "path": "a.txt", "content": "hi"},
+                {"repo": "exampleowner/Dooz-mind-smart", "branch": "main", "path": "a.txt", "content": "hi"},
                 owner_ctx,
             )["ok"]
         )
         self.assertFalse(
             reg.execute(
                 "github_branch_write",
-                {"repo": "fahdoozsource/Dooz-mind-smart", "branch": "zimil/t", "path": ".env", "content": "X=1"},
+                {"repo": "exampleowner/Dooz-mind-smart", "branch": "zimil/t", "path": ".env", "content": "X=1"},
                 owner_ctx,
             )["ok"]
         )
@@ -228,7 +228,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             reg.execute(
                 "github_branch_write",
                 {
-                    "repo": "fahdoozsource/Dooz-mind-smart",
+                    "repo": "exampleowner/Dooz-mind-smart",
                     "branch": "zimil/t",
                     "path": "a.txt",
                     "content": "KEY=" + "ghp_" + "1234567890abcdefghij123456",
@@ -875,7 +875,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.6.9", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.6.10", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1158,7 +1158,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(len(both["other_raw_answers"]), 8)
 
         # 4) Interview coach + rephrasing + CV & cover letter
-        st_is, ivs = self._req("POST", "/api/coaches/interview/start", {"field_key": "mobile_repair", "candidate_name": "فهد"})
+        st_is, ivs = self._req("POST", "/api/coaches/interview/start", {"field_key": "mobile_repair", "candidate_name": "المالك"})
         self.assertEqual(st_is, 200)
         iid = ivs["session"]["id"]
         st_ia, iva = self._req("POST", "/api/coaches/interview/answer", {
@@ -1169,7 +1169,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(st_ia, 200)
         self.assertIn("cv_markdown", iva["session"]["documents"])
         self.assertIn("cover_letter", iva["session"]["documents"])
-        self.assertIn("فهد", iva["session"]["documents"]["cv_markdown"])
+        self.assertIn("المالك", iva["session"]["documents"]["cv_markdown"])
 
         # 5) Calm daily habits coach (strictly max 3 habits + toggle + weekly مرايا summary)
         st_hs, hb = self._req("POST", "/api/coaches/habits/save", {
@@ -1377,7 +1377,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("بروتوكول المراجعة الداخلية المستمرة", sd_txt)
         self.assertIn("3 خيارات جاهزة", sd_txt)
 
-        # 4) Voice notes are STRICTLY wake-gated (v2.4.9 per Fahd): no phrase -> silent,
+        # 4) Voice notes are STRICTLY wake-gated (v2.4.9 per the owner): no phrase -> silent,
         #    with «رد يا زميل» -> normal STT reply. (Text stays free-form elsewhere.)
         def _post_voice(transcript: str) -> dict:
             with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "123:TESTTOKEN"}, clear=False), \
@@ -1766,7 +1766,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from wake_intent import check_wake_intent
 
         # 1) STRICT 2-phrase wake intent: triggers ONLY on «رد يا زميل» or «بقول لك يا زميل»
-        #    (v2.4.8 FINAL per Fahd: OLD «يا زميل رد» is now REJECTED!)
+        #    (v2.4.8 FINAL per the owner: OLD «يا زميل رد» is now REJECTED!)
         with tempfile.TemporaryDirectory() as td:
             w_db = Path(td) / "wake.sqlite3"
             w_cmd = check_wake_intent("رد يا زميل افتح الكاميرا", db_path=w_db)
@@ -2194,7 +2194,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("generate_android_icons.py", Path(".github/workflows/build-apk.yml").read_text(encoding="utf-8"))
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("arena-clean", idx)
-        self.assertIn("الوكلاء (17)", idx)
+        self.assertIn("القدرات (17)", idx)
         self.assertIn('id="zmode-select"', idx)
         zv = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
         self.assertIn("fetch('/chat'", zv)
@@ -2225,7 +2225,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from music_studio import draft_song, list_music_genres, produce_song
         from wake_intent import evaluate_wake_intent
 
-        # 1) STRICT 2-phrase wake word ONLY («رد يا زميل» / «بقول لك يا زميل») — v2.4.8 FINAL per Fahd
+        # 1) STRICT 2-phrase wake word ONLY («رد يا زميل» / «بقول لك يا زميل») — v2.4.8 FINAL per the owner
         self.assertTrue(evaluate_wake_intent("رد يا زميل")["should_reply"])
         self.assertTrue(evaluate_wake_intent("رد يازميل")["should_reply"])  # accepted joined spelling
         self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])

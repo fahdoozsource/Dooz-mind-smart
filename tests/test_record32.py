@@ -1,4 +1,4 @@
-"""Record 32 (Fahd directives): الظابط rules agent + rules office store,
+"""Record 32 (the owner directives): الظابط rules agent + rules office store,
 owner-private chat guardrails, per-reply reports, tool proposals with
 approval-gated install, and the five Claude-Code-style tools.
 Fast sqlite/unit level only."""
@@ -217,7 +217,7 @@ class TestCleanReplyAndOwnerChatBlock(unittest.TestCase):
 
 
 class TestRulesAudienceAndStrictSeed(unittest.TestCase):
-    """Record 32b (Fahd): per-rule audience (owner-only vs everyone) +
+    """Record 32b (the owner): per-rule audience (owner-only vs everyone) +
     the strict immediate-documentation seed rule, seeded exactly once."""
 
     def setUp(self) -> None:
@@ -229,7 +229,7 @@ class TestRulesAudienceAndStrictSeed(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_seed_once_and_for_everyone(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 1)
+        self.assertEqual(self.rules.ensure_defaults(), 4)
         self.assertEqual(self.rules.ensure_defaults(), 0)
         seeded = [r for r in self.rules.list_rules() if "التوثيق الفوري" in (r.get("title") or "")]
         self.assertEqual(len(seeded), 1)

@@ -1,4 +1,4 @@
-"""ZiMiL's own thinking time (Record 32c, Fahd's request).
+"""ZiMiL's own thinking time (Record 32c, the owner's request).
 
 ZiMiL thinks ON HIS OWN — with no specific request from the owner — while
 the server is running on the owner's device. Periodically he reviews what's

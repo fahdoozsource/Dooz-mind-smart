@@ -87,7 +87,7 @@
         };
       }
 
-      // Quiet auto-hiding digest banner (ذات نفسي / المِستر)
+      // Quiet auto-hiding digest banner (self-learning)
       let _digestHideTimer = null;
       let _digestDismissedKey = '';
       async function loadDigest() {
@@ -107,7 +107,7 @@
             const parts = [];
             if (d.candidate_count > 0) parts.push(`${d.candidate_count} درس للمراجعة (افتح الذاكرة)`);
             if (d.pending_models_count > 0) parts.push(`${d.pending_models_count} نموذج مجاني جديد بالرادار`);
-            t.textContent = `ذات نفسي: ${parts.join(' • ')}`;
+            t.textContent = `تعلّم ذاتي: ${parts.join(' • ')}`;
             b.dataset.digestKey = key;
             b.classList.add('show');
             if (_digestHideTimer) clearTimeout(_digestHideTimer);
@@ -265,11 +265,11 @@
           body.innerHTML = `
             <div class="zimil-decision-item" style="background:rgba(15,23,42,0.72);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span class="small-muted"><strong>غربال (فحص النماذج والدروس):</strong> كل <strong>${Math.round(hrs/24)} أيام (${hrs} ساعة)</strong> — بموافقتك فقط!</span>
+                <span class="small-muted"><strong>الفحص الدوري للنماذج والدروس:</strong> كل <strong>${Math.round(hrs/24)} أيام (${hrs} ساعة)</strong> — بموافقتك فقط!</span>
                 <button class="btn-primary" id="zaud-run" type="button" style="padding:5px 10px;">🔍 فحص الآن</button>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
-                <span class="small-muted"><strong>غربال (تنظيف وصيانة شاملة):</strong> كل <strong>${Math.round(cleanHrs/24)} أيام (${cleanHrs} ساعة)</strong> — كاش + ترتيب وسوم + VACUUM (ممنوع مسح محادثاتك!).</span>
+                <span class="small-muted"><strong>التنظيف والصيانة الشاملة:</strong> كل <strong>${Math.round(cleanHrs/24)} أيام (${cleanHrs} ساعة)</strong> — كاش + ترتيب وسوم + VACUUM (ممنوع مسح محادثاتك!).</span>
                 <button class="btn-secondary" id="zaud-clean" type="button" style="padding:5px 10px;">🧹 تنظيف شامل الآن</button>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
@@ -376,7 +376,7 @@
           const instRepos = new Set(installed.map((s) => s.repo));
           const pendingCurated = curated.filter((c) => !instRepos.has(c.repo));
           body.innerHTML = `
-            <div class="small-muted">مهارات <strong>SKILL.md</strong> الجاهزة: إرشادات Markdown <strong>فقط</strong> بدون تشغيل كود — ويفحصها <strong>حارس</strong> قبل الحفظ. أي مهارة تثبّتها تختفي فوراً من قائمة الاقتراحات وتتنقل لقسم «مثبّتة».</div>
+            <div class="small-muted">مهارات <strong>SKILL.md</strong> الجاهزة: إرشادات Markdown <strong>فقط</strong> بدون تشغيل كود — ويفحصها فحص أمني صارم قبل الحفظ. أي مهارة تثبّتها تختفي فوراً من قائمة الاقتراحات وتتنقل لقسم «مثبّتة».</div>
             <div style="display:flex;gap:6px;">
               <input class="field-input" id="zsk-repo" type="text" placeholder="owner/repo أو رابط GitHub" dir="ltr" style="flex:1;">
               <button class="btn-primary" id="zsk-install" type="button">تثبيت آمن</button>
@@ -411,7 +411,7 @@
             </details>`;
           const doInstall = async (repoStr) => {
             if (!repoStr) return;
-            zToast('جاري الفحص والتثبيت عبر حارس...');
+            zToast('جاري الفحص الأمني والتثبيت...');
             const r = await (await fetch('/api/skills/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: repoStr }) })).json();
             zToast(r.ok ? 'تم تثبيت المهارة بأمان!' : (r.error || 'تعذر التثبيت'));
             renderHubTab('skills');
@@ -436,7 +436,7 @@
           const d = await (await fetch('/api/reminders')).json();
           const items = d.items || [];
           body.innerHTML = `
-            <div class="small-muted">تنبيهات استباقية حقيقية يتابعها <strong>حارس</strong> لحماية السرعة والأمان والذاكرة:</div>
+            <div class="small-muted">تنبيهات استباقية حقيقية يتابعها فحص أمني مستمر لحماية السرعة والأمان والذاكرة:</div>
             ${items.length ? items.map((r) => `
               <div class="reminder-card ${esc(r.level || 'info')}">
                 <strong>${r.level === 'warn' ? '⚠️ ' : '💡 '}${esc(r.title)}</strong>
@@ -622,7 +622,7 @@
               <div class="small-muted" style="margin-top:6px;">هنا كلامك مع زميل لوحدكم: ابعت نص أو صورة أو سكرين شوت أو فيديو أو فويس نوت. زميل هيقولك «فهمت إيه وهنعمل إيه» ويستنى موافقتك، وبعدها ينفّذ في مكانه الصح مع أوامر Termux وروابط GitHub لو احتاج. لو قال غلط، صحّحه وهيعيد الفهم.</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
                 <button class="btn-primary" id="zowner-open" type="button" style="padding:6px 14px;">💬 افتح الغرفة الخاصة</button>
-                <button class="mini-btn" id="zowner-rules-go" type="button">📜 قواعد المالك (الظابط)</button>
+                <button class="mini-btn" id="zowner-rules-go" type="button">📜 قواعد المالك</button>
               </div>
               <div class="small-muted" style="margin-top:6px;">💡 كمان: أي غلط من زميل في أي شات تقدر تصحّحه فوراً من زر «✏️ إصلاح من المالك» تحت الرد — بيتحفظ كدرس ثابت.</div>
             </div>
@@ -659,7 +659,7 @@
           return;
         }
         if (tab === 'rules') {
-          // Record 32: rules office — owner enforces via الظابط; users never see this.
+          // Record 32: rules office — every rule is reviewed before it is saved; users never see this.
           const _rpost = async (payload) => {
             const rr = await fetch('/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             return rr.json();
@@ -671,8 +671,8 @@
             const grouped = d.grouped || {};
             const catOpts = cats.map((c) => `<option value="${esc(c.id)}">${esc(c.icon)} ${esc(c.label_ar)}</option>`).join('');
             let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(245,158,11,0.4);">
-              <strong style="color:#fcd34d;">📜 مكتب القواعد — الظابط 🎖️ بيراجع شغل الكل (وحتى شغل نفسه)</strong>
-              <div class="small-muted" style="margin-top:4px;">القواعد دي بتتحقن في ذاكرة زميل مع كل رد، والظابط بيذكّر الكل بيها قبل التنفيذ. اكتب القاعدة بالعامية المصرية زي ما بتتكلم، ولو ما حددتش وكيل زميل هيستنتج مين تخصّه ويقولك. للتعليم خطوة خطوة افتح غرفة «أنا وزميلي» واكتب «قاعدة جديدة: …» — هيقولك فهم إيه وتستنى موافقتك قبل الحفظ.</div>
+              <strong style="color:#fcd34d;">📜 مكتب القواعد — مراجعة صارمة قبل أي حفظ 🎖️</strong>
+              <div class="small-muted" style="margin-top:4px;">القواعد دي بتتحقن في ذاكرة زميل مع كل رد، وبتتراجع كل قاعدة قبل حفظها وبتتفعل على الكل. اكتب القاعدة بالعامية المصرية زي ما بتتكلم، ولو ما حددتش مين تخصّه زميل هيستنتج ويقولك. للتعليم خطوة خطوة افتح غرفة «أنا وزميلي» واكتب «قاعدة جديدة: …» — هيقولك فهم إيه وتستنى موافقتك قبل الحفظ.</div>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                 <textarea class="field-input" id="zrule-body" rows="2" placeholder="القاعدة بالعامية المصرية… مثال: ممنوع حذف أي محادثة من غير إذني"></textarea>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -707,7 +707,7 @@
             const _ad = zEl('zrule-add');
             if (_ad) _ad.onclick = async () => {
               const rr = await _rpost({ action: 'create', body: (zEl('zrule-body') || {}).value || '', category: (zEl('zrule-cat') || {}).value || '', applies_to: (zEl('zrule-applies') || {}).value || 'all', audience: (zEl('zrule-aud') || {}).value || 'owner' });
-              zToast(rr.ok ? '✅ اتحفظت القاعدة — الظابط هيطبقها على الكل' : (rr.error || 'تعذر الحفظ'));
+              zToast(rr.ok ? '✅ اتحفظت القاعدة وهتتطبق على الكل' : (rr.error || 'تعذر الحفظ'));
               if (rr.ok) render();
             };
             // reports list
@@ -777,7 +777,7 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
                 <a href="/api/workspace/snapshot" class="mini-btn" style="text-decoration:none;color:#a7f3d0;" download>📦 نسخة المشروع ZIP</a>
                 <a href="/api/brain/pack/export" class="mini-btn" style="text-decoration:none;color:#fde68a;" download>🤝 تصدير حزمة معرفة (.json)</a>
-                <span class="badge ok">🛡️ حارس الخصوصية Live مفعّل</span>
+                <span class="badge ok">🛡️ حماية الخصوصية المباشرة مفعّلة</span>
               </div>
             </div>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.28);">
@@ -871,7 +871,7 @@
             <details class="zimil-owner-only" style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.25);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">🏆 لوحة جودة الفريق (Agent Leaderboard) • يحتاج تدريب HR: ${(lb.coaching_queue || []).length}</summary>
               <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
-                ${(lb.coaching_queue || []).length ? `<div class="small-muted" style="color:#fde68a;">📌 يُحوّل إلى HR أفندي: ${esc((lb.coaching_queue || []).join('، '))}</div>` : ''}
+                ${(lb.coaching_queue || []).length ? `<div class="small-muted" style="color:#fde68a;">📌 يُحوَّل للتدريب والمتابعة: ${esc((lb.coaching_queue || []).join('، '))}</div>` : ''}
                 ${lbItems.map((a) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:6px;"><span><strong>${esc(a.name)}</strong> (${a.total} مهمة)</span><span class="badge ${a.needs_hr_coaching ? 'danger' : 'ok'}">${a.first_try_rate}%</span></div>`).join('')}
               </div>
             </details>
@@ -1283,7 +1283,7 @@
             const out = zEl('zar-out');
             if (out) out.textContent = 'جاري مقارنة الإجابات...';
             const r = await (await fetch('/api/arena/compare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: zEl('zar-q').value.trim() }) })).json();
-            if (out) out.textContent = r.ok ? `🏆 الفائز (مرصاد): ${r.winner}\n` + (r.candidates || []).map((c) => `• ${c.name} (${c.latency_ms}ms): ${c.reply.slice(0, 140)}`).join('\n') : (r.error || 'خطأ');
+            if (out) out.textContent = r.ok ? `🏆 الفائز بعد المراجعة: ${r.winner}\n` + (r.candidates || []).map((c) => `• ${c.name} (${c.latency_ms}ms): ${c.reply.slice(0, 140)}`).join('\n') : (r.error || 'خطأ');
           };
           if (zEl('ztg-prev')) zEl('ztg-prev').onclick = async () => {
             const r = await (await fetch('/api/digest/telegram/preview')).json();
@@ -1507,7 +1507,7 @@
           </div>
           <div class="zimil-menu-group-title zimil-owner-only">الفريق والأدوات (للمالك فقط)</div>
           <div class="zimil-menu-grid zimil-owner-only">
-            <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>فريق الوكلاء (9)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>القدرات الداخلية (9)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="skills">📦 <span>المهارات (Skills)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="reminders">🔔 <span>تنبيهات ذكية</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>رادار النماذج</span></button>
@@ -1692,7 +1692,7 @@
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'zimil-down-btn';
-            btn.title = 'إبلاغ مرصاد أن هذا الرد غير دقيق';
+            btn.title = 'الإبلاغ عن خطأ أو عدم دقة في هذا الرد';
             btn.textContent = '👎 خطأ';
             btn.onclick = async () => {
               const snippet = bText.slice(0, 180);
@@ -1704,7 +1704,7 @@
               if (r.ok) {
                 btn.textContent = 'تم الإرسال ✓';
                 btn.disabled = true;
-                zToast('تمام — مرصاد سجّل الملاحظة عشان يتجنبها المرات الجاية.');
+                zToast('تمام — سجّلنا ملاحظتك عشان نتجنبها المرات الجاية.');
               }
             };
             meta.appendChild(btn);
@@ -1795,7 +1795,7 @@
       document.body.appendChild(liveOv);
 
       // Modes switcher (Arena-style compact dropdown `#zmode-select`!)
-      // Record 32b: owner bell — ZiMiL's proactive notifications to Fahd.
+      // Record 32b: owner bell — ZiMiL's proactive notifications to the owner.
       const _bell = zEl('btn-owner-bell');
       const _badge = zEl('zbell-badge');
       let _lastPending = 0;
@@ -1874,9 +1874,9 @@
         if (pr) pr.placeholder = m === 'agent'
           ? 'اكتب المهمة البرمجية أو البحثية العميقة للوكيل...'
           : (m === 'builder'
-            ? 'اوصف الموقع أو التطبيق أو برنامج الكمبيوتر أو اللعبة لبنّاء...'
+            ? 'اوصف الموقع أو التطبيق أو برنامج الكمبيوتر أو اللعبة لاستوديو البناء...'
             : (m === 'music'
-              ? 'اوصف فكرة الأغنية أو استخدم استوديو موزّع فوق...'
+              ? 'اوصف فكرة الأغنية أو استخدم استوديو الأغاني فوق...'
               : (m === 'research' ? 'اكتب موضوع البحث العميق (مصادر ومقارنات فقط)...' : 'اكتب رسالتك هنا...')));
       };
       if (modeSel) modeSel.onchange = () => applyZMode(modeSel.value);
@@ -1884,7 +1884,7 @@
       if (zEl('zm-close-panel')) zEl('zm-close-panel').onclick = () => applyZMode('chat');
       if (zEl('zmu-close-panel')) zEl('zmu-close-panel').onclick = () => applyZMode('chat');
 
-      // Music Studio 2-stage flow (`موزّع`: Draft & Approve -> Real WAV + Suno prompt!)
+      // Music Studio 2-stage flow (Draft & Approve -> Real WAV + Suno prompt!)
       let lastSongId = '';
       let lastSunoPrompt = '';
       if (zEl('zmu-draft-btn')) zEl('zmu-draft-btn').onclick = async () => {
@@ -1892,7 +1892,7 @@
         const out = zEl('zmu-out');
         if (!idea) { zToast('اكتب فكرة الأغنية الأول.'); return; }
         out.style.display = 'block';
-        out.textContent = 'موزّع بيكتب الكلمات وخطة التوزيع...';
+        out.textContent = 'استوديو الأغاني بيكتب الكلمات وخطة التوزيع...';
         try {
           const r = await (await fetch('/api/music/draft', {
             method: 'POST',
@@ -1935,7 +1935,7 @@
         if (window._zimilMode === 'research' && pr && pr.value.trim() && !pr.value.startsWith('[🔍')) {
           pr.value = '[🔍 بحث عميق: قدّم تقريراً بمصادر موثقة وجداول مقارنة مبسطة فقط — ممنوع تعديل أي كود!]\n' + pr.value;
         } else if (window._zimilMode === 'builder' && pr && pr.value.trim() && !pr.value.startsWith('[🏗️')) {
-          pr.value = '[🏗️ وضع البناء — بنّاء: ابنِ المشروع كاملاً بأحدث الأدوات المجانية الموثوقة بدون TODO، واذكر أي أداة ناقصة تحتاج موافقة المالك قبل التثبيت!]\n' + pr.value;
+          pr.value = '[🏗️ وضع البناء: ابنِ المشروع كاملاً بأحدث الأدوات المجانية الموثوقة بدون TODO، واذكر أي أداة ناقصة تحتاج موافقة المالك قبل التثبيت!]\n' + pr.value;
         }
       }, true);
 
@@ -2074,7 +2074,7 @@
       }
       async function sendLiveTurn(said) {
         if (!said || liveBusy) return;
-        // Owner-mode switch inside the live voice conversation (Fahd record 12):
+        // Owner-mode switch inside the live voice conversation (the owner record 12):
         // hear «وضع المالك», ask for the secret word (voice or typed), open the gate.
         const _saidNorm = String(said).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا');
         const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
@@ -2399,7 +2399,7 @@
         } finally { try { _actx.close(); } catch (_) {} }
       }
       async function wakeVoiceGate() {
-        // «بصوتي بس» (Fahd): after the wake phrase, record a short sample and
+        // «بصوتي بس» (the owner): after the wake phrase, record a short sample and
         // verify the enrolled voiceprint server-side before opening the live
         // session. No voiceprint enrolled (or any failure) -> text wake wins.
         let proceed = true;

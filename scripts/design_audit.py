@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ZiMiL design audit (record 28 v1, record 29 v2) — a small zero-dependency guardrail.
 
-Fahd's phone screenshots showed three classes of breakage reaching him:
+the owner's phone screenshots showed three classes of breakage reaching him:
   1. a fetch path the native fetch-rewriter did not prefix with the server
      address, so the bundled APK falsely reported "server down";
   2. a one-shot health check with no retry, so the offline banner stuck;

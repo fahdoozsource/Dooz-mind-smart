@@ -2076,7 +2076,7 @@ body.z-light #zimil-stage .zhc-sphere { box-shadow: inset 0 0 24px rgba(36,127,1
 @keyframes zf-orbit-r { from { rotate: 360deg; } to { rotate: 0deg; } }
 @keyframes zf-core { 0%,100% { scale: 1; opacity: .9; } 50% { scale: 1.12; opacity: 1; } }
 
-/* ===== Record 27 — one clean design language on every surface (Fahd) =====
+/* ===== Record 27 — one clean design language on every surface (the owner) =====
    Drawers, popups, hub panels, cards, fields and buttons now share the same
    radii, spacing and focus treatment as the main page (original work). */
 .card { border-radius: 18px; }
@@ -2099,7 +2099,7 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
 *::-webkit-scrollbar-track { background: transparent; }
 
-/* ===== Record 28 — Fahd screenshot review fixes (measurements) =====
+/* ===== Record 28 — the owner screenshot review fixes (measurements) =====
    Goal: nothing important clips off a phone screen, and the companion reads
    as one centered figure with its journey steps in a single row beneath it.
    This is an additive override layer only; older layers stay untouched so
@@ -2235,6 +2235,16 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 
 /* Record 32c: stop-generation button + paused-task resume banner */
 #btn-stop-gen { background: linear-gradient(135deg, #f43f5e, #be123c) !important; color: #fff !important; }
+/* Record 32d: karaoke highlight for the segment being spoken (voice+text sync) */
+.zimil-karaoke {
+  background: linear-gradient(180deg, #2b8ab5, #247fa5);
+  color: #fff;
+  border-radius: 5px;
+  padding: 0 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .zimil-paused-banner {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px;
   border: 1px dashed rgba(245,158,11,.55); background: rgba(245,158,11,.12);

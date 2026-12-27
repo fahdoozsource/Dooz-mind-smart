@@ -278,7 +278,7 @@ def load_env(env_path: Path | None = None) -> None:
             # a freshly saved GROQ_API_KEY/GEMINI_API_KEY). Real env values win.
             os.environ[key] = value
     if env_path is None:
-        # Record 18 (Fahd): external secrets vault — extra .env-style secret
+        # Record 18 (the owner): external secrets vault — extra .env-style secret
         # files under allowed_external/ (gitignored, never committed) load
         # AFTER the repo .env. Priority stays: real environment > repo .env
         # > vault, and nothing already set is ever overridden.

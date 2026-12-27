@@ -386,7 +386,7 @@ class VoiceProfileStore:
         return out
 
     def training_status(self, owner_id: str = "owner") -> dict[str, Any]:
-        """Fahd directive: the voiceprint is 'fully learned' only when samples
+        """the owner directive: the voiceprint is 'fully learned' only when samples
         cover EVERY mood/degree (normal, tired, happy, calm, loud) — then ZiMiL
         tells him exactly: «تمام صوتك معروف ومميز جدا»."""
         samples = self.list_samples(owner_id)

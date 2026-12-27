@@ -380,7 +380,7 @@
     $('btn-ad-gen').onclick = async () => {
       const d = await api('/api/ads/generate', { method: 'POST', body: JSON.stringify({ product: $('ad-prod').value, platform: $('ad-plat').value, goal: $('ad-goal').value }) });
       if (!d.ok) { $('ad-out').textContent = d.error || ''; return; }
-      $('ad-out').innerHTML = `<div class="item" style="white-space:pre-wrap;"><div><strong>📣 ${esc(d.product)} (${esc(d.platform)} | ${esc(d.ratio)})</strong>\n\n<strong>الهوك:</strong> ${esc(d.hooks[0])}\n\n<strong>النص القصير:</strong>\n${esc(d.short_copy)}\n\n<strong>السياسات:</strong> ${esc(d.compliance.note)}\n\n<strong>برومت رسّام (FLUX.1):</strong>\n<code>${esc(d.image_prompt_for_rassam)}</code></div></div>`;
+      $('ad-out').innerHTML = `<div class="item" style="white-space:pre-wrap;"><div><strong>📣 ${esc(d.product)} (${esc(d.platform)} | ${esc(d.ratio)})</strong>\n\n<strong>الهوك:</strong> ${esc(d.hooks[0])}\n\n<strong>النص القصير:</strong>\n${esc(d.short_copy)}\n\n<strong>السياسات:</strong> ${esc(d.compliance.note)}\n\n<strong>برومبت توليد الصورة (FLUX.1):</strong>\n<code>${esc(d.image_prompt_for_rassam)}</code></div></div>`;
     };
   }
   if ($('btn-sc-test')) {

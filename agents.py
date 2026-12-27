@@ -183,7 +183,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
     },
 ]
 
-# Record 31 (Fahd directives): the five-review rule for EVERY agent + voice privacy.
+# Record 31 (the owner directives): the five-review rule for EVERY agent + voice privacy.
 FIVE_REVIEW_RULE = (
     "قاعدة المراجعة الخمسية (ملزمة لكل مكتب): راجع شغلك بنفسك 5 مرات كاملة من الأول للآخر "
     "بدقة تحليل عالية (كود/أمر/فهم/تحليل/رد)، وراجع مع المكاتب المرتبطة بالأمر، وراجع "

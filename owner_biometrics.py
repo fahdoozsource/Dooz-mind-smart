@@ -1,6 +1,6 @@
 """Owner face-confirmation engine (`owner_biometrics.py`) — camera-first gate.
 
-Design (Fahd directive, bridge record 12 — December 2026):
+Design (the owner directive, bridge record 12 — December 2026):
 - ZERO heavy/native dependencies (pure Python stdlib, runs on Termux & low-RAM phones).
 - The browser downscales the live selfie to a small grayscale vector (48x48);
   the heavy lifting is one cosine similarity on the server — fast, no lag, no uploads
@@ -314,7 +314,7 @@ class FaceProfileStore:
             frame_scores.append(round(best_p, 3))
         best = max(frame_scores) if frame_scores else 0.0
         worst = min(frame_scores) if frame_scores else 0.0
-        # Fahd record 16: a stranger crossing the frame (or one noisy capture)
+        # the owner record 16: a stranger crossing the frame (or one noisy capture)
         # must not fail the real owner — the MAJORITY of frames must look like
         # him (best clears the strict bar; >=60% of frames good, at least 2;
         # real motion between two GOOD frames). A swapped-in majority still
@@ -327,7 +327,7 @@ class FaceProfileStore:
             motion = frame_motion(probes[good_idx[0]][0], probes[good_idx[1]][0])
             move_ok = motion >= MOTION_MIN
         matched = best >= FACE_THRESHOLD and len(good_idx) >= need_good and move_ok
-        # Record 18 (Fahd's professional-upgrade ask): when the device computed
+        # Record 18 (the owner's professional-upgrade ask): when the device computed
         # a MediaPipe FaceEmbedder vector AND an enrollment stored one, the
         # deep embedding must ALSO clear its bar — strictly stronger than the
         # pixel rule. Devices without the embedder keep today's pixel-only

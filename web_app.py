@@ -152,7 +152,7 @@ _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
 
 def _smtp_configured() -> bool:
     """True when ZiMiL can actually send mail (DOOZ_SMTP_USER + password set
-    via `dooz key` on Fahd's Termux — for Gmail that password is an App
+    via `dooz key` on the owner's Termux — for Gmail that password is an App
     Password, NOT the account password)."""
     import os as _os
 
@@ -161,10 +161,10 @@ def _smtp_configured() -> bool:
 
 def _owner_reset_email() -> str:
     """Record 31: owner-account password reset codes go ONLY to the owner's
-    approved Gmail (Fahd directive), configurable via ZIMIL_OWNER_EMAIL."""
+    approved Gmail (the owner directive), configurable via ZIMIL_OWNER_EMAIL."""
     import os as _os
 
-    return ((_os.environ.get("ZIMIL_OWNER_EMAIL") or "").strip().lower() or "fahdfarouk94@gmail.com")
+    return ((_os.environ.get("ZIMIL_OWNER_EMAIL") or "").strip().lower())
 
 
 def _zimil_auto_voice_mood(mood_raw: object, feats: object) -> str:
@@ -223,7 +223,7 @@ def _zimil_send_smtp_email(to_addr: str, subject: str, body_text: str) -> bool:
 
 
 def _verify_owner_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tuple[str, float]:
-    """Record 18 (Fahd): is this Telegram voice note REALLY the owner?
+    """Record 18 (the owner): is this Telegram voice note REALLY the owner?
 
     Returns (decision, score) with decision in:
     - "owner"       — enrolled voiceprint matched the speaker threshold;
@@ -277,7 +277,7 @@ def _guest_scope_for_path(path: str, method: str) -> str | None:
 
 
 def seed_owner_lessons(memory) -> int:
-    """Record 32c: persist Fahd's strict standing lessons into ZiMiL's memory
+    """Record 32c: persist the owner's strict standing lessons into ZiMiL's memory
     (idempotent — save_lesson dedups, so restarts never duplicate)."""
     seeds = [
         ("process", "التوثيق الفوري قاعدة صارمة", "طلب المالك الصريح المتكرر (Record 32b)",
@@ -310,6 +310,54 @@ def build_continuation_prompt(cp: dict, instruction: str) -> str:
     )
 
 
+
+_TTS_BOUNDARY_CHARS = set(".!؟?\n…")
+
+
+def split_tts_segments(text: str) -> list[dict[str, Any]]:
+    """Cut a finished reply into speakable segments with exact char offsets,
+    so the client can voice each segment the moment its words are visible
+    (voice+text word-for-word sync). The first segment is kept short so audio
+    starts almost immediately; later segments end at sentence boundaries."""
+    text = text or ""
+    segs: list[dict[str, Any]] = []
+    n = len(text)
+    i = 0
+    idx = 0
+    first = True
+    while i < n:
+        while i < n and text[i] in " \t\r\n":
+            i += 1
+        if i >= n:
+            break
+        min_len = 18 if first else 110
+        end = n
+        j = i
+        while j < n:
+            if text[j] in _TTS_BOUNDARY_CHARS:
+                k = j + 1
+                while k < n and text[k] in _TTS_BOUNDARY_CHARS:
+                    k += 1
+                if k - i >= min_len or k >= n:
+                    end = k
+                    break
+                j = k
+                continue
+            j += 1
+        if end - i > 240:
+            sp = text.rfind(" ", i + 90, i + 240)
+            end = (sp + 1) if sp > i else min(n, i + 240)
+        if end <= i:
+            end = min(n, i + 1)
+        seg = text[i:end]
+        if seg.strip():
+            segs.append({"index": idx, "start": i, "end": end, "text": seg})
+            idx += 1
+        i = end
+        first = False
+    return segs
+
+
 class DoozAppState:
     """Holds shared thread-safe services for a server instance."""
 
@@ -336,7 +384,7 @@ class DoozAppState:
             self.runtime_cfg = RuntimeConfigStore()
             self.backups_dir = config.get_backups_dir()
 
-        # Record 17 (Fahd's 1-year rule): sweep registered USER accounts that
+        # Record 17 (the owner's 1-year rule): sweep registered USER accounts that
         # have been inactive for over a year (auth rows + chats + profile data).
         # The owner account is never purged. Silent on any failure.
         try:
@@ -365,7 +413,7 @@ class DoozAppState:
         self.router = ModelRouter(self.memory, self.runtime_cfg, self.registry)
         # Record 32: inject active owner rules into every system prompt.
         self.memory.rules_store = self.rules
-        # Record 32b: seed Fahd's strict immediate-documentation rule once +
+        # Record 32b: seed the owner's strict immediate-documentation rule once +
         # proactive owner notifications store (also used by owner_notify tool).
         try:
             self.rules.ensure_defaults()
@@ -716,7 +764,7 @@ def make_handler(app_state: DoozAppState):
             return gm
 
         def _guest_blocked(self, path: str, method: str) -> bool:
-            """Record 17 guest/phone-restriction gate (Fahd): when guest mode
+            """Record 17 guest/phone-restriction gate (the owner): when guest mode
             targets THIS device, requests outside the owner's allowed scopes
             are refused — for user AND owner sessions alike, because the lent
             phone may still hold the owner's login. Unlock surfaces (biometric
@@ -756,7 +804,7 @@ def make_handler(app_state: DoozAppState):
             return face_needed, voice_needed, vstatus
 
         def _check_biometric_token(self, owner_id: str, token: str, action: str) -> tuple[bool, str]:
-            """Camera-first gate (Fahd): once a face is enrolled, sensitive owner switches
+            """Camera-first gate (the owner): once a face is enrolled, sensitive owner switches
             need a live, unexpired, face-marked challenge for THIS action. When the
             voiceprint is fully trained AND the voice lock is on, a matched voice
             sample must mark the same challenge too. Before enrollment (bootstrap)
@@ -782,7 +830,7 @@ def make_handler(app_state: DoozAppState):
                 return False, "تحدي التأكيد ده مش للعملية دي — ابدأ التأكيد من جديد."
             if not chal.get("face_ok"):
                 return False, "📷 بصمة وشك لسه مش متأكدة — أكّد بالكاميرا أولاً."
-            # Reset chain (Fahd record 15): camera + voice together, then the
+            # Reset chain (the owner record 15): camera + voice together, then the
             # recovery-email code ورا بعض. If the voice keeps failing, a verified
             # email code may substitute for the voice on THIS reset challenge
             # (face is always mandatory); once an email is saved, its code is
@@ -1744,7 +1792,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 txt_tg = str(parsed_tg["text"])
                 chat_id_tg = str(parsed_tg["chat_id"])
-                # Record 18 (Fahd): voice-dictated lent-phone mode — a voice
+                # Record 18 (the owner): voice-dictated lent-phone mode — a voice
                 # note from ANYWHERE («تلفوني هيكون مع صاحبي، خليه يقدر
                 # يستخدم كذا وكذا بس») wakes ZiMiL for THIS intent, but runs
                 # ONLY after the speaker is proven the owner by voiceprint
@@ -1762,7 +1810,7 @@ def make_handler(app_state: DoozAppState):
                         )
                         _owner_chat_early = _is_owner_tg_early(chat_id_tg)
                         if _v_dec == "not_owner":
-                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت فهد: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
+                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت المالك: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
                             send_telegram_reply(tok_tg, chat_id_tg, _refuse)
                             self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "refused", "reply": _refuse})
                             return
@@ -1800,7 +1848,7 @@ def make_handler(app_state: DoozAppState):
                         "reply": cmd_res["reply"],
                     })
                     return
-                # Fahd directive (bridge record 9): wake gating applies to VOICE ONLY —
+                # the owner directive (bridge record 9): wake gating applies to VOICE ONLY —
                 # any text is answered freely; a voice note wakes ZiMiL ONLY on the
                 # 2 strict phrases («رد يا زميل» / «بقول لك يا زميل»), otherwise silent.
                 if parsed_tg.get("input_type") == "voice":
@@ -1825,7 +1873,7 @@ def make_handler(app_state: DoozAppState):
                     save_turn,
                 )
                 tg_is_owner = is_owner_telegram(chat_id_tg)
-                # Passive voice learning (Fahd record 15): the owner's own voice
+                # Passive voice learning (the owner record 15): the owner's own voice
                 # notes quietly teach the voiceprint degree-by-degree from real
                 # conversation — long before the voice lock becomes a primary factor.
                 if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
@@ -1999,7 +2047,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/register":
-                # Record 18 (Fahd): the user registers HIMSELF with his own
+                # Record 18 (the owner): the user registers HIMSELF with his own
                 # email + password — the owner no longer creates accounts
                 # one by one. When SMTP is configured on the server, the
                 # inbox must be proven with the emailed code before any
@@ -2031,7 +2079,7 @@ def make_handler(app_state: DoozAppState):
                     except ValueError:
                         _mail_sent = False
                     if not _mail_sent:
-                        # Record 31 (Fahd): never silently strand the user at a
+                        # Record 31 (the owner): never silently strand the user at a
                         # code prompt for a code that never arrived. The
                         # account stays pending-unverified; resend works once
                         # SMTP is fixed via `dooz key`.
@@ -2039,7 +2087,7 @@ def make_handler(app_state: DoozAppState):
                         return
                     self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
                     return
-                # Record 31 (Fahd): NO silent unconfirmed accounts. Without
+                # Record 31 (the owner): NO silent unconfirmed accounts. Without
                 # SMTP no code can arrive, so the account stays pending and
                 # NO session is issued — it activates once SMTP is set via
                 # `dooz key` and the emailed code is verified (resend works
@@ -2242,7 +2290,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/owner/phrase":
-                # Owner recognition from a NEW device via the small secret phrase (Fahd directive).
+                # Owner recognition from a NEW device via the small secret phrase (the owner directive).
                 import auth as _auth_mod
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد."}, 409)
@@ -2266,7 +2314,7 @@ def make_handler(app_state: DoozAppState):
                 if not owner_row:
                     self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
                     return
-                # Camera-first (Fahd): once the owner's face is enrolled, the phrase
+                # Camera-first (the owner): once the owner's face is enrolled, the phrase
                 # alone no longer opens owner mode — a live camera-marked challenge is required.
                 _bio_tok = str(body.get("biometric_token") or "")
                 _bio_ok, _bio_err = self._check_biometric_token(str(owner_row["id"]), _bio_tok, "owner_on")
@@ -2385,7 +2433,7 @@ def make_handler(app_state: DoozAppState):
                     _vbefore = app_state.voice.training_status(_oid)
                     if _vbefore.get("ready") and _vset.get("lock_enabled"):
                         _vr = app_state.voice.verify(_feats, owner_id=_oid)
-                        # Fahd record 16: once the FACE has passed live, the gate
+                        # the owner record 16: once the FACE has passed live, the gate
                         # stays with him on voice (noise/other voices around him):
                         # he gets more voice retries to bring the mic closer and
                         # re-speak — the challenge TTL still bounds brute force.
@@ -4333,7 +4381,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 txt_tg = str(parsed_tg["text"])
                 chat_id_tg = str(parsed_tg["chat_id"])
-                # Record 18 (Fahd): voice-dictated lent-phone mode — a voice
+                # Record 18 (the owner): voice-dictated lent-phone mode — a voice
                 # note from ANYWHERE («تلفوني هيكون مع صاحبي، خليه يقدر
                 # يستخدم كذا وكذا بس») wakes ZiMiL for THIS intent, but runs
                 # ONLY after the speaker is proven the owner by voiceprint
@@ -4351,7 +4399,7 @@ def make_handler(app_state: DoozAppState):
                         )
                         _owner_chat_early = _is_owner_tg_early(chat_id_tg)
                         if _v_dec == "not_owner":
-                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت فهد: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
+                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت المالك: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
                             send_telegram_reply(tok_tg, chat_id_tg, _refuse)
                             self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "refused", "reply": _refuse})
                             return
@@ -4389,7 +4437,7 @@ def make_handler(app_state: DoozAppState):
                         "reply": cmd_res["reply"],
                     })
                     return
-                # Fahd directive (bridge record 9): wake gating applies to VOICE ONLY —
+                # the owner directive (bridge record 9): wake gating applies to VOICE ONLY —
                 # any text is answered freely; a voice note wakes ZiMiL ONLY on the
                 # 2 strict phrases («رد يا زميل» / «بقول لك يا زميل»), otherwise silent.
                 if parsed_tg.get("input_type") == "voice":
@@ -4414,7 +4462,7 @@ def make_handler(app_state: DoozAppState):
                     save_turn,
                 )
                 tg_is_owner = is_owner_telegram(chat_id_tg)
-                # Passive voice learning (Fahd record 15): the owner's own voice
+                # Passive voice learning (the owner record 15): the owner's own voice
                 # notes quietly teach the voiceprint degree-by-degree from real
                 # conversation — long before the voice lock becomes a primary factor.
                 if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
@@ -4588,7 +4636,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/register":
-                # Record 18 (Fahd): the user registers HIMSELF with his own
+                # Record 18 (the owner): the user registers HIMSELF with his own
                 # email + password — the owner no longer creates accounts
                 # one by one. When SMTP is configured on the server, the
                 # inbox must be proven with the emailed code before any
@@ -4620,7 +4668,7 @@ def make_handler(app_state: DoozAppState):
                     except ValueError:
                         _mail_sent = False
                     if not _mail_sent:
-                        # Record 31 (Fahd): never silently strand the user at a
+                        # Record 31 (the owner): never silently strand the user at a
                         # code prompt for a code that never arrived. The
                         # account stays pending-unverified; resend works once
                         # SMTP is fixed via `dooz key`.
@@ -4628,7 +4676,7 @@ def make_handler(app_state: DoozAppState):
                         return
                     self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
                     return
-                # Record 31 (Fahd): NO silent unconfirmed accounts. Without
+                # Record 31 (the owner): NO silent unconfirmed accounts. Without
                 # SMTP no code can arrive, so the account stays pending and
                 # NO session is issued — it activates once SMTP is set via
                 # `dooz key` and the emailed code is verified (resend works
@@ -4831,7 +4879,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/owner/phrase":
-                # Owner recognition from a NEW device via the small secret phrase (Fahd directive).
+                # Owner recognition from a NEW device via the small secret phrase (the owner directive).
                 import auth as _auth_mod
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد."}, 409)
@@ -4855,7 +4903,7 @@ def make_handler(app_state: DoozAppState):
                 if not owner_row:
                     self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
                     return
-                # Camera-first (Fahd): once the owner's face is enrolled, the phrase
+                # Camera-first (the owner): once the owner's face is enrolled, the phrase
                 # alone no longer opens owner mode — a live camera-marked challenge is required.
                 _bio_tok = str(body.get("biometric_token") or "")
                 _bio_ok, _bio_err = self._check_biometric_token(str(owner_row["id"]), _bio_tok, "owner_on")
@@ -4974,7 +5022,7 @@ def make_handler(app_state: DoozAppState):
                     _vbefore = app_state.voice.training_status(_oid)
                     if _vbefore.get("ready") and _vset.get("lock_enabled"):
                         _vr = app_state.voice.verify(_feats, owner_id=_oid)
-                        # Fahd record 16: once the FACE has passed live, the gate
+                        # the owner record 16: once the FACE has passed live, the gate
                         # stays with him on voice (noise/other voices around him):
                         # he gets more voice retries to bring the mic closer and
                         # re-speak — the challenge TTL still bounds brute force.
@@ -6836,20 +6884,58 @@ def make_handler(app_state: DoozAppState):
                     assistant_name=app_state.auth.assistant_name(uid),
                 )
                 try:
+                    ctx.cancel_event = _gen_ev
+                except Exception:
+                    pass
+                _steps_acc2: list[dict[str, Any]] = []
+
+                def _emit2(event: str, payload: dict[str, Any]) -> bool:
+                    if event == "step" and isinstance(payload, dict):
+                        _steps_acc2.append(payload)
+                    return _emit(event, payload)
+
+                try:
                     _emit("status", {"message": "جاري التحليل والتنفيذ..."})
-                    res = app_state.router.generate(window, prompt, ctx, event_cb=_emit)
+                    res = app_state.router.generate(window, prompt, ctx, event_cb=_emit2)
+                    meta = _meta_from_result(res)
+                    # Record 32c/32d: persist BEFORE streaming so a net cut never
+                    # loses a finished answer; emit voice segments in sync with
+                    # the visible text when the client asked for voice.
+                    app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
+                    app_state.checkpoints.clear(chat_id)
+                    updated_repo, _ = app_state.chats.get_chat_repo(chat_id, uid, urole)
                     if res.get("thinking"):
                         if not _emit("thinking", {"text": res["thinking"]}):
                             return
+                    _voice_on = bool(body.get("voice")) if isinstance(body, dict) else False
+                    _segs = split_tts_segments(res["reply"]) if _voice_on else []
+                    _seg_i = 0
+                    _pos = 0
                     for piece in app_state.router.stream_chunks(res):
                         if not _emit("delta", {"text": piece}):
                             return
-                    meta = _meta_from_result(res)
-                    app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
-                    updated_repo, _ = app_state.chats.get_chat_repo(chat_id, uid, urole)
+                        _pos += len(piece)
+                        while _seg_i < len(_segs) and _segs[_seg_i]["end"] <= _pos:
+                            if not _emit("tts_segment", _segs[_seg_i]):
+                                return
+                            _seg_i += 1
+                    while _seg_i < len(_segs):
+                        if not _emit("tts_segment", _segs[_seg_i]):
+                            return
+                        _seg_i += 1
                     _emit("done", {"reply": res["reply"], "meta": meta, "active_id": chat_id, "github_repo": updated_repo})
+                except GenerationStopped:
+                    app_state.checkpoints.save(chat_id=chat_id, user_id=uid, prompt=_cp_base_prompt, steps=_steps_acc2, note="أوقفها المستخدم", status="paused")
+                    _ptext = "⏸️ وقفت المهمة وحفظت مكانها بالظبط — ابعت «كمّل» أو أي تعديل جديد وهكمل من مكان ما وقفت من غير ما أعيد اللي اتعمل."
+                    app_state.chats.append_message("model", _ptext, meta={"stopped": True}, chat_id=chat_id, user_id=uid, user_role=urole)
+                    _emit("stopped", {"reply": _ptext, "steps": _steps_acc2})
                 except Exception as exc:
-                    _emit("error", {"error": f"خطأ أثناء المعالجة: {sanitize_output(str(exc))}"})
+                    app_state.checkpoints.save(chat_id=chat_id, user_id=uid, prompt=_cp_base_prompt, steps=_steps_acc2, note=f"انقطع الاتصال أثناء التنفيذ: {str(exc)[:140]}", status="paused")
+                    _ptext = "⏸️ حصل انقطاع أثناء تنفيذ المهمة فحفظتها في مكانها بالظبط — لما ترجع ابعت «كمّل» وهكمل من نفس النقطة من غير مشاكل."
+                    app_state.chats.append_message("model", _ptext, meta={"stopped": True}, chat_id=chat_id, user_id=uid, user_role=urole)
+                    _emit("stopped", {"reply": _ptext, "steps": _steps_acc2})
+                finally:
+                    app_state._end_gen(chat_id, _gen_ev)
                 return
 
             self._send_json({"error": f"المسار غير موجود: {path}"}, 404)

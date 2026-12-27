@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate Android launcher icons (`ic_launcher*.png`) from `ui/icon-512.png` during CI.
 
-Record 28 (Fahd home-screen review): the artwork itself is untouched, but the
+Record 28 (the owner home-screen review): the artwork itself is untouched, but the
 old generator squeezed the whole 512px artwork into every density, so on
 modern launchers the adaptive-icon mask cropped the ZiMiL wordmark and the
 emblem looked small/dim. Now:

@@ -66,7 +66,7 @@ jobs:
             npx cap add android
           fi
           npx cap copy android
-          # Record 18 (Fahd): real native layer — lent-phone accessibility
+          # Record 18 (the owner): real native layer — lent-phone accessibility
           # fence + wake service sources, their accessibility config, and the
           # CAMERA / RECORD_AUDIO permissions the owner gate needs in the APK.
           mkdir -p android/app/src/main/java/ai/zimil/app android/app/src/main/res/xml
@@ -132,7 +132,7 @@ jobs:
         working-directory: android/android
         run: |
           if [ -z "$ZIMIL_KEYSTORE_B64" ]; then
-            echo "[INFO] No ZIMIL_KEYSTORE_B64 secret — keeping the debug-signed APK. Fahd: create a keystore once (keytool) and add the three ZIMIL_KEY_* secrets to enable real signing."
+            echo "[INFO] No ZIMIL_KEYSTORE_B64 secret — keeping the debug-signed APK. the owner: create a keystore once (keytool) and add the three ZIMIL_KEY_* secrets to enable real signing."
             exit 0
           fi
           echo "$ZIMIL_KEYSTORE_B64" | base64 -d > release.keystore

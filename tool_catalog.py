@@ -4,7 +4,7 @@ available -> not installed yet, with the COMPLETE command (download+install+link
 installed -> present on this device (auto-detected), listed with its uses
 problems  -> probe failures / known install pitfalls with the fix
 
-Facts encoded (verified on Fahd's Termux):
+Facts encoded (verified on the owner's Termux):
 - ``pkg install`` is device-side (Termux packages).
 - ``git clone`` alone does NOT mean installed/linked.
 - Vendored library files under ui/ travel with ``dooz update``.

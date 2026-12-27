@@ -1,4 +1,4 @@
-"""Task checkpoints for stop/resume (Record 32c, Fahd strict requirement).
+"""Task checkpoints for stop/resume (Record 32c, the owner strict requirement).
 
 When a generation is stopped by the user (or the connection dies), ZiMiL
 saves a checkpoint: the original prompt + the steps completed so far.

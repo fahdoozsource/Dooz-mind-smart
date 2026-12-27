@@ -103,7 +103,7 @@ def main() -> int:
         if not msg:
             continue
         if msg.lower() in ("exit", "quit", "خروج"):
-            print("مع السلامة يا فهد.")
+            print("مع السلامة يا مالك.")
             return 0
         if msg.startswith("!"):
             print(run_guarded_cmd(msg[1:].strip()))

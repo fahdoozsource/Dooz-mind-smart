@@ -194,13 +194,13 @@ class TestFailureLockoutAndEmailCodes(unittest.TestCase):
             self.assertEqual(store.bump_failure(chal["token"], "face"), 1)
             self.assertEqual(store.bump_failure(chal["token"], "face"), 2)
             self.assertEqual(store.bump_failure(chal["token"], "voice"), 1)
-            code = store.create_email_code("o1", "fahd@gmail.com")
+            code = store.create_email_code("o1", "owner@example.com")
             wrong = "000000" if code != "000000" else "111111"
             self.assertFalse(store.verify_email_code("o1", wrong))
             self.assertFalse(store.verify_email_code("o1", wrong))
             self.assertFalse(store.verify_email_code("o1", wrong))  # 3rd wrong kills it
             self.assertFalse(store.verify_email_code("o1", code))   # even the right code now fails
-            code2 = store.create_email_code("o1", "fahd@gmail.com")
+            code2 = store.create_email_code("o1", "owner@example.com")
             self.assertTrue(store.verify_email_code("o1", code2))
             self.assertFalse(store.verify_email_code("o1", code2))  # single-use
 
@@ -232,7 +232,7 @@ class TestOwnerModePhrases(unittest.TestCase):
         self.assertEqual(detect_owner_mode_phrase("إلغاء وضع المالك"), "off")
         self.assertIsNone(detect_owner_mode_phrase("ايه اخبار الطقس النهارده في القاهره"))
         self.assertIsNone(detect_owner_mode_phrase("انا عايز اسال سؤال طويل شوية عن موضوع وضع المالك وطريقه عمله بالظبط كده"))
-        # Record 15: Fahd's exact activation + reset commands.
+        # Record 15: the owner's exact activation + reset commands.
         self.assertEqual(detect_owner_mode_phrase("fahdooooz go"), "on")
         self.assertEqual(detect_owner_mode_phrase("اعاده تعيين وضع المالك"), "reset")
         self.assertEqual(detect_owner_mode_phrase("اعاده تعيين وضع دووز"), "reset")
@@ -265,7 +265,7 @@ class TestOwnerModePhrases(unittest.TestCase):
             self.assertEqual(detect_guest_mode_phrase("الغاء وضع الضيف"), "off")
             self.assertIsNone(detect_guest_mode_phrase("ايه اخبار الطقس النهارده"))
             _gstore = AuthStore(db)
-            _gstore.setup_owner("fahd", "pw-12345")
+            _gstore.setup_owner("owner", "pw-12345")
             gon = handle_unified_command("وضع الضيف", db_path=db, channel="telegram", user_id="111", is_owner=True)
             self.assertEqual(gon["action"], "guest_on")
             self.assertTrue(_gstore.get_guest_mode()["enabled"])
@@ -281,7 +281,7 @@ class TestOwnerModePhrases(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "r.sqlite3"
             store = AuthStore(db)
-            owner = store.setup_owner("fahd", "pw-12345")
+            owner = store.setup_owner("owner", "pw-12345")
             FaceProfileStore(db).enroll_face(str(owner["id"]), [_frame(24), _frame(26)])
             res = handle_unified_command("/ownerreset confirm", db_path=db, channel="telegram", user_id="111", is_owner=True)
             self.assertIn("الكاميرا", res["reply"])
@@ -336,7 +336,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
             frames_good = [_frame(25), _frame(27)]
             frames_bad = [_frame(24, invert=True), _frame(26, invert=True)]
             try:
-                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
                 cookie_a = cks[0].split(";")[0]
 
@@ -436,7 +436,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             server, thread, req = self._boot(td)
             try:
-                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
                 cookie = cks[0].split(";")[0]
                 st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie, ua="PhoneUA-A")
@@ -463,7 +463,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
             server, thread, req = self._boot(td)
             db = Path(td) / "mind_memory.sqlite3"
             try:
-                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
                 cookie = cks[0].split(";")[0]
                 st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie, ua="PhoneUA-A")
@@ -504,7 +504,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
             server, thread, req = self._boot(td)
             db = Path(td) / "mind_memory.sqlite3"
             try:
-                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
                 cookie_owner = cks[0].split(";")[0]
                 AuthStore(db).create_user("member1", "member-pass-1", email="m1@example.com")
@@ -558,7 +558,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "mind.sqlite3"
             store = AuthStore(db)
-            store.setup_owner("fahd", "pw-12345")
+            store.setup_owner("owner", "pw-12345")
             res = handle_unified_command(
                 "تلفوني هيكون مع صاحبي خليه يقدر يستخدم المحادثة والذاكرة بس",
                 db_path=db, channel="telegram", user_id="111", is_owner=True,
@@ -577,7 +577,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
             self.assertFalse(store.get_guest_mode()["enabled"])
 
     def test_guest_dictation_by_owner_voice_note_over_telegram(self) -> None:
-        # Record 18 flagship (Fahd): dictate by VOICE NOTE from anywhere —
+        # Record 18 flagship (the owner): dictate by VOICE NOTE from anywhere —
         # ZiMiL transcribes it, proves the speaker is the owner by voiceprint,
         # and scopes the lent phone immediately. A stranger's voice note is
         # refused out loud and changes nothing. Sent from a NON-owner chat to
@@ -605,7 +605,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 server, thread, req = self._boot(td)
                 db = Path(td) / "mind_memory.sqlite3"
                 try:
-                    st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                    st, body, _ = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                     self.assertEqual(st, 200, body)
                     store = AuthStore(db)
                     owner_id = str(store.get_owner()["id"])
@@ -644,17 +644,17 @@ class TestBiometricGateOverHttp(unittest.TestCase):
             server, thread, req = self._boot(td)
             db = Path(td) / "mind_memory.sqlite3"
             try:
-                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
                 cookie = cks[0].split(";")[0]
                 st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
                 # Recovery email: wrong password rejected, right one stored (server-side).
-                st, body, _ = req("/api/auth/owner/email", {"email": "fahd@gmail.com", "password": "wrong-pw"}, cookie=cookie, ua="PhoneUA-A")
+                st, body, _ = req("/api/auth/owner/email", {"email": "owner@example.com", "password": "wrong-pw"}, cookie=cookie, ua="PhoneUA-A")
                 self.assertEqual(st, 403, body)
-                st, body, _ = req("/api/auth/owner/email", {"email": "fahd@gmail.com", "password": "pw-12345"}, cookie=cookie, ua="PhoneUA-A")
+                st, body, _ = req("/api/auth/owner/email", {"email": "owner@example.com", "password": "pw-12345"}, cookie=cookie, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
-                self.assertEqual(AuthStore(db).recovery_email(), "fahd@gmail.com")
+                self.assertEqual(AuthStore(db).recovery_email(), "owner@example.com")
                 # Reset challenge + email code (SMTP sending itself is env-gated;
                 # the code is minted here exactly as the endpoint would mint it).
                 st, body, _ = req("/api/auth/biometric/challenge", {"action": "owner_reset"}, ua="PcUA-B")
@@ -663,7 +663,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 st, body, _ = req("/api/auth/owner/reset", {"token": tok}, ua="PcUA-B")
                 self.assertEqual(st, 403, body)  # nothing confirmed yet
                 owner_id = str(AuthStore(db).get_owner()["id"])
-                code = FaceProfileStore(db).create_email_code(owner_id, "fahd@gmail.com")
+                code = FaceProfileStore(db).create_email_code(owner_id, "owner@example.com")
                 st, body, _ = req("/api/auth/biometric/email/verify", {"token": tok, "code": "999999" if code != "999999" else "111111"}, ua="PcUA-B")
                 self.assertFalse(body.get("email_ok"))
                 st, body, _ = req("/api/auth/biometric/email/verify", {"token": tok, "code": code}, ua="PcUA-B")

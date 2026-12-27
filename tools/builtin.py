@@ -608,7 +608,7 @@ _PLUGIN_RISK_PATTERNS = (
 
 
 
-# ── Record 32: Claude-Code-style tools Fahd approved (edit/grep/glob/diff/terminal) ──
+# ── Record 32: Claude-Code-style tools the owner approved (edit/grep/glob/diff/terminal) ──
 
 _TERMINAL_DENY = (
     "rm -rf /", "rm -rf /*", "mkfs", "dd if=", "shutdown", "reboot", "halt", "poweroff",

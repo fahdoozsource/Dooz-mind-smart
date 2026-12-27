@@ -1,6 +1,6 @@
 """ZiMiL v2.4.5 Music & Songwriting Studio (`music_studio.py`) — Agent #16 `موزّع` (`muzawzea`).
 
-Strict 2-Stage Workflow (EXACTLY as requested by Fahd):
+Strict 2-Stage Workflow (EXACTLY as requested by the owner):
 1) Stage 1 — `draft_song(...)`: Acts as **كاتب كلمات + ملحّن + موزّع + منتج + مخرج**.
    Drafts structured lyrics (مقطع 1 / كوروس / مقطع 2 / بريدج / خاتمة), BPM, maqam/scale,
    instruments, mood, and genre arrangement — **and waits for explicit approval before producing!**

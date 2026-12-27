@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ZiMiL project backup to Google Drive (record 25, Fahd's standing rule).
+"""ZiMiL project backup to Google Drive (record 25, the owner's standing rule).
 
 Zips the whole project (code, UI, scripts, Android templates, tests, docs —
 never .env, vault secrets, databases, signing keystores or .git) and uploads it to Google Drive
