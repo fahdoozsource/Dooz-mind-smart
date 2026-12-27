@@ -47,6 +47,10 @@ _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 def normalize_wake_text(text: str) -> str:
     """Lowercase, strip diacritics/punctuation, unify Arabic alef/ya/ta marbuta."""
     s = _TASHKEEL_RE.sub("", str(text or "")).strip().lower()
+    # Record 32g: Arabic comma/semicolon/question marks survive the punct
+    # strip below (they are inside the Arabic block) and used to break the
+    # strict wake match ("رد يا زميل، عندي سؤال") — turn them into spaces.
+    s = s.replace("،", " ").replace("؛", " ").replace("؟", " ")
     s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
     s = s.replace("ى", "ي").replace("ة", "ه")
     s = _PUNCT_RE.sub(" ", s)

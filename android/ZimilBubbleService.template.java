@@ -10,8 +10,11 @@
 // handles the overlay permission on first run).
 package ai.zimil.app;
 
+import android.Manifest;
 import android.app.Service;
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -38,6 +41,7 @@ public class ZimilBubbleService extends Service {
     private WindowManager wm;
     private LinearLayout root;
     private LinearLayout panel;
+    private TextView wakeRow;
     private WindowManager.LayoutParams params;
     private boolean expanded = false;
 
@@ -146,6 +150,13 @@ public class ZimilBubbleService extends Service {
         box.addView(actionRow("🖥️ شاشة مباشرة لزميل", new Runnable() {
             @Override public void run() { act("screen", true); }
         }));
+        wakeRow = actionRow(wakeLabel(), new Runnable() {
+            @Override public void run() { toggleWake(); }
+        });
+        box.addView(wakeRow);
+        box.addView(actionRow("📱 افتح زميل (تحكم كامل)", new Runnable() {
+            @Override public void run() { openApp(); }
+        }));
         box.addView(actionRow("⏹ إيقاف الشغل الحالي", new Runnable() {
             @Override public void run() { act("stop", false); }
         }));
@@ -161,6 +172,9 @@ public class ZimilBubbleService extends Service {
 
     private void togglePanel() {
         expanded = !expanded;
+        if (expanded) {
+            refreshWakeRow();
+        }
         panel.setVisibility(expanded ? View.VISIBLE : View.GONE);
         try {
             wm.updateViewLayout(root, params);
@@ -239,16 +253,76 @@ public class ZimilBubbleService extends Service {
             }
         }).start();
         if (launch) {
-            try {
-                Intent i = getPackageManager().getLaunchIntentForPackage(getPackageName());
-                if (i != null) {
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                    startActivity(i);
-                }
-            } catch (Exception ignored) {
-            }
+            openApp();
         } else if ("stop".equals(action)) {
             Toast.makeText(this, "⏹ اتبعت أمر الإيقاف لزميل", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean wakeEnabled() {
+        try {
+            return getSharedPreferences("zimil_prefs", Context.MODE_PRIVATE)
+                    .getBoolean("wake_enabled", false);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String wakeLabel() {
+        return wakeEnabled() ? "👂 الاستماع لندائي: شغّال ✅" : "👂 الاستماع لندائي: مقفل";
+    }
+
+    private void refreshWakeRow() {
+        if (wakeRow != null) {
+            wakeRow.setText(wakeLabel());
+        }
+    }
+
+    private void toggleWake() {
+        if (wakeEnabled()) {
+            try {
+                stopService(new Intent(this, ZimilWakeService.class));
+            } catch (Exception ignored) {
+            }
+            getSharedPreferences("zimil_prefs", Context.MODE_PRIVATE)
+                    .edit().putBoolean("wake_enabled", false).apply();
+            refreshWakeRow();
+            Toast.makeText(this, "👂 الاستماع للنداء اتقفل", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean mic = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+        if (!mic) {
+            Toast.makeText(this,
+                    "فعّل الميكروفون الأول من زر «الاستماع لندائي» في واجهة زميل، وبعدين ارجع للكرة",
+                    Toast.LENGTH_LONG).show();
+            openApp();
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(new Intent(this, ZimilWakeService.class));
+            } else {
+                startService(new Intent(this, ZimilWakeService.class));
+            }
+            Toast.makeText(this,
+                    "👂 سامعك دلوقتي — قول «رد يا زميل» في أي وقت",
+                    Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            Toast.makeText(this, "تعذر تشغيل الاستماع", Toast.LENGTH_SHORT).show();
+        }
+        refreshWakeRow();
+    }
+
+    private void openApp() {
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(getPackageName());
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                startActivity(i);
+            }
+        } catch (Exception ignored) {
         }
     }
 

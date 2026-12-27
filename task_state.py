@@ -44,6 +44,38 @@ def _slim_steps(steps: Any) -> list[dict[str, Any]]:
     return out[-40:]
 
 
+def capture_git_snapshot(repo_root: Path | None = None) -> dict[str, Any]:
+    """Record 32g (task-start snapshot): git HEAD + dirty files at task start,
+    so a later review can diff exactly what this task changed. Guarded — a
+    non-git dir simply reports {"git": False}."""
+    snap: dict[str, Any] = {"git": False, "ts": time.time()}
+    try:
+        root = Path(repo_root) if repo_root else Path(__file__).resolve().parent
+        if not (root / ".git").exists():
+            return snap
+        import subprocess
+
+        def _git(*args: str) -> str:
+            proc = subprocess.run(
+                ["git", "-C", str(root), *args],
+                capture_output=True, text=True, timeout=6,
+            )
+            return (proc.stdout or "").strip() if proc.returncode == 0 else ""
+
+        head = _git("rev-parse", "--short", "HEAD")
+        status = _git("status", "--porcelain")
+        lines = [ln for ln in status.splitlines() if ln.strip()]
+        snap.update({
+            "git": bool(head),
+            "head": head,
+            "dirty_count": len(lines),
+            "dirty_files": [ln[3:] if len(ln) > 3 else ln for ln in lines[:20]],
+        })
+    except Exception:
+        pass
+    return snap
+
+
 class CheckpointStore:
     """Per-chat task checkpoints (stop now, resume later from the spot)."""
 
@@ -60,6 +92,7 @@ class CheckpointStore:
                         prompt TEXT NOT NULL DEFAULT '',
                         steps_json TEXT NOT NULL DEFAULT '[]',
                         note TEXT NOT NULL DEFAULT '',
+                        snapshot_json TEXT NOT NULL DEFAULT '{}',
                         status TEXT NOT NULL DEFAULT 'paused',
                         created_at REAL NOT NULL,
                         updated_at REAL NOT NULL
@@ -69,6 +102,12 @@ class CheckpointStore:
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_task_cp_chat ON task_checkpoints (chat_id, status, updated_at)"
                 )
+                # Record 32g migration: task-start snapshot column (idempotent).
+                _cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(task_checkpoints)").fetchall()}
+                if "snapshot_json" not in _cols:
+                    conn.execute(
+                        "ALTER TABLE task_checkpoints ADD COLUMN snapshot_json TEXT NOT NULL DEFAULT '{}'"
+                    )
                 conn.commit()
 
     def save(
@@ -80,6 +119,7 @@ class CheckpointStore:
         steps: Any = None,
         note: str = "",
         status: str = "paused",
+        snapshot: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Upsert the active checkpoint for a chat (one live slot per chat)."""
         now = time.time()
@@ -106,15 +146,18 @@ class CheckpointStore:
                     )
                     cid_row = int(row["id"])
                 else:
+                    # Task START: freeze the git snapshot (explicit or auto).
+                    _snap = snapshot if isinstance(snapshot, dict) else capture_git_snapshot()
                     cur = conn.execute(
-                        "INSERT INTO task_checkpoints (chat_id, user_id, prompt, steps_json, note, status, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO task_checkpoints (chat_id, user_id, prompt, steps_json, note, snapshot_json, status, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             cid,
                             str(user_id or ""),
                             str(prompt or "")[:4000],
                             json.dumps(slim, ensure_ascii=False),
                             str(note or "")[:300],
+                            json.dumps(_snap, ensure_ascii=False),
                             str(status or "paused")[:20],
                             now,
                             now,

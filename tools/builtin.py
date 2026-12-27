@@ -617,6 +617,45 @@ _TERMINAL_DENY = (
 )
 
 
+def _post_edit_verify(target: Path, text: str) -> dict[str, Any]:
+    """Record 32g hook: after ZiMiL edits a code file, auto-verify it —
+    Python syntax + duplicate top-level defs, JS via node --check when
+    available. Never raises; the edit itself already succeeded, this only
+    reports problems loudly so they get fixed immediately."""
+    out: dict[str, Any] = {"ok": True, "problems": []}
+    try:
+        suffix = target.suffix.lower()
+        if suffix == ".py":
+            try:
+                tree = ast.parse(text)
+            except SyntaxError as exc:
+                out["ok"] = False
+                out["problems"].append(f"syntax error: {exc.msg} (line {exc.lineno})")
+                return out
+            seen: dict[str, int] = {}
+            dups: list[str] = []
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    seen[node.name] = seen.get(node.name, 0) + 1
+                    if seen[node.name] == 2:
+                        dups.append(node.name)
+            if dups:
+                out["ok"] = False
+                out["problems"].append("تعريفات مكررة على المستوى الأعلى: " + "، ".join(dups[:6]))
+        elif suffix == ".js":
+            import shutil
+
+            node = shutil.which("node")
+            if node:
+                proc = subprocess.run([node, "--check", str(target)], capture_output=True, text=True, timeout=15)
+                if proc.returncode != 0:
+                    out["ok"] = False
+                    out["problems"].append("node --check فشل: " + ((proc.stderr or proc.stdout or "")[:200]))
+    except Exception as exc:  # pragma: no cover - the hook must never break edits
+        out["problems"].append(f"verify skipped: {exc}")
+    return out
+
+
 def _tool_file_edit(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     rel_path = str(args.get("path") or "").strip()
     find = str(args.get("find") or "")
@@ -632,8 +671,9 @@ def _tool_file_edit(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
         return {"ok": False, "error": "النص المطلوب مش موجود في الملف."}
     if count > 1 and not bool(args.get("replace_all")):
         return {"ok": False, "error": f"النص موجود {count} مرة — حدّد موضعاً أدق أو استخدم replace_all=true."}
-    target.write_text(text.replace(find, replace), encoding="utf-8")
-    return {"ok": True, "path": rel_path, "replacements": count}
+    new_text = text.replace(find, replace)
+    target.write_text(new_text, encoding="utf-8")
+    return {"ok": True, "path": rel_path, "replacements": count, "verify": _post_edit_verify(target, new_text)}
 
 
 def _tool_grep_search(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
@@ -1832,25 +1872,24 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             handler=_tool_sandbox_verify,
         )
     )
-    def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
-        from providers_extra import generate_image_cloudflare
-
-        prompt_img = str(args.get("prompt") or "").strip()
-        if not prompt_img:
-            return {"ok": False, "error": "اكتب وصف الصورة المطلوبة بالإنجليزية أو العربية."}
-        try:
-            res_img = generate_image_cloudflare(prompt_img, out_dir=config.get_generated_dir())
-            url = str(res_img.get("url") or "")
-            return {
-                "ok": True,
-                "url": url,
-                "filename": res_img.get("filename") or "",
-                "model": res_img.get("model") or config.CLOUDFLARE_IMAGE_MODEL,
-                "markdown": f"![صورة مولّدة]({url})",
-            }
-        except Exception as exc:
-            return {"ok": False, "error": str(exc)}
-
+    registry.register(
+        ToolDefinition(
+            name="create_office_document",
+            description="إنشاء مستند Office حقيقي (docx/xlsx/pptx) من نص — عناوين بـ # ونقاط بـ - ، وشرائح بفاصل --- في pptx. لو المكتبة ناقصة بيرجع أمر التثبيت بصراحة.",
+            permission="workspace_write",
+            parameters={"format": "docx أو xlsx أو pptx", "title": "عنوان المستند", "content": "النص الكامل"},
+            handler=_tool_create_office_document,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="lecture_to_questions",
+            description="تحويل محاضرة أو شرح طويل إلى مصطلحات مفتاحية + أسئلة استذكار (إكمال الفراغ) + ملخص + نص جاهز للتلخيص الصوتي — يعمل أُوفلاين بدون API.",
+            permission="read_only",
+            parameters={"text": "نص المحاضرة", "max_questions": "عدد الأسئلة (اختياري، الافتراضي 8)"},
+            handler=_tool_lecture_to_questions,
+        )
+    )
     registry.register(
         ToolDefinition(
             name="generate_image",
@@ -1860,13 +1899,6 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             handler=_tool_generate_image,
         )
     )
-    def _tool_generate_video(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
-        from zimil_suite import generate_video_storyboard
-
-        prompt_v = str(args.get("prompt") or "").strip()
-        dur = int(args.get("duration_sec") or 5)
-        return generate_video_storyboard(prompt_v, out_dir=config.get_generated_videos_dir(), duration_sec=dur)
-
     registry.register(
         ToolDefinition(
             name="generate_video",
@@ -1885,3 +1917,168 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             handler=_tool_github_branch_write,
         )
     )
+
+
+def _tool_create_office_document(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 32g: REAL Office generation (docx/xlsx/pptx) with pure-Python
+    libs when installed; honest install hint otherwise (no fake files)."""
+    fmt = str(args.get("format") or "docx").strip().lower()
+    if fmt not in ("docx", "xlsx", "pptx"):
+        return {"ok": False, "error": "الصيغة غير مدعومة — اختر docx أو xlsx أو pptx."}
+    content = str(args.get("content") or "").strip()
+    if not content:
+        return {"ok": False, "error": "المحتوى فارغ — اكتب نص المستند."}
+    title = str(args.get("title") or "مستند زميل").strip()[:80]
+    base = re.sub(r"[^A-Za-z0-9\u0600-\u06FF._-]+", "_", title).strip("_") or "zimil_doc"
+    filename = f"{base}.{fmt}"
+    out_dir = config.get_generated_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / filename
+    try:
+        if fmt == "docx":
+            try:
+                from docx import Document  # type: ignore
+            except ImportError:
+                return {"ok": False, "error": "مكتبة python-docx مش مثبّتة على السيرفر — ثبّتها مرة واحدة وكرر الطلب.", "install": "pip install python-docx"}
+            doc = Document()
+            doc.add_heading(title, level=0)
+            for line in content.splitlines():
+                s = line.strip()
+                if not s:
+                    continue
+                if s.startswith("## "):
+                    doc.add_heading(s[3:].strip(), level=1)
+                elif s.startswith("# "):
+                    doc.add_heading(s[2:].strip(), level=1)
+                elif s.startswith(("- ", "* ")):
+                    doc.add_paragraph(s[2:].strip(), style="List Bullet")
+                else:
+                    doc.add_paragraph(s)
+            doc.save(str(target))
+        elif fmt == "xlsx":
+            try:
+                from openpyxl import Workbook  # type: ignore
+            except ImportError:
+                return {"ok": False, "error": "مكتبة openpyxl مش مثبّتة على السيرفر — ثبّتها مرة واحدة وكرر الطلب.", "install": "pip install openpyxl"}
+            wb = Workbook()
+            ws = wb.active
+            ws.title = (title or "Sheet1")[:31]
+            for r_idx, line in enumerate(content.splitlines(), start=1):
+                if not line.strip():
+                    continue
+                cells = line.split("\t") if "\t" in line else line.split(",")
+                for c_idx, cell in enumerate(cells, start=1):
+                    ws.cell(row=r_idx, column=c_idx, value=cell.strip())
+            wb.save(str(target))
+        else:  # pptx
+            try:
+                from pptx import Presentation  # type: ignore
+            except ImportError:
+                return {"ok": False, "error": "مكتبة python-pptx مش مثبّتة على السيرفر — ثبّتها مرة واحدة وكرر الطلب.", "install": "pip install python-pptx"}
+            prs = Presentation()
+            slides: list[list[str]] = [[]]
+            for line in content.splitlines():
+                if line.strip() == "---":
+                    slides.append([])
+                else:
+                    slides[-1].append(line)
+            for idx, block in enumerate(slides):
+                lines = [ln.strip() for ln in block if ln.strip()]
+                slide_title = title if idx == 0 else (lines[0].lstrip("# ").strip() if lines else f"شريحة {idx + 1}")
+                body_lines = lines[1:] if idx > 0 and lines else lines
+                slide = prs.slides.add_slide(prs.slide_layouts[1])
+                slide.shapes.title.text = slide_title[:120]
+                tf = slide.placeholders[1].text_frame if len(slide.placeholders) > 1 else None
+                if tf is not None:
+                    for j, bl in enumerate(body_lines[:12]):
+                        para = tf.paragraphs[0] if j == 0 else tf.add_paragraph()
+                        para.text = bl.lstrip("-* ").strip()
+            prs.save(str(target))
+    except Exception as exc:
+        return {"ok": False, "error": f"تعذر إنشاء المستند: {exc}"}
+    return {
+        "ok": True,
+        "format": fmt,
+        "filename": filename,
+        "path": str(target),
+        "url": f"/api/image/file?name={filename}",
+    }
+
+
+_LECTURE_STOPWORDS = frozenset(
+    "في من إلى على عن ان إن أن ما لا لم لن هو هي كان كانت يكون تكون هذا هذه ذلك تلك الذي التي "
+    "مع عند لدى بين غير كل أي أيضا أيضا ثم أو و يا ها قد لقد سوف يتم تم كي حتى إذا إذا "
+    "عندنا عندهم لديه لديها به بها له لها فيه فيها منه منها عليه عليها إليه إليها "
+    "the a an and or of to in is are was were be been it its this that these those with as at by for on not no do does".split()
+)
+
+
+def _tool_lecture_to_questions(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 32g: lecture/transcript -> key terms, cloze flashcards, summary
+    sentences and a ready-to-speak voice summary. Deterministic + offline."""
+    text = str(args.get("text") or "").strip()
+    if len(text) < 80:
+        return {"ok": False, "error": "النص قصير جداً — الصق محاضرة أو شرحاً أطول (80 حرفاً على الأقل)."}
+    try:
+        max_q = max(1, min(int(args.get("max_questions") or 8), 20))
+    except (TypeError, ValueError):
+        max_q = 8
+    sentences = [s.strip() for s in re.split(r"[.!؟?\n]+", text) if len(s.strip()) >= 25]
+    if not sentences:
+        return {"ok": False, "error": "مش لاقي جمل كاملة في النص — اكتب على شكل فقرات وجمل واضحة."}
+    freq: dict[str, int] = {}
+    for word in re.findall(r"[\w\u0600-\u06FF]+", text.lower()):
+        if len(word) >= 4 and word not in _LECTURE_STOPWORDS and not word.isdigit():
+            freq[word] = freq.get(word, 0) + 1
+    key_terms = [w for w, _ in sorted(freq.items(), key=lambda kv: (-kv[1], kv[0])) if freq[w] >= 2][:12]
+    if not key_terms:
+        key_terms = [w for w, _ in sorted(freq.items(), key=lambda kv: (-kv[1], kv[0]))][:12]
+    flashcards: list[dict[str, str]] = []
+    for term in key_terms:
+        if len(flashcards) >= max_q:
+            break
+        sent = next((s for s in sentences if term in s.lower()), None)
+        if not sent:
+            continue
+        question = re.sub(re.escape(term), "……", sent, count=1, flags=re.IGNORECASE)
+        flashcards.append({"q": question, "a": sent})
+    def _density(s: str) -> int:
+        low = s.lower()
+        return sum(1 for t in key_terms if t in low)
+    summary = sorted(sentences, key=lambda s: -_density(s))[:3]
+    voice_text = ("ملخص سريع: " + " ".join(summary))[:600]
+    return {
+        "ok": True,
+        "key_terms": key_terms,
+        "flashcards": flashcards,
+        "summary": summary,
+        "voice_text": voice_text,
+    }
+
+
+def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    from providers_extra import generate_image_cloudflare
+
+    prompt_img = str(args.get("prompt") or "").strip()
+    if not prompt_img:
+        return {"ok": False, "error": "اكتب وصف الصورة المطلوبة بالإنجليزية أو العربية."}
+    try:
+        res_img = generate_image_cloudflare(prompt_img, out_dir=config.get_generated_dir())
+        url = str(res_img.get("url") or "")
+        return {
+            "ok": True,
+            "url": url,
+            "filename": res_img.get("filename") or "",
+            "model": res_img.get("model") or config.CLOUDFLARE_IMAGE_MODEL,
+            "markdown": f"![صورة مولّدة]({url})",
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+def _tool_generate_video(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    from zimil_suite import generate_video_storyboard
+
+    prompt_v = str(args.get("prompt") or "").strip()
+    dur = int(args.get("duration_sec") or 5)
+    return generate_video_storyboard(prompt_v, out_dir=config.get_generated_videos_dir(), duration_sec=dur)
+

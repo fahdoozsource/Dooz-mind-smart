@@ -69,7 +69,7 @@ def render_tree(root: Path | None = None) -> str:
 
     extras = sorted(
         p.name for p in base.iterdir()
-        if p.name not in seen and p.name not in {".git", "__pycache__", ".pytest_cache", ".venv", ".server.pid"}
+        if p.name not in seen and p.name not in {".git", "__pycache__", ".pytest_cache", ".venv", ".server.pid", ".arena-reports", ".ruff_cache"}
     )
     if extras:
         lines.append(c(C_GRAY, "[OTHER]"))

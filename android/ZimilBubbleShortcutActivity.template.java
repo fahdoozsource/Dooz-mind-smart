@@ -4,8 +4,10 @@
 // permission; afterwards the icon simply shows the bubble and closes.
 package ai.zimil.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,6 +34,23 @@ public class ZimilBubbleShortcutActivity extends Activity {
         } else {
             try {
                 startService(new Intent(this, ZimilBubbleService.class));
+            } catch (Exception ignored) {
+            }
+            // Record 32g: if voice wake was left on, resume listening too —
+            // calling «رد يا زميل» then works even before touching the bubble.
+            try {
+                boolean wakeOn = getSharedPreferences("zimil_prefs", MODE_PRIVATE)
+                        .getBoolean("wake_enabled", false);
+                boolean mic = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                        || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                                == PackageManager.PERMISSION_GRANTED;
+                if (wakeOn && mic) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(new Intent(this, ZimilWakeService.class));
+                    } else {
+                        startService(new Intent(this, ZimilWakeService.class));
+                    }
+                }
             } catch (Exception ignored) {
             }
             Toast.makeText(

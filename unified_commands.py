@@ -389,6 +389,8 @@ def handle_unified_command(
                 "• /tools — رادار الأدوات الموثوقة والموافقة (للمالك فقط).\n"
                 "• /security — سجل صدّ الاحتيال والهندسة الاجتماعية (للمالك فقط).\n"
                 "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
+                "• /digest — أحدث تقرير مشروع دوري (للمالك فقط، من أي مكان).\n"
+                "• /notify — تنبيهات المالك المعلّقة (للمالك فقط، من أي مكان).\n"
                 "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط).\n"
                 "• «وضع المالك» — كلمتين (صوت أو كتابة): تفتح كلمة التعرف/تأكيد الكاميرا لتشغيل وضع المالك.\n"
                 "• «وضع مستخدم» — كلمتين: ترجعك لوضع المستخدم فوراً."
@@ -450,6 +452,50 @@ def handle_unified_command(
             return {"command": "remind", "channel": channel, "reply": f"اتحفظ وتزامن على كل القنوات: {it['title']} — {it['due_date']} (v{it['version']})"}
         except ValueError as exc:
             return {"command": "remind", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/digest":
+        # Record 32g: the periodic project digest, reachable from ANY surface
+        # (this bot included) — owner only, like the bell.
+        if not is_owner:
+            return {"command": "digest", "channel": channel, "reply": "تقرير المشروع الدوري متاح للمالك فقط."}
+        try:
+            from digest_reports import DigestStore
+
+            _reps = DigestStore(db_path).list_reports(limit=1)
+        except Exception:
+            _reps = []
+        if not _reps:
+            return {"command": "digest", "channel": channel, "reply": "لسه مفيش تقرير مشروع دوري — أول تقرير بييجي تلقائياً كل 3 أيام الساعة 2 الفجر (قابل للتعديل من مركز التحكم)."}
+        _r = _reps[0]
+        return {
+            "command": "digest",
+            "channel": channel,
+            "reply": (
+                f"🗞️ أحدث تقرير مشروع: {_r.get('title') or ''}\n\n"
+                f"{str(_r.get('body') or '')[:1200]}\n\n"
+                "التقرير الكامل وإخفاؤه بعد المراجعة من تطبيق زميل: مركز التحكم ← «تقرير المشروع»."
+            ),
+        }
+
+    if cmd == "/notify":
+        # Record 32g: pending owner pings on the bot too — if owner mode is on
+        # anywhere, the owner can pull his alerts from here.
+        if not is_owner:
+            return {"command": "notify", "channel": channel, "reply": "تنبيهات المالك الخاصة متاحة للمالك فقط."}
+        try:
+            from rules_guard import OwnerNotifyStore
+
+            _items = OwnerNotifyStore(db_path).list_items(pending_only=True, limit=10)
+        except Exception:
+            _items = []
+        if not _items:
+            return {"command": "notify", "channel": channel, "reply": "🔔 مفيش تنبيهات معلّقة دلوقتي."}
+        _lines = "\n".join(f"• {str(i.get('title') or '')[:80]}" for i in _items)
+        return {
+            "command": "notify",
+            "channel": channel,
+            "reply": f"🔔 تنبيهاتك المعلّقة ({len(_items)}):\n{_lines}\n\nافتح زميل للرد عليها أو إغلاقها.",
+        }
 
     if cmd == "/ownerreset":
         if not is_owner:

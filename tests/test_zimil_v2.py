@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.7.0")
+        self.assertEqual(config.APP_VERSION, "2.7.1")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -167,7 +167,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 31)
+        self.assertEqual(len(names), 33)
         self.assertIn("design_check", names)
         self.assertIn("generate_image", names)
 
@@ -331,8 +331,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.7.0")
-        self.assertEqual(health["tools_count"], 31)
+        self.assertEqual(health["version"], "2.7.1")
+        self.assertEqual(health["tools_count"], 33)
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
@@ -874,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.7.0", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.7.1", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1048,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.7.0")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.7.1")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1614,7 +1614,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.7.0")
+        self.assertEqual(config.APP_VERSION, "2.7.1")
         self.assertEqual(len(agents.AGENT_ROSTER), 17)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "judge")
@@ -1638,7 +1638,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("router_memory.py", own)
-            self.assertIn("v2.7.0", own)
+            self.assertIn("v2.7.1", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1753,8 +1753,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(pre["ok"])
         self.assertTrue(pre["needs_confirmation"])
         self.assertTrue(Path("android/CROSS_APP_GUIDE.md").is_file())
-        self.assertTrue(Path("android/ZimilAccessibilityService.template.kt").is_file())
-        self.assertTrue(Path("android/ZimilWakeService.template.kt").is_file())
+        self.assertTrue(Path("android/ZimilAccessibilityService.template.java").is_file())
+        self.assertTrue(Path("android/ZimilWakeService.template.java").is_file())
         self.assertIn("/zimil", Path("scripts/install_termux.sh").read_text(encoding="utf-8"))
         self.assertIn("logo)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
 
@@ -1800,7 +1800,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.7.0", md)
+        self.assertIn("ZiMiL v2.7.1", md)
         self.assertIn("wake_intent.py", md)
         self.assertIn("trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -2329,7 +2329,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         import config
         # 1) Canonical theme config (balanced medium sky-blue + subtle Egyptian tricolor)
         t = config.BRAND_THEME
-        self.assertEqual(config.APP_VERSION, "2.7.0")
+        self.assertEqual(config.APP_VERSION, "2.7.1")
         self.assertEqual(t["sky_primary"], "#339ec9")
         self.assertEqual(t["eg_red"], "#ce1126")
 
@@ -2346,7 +2346,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("brand-eg-sig", idx)
-        self.assertIn("v2.7.0", idx)
+        self.assertIn("v2.7.1", idx)
 
         cap = json.loads(Path("android/capacitor.config.json").read_text(encoding="utf-8"))
         self.assertEqual(cap["plugins"]["StatusBar"]["backgroundColor"], "#247fa5")

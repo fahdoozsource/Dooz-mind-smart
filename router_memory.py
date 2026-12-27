@@ -922,6 +922,43 @@ class MemoryStore:
                 conn.commit()
                 return cur.rowcount > 0
 
+    def update_lesson(
+        self,
+        lesson_id: int,
+        *,
+        title: str | None = None,
+        root_cause: str | None = None,
+        fix: str | None = None,
+        tags: str | list[str] | None = None,
+    ) -> dict[str, Any] | None:
+        """Record 32g (memory mirror): owner edits a saved lesson in place.
+
+        Only non-empty provided fields change; returns the updated lesson.
+        """
+        init_db(self.db_path)
+        patch: dict[str, Any] = {}
+        if title is not None and str(title).strip():
+            patch["title"] = str(title).strip()[:160]
+        if root_cause is not None:
+            patch["root_cause"] = str(root_cause).strip()[:400]
+        if fix is not None and str(fix).strip():
+            patch["fix"] = str(fix).strip()[:800]
+        if tags is not None:
+            patch["tags"] = normalize_tags(tags)
+        if not patch:
+            return self.get_lesson(int(lesson_id))
+        patch["updated_at"] = time.time()
+        sets = ", ".join(f"{k} = ?" for k in patch)
+        with _DB_LOCK:
+            with contextlib.closing(_connect_db(self.db_path)) as conn:
+                cur = conn.execute(
+                    f"UPDATE memory SET {sets} WHERE id = ?", (*patch.values(), int(lesson_id))
+                )
+                conn.commit()
+                if cur.rowcount == 0:
+                    return None
+        return self.get_lesson(int(lesson_id))
+
     def stats(self, stale_days: int = config.DEFAULT_STALE_DAYS) -> dict[str, int]:
         init_db(self.db_path)
         now = time.time()
