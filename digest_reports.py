@@ -1,0 +1,382 @@
+"""ZiMiL periodic project digest reports (Record 32e, the owner's request).
+
+Every N days at a set hour (default: every 3 days at 02:00) ZiMiL writes a
+full report of everything that happened on the project since the last one:
+new lessons saved to memory, rules added, owner corrections, user reports,
+tool proposals/installs, proactive notifications — every detail. The owner
+reviews it: pressing «إخفاء» means all good; anything wrong can simply be
+discussed with ZiMiL in the owner-private room and fixed together.
+
+The schedule is owner-editable (interval days + hour/minute, or an explicit
+next-run timestamp). Kill switch: ZIMIL_DIGEST=0.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from contextlib import closing
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable
+
+_LOCK = threading.RLock()
+
+
+def compute_next_due(after_ts: float, interval_days: int, hour: int, minute: int) -> float:
+    """Next run: (date of after_ts + interval_days) at hour:minute local time,
+    always strictly after after_ts (snaps to the exact hour, no drift)."""
+    interval_days = max(1, int(interval_days or 1))
+    hour = min(23, max(0, int(hour or 0)))
+    minute = min(59, max(0, int(minute or 0)))
+    anchor = datetime.fromtimestamp(float(after_ts or time.time()))
+    target = datetime.combine(anchor.date() + timedelta(days=interval_days), datetime.min.time()).replace(hour=hour, minute=minute)
+    while target.timestamp() <= float(after_ts or 0):
+        target += timedelta(days=1)
+    return target.timestamp()
+
+
+class DigestStore:
+    """project_digests + digest_schedule tables in the shared memory DB."""
+
+    def __init__(self, db_path: str | Path) -> None:
+        self.db_path = Path(db_path)
+        with _LOCK, closing(sqlite3.connect(str(self.db_path))) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS project_digests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL DEFAULT '',
+                    body TEXT NOT NULL DEFAULT '',
+                    period_start REAL NOT NULL DEFAULT 0,
+                    period_end REAL NOT NULL DEFAULT 0,
+                    stats_json TEXT NOT NULL DEFAULT '{}',
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at REAL NOT NULL DEFAULT 0
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS digest_schedule (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    interval_days INTEGER NOT NULL DEFAULT 3,
+                    hour INTEGER NOT NULL DEFAULT 2,
+                    minute INTEGER NOT NULL DEFAULT 0,
+                    next_due REAL NOT NULL DEFAULT 0,
+                    updated_at REAL NOT NULL DEFAULT 0
+                )
+                """
+            )
+            conn.commit()
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    # -- schedule ---------------------------------------------------------
+    def get_schedule(self) -> dict[str, Any]:
+        with _LOCK, closing(self._conn()) as conn:
+            row = conn.execute("SELECT * FROM digest_schedule WHERE id = 1").fetchone()
+            if row is None:
+                now = time.time()
+                nxt = compute_next_due(now, 3, 2, 0)
+                conn.execute(
+                    "INSERT INTO digest_schedule (id, interval_days, hour, minute, next_due, updated_at) VALUES (1, 3, 2, 0, ?, ?)",
+                    (nxt, now),
+                )
+                conn.commit()
+                row = conn.execute("SELECT * FROM digest_schedule WHERE id = 1").fetchone()
+            return dict(row)
+
+    def set_schedule(
+        self,
+        *,
+        interval_days: int | None = None,
+        hour: int | None = None,
+        minute: int | None = None,
+        next_due: float | None = None,
+    ) -> dict[str, Any]:
+        cur = self.get_schedule()
+        iv = cur["interval_days"] if interval_days is None else int(interval_days)
+        hr = cur["hour"] if hour is None else int(hour)
+        mn = cur["minute"] if minute is None else int(minute)
+        if not (1 <= iv <= 30):
+            raise ValueError("الفاصل بالأيام يجب أن يكون بين 1 و30")
+        if not (0 <= hr <= 23):
+            raise ValueError("الساعة يجب أن تكون بين 0 و23")
+        if not (0 <= mn <= 59):
+            raise ValueError("الدقائق يجب أن تكون بين 0 و59")
+        now = time.time()
+        if next_due is not None:
+            nxt = float(next_due)
+            if nxt <= 0:
+                raise ValueError("وقت التقرير القادم غير صحيح")
+        else:
+            nxt = compute_next_due(now, iv, hr, mn)
+        with _LOCK, closing(self._conn()) as conn:
+            conn.execute(
+                "UPDATE digest_schedule SET interval_days=?, hour=?, minute=?, next_due=?, updated_at=? WHERE id=1",
+                (iv, hr, mn, nxt, now),
+            )
+            conn.commit()
+        return self.get_schedule()
+
+    # -- reports ----------------------------------------------------------
+    def save_report(self, *, title: str, body: str, period_start: float, period_end: float, stats: dict[str, Any]) -> dict[str, Any]:
+        now = time.time()
+        with _LOCK, closing(self._conn()) as conn:
+            cur = conn.execute(
+                "INSERT INTO project_digests (title, body, period_start, period_end, stats_json, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+                (str(title or ""), str(body or ""), float(period_start), float(period_end), json.dumps(stats or {}, ensure_ascii=False), now),
+            )
+            conn.commit()
+            rid = cur.lastrowid
+        got = self.get_report(rid)
+        assert got is not None
+        return got
+
+    def get_report(self, report_id: int) -> dict[str, Any] | None:
+        with _LOCK, closing(self._conn()) as conn:
+            row = conn.execute("SELECT * FROM project_digests WHERE id=?", (int(report_id),)).fetchone()
+        return self._row(row) if row else None
+
+    @staticmethod
+    def _row(row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        try:
+            d["stats"] = json.loads(d.pop("stats_json") or "{}")
+        except Exception:
+            d["stats"] = {}
+        return d
+
+    def list_reports(self, *, limit: int = 20, status: str | None = None) -> list[dict[str, Any]]:
+        q = "SELECT * FROM project_digests"
+        args: list[Any] = []
+        if status:
+            q += " WHERE status=?"
+            args.append(str(status))
+        q += " ORDER BY id DESC LIMIT ?"
+        args.append(max(1, min(100, int(limit or 20))))
+        with _LOCK, closing(self._conn()) as conn:
+            rows = conn.execute(q, args).fetchall()
+        return [self._row(r) for r in rows]
+
+    def hide_report(self, report_id: int) -> dict[str, Any] | None:
+        with _LOCK, closing(self._conn()) as conn:
+            conn.execute("UPDATE project_digests SET status='hidden' WHERE id=?", (int(report_id),))
+            conn.commit()
+        return self.get_report(report_id)
+
+    def pending_count(self) -> int:
+        with _LOCK, closing(self._conn()) as conn:
+            row = conn.execute("SELECT COUNT(*) AS c FROM project_digests WHERE status='pending'").fetchone()
+        return int(row["c"]) if row else 0
+
+    def last_period_end(self) -> float:
+        with _LOCK, closing(self._conn()) as conn:
+            row = conn.execute("SELECT MAX(period_end) AS m FROM project_digests").fetchone()
+        return float(row["m"] or 0) if row else 0.0
+
+
+def _in_range(ts: Any, since: float, until: float) -> bool:
+    try:
+        t = float(ts or 0)
+    except Exception:
+        return False
+    return since <= t <= until
+
+
+def _titles(rows: list[dict[str, Any]], key: str, cap: int = 25) -> list[str]:
+    out: list[str] = []
+    for r in rows[:cap]:
+        v = str(r.get(key) or r.get("title") or r.get("title_ar") or r.get("name") or "").strip()
+        if v:
+            out.append(v[:110])
+    return out
+
+
+def collect_digest_facts(
+    *,
+    memory: Any,
+    rules: Any,
+    reports: Any,
+    notify: Any,
+    proposals: Any,
+    since: float,
+    until: float,
+) -> dict[str, Any]:
+    """Everything that happened on the project inside [since, until].
+    Each source is guarded — a broken source never sinks the whole report."""
+    facts: dict[str, Any] = {"since": float(since), "until": float(until)}
+    # lessons (new knowledge saved) + owner corrections subset
+    try:
+        lessons = [r for r in (memory.list_lessons(limit=300) or []) if _in_range(r.get("created_at"), since, until)]
+        facts["lessons_new"] = {"count": len(lessons), "items": _titles(lessons, "title")}
+        corr = [r for r in lessons if "owner-correction" in str(r.get("tags") or "")]
+        facts["owner_corrections"] = {"count": len(corr), "items": _titles(corr, "title")}
+    except Exception as exc:  # pragma: no cover - defensive
+        facts["lessons_new"] = {"count": 0, "items": [], "error": str(exc)[:120]}
+    # rules added/changed
+    try:
+        rr = [r for r in (rules.list_rules() or []) if _in_range(r.get("created_at"), since, until)]
+        facts["rules_new"] = {"count": len(rr), "items": _titles(rr, "title")}
+    except Exception:
+        facts["rules_new"] = {"count": 0, "items": []}
+    # user reports (mistakes/problems flagged)
+    try:
+        rp = [r for r in (reports.list_reports(limit=300) or []) if _in_range(r.get("created_at"), since, until)]
+        facts["user_reports"] = {"count": len(rp), "items": [str(r.get("note") or r.get("reply_excerpt") or "")[:90] for r in rp[:25]]}
+    except Exception:
+        facts["user_reports"] = {"count": 0, "items": []}
+    # proactive notifications ZiMiL sent the owner
+    try:
+        nt = [r for r in (notify.list_items(limit=300) or []) if _in_range(r.get("created_at"), since, until)]
+        facts["owner_notifications"] = {"count": len(nt), "items": _titles(nt, "title")}
+    except Exception:
+        facts["owner_notifications"] = {"count": 0, "items": []}
+    # tool proposals lifecycle (proposed/installed/rejected...)
+    try:
+        props = [r for r in (proposals.list_proposals(limit=300) or []) if _in_range(r.get("created_at"), since, until) or _in_range(r.get("updated_at"), since, until)]
+        installed = [r for r in props if str(r.get("status") or "") == "installed"]
+        facts["tools_activity"] = {
+            "count": len(props),
+            "installed": len(installed),
+            "items": [f"{str(r.get('title_ar') or r.get('name') or '')[:80]} — {r.get('status') or ''}" for r in props[:25]],
+        }
+    except Exception:
+        facts["tools_activity"] = {"count": 0, "installed": 0, "items": []}
+    # totals snapshot
+    try:
+        facts["memory_totals"] = memory.stats() or {}
+    except Exception:
+        facts["memory_totals"] = {}
+    return facts
+
+
+def digest_fallback_body(facts: dict[str, Any]) -> str:
+    """Plain templated report — used when the model is unreachable so a
+    report is NEVER lost (zero-error rule)."""
+    def sec(label: str, key: str) -> str:
+        block = facts.get(key) or {}
+        items = block.get("items") or []
+        head = f"{label}: {block.get('count', 0)}"
+        if items:
+            head += "\n" + "\n".join(f"• {x}" for x in items)
+        return head
+
+    parts = [
+        "🗞️ تقرير المشروع الدوري",
+        "",
+        sec("📚 دروس جديدة اتحفظت في الذاكرة", "lessons_new"),
+        "",
+        sec("✏️ تصحيحات من المالك", "owner_corrections"),
+        "",
+        sec("📜 قواعد جديدة", "rules_new"),
+        "",
+        sec("🔔 إشعارات وصلت للمالك", "owner_notifications"),
+        "",
+        sec("🛠️ نشاط الأدوات", "tools_activity"),
+        "",
+        sec("⚠️ بلاغات/مشاكل من المستخدمين", "user_reports"),
+    ]
+    return "\n".join(parts)
+
+
+class ProjectDigestScheduler:
+    """Background thread: generate-due-check every minute (owner request)."""
+
+    def __init__(
+        self,
+        *,
+        store: DigestStore,
+        memory: Any,
+        rules: Any,
+        reports: Any,
+        notify: Any,
+        proposals: Any,
+        generate_fn: Callable[[list, str, Any], dict[str, Any]],
+        ctx_factory: Callable[[], Any],
+        tick_seconds: int = 60,
+    ) -> None:
+        self.store = store
+        self.memory = memory
+        self.rules = rules
+        self.reports = reports
+        self.notify = notify
+        self.proposals = proposals
+        self.generate_fn = generate_fn
+        self.ctx_factory = ctx_factory
+        self.tick_seconds = max(15, int(tick_seconds or 60))
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+
+    def due(self, now: float | None = None) -> bool:
+        try:
+            nxt = float(self.store.get_schedule().get("next_due") or 0)
+        except Exception:
+            return False
+        return bool(nxt) and (time.time() if now is None else float(now)) >= nxt
+
+    def generate_now(self, reason: str = "manual") -> dict[str, Any] | None:
+        now = time.time()
+        sched = self.store.get_schedule()
+        last_end = self.store.last_period_end()
+        since = last_end or (now - int(sched.get("interval_days") or 3) * 86400)
+        facts = collect_digest_facts(
+            memory=self.memory,
+            rules=self.rules,
+            reports=self.reports,
+            notify=self.notify,
+            proposals=self.proposals,
+            since=since,
+            until=now,
+        )
+        stamp = datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M")
+        title = f"تقرير المشروع الدوري — {stamp}"
+        body = ""
+        try:
+            prompt = (
+                "اكتب تقريراً دورياً كاملاً وواضحاً للمالك عن كل اللي حصل في مشروع ZiMiL "
+                f"في الفترة من {datetime.fromtimestamp(since).strftime('%Y-%m-%d %H:%M')} إلى {stamp}، "
+                "بناءً على البيانات الحقيقية دي فقط (ممنوع اختلاق أي واقعة غير موجودة فيها):\n\n"
+                + json.dumps(facts, ensure_ascii=False, indent=1)[:9000]
+                + "\n\nقسّم التقرير لأقسام واضحة بالعربي: (1) أهم ما اتحفظ جديداً في الذاكرة "
+                "(2) أدوات واستخدام (3) معلومات ومشاكل وحلول (4) أرقام سريعة "
+                "(5) أي حاجة غلط أو محتاجة انتباه وإصلاح من المالك — ولو مفيش نشاط في فترة ما قل كده بوضوح."
+            )
+            ctx = self.ctx_factory()
+            res = self.generate_fn([{"role": "user", "content": prompt}], prompt, ctx) or {}
+            body = str(res.get("reply") or "").strip()
+        except Exception:
+            body = ""
+        if not body:
+            body = digest_fallback_body(facts)
+        row = self.store.save_report(title=title, body=body, period_start=since, period_end=now, stats=facts)
+        # advance the schedule (snaps back to the chosen hour — no drift)
+        try:
+            self.store.set_schedule(
+                interval_days=int(sched.get("interval_days") or 3),
+                hour=int(sched.get("hour") or 2),
+                minute=int(sched.get("minute") or 0),
+            )
+        except Exception:
+            pass
+        return row
+
+    def _loop(self) -> None:
+        while not self._stop.wait(self.tick_seconds):
+            try:
+                if self.due():
+                    self.generate_now("schedule")
+            except Exception:
+                pass
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._loop, name="zimil-digest", daemon=True)
+        self._thread.start()

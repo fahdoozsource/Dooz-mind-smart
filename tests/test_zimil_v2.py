@@ -148,7 +148,6 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertFalse(providers_extra.safe_web_search("")["ok"])
 
     def test_v210_power_tools_security_and_sandbox(self) -> None:
-        import base64
         from tools.builtin import (
             extract_document_bytes,
             extract_youtube_transcript,
@@ -653,7 +652,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(tr_np["command"], "pkg install -y python-numpy")
 
     def test_v232_local_brain_graph_playbook_use_and_guest_widget(self) -> None:
-        from zimil_suite import find_local_brain_answer, scan_knowledge_graph
+        from zimil_suite import find_local_brain_answer
 
         # 1) Save two contrasting lessons & verify contradiction detection + zero-API recall block
         a = self.state.memory.save_lesson(
@@ -875,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.6.10", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.6.11", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:

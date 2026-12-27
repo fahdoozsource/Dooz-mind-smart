@@ -137,7 +137,6 @@ TRUSTED_SOURCES_NOTE = (
 )
 
 import contextlib as _ctxlib
-import json as _json
 import re as _re
 import sqlite3 as _sqlite3
 import subprocess as _sp
