@@ -1,4 +1,4 @@
-/* ZiMiL v2.4.3 — Interactive Full-Body 3D-Shaded SVG Companion + Review Strip + Optional «زميلك» Alias + 3-Option Proposal Card */
+/* ZiMiL — Full-body SVG companion CHARACTER (Record 31) + journey strip + proposal card */
 (function () {
   if (window.__zimilAvatarLoaded) return;
   window.__zimilAvatarLoaded = true;
@@ -60,17 +60,57 @@
         <button type="button" data-alias="ZiMiL" class="za-pill-sec">ZiMiL</button>
       </div>
       <div class="za-body-wrap" id="za-body-wrap">
-        <div class="za-holo-core" role="img" aria-label="ZiMiL AI Core">
-          <div class="zhc-aura"></div>
-          <div class="zhc-eg-ring" aria-hidden="true"></div>
-          <div class="zhc-ring zhc-r1"></div>
-          <div class="zhc-ring zhc-r2"></div>
-          <div class="zhc-ring zhc-r3"></div>
-          <div class="zhc-sphere">
-            <div class="zhc-plasma"></div>
-            <div class="zhc-spec"></div>
-            <div class="zhc-waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-          </div>
+        <div class="zhc-char" role="img" aria-label="مجسم زميل">
+          <span class="zhc-qm" aria-hidden="true">؟</span>
+          <svg viewBox="0 0 120 152" aria-hidden="true">
+            <rect class="zhc-leg" x="45" y="118" width="12" height="22" rx="5"></rect>
+            <rect class="zhc-leg" x="63" y="118" width="12" height="22" rx="5"></rect>
+            <ellipse class="zhc-shoe" cx="50" cy="142" rx="9" ry="4"></ellipse>
+            <ellipse class="zhc-shoe" cx="70" cy="142" rx="9" ry="4"></ellipse>
+            <g class="zhc-arm-l-g">
+              <rect class="zhc-arm-l-in" x="24" y="72" width="12" height="34" rx="6"></rect>
+              <circle class="zhc-hand" cx="30" cy="108" r="6"></circle>
+            </g>
+            <rect class="zhc-tablet" x="12" y="94" width="22" height="15" rx="3"></rect>
+            <g class="zhc-arm-r-g">
+              <rect class="zhc-arm-r-in" x="84" y="72" width="12" height="34" rx="6"></rect>
+              <circle class="zhc-hand" cx="90" cy="108" r="6"></circle>
+            </g>
+            <g class="zhc-mag">
+              <circle class="zhc-magc" cx="100" cy="82" r="10"></circle>
+              <line class="zhc-magh" x1="107" y1="89" x2="114" y2="97"></line>
+            </g>
+            <rect class="zhc-body-i" x="36" y="66" width="48" height="56" rx="14"></rect>
+            <rect class="zhc-belly" x="46" y="80" width="28" height="34" rx="10"></rect>
+            <rect class="zhc-belt" x="36" y="113" width="48" height="5"></rect>
+            <circle class="zhc-core" cx="60" cy="92" r="4"></circle>
+            <g class="zhc-head">
+              <path class="zhc-band" d="M36 38 A25 25 0 0 1 84 38"></path>
+              <rect class="zhc-ear" x="32" y="40" width="6" height="12" rx="3"></rect>
+              <rect class="zhc-ear" x="82" y="40" width="6" height="12" rx="3"></rect>
+              <circle class="zhc-face" cx="60" cy="42" r="24"></circle>
+              <path class="zhc-hair" d="M37 38 a23 23 0 0 1 46 0 z"></path>
+              <rect class="zhc-brow" x="45" y="35" width="9" height="2.4" rx="1.2"></rect>
+              <rect class="zhc-brow" x="66" y="35" width="9" height="2.4" rx="1.2"></rect>
+              <ellipse class="zhc-eye-w" cx="50" cy="44" rx="5.5" ry="6.5"></ellipse>
+              <ellipse class="zhc-eye-w" cx="70" cy="44" rx="5.5" ry="6.5"></ellipse>
+              <circle class="zhc-pupil" cx="50" cy="45" r="2.6"></circle>
+              <circle class="zhc-pupil" cx="70" cy="45" r="2.6"></circle>
+              <path class="zhc-nose" d="M60 47 q2 4 0 6" fill="none" stroke="rgba(10,40,60,.2)" stroke-width="1.4" stroke-linecap="round"></path>
+              <ellipse class="zhc-cheek" cx="44" cy="53" rx="3" ry="1.8"></ellipse>
+              <ellipse class="zhc-cheek" cx="76" cy="53" rx="3" ry="1.8"></ellipse>
+              <path class="zhc-mouth za-mouth" d="M54 57 q6 4 12 0"></path>
+              <path class="zhc-micb" d="M86 52 q7 9 -1 13"></path>
+              <circle class="zhc-micc" cx="84" cy="66" r="2.6"></circle>
+            </g>
+            <circle class="zhc-dot zhc-d1" cx="90" cy="14" r="3"></circle>
+            <circle class="zhc-dot zhc-d2" cx="99" cy="7" r="2.2"></circle>
+            <circle class="zhc-dot zhc-d3" cx="106" cy="15" r="1.6"></circle>
+            <g class="zhc-check">
+              <circle cx="97" cy="30" r="8" fill="#22c55e"></circle>
+              <path d="M93.5 30.5 l2.5 2.5 l4.5 -5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </g>
+          </svg>
         </div>
         <div class="za-side-info">
           <div class="za-journey" id="za-journey">

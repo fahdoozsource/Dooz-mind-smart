@@ -128,14 +128,17 @@ class TestSecurityGate(_SecurityGateServerCase):
         )
         self.assertEqual(status, 400, text)
         self.assertIn("شروط", text)
-        # Explicit consent passes (no SMTP in tests -> account works unverified).
+        # Explicit consent passes the terms gate; without SMTP the account
+        # stays pending-unverified (Record 31: no session before the code).
         status, text, _ = self._req(
             "/api/auth/register",
             method="POST",
             body={"email": "newuser@example.com", "password": "user-pass-123", "accept_terms": True},
         )
-        self.assertEqual(status, 200, text)
-        self.assertTrue(json.loads(text).get("ok"))
+        self.assertEqual(status, 503, text)
+        _payload = json.loads(text)
+        self.assertFalse(_payload.get("ok"))
+        self.assertFalse(_payload.get("mail_sent"))
 
     def test_assistant_name_chosen_once_per_account(self) -> None:
         from auth import ASSISTANT_NAMES, SESSION_COOKIE_NAME

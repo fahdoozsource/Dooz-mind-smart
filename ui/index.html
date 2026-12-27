@@ -673,7 +673,7 @@
       <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول</h2>
       <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم أو الإيميل" dir="ltr" autocomplete="username">
       <input class="field-input" id="auth-pass-input" type="password" placeholder="كلمة المرور" dir="ltr" autocomplete="current-password">
-      <details class="auth-adv-details" id="auth-token-details">
+      <details class="auth-adv-details" id="auth-token-details" style="display:none;">
         <summary>دخول متقدم برمز API (اختياري)</summary>
         <input class="field-input" id="auth-token-input" type="password" placeholder="رمز DOOZ_ACCESS_TOKEN إن كان مفعّلاً في .env" dir="ltr" style="width:100%;margin-bottom:5px;">
         <p class="small-muted">لا تحتاج هذا الحقل عند الدخول باسم المستخدم وكلمة المرور. يُستخدم فقط إذا فعّلت المتغير <span class="inline-code">DOOZ_ACCESS_TOKEN</span> داخل ملف <span class="inline-code">.env</span>.</p>
@@ -685,7 +685,7 @@
         <p class="small-muted">كلمة التعرف تُكتب هنا كتابةً فقط — صوتك للتأكيد من بصمتك (تقول أي حاجة)، مش لقول الكلمة. ولا حاجة بتتحفظ على الجهاز.</p>
       </div>
       <div class="card" id="email-register-card" style="margin-top:8px;">
-        <strong style="font-size:0.86rem;">📧 حساب جديد بالإيميل — سجّل بنفسك من غير ما فهد يعملهولك</strong>
+        <strong style="font-size:0.86rem;">📧 إنشاء حساب جديد — سجّل بنفسك في أقل من دقيقة</strong>
         <div class="small-muted" style="margin-top:4px;">ZiMiL مساعد ذكي بيردّ ويحلّل ويفكّر وبيفتكر محادثاتك — بياناتك بتفضل على جهازك وبترجعلك على أي جهاز تاني بنفس الإيميل.</div>
         <div id="register-step-1">
           <input class="field-input" id="reg-email-input" type="email" placeholder="بريدك الإلكتروني" dir="ltr" autocomplete="email" style="margin-top:6px;">
@@ -711,7 +711,7 @@
             <button class="btn-secondary" id="reset-confirm-btn" type="button" style="width:100%;margin-top:6px;">🔑 تغيير كلمة المرور ودخول</button>
           </div>
         </details>
-        <p class="small-muted" style="margin-top:4px;">الكود بيوصل من سيرفر ZiMiL على بريدك (محتاج ضبط SMTP على السيرفر مرة واحدة — فهد بيضبطه بـ dooz key). لو SMTP مش مضبوط، الحساب بيشتغل بالإيميل وكلمة المرور بس والاسترداد بيبقى متاح بعد ضبطه. سجّل مرة واحدة بنفس الإيميل وهتلاقي محادثاتك وبياناتك على أي جهاز تاني.</p>
+        <p class="small-muted" style="margin-top:4px;">الكود بيوصل من سيرفر ZiMiL على بريدك (محتاج ضبط SMTP على السيرفر مرة واحدة من Termux بأمر dooz key). الحساب مش بيشتغل قبل ما تكتب الكود — لو الكود ما وصلش، راجع ضبط SMTP واطلب كود جديد من زر «ابعت تاني». سجّل مرة واحدة بنفس الإيميل وهتلاقي محادثاتك وبياناتك على أي جهاز تاني. 🧠 إزاي بيتعلم زميل من كل المستخدمين بأمان؟ شوف صفحة «العقل المشترك» من القائمة.</p>
       </div>
       <div class="card" id="zimil-server-card" style="display:none;margin-top:8px;">
         <strong style="font-size:0.86rem;">📱 الأبلكيشن — عنوان سيرفر ZiMiL</strong>
@@ -786,7 +786,7 @@
         <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>
         <button class="zimil-tab" data-ztab="profile" type="button">أسلوبي التلقائي</button>
         <button class="zimil-tab" data-ztab="radar" type="button">رادار النماذج</button>
-        <button class="zimil-tab" data-ztab="bench" type="button">الأداء</button>
+        <button class="zimil-tab" data-ztab="bench" type="button">أداء المشروع</button>
         <button class="zimil-tab" data-ztab="connect" type="button">حساباتي</button>
         <button class="zimil-tab" data-ztab="plugin" type="button">فحص إضافة</button>
       </div>

@@ -155,6 +155,35 @@ def _smtp_configured() -> bool:
     return bool((_os.environ.get("DOOZ_SMTP_USER") or "").strip() and (_os.environ.get("DOOZ_SMTP_PASS") or "").strip())
 
 
+def _owner_reset_email() -> str:
+    """Record 31: owner-account password reset codes go ONLY to the owner's
+    approved Gmail (Fahd directive), configurable via ZIMIL_OWNER_EMAIL."""
+    return ((_os.environ.get("ZIMIL_OWNER_EMAIL") or "").strip().lower() or "fahdfarouk94@gmail.com")
+
+
+def _zimil_auto_voice_mood(mood_raw: object, feats: object) -> str:
+    """Record 31: no manual degree picker — classify each sample automatically."""
+    m = str(mood_raw or "auto").strip().lower()
+    if m in ("normal", "tired", "happy", "calm", "loud"):
+        return m
+    try:
+        rms = float((feats or {}).get("rms") or 0.0)  # type: ignore[attr-defined]
+        f0 = float((feats or {}).get("f0_hz") or 0.0)  # type: ignore[attr-defined]
+    except Exception:
+        return "normal"
+    if rms <= 0.0 and f0 <= 0.0:
+        return "normal"
+    if rms >= 0.16:
+        return "loud"
+    if f0 >= 215 and rms >= 0.07:
+        return "happy"
+    if 100 <= f0 <= 145 and rms < 0.07:
+        return "tired"
+    if rms <= 0.035:
+        return "calm"
+    return "normal"
+
+
 def _zimil_send_smtp_email(to_addr: str, subject: str, body_text: str) -> bool:
     """Send one plain email through the configured SMTP relay. Returns False
     (never raises) when SMTP is unset or delivery fails — callers degrade to
@@ -1841,8 +1870,8 @@ def make_handler(app_state: DoozAppState):
                 # email + password — the owner no longer creates accounts
                 # one by one. When SMTP is configured on the server, the
                 # inbox must be proven with the emailed code before any
-                # session exists; without SMTP the account still works by
-                # email+password (password reset unlocks once SMTP is set).
+                # session exists (Record 31: also without SMTP — the account
+                # stays pending, no session, until SMTP is set + verified).
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
                     return
@@ -1868,13 +1897,21 @@ def make_handler(app_state: DoozAppState):
                         )
                     except ValueError:
                         _mail_sent = False
+                    if not _mail_sent:
+                        # Record 31 (Fahd): never silently strand the user at a
+                        # code prompt for a code that never arrived. The
+                        # account stays pending-unverified; resend works once
+                        # SMTP is fixed via `dooz key`.
+                        self._send_json({"ok": False, "error": "الحساب اتعمل لكن تعذّر إرسال كود التأكيد إلى إيميلك — تأكد من ضبط SMTP على السيرفر بأمر (dooz key) في Termux ثم اطلب كوداً جديداً من زر «إعادة إرسال الكود». لن يتم أي تسجيل دخول قبل تأكيد الإيميل بالكود.", "mail_sent": False, "email": _reg_user["email"]}, 503)
+                        return
                     self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
                     return
-                _reg_token = app_state.auth.create_session_for_user(_reg_user["id"])
-                self._send_json(
-                    {"ok": True, "needs_verification": False, "unverified_no_smtp": True, "user": _reg_user, "message": "✅ حسابك اتعمل وسجّل دخولك — ملحوظة: تأكيد الإيميل بالكود واسترداد كلمة المرور محتاجين ضبط SMTP على السيرفر (dooz key في Termux)."},
-                    extra_cookies=[self._session_cookie_header(_reg_token)],
-                )
+                # Record 31 (Fahd): NO silent unconfirmed accounts. Without
+                # SMTP no code can arrive, so the account stays pending and
+                # NO session is issued — it activates once SMTP is set via
+                # `dooz key` and the emailed code is verified (resend works
+                # then). Login is gated for unverified emails in auth.py.
+                self._send_json({"ok": False, "error": "الحساب اتعمل لكن سيرفر الإيميل (SMTP) مش مضبوط على السيرفر بعد، فمفيش كود تأكيد هيوصلك دلوقتي. من فضلك كلّم الإدارة تضبط SMTP بأمر (dooz key) في Termux، وبعدين اطلب كود جديد من زر «ابعت تاني» — الحساب هيتفعّل فوراً أول ما تكتب الكود. لن يتم أي تسجيل دخول قبل تأكيد الإيميل.", "mail_sent": False, "email": _reg_user["email"]}, 503)
                 return
 
             if path == "/api/auth/verify-email":
@@ -1898,6 +1935,20 @@ def make_handler(app_state: DoozAppState):
                 # generic {"ok": true} so nobody can probe which emails exist.
                 _rc_purpose = "reset" if path == "/api/auth/password-reset" else "register"
                 _rc_email = str(body.get("email") or "")
+                if _rc_purpose == "reset":
+                    _rc_user = app_state.auth.user_by_email(_rc_email)
+                    _rc_role = ""
+                    if _rc_user:
+                        try:
+                            _rc_role = str(_rc_user.get("role") or "")  # type: ignore[attr-defined]
+                        except Exception:
+                            try:
+                                _rc_role = str(_rc_user["role"] or "")  # type: ignore[index]
+                            except Exception:
+                                _rc_role = ""
+                    if _rc_role == "owner" and _rc_email.strip().lower() != _owner_reset_email():
+                        self._send_json({"ok": False, "error": "استرداد كلمة مرور حساب المالك يتم فقط عبر إيميل المالك المعتمد المعرّف على السيرفر."}, 403)
+                        return
                 if not _smtp_configured():
                     self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
                     return
@@ -1984,10 +2035,16 @@ def make_handler(app_state: DoozAppState):
                             429,
                         )
                         return
-                    res = app_state.auth.authenticate(
-                        str(body.get("username") or ""),
-                        str(body.get("password") or ""),
-                    )
+                    try:
+                        res = app_state.auth.authenticate(
+                            str(body.get("username") or ""),
+                            str(body.get("password") or ""),
+                        )
+                    except ValueError:
+                        # Record 31: correct password but the inbox was never
+                        # verified — guide to code confirmation, no lockout hit.
+                        self._send_json({"ok": False, "needs_verification": True, "email": str(body.get("username") or "").strip().lower(), "error": "الحساب لسه مش متفعل — أكّد إيميلك بكود التأكيد الأول (خانة «إنشاء حساب جديد» ← اكتب الكود)، أو اطلب كود جديد من «ابعت تاني» بعد ضبط SMTP."})
+                        return
                     if not res:
                         app_state.auth.record_login_failure(_uname_key)
                         app_state.auth.record_login_failure(_ip_key)
@@ -3200,7 +3257,7 @@ def make_handler(app_state: DoozAppState):
                         return
                     rec = app_state.voice.enroll(
                         feats,
-                        mood=str(body.get("mood") or "normal"),
+                        mood=_zimil_auto_voice_mood(body.get("mood"), feats),
                         label=str(body.get("label") or ""),
                         owner_id=uid,
                     )
@@ -3233,6 +3290,26 @@ def make_handler(app_state: DoozAppState):
                     owner_id=uid,
                 )
                 self._send_json({"ok": True, "settings": st_v})
+                return
+
+            if path == "/api/voice/approve":
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول لتفعيل بصمة صوتك."}, 403)
+                    return
+                self._send_json({"ok": True, "settings": app_state.voice.approve(owner_id=uid)})
+                return
+
+            if path == "/api/tools/catalog":
+                # Record 31: full tool lifecycle belongs to the owner's bridge.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "كتالوج الأدوات الكامل متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    from tool_catalog import build_catalog
+
+                    self._send_json({"ok": True, "catalog": build_catalog(app_state.registry.list_tools())})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 500)
                 return
 
             if path == "/api/agents/attempt":

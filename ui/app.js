@@ -47,7 +47,7 @@
         models: [],
         activeModel: '',
         voiceOut: false,
-        ttsModel: 'gemini-3.8-flash-lite-tts',
+        ttsModel: 'gemini-3.8-flash-tts',
         ttsVoice: 'Kore',
         ttsStyle: 'msa_modern',
         ttsConfigured: false,
@@ -1177,7 +1177,7 @@
         if (typeof MediaRecorder === 'undefined') { bioStatus('متصفحك ما يدعمش التسجيل الصوتي (MediaRecorder) — جرّب Chrome أو Edge الحديث.'); bioState.busy = false; return; }
         try {
           if (!bioState.token) await bioStart(bioState.action);
-          if (bioState.faceEnrolled && !bioState.faceOk) { bioStatus('📷 الكاميرا أولاً يا فهد — أكّد بيها وبعدين نسجّل صوتك.'); return; }
+          if (bioState.faceEnrolled && !bioState.faceOk) { bioStatus('📷 الكاميرا أولاً يا زميل — أكّد بيها وبعدين نسجّل صوتك.'); return; }
           let stream = bioState.stream;
           let ownStream = false;
           if (!(stream && stream.getAudioTracks && stream.getAudioTracks().length)) {
@@ -1448,7 +1448,7 @@
           addMessageElement('user', text);
           const gMode = guestSwitch.mode;
           if (gMode === 'off' && state.guestMode && state.guestMode.active) {
-            addMessageElement('model', '🔓 تمام يا فهد — فك قفل وضع الضيف محتاج تأكيد بصمتك (الكاميرا والصوت بيفتحوا دلوقتي).');
+            addMessageElement('model', '🔓 تمام يا زميل — فك قفل وضع الضيف محتاج تأكيد بصمتك (الكاميرا والصوت بيفتحوا دلوقتي).');
           } else if (guestSwitch.scopes && guestSwitch.scopes.length) {
             const gNames = { chat: 'المحادثة', voice: 'الصوت المباشر', memory: 'الذاكرة والدروس', tools: 'الأدوات', pages: 'الصفحات' };
             addMessageElement('model', '🔒 فهمت من كلامك: اللي معاه التليفون هيقدر يستخدم بس: ' + guestSwitch.scopes.map((s) => gNames[s] || s).join('، ') + ' — وأي حاجة تانية ممنوعة. حدّدتهم لك في إعدادات المالك ← «وضع الضيف» تحت — دوس زر التفعيل وأكّد ببصمتك (كاميرا+صوت) وهيشتغل على طول.');
@@ -1474,13 +1474,13 @@
             return;
           }
           if (ownerSwitch === 'reset') {
-            addMessageElement('model', '♻️ تمام يا فهد — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، وبعدين كود الإيميل، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت.');
+            addMessageElement('model', '♻️ تمام يا زميل — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، وبعدين كود الإيميل، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت.');
             openModal('modal-auth');
             await bioStart('owner_reset');
             const resetBtn = el('owner-reset-btn'); if (resetBtn) resetBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
           }
-          addMessageElement('model', '🔑 تمام يا فهد — اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض ويتأكدوا مع بعض، وهيتفعّل فوراً.');
+          addMessageElement('model', '🔑 تمام يا زميل — اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض ويتأكدوا مع بعض، وهيتفعّل فوراً.');
           const phraseCard = el('owner-phrase-card'); if (phraseCard) phraseCard.style.display = '';
           openModal('modal-auth');
           await bioStart('owner_on');
@@ -2584,7 +2584,7 @@
           el('set-directive').value = data.system_directive || '';
           el('set-directive').readOnly = !data.can_edit_directive;
           state.voiceOut = Boolean(data.voice_enabled);
-          state.ttsModel = data.tts_model || 'gemini-3.8-flash-lite-tts';
+          state.ttsModel = data.tts_model || 'gemini-3.8-flash-tts';
           state.ttsVoice = data.tts_voice || 'Kore';
           state.ttsStyle = data.tts_style || 'msa_modern';
           state.ttsConfigured = Boolean(data.tts_configured);
@@ -2834,7 +2834,8 @@
           if (el('auth-setup-box')) el('auth-setup-box').style.display = (!d.has_owner && state.isOwner) ? 'flex' : 'none';
           if (el('auth-users-box')) el('auth-users-box').style.display = (d.has_owner && state.isOwner) ? 'flex' : 'none';
           if (el('logout-btn')) el('logout-btn').style.display = (d.auth_mode === 'session' || d.auth_mode === 'token') ? '' : 'none';
-          if (el('owner-phrase-card')) el('owner-phrase-card').style.display = d.passphrase_set ? '' : 'none';
+          if (el('owner-phrase-card')) el('owner-phrase-card').style.display = (d.passphrase_set && state.isOwner) ? '' : 'none';
+          if (el('auth-token-details')) el('auth-token-details').style.display = state.isOwner ? '' : 'none';
           if (el('owner-device-status')) {
             el('owner-device-status').textContent = d.device_challenge
               ? 'جهاز جديد — اكتب كلمة التعرف'
@@ -2984,7 +2985,7 @@
         el('auth-phrase-input').value = '';
         el('auth-err').textContent = '';
         closeAll();
-        toast('تم التعرف — أهلاً بك يا فهد 👑');
+        toast('تم التعرف — أهلاً بك يا زميل 👑');
         await boot();
       };
       el('add-user-btn').onclick = async () => {
@@ -3134,7 +3135,7 @@
         state.ttsVoice = el('set-tts-voice').value;
         state.ttsStyle = el('set-tts-style').value;
         const sample = state.ttsStyle === 'egyptian_soft'
-          ? 'أهلاً يا فهد، دي تجربة للصوت المصري الهادئ.'
+          ? 'أهلاً يا زميل، دي تجربة للصوت المصري الهادئ.'
           : 'مرحباً فهد، هذه تجربة للصوت العربي الحديث باللغة الفصحى الواضحة.';
         speakEgyptian(sample, true, el('test-tts-btn'));
       };

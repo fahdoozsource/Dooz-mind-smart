@@ -60,21 +60,17 @@ def is_architecture_probe(text: str) -> bool:
 
 
 def public_agents_overview() -> str:
-    """Safe public overview: names & brief one-line roles ONLY. Zero internal architecture."""
-    from agents import AGENT_ROSTER
-    lines = [
-        "أهلاً بيك في ZiMiL! أنا مساعد ذكي متعدد التخصصات بيساعدك في يومك وشغلك بسهولة وأمان.",
-        "",
-        f"الفريق بيضم {len(AGENT_ROSTER)} متخصص، كل واحد في مجاله:",
-    ]
-    for a in AGENT_ROSTER:
-        lines.append(f"• {a['name']}: {a['role']}")
-    lines.extend([
-        "",
-        "التفاصيل الداخلية للبنية والتشغيل خاصة بإدارة المشروع، لكن تقدر تسألني في أي مجال وهساعدك فوراً!",
-    ])
-    return "\n".join(lines)
+    """Public-safe introduction (Record 31): ZiMiL speaks as itself ALONE.
 
+    Fahd directive: never mention the agents/team/count to users or the
+    public — the user knows ZiMiL as ZiMiL, working solo. Full team details
+    live exclusively in owner mode (owner_self_report / owner UI).
+    """
+    return (
+        "أهلاً بيك في ZiMiL! أنا مساعد ذكي بيساعدك في يومك وشغلك بسهولة وأمان — "
+        "بفهم وأحلّل وأبحث وأكتب وأصمّم وأتعلّم من تجاربنا المشتركة الموثقة، "
+        "ومحادثاتك بتفضل على جهازك. اسألني في أي مجال وهساعدك فوراً!"
+    )
 
 def owner_self_report(db_path: Path | None = None) -> str:
     """Full live self-knowledge report reserved strictly for the verified OWNER."""

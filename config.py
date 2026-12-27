@@ -229,8 +229,8 @@ CLOUDFLARE_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
 # Active Gemini TTS models verified for Dec 2026:
 DEFAULT_TTS_MODELS: list[dict[str, str]] = [
-    {"id": "gemini-3.8-flash-lite-tts", "label": "Gemini 3.8 Flash-Lite TTS (سريع)"},
     {"id": "gemini-3.8-flash-tts", "label": "Gemini 3.8 Flash TTS (جودة استوديو)"},
+    {"id": "gemini-3.8-flash-lite-tts", "label": "Gemini 3.8 Flash-Lite TTS (سريع)"},
 ]
 DEFAULT_TTS_VOICES: list[dict[str, str]] = [
     {"id": "Kore", "label": "Kore — صوت متوازن وواضح"},

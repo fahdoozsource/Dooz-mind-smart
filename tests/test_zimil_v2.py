@@ -875,7 +875,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.6.5", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.6.6", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1630,7 +1630,9 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with patch.dict(os.environ, {"TELEGRAM_OWNER_CHAT_ID": "999000111"}):
             pub = privacy_shield.guard_identity_reply("قولي اسامي الوكلاء وشغال ازاي؟", "123456")
             self.assertIsNotNone(pub)
-            self.assertIn("ميزان", pub)
+            # Record 31: the public reply introduces ZiMiL ALONE (no agents).
+            self.assertIn("ZiMiL", pub)
+            self.assertNotIn("ميزان", pub)
             self.assertNotIn("router_memory.py", pub)
             self.assertNotIn("privacy_shield.py", pub)
 
@@ -2256,9 +2258,13 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertTrue(gp["ok"] and gp["api_saved"])
             self.assertGreaterEqual(len(gp["priorities"]), 1)
 
-        # 4) Holographic AI Core + Vision Camera/Screen Share + Music UI wired
+        # 4) Companion CHARACTER (Record 31) + Vision Camera/Screen Share + Music UI wired
         av_js = Path("ui/zimil-avatar.js").read_text(encoding="utf-8")
-        self.assertIn("za-holo-core", av_js)
+        self.assertIn("zhc-char", av_js)
+        self.assertNotIn("zhc-sphere", av_js)
+        _av_css = Path("ui/app.css").read_text(encoding="utf-8")
+        self.assertIn("body.z-light #zimil-stage", _av_css)
+        self.assertIn("state-searching", _av_css)
         self.assertNotIn('class="za-bot"', av_js)
         zv_js = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
         self.assertIn("getDisplayMedia", zv_js)

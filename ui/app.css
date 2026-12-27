@@ -1706,6 +1706,68 @@ body.arena-clean #zimil-digest-banner,
 body.arena-clean .arena-hidden-bar,
 body.arena-clean .za-onboard,
 body.arena-clean #zimil-name-onboarding { display: none !important; }
+/* Record 31: full-body companion CHARACTER — colors + state animations.
+   Dark mode follows the chosen accent theme; light mode = deep sky-blue
+   (بين البينين) via --za-char override. */
+#zimil-stage { --za-char: var(--za-accent, #339ec9); }
+body.z-light #zimil-stage { --za-char: #177fae; }
+.zhc-char { position: relative; width: 118px; height: 150px; flex: none; }
+.zhc-char svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.zhc-body-i, .zhc-arm-l-in, .zhc-arm-r-in, .zhc-hair, .zhc-ear { fill: var(--za-char); }
+.zhc-belly { fill: rgba(255,255,255,.22); }
+.zhc-belt { fill: rgba(0,0,0,.18); }
+.zhc-leg { fill: rgba(13,42,64,.85); }
+body.z-light .zhc-leg { fill: rgba(13,42,64,.75); }
+.zhc-shoe { fill: #16303d; }
+.zhc-face { fill: #eef7fb; stroke: rgba(10,40,60,.16); stroke-width: 1; }
+.zhc-band { stroke: var(--za-char); fill: none; stroke-width: 3; stroke-linecap: round; }
+.zhc-micb { stroke: var(--za-char); fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.zhc-micc { fill: #16303d; }
+.zhc-brow { fill: #16303d; }
+.zhc-eye-w { fill: #fff; stroke: rgba(10,40,60,.15); stroke-width: .8; }
+.zhc-pupil { fill: #16303d; transition: transform .25s ease; }
+.zhc-mouth { stroke: #16303d; fill: none; stroke-width: 2.2; stroke-linecap: round; transform-box: fill-box; transform-origin: center; }
+.zhc-cheek { fill: var(--za-char); opacity: .3; }
+.zhc-core { fill: #fff; opacity: .85; }
+.zhc-hand { fill: #eef7fb; stroke: rgba(10,40,60,.15); stroke-width: .8; }
+.zhc-tablet { fill: #16303d; opacity: 0; transition: opacity .3s; }
+.zhc-mag { opacity: 0; transition: opacity .3s; }
+.zhc-magc { fill: rgba(255,255,255,.2); stroke: var(--za-char); stroke-width: 3; }
+.zhc-magh { stroke: var(--za-char); stroke-width: 4; stroke-linecap: round; }
+.zhc-dot { fill: var(--za-char); opacity: 0; }
+.zhc-d2 { animation-delay: .2s; } .zhc-d3 { animation-delay: .4s; }
+.zhc-check { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.4); transition: opacity .3s, transform .3s; }
+.zhc-qm { position: absolute; top: 0; inset-inline-end: 4px; font-size: 1.05rem; font-weight: 800; color: var(--za-char); opacity: 0; transition: opacity .3s; pointer-events: none; }
+.zhc-arm-l-g { transform-box: fill-box; transform-origin: 85% 8%; transition: transform .35s ease; }
+.zhc-arm-r-g { transform-box: fill-box; transform-origin: 15% 8%; transition: transform .35s ease; }
+.zhc-head { transform-box: fill-box; transform-origin: 50% 88%; transition: transform .35s ease; }
+@keyframes zhcBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes zhcDot { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes zhcScan { 0%,100% { transform: translateX(-1.8px); } 50% { transform: translateX(1.8px); } }
+@keyframes zhcNod { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(2deg); } }
+@keyframes zhcTap { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-11deg); } }
+@keyframes zhcTalk { 0%,100% { transform: scaleY(.55); } 50% { transform: scaleY(1.55); } }
+#zimil-stage.state-idle .zhc-char, #zimil-stage.state-listening .zhc-char { animation: zhcBob 2.6s ease-in-out infinite; }
+#zimil-stage.state-listening .zhc-ear { filter: brightness(1.55) drop-shadow(0 0 3px var(--za-char)); }
+#zimil-stage.state-thinking .zhc-head { transform: rotate(-5deg); }
+#zimil-stage.state-thinking .zhc-pupil { transform: translateY(-1.6px); }
+#zimil-stage.state-thinking .zhc-dot { opacity: .9; animation: zhcDot 1.2s ease-in-out infinite; }
+#zimil-stage.state-searching .zhc-arm-r-g { transform: rotate(-38deg); }
+#zimil-stage.state-searching .zhc-mag { opacity: 1; }
+#zimil-stage.state-searching .zhc-pupil { animation: zhcScan 1.6s ease-in-out infinite; }
+#zimil-stage.state-reviewing .zhc-head { animation: zhcNod 1.4s ease-in-out infinite; }
+#zimil-stage.state-writing .zhc-tablet { opacity: .92; }
+#zimil-stage.state-writing .zhc-arm-r-g { animation: zhcTap .7s ease-in-out infinite; }
+#zimil-stage.state-speaking .zhc-mouth { animation: zhcTalk .32s ease-in-out infinite; }
+#zimil-stage.state-done .zhc-arm-l-g { transform: rotate(32deg); }
+#zimil-stage.state-done .zhc-arm-r-g { transform: rotate(-32deg); }
+#zimil-stage.state-done .zhc-check { opacity: 1; transform: scale(1); }
+#zimil-stage.state-unsure .zhc-arm-l-g { transform: rotate(18deg); }
+#zimil-stage.state-unsure .zhc-arm-r-g { transform: rotate(-18deg); }
+#zimil-stage.state-unsure .zhc-head { transform: rotate(4deg); }
+#zimil-stage.state-unsure .zhc-qm { opacity: 1; }
+#zimil-stage.state-unsure .zhc-pupil { transform: translateY(-1.2px); }
+
 body.arena-clean #zimil-avatar-stage {
   margin: 10px auto 6px !important;
   max-width: 240px !important;

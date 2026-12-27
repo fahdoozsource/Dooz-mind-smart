@@ -234,6 +234,12 @@
         body.innerHTML = '<div class="small-muted">جاري التحميل...</div>';
 
         if (tab === 'agents') {
+          // Record 31 privacy: the roster is OWNER-ONLY. Regular users only
+          // ever meet ZiMiL working solo.
+          if (document.body.classList.contains('is-regular-user')) {
+            body.innerHTML = '<div class="small-muted">زميل بيشتغل بنفسه من الأول للآخر لخدمتك — اسأله في أي مجال (بحث، كتابة، تحليل، تصميم، حسابات) وهيساعدك فوراً، وكل خطوة بتظهر في الشات لايف.</div>';
+            return;
+          }
           const d = await (await fetch('/api/agents')).json();
           const votes = d.votes || [];
           body.innerHTML = `<div class="small-muted" style="margin-bottom:4px;">كل وكيل له <strong>مكتب واحد محدد</strong> وحدود واضحة — ممنوع تداخل الاختصاصات!</div>
@@ -637,6 +643,9 @@
           const pbItems = pbs.items || [];
           const regItems = regs.items || [];
           const vpSet = vp.settings || {};
+          // Record 31: voiceprint controls stay HIDDEN until the automatic
+          // analysis completes (120-min corpus) AND the user approves.
+          const vpReady = !!(vpSet.analysis_complete && vpSet.approved);
           const vpSamples = vp.samples || [];
           const lbItems = lb.items || [];
           const vprItems = vpr.items || [];
@@ -645,6 +654,7 @@
           const tplItems = tpls.items || [];
           const lfItems = lf.items || [];
           body.innerHTML = `
+            <div class="small-muted" style="margin-bottom:6px;">⚡ <strong>أداء المشروع كله في مكان واحد:</strong> تكلفة الاستهلاك وبنك الذكاء، أهدافك، تحكم الهاتف، ملفاتك وقوالبك، ومقارنة النماذج — مرتبة بمجموعات واضحة من غير زحمة.</div>
             <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(52,211,153,0.38);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <strong style="color:#6ee7b7;">💰 مقياس التوفير وبنك ذكاء Zimil</strong>
@@ -665,6 +675,7 @@
             </details>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(51,158,201,0.34);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#7dd3fc;">🎯 محرك الأهداف المتعددة / Goal Engine (${goalItems.length})</summary>
+              <div class="small-muted">🎯 بيتابع أهدافك المتعددة خطوة بخطوة، وبيقترح الخطوة الجاية بناءً على ذاكرتك الموثقة وتقدّمك الفعلي — جرّب وقول لزميل «عايز أحقق هدف كذا».</div>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                 <input class="field-input" id="zgoal-in" type="text" placeholder="مثال: بحث منافسين + صمّم صفحة + اختبرها + جهّز PR">
                 <button class="btn-primary" id="zgoal-add" type="button" style="padding:5px 10px;">+ تقسيم الهدف على الـ 13 وكيلاً</button>
@@ -688,6 +699,7 @@
             </details>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(192,132,252,0.34);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#d8b4fe;">📱 تحكم الهاتف + الأذونات + الملاحظات (${noteItems.length}) والمهام (${taskItems.length})</summary>
+              <div class="small-muted">📱 من هنا بتتحكم في جهازك وأذوناته وملاحظاتك ومهامك — كل حاجة شغالة بموافقتك وبتفضل على جهازك.</div>
               <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
                 <div style="display:flex;gap:6px;"><input class="field-input" id="zphone-cmd" type="text" placeholder="أمر صوتي/نصي: اعمل ملاحظة... / ضيف مهمة... / افتح يوتيوب" style="flex:1;"><button class="btn-primary" id="zphone-run" type="button" style="padding:5px 10px;">نفّذ</button></div>
                 <div id="zphone-out" class="small-muted"></div>
@@ -705,6 +717,7 @@
                 <input class="field-input" id="zpb-title" type="text" placeholder="اسم الوصفة (مثال: نشر موقع على Cloudflare)">
                 <textarea class="field-input" id="zpb-steps" rows="2" placeholder="الخطوات المجربة باختصار..."></textarea>
                 <button class="btn-primary" id="zpb-save" type="button" style="padding:5px 10px;">حفظ وصفة مجربة</button>
+                <div class="small-muted">⭐ <strong>الوصفات (Playbooks):</strong> طرق عمل مجرّبة وموثقة 100% — زميل بيستخدمها جاهزة في مهامك المشابهة بدل ما يبدأ من الصفر. الوصفة الجديدة بتتحفظ بعد مراجعة المالك واعتمادها، وكل استخدام ناجح بيقوّي ثقتها.</div>
                 ${pbItems.map((p) => `<div class="zimil-decision-item" style="padding:6px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;"><strong>${esc(p.title)} <span class="badge">${p.uses || 0}×</span></strong><div style="display:flex;gap:4px;"><button class="btn-primary" data-zpbuse="${p.id}" type="button" style="padding:3px 9px;font-size:.7rem;">▶️ استخدم الآن</button><button class="mini-btn" data-zpbdel="${p.id}" type="button">حذف</button></div></div><div class="small-muted">${esc(p.steps)}</div></div>`).join('')}
               </div>
             </details>
@@ -725,28 +738,25 @@
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.28);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🎙️ بصمة الصوت وقفل «اسمع صوتي أنا بس» (${vpSamples.length} عينة)</summary>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
-                <div class="small-muted">يسجل نبرتك وطبقات صوتك في حالات مختلفة (طبيعي / تعبان / مبسوط / هادي / صوت عالي) مع عزل الضوضاء في المتصفح. <em>ملاحظة أمان: فلتر صوتي ذكي للخصوصية (وليس قفلاً بنكياً)، وتقييم النبرة غير طبي.</em></div>
-                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                  <select class="field-select" id="zvp-mood" style="flex:1;min-width:120px;">
-                    <option value="normal">طبيعي ومتزن</option>
-                    <option value="tired">تعبان / مجهود</option>
-                    <option value="happy">مبسوط / متحمس</option>
-                    <option value="calm">هادي / حزين</option>
-                    <option value="loud">صوت عالي / سريع</option>
-                  </select>
-                  <button class="btn-primary" id="zvp-enroll" type="button" style="padding:5px 10px;">🎙️ سجّل عينة (3ث)</button>
-                  <button class="btn-secondary" id="zvp-test" type="button" style="padding:5px 10px;">🔍 اختبر صوتي الآن</button>
+                <div class="small-muted">⏱️ البصمة بتتجمع <strong>تلقائياً</strong> من ملاحظاتك الصوتية ومحادثاتك الصوتية — النظام بيحلّل وبيصنّف كل عينة بنفسه في كل درجات الصوت (طبيعي / تعبان / مبسوط / هادي / عالي) من غير ما تختار أي درجة بنفسك. الهدف 120 دقيقة، والتقدّم الحالي: <strong>${vpSet.corpus_minutes ?? 0} دقيقة</strong>${vpSet.analysis_complete ? ' — التحليل اكتمل ✓' : ''}. <em>ملاحظة أمان: فلتر صوتي ذكي للخصوصية (وليس قفلاً بنكياً)، وتقييم النبرة غير طبي.</em></div>
+                ${vpSet.analysis_complete && !vpSet.approved ? '<button class="btn-primary" id="zvp-approve" type="button" style="padding:5px 10px;">✅ التحليل اكتمل — اعتمد بصمة صوتي واظهر الأدوات</button>' : ''}
+                <div id="zvp-controls" style="display:${vpReady ? 'flex' : 'none'};flex-direction:column;gap:6px;">
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <button class="btn-primary" id="zvp-enroll" type="button" style="padding:5px 10px;">🎙️ سجّل عينة صوت (3ث)</button>
+                    <button class="btn-secondary" id="zvp-test" type="button" style="padding:5px 10px;">🔍 اختبر صوتي الآن</button>
+                  </div>
+                  <label class="small-muted" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="checkbox" id="zvp-lock" ${vpSet.lock_enabled ? 'checked' : ''}>
+                    <span>تفعيل قفل <strong>«اسمع صوتي أنا بس»</strong> (يتجاهل الأصوات الغريبة البعيدة)</span>
+                  </label>
                 </div>
-                <label class="small-muted" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                  <input type="checkbox" id="zvp-lock" ${vpSet.lock_enabled ? 'checked' : ''}>
-                  <span>تفعيل قفل <strong>«اسمع صوتي أنا بس»</strong> (يتجاهل الأصوات الغريبة البعيدة)</span>
-                </label>
+                ${vpReady ? '<div class="small-muted">✅ البصمة جاهزة ومعتمدة — زميل بيتعرف على صوتك في المحادثات الصوتية.</div>' : '<div class="small-muted">🔒 أزرار البصمة مخفية لحد ما التحليل يخلص (120 دقيقة تجميع تلقائي) وتوافق بنفسك — التعلم شغال في الخلفية من غير ما تعمل حاجة.</div>'}
                 <div id="zvp-out" class="small-muted"></div>
                 ${vpSamples.map((s) => `<div class="small-muted" style="display:flex;justify-content:space-between;align-items:center;"><span>• ${esc(s.label)} — F0: ${s.features?.f0_hz || 0}Hz • RMS: ${s.features?.rms || 0}</span><button class="mini-btn" data-zvpdel="${s.id}" type="button">حذف</button></div>`).join('')}
               </div>
             </details>
-            <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.25);">
-              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">🏆 لوحة جودة الوكلاء الـ 13 (Agent Leaderboard) • يحتاج تدريب HR: ${(lb.coaching_queue || []).length}</summary>
+            <details class="zimil-owner-only" style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.25);">
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">🏆 لوحة جودة الفريق (Agent Leaderboard) • يحتاج تدريب HR: ${(lb.coaching_queue || []).length}</summary>
               <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
                 ${(lb.coaching_queue || []).length ? `<div class="small-muted" style="color:#fde68a;">📌 يُحوّل إلى HR أفندي: ${esc((lb.coaching_queue || []).join('، '))}</div>` : ''}
                 ${lbItems.map((a) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:6px;"><span><strong>${esc(a.name)}</strong> (${a.total} مهمة)</span><span class="badge ${a.needs_hr_coaching ? 'danger' : 'ok'}">${a.first_try_rate}%</span></div>`).join('')}
@@ -781,6 +791,7 @@
             </details>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.28);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🔄 مقارنة النماذج (Arena Compare) + 📲 ملخص Telegram</summary>
+              <div class="small-muted">📲 <strong>تيليجرام نافذة على نفس السيرفر:</strong> سيرفر زميل واحد شغال على موبايلك (بأمر dooz tg-poll)، والبوت مجرد قناة وصول — نفس الدماغ والذاكرة والدروس بالظبط اللي في الموقع هنا. أي حاجة بتتكتب في البوت بتتحفظ في ذاكرة زميل، وردوده من نفس المكان.</div>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                 <div style="display:flex;gap:6px;">
                   <input class="field-input" id="zar-q" type="text" placeholder="اكتب سؤال لمقارنة الذاكرة المحلية مع المحرك الأساسي..." style="flex:1;">
@@ -997,15 +1008,51 @@
               duration_s: 3.0,
             };
           };
+          // Record 31: tool lifecycle catalog — available (complete install
+          // command) / installed&linked (with uses) / install problems.
+          if (!document.body.classList.contains('is-regular-user')) {
+            const _catBox = document.createElement('div');
+            _catBox.className = 'zimil-decision-item';
+            _catBox.style.cssText = 'margin-top:8px;border-color:rgba(56,189,248,0.3);';
+            _catBox.innerHTML = '<strong>🧰 دورة حياة الأدوات على جهازك</strong><div class="small-muted">بفحص الجهاز دلوقتي…</div>';
+            body.appendChild(_catBox);
+            fetch('/api/tools/catalog').then((r) => r.json()).then((r) => {
+              if (!r.ok || !r.catalog) { _catBox.innerHTML = '<strong>🧰 دورة حياة الأدوات</strong><div class="small-muted">تعذّر الفحص — ' + esc(r.error || '') + '</div>'; return; }
+              const c = r.catalog;
+              const _row = (t, badge) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>• <strong>${esc(t.title_ar || t.id)}</strong> — ${esc(t.uses_ar || '')}</span><span>${badge || ''}</span></div>`;
+              const _cmdBtn = (t) => (t.install_cmd ? `<button class="mini-btn" type="button" data-zcmd="${esc(t.install_cmd)}" dir="ltr">${esc(t.install_cmd)}</button>` : '');
+              _catBox.innerHTML = `<strong>🧰 دورة حياة الأدوات على جهازك</strong>
+                <div class="small-muted" style="margin-top:4px;">المثبّتة والمربوطة (${c.installed_count}) — بتنتقل هنا تلقائياً بعد التثبيت:</div>
+                ${(c.installed || []).map((t) => _row(t, '<span class="badge ok">مثبّتة ✓</span>')).join('')}
+                <div class="small-muted" style="margin-top:8px;">متاحة للتثبيت (${c.available_count}) — الأمر كامل: تحميل + تثبيت + ربط (اضغطه يتنسخ):</div>
+                ${(c.available || []).map((t) => _row(t, _cmdBtn(t))).join('') || '<div class="small-muted">كل الأدوات المعروفة مثبّتة على الجهاز ✓</div>'}
+                <div class="small-muted" style="margin-top:8px;color:#fca5a5;">مشاكل تثبيت الأدوات (${c.problems_count}) — المشكلة والحل:</div>
+                ${(c.problems || []).map((pr) => `<div class="small-muted"><strong>⚠️ ${esc(pr.problem_ar)}</strong><br>الحل: ${esc(pr.solution_ar)}</div>`).join('')}`;
+              _catBox.querySelectorAll('[data-zcmd]').forEach((b) => {
+                b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.zcmd); } catch (_) {} zToast('📋 اتنسخ أمر التثبيت — الصقه في Termux'); };
+              });
+            }).catch(() => { _catBox.innerHTML = '<strong>🧰 دورة حياة الأدوات</strong><div class="small-muted">تعذر الاتصال بالسيرفر.</div>'; });
+          }
+          const _vpErr = (e) => {
+            const _n = (e && e.name) || '';
+            if (_n === 'NotAllowedError' || _n === 'SecurityError') return '🎙️ المايك مقفول — اسمح للمتصفح باستخدام المايك من إعدادات الموقع وجرب تاني.';
+            if (_n === 'NotFoundError' || _n === 'OverconstrainedError') return '🎙️ المتصفح مش لاقي مايك — وصّل مايك أو جرّب من متصفح تاني.';
+            if (_n === 'NotReadableError') return '🎙️ المايك مشغول في برنامج تاني — اقفله وجرب تاني.';
+            return '❌ ' + ((e && e.message) || e);
+          };
+          if (zEl('zvp-approve')) zEl('zvp-approve').onclick = async () => {
+            const r = await (await fetch('/api/voice/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            if (r.ok) { zToast('✅ بصمة الصوت معتمدة — الأدوات ظهرت'); renderHubTab('bench'); } else zToast(r.error || 'تعذر الاعتماد');
+          };
           if (zEl('zvp-enroll')) zEl('zvp-enroll').onclick = async () => {
             const out = zEl('zvp-out');
             try {
               const features = await captureVoiceFeatures(out);
-              const mood = zEl('zvp-mood')?.value || 'normal';
+              const mood = 'auto'; // Record 31: التصنيف تلقائي من السيرفر
               const r = await (await fetch('/api/voice/enroll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mood, features }) })).json();
               if (out) out.textContent = r.ok ? `✅ تم حفظ عينة صوت (${r.item.label}) — F0: ${features.f0_hz}Hz` : (r.error || 'تعذر الحفظ');
               if (r.ok) renderHubTab('bench');
-            } catch (e) { if (out) out.textContent = '❌ ' + (e.message || e); }
+            } catch (e) { if (out) out.textContent = _vpErr(e); }
           };
           if (zEl('zvp-test')) zEl('zvp-test').onclick = async () => {
             const out = zEl('zvp-out');
@@ -1013,7 +1060,7 @@
               const features = await captureVoiceFeatures(out);
               const r = await (await fetch('/api/voice/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ features }) })).json();
               if (out) out.textContent = `${r.matched ? '✅' : '⛔'} ${r.note} • ${r.tone?.label || ''}`;
-            } catch (e) { if (out) out.textContent = '❌ ' + (e.message || e); }
+            } catch (e) { if (out) out.textContent = _vpErr(e); }
           };
           if (zEl('zvp-lock')) zEl('zvp-lock').onchange = async (e) => {
             const r = await (await fetch('/api/voice/lock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !!e.target.checked }) })).json();
@@ -1716,11 +1763,15 @@
       let liveLastSpeech = Date.now();  // record 25: 60s silence closes the live session
       let liveActive = false;
       let liveBusy = false;
+      let liveChatId = ''; // Record 31: fresh conversation per open
       function setLiveOrb(mode) {
         const orb = zEl('zlive-orb');
-        if (!orb) return;
-        orb.classList.toggle('speaking', mode === 'speaking');
-        orb.classList.toggle('thinking', mode === 'thinking');
+        if (orb) {
+          orb.classList.toggle('speaking', mode === 'speaking');
+          orb.classList.toggle('thinking', mode === 'thinking');
+        }
+        // Record 31: the companion character mirrors every live step.
+        try { if (mode && window.ZimilAvatar) window.ZimilAvatar.setState(mode); } catch (_) {}
       }
       function stopLiveSpeech() {
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
@@ -1803,10 +1854,10 @@
           const _gmode = _isGuestOff ? 'off' : 'on';
           const _gNames = { chat: 'المحادثة', voice: 'الصوت المباشر', memory: 'الذاكرة والدروس', tools: 'الأدوات', pages: 'الصفحات' };
           const gMsg = _isGuestOff
-            ? 'تمام يا فهد 🔓 فك قفل وضع الضيف محتاج تأكيد بصمتك — هفتح نافذة التأكيد دلوقتي.'
+            ? 'تمام يا زميل 🔓 فك قفل وضع الضيف محتاج تأكيد بصمتك — هفتح نافذة التأكيد دلوقتي.'
             : (_gscopes.length
-              ? 'تمام يا فهد 🔒 فهمت: اللي معاه التليفون هيقدر يستخدم بس ' + _gscopes.map((s) => _gNames[s] || s).join('، ') + ' — وأي حاجة تانية ممنوعة. هفتح إعدادات وضع الضيف وأحدّدها لك — أكّد ببصمتك وهيشتغل على طول.'
-              : 'تمام يا فهد 🔒 وضع الضيف بيتفعّل من إعدادات المالك: حدّد الأماكن المسموحة وفعّله ببصمتك — هفتحها لك دلوقتي.');
+              ? 'تمام يا زميل 🔒 فهمت: اللي معاه التليفون هيقدر يستخدم بس ' + _gscopes.map((s) => _gNames[s] || s).join('، ') + ' — وأي حاجة تانية ممنوعة. هفتح إعدادات وضع الضيف وأحدّدها لك — أكّد ببصمتك وهيشتغل على طول.'
+              : 'تمام يا زميل 🔒 وضع الضيف بيتفعّل من إعدادات المالك: حدّد الأماكن المسموحة وفعّله ببصمتك — هفتحها لك دلوقتي.');
           zEl('zlive-transcript').textContent = 'ZiMiL: ' + gMsg;
           zEl('zlive-status').textContent = gMsg;
           speakLiveReply(gMsg);
@@ -1820,7 +1871,7 @@
         }
         const _isOwnerOn = !_isOwnerOff && !_isOwnerReset && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz go'));
         if (_isOwnerReset) {
-          const resetMsg = 'تمام يا فهد ♻️ إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول مع بعض، وبعدين كود الإيميل، وبعدين التنفيذ — هفتح خانة إعادة التعيين دلوقتي.';
+          const resetMsg = 'تمام يا زميل ♻️ إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول مع بعض، وبعدين كود الإيميل، وبعدين التنفيذ — هفتح خانة إعادة التعيين دلوقتي.';
           zEl('zlive-transcript').textContent = 'ZiMiL: ' + resetMsg;
           zEl('zlive-status').textContent = resetMsg;
           speakLiveReply(resetMsg);
@@ -1836,7 +1887,7 @@
           return;
         }
         if (_isOwnerOn) {
-          const askMsg = 'تمام يا فهد 👑 علشان أشغّل وضع المالك: اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض — بص وقول أي حاجة بصوتك، وهأكد الاتنين مع بعض — هفتحهالك دلوقتي.';
+          const askMsg = 'تمام يا زميل 👑 علشان أشغّل وضع المالك: اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض — بص وقول أي حاجة بصوتك، وهأكد الاتنين مع بعض — هفتحهالك دلوقتي.';
           zEl('zlive-transcript').textContent = 'ZiMiL: ' + askMsg;
           zEl('zlive-status').textContent = askMsg;
           speakLiveReply(askMsg);
@@ -1853,7 +1904,7 @@
           return;
         }
         if (_isOwnerOff) {
-          const offMsg = 'تمام يا فهد 👤 رجعنا لوضع المستخدم — صلاحيات المالك مقفولة دلوقتي.';
+          const offMsg = 'تمام يا زميل 👤 رجعنا لوضع المستخدم — صلاحيات المالك مقفولة دلوقتي.';
           zEl('zlive-transcript').textContent = 'ZiMiL: ' + offMsg;
           zEl('zlive-status').textContent = offMsg;
           speakLiveReply(offMsg);
@@ -1863,12 +1914,12 @@
         stopLiveSpeech();
         localStorage.setItem('zimil_live_last_ctx', said);
         zEl('zlive-transcript').textContent = 'أنت: ' + said;
-        zEl('zlive-status').textContent = 'بيفكّر في الرد...';
+        zEl('zlive-status').textContent = '🧠 بفكّر وبحلّل طلبك… (خطواتي بتظهر لايف 👇)';
         setLiveOrb('thinking');
         try {
           const reqBody = {
             prompt: said,
-            chat_id: (typeof state !== 'undefined' && state.activeChatId) ? state.activeChatId : undefined,
+            chat_id: liveChatId || ((typeof state !== 'undefined' && state.activeChatId) ? state.activeChatId : undefined),
           };
           const liveFrame = (typeof grabLiveVideoFrame === 'function' ? grabLiveVideoFrame() : '') || (typeof liveVisionDataUrl !== 'undefined' ? liveVisionDataUrl : '');
           if (liveFrame) {
@@ -1890,6 +1941,7 @@
           const replyTxt = raw
             ? raw.replace(/```[\s\S]*?```/g, ' كتبتلك الكود في المحادثة. ').replace(/[#*`_]/g, '').slice(0, 500)
             : 'وصلني كلامك لكن مفيش نص رجع من النموذج — جرّب تعيد السؤال أو غيّر النموذج من القائمة.';
+          zEl('zlive-status').textContent = '🔍 راجعت الذاكرة والمصادر — بردّ دلوقتي 🎙️';
           zEl('zlive-transcript').textContent = 'ZiMiL: ' + replyTxt;
           speakLiveReply(replyTxt);
         } catch (err) {
@@ -2045,6 +2097,12 @@
 
       if (zEl('btn-live-voice-open')) zEl('btn-live-voice-open').onclick = () => {
         liveActive = true; liveOv.classList.add('open');
+        // Record 31: every open starts a FRESH clean live conversation.
+        liveChatId = 'live-' + Date.now();
+        try { localStorage.setItem('zimil_live_last_ctx', ''); } catch (_) {}
+        const _ltr = zEl('zlive-transcript'); if (_ltr) _ltr.textContent = '🎙️ محادثة لايف جديدة ونظيفة — سامعك دلوقتي، اسألني بصوتك وهرد فوراً.';
+        const _lst = zEl('zlive-status'); if (_lst) _lst.textContent = '🎧 سمع ← 🧠 فكّر ← 🔍 بحث ← 🎙️ رد — كل خطوة بتظهر هنا لايف';
+        setLiveOrb('listening');
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         const fb = zEl('zlive-fallback-row');
         if (fb) fb.style.display = SR ? 'none' : 'flex';

@@ -137,6 +137,9 @@ case "$CMD" in
     bash scripts/stop.sh
     echo "[OK] Stopped Zimil server, tg-poll, cloudflared tunnel, watchdog & released wake-lock."
     ;;
+  rest|reset)
+    python3 scripts/owner_reset_cli.py "${2:-}" "${3:-}"
+    ;;
   eco)
     mkdir -p data
     touch data/.eco_mode
