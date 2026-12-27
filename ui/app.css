@@ -2232,3 +2232,12 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
   border-radius: 999px; font-size: .62rem; font-weight: 800; padding: 1px 6px; line-height: 1.4;
   box-shadow: 0 2px 8px rgba(244,63,94,.55);
 }
+
+/* Record 32c: stop-generation button + paused-task resume banner */
+#btn-stop-gen { background: linear-gradient(135deg, #f43f5e, #be123c) !important; color: #fff !important; }
+.zimil-paused-banner {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px;
+  border: 1px dashed rgba(245,158,11,.55); background: rgba(245,158,11,.12);
+  color: #fcd34d; border-radius: 12px; padding: 8px 12px; font-size: .8rem; font-weight: 700;
+}
+body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,.15); }
