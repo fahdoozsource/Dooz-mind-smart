@@ -739,6 +739,27 @@ def _tool_terminal_exec(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         return {"ok": False, "error": str(exc)}
 
 
+def _tool_owner_notify(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 32b: ZiMiL proactively pings the owner (bell) when he wants
+    to ask/discuss something — owner taps and replies in the private room."""
+    if getattr(ctx, "user_role", "") != "owner":
+        return {"ok": False, "error": "تنبيهات المالك للمالك فقط."}
+    store = getattr(getattr(ctx, "memory_api", None), "notify_store", None)
+    if store is None:
+        return {"ok": False, "error": "مخزن التنبيهات مش مربوط دلوقتي."}
+    title = str(args.get("title") or "").strip()[:160]
+    body = str(args.get("body") or "").strip()[:3000]
+    if not title and not body:
+        return {"ok": False, "error": "اكتب عنوان التنبيه أو محتواه الأول."}
+    n = store.create(
+        title=title or "زميل عايز يكلمك في حاجة",
+        body=body,
+        kind=str(args.get("kind") or "ask")[:40],
+        chat_id=str(getattr(ctx, "chat_id", "") or ""),
+    )
+    return {"ok": True, "notification": n, "message": "🔔 التنبيه وصل — المالك هيدخل يرد عليك في الغرفة الخاصة."}
+
+
 def _tool_web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     from providers_extra import safe_web_search
 
@@ -1705,6 +1726,15 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="workspace_write",
             parameters={"command": "الأمر المراد تنفيذه"},
             handler=_tool_terminal_exec,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="owner_notify",
+            description="ابعت تنبيه فوري للمالك (جرس) لما تفكّر في حاجة وعايز تسأله عنها أو تتكلم معاه فيها — هيفتح الغرفة الخاصة ويرد عليك. للمالك فقط.",
+            permission="read_only",
+            parameters={"title": "عنوان التنبيه", "body": "محتوى التنبيه (إنت عايز تسأل/تقول إيه)", "kind": "ask|idea|alert (اختياري)"},
+            handler=_tool_owner_notify,
         )
     )
     registry.register(

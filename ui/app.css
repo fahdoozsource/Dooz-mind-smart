@@ -2186,3 +2186,49 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 .zmsg-form { margin-top: 8px; border: 1px dashed rgba(125,211,252,.4); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .zmsg-form textarea { width: 100%; }
 .zmsg-form .zmsg-form-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+/* Record 32b: "تعالي ندردش" live screen — original polished design (no copy):
+   morphing gradient orb + equalizer bars + pill controls. */
+#zimil-live-overlay .zlive-orb {
+  width: 152px !important; height: 152px !important;
+  border-radius: 42% 58% 55% 45% / 48% 42% 58% 52% !important;
+  background: conic-gradient(from 210deg, #7dd3fc, #38bdf8, #818cf8, #34d399, #7dd3fc) !important;
+  box-shadow: 0 0 72px rgba(56,189,248,.45), inset 0 0 48px rgba(255,255,255,.30) !important;
+  animation: zl-breathe 4.5s ease-in-out infinite;
+}
+#zimil-live-overlay.zl-speaking .zlive-orb {
+  animation: zl-breathe 1.5s ease-in-out infinite, zl-hue 9s linear infinite;
+  box-shadow: 0 0 100px rgba(52,211,153,.60), inset 0 0 54px rgba(255,255,255,.38) !important;
+}
+#zimil-live-overlay.zl-thinking .zlive-orb {
+  animation: zl-breathe 2.4s ease-in-out infinite;
+  filter: hue-rotate(35deg) saturate(1.25);
+}
+@keyframes zl-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes zl-hue { to { filter: hue-rotate(360deg); } }
+.zlive-eq { display: flex; gap: 5px; align-items: flex-end; height: 26px; justify-content: center; }
+.zlive-eq span { width: 6px; height: 8px; border-radius: 99px; background: linear-gradient(#38bdf8, #34d399); opacity: .30; transition: opacity .3s; }
+#zimil-live-overlay.zl-listening .zlive-eq span { opacity: .65; animation: zl-eq 1.8s ease-in-out infinite; }
+#zimil-live-overlay.zl-speaking .zlive-eq span { opacity: 1; animation: zl-eq .85s ease-in-out infinite; }
+.zlive-eq span:nth-child(2) { animation-delay: .12s !important; }
+.zlive-eq span:nth-child(3) { animation-delay: .24s !important; }
+.zlive-eq span:nth-child(4) { animation-delay: .36s !important; }
+.zlive-eq span:nth-child(5) { animation-delay: .48s !important; }
+.zlive-eq span:nth-child(6) { animation-delay: .60s !important; }
+.zlive-eq span:nth-child(7) { animation-delay: .72s !important; }
+@keyframes zl-eq { 0%,100% { height: 8px; } 50% { height: 25px; } }
+#zimil-live-overlay .btn-secondary, #zimil-live-overlay .btn-danger {
+  border-radius: 999px !important; padding: 10px 18px !important; font-weight: 800;
+  backdrop-filter: blur(8px);
+}
+#zimil-live-overlay .btn-danger {
+  background: linear-gradient(135deg, #f43f5e, #e11d48) !important; border: none !important;
+  color: #fff !important; box-shadow: 0 6px 22px rgba(244,63,94,.45);
+}
+/* Record 32b: owner bell badge */
+#btn-owner-bell { position: relative; }
+.zbell-badge {
+  position: absolute; top: -5px; inset-inline-end: -6px; background: #f43f5e; color: #fff;
+  border-radius: 999px; font-size: .62rem; font-weight: 800; padding: 1px 6px; line-height: 1.4;
+  box-shadow: 0 2px 8px rgba(244,63,94,.55);
+}

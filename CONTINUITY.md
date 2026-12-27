@@ -391,3 +391,52 @@ until his merge approval; HEAD before this record `a3c49bc`):
   dooz.sh + CONTINUITY); grep ALL of them in the same commit or CI-red.
 - Keep historical SW comment `(v2.6.1)` — a legacy test pins it; only
   CACHE_NAME moves per record.
+
+### Record 32b addendum — Fahd's annotated review (7 screenshots, pre-merge)
+All implemented same-day on top of `efef5f5` (PR #15 still open, no merge
+without his approval):
+1. **Tools embedded vs linked (answered honestly + improved):** code tools
+   merge INTO the repo (travel with `dooz update`, like the 5 dev tools);
+   external binaries/repo clones live inside ZiMiL on-device
+   (`data/tools/`, clone-only, never auto-executed) and pkg/pip installs
+   run device-side — but now ALL of them install **from inside ZiMiL with
+   one tap**: new `POST /api/tools/install_catalog` (owner-only) turns a
+   lifecycle-catalog entry into an approved proposal + installs it via
+   `install_proposal` (`catalog_install_fields()` maps kind pkg/pip/repo).
+   Bench catalog rows gained «⬇ ثبّتها من هنا» buttons.
+2. **Live voice redesign:** button renamed «📞 تعالي ندردش»; overlay retitled
+   «🎙️ تعالي ندردش مع زميل» with an ORIGINAL design (morphing conic-gradient
+   orb, hue-spin while speaking, equalizer bars by state) via ID-scoped CSS
+   in `ui/app.css` + `zl-*` overlay classes toggled in `setLiveOrb()`.
+   Deliberately not a Gemini/ChatGPT copy (Fahd's ask).
+3. **Owner corrections with media:** «إصلاح من المالك» now truly sends
+   attached screenshot/photo/video (was text-only); files land in
+   `data/corrections/<ts>/` and are referenced in the saved lesson.
+   `PRIVATE_OWNER_BLOCK` gains: media self-review (locate the error even
+   if unspecified), الظابط review of rule drafts BEFORE saving (conflict/
+   clarity/category/audience), immediate documentation, owner_notify usage.
+4. **Per-rule audience:** `owner_rules.audience` (owner|all, migrated via
+   ALTER on old DBs). Router injects owner rules only for owner ctx;
+   users only ever receive audience=all rules. Rules tab gained the
+   audience select («المالك DooZ بس» vs «للمالك والمستخدمين») + badges.
+5. **Strict rule seeded:** `RulesStore.ensure_defaults()` inserts Fahd's
+   «قاعدة صارمة: التوثيق الفوري في زميل» once (audience=all) — wired in
+   `web_app` init; also appended to `OWNER_VOICE_RULE`.
+6. **ZiMiL thinks on his own + bell:** `OwnerNotifyStore` +
+   `/api/owner/notify` (owner-only) + `owner_notify` tool (handler gates
+   owner role; registry 30→31). Header 🔔 bell (owner-only) polls every
+   45s with badge + toast; tapping opens «أنا وزميلي». Pending alerts
+   also listed in the ownerchat tab with resolve-on-open.
+7. **Reports reviewed by ZiMiL himself:** rules-tab reports gained
+   «🤖 خلّي زميل يراجعها بملفاتها» → `POST /api/reports/review` analyzes
+   image/video attachments via `analyze_media_gemini`, composes the
+   teach-back review prompt (understanding ← exact problem ← edit plan ←
+   options + smartest guaranteed suggestion ← tools needed), runs it in
+   the fixed thread `owner-private-reports`, and returns the reply (also
+   saved in that thread for «تمام اشتغل» execution). Every reply keeps
+   the 🚩 report button (unchanged from 32).
+8. SW `zimil-v2.6.8`; tools_count pins 31; `tests/test_record32.py` now
+   24 tests (audience filter, seed idempotency, notify lifecycle + tool
+   owner-gate, catalog field mapping). Process lesson: smoke-test
+   assertions must match what the block actually renders (body ≠ title);
+   INSERT placeholder counts must be re-counted whenever a column is added.

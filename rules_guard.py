@@ -79,11 +79,15 @@ class RulesStore:
                         applies_to TEXT NOT NULL DEFAULT 'all',
                         status TEXT NOT NULL DEFAULT 'active',
                         source TEXT NOT NULL DEFAULT 'owner',
+                        audience TEXT NOT NULL DEFAULT 'owner',
                         created_at REAL NOT NULL,
                         updated_at REAL NOT NULL
                     )
                     """
                 )
+                _cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(owner_rules)").fetchall()}
+                if "audience" not in _cols:
+                    conn.execute("ALTER TABLE owner_rules ADD COLUMN audience TEXT NOT NULL DEFAULT 'owner'")
                 conn.commit()
 
     def create(
@@ -94,19 +98,23 @@ class RulesStore:
         category: str = "",
         applies_to: str = "all",
         source: str = "owner",
+        audience: str = "owner",
     ) -> dict[str, Any]:
         text = (body or "").strip()
         if len(text) < 3:
             raise ValueError("نص القاعدة قصير جداً.")
         cat = category if category in RULE_CATEGORIES else suggest_category(text)
         ttl = (title or "").strip() or text.split("\n")[0][:60]
+        aud = str(audience or "owner").strip()
+        if aud not in ("owner", "all"):
+            aud = "owner"
         now = time.time()
         with _LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 cur = conn.execute(
-                    "INSERT INTO owner_rules (title, body, category, applies_to, status, source, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
-                    (ttl, text, cat, applies_to or "all", source, now, now),
+                    "INSERT INTO owner_rules (title, body, category, applies_to, status, source, audience, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)",
+                    (ttl, text, cat, applies_to or "all", source, aud, now, now),
                 )
                 conn.commit()
                 rid = int(cur.lastrowid or 0)
@@ -135,10 +143,12 @@ class RulesStore:
         return {k: v for k, v in grouped.items() if v}
 
     def update(self, rule_id: int, **fields: Any) -> dict[str, Any] | None:
-        allowed = {"title", "body", "category", "applies_to", "status"}
+        allowed = {"title", "body", "category", "applies_to", "status", "audience"}
         patch = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if not patch:
             return self.get(rule_id)
+        if "audience" in patch and str(patch["audience"]) not in ("owner", "all"):
+            patch["audience"] = "owner"
         if "category" in patch and patch["category"] not in RULE_CATEGORIES:
             patch["category"] = suggest_category(str(patch.get("body") or ""))
         patch["updated_at"] = time.time()
@@ -152,8 +162,34 @@ class RulesStore:
     def delete(self, rule_id: int) -> dict[str, Any] | None:
         return self.update(rule_id, status="deleted")
 
-    def active_prompt_block(self, *, max_chars: int = 4000) -> str:
+    def ensure_defaults(self) -> int:
+        """Record 32b (Fahd strict rule): seed the immediate-documentation rule once."""
+        seeded = 0
+        defaults = [
+            (
+                "قاعدة صارمة: التوثيق الفوري في زميل",
+                "أي مشكلة وحلها، أو معلومة أو بحث موثّق ومضمون ومعتمد عن حاجة جديدة، "
+                "لازم يتحفظ فوراً في ذاكرة زميل (درس أو قاعدة) وإحنا بنتكلم — من غير تأجيل "
+                "ومن غير انتظار طلب المالك. دي قاعدة صارمة من المالك لازم تمشي عليها دايماً.",
+            ),
+        ]
+        existing = {str(r.get("title") or "") for r in self.list_rules(include_deleted=True)}
+        for title, body in defaults:
+            if title not in existing:
+                self.create(body, title=title, category="الذاكرة والتعلم", applies_to="all", audience="all", source="owner-default")
+                seeded += 1
+        return seeded
+
+    def active_prompt_block(self, *, max_chars: int = 4000, audience: str | None = None) -> str:
         grouped = self.list_grouped()
+        if audience == "all":
+            # Regular users only ever receive rules marked for everyone —
+            # owner-only rules stay in the owner's prompt only.
+            grouped = {
+                k: [r for r in v if str(r.get("audience") or "owner") == "all"]
+                for k, v in grouped.items()
+            }
+            grouped = {k: v for k, v in grouped.items() if v}
         if not grouped:
             return ""
         parts: list[str] = []
@@ -268,3 +304,72 @@ class ReportsStore:
         d = self.reports_dir / str(int(report_id))
         d.mkdir(parents=True, exist_ok=True)
         return d
+
+
+class OwnerNotifyStore:
+    """Proactive owner notifications: ZiMiL thinks of something, Fahd gets
+    a bell ping, taps, and replies naturally in the private room (32b)."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+        with _LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS owner_notifications (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        title TEXT NOT NULL DEFAULT '',
+                        body TEXT NOT NULL DEFAULT '',
+                        kind TEXT NOT NULL DEFAULT 'ask',
+                        chat_id TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'pending',
+                        created_at REAL NOT NULL,
+                        resolved_at REAL
+                    )
+                    """
+                )
+                conn.commit()
+
+    def create(self, *, title: str = "", body: str = "", kind: str = "ask", chat_id: str = "") -> dict[str, Any]:
+        now = time.time()
+        with _LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                cur = conn.execute(
+                    "INSERT INTO owner_notifications (title, body, kind, chat_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+                    (str(title or "")[:160], str(body or "")[:3000], str(kind or "ask")[:40], str(chat_id or "")[:80], now),
+                )
+                conn.commit()
+                nid = int(cur.lastrowid or 0)
+        return self.get(nid) or {}
+
+    def get(self, nid: int) -> dict[str, Any] | None:
+        with _LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute("SELECT * FROM owner_notifications WHERE id = ?", (int(nid),)).fetchone()
+        return dict(row) if row else None
+
+    def list_items(self, *, pending_only: bool = False, limit: int = 50) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM owner_notifications"
+        if pending_only:
+            sql += " WHERE status = 'pending'"
+        sql += " ORDER BY id DESC LIMIT ?"
+        with _LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                rows = conn.execute(sql, (max(1, min(int(limit or 50), 200)),)).fetchall()
+        return [dict(r) for r in rows]
+
+    def pending_count(self) -> int:
+        with _LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute("SELECT COUNT(*) AS n FROM owner_notifications WHERE status = 'pending'").fetchone()
+        return int(row["n"]) if row else 0
+
+    def resolve(self, nid: int) -> dict[str, Any] | None:
+        with _LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "UPDATE owner_notifications SET status = 'done', resolved_at = ? WHERE id = ?",
+                    (time.time(), int(nid)),
+                )
+                conn.commit()
+        return self.get(nid)

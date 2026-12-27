@@ -625,7 +625,9 @@
                 <button class="mini-btn" id="zowner-rules-go" type="button">📜 قواعد المالك (الظابط)</button>
               </div>
               <div class="small-muted" style="margin-top:6px;">💡 كمان: أي غلط من زميل في أي شات تقدر تصحّحه فوراً من زر «✏️ إصلاح من المالك» تحت الرد — بيتحفظ كدرس ثابت.</div>
-            </div>`;
+            </div>
+            <div class="zimil-menu-group-title" style="margin-top:10px;">🔔 تنبيهات زميل ليك</div>
+            <div id="znot-list"><div class="small-muted">بنجيب التنبيهات…</div></div>`;
           const _op = zEl('zowner-open');
           if (_op) _op.onclick = async () => {
             const _cl = document.querySelector('[data-close="modal-zimil-hub"]');
@@ -635,6 +637,25 @@
           };
           const _rg = zEl('zowner-rules-go');
           if (_rg) _rg.onclick = () => renderHubTab('rules');
+          // Record 32b: pending proactive notifications from ZiMiL.
+          try {
+            const _nr = await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) });
+            const _nd = await _nr.json().catch(() => ({}));
+            const _box = zEl('znot-list');
+            if (_box && _nd.ok) {
+              const _items = (_nd.items || []).filter((x) => x.status === 'pending');
+              _box.innerHTML = _items.length ? _items.map((x) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><strong>🔔 ${esc(x.title || 'زميل عايز يكلمك')}</strong><button class="mini-btn" data-znotopen="${x.id}" type="button">💬 ادخل ورد عليه</button></div><div class="small-muted" style="margin-top:2px;">${esc(x.body || '')}</div></div>`).join('') : '<div class="small-muted">مفيش تنبيهات دلوقتي. لما زميل يفكّر في حاجة وعايز يسألك عنها هتظهر هنا وتوصلك بجرس 🔔.</div>';
+              _box.querySelectorAll('[data-znotopen]').forEach((b) => {
+                b.onclick = async () => {
+                  await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotopen) }) }).catch(() => {});
+                  const _cl = document.querySelector('[data-close="modal-zimil-hub"]');
+                  if (_cl) _cl.click();
+                  if (window.zimilOpenOwnerChat) await window.zimilOpenOwnerChat();
+                  zToast('💬 اكتب ردك هنا على تنبيه زميل');
+                };
+              });
+            }
+          } catch (_) {}
           return;
         }
         if (tab === 'rules') {
@@ -656,6 +677,7 @@
                 <textarea class="field-input" id="zrule-body" rows="2" placeholder="القاعدة بالعامية المصرية… مثال: ممنوع حذف أي محادثة من غير إذني"></textarea>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                   <select class="field-input" id="zrule-cat" style="min-width:150px;">${catOpts}</select>
+                  <select class="field-input" id="zrule-aud" style="max-width:210px;"><option value="owner">👑 للمالك DooZ بس</option><option value="all">👥 للمالك والمستخدمين</option></select>
                   <input class="field-input" id="zrule-applies" type="text" placeholder="تخص مين؟ (all = الكل)" value="all" style="max-width:190px;">
                   <button class="mini-btn" id="zrule-suggest" type="button">💡 اقترح التصنيف</button>
                   <button class="btn-primary" id="zrule-add" type="button" style="padding:5px 12px;">+ حفظ القاعدة</button>
@@ -665,7 +687,7 @@
             for (const c of cats) {
               const items = grouped[c.id] || [];
               html += `<div class="zimil-menu-group-title" style="margin-top:10px;">${esc(c.icon)} ${esc(c.label_ar)} (${items.length})</div>`;
-              html += items.length ? items.map((r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span></span><button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></div></div>`).join('') : '<div class="small-muted">لسه مفيش قواعد هنا.</div>';
+              html += items.length ? items.map((r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span> <span class="badge ${r.audience === 'all' ? 'ok' : ''}">${r.audience === 'all' ? '👥 للمالك والمستخدمين' : '👑 للمالك بس'}</span></span><button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></div></div>`).join('') : '<div class="small-muted">لسه مفيش قواعد هنا.</div>';
             }
             html += `<div class="zimil-menu-group-title" style="margin-top:14px;">🚩 شكاوى المستخدمين على ردود زميل</div><div id="zrep-list"><div class="small-muted">بنجيب الشكاوى…</div></div>`;
             body.innerHTML = html;
@@ -684,7 +706,7 @@
             };
             const _ad = zEl('zrule-add');
             if (_ad) _ad.onclick = async () => {
-              const rr = await _rpost({ action: 'create', body: (zEl('zrule-body') || {}).value || '', category: (zEl('zrule-cat') || {}).value || '', applies_to: (zEl('zrule-applies') || {}).value || 'all' });
+              const rr = await _rpost({ action: 'create', body: (zEl('zrule-body') || {}).value || '', category: (zEl('zrule-cat') || {}).value || '', applies_to: (zEl('zrule-applies') || {}).value || 'all', audience: (zEl('zrule-aud') || {}).value || 'owner' });
               zToast(rr.ok ? '✅ اتحفظت القاعدة — الظابط هيطبقها على الكل' : (rr.error || 'تعذر الحفظ'));
               if (rr.ok) render();
             };
@@ -697,7 +719,7 @@
                 const items = rd.reports || [];
                 box.innerHTML = items.length ? items.map((x) => {
                   const media = (x.media || []).map((m) => `<a class="mini-btn" style="text-decoration:none;" target="_blank" href="/api/reports/file?id=${x.id}&name=${encodeURIComponent(m.name)}">📎 ${esc(m.kind)}: ${esc(m.orig_name || m.name)}</a>`).join(' ');
-                  return `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;"><strong>🚩 ${esc(x.username || x.user_id)}</strong><span class="badge">${esc(x.status || '')}</span></div><div class="small-muted" style="margin-top:2px;">${esc(x.note || '—')}</div><div class="small-muted" dir="ltr" style="text-align:left;">${esc((x.reply_excerpt || '').slice(0, 160))}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">${media}</div></div>`;
+                  return `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;"><strong>🚩 ${esc(x.username || x.user_id)}</strong><span class="badge">${esc(x.status || '')}</span></div><div class="small-muted" style="margin-top:2px;">${esc(x.note || '—')}</div><div class="small-muted" dir="ltr" style="text-align:left;">${esc((x.reply_excerpt || '').slice(0, 160))}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">${media}</div><div style="margin-top:6px;"><button class="btn-primary" data-zrev="${x.id}" type="button" style="padding:4px 12px;font-size:.72rem;">🤖 خلّي زميل يراجعها بملفاتها</button></div><div id="zrev-out-${x.id}"></div></div>`;
                 }).join('') : '<div class="small-muted">لسه مفيش شكاوى. زر البلاغ ظاهر تحت كل رد من ردود زميل للمستخدمين.</div>';
               }
             } catch (_) {}
@@ -1116,7 +1138,7 @@
                 <div class="small-muted" style="margin-top:4px;">المثبّتة والمربوطة (${c.installed_count}) — بتنتقل هنا تلقائياً بعد التثبيت:</div>
                 ${(c.installed || []).map((t) => _row(t, '<span class="badge ok">مثبّتة ✓</span>')).join('')}
                 <div class="small-muted" style="margin-top:8px;">متاحة للتثبيت (${c.available_count}) — الأمر كامل: تحميل + تثبيت + ربط (اضغطه يتنسخ):</div>
-                ${(c.available || []).map((t) => _row(t, _cmdBtn(t))).join('') || '<div class="small-muted">كل الأدوات المعروفة مثبّتة على الجهاز ✓</div>'}
+                ${(c.available || []).map((t) => _row(t, _cmdBtn(t) + ' <button class="btn-primary" data-zcatinst="' + esc(t.id) + '" type="button" style="padding:3px 10px;font-size:.7rem;">⬇ ثبّتها من هنا</button>')).join('') || '<div class="small-muted">كل الأدوات المعروفة مثبّتة على الجهاز ✓</div>'}
                 <div class="small-muted" style="margin-top:8px;color:#fca5a5;">مشاكل تثبيت الأدوات (${c.problems_count}) — المشكلة والحل:</div>
                 ${(c.problems || []).map((pr) => `<div class="small-muted"><strong>⚠️ ${esc(pr.problem_ar)}</strong><br>الحل: ${esc(pr.solution_ar)}</div>`).join('')}`;
               _catBox.querySelectorAll('[data-zcmd]').forEach((b) => {
@@ -1748,7 +1770,9 @@
           <div class="zlive-orb" id="zlive-orb" style="width:92px;height:92px;"></div>
           <video id="zlive-video" autoplay playsinline muted style="display:none;width:190px;height:130px;border-radius:16px;border:2px solid rgba(52,211,153,.65);background:#000;object-fit:cover;box-shadow:0 8px 28px rgba(0,0,0,.45);"></video>
         </div>
-        <div style="font-size:1.05rem;font-weight:800;">محادثة صوتية ومرئية مباشرة — ZiMiL Live</div>
+        <div class="zlive-eq" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <div style="font-size:1.18rem;font-weight:800;">🎙️ تعالي ندردش مع زميل</div>
+        <div class="small-muted" style="font-size:.78rem;margin-top:-8px;">صوت وصورة مباشر — زميل سامعك وشايفك وبيرد عليك فوراً بصوته</div>
         <div id="zlive-live-badge" style="display:none;font-size:.74rem;padding:3px 10px;border-radius:999px;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.55);color:#6ee7b7;font-weight:700;">🟢 يرى الآن مباشرة مع الصوت</div>
         <img id="zlive-preview" alt="لقطة" style="display:none;max-width:140px;max-height:84px;border-radius:10px;border:1px solid rgba(51,158,201,.4);object-fit:cover;" />
         <div id="zlive-status" class="small-muted" style="max-width:340px;font-size:.82rem;">اتكلم براحتك — ولما تفتح الكاميرا فيديو أو الشاشة هتابع معاك كل حاجة بتحركها تلقائياً!</div>
@@ -1771,6 +1795,70 @@
       document.body.appendChild(liveOv);
 
       // Modes switcher (Arena-style compact dropdown `#zmode-select`!)
+      // Record 32b: owner bell — ZiMiL's proactive notifications to Fahd.
+      const _bell = zEl('btn-owner-bell');
+      const _badge = zEl('zbell-badge');
+      let _lastPending = 0;
+      const _pollBell = async () => {
+        if (document.body.classList.contains('is-regular-user')) return;
+        try {
+          const rr = await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) });
+          const rd = await rr.json();
+          if (!rd.ok) return;
+          const n = Number(rd.pending || 0);
+          if (_badge) { _badge.style.display = n ? '' : 'none'; _badge.textContent = n ? String(n) : ''; }
+          if (n > _lastPending) {
+            const first = (rd.items || []).find((x) => x.status === 'pending');
+            zToast('🔔 زميل عايز يكلمك' + (first && first.title ? ': ' + first.title : ''));
+          }
+          _lastPending = n;
+        } catch (_) {}
+      };
+      if (_bell) _bell.onclick = () => {
+        const hb = zEl('btn-zimil-hub');
+        if (hb) hb.click();
+        setTimeout(() => renderHubTab('ownerchat'), 80);
+      };
+      _pollBell();
+      setInterval(_pollBell, 45000);
+
+      // Record 32b: delegated actions (report review + catalog install-from-here).
+      document.addEventListener('click', async (e) => {
+        const _rb2 = e.target.closest ? e.target.closest('[data-zrev]') : null;
+        if (_rb2) {
+          const _out = zEl('zrev-out-' + _rb2.dataset.zrev);
+          if (_out) _out.innerHTML = '<div class="small-muted">🤖 زميل بيراجع الشكوى بملفاتها…</div>';
+          try {
+            const _rr = await fetch('/api/reports/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(_rb2.dataset.zrev) }) });
+            const _rd = await _rr.json().catch(() => ({}));
+            if (_out) {
+              _out.innerHTML = _rd.ok
+                ? `<div class="zimil-decision-item" style="margin-top:6px;background:rgba(15,23,42,.6);"><strong>🤖 مراجعة زميل (اتحفظت في غرفة المراجعة):</strong><div class="small-muted" style="margin-top:4px;white-space:pre-wrap;">${esc(_rd.reply || '')}</div><button class="btn-primary" data-zrevopen="1" type="button" style="padding:4px 12px;font-size:.72rem;margin-top:6px;">💬 افتح غرفة المراجعة — رد «تمام اشتغل» للتنفيذ</button></div>`
+                : '<div class="small-muted">⚠️ ' + esc(_rd.error || 'تعذر المراجعة') + '</div>';
+            }
+          } catch (_) { if (_out) _out.innerHTML = '<div class="small-muted">⚠️ تعذر الاتصال بالسيرفر.</div>'; }
+          return;
+        }
+        const _ro = e.target.closest ? e.target.closest('[data-zrevopen]') : null;
+        if (_ro) {
+          const _cl = document.querySelector('[data-close="modal-zimil-hub"]');
+          if (_cl) _cl.click();
+          if (window.zimilOpenThread) await window.zimilOpenThread('owner-private-reports', '🚩 مراجعة الشكاوى');
+          return;
+        }
+        const _ci = e.target.closest ? e.target.closest('[data-zcatinst]') : null;
+        if (_ci) {
+          _ci.disabled = true;
+          zToast('⏳ بنثبّت الأداة من جوه زميل…');
+          try {
+            const _ir = await fetch('/api/tools/install_catalog', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool_id: _ci.dataset.zcatinst }) });
+            const _id2 = await _ir.json().catch(() => ({}));
+            zToast(_id2.ok ? '✅ اتثبّتت الأداة وبقت مربوطة بزميل' : ((_id2.proposal && _id2.proposal.result_ar) || _id2.error || 'فشل التثبيت'));
+          } catch (_) { zToast('⚠️ تعذر الاتصال بالسيرفر'); }
+          renderHubTab('bench');
+        }
+      });
+
       window._zimilMode = 'chat';
       const pPanel = zEl('zimil-practice-panel');
       const mPanel = zEl('zimil-media-panel');
@@ -1931,6 +2019,8 @@
         }
         // Record 31: the companion character mirrors every live step.
         try { if (mode && window.ZimilAvatar) window.ZimilAvatar.setState(mode); } catch (_) {}
+        const _lov = zEl('zimil-live-overlay');
+        if (_lov) { _lov.classList.toggle('zl-speaking', mode === 'speaking'); _lov.classList.toggle('zl-thinking', mode === 'thinking'); _lov.classList.toggle('zl-listening', mode === 'listening'); }
       }
       function stopLiveSpeech() {
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}

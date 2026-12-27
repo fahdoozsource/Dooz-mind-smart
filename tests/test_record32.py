@@ -13,8 +13,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import agents
-from rules_guard import RULE_CATEGORIES, ReportsStore, RulesStore, suggest_category
-from tool_catalog import ToolProposalsStore, install_proposal
+from rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
+from tool_catalog import ToolProposalsStore, catalog_install_fields, install_proposal
 from tools.builtin import register_builtin_tools
 from tools.registry import ToolContext, ToolRegistry
 
@@ -214,6 +214,103 @@ class TestCleanReplyAndOwnerChatBlock(unittest.TestCase):
 
         self.assertIn("فهمت إيه", PRIVATE_OWNER_BLOCK)
         self.assertIn("موافق", PRIVATE_OWNER_BLOCK)
+
+
+class TestRulesAudienceAndStrictSeed(unittest.TestCase):
+    """Record 32b (Fahd): per-rule audience (owner-only vs everyone) +
+    the strict immediate-documentation seed rule, seeded exactly once."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.rules = RulesStore(db_path=self.root / "mem.sqlite3")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_seed_once_and_for_everyone(self) -> None:
+        self.assertEqual(self.rules.ensure_defaults(), 1)
+        self.assertEqual(self.rules.ensure_defaults(), 0)
+        seeded = [r for r in self.rules.list_rules() if "التوثيق الفوري" in (r.get("title") or "")]
+        self.assertEqual(len(seeded), 1)
+        self.assertEqual(seeded[0]["audience"], "all")
+
+    def test_audience_filter(self) -> None:
+        self.rules.ensure_defaults()
+        self.rules.create("قاعدة المالك وحده: كلّمه بصيغة الجمع في غرفتي", audience="owner")
+        users_block = self.rules.active_prompt_block(audience="all")
+        self.assertIn("يتحفظ فوراً في ذاكرة زميل", users_block)
+        self.assertNotIn("بصيغة الجمع في غرفتي", users_block)
+        owner_block = self.rules.active_prompt_block(audience="owner")
+        self.assertIn("بصيغة الجمع في غرفتي", owner_block)
+        self.assertIn("يتحفظ فوراً في ذاكرة زميل", owner_block)
+
+    def test_audience_default_owner_and_update(self) -> None:
+        r = self.rules.create("الردود قصيرة وواضحة دايماً")
+        self.assertEqual(r["audience"], "owner")
+        upd = self.rules.update(r["id"], audience="all")
+        self.assertEqual(upd["audience"], "all")
+        bad = self.rules.update(r["id"], audience="everyone!")
+        self.assertEqual(bad["audience"], "owner")
+
+
+class TestOwnerNotify(unittest.TestCase):
+    """Record 32b: ZiMiL's proactive bell pings to the owner."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.notify = OwnerNotifyStore(db_path=self.root / "mem.sqlite3")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_store_lifecycle(self) -> None:
+        n = self.notify.create(title="فكرة", body="عايز أناقشك في كذا", kind="idea")
+        self.assertEqual(self.notify.pending_count(), 1)
+        self.assertEqual(len(self.notify.list_items(pending_only=True)), 1)
+        done = self.notify.resolve(n["id"])
+        self.assertEqual(done["status"], "done")
+        self.assertEqual(self.notify.pending_count(), 0)
+
+    def test_tool_owner_only(self) -> None:
+        import types
+
+        reg = ToolRegistry()
+        register_builtin_tools(reg)
+        owner_ctx = ToolContext(
+            source="web", user_role="owner",
+            memory_api=types.SimpleNamespace(notify_store=self.notify),
+            chat_id="owner-private-1",
+        )
+        res = reg.execute("owner_notify", {"title": "سؤال", "body": "إيه رأيك في كذا؟"}, owner_ctx)
+        self.assertTrue(res.get("ok"), res)
+        self.assertEqual(self.notify.pending_count(), 1)
+        user_ctx = ToolContext(
+            source="web", user_role="user",
+            memory_api=types.SimpleNamespace(notify_store=self.notify),
+        )
+        res2 = reg.execute("owner_notify", {"title": "x"}, user_ctx)
+        self.assertFalse(res2.get("ok"))
+        self.assertEqual(self.notify.pending_count(), 1)
+
+
+class TestCatalogInstallFields(unittest.TestCase):
+    """Record 32b: one-tap install from inside ZiMiL maps catalog entries
+    to proposal fields with the right kind (pkg/pip/repo)."""
+
+    def test_pkg_entry(self) -> None:
+        f = catalog_install_fields({
+            "id": "poppler", "install_cmd": "pkg install -y poppler",
+            "probe": "pdftotext", "strength_pct": 95, "trust_ar": "موثوقة", "uses_ar": "PDF",
+        })
+        self.assertEqual(f["kind"], "pkg")
+        self.assertEqual(f["name"], "poppler")
+        self.assertEqual(f["strength_pct"], 95)
+
+    def test_pip_entry(self) -> None:
+        f = catalog_install_fields({"id": "numpy", "install_cmd": "pip install numpy"})
+        self.assertEqual(f["kind"], "pip")
 
 
 if __name__ == "__main__":
