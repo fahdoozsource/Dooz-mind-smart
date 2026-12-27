@@ -1,6 +1,6 @@
 """ZiMiL v2.4.2 Trends & Search-Intent Radar (`trend_radar.py`).
 
-Owned by: **فتّاش (`bahthangy`)** — Office of Search, Trends & Evidence (reviewed by `مرصاد`).
+Owned by: **فتّاش (`seeker`)** — Office of Search, Trends & Evidence (reviewed by `مرصاد`).
 Uses FREE zero-API-key public feeds (Google Trends Daily RSS + Hacker News Top JSON)
 with pure Python stdlib XML/JSON parsing, 5s network timeouts, and local offline cache.
 Never invents fake live trends when offline — always reports honest source status.
@@ -210,8 +210,8 @@ def fetch_trends(geo: str = "EG", mode: str = "daily", limit: int = 12, allow_ne
     }
     return {
         "ok": True,
-        "owner_agent": "فتّاش (bahthangy)",
-        "reviewer_agent": "مرصاد (modakikko)",
+        "owner_agent": "فتّاش (seeker)",
+        "reviewer_agent": "مرصاد (watcher)",
         "geo": geo_c,
         "mode": mode_c,
         "source_status": source_status,

@@ -147,7 +147,7 @@ def record_arena_outcome(
     action: str,
     reason: str,
     *,
-    actor: str = "hr_modarreb",
+    actor: str = "trainer",
     delta: int | None = None,
     peer_votes: dict[str, str] | None = None,
 ) -> dict[str, Any]:

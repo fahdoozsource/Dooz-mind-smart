@@ -96,7 +96,7 @@ from owner_biometrics import FaceProfileStore
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
 from rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
 from task_state import CheckpointStore
-from digest_reports import DigestStore, ProjectDigestScheduler
+from digest_reports import DigestStore, ProjectDigestScheduler, digest_lesson_payload
 from tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, catalog_install_fields, install_proposal
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
@@ -250,6 +250,49 @@ def seed_owner_lessons(memory) -> int:
     return saved
 
 
+def _seed_master_knowledge(memory) -> int:
+    """Record 32f owner strict rule: ZiMiL knows EVERYTHING — the full project
+    map, the problems we faced + their fixes, and the pending plan/suggestions
+    (idempotent via save_lesson dedup, like seed_owner_lessons)."""
+    seeds = [
+        ("knowledge", "زميل يعرف كل شيء — خريطة المشروع الكاملة",
+         "قاعدة المالك الصارمة (Record 32f): زميل يعرف كل حاجة — معلومات وقواعد وأوامر وتاريخنا كله، لا ينقصه شيء",
+         "المشروع ZiMiL (زميل): مساعد ذكاء عربي محلي أولاً. القنوات: ويب http://127.0.0.1:8080، تيليجرام، تطبيق APK، وTermux بأمرَي zimil وdooz. القدرات: ذاكرة محلية FTS5+BM25، 31 أداة داخلية، قواعد مالك دائمة تُراجَع قبل الحفظ وتُحقن في كل رد، تفكير استباقي ذاتي مع إشعار جرس، إيقاف/استئناف من نقطة تفتيش (صفر خطأ)، مزامنة صوت وكتابة كلمة بكلمة، فيديو حي (كاميرا وشاشة)، حسابات إيميل ذاتية، تقرير مشروع دوري كل 3 أيام 02:00، وكرة عائمة للوصول السريع. رقم الإصدار موحّد في كل مكان عبر config.APP_VERSION وسكرِبت bump_version. القواعد الثابتة: توثيق فوري، وصف عام يُعاد كتابته كاملاً مع كل تعديل، ممنوع ذكر اسم المالك أو البنية الداخلية على الأسطح العامة، أي قاعدة جديدة بموافقة المالك أولاً، مراجعة ثلاثية قبل وبعد أي تعديل، ترقيم تحديث موحّد في كل مكان.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "أخطاء واجهتنا وحلولها — سجل المشاكل الصعبة",
+         "Record 32f: توثيق المشاكل التي واجهتنا وحلولها حتى لا تتكرر أبداً",
+         "1) دالة do_POST ميتة مكررة (2589 سطراً) في web_app.py — التعريف الأول لا يتنفّذ في بايثون فكانت التعديلات تضيع بصمت؛ الحل: حُذفت، وفحص F811 في CI، وقاعدة فحص التعريفات المكررة قبل تعديل أي ملف كبير. 2) انحراف رقم الإصدار (2.6.0 في الكود مقابل 2.6.11 في الواجهة)؛ الحل: توحيد 2.7.0 في كل مكان + سكرِبت bump_version بقاعدة الترحيل عند 9 + اختبار مانع للانحراف. 3) قفل دخول المالك: بريد الاسترداد من البيئة ZIMIL_OWNER_EMAIL فقط، وrestart عبر dooz restart تُفعّله. 4) لخبطة تعديلات متراكمة: علاجها قاعدة المراجعة الثلاثية ملفاً ملفاً وسطراً سطراً قبل وبعد كل تعديل.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "خطة تطوير زميل والاقتراحات المعلقة",
+         "Record 32f: اقتراحات المالك والمساعد وحالتها حتى لا يضيع شيء منها",
+         "تم في 32f: توحيد الإصدار 2.7.0، أربع قواعد صارمة جديدة (فحص التكرار، مراجعة ثلاثية، ترقيم موحّد، زميل يعرف كل شيء)، أسماء إنجليزية جديدة للوكلاء، إشعار تيليجرام وجرس للتقرير الدوري، حفظ التقرير كدرس بالتاريخ والساعة عند إخفائه، كرة عائمة v1 (محادثة حية/كاميرا وفيديو/شاشة مباشرة/إيقاف). قادم بالترتيب: مهارات منتقاة بأسلوب ECC (مستندات أوفيس حقيقية، محاضرة تتحول أسئلة وتلخيصاً صوتياً، مرآة الذاكرة، لقطة بداية المهمة)، تنظيم ملفات المشروع في مجلدات موضوعية على مراحل آمنة، تقوية الكرة العائمة بعد تجربتها على موبايل المالك. وكيل «الصيّاد» المقترح (مسودات فقط + موافقة المالك على كل إرسال + فحص قانوني) بانتظار قرار المالك. ملحوظة: فيديوهات 13-15 من ملخص الدردشة التانية لم تصل بعد.",
+         "master-knowledge,owner-strict"),
+    ]
+    saved = 0
+    for kind, title, root, fix, tags in seeds:
+        try:
+            if memory.save_lesson(kind=kind, title=title, root_cause=root, fix=fix, status="verified", source_model="system", tags=tags):
+                saved += 1
+        except Exception:
+            pass
+    return saved
+
+
+def _zimil_owner_telegram_ping(text: str) -> None:
+    """Record 32f: ping the owner on Telegram (digest ready). Env-gated, silent-fail."""
+    try:
+        import os as _os_local
+
+        from telegram_bot import send_telegram_reply
+
+        tok = (_os_local.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+        chat = (_os_local.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
+        if tok and chat:
+            send_telegram_reply(tok, chat, str(text)[:900])
+    except Exception:
+        pass
+
+
 def build_continuation_prompt(cp: dict, instruction: str) -> str:
     """Record 32c: turn a paused checkpoint into a continuation brief."""
     steps = cp.get("steps") if isinstance(cp.get("steps"), list) else []
@@ -381,6 +424,10 @@ class DoozAppState:
             seed_owner_lessons(self.memory)
         except Exception:
             pass
+        try:
+            _seed_master_knowledge(self.memory)
+        except Exception:
+            pass
         # Record 32c: ZiMiL thinks on his own while the server runs (owner bell pings).
         self.thinker = None
         try:
@@ -426,6 +473,7 @@ class DoozAppState:
                     user_role="owner",
                     assistant_name=self.auth.assistant_name("owner"),
                 ),
+                telegram_fn=lambda _txt: _zimil_owner_telegram_ping(_txt),
             )
             if _os_env.environ.get("ZIMIL_DIGEST", "1") != "0":
                 self.digest_scheduler.start()
@@ -1113,6 +1161,17 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
                 return
 
+            if path == "/api/bubble/pending":
+                # Record 32f: floating-bubble pending quick action (owner UI consumes + clears).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "الكرة العائمة للمالك فقط."}, 403)
+                    return
+                _bpend = str(getattr(app_state, "bubble_pending", "") or "")
+                if _bpend:
+                    app_state.bubble_pending = ""
+                self._send_json({"ok": True, "action": _bpend})
+                return
+
             if path == "/api/auth/users":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "إدارة المستخدمين متاحة للمالك فقط."}, 403)
@@ -1739,6 +1798,31 @@ def make_handler(app_state: DoozAppState):
             except ValueError as exc:
                 self.close_connection = True
                 self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/api/bubble/action":
+                # Record 32f: floating-bubble quick actions from the Android shell.
+                # Device-local only: loopback callers (the ZiMiL APK bubble service
+                # running on the same phone) — never reachable from the network.
+                if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
+                    self._send_json({"ok": False, "error": "الكرة العائمة من داخل الجهاز فقط."}, 403)
+                    return
+                _bact = str(body.get("action") or "").strip().lower()
+                if _bact == "stop":
+                    _stopped = False
+                    try:
+                        _act = app_state.chats.get_active_chat()
+                        _cid2 = str(_act.get("id") or "")
+                        _stopped = bool(_cid2 and app_state.request_stop(_cid2))
+                    except Exception:
+                        _stopped = False
+                    self._send_json({"ok": True, "stopped": _stopped})
+                    return
+                if _bact in ("live", "camera", "screen"):
+                    app_state.bubble_pending = _bact
+                    self._send_json({"ok": True, "queued": _bact})
+                    return
+                self._send_json({"ok": False, "error": "إجراء غير معروف."}, 400)
                 return
 
             if path == "/api/telegram/webhook":
@@ -3251,7 +3335,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 try:
                     rec = app_state.suite.add_agent_memory(
-                        agent_id=str(body.get("agent_id") or "bashmodeer"),
+                        agent_id=str(body.get("agent_id") or "captain"),
                         note=str(body.get("note") or ""),
                         kind=str(body.get("kind") or "lesson"),
                         correction=str(body.get("correction") or ""),
@@ -3270,10 +3354,10 @@ def make_handler(app_state: DoozAppState):
                 res_v = app_state.suite.cast_peer_vote(
                     proposal_id=str(body.get("proposal_id") or ""),
                     target_agent=str(body.get("target_agent") or ""),
-                    proposer_agent=str(body.get("proposer_agent") or "modakikko"),
+                    proposer_agent=str(body.get("proposer_agent") or "watcher"),
                     issue=str(body.get("issue") or ""),
                     proposed_fix=str(body.get("proposed_fix") or ""),
-                    voter_agent=str(body.get("voter_agent") or "bashmodeer"),
+                    voter_agent=str(body.get("voter_agent") or "captain"),
                     vote=str(body.get("vote") or "agree"),
                     evidence=str(body.get("evidence") or ""),
                 )
@@ -3474,6 +3558,22 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": True, "reports": _reps, "schedule": _sched, "pending": _pend})
                     elif _act == "hide":
                         _row = app_state.digests.hide_report(int(body.get("id") or 0)) if app_state.digests else None
+                        # Record 32f: archiving — a reviewed report becomes a dated memory lesson.
+                        if _row and _row.get("id"):
+                            try:
+                                _lp = digest_lesson_payload(_row)
+                                app_state.memory.save_lesson(
+                                    kind=_lp["kind"],
+                                    title=_lp["title"],
+                                    root_cause=_lp["root_cause"],
+                                    fix=_lp["fix"],
+                                    status="verified",
+                                    source_model="system",
+                                    tags=_lp["tags"],
+                                    plain_summary=_lp["plain_summary"],
+                                )
+                            except Exception:
+                                pass
                         self._send_json({"ok": bool(_row and _row.get("id")), "report": _row})
                     elif _act == "schedule":
                         _sch = app_state.digests.set_schedule(
@@ -3906,7 +4006,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 res_a = record_agent_attempt(
                     app_state.memory.db_path,
-                    str(body.get("agent_id") or "bashmodeer"),
+                    str(body.get("agent_id") or "captain"),
                     bool(body.get("ok_first_try", True)),
                     int(body.get("attempts") or 1),
                     str(body.get("task_kind") or "general"),

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="zimil_bubble"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="الكرة العائمة"
+        android:shortcutLongLabel="إظهار كرة زميل العائمة للوصول السريع">
+        <intent
+            android:action="ai.zimil.BUBBLE"
+            android:targetPackage="ai.zimil.app"
+            android:targetClass="ai.zimil.app.ZimilBubbleShortcutActivity" />
+    </shortcut>
+</shortcuts>

@@ -1,4 +1,4 @@
-"""ZiMiL v2.4.5 Music & Songwriting Studio (`music_studio.py`) — Agent #16 `موزّع` (`muzawzea`).
+"""ZiMiL v2.4.5 Music & Songwriting Studio (`music_studio.py`) — Agent #16 `موزّع` (`arranger`).
 
 Strict 2-Stage Workflow (EXACTLY as requested by the owner):
 1) Stage 1 — `draft_song(...)`: Acts as **كاتب كلمات + ملحّن + موزّع + منتج + مخرج**.
@@ -152,7 +152,7 @@ def draft_song(
         "ok": True,
         "id": pid,
         "status": "awaiting_approval",
-        "agent": "موزّع (muzawzea)",
+        "agent": "موزّع (arranger)",
         "genre": gkey,
         "genre_label": ginfo["label"],
         "bpm": ginfo["bpm"],

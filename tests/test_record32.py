@@ -21,14 +21,14 @@ from tools.registry import ToolContext, ToolRegistry
 
 class TestZabitAgent(unittest.TestCase):
     def test_roster_has_zabit(self) -> None:
-        zabit = [a for a in agents.AGENT_ROSTER if a.get("id") == "zabit"]
-        self.assertEqual(len(zabit), 1)
-        self.assertEqual(zabit[0].get("name"), "الظابط")
+        officer = [a for a in agents.AGENT_ROSTER if a.get("id") == "officer"]
+        self.assertEqual(len(officer), 1)
+        self.assertEqual(officer[0].get("name"), "الظابط")
         self.assertEqual(len(agents.AGENT_ROSTER), 17)
 
     def test_rules_request_routes_to_zabit(self) -> None:
         plan = agents.assign_agents("راجع القواعد وشوف مين خالف القاعدة")
-        self.assertEqual(plan["specialist"]["id"], "zabit")
+        self.assertEqual(plan["specialist"]["id"], "officer")
 
 
 class TestRulesStore(unittest.TestCase):
@@ -41,7 +41,7 @@ class TestRulesStore(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_create_list_update_delete(self) -> None:
-        r = self.rules.create("ممنوع حذف أي محادثة من غير إذني", applies_to="zabit")
+        r = self.rules.create("ممنوع حذف أي محادثة من غير إذني", applies_to="officer")
         self.assertGreater(r["id"], 0)
         grouped = self.rules.list_grouped()
         flat = [x for items in grouped.values() for x in items]
@@ -58,11 +58,11 @@ class TestRulesStore(unittest.TestCase):
 
     def test_active_prompt_block_grouped(self) -> None:
         self.rules.create("الردود تكون بالعامية المصرية دايماً", applies_to="all")
-        self.rules.create("راجع كل الردود قبل التسليم", applies_to="zabit")
+        self.rules.create("راجع كل الردود قبل التسليم", applies_to="officer")
         block = self.rules.active_prompt_block()
         self.assertIn("الردود تكون بالعامية المصرية دايماً", block)
         self.assertIn("الردود والأخطاء", block)
-        self.assertIn("(تخص: zabit)", block)
+        self.assertIn("(تخص: officer)", block)
 
 
 class TestReportsStore(unittest.TestCase):
@@ -229,7 +229,7 @@ class TestRulesAudienceAndStrictSeed(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_seed_once_and_for_everyone(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 4)
+        self.assertEqual(self.rules.ensure_defaults(), 8)
         self.assertEqual(self.rules.ensure_defaults(), 0)
         seeded = [r for r in self.rules.list_rules() if "التوثيق الفوري" in (r.get("title") or "")]
         self.assertEqual(len(seeded), 1)

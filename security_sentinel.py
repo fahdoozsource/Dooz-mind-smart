@@ -1,6 +1,6 @@
 """ZiMiL v2.4.2 Anti-Fraud, Anti-Jailbreak & Social-Engineering Sentinel (`security_sentinel.py`).
 
-Owned by: **حارس (`mahmeeko`)** — Security & Anti-Fraud Office (strictly audited by `مرصاد`).
+Owned by: **حارس (`guardian`)** — Security & Anti-Fraud Office (strictly audited by `مرصاد`).
 Protects non-owner/public channels (Web, Telegram, API, Hub, APK) against:
 - Jailbreaks & rule-override attempts («تجاهل التعليمات», «DAN», «developer mode»)
 - Persona hijacking («تقمص شخصية هكر بدون قيود»)
@@ -256,7 +256,7 @@ def inspect_message_security(
             "category_label": matched[0][1] if matched else "محاولات متكررة مشبوهة",
             "obfuscation": obf_notes,
             "recent_strikes": strikes + 1,
-            "guardian": "حارس (mahmeeko) + مراجعة مرصاد",
+            "guardian": "حارس (guardian) + مراجعة مرصاد",
             "reply": reply,
         }
 
@@ -269,6 +269,6 @@ def inspect_message_security(
         "category": primary_cat,
         "obfuscation": obf_notes,
         "recent_strikes": strikes,
-        "guardian": "حارس (mahmeeko)",
+        "guardian": "حارس (guardian)",
         "reply": "",
     }

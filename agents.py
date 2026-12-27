@@ -1,4 +1,4 @@
-"""14-Agent Non-Overlapping Team Orchestrator for ZiMiL (زميل)."""
+"""17-Agent Non-Overlapping Team Orchestrator for ZiMiL (زميل)."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ import subprocess
 import tempfile
 from typing import Any
 
-# Official 14 specialized agents — each strictly owns ONE office (zero overlap).
+# Official 17 specialized agents — each strictly owns ONE office (zero overlap).
 AGENT_ROSTER: list[dict[str, str]] = [
     {
-        "id": "bashmodeer",
+        "id": "captain",
         "name": "القبطان",
         "role": "القيادة والتوجيه العام فقط",
         "office": "مكتب القيادة والتنسيق",
@@ -22,7 +22,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يستقبل طلبك، يفهم السياق ويصحّح الحروف الغلط تلقائياً، يتأكد من فهمه في المهام الحساسة فقط، ويوجه الطلب للمكتب الصحيح.",
     },
     {
-        "id": "zabit",
+        "id": "officer",
         "name": "الظابط",
         "role": "مراقب القواعد والانضباط على كل الوكلاء والمهام",
         "office": "مكتب الظابط — مراجعة القواعد",
@@ -32,7 +32,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "ضابط الانضباط: بيفتّش على شغل الوكلاء كلهم خطوة بخطوة، ويتأكد إن كل واحد ماشي على قواعده بالظبط، ويصحّح أي خروج عن القاعدة في حينه.",
     },
     {
-        "id": "modakikko",
+        "id": "watcher",
         "name": "مرصاد",
         "role": "مراجع فائق الصرامة والذكاء في كل المجالات (بشر، حيوان، طبيعة، دين، علوم، كود، أمان) قبل التسليم",
         "office": "مكتب المراجعة المستقلة الشاملة",
@@ -42,7 +42,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "مدقّق موسوعي صارم ومتجدد المعرفة: يراجع اللغة والكود والأمان والعلم وسلوك البشر والحيوان والطبيعة والتاريخ والأديان (باحترام ومصادر أصيلة) والقانون والمنطق، ويرفض أي ادعاء غير موثّق.",
     },
     {
-        "id": "mohandisko",
+        "id": "engineer",
         "name": "خوارزمي",
         "role": "كتابة وتعديل الكود فقط",
         "office": "مكتب الهندسة والبرمجة",
@@ -52,7 +52,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يبني الكود، يصلح الأخطاء، يحل مسائل التدريب، ويجهّز Pull Requests آمنة على فرع مستقل.",
     },
     {
-        "id": "bahthangy",
+        "id": "seeker",
         "name": "فتّاش",
         "role": "جلب البيانات والمصادر والترندات وتحليل ما يبحث عنه الناس فقط",
         "office": "مكتب البحث والترندات وجمع الأدلة",
@@ -62,7 +62,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يفتّش مستودعات GitHub والإنترنت والملفات المحلية، ويرصد الترندات اليومية والتقنية (Google Trends + HN) ويحلّل نية البحث والكلمات الصاعدة وما يهتم به الناس.",
     },
     {
-        "id": "zekrayato",
+        "id": "selfmind",
         "name": "ذات نفسي",
         "role": "حفظ وتنظيم الذاكرة فقط",
         "office": "مكتب الذاكرة وبنك الخبرات",
@@ -72,7 +72,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يبني ذاكرة Zimil الخاصة في كل مجال لتوفير الكوتا وتقوية الذكاء المحلي، ويشرح كل درس بالعامية المبسّطة.",
     },
     {
-        "id": "baseerangy",
+        "id": "painter",
         "name": "رسّام",
         "role": "الإعلام البصري وتوليد الصور والفيديو فقط",
         "office": "استوديو الصور والفيديو",
@@ -82,7 +82,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يقرأ الصور ويلخّص الفيديوهات القصيرة، ويولّد صوراً (FLUX.1) وفيديوهات MP4 (ffmpeg/سحابي).",
     },
     {
-        "id": "mahmeeko",
+        "id": "guardian",
         "name": "حارس",
         "role": "الأمان والحماية وصدّ الاحتيال والاختراق والهندسة الاجتماعية والنسخ الاحتياطي فقط",
         "office": "مكتب الأمن وصدّ الاحتيال والنسخ الاحتياطي",
@@ -92,7 +92,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يحمي `.env` وذاكرة المالك، يكشف الحيل النفسية وتقمّص الشخصيات والشفرات (Base64/hex) والهجمات متعددة الرسائل (`security_sentinel.py`)، ويدير النسخ الاحتياطي لـ Google Drive.",
     },
     {
-        "id": "marbootko",
+        "id": "bridge",
         "name": "جسر",
         "role": "الربط والأدوات والمهارات الخارجية فقط",
         "office": "مكتب التكامل والربط",
@@ -102,7 +102,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يساعدك في ربط GitHub وDrive ومهارات SKILL.md ومزودي الذكاء السحابيين ويوجهك لأمر التثبيت الآمن أو تسجيل الدخول.",
     },
     {
-        "id": "mohaqqeqko",
+        "id": "verifier",
         "name": "المِستر",
         "role": "التحقق العلمي وتبسيط الدروس حتى 5 جولات فقط",
         "office": "مكتب التدقيق العلمي والتبسيط",
@@ -112,7 +112,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يتحقق من الدروس حتى 5 جولات عبر مصادر موثوقة متعددة (StackOverflow, HN, GitHub, OpenAlex, Wikipedia) ويشرحها ببساطة يفهمها أي شخص.",
     },
     {
-        "id": "nafsangy",
+        "id": "mirror",
         "name": "مرايا",
         "role": "تحليل السلوك ولغة الجسد والتواصل (غير طبي) فقط",
         "office": "مكتب قراءة السلوك والإشارات",
@@ -122,7 +122,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يقرأ النبرة والكلام وإشارات الوجه والعينين ولغة الجسد في الصور والفيديو (للإنسان والحيوان) بأسلوب متعاطف وموضوعي.",
     },
     {
-        "id": "hr_modarreb",
+        "id": "trainer",
         "name": "HR أفندي",
         "role": "تأهيل وتدريب وتقييم الوكلاء الجدد والقدامى فقط",
         "office": "مكتب الموارد البشرية والتطوير (تحت القبطان)",
@@ -132,7 +132,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "خارق الذكاء ومتعدد المجالات: معه حقيبة أدوات تحليل وتدريب شاملة، يعلّم كل وكيل اختصاصه ويراجع على أداء القدامى والجدد باستمرار.",
     },
     {
-        "id": "moragaa",
+        "id": "maintainer",
         "name": "غربال",
         "role": "الفحص الدوري (3 أيام) والتنظيف الشامل (10 أيام) فقط",
         "office": "مكتب الصيانة والتنظيم الدوري",
@@ -142,7 +142,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "كل 3 أيام (72 ساعة) يرصد النماذج الضعيفة والدروس المكررة، وكل 10 أيام (240 ساعة) ينظّف الكاش ويحسّن قاعدة البيانات ليظل الحمل خفيفاً.",
     },
     {
-        "id": "mokhtabargy",
+        "id": "tester",
         "name": "مختبرجي",
         "role": "اختبارات السرعة والجودة الفعلية فقط",
         "office": "معمل القياس والاختبارات",
@@ -152,7 +152,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يشغّل فحوصات الكود واختبارات الجودة للنماذج الجديدة (السرعة، العربي، الكود/JSON) قبل ما أي حاجة تتسلّم لك.",
     },
     {
-        "id": "meezan",
+        "id": "judge",
         "name": "ميزان",
         "role": "القانون العالمي والمحلي والحقوق وتبسيط العقود (توعية قانونية فقط)",
         "office": "مكتب القانون والحقوق العالمية",
@@ -162,7 +162,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يلخّص الحقوق والالتزامات والقوانين المدنية والعملية والتجارية وحماية البيانات عالمياً ومحلياً، ويوضح بنود العقود والمخاطر المحتملة مع التوصية بمحامٍ مرخّص عند اللزوم.",
     },
     {
-        "id": "bannaa",
+        "id": "builder",
         "name": "بنّاء",
         "role": "بناء التطبيقات والألعاب والمواقع وبرامج الكمبيوتر والهاتف بأحدث الأدوات فقط",
         "office": "مكتب بناء المنتجات والتطبيقات والألعاب",
@@ -172,7 +172,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "نموذج ووكيل مخصص داخل ZiMiL لبناء مواقع حديثة وتطبيقات Android/PWA وبرامج كمبيوتر وألعاب 2D/3D كاملة، مع تحديث مستمر للأدوات وطلب أي أداة ناقصة عبر صندوق موافقة المالك.",
     },
     {
-        "id": "muzawzea",
+        "id": "arranger",
         "name": "موزّع",
         "role": "تأليف وتلحين وتوزيع وإنتاج الأغاني والموسيقى بكل الأنواع فقط",
         "office": "استوديو الأغاني والموسيقى",
@@ -233,7 +233,7 @@ _AMBIGUOUS_HINTS = ("اعمل لي مشروع", "اعمل تطبيق", "طورل
 
 
 def get_agent(agent_id: str) -> dict[str, str]:
-    return dict(_AGENT_MAP.get(agent_id) or _AGENT_MAP["bashmodeer"])
+    return dict(_AGENT_MAP.get(agent_id) or _AGENT_MAP["captain"])
 
 
 def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_media: bool = False) -> dict[str, Any]:
@@ -242,41 +242,41 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
     low = text.lower()
 
     if any(w in low for w in _HR_WORDS):
-        specialist = "hr_modarreb"
+        specialist = "trainer"
     elif any(w in low for w in _AUDIT_WORDS):
-        specialist = "moragaa"
+        specialist = "maintainer"
     elif any(w in low for w in _BENCH_WORDS):
-        specialist = "mokhtabargy"
+        specialist = "tester"
     elif any(w in low for w in _RULES_WORDS):
-        specialist = "zabit"
+        specialist = "officer"
     elif any(w in low for w in _LAW_WORDS):
-        specialist = "meezan"
+        specialist = "judge"
     elif any(w in low for w in _BUILDER_WORDS):
-        specialist = "bannaa"
+        specialist = "builder"
     elif any(w in low for w in _MUSIC_WORDS):
-        specialist = "muzawzea"
+        specialist = "arranger"
     elif any(w in low for w in _BEHAVIOR_WORDS):
-        specialist = "nafsangy"
+        specialist = "mirror"
     elif has_media or any(w in low for w in _MEDIA_WORDS):
-        specialist = "baseerangy"
+        specialist = "painter"
     elif any(w in low for w in _SEC_WORDS):
-        specialist = "mahmeeko"
+        specialist = "guardian"
     elif any(w in low for w in _CODE_WORDS):
-        specialist = "mohandisko"
+        specialist = "engineer"
     elif session_repo or any(w in low for w in _SEARCH_WORDS):
-        specialist = "bahthangy"
+        specialist = "seeker"
     elif any(w in low for w in _MEMORY_WORDS):
-        specialist = "zekrayato"
+        specialist = "selfmind"
     elif any(w in low for w in _LINK_WORDS):
-        specialist = "marbootko"
+        specialist = "bridge"
     else:
-        specialist = "bashmodeer"
+        specialist = "captain"
 
     # Maker ≠ Checker rule: run independent reviewer مرصاد ONLY on substantive/risky turns
     # (never triple-bill free quota on casual greetings or simple /calc).
     needs_review = (
         tier == "deep"
-        or specialist in ("mohandisko", "mahmeeko")
+        or specialist in ("engineer", "guardian")
         or any(w in low for w in ("راجع", "تحقق", "تأكد", "pr", "pull request", "ثغرة", "خطأ", "bug"))
     )
 
@@ -289,9 +289,9 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
     )
 
     return {
-        "manager": get_agent("bashmodeer"),
+        "manager": get_agent("captain"),
         "specialist": get_agent(specialist),
-        "reviewer": get_agent("modakikko") if needs_review else None,
+        "reviewer": get_agent("watcher") if needs_review else None,
         "needs_review": needs_review,
         "confirm_needed": confirm_needed,
     }

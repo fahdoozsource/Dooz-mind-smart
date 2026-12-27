@@ -286,6 +286,52 @@ def digest_fallback_body(facts: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def digest_lesson_payload(row: dict[str, Any]) -> dict[str, str]:
+    """Record 32f: when the owner hides a reviewed digest, ZiMiL archives it
+    as a dated lesson (date + time + short name) in its memory."""
+    stats = row.get("stats") if isinstance(row.get("stats"), dict) else {}
+
+    def _count(key: str) -> int:
+        v = stats.get(key)
+        return int(v.get("count") or 0) if isinstance(v, dict) else 0
+
+    stamp = datetime.fromtimestamp(float(row.get("created_at") or time.time())).strftime("%Y-%m-%d %H:%M")
+    _ln0 = stats.get("lessons_new") if isinstance(stats.get("lessons_new"), dict) else {}
+    _items0 = [str(x) for x in (_ln0.get("items") or [])] if isinstance(_ln0, dict) else []
+    # Short name = the period's top lesson (also keeps dated titles distinct
+    # enough for the memory near-duplicate guard across periods).
+    short = (_items0[0][:28] if _items0 else f"دروس {_count('lessons_new')} · قواعد {_count('rules_new')}")
+    title = f"تقرير المشروع {stamp} — {short}"[:160]
+    counts_line = (
+        f"دروس جديدة: {_count('lessons_new')} (منها تصحيحات مالك: {_count('owner_corrections')})، "
+        f"قواعد جديدة: {_count('rules_new')}، بلاغات مستخدمين: {_count('user_reports')}، "
+        f"إشعارات مالك: {_count('owner_notifications')}، نشاط أدوات: {_count('tools_activity')}."
+    )
+    body_excerpt = " ".join(str(row.get("body") or "").split())[:300]
+    _ln = stats.get("lessons_new") if isinstance(stats.get("lessons_new"), dict) else {}
+    _items = [str(x)[:60] for x in (_ln.get("items") or [])][:4] if isinstance(_ln, dict) else []
+    _period = ""
+    try:
+        _ps = datetime.fromtimestamp(float(row.get("period_start") or 0)).strftime("%Y-%m-%d")
+        _pe = datetime.fromtimestamp(float(row.get("created_at") or time.time())).strftime("%Y-%m-%d")
+        _period = f"فترة التقرير: {_ps} ← {_pe}. "
+    except Exception:
+        _period = ""
+    _top = ("أهم دروس الفترة: " + "، ".join(_items) + ". ") if _items else ""
+    fix = (_period + counts_line + " " + _top + body_excerpt)[:800]
+    return {
+        "kind": "report",
+        "title": title,
+        "root_cause": (
+            "تقرير مشروع دوري مجمّع تلقائياً من وقائع الفترة (ذاكرة/قواعد/بلاغات/أدوات)، "
+            "راجعه المالك وأخفاه — يُحفظ كدرس مؤرشف بالتاريخ والساعة (Record 32f)."
+        ),
+        "fix": fix,
+        "plain_summary": f"تقرير مشروع دوري بتاريخ {stamp} — {counts_line}"[:420],
+        "tags": "project-digest,period-report",
+    }
+
+
 class ProjectDigestScheduler:
     """Background thread: generate-due-check every minute (owner request)."""
 
@@ -300,6 +346,7 @@ class ProjectDigestScheduler:
         proposals: Any,
         generate_fn: Callable[[list, str, Any], dict[str, Any]],
         ctx_factory: Callable[[], Any],
+        telegram_fn: Callable[[str], Any] | None = None,
         tick_seconds: int = 60,
     ) -> None:
         self.store = store
@@ -310,6 +357,7 @@ class ProjectDigestScheduler:
         self.proposals = proposals
         self.generate_fn = generate_fn
         self.ctx_factory = ctx_factory
+        self.telegram_fn = telegram_fn
         self.tick_seconds = max(15, int(tick_seconds or 60))
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -363,6 +411,26 @@ class ProjectDigestScheduler:
                 hour=int(sched.get("hour") or 2),
                 minute=int(sched.get("minute") or 0),
             )
+        except Exception:
+            pass
+        # Record 32f: bell + Telegram ping so the owner never misses a report.
+        try:
+            if self.notify is not None:
+                self.notify.create(
+                    title="🗞️ تقرير المشروع الدوري جاهز",
+                    body="راجع التقرير من مركز التحكم ← تبويب «تقرير المشروع». «إخفاء» بعد المراجعة، أو «ناقش مع زميل» لأي مشكلة أو خطأ.",
+                    kind="digest",
+                    chat_id="owner-digest",
+                )
+        except Exception:
+            pass
+        try:
+            if self.telegram_fn is not None:
+                self.telegram_fn(
+                    f"🗞️ تقرير المشروع الدوري جاهز — {title}. "
+                    "افتح زميل: مركز التحكم ← تقرير المشروع. "
+                    "راجعته؟ اخفِه من هناك، أو ناقش أي مشكلة مع زميل من نفس التقرير."
+                )
         except Exception:
             pass
         return row

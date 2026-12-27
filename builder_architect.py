@@ -1,6 +1,6 @@
 """ZiMiL v2.4.2 Dedicated Builder Agent Brain & Tool-Request Engine (`builder_architect.py`).
 
-Owned by: **بنّاء (`bannaa`)** — Office of Full Apps, Games, Websites & Desktop Programs (15th agent).
+Owned by: **بنّاء (`builder`)** — Office of Full Apps, Games, Websites & Desktop Programs (15th agent).
 NOTE: Intentionally separate from `builder_studio.py` (kept untouched per owner's request until reviewed!).
 
 Gives ZiMiL a dedicated **Builder Mode (`بناء`)** that:
@@ -154,7 +154,7 @@ def request_missing_builder_tools(db_path: Path, target: str = "website", extra_
         try:
             res = submit_tool_request(
                 db_path,
-                "bannaa",
+                "builder",
                 c["tool_name"],
                 f"[{info['label']}] {c['why']}",
                 free_alt=c.get("free_alt", ""),
@@ -166,7 +166,7 @@ def request_missing_builder_tools(db_path: Path, target: str = "website", extra_
 
     return {
         "ok": True,
-        "agent": "بنّاء (bannaa)",
+        "agent": "بنّاء (builder)",
         "target": info["target"],
         "queued_count": len(queued),
         "queued": queued,
@@ -191,8 +191,8 @@ def build_agent_prompt(goal: str, target: str = "website") -> dict[str, Any]:
     )
     return {
         "ok": True,
-        "agent": "بنّاء (bannaa)",
-        "reviewer": "مرصاد (modakikko) + مختبرجي (mokhtabargy)",
+        "agent": "بنّاء (builder)",
+        "reviewer": "مرصاد (watcher) + مختبرجي (tester)",
         **info,
         "specialized_prompt": prompt,
     }
