@@ -20,32 +20,32 @@ from typing import Any
 
 _EXTERNALS: list[dict[str, Any]] = [
     {
-        "id": "poppler", "kind": "binary", "probe": "pdftotext", "pkg": "poppler",
+        "id": "poppler", "trust_ar": "موثوقة — حزمة Termux رسمية", "strength_pct": 95, "kind": "binary", "probe": "pdftotext", "pkg": "poppler",
         "uses_ar": "قراءة ملفات PDF واستخراج نصها (أداة الملفات والمستندات)",
         "install_cmd": "pkg install -y poppler",
     },
     {
-        "id": "imagemagick", "kind": "binary", "probe": "convert", "pkg": "imagemagick",
+        "id": "imagemagick", "trust_ar": "موثوقة — حزمة Termux رسمية", "strength_pct": 92, "kind": "binary", "probe": "convert", "pkg": "imagemagick",
         "uses_ar": "معالجة الصور والتحويل بين الصيغ (أداة الصور)",
         "install_cmd": "pkg install -y imagemagick",
     },
     {
-        "id": "ffmpeg", "kind": "binary", "probe": "ffmpeg", "pkg": "ffmpeg",
+        "id": "ffmpeg", "trust_ar": "موثوقة جداً — حزمة Termux رسمية", "strength_pct": 97, "kind": "binary", "probe": "ffmpeg", "pkg": "ffmpeg",
         "uses_ar": "معالجة الصوت والفيديو (أداة الوسائط)",
         "install_cmd": "pkg install -y ffmpeg",
     },
     {
-        "id": "tesseract", "kind": "binary", "probe": "tesseract", "pkg": "tesseract",
+        "id": "tesseract", "trust_ar": "موثوقة — حزمة Termux رسمية", "strength_pct": 88, "kind": "binary", "probe": "tesseract", "pkg": "tesseract",
         "uses_ar": "قراءة النص من الصور OCR",
         "install_cmd": "pkg install -y tesseract",
     },
     {
-        "id": "numpy", "kind": "module", "probe": "numpy", "pkg": "numpy",
+        "id": "numpy", "trust_ar": "موثوقة جداً — PyPI الرسمي", "strength_pct": 96, "kind": "module", "probe": "numpy", "pkg": "numpy",
         "uses_ar": "تحليل أرقام الصوت (البصمة) والصور",
         "install_cmd": "pip install numpy",
     },
     {
-        "id": "git", "kind": "binary", "probe": "git", "pkg": "git",
+        "id": "git", "trust_ar": "موثوقة جداً — Git الرسمي", "strength_pct": 99, "kind": "binary", "probe": "git", "pkg": "git",
         "uses_ar": "التعامل مع مستودعات GitHub والتحديثات",
         "install_cmd": "pkg install -y git",
     },
@@ -121,3 +121,194 @@ def build_catalog(builtin_tools: list[dict[str, Any]] | None) -> dict[str, Any]:
         "available_count": len(available),
         "problems_count": len(problems),
     }
+
+
+# ── Record 32: tool proposals with approval-gated self-install ──
+# A proposal is a full card: name, what it does, why ZiMiL needs it,
+# strength %, kind (repo/pkg/pip), ready link + complete install command,
+# trust level. Nothing installs until the owner approves; repo kinds are
+# cloned/linked only (their code is NEVER executed blindly), pkg/pip kinds
+# run only allow-listed install commands.
+
+TRUSTED_SOURCES_NOTE = (
+    "المصادر الموثوقة المعتمدة بنفس مستوى ثقة GitHub: GitHub نفسه + PyPI الرسمي "
+    "(مكتبات بايثون) + npm الرسمي (مكتبات جافاسكريبت) + حزم Termux الرسمية + "
+    "الموقع الرسمي للمطوّر. أي مصدر تاني بيظهر بتحذير صريح ومش بيتنفذ من غير موافقتك."
+)
+
+import contextlib as _ctxlib
+import json as _json
+import re as _re
+import sqlite3 as _sqlite3
+import subprocess as _sp
+import threading as _threading
+import time as _time
+from pathlib import Path as _Path
+
+_PROP_LOCK = _threading.Lock()
+_ALLOWED_INSTALL_PREFIXES = ("pkg install", "pip install", "pip3 install")
+
+
+def _prop_connect(db_path: _Path) -> _sqlite3.Connection:
+    conn = _sqlite3.connect(str(db_path), timeout=10.0, check_same_thread=False)
+    conn.row_factory = _sqlite3.Row
+    return conn
+
+
+def _slugify(name: str) -> str:
+    slug = _re.sub(r"[^a-z0-9]+", "-", str(name or "tool").lower()).strip("-")
+    return (slug or "tool")[:40]
+
+
+class ToolProposalsStore:
+    """Owner-approved tool proposals lifecycle (Record 32)."""
+
+    def __init__(self, db_path: _Path) -> None:
+        self.db_path = _Path(db_path)
+        with _PROP_LOCK:
+            with _ctxlib.closing(_prop_connect(self.db_path)) as conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS tool_proposals (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        name TEXT NOT NULL DEFAULT '',
+                        title_ar TEXT NOT NULL DEFAULT '',
+                        purpose_ar TEXT NOT NULL DEFAULT '',
+                        why_ar TEXT NOT NULL DEFAULT '',
+                        strength_pct INTEGER NOT NULL DEFAULT 0,
+                        kind TEXT NOT NULL DEFAULT 'repo',
+                        source_url TEXT NOT NULL DEFAULT '',
+                        install_cmd TEXT NOT NULL DEFAULT '',
+                        probe TEXT NOT NULL DEFAULT '',
+                        trust_ar TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'proposed',
+                        result_ar TEXT NOT NULL DEFAULT '',
+                        created_at REAL NOT NULL,
+                        updated_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.commit()
+
+    def create(self, **fields: Any) -> dict[str, Any]:
+        allowed = {
+            "name", "title_ar", "purpose_ar", "why_ar", "strength_pct", "kind",
+            "source_url", "install_cmd", "probe", "trust_ar",
+        }
+        data = {k: fields.get(k, "") for k in allowed}
+        data["name"] = str(data["name"] or "").strip()
+        if not data["name"]:
+            raise ValueError("اسم الأداة مطلوب.")
+        data["kind"] = str(data["kind"] or "repo").strip().lower()
+        if data["kind"] not in ("repo", "pkg", "pip"):
+            data["kind"] = "repo"
+        try:
+            data["strength_pct"] = max(0, min(100, int(float(data["strength_pct"] or 0))))
+        except Exception:
+            data["strength_pct"] = 0
+        now = _time.time()
+        cols = ", ".join(allowed)
+        vals = ", ".join("?" for _ in allowed)
+        with _PROP_LOCK:
+            with _ctxlib.closing(_prop_connect(self.db_path)) as conn:
+                cur = conn.execute(
+                    f"INSERT INTO tool_proposals ({cols}, status, result_ar, created_at, updated_at) "
+                    f"VALUES ({vals}, 'proposed', '', ?, ?)",
+                    (*[data[k] for k in allowed], now, now),
+                )
+                conn.commit()
+                pid = int(cur.lastrowid or 0)
+        return self.get(pid) or {"id": pid}
+
+    def get(self, proposal_id: int) -> dict[str, Any] | None:
+        with _PROP_LOCK:
+            with _ctxlib.closing(_prop_connect(self.db_path)) as conn:
+                row = conn.execute("SELECT * FROM tool_proposals WHERE id = ?", (proposal_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_proposals(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        with _PROP_LOCK:
+            with _ctxlib.closing(_prop_connect(self.db_path)) as conn:
+                rows = conn.execute(
+                    "SELECT * FROM tool_proposals ORDER BY id DESC LIMIT ?", (int(limit),)
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_status(self, proposal_id: int, status: str, result_ar: str = "") -> dict[str, Any] | None:
+        with _PROP_LOCK:
+            with _ctxlib.closing(_prop_connect(self.db_path)) as conn:
+                conn.execute(
+                    "UPDATE tool_proposals SET status = ?, result_ar = ?, updated_at = ? WHERE id = ?",
+                    (status, str(result_ar or "")[:2000], _time.time(), proposal_id),
+                )
+                conn.commit()
+        return self.get(proposal_id)
+
+
+def _probe_ok(probe: str) -> bool:
+    probe = str(probe or "").strip()
+    if not probe:
+        return True
+    if shutil.which(probe):
+        return True
+    try:
+        return importlib.util.find_spec(probe) is not None
+    except Exception:
+        return False
+
+
+def install_proposal(
+    store: ToolProposalsStore,
+    proposal: dict[str, Any],
+    *,
+    tools_dir: _Path,
+    timeout: int = 120,
+) -> dict[str, Any]:
+    """Execute an OWNER-APPROVED install. Repo kinds clone/link only —
+    cloned code is never executed. pkg/pip kinds run only allow-listed
+    install commands. Returns the updated proposal."""
+    pid = int(proposal.get("id") or 0)
+    kind = str(proposal.get("kind") or "repo").lower()
+    name = str(proposal.get("name") or "tool")
+    url = str(proposal.get("source_url") or "").strip()
+    cmd = str(proposal.get("install_cmd") or "").strip()
+    probe = str(proposal.get("probe") or "").strip()
+    try:
+        if kind == "repo":
+            if not url:
+                raise ValueError("رابط المستودع ناقص.")
+            dest = _Path(tools_dir) / _slugify(name)
+            if dest.exists():
+                store.set_status(pid, "installed", f"موجودة من قبل على الجهاز في: {dest}")
+                return store.get(pid) or {}
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            proc = _sp.run(
+                ["git", "clone", "--depth", "1", url, str(dest)],
+                capture_output=True, text=True, timeout=timeout,
+            )
+            if proc.returncode != 0:
+                tail = (proc.stderr or proc.stdout or "")[-500:]
+                store.set_status(pid, "failed", f"فشل الاستنساخ: {tail}")
+                return store.get(pid) or {}
+            nxt = f" خطوة الربط التالية: {cmd}" if cmd else " جاهزة للربط عند الحاجة."
+            store.set_status(pid, "installed", f"اتنسخت جوه جهازك في: {dest}{nxt}")
+            return store.get(pid) or {}
+        if kind in ("pkg", "pip"):
+            if not cmd or not cmd.lower().startswith(_ALLOWED_INSTALL_PREFIXES):
+                raise ValueError("أمر التثبيت خارج القائمة الآمنة (pkg install / pip install فقط).")
+            proc = _sp.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+            if proc.returncode != 0:
+                tail = ((proc.stderr or "") + (proc.stdout or ""))[-500:]
+                store.set_status(pid, "failed", f"فشل التثبيت (exit {proc.returncode}): {tail}")
+                return store.get(pid) or {}
+            if probe and not _probe_ok(probe):
+                store.set_status(pid, "failed", f"الأمر خلص لكن الأداة ({probe}) مش ظاهرة بعد التثبيت — راجع المشكلة والحل في كتالوج الأدوات.")
+                return store.get(pid) or {}
+            store.set_status(pid, "installed", "اتثبتت وظهرت على الجهاز ✓")
+            return store.get(pid) or {}
+        raise ValueError("نوع أداة غير معروف.")
+    except _sp.TimeoutExpired:
+        store.set_status(pid, "failed", f"التثبيت أخد أكتر من {timeout} ثانية واتوقف.")
+    except Exception as exc:
+        store.set_status(pid, "failed", str(exc)[:500])
+    return store.get(pid) or {}

@@ -693,6 +693,123 @@
           row.appendChild(checkin);
         }
 
+        // Record 32: per-reply report (every reply) + owner correction-from-anywhere box.
+        if (role !== 'user') {
+          const actRow = document.createElement('div');
+          actRow.className = 'zmsg-actions';
+          const repBtn = document.createElement('button');
+          repBtn.type = 'button';
+          repBtn.className = 'zmsg-act-btn';
+          repBtn.textContent = '🚩 بلاغ عن مشكلة في الرد ده';
+          const corrBtn = document.createElement('button');
+          corrBtn.type = 'button';
+          corrBtn.className = 'zmsg-act-btn';
+          corrBtn.textContent = '✏️ إصلاح من المالك';
+          const form = document.createElement('div');
+          form.className = 'zmsg-form';
+          form.style.display = 'none';
+          const ta = document.createElement('textarea');
+          ta.rows = 2;
+          ta.placeholder = 'اشرح المشكلة أو التصحيح بالعامية المصرية…';
+          const fRow = document.createElement('div');
+          fRow.className = 'zmsg-form-row';
+          const fileInp = document.createElement('input');
+          fileInp.type = 'file';
+          fileInp.accept = 'image/*,video/*,audio/*';
+          fileInp.multiple = true;
+          fileInp.style.display = 'none';
+          const attachBtn = document.createElement('button');
+          attachBtn.type = 'button';
+          attachBtn.className = 'zmsg-act-btn';
+          attachBtn.textContent = '📎 إرفاق صورة / فيديو / صوت';
+          const sendBtn = document.createElement('button');
+          sendBtn.type = 'button';
+          sendBtn.className = 'zmsg-act-btn';
+          sendBtn.textContent = 'إرسال';
+          const hint = document.createElement('span');
+          hint.style.fontSize = '.72rem';
+          hint.style.opacity = '.8';
+          hint.textContent = 'الفيديو حتى ٥ دقائق • الصور مفتوحة';
+          fRow.appendChild(fileInp);
+          fRow.appendChild(attachBtn);
+          fRow.appendChild(sendBtn);
+          fRow.appendChild(hint);
+          form.appendChild(ta);
+          form.appendChild(fRow);
+          const toB64 = (f) => new Promise((res, rej) => {
+            const rd = new FileReader();
+            rd.onload = () => res(String(rd.result || ''));
+            rd.onerror = rej;
+            rd.readAsDataURL(f);
+          });
+          const readMedia = async (files) => {
+            const out = [];
+            for (const f of Array.from(files || []).slice(0, 6)) {
+              const kind = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : 'audio';
+              if (kind === 'video' && f.duration && f.duration > 300) {
+                hint.textContent = '⚠️ الفيديو أطول من ٥ دقائق — قصّره الأول';
+                continue;
+              }
+              out.push({ kind, name: f.name, b64: await toB64(f) });
+            }
+            return out;
+          };
+          repBtn.onclick = () => {
+            form.style.display = form.style.display === 'none' ? '' : 'none';
+            ta.placeholder = 'اشرح المشكلة اللي ظهرت في الرد ده (لقطة شاشة / فيديو / ملاحظة)…';
+            ta.focus();
+          };
+          corrBtn.onclick = () => {
+            form.style.display = form.style.display === 'none' ? '' : 'none';
+            ta.placeholder = 'اكتب التصحيح — زميل هيحفظه كدرس وميكررهوش…';
+            ta.focus();
+          };
+          attachBtn.onclick = () => fileInp.click();
+          sendBtn.onclick = async () => {
+            const note = ta.value.trim().slice(0, 2000);
+            const media = await readMedia(fileInp.files);
+            if (!note && !media.length) { hint.textContent = 'اكتب ملاحظة أو ارفق ملف الأول'; return; }
+            const mode = (repBtn.onclick && form.dataset.mode) || '';
+            sendBtn.disabled = true;
+            try {
+              if (corrBtn.dataset.on === '1') {
+                const cr = await apiFetch('/api/owner/corrections', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ original: String(content || '').slice(0, 800), correction: note }),
+                });
+                const cd = await cr.json().catch(() => ({}));
+                if (!cd.ok) throw new Error(cd.error || 'فشل الحفظ');
+                hint.textContent = cd.message || '✅ اتحفظ التصحيح';
+              } else {
+                const rr = await apiFetch('/api/reports/create', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    chat_id: state.chatId || '',
+                    reply_excerpt: String(content || '').slice(0, 600),
+                    note,
+                    media,
+                  }),
+                });
+                const rd = await rr.json().catch(() => ({}));
+                if (!rd.ok) throw new Error(rd.error || 'فشل الإرسال');
+                hint.textContent = '✅ اتسجل البلاغ — المالك هيشوفه';
+              }
+              form.style.display = 'none';
+            } catch (err) {
+              hint.textContent = '⚠️ ' + (err && err.message ? err.message : 'حصلت مشكلة');
+              sendBtn.disabled = false;
+            }
+          };
+          repBtn.addEventListener('click', () => { corrBtn.dataset.on = ''; });
+          corrBtn.addEventListener('click', () => { corrBtn.dataset.on = '1'; });
+          actRow.appendChild(repBtn);
+          actRow.appendChild(corrBtn);
+          row.appendChild(actRow);
+          row.appendChild(form);
+        }
+
         chatBox.appendChild(row);
         chatBox.scrollTop = chatBox.scrollHeight;
         return { row, bubble, footer };
@@ -1754,6 +1871,26 @@
         closeAll();
         toast('تم فتح صفحة جديدة مستقلة (بدون مستودع مرتبط)');
       }
+
+      // Record 32: owner-private chat «أنا وزميلي» (owner-only, chat_id owner-*).
+      window.zimilOpenOwnerChat = async () => {
+        const cid = 'owner-private-' + Date.now();
+        await apiFetch('/api/chats/new', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: cid, title: '💬 أنا وزميلي' }),
+        });
+        state.githubRepo = '';
+        state.ghBrowsePath = '';
+        state.ghBrowseBranch = '';
+        state.ghActiveFilePath = '';
+        if (el('gh-browser-card')) el('gh-browser-card').style.display = 'none';
+        if (el('gh-file-card')) el('gh-file-card').style.display = 'none';
+        if (el('gh-repo-input')) el('gh-repo-input').value = '';
+        await loadChats(true);
+        closeAll();
+        toast('💬 غرفة «أنا وزميلي» الخاصة اتفتحت — كلامك هنا بينك وبين زميل بس');
+      };
 
       async function loadModels() {
         try {

@@ -141,6 +141,8 @@ from owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
 from owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
 from owner_biometrics import FaceProfileStore
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
+from rules_guard import RULE_CATEGORIES, ReportsStore, RulesStore, suggest_category
+from tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, install_proposal
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
@@ -311,6 +313,13 @@ class DoozAppState:
         cfg = self.runtime_cfg.get()
         self.suite = AgentMemoryHub(db_path=self.memory.db_path)
         self.voice = VoiceProfileStore(db_path=self.memory.db_path)
+        # Record 32: rules store (الظابط) + user reports + tool proposals.
+        self.rules = RulesStore(db_path=self.memory.db_path)
+        self.reports = ReportsStore(
+            db_path=self.memory.db_path,
+            reports_dir=Path(config.BASE_DIR) / "data" / "reports",
+        )
+        self.tool_proposals = ToolProposalsStore(db_path=self.memory.db_path)
         self.face = FaceProfileStore(db_path=self.memory.db_path)
         self.videos_dir = config.get_generated_videos_dir(Path(data_dir).resolve() if data_dir is not None else None)
         # Migrate legacy single global repo once onto the lone legacy chat (never copied to new chats).
@@ -318,6 +327,8 @@ class DoozAppState:
             self.chats.migrate_legacy_repo_once(str(cfg["github_repo"]))
         self.registry = build_default_registry(disabled_names=cfg.get("disabled_tools"))
         self.router = ModelRouter(self.memory, self.runtime_cfg, self.registry)
+        # Record 32: inject active owner rules into every system prompt.
+        self.memory.rules_store = self.rules
         self.started_at = time.time()
 
     def build_health_payload(self) -> dict[str, Any]:
@@ -1200,6 +1211,22 @@ def make_handler(app_state: DoozAppState):
                         "plugin_errors": list(app_state.registry.plugin_errors),
                     }
                 )
+                return
+
+            if path == "/api/reports/file":
+                # Record 32: report media is owner-only.
+                if not is_owner:
+                    self._send_json({"error": "ملفات الشكاوى للمالك فقط."}, 403)
+                    return
+                _rid = str((query.get("id") or ["0"])[0])
+                _fname = Path(str((query.get("name") or [""])[0])).name
+                _rdir = app_state.reports.reports_dir / _rid
+                _target = _rdir / _fname
+                if not _fname or not _target.is_file() or _target.parent.resolve() != _rdir.resolve():
+                    self._send_json({"error": "الملف مش موجود."}, 404)
+                    return
+                _ctypes = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4"}
+                self._send_bytes(_target.read_bytes(), _ctypes.get(_target.suffix.lower(), "application/octet-stream"))
                 return
 
             if path == "/api/agents":
@@ -2543,6 +2570,9 @@ def make_handler(app_state: DoozAppState):
                     title = body.get("title")
                     repo = str(body.get("github_repo") or body.get("repo") or "").strip()
                     branch = str(body.get("github_branch") or body.get("branch") or "").strip()
+                    _cid = str(body.get("chat_id") or "").strip()
+                    if _cid and not (is_owner and _cid.startswith("owner-")):
+                        _cid = ""
                     self._send_json(
                         app_state.chats.create_chat(
                             str(title) if title else None,
@@ -2550,6 +2580,7 @@ def make_handler(app_state: DoozAppState):
                             github_branch=branch,
                             user_id=uid,
                             user_role=urole,
+                            chat_id=_cid,
                         )
                     )
                 except ValueError as exc:
@@ -3301,6 +3332,154 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "settings": app_state.voice.approve(owner_id=uid)})
                 return
 
+            if path == "/api/rules":
+                # Record 32: owner standing rules (الظابط place) — owner only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "مكان القواعد للمالك فقط."}, 403)
+                    return
+                _act = str(body.get("action") or "list")
+                try:
+                    if _act == "create":
+                        _r = app_state.rules.create(
+                            str(body.get("body") or ""),
+                            title=str(body.get("title") or ""),
+                            category=str(body.get("category") or ""),
+                            applies_to=str(body.get("applies_to") or "all"),
+                        )
+                        self._send_json({"ok": True, "rule": _r})
+                    elif _act == "update":
+                        _r = app_state.rules.update(
+                            int(body.get("id") or 0),
+                            title=body.get("title"),
+                            body=body.get("body"),
+                            category=body.get("category"),
+                            applies_to=body.get("applies_to"),
+                        )
+                        self._send_json({"ok": bool(_r), "rule": _r})
+                    elif _act == "delete":
+                        _r = app_state.rules.delete(int(body.get("id") or 0))
+                        self._send_json({"ok": bool(_r)})
+                    elif _act == "suggest":
+                        self._send_json({"ok": True, "category": suggest_category(str(body.get("body") or ""))})
+                    else:
+                        self._send_json({"ok": True, "grouped": app_state.rules.list_grouped(), "categories": RULE_CATEGORIES})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+
+            if path == "/api/reports/create":
+                # Record 32: any logged-in user can flag a problem on a reply.
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تبعت بلاغ."}, 403)
+                    return
+                _media_in = body.get("media") or []
+                if not isinstance(_media_in, list):
+                    _media_in = []
+                _rep = app_state.reports.create(
+                    user_id=uid,
+                    username=str(body.get("username") or uid)[:60],
+                    chat_id=str(body.get("chat_id") or ""),
+                    reply_excerpt=str(body.get("reply_excerpt") or ""),
+                    note=str(body.get("note") or ""),
+                )
+                _exts = {
+                    "image": {".jpg", ".jpeg", ".png", ".webp", ".gif"},
+                    "video": {".mp4", ".webm", ".mov"},
+                    "audio": {".webm", ".ogg", ".mp4", ".mp3", ".wav", ".m4a"},
+                }
+                _saved = []
+                for _i, _m in enumerate(_media_in[:6]):
+                    if not isinstance(_m, dict):
+                        continue
+                    _kind = str(_m.get("kind") or "image")
+                    if _kind not in _exts:
+                        continue
+                    _oname = Path(str(_m.get("name") or f"file{_i}")).name
+                    _ext = Path(_oname).suffix.lower()
+                    if _ext not in _exts[_kind]:
+                        continue
+                    _b64 = str(_m.get("b64") or "")
+                    if _b64.startswith("data:") and "," in _b64:
+                        _b64 = _b64.split(",", 1)[1]
+                    try:
+                        _raw = base64.b64decode(_b64, validate=False)
+                    except Exception:
+                        continue
+                    if not _raw or len(_raw) > 25 * 1024 * 1024:
+                        continue
+                    _dest = app_state.reports.report_dir(_rep["id"]) / f"{_i}{_ext}"
+                    _dest.write_bytes(_raw)
+                    _saved.append({"kind": _kind, "name": _dest.name, "orig_name": _oname[:80], "size": len(_raw)})
+                if _saved:
+                    app_state.reports.set_media(_rep["id"], _saved)
+                self._send_json({"ok": True, "report": app_state.reports.get(_rep["id"])})
+                return
+
+            if path == "/api/reports/list":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "شكاوى المستخدمين للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "reports": app_state.reports.list_reports(limit=100)})
+                return
+
+            if path == "/api/owner/corrections":
+                # Record 32: owner fixes ZimiL's mistake from anywhere — saved as a lesson.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تصحيح زميل متاح للمالك فقط."}, 403)
+                    return
+                _corr = str(body.get("correction") or "").strip()
+                if len(_corr) < 3:
+                    self._send_json({"ok": False, "error": "اكتب التصحيح الأول."}, 400)
+                    return
+                try:
+                    app_state.router.memory.save_lesson(
+                        kind="correction",
+                        title="تصحيح المالك على رد زميل",
+                        root_cause=f"رد سابق: {str(body.get('original') or '')[:300]}",
+                        fix=_corr[:2000],
+                        status="verified",
+                        source_model="owner",
+                        tags="owner-correction",
+                    )
+                    self._send_json({"ok": True, "message": "✅ اتحفظ التصحيح كدرس — زميل هيتعلم منه"})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 500)
+                return
+
+            if path == "/api/tools/proposals":
+                # Record 32: proposed tools with approval-gated self-install — owner only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "اقتراحات الأدوات للمالك فقط."}, 403)
+                    return
+                _act = str(body.get("action") or "list")
+                try:
+                    if _act == "create":
+                        _fields = {
+                            k: body.get(k)
+                            for k in ("name", "title_ar", "purpose_ar", "why_ar", "strength_pct", "kind", "source_url", "install_cmd", "probe", "trust_ar")
+                            if body.get(k) is not None
+                        }
+                        _p = app_state.tool_proposals.create(**_fields)
+                        self._send_json({"ok": True, "proposal": _p})
+                    elif _act == "install":
+                        _prop = app_state.tool_proposals.get(int(body.get("id") or 0))
+                        if not _prop:
+                            self._send_json({"ok": False, "error": "الاقتراح مش موجود."}, 404)
+                            return
+                        _updated = install_proposal(
+                            app_state.tool_proposals,
+                            _prop,
+                            tools_dir=Path(config.BASE_DIR) / "data" / "tools",
+                        )
+                        self._send_json({"ok": bool(_updated and _updated.get("status") == "installed"), "proposal": _updated})
+                    else:
+                        self._send_json({"ok": True, "proposals": app_state.tool_proposals.list_proposals(), "trusted_note": TRUSTED_SOURCES_NOTE})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 500)
+                return
+
             if path == "/api/tools/catalog":
                 # Record 31: full tool lifecycle belongs to the owner's bridge.
                 if not is_owner:
@@ -3601,6 +3780,10 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path in ("/chat", "/chat/stream"):
+                # Record 32: owner-private chat («أنا وزميلي» / rules) is owner-only.
+                if str(body.get("chat_id") or "").startswith("owner-") and not is_owner:
+                    self._send_json({"error": "شاشة «أنا وزميلي» وقواعد المالك خاصة بالمالك فقط."}, 403)
+                    return
                 prompt = str(body.get("prompt") or "").strip()
                 if not prompt:
                     self._send_json({"error": "الرسالة فارغة."}, 400)

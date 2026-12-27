@@ -614,6 +614,97 @@
           });
           return;
         }
+        if (tab === 'ownerchat') {
+          // Record 32: owner-private room «أنا وزميلي» — teach-back first, then execute on approval.
+          body.innerHTML = `
+            <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(245,158,11,0.4);">
+              <strong style="color:#fcd34d;">💬 غرفة «أنا وزميلي» — خاصة بالمالك فقط</strong>
+              <div class="small-muted" style="margin-top:6px;">هنا كلامك مع زميل لوحدكم: ابعت نص أو صورة أو سكرين شوت أو فيديو أو فويس نوت. زميل هيقولك «فهمت إيه وهنعمل إيه» ويستنى موافقتك، وبعدها ينفّذ في مكانه الصح مع أوامر Termux وروابط GitHub لو احتاج. لو قال غلط، صحّحه وهيعيد الفهم.</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <button class="btn-primary" id="zowner-open" type="button" style="padding:6px 14px;">💬 افتح الغرفة الخاصة</button>
+                <button class="mini-btn" id="zowner-rules-go" type="button">📜 قواعد المالك (الظابط)</button>
+              </div>
+              <div class="small-muted" style="margin-top:6px;">💡 كمان: أي غلط من زميل في أي شات تقدر تصحّحه فوراً من زر «✏️ إصلاح من المالك» تحت الرد — بيتحفظ كدرس ثابت.</div>
+            </div>`;
+          const _op = zEl('zowner-open');
+          if (_op) _op.onclick = async () => {
+            const _cl = document.querySelector('[data-close="modal-zimil-hub"]');
+            if (_cl) _cl.click();
+            if (window.zimilOpenOwnerChat) { await window.zimilOpenOwnerChat(); }
+            else zToast('افتح الغرفة من الأعلى — زر محادثة جديدة');
+          };
+          const _rg = zEl('zowner-rules-go');
+          if (_rg) _rg.onclick = () => renderHubTab('rules');
+          return;
+        }
+        if (tab === 'rules') {
+          // Record 32: rules office — owner enforces via الظابط; users never see this.
+          const _rpost = async (payload) => {
+            const rr = await fetch('/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            return rr.json();
+          };
+          const render = async () => {
+            const d = await _rpost({ action: 'list' });
+            if (!d.ok) { body.innerHTML = '<div class="small-muted">📜 مكان القواعد للمالك فقط.</div>'; return; }
+            const cats = d.categories || [];
+            const grouped = d.grouped || {};
+            const catOpts = cats.map((c) => `<option value="${esc(c.id)}">${esc(c.icon)} ${esc(c.label_ar)}</option>`).join('');
+            let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(245,158,11,0.4);">
+              <strong style="color:#fcd34d;">📜 مكتب القواعد — الظابط 🎖️ بيراجع شغل الكل (وحتى شغل نفسه)</strong>
+              <div class="small-muted" style="margin-top:4px;">القواعد دي بتتحقن في ذاكرة زميل مع كل رد، والظابط بيذكّر الكل بيها قبل التنفيذ. اكتب القاعدة بالعامية المصرية زي ما بتتكلم، ولو ما حددتش وكيل زميل هيستنتج مين تخصّه ويقولك. للتعليم خطوة خطوة افتح غرفة «أنا وزميلي» واكتب «قاعدة جديدة: …» — هيقولك فهم إيه وتستنى موافقتك قبل الحفظ.</div>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <textarea class="field-input" id="zrule-body" rows="2" placeholder="القاعدة بالعامية المصرية… مثال: ممنوع حذف أي محادثة من غير إذني"></textarea>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  <select class="field-input" id="zrule-cat" style="min-width:150px;">${catOpts}</select>
+                  <input class="field-input" id="zrule-applies" type="text" placeholder="تخص مين؟ (all = الكل)" value="all" style="max-width:190px;">
+                  <button class="mini-btn" id="zrule-suggest" type="button">💡 اقترح التصنيف</button>
+                  <button class="btn-primary" id="zrule-add" type="button" style="padding:5px 12px;">+ حفظ القاعدة</button>
+                </div>
+              </div>
+            </div>`;
+            for (const c of cats) {
+              const items = grouped[c.id] || [];
+              html += `<div class="zimil-menu-group-title" style="margin-top:10px;">${esc(c.icon)} ${esc(c.label_ar)} (${items.length})</div>`;
+              html += items.length ? items.map((r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span></span><button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></div></div>`).join('') : '<div class="small-muted">لسه مفيش قواعد هنا.</div>';
+            }
+            html += `<div class="zimil-menu-group-title" style="margin-top:14px;">🚩 شكاوى المستخدمين على ردود زميل</div><div id="zrep-list"><div class="small-muted">بنجيب الشكاوى…</div></div>`;
+            body.innerHTML = html;
+            body.querySelectorAll('[data-zruledel]').forEach((b) => {
+              b.onclick = async () => {
+                const rr = await _rpost({ action: 'delete', id: Number(b.dataset.zruledel) });
+                zToast(rr.ok ? '🗑️ اتحذفت القاعدة' : (rr.error || 'تعذر الحذف'));
+                if (rr.ok) render();
+              };
+            });
+            const _sg = zEl('zrule-suggest');
+            if (_sg) _sg.onclick = async () => {
+              const rr = await _rpost({ action: 'suggest', body: (zEl('zrule-body') || {}).value || '' });
+              if (rr.ok && zEl('zrule-cat')) zEl('zrule-cat').value = rr.category;
+              zToast('💡 التصنيف المقترح: ' + (rr.category || ''));
+            };
+            const _ad = zEl('zrule-add');
+            if (_ad) _ad.onclick = async () => {
+              const rr = await _rpost({ action: 'create', body: (zEl('zrule-body') || {}).value || '', category: (zEl('zrule-cat') || {}).value || '', applies_to: (zEl('zrule-applies') || {}).value || 'all' });
+              zToast(rr.ok ? '✅ اتحفظت القاعدة — الظابط هيطبقها على الكل' : (rr.error || 'تعذر الحفظ'));
+              if (rr.ok) render();
+            };
+            // reports list
+            try {
+              const rres = await fetch('/api/reports/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+              const rd = await rres.json();
+              const box = zEl('zrep-list');
+              if (box && rd.ok) {
+                const items = rd.reports || [];
+                box.innerHTML = items.length ? items.map((x) => {
+                  const media = (x.media || []).map((m) => `<a class="mini-btn" style="text-decoration:none;" target="_blank" href="/api/reports/file?id=${x.id}&name=${encodeURIComponent(m.name)}">📎 ${esc(m.kind)}: ${esc(m.orig_name || m.name)}</a>`).join(' ');
+                  return `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;"><strong>🚩 ${esc(x.username || x.user_id)}</strong><span class="badge">${esc(x.status || '')}</span></div><div class="small-muted" style="margin-top:2px;">${esc(x.note || '—')}</div><div class="small-muted" dir="ltr" style="text-align:left;">${esc((x.reply_excerpt || '').slice(0, 160))}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">${media}</div></div>`;
+                }).join('') : '<div class="small-muted">لسه مفيش شكاوى. زر البلاغ ظاهر تحت كل رد من ردود زميل للمستخدمين.</div>';
+              }
+            } catch (_) {}
+          };
+          await render();
+          return;
+        }
         if (tab === 'bench') {
           const [d, sav, pbs, regs, vp, lb, vpr, docs, rts, tpls, cost, lf, goalsRes, hubRes, permsRes, notesRes, tasksRes] = await Promise.all([
             fetch('/api/benchmark').then((r) => r.json()),
@@ -1032,6 +1123,74 @@
                 b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.zcmd); } catch (_) {} zToast('📋 اتنسخ أمر التثبيت — الصقه في Termux'); };
               });
             }).catch(() => { _catBox.innerHTML = '<strong>🧰 دورة حياة الأدوات</strong><div class="small-muted">تعذر الاتصال بالسيرفر.</div>'; });
+
+            // Record 32: tool proposals — full details first, install only on owner approval.
+            const _propBox = document.createElement('div');
+            _propBox.className = 'zimil-decision-item';
+            _propBox.style.cssText = 'margin-top:8px;border-color:rgba(192,132,252,0.35);';
+            _propBox.innerHTML = '<strong>🔭 اقتراحات أدوات جديدة</strong><div class="small-muted">بنجيب الاقتراحات…</div>';
+            body.appendChild(_propBox);
+            const _renderProps = async () => {
+              try {
+                const rr = await fetch('/api/tools/proposals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) });
+                const rd = await rr.json();
+                if (!rd.ok) { _propBox.innerHTML = '<strong>🔭 اقتراحات أدوات جديدة</strong><div class="small-muted">اقتراحات الأدوات للمالك فقط.</div>'; return; }
+                const items = rd.proposals || [];
+                const _badge = (st) => st === 'installed' ? '<span class="badge ok">مثبّتة ✓</span>' : st === 'failed' ? '<span class="badge danger">فشل التثبيت</span>' : '<span class="badge">منتظرة موافقتك</span>';
+                const _card = (x) => `<div style="border:1px solid rgba(192,132,252,.25);border-radius:10px;padding:7px 9px;margin-top:6px;">
+                  <div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;flex-wrap:wrap;"><strong>${esc(x.title_ar || x.name)} <span dir="ltr">${esc(x.name)}</span></strong><span>${_badge(x.status)}</span></div>
+                  <div class="small-muted">${esc(x.purpose_ar || '')}</div>
+                  <div class="small-muted">ليه؟ ${esc(x.why_ar || '')}</div>
+                  <div class="small-muted">القوة التقديرية: <strong>${Number(x.strength_pct || 0)}%</strong> • النوع: ${x.kind === 'repo' ? 'داخل زميل (بتسافر مع dooz update)' : x.kind === 'pkg' ? 'حزمة جهاز (pkg)' : 'حزمة بايثون (pip)'} • الثقة: ${esc(x.trust_ar || '')}</div>
+                  ${x.source_url ? `<div class="small-muted">المصدر: <a href="${esc(x.source_url)}" target="_blank" rel="noopener" dir="ltr">${esc(x.source_url)}</a></div>` : ''}
+                  ${x.install_cmd ? `<div class="small-muted" dir="ltr" style="text-align:left;">${esc(x.install_cmd)}</div>` : ''}
+                  ${x.result_ar ? `<div class="small-muted" style="color:${x.status === 'failed' ? '#fca5a5' : '#6ee7b7'};">${esc(x.result_ar)}</div>` : ''}
+                  ${x.status === 'proposed' ? `<button class="btn-primary" data-zpropinst="${x.id}" type="button" style="padding:4px 12px;font-size:.72rem;margin-top:4px;">✅ موافق — ثبّتها دلوقتي</button>` : ''}
+                </div>`;
+                const _sec = (title, list) => `<div class="small-muted" style="margin-top:8px;"><strong>${title} (${list.length})</strong></div>` + (list.length ? list.map(_card).join('') : '<div class="small-muted">—</div>');
+                _propBox.innerHTML = '<strong>🔭 اقتراحات أدوات جديدة</strong>'
+                  + `<div class="small-muted" style="margin-top:2px;">${esc(rd.trusted_note || '')}</div>`
+                  + _sec('🆕 اكتشافات جديدة منتظرة موافقتك', items.filter((x) => x.status === 'proposed'))
+                  + _sec('✅ مثبّتة ومربوطة', items.filter((x) => x.status === 'installed'))
+                  + _sec('⚠️ فشل تثبيتها (المشكلة والحل فوق كل واحدة)', items.filter((x) => x.status === 'failed'))
+                  + `<details style="margin-top:10px;"><summary class="small-muted" style="cursor:pointer;">➕ اقترح أداة جديدة يدوياً (أو قل لزميل في «أنا وزميلي»: اقترح أداة…)</summary>
+                    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                      <input class="field-input" id="zp-name" type="text" placeholder="الاسم التقني (مثال: whisper أو اسم ريبو GitHub)" dir="ltr">
+                      <input class="field-input" id="zp-title" type="text" placeholder="الاسم بالعربي">
+                      <input class="field-input" id="zp-purpose" type="text" placeholder="هيعمل إيه؟">
+                      <input class="field-input" id="zp-why" type="text" placeholder="ليه زميل محتاجها؟">
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <input class="field-input" id="zp-strength" type="number" min="0" max="100" placeholder="القوة %" style="max-width:110px;">
+                        <select class="field-input" id="zp-kind" style="max-width:210px;"><option value="repo">داخل زميل (GitHub repo)</option><option value="pkg">حزمة جهاز pkg</option><option value="pip">حزمة بايثون pip</option></select>
+                      </div>
+                      <input class="field-input" id="zp-url" type="text" placeholder="رابط المصدر (GitHub مفضّل)" dir="ltr">
+                      <input class="field-input" id="zp-cmd" type="text" placeholder="أمر التثبيت (pkg install … / pip install …)" dir="ltr">
+                      <input class="field-input" id="zp-probe" type="text" placeholder="نام أمر/وحدة للفحص بعد التثبيت (اختياري)" dir="ltr">
+                      <input class="field-input" id="zp-trust" type="text" placeholder="الثقة والأمان (مثال: GitHub رسمي — 95%)">
+                      <button class="btn-primary" id="zp-add" type="button" style="padding:5px 12px;align-self:flex-start;">+ أضف الاقتراح</button>
+                    </div>
+                  </details>`;
+                _propBox.querySelectorAll('[data-zpropinst]').forEach((b) => {
+                  b.onclick = async () => {
+                    b.disabled = true;
+                    zToast('⏳ بنثبّت الأداة…');
+                    const ir = await fetch('/api/tools/proposals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'install', id: Number(b.dataset.zpropinst) }) });
+                    const id2 = await ir.json().catch(() => ({}));
+                    zToast(id2.ok ? '✅ اتثبّتت الأداة وبقت مربوطة بزميل' : ((id2.proposal && id2.proposal.result_ar) || id2.error || 'فشل التثبيت — شوف السبب فوق'));
+                    _renderProps();
+                  };
+                });
+                const _add = zEl('zp-add');
+                if (_add) _add.onclick = async () => {
+                  const v = (i) => { const e = zEl(i); return e ? e.value.trim() : ''; };
+                  const cr = await fetch('/api/tools/proposals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', name: v('zp-name'), title_ar: v('zp-title'), purpose_ar: v('zp-purpose'), why_ar: v('zp-why'), strength_pct: Number(v('zp-strength') || 0), kind: v('zp-kind') || 'repo', source_url: v('zp-url'), install_cmd: v('zp-cmd'), probe: v('zp-probe'), trust_ar: v('zp-trust') }) });
+                  const cd = await cr.json().catch(() => ({}));
+                  zToast(cd.ok ? '✅ اتسجل الاقتراح — وافق عليه من البطاقة فوق' : (cd.error || 'تعذر الحفظ'));
+                  if (cd.ok) _renderProps();
+                };
+              } catch (_) { _propBox.innerHTML = '<strong>🔭 اقتراحات أدوات جديدة</strong><div class="small-muted">تعذر الاتصال بالسيرفر.</div>'; }
+            };
+            _renderProps();
           }
           const _vpErr = (e) => {
             const _n = (e && e.name) || '';

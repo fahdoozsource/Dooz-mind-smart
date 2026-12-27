@@ -607,6 +607,138 @@ _PLUGIN_RISK_PATTERNS = (
 )
 
 
+
+# ── Record 32: Claude-Code-style tools Fahd approved (edit/grep/glob/diff/terminal) ──
+
+_TERMINAL_DENY = (
+    "rm -rf /", "rm -rf /*", "mkfs", "dd if=", "shutdown", "reboot", "halt", "poweroff",
+    ":(){", "chmod -r /", "chown -r /", "> /dev/sd", "curl | sh", "curl | bash",
+    "wget | sh", "wget | bash", "/etc/passwd", ".ssh/",
+)
+
+
+def _tool_file_edit(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    rel_path = str(args.get("path") or "").strip()
+    find = str(args.get("find") or "")
+    replace = str(args.get("replace") or "")
+    if not rel_path or not find:
+        return {"ok": False, "error": "لازم path و find."}
+    target = _resolve_sandbox_path(rel_path)
+    if not target.is_file():
+        return {"ok": False, "error": "الملف غير موجود."}
+    text = target.read_text(encoding="utf-8", errors="replace")
+    count = text.count(find)
+    if count == 0:
+        return {"ok": False, "error": "النص المطلوب مش موجود في الملف."}
+    if count > 1 and not bool(args.get("replace_all")):
+        return {"ok": False, "error": f"النص موجود {count} مرة — حدّد موضعاً أدق أو استخدم replace_all=true."}
+    target.write_text(text.replace(find, replace), encoding="utf-8")
+    return {"ok": True, "path": rel_path, "replacements": count}
+
+
+def _tool_grep_search(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    import re as _re
+
+    pattern = str(args.get("pattern") or "").strip()
+    if not pattern:
+        return {"ok": False, "error": "لازم pattern."}
+    try:
+        rx = _re.compile(pattern)
+    except _re.error as exc:
+        return {"ok": False, "error": f"نمط بحث غير صالح: {exc}"}
+    root = _resolve_sandbox_path(str(args.get("path") or "."))
+    base = config.BASE_DIR.resolve()
+    exts = {".py", ".js", ".html", ".css", ".md", ".txt", ".sh", ".json", ".yml", ".yaml"}
+    hits: list[dict[str, Any]] = []
+    for p in root.rglob("*"):
+        if len(hits) >= 50:
+            break
+        if not p.is_file() or p.suffix.lower() not in exts:
+            continue
+        try:
+            rel = str(p.relative_to(base))
+        except ValueError:
+            continue
+        if _is_sensitive_path(rel):
+            continue
+        try:
+            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for i, line in enumerate(lines, 1):
+            if rx.search(line):
+                hits.append({"path": rel, "line": i, "text": line.strip()[:160]})
+                if len(hits) >= 50:
+                    break
+    return {"ok": True, "matches": hits, "count": len(hits)}
+
+
+def _tool_glob_files(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    import fnmatch as _fn
+
+    pattern = str(args.get("pattern") or "*").strip() or "*"
+    root = _resolve_sandbox_path(str(args.get("path") or "."))
+    base = config.BASE_DIR.resolve()
+    out: list[dict[str, Any]] = []
+    for p in root.rglob("*"):
+        try:
+            rel = str(p.relative_to(base))
+        except ValueError:
+            continue
+        if _is_sensitive_path(rel):
+            continue
+        if _fn.fnmatch(rel, pattern) or _fn.fnmatch(p.name, pattern):
+            out.append({"path": rel, "type": "dir" if p.is_dir() else "file"})
+            if len(out) >= 100:
+                break
+    return {"ok": True, "files": out, "count": len(out)}
+
+
+def _tool_text_diff(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    import difflib as _dl
+
+    a = str(args.get("a") or "")
+    b = str(args.get("b") or "")
+    if args.get("path") and "new_text" in args:
+        target = _resolve_sandbox_path(str(args.get("path") or ""))
+        if not target.is_file():
+            return {"ok": False, "error": "الملف غير موجود."}
+        a = target.read_text(encoding="utf-8", errors="replace")
+        b = str(args.get("new_text") or "")
+    diff = "\n".join(
+        _dl.unified_diff(a.splitlines(), b.splitlines(), fromfile="قبل", tofile="بعد", lineterm="")
+    )
+    return {"ok": True, "diff": diff[:8000], "changed": bool(diff)}
+
+
+def _tool_terminal_exec(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    import subprocess as _sp
+
+    if getattr(ctx, "user_role", "") != "owner":
+        return {"ok": False, "error": "تنفيذ الأوامر الطرفية للمالك فقط وبموافقته الصريحة."}
+    cmd = str(args.get("command") or "").strip()
+    if not cmd:
+        return {"ok": False, "error": "لازم command."}
+    low = cmd.lower()
+    if any(d in low for d in _TERMINAL_DENY):
+        return {"ok": False, "error": "الأمر ده ممنوع لأسباب الأمان."}
+    try:
+        proc = _sp.run(
+            cmd, shell=True, cwd=str(config.BASE_DIR), timeout=30,
+            capture_output=True, text=True,
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": (proc.stdout or "")[-6000:],
+            "stderr": (proc.stderr or "")[-2000:],
+        }
+    except _sp.TimeoutExpired:
+        return {"ok": False, "error": "الأمر أخد أكتر من 30 ثانية واتوقف."}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def _tool_web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     from providers_extra import safe_web_search
 
@@ -1528,6 +1660,51 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={"path": "المسار النسبي للملف"},
             handler=_tool_file_read,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="file_edit",
+            description="تعديل ملف داخل المشروع باستبدال نص دقيق (find/replace) مع حماية الملفات الحساسة — يتطلب صلاحية كتابة.",
+            permission="workspace_write",
+            parameters={"path": "المسار النسبي للملف", "find": "النص المراد استبداله", "replace": "النص الجديد", "replace_all": "استبدال كل الحالات (اختياري)"},
+            handler=_tool_file_edit,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="grep_search",
+            description="بحث نصي (regular expression) في ملفات المشروع مع عرض المسار ورقم السطر — للقراءة فقط.",
+            permission="read_only",
+            parameters={"pattern": "نمط البحث", "path": "مجلد البحث (اختياري)"},
+            handler=_tool_grep_search,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="glob_files",
+            description="جلب ملفات المشروع بنمط (pattern مثل *.py أو ui/*.js) — للقراءة فقط.",
+            permission="read_only",
+            parameters={"pattern": "النمط", "path": "مجلد البداية (اختياري)"},
+            handler=_tool_glob_files,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="text_diff",
+            description="مقارنة نصين أو ملف بنص جديد وعرض الفرق الموحد (قبل/بعد) — للقراءة فقط.",
+            permission="read_only",
+            parameters={"a": "النص الأصلي", "b": "النص الجديد", "path": "أو مسار ملف مع new_text"},
+            handler=_tool_text_diff,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="terminal_exec",
+            description="تنفيذ أمر طرفي واحد داخل Termux (للقراءة/التشخيص أساساً) — للمالك فقط وبموافقته، مع قائمة منع للأوامر الخطرة ومهلة 30 ثانية.",
+            permission="workspace_write",
+            parameters={"command": "الأمر المراد تنفيذه"},
+            handler=_tool_terminal_exec,
         )
     )
     registry.register(

@@ -2162,3 +2162,27 @@ body.arena-clean #zimil-stage {
   #zimil-stage .za-holo-core { width: 104px; height: 124px; }
   #zimil-stage .za-journey span { font-size: 0.68rem; padding: 2px 6px; }
 }
+
+/* Record 32: modern futuristic live/mic buttons + per-reply action rows */
+.arena-live-btn {
+  background: linear-gradient(135deg, rgba(14,116,144,.92), rgba(37,99,235,.92)) !important;
+  color: #e0f2fe !important;
+  border: 1px solid rgba(125,211,252,.6) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 2px 16px rgba(37,150,200,.4), inset 0 1px 0 rgba(255,255,255,.25);
+  font-weight: 800;
+}
+body.z-light .arena-live-btn {
+  background: linear-gradient(135deg, #0e7490, #1d7fb8) !important;
+  color: #fff !important;
+  border-color: rgba(255,255,255,.5) !important;
+}
+.zmsg-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.zmsg-act-btn {
+  font-size: .72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+  background: rgba(15,23,42,.55); color: #7dd3fc; border: 1px solid rgba(125,211,252,.35); cursor: pointer;
+}
+body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; border-color: rgba(14,116,144,.4); }
+.zmsg-form { margin-top: 8px; border: 1px dashed rgba(125,211,252,.4); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.zmsg-form textarea { width: 100%; }
+.zmsg-form .zmsg-form-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
