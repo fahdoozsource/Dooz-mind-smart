@@ -312,3 +312,27 @@ def install_proposal(
     except Exception as exc:
         store.set_status(pid, "failed", str(exc)[:500])
     return store.get(pid) or {}
+
+
+def catalog_install_fields(entry: dict[str, Any]) -> dict[str, Any]:
+    """Map a build_catalog() entry to ToolProposalsStore.create() fields so
+    the owner can install a catalog tool from INSIDE ZiMiL with one tap."""
+    cmd = str(entry.get("install_cmd") or "")
+    if cmd.startswith("pkg "):
+        kind = "pkg"
+    elif cmd.startswith("pip"):
+        kind = "pip"
+    else:
+        kind = str(entry.get("kind") or "repo")
+    return {
+        "name": str(entry.get("id") or ""),
+        "title_ar": str(entry.get("title_ar") or entry.get("id") or ""),
+        "purpose_ar": str(entry.get("uses_ar") or ""),
+        "why_ar": "ثبّتها المالك بضغطة من داخل كرت دورة حياة الأدوات في زميل.",
+        "strength_pct": int(entry.get("strength_pct") or 0),
+        "kind": kind,
+        "source_url": str(entry.get("source_url") or ""),
+        "install_cmd": cmd,
+        "probe": str(entry.get("probe") or ""),
+        "trust_ar": str(entry.get("trust_ar") or ""),
+    }

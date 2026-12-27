@@ -776,7 +776,7 @@
                 const cr = await apiFetch('/api/owner/corrections', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ original: String(content || '').slice(0, 800), correction: note }),
+                  body: JSON.stringify({ original: String(content || '').slice(0, 800), correction: note, media }),
                 });
                 const cd = await cr.json().catch(() => ({}));
                 if (!cd.ok) throw new Error(cd.error || 'فشل الحفظ');
@@ -1890,6 +1890,26 @@
         await loadChats(true);
         closeAll();
         toast('💬 غرفة «أنا وزميلي» الخاصة اتفتحت — كلامك هنا بينك وبين زميل بس');
+      };
+
+      // Record 32b: open (or create) a FIXED owner thread by id — e.g. reports review room.
+      window.zimilOpenThread = async (chatId, title) => {
+        const hdrs = { 'Content-Type': 'application/json' };
+        let sw = await (await apiFetch('/api/chats/switch', { method: 'POST', headers: hdrs, body: JSON.stringify({ id: chatId }) })).json().catch(() => ({}));
+        if (sw.active_id && sw.active_id !== chatId) {
+          await apiFetch('/api/chats/new', { method: 'POST', headers: hdrs, body: JSON.stringify({ chat_id: chatId, title: title || chatId }) });
+          sw = await (await apiFetch('/api/chats/switch', { method: 'POST', headers: hdrs, body: JSON.stringify({ id: chatId }) })).json().catch(() => ({}));
+        }
+        state.githubRepo = '';
+        state.ghBrowsePath = '';
+        state.ghBrowseBranch = '';
+        state.ghActiveFilePath = '';
+        if (el('gh-browser-card')) el('gh-browser-card').style.display = 'none';
+        if (el('gh-file-card')) el('gh-file-card').style.display = 'none';
+        if (el('gh-repo-input')) el('gh-repo-input').value = '';
+        await loadChats(true);
+        closeAll();
+        toast('💬 اتفتحت الغرفة الخاصة');
       };
 
       async function loadModels() {

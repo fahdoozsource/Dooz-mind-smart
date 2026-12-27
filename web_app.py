@@ -141,8 +141,8 @@ from owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
 from owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
 from owner_biometrics import FaceProfileStore
 from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
-from rules_guard import RULE_CATEGORIES, ReportsStore, RulesStore, suggest_category
-from tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, install_proposal
+from rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
+from tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, catalog_install_fields, install_proposal
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
@@ -329,6 +329,14 @@ class DoozAppState:
         self.router = ModelRouter(self.memory, self.runtime_cfg, self.registry)
         # Record 32: inject active owner rules into every system prompt.
         self.memory.rules_store = self.rules
+        # Record 32b: seed Fahd's strict immediate-documentation rule once +
+        # proactive owner notifications store (also used by owner_notify tool).
+        try:
+            self.rules.ensure_defaults()
+        except Exception:
+            pass
+        self.notify = OwnerNotifyStore(db_path=self.memory.db_path)
+        self.memory.notify_store = self.notify
         self.started_at = time.time()
 
     def build_health_payload(self) -> dict[str, Any]:
@@ -3345,6 +3353,7 @@ def make_handler(app_state: DoozAppState):
                             title=str(body.get("title") or ""),
                             category=str(body.get("category") or ""),
                             applies_to=str(body.get("applies_to") or "all"),
+                            audience=str(body.get("audience") or "owner"),
                         )
                         self._send_json({"ok": True, "rule": _r})
                     elif _act == "update":
@@ -3354,6 +3363,7 @@ def make_handler(app_state: DoozAppState):
                             body=body.get("body"),
                             category=body.get("category"),
                             applies_to=body.get("applies_to"),
+                            audience=body.get("audience"),
                         )
                         self._send_json({"ok": bool(_r), "rule": _r})
                     elif _act == "delete":
@@ -3424,19 +3434,57 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/owner/corrections":
                 # Record 32: owner fixes ZimiL's mistake from anywhere — saved as a lesson.
+                # Record 32b: owner may attach screenshot/photo/video showing the error.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تصحيح زميل متاح للمالك فقط."}, 403)
                     return
                 _corr = str(body.get("correction") or "").strip()
-                if len(_corr) < 3:
-                    self._send_json({"ok": False, "error": "اكتب التصحيح الأول."}, 400)
+                _media_in = body.get("media") or []
+                if not isinstance(_media_in, list):
+                    _media_in = []
+                if len(_corr) < 3 and not _media_in:
+                    self._send_json({"ok": False, "error": "اكتب التصحيح الأول أو ارفق صورة/فيديو الغلط."}, 400)
                     return
+                _saved_names = []
+                if _media_in:
+                    _cdir = Path(config.BASE_DIR) / "data" / "corrections" / str(int(time.time()))
+                    _cdir.mkdir(parents=True, exist_ok=True)
+                    _exts = {
+                        "image": {".jpg", ".jpeg", ".png", ".webp", ".gif"},
+                        "video": {".mp4", ".webm", ".mov"},
+                        "audio": {".webm", ".ogg", ".mp4", ".mp3", ".wav", ".m4a"},
+                    }
+                    for _i, _m in enumerate(_media_in[:6]):
+                        if not isinstance(_m, dict):
+                            continue
+                        _kind = str(_m.get("kind") or "image")
+                        if _kind not in _exts:
+                            continue
+                        _oname = Path(str(_m.get("name") or f"file{_i}")).name
+                        _ext = Path(_oname).suffix.lower()
+                        if _ext not in _exts[_kind]:
+                            continue
+                        _b64 = str(_m.get("b64") or "")
+                        if _b64.startswith("data:") and "," in _b64:
+                            _b64 = _b64.split(",", 1)[1]
+                        try:
+                            _raw = base64.b64decode(_b64, validate=False)
+                        except Exception:
+                            continue
+                        if not _raw or len(_raw) > 25 * 1024 * 1024:
+                            continue
+                        _dest = _cdir / f"{_i}{_ext}"
+                        _dest.write_bytes(_raw)
+                        _saved_names.append(f"{_dest.name} ({_oname[:40]})")
+                _fix = _corr[:2000]
+                if _saved_names:
+                    _fix = (_fix + "\n[مرفقات توضح الغلط محفوظة في: " + ", ".join(_saved_names) + "]").strip()
                 try:
                     app_state.router.memory.save_lesson(
                         kind="correction",
                         title="تصحيح المالك على رد زميل",
                         root_cause=f"رد سابق: {str(body.get('original') or '')[:300]}",
-                        fix=_corr[:2000],
+                        fix=_fix or "انظر مرفقات الغلط المحفوظة.",
                         status="verified",
                         source_model="owner",
                         tags="owner-correction",
@@ -3476,6 +3524,137 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": True, "proposals": app_state.tool_proposals.list_proposals(), "trusted_note": TRUSTED_SOURCES_NOTE})
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 500)
+                return
+
+            if path == "/api/owner/notify":
+                # Record 32b: ZiMiL's proactive pings to the owner — owner only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تنبيهات زميل للمالك فقط."}, 403)
+                    return
+                _act = str(body.get("action") or "list")
+                try:
+                    if _act == "create":
+                        _n = app_state.notify.create(
+                            title=str(body.get("title") or ""),
+                            body=str(body.get("body") or ""),
+                            kind=str(body.get("kind") or "ask"),
+                            chat_id=str(body.get("chat_id") or ""),
+                        )
+                        self._send_json({"ok": True, "notification": _n, "pending": app_state.notify.pending_count()})
+                    elif _act == "resolve":
+                        _n = app_state.notify.resolve(int(body.get("id") or 0))
+                        self._send_json({"ok": bool(_n), "notification": _n, "pending": app_state.notify.pending_count()})
+                    else:
+                        self._send_json({"ok": True, "items": app_state.notify.list_items(limit=50), "pending": app_state.notify.pending_count()})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 500)
+                return
+
+            if path == "/api/tools/install_catalog":
+                # Record 32b: install a lifecycle-catalog tool from INSIDE ZiMiL — the tap IS the approval.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تثبيت الأدوات من الكتالوج للمالك فقط."}, 403)
+                    return
+                try:
+                    from tool_catalog import build_catalog as _bc
+
+                    _tid = str(body.get("tool_id") or body.get("id") or "").strip()
+                    _cat = _bc(app_state.registry.list_tools())
+                    _entry = None
+                    for _e in (_cat.get("available") or []):
+                        if str(_e.get("id") or "") == _tid:
+                            _entry = _e
+                            break
+                    if not _entry:
+                        self._send_json({"ok": False, "error": "الأداة مش في قائمة المتاح للتثبيت (يمكن تكون مثبّتة خلاص)."}, 404)
+                        return
+                    _prop = app_state.tool_proposals.create(**catalog_install_fields(_entry))
+                    _updated = install_proposal(app_state.tool_proposals, _prop, tools_dir=Path(config.BASE_DIR) / "data" / "tools")
+                    self._send_json({
+                        "ok": bool(_updated and _updated.get("status") == "installed"),
+                        "proposal": _updated,
+                        "catalog": _bc(app_state.registry.list_tools()),
+                        "trusted_note": TRUSTED_SOURCES_NOTE,
+                    })
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 500)
+                return
+
+            if path == "/api/reports/review":
+                # Record 32b: ZiMiL himself reviews a user report WITH its media, then
+                # presents understanding + fix options and waits for «تمام اشتغل».
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "مراجعة الشكاوى للمالك فقط."}, 403)
+                    return
+                _rep = app_state.reports.get(int(body.get("id") or 0))
+                if not _rep:
+                    self._send_json({"ok": False, "error": "البلاغ مش موجود."}, 404)
+                    return
+                _rdir = app_state.reports.report_dir(int(_rep["id"]))
+                _inv: list[str] = []
+                _vision_parts: list[str] = []
+                _mimes = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
+                for _m in (_rep.get("media") or []):
+                    if not isinstance(_m, dict):
+                        continue
+                    _fname = Path(str(_m.get("name") or "")).name
+                    _shown = str(_m.get("orig_name") or _fname or "ملف")
+                    _media_path = _rdir / _fname
+                    if _fname and _media_path.is_file():
+                        _inv.append(f"{_m.get('kind')}: {_shown} ({_m.get('size')} بايت)")
+                        _cap = 4_000_000 if str(_m.get("kind")) == "video" else 2_000_000
+                        if str(_m.get("kind")) in ("image", "video") and len(_vision_parts) < 2 and _media_path.stat().st_size <= _cap:
+                            try:
+                                from providers_extra import analyze_media_gemini
+
+                                _ans = analyze_media_gemini(
+                                    "ده مرفق في شكوى مستخدم على رد ذكاء اصطناعي. صِف بدقة بالعربية: إيه اللي ظاهر، وفين الغلط أو المشكلة بالظبط؟",
+                                    media_b64=base64.b64encode(_media_path.read_bytes()).decode("ascii"),
+                                    mime_type=_mimes.get(_media_path.suffix.lower(), "image/jpeg"),
+                                )
+                                _txt = ""
+                                if isinstance(_ans, dict):
+                                    _txt = str(_ans.get("text") or _ans.get("answer") or _ans.get("reply") or "")
+                                    if not _txt and _ans.get("ok") is False:
+                                        _txt = ""
+                                if _txt.strip():
+                                    _vision_parts.append(f"[تحليل مرفق {_shown}]\n{_txt.strip()[:1500]}")
+                            except Exception:
+                                pass
+                    else:
+                        _inv.append(f"{_m.get('kind')}: {_shown} (الملف مش موجود على الجهاز)")
+                _rprompt = (
+                    "🚩 راجِع شكوى مستخدم على أحد ردودك — بالملفات والمرفقات — وبعدين اعرض فهمك وحلّك، واستنى «تمام اشتغل» من المالك قبل أي تعديل.\n"
+                    f"المستخدم: {str(_rep.get('username') or _rep.get('user_id') or 'مستخدم')} (بلاغ رقم {_rep['id']})\n"
+                    f"ملاحظة المستخدم: {str(_rep.get('note') or '—')}\n"
+                    f"مقتطف الرد اللي اعترض عليه: {str(_rep.get('reply_excerpt') or '—')[:600]}\n"
+                    f"المرفقات: {('; '.join(_inv) if _inv else 'مفيش مرفقات')}\n"
+                    + (("\n".join(_vision_parts) + "\n") if _vision_parts else "")
+                    + "راجِع كويس وقول بالترتيب: ١) فهمت إيه من الشكوى والمرفقات؟ ٢) المشكلة فين بالظبط وحصلت ليه؟ "
+                    "٣) هنعدّل إيه وفين بالظبط؟ ٤) لو فيه أكتر من حل اعرضهم، واقترح من عندك الحل الأضمن والأذكى لو فيه فكرة أحسن. "
+                    "٥) لو محتاجين أداة جديدة (من GitHub أو منصة موثوقة) قولّي اسمها ودرجة ثقتها وقوتها وطريقة تثبيتها — ومتثبّتش حاجة غير بعد موافقة المالك."
+                )
+                try:
+                    _thread = "owner-private-reports"
+                    _payload = app_state.chats.summary_payload(uid, urole)
+                    if _thread not in {c["id"] for c in (_payload.get("chats") or [])}:
+                        app_state.chats.create_chat("🚩 مراجعة الشكاوى", user_id=uid, user_role=urole, chat_id=_thread)
+                    app_state.chats.append_message("user", _rprompt, chat_id=_thread, user_id=uid, user_role=urole)
+                    _max_hist = int(app_state.runtime_cfg.get().get("max_history") or 20)
+                    _win = app_state.chats.get_context_window(_max_hist, chat_id=_thread, user_id=uid, user_role=urole)
+                    _rctx = app_state.tool_context(
+                        allow_write=True,
+                        chat_id=_thread,
+                        user_id=uid,
+                        user_role=urole,
+                        assistant_name=app_state.auth.assistant_name(uid),
+                    )
+                    _res = app_state.router.generate(_win, _rprompt, _rctx)
+                    _meta = _meta_from_result(_res)
+                    app_state.chats.append_message("model", _res["reply"], meta=_meta, chat_id=_thread, user_id=uid, user_role=urole)
+                    self._send_json({"ok": True, "reply": _res["reply"], "chat_id": _thread})
                 except Exception as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 500)
                 return
