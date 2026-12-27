@@ -114,7 +114,7 @@
         </select>
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
-        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية ومرئية مباشرة مع ZiMiL">📞 مباشر</button>
+        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="على الخط — محادثة صوتية مباشرة مع زميل ترد عليك بصوته">📞 على الخط</button>
         <button type="button" class="arena-live-btn" id="btn-wake-word" title="تشغيل/إيقاف الاستماع الدائم: لما يشتغل قول «رد يا زميل» أو «بقولك يا زميل» بصوتك فتفتح المحادثة من غير زرار (Chrome/Edge)">👂 استماع دائم «رد يا زميل»</button>
         <button type="button" class="arena-live-btn" id="btn-tools-visible" title="كل الأدوات في مكان واحد">🧰 الأدوات</button>
       </div>
@@ -711,7 +711,7 @@
             <button class="btn-secondary" id="reset-confirm-btn" type="button" style="width:100%;margin-top:6px;">🔑 تغيير كلمة المرور ودخول</button>
           </div>
         </details>
-        <p class="small-muted" style="margin-top:4px;">الكود بيوصل من سيرفر ZiMiL على بريدك (محتاج ضبط SMTP على السيرفر مرة واحدة من Termux بأمر dooz key). الحساب مش بيشتغل قبل ما تكتب الكود — لو الكود ما وصلش، راجع ضبط SMTP واطلب كود جديد من زر «ابعت تاني». سجّل مرة واحدة بنفس الإيميل وهتلاقي محادثاتك وبياناتك على أي جهاز تاني. 🧠 إزاي بيتعلم زميل من كل المستخدمين بأمان؟ شوف صفحة «العقل المشترك» من القائمة.</p>
+        <p class="small-muted" style="margin-top:4px;">الكود بيوصل من سيرفر ZiMiL على بريدك (محتاج ضبط SMTP على السيرفر مرة واحدة من Termux بأمر dooz key). الحساب مش بيشتغل قبل ما تكتب الكود — لو الكود ما وصلش، راجع ضبط SMTP واطلب كود جديد من زر «ابعت تاني». سجّل مرة واحدة بنفس الإيميل وهتلاقي محادثاتك وبياناتك على أي جهاز تاني.</p>
       </div>
       <div class="card" id="zimil-server-card" style="display:none;margin-top:8px;">
         <strong style="font-size:0.86rem;">📱 الأبلكيشن — عنوان سيرفر ZiMiL</strong>
@@ -780,11 +780,13 @@
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
-        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (16)</button>
+        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (17)</button>
         <button class="zimil-tab" data-ztab="skills" type="button">المهارات</button>
         <button class="zimil-tab" data-ztab="audit" type="button">مراجعة دورية</button>
         <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>
         <button class="zimil-tab" data-ztab="profile" type="button">أسلوبي التلقائي</button>
+        <button class="zimil-tab zimil-owner-only" data-ztab="ownerchat" type="button">💬 أنا وزميلي</button>
+        <button class="zimil-tab zimil-owner-only" data-ztab="rules" type="button">📜 القواعد</button>
         <button class="zimil-tab" data-ztab="radar" type="button">رادار النماذج</button>
         <button class="zimil-tab" data-ztab="bench" type="button">أداء المشروع</button>
         <button class="zimil-tab" data-ztab="connect" type="button">حساباتي</button>

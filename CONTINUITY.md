@@ -308,3 +308,86 @@ Fahd's review of the proof before merge. All items verified by
 - A new raise in `auth.authenticate` must be caught at EVERY caller — the
   login handler now maps `EMAIL_UNVERIFIED` to guidance without burning a
   lockout failure.
+
+---
+
+## Record 32 — Rules office + الظابط, owner-private chat, reports,
+## tool proposals/install, five dev tools, hide Shared Mind from users
+
+Fahd directives (annotated screenshots + voice/text requirements), all
+implemented on branch `arena/b2e7a0ed-dooz-mind-smart` (PR #15 stays OPEN
+until his merge approval; HEAD before this record `a3c49bc`):
+
+1. **الظابط (rules/guardian agent):** new roster agent (17 وكيلاً total now)
+   in `agents.py` — reviews ALL agents' work against owner rules, reminds
+   everyone of old/new/future rules, corrects violators, and reviews
+   himself. Keyword dispatch `_RULES_WORDS` → specialist `zabit`.
+2. **Rules office:** `rules_guard.py` `RulesStore` (table `owner_rules`,
+   8 categories: القواعد والانضباط/الردود والأخطاء/الأمان والخصوصية/
+   الذاكرة والتعلم/الأدوات والتثبيت/الصوت والبصمة/الواجهة والتصميم/عام).
+   Owner add/edit/delete via `/api/rules` (owner-only) + hub tab «📜
+   القواعد». Active rules are injected into every system prompt
+   (`active_prompt_block`, grouped, ≤4000 chars) as internal standing
+   rules. `suggest_category()` infers category from Arabic/EN keywords.
+3. **Owner-private chat «أنا وزميلي»:** hub tab `data-ztab=ownerchat`
+   (owner-only) → `window.zimilOpenOwnerChat` creates a chat with
+   `chat_id=owner-private-*` (server accepts only for owner). Router
+   appends `PRIVATE_OWNER_BLOCK`: teach-back in 3 parts (فهمت إيه/هنعمل
+   إيه/انتظر موافق) + optional separate suggestion; execution only after
+   approval, with Termux commands/GitHub links when needed. Owner-chat
+   turns force `confirm_needed`. Server guard: any `owner-*` chat_id from
+   non-owner → 403.
+4. **Strict clean replies:** `_clean_reply_text()` strips control/garbled
+   chars from every final reply. Owner correction from anywhere:
+   «✏️ إصلاح من المالك» button under every reply →
+   `/api/owner/corrections` saves a verified `correction` lesson.
+5. **Per-reply report button:** «🚩 بلاغ عن مشكلة في الرد ده» on EVERY
+   assistant reply → `/api/reports/create` (logged-in users; screenshots
+   open, video ≤5 min flagged client-side, voice/text notes). Media saved
+   under `data/reports/<id>/`; owner lists them in the rules tab and opens
+   files via owner-only `GET /api/reports/file` (path-traversal safe).
+6. **Mic + live everywhere, short live name:** live button relabeled
+   «📞 على الخط» (was the long مباشر label) with modern gradient styling;
+   per-reply action buttons styled to match.
+7. **Shared Mind hidden from users:** user-facing benefit explanation
+   removed from register card; coaches.html explainer now owner-only
+   (`#sb-benefit-owner`, shown only when `/api/auth/status` says owner).
+   It keeps silently learning from chats; review/control is owner-side.
+8. **Tool suggestion/install system:** `tool_catalog.py` tools carry
+   `trust_ar` + `strength_pct` (poppler 95 / imagemagick 92 / ffmpeg 97 /
+   tesseract 88 / numpy 96 / git 99). `ToolProposalsStore` +
+   `/api/tools/proposals` (owner-only): proposals carry full details
+   (what/why/strength%/type repo|pkg|pip/source URL/install cmd/probe/
+   trust). `install_proposal`: repo kinds are `git clone --depth 1` ONLY
+   (code never executed); pkg/pip kinds require allow-listed
+   `pkg install`/`pip install` prefixes; probe verifies after install.
+   States split: proposed/installed/failed (with result_ar problem +
+   fix). Bench tab proposals UI under the lifecycle catalog card.
+9. **Five Claude-Code-style tools** (`tools/builtin.py`, registry 25→30):
+   `file_edit` (unique find/replace or replace_all, workspace_write),
+   `grep_search` (regex, ext allowlist, ≤50 hits, sensitive paths
+   skipped), `glob_files` (fnmatch, ≤100), `text_diff` (unified diff,
+   file+new_text mode), `terminal_exec` (owner-only, deny-list incl.
+   mkfs/shutdown/curl|sh/.ssh, 30s timeout, workspace_write).
+10. **Style memory:** `infer_profile_from_message` now also learns emoji
+    density + formal tone; profile already injected per-user into every
+    system prompt (text/voice/live share the same store).
+11. **Cross-chat memory:** episodic lessons (`kind=episode`,
+    tags=`episode:<user_id>`) saved when a turn carries media or is long
+    (>400 chars), plus a system-prompt note that memory spans ALL chats
+    (text/voice/live/media/files) while each new chat starts clean
+    topic-wise. ChatStore messages hold attachments metadata for recall.
+12. **SW cache** `zimil-v2.6.7`; tools_count pin 30; roster pins 17
+    (README/directive/dooz.sh living docs updated); `rules_guard.py`
+    registered in `scripts/zimil_tree.py`. Tests: `tests/test_record32.py`
+    (17 tests) — zabit routing, RulesStore CRUD/prompt block, ReportsStore
+    media, proposals deny-list (never runs), five tools incl. permission
+    gates, clean-reply filter, teach-back block.
+
+### Process lessons (Record 32)
+- Sandbox-sensitive paths (`data/`) block even test fixtures — the five
+  tools' own tests use a throwaway `_r32tmp/` folder cleaned in tearDown.
+- Roster-count pins live in many files (tests + README + directive +
+  dooz.sh + CONTINUITY); grep ALL of them in the same commit or CI-red.
+- Keep historical SW comment `(v2.6.1)` — a legacy test pins it; only
+  CACHE_NAME moves per record.

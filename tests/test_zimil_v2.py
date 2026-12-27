@@ -40,7 +40,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 16)
+        self.assertEqual(len(agents.AGENT_ROSTER), 17)
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -168,7 +168,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 25)
+        self.assertEqual(len(names), 30)
         self.assertIn("design_check", names)
         self.assertIn("generate_image", names)
 
@@ -243,7 +243,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         from tools.registry import ToolRegistry
 
         # 13 agents including المِستر, مرايا, HR أفندي, غربال, and مختبرجي
-        self.assertEqual(len(AGENT_ROSTER), 16)
+        self.assertEqual(len(AGENT_ROSTER), 17)
         for aid in ("mohaqqeqko", "nafsangy", "hr_modarreb", "moragaa", "mokhtabargy"):
             self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
@@ -333,11 +333,11 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
         self.assertEqual(health["version"], "2.6.0")
-        self.assertEqual(health["tools_count"], 25)
+        self.assertEqual(health["tools_count"], 30)
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 16)
+        self.assertEqual(len(ag["agents"]), 17)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -797,7 +797,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self._req("POST", "/api/agents/attempt", {"agent_id": "mohandisko", "ok_first_try": True, "attempts": 1})
         st_lb, lb = self._req("GET", "/api/agents/leaderboard")
         self.assertEqual(st_lb, 200)
-        self.assertEqual(len(lb["items"]), 16)
+        self.assertEqual(len(lb["items"]), 17)
         self.assertGreaterEqual(len(lb["coaching_queue"]), 1)
 
         # 3) Multi-gender Arabic/English voice preset catalog incl. Sherpa-ONNX option
@@ -875,7 +875,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.6.6", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.6.7", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1616,7 +1616,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_VERSION, "2.6.0")
-        self.assertEqual(len(agents.AGENT_ROSTER), 16)
+        self.assertEqual(len(agents.AGENT_ROSTER), 17)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "meezan")
 
@@ -1718,7 +1718,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/arena/board", timeout=5) as r:
             bd = json.loads(r.read().decode("utf-8"))
         self.assertTrue(bd["ok"])
-        self.assertEqual(len(bd["board"]), 16)
+        self.assertEqual(len(bd["board"]), 17)
 
     def test_v242_unified_commands_logo_cleanup_android_and_mirsaad(self) -> None:
         import agents
@@ -2031,7 +2031,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
 
         # 1) 15th specialist بنّاء exists & routes website/app/game/desktop requests cleanly
-        self.assertEqual(len(agents.AGENT_ROSTER), 16)
+        self.assertEqual(len(agents.AGENT_ROSTER), 17)
         b = agents.get_agent("bannaa")
         self.assertEqual(b["name"], "بنّاء")
         routed = agents.assign_agents("اعمل لعبة 2D احترافية")
@@ -2194,7 +2194,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("generate_android_icons.py", Path(".github/workflows/build-apk.yml").read_text(encoding="utf-8"))
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("arena-clean", idx)
-        self.assertIn("الوكلاء (16)", idx)
+        self.assertIn("الوكلاء (17)", idx)
         self.assertIn('id="zmode-select"', idx)
         zv = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
         self.assertIn("fetch('/chat'", zv)
@@ -2237,7 +2237,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertFalse(evaluate_wake_intent("hey zimil")["should_reply"])
 
         # 2) Agent #16 `موزّع` (`music_studio.py`): Draft -> Approval Gate -> Real WAV + Suno prompt
-        self.assertEqual(len(AGENT_ROSTER), 16)
+        self.assertEqual(len(AGENT_ROSTER), 17)
         self.assertEqual(assign_agents("اعمل اغنية رومانسية عن السفر")["specialist"]["id"], "muzawzea")
         self.assertGreaterEqual(len(list_music_genres()), 12)
         with tempfile.TemporaryDirectory() as td:

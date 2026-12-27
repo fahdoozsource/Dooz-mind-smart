@@ -22,6 +22,16 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "يستقبل طلبك، يفهم السياق ويصحّح الحروف الغلط تلقائياً، يتأكد من فهمه في المهام الحساسة فقط، ويوجه الطلب للمكتب الصحيح.",
     },
     {
+        "id": "zabit",
+        "name": "الظابط",
+        "role": "مراقب القواعد والانضباط على كل الوكلاء والمهام",
+        "office": "مكتب الظابط — مراجعة القواعد",
+        "boundaries": "يراجع كل المهام والأوامر والردود مقابل قواعد المالك (القديمة والجديدة والمستقبلية) وينبّه المخالف فوراً ويذكّر الجميع بالقواعد باستمرار حتى لا ينساها أحد — لا يكتب كوداً ولا ينفّذ مهام تنفيذية، ويراجع نفسه بنفس القواعد قبل أي تسليم.",
+        "icon": "🎖️",
+        "color": "#f59e0b",
+        "description": "ضابط الانضباط: بيفتّش على شغل الوكلاء كلهم خطوة بخطوة، ويتأكد إن كل واحد ماشي على قواعده بالظبط، ويصحّح أي خروج عن القاعدة في حينه.",
+    },
+    {
         "id": "modakikko",
         "name": "مرصاد",
         "role": "مراجع فائق الصرامة والذكاء في كل المجالات (بشر، حيوان، طبيعة، دين، علوم، كود، أمان) قبل التسليم",
@@ -212,6 +222,7 @@ _BENCH_WORDS = ("اختبار سرعة", "اختبار جودة", "benchmark", "
 _MEMORY_WORDS = ("ذاكرة", "تفتكر", "تعلم", "اتعلم", "درس", "تذكر", "memory", "lesson", "remember", "ذات نفسي")
 _SEC_WORDS = ("أمان", "امان", "نسخ احتياطي", "درايف", "drive", "backup", "ثغرة", "مفتاح", "توكن", "token", "security", "حساب")
 _LINK_WORDS = ("افتح", "شغل", "اربط", "تطبيق", "أداة", "اداة", "تثبيت", "open", "install", "plugin", "termux", "remotion", "huggingface")
+_RULES_WORDS = ("قاعدة", "قواعد", "الظابط", "انضباط", "قوانينك", "rules", "rule book")
 _LAW_WORDS = ("قانون", "محامي", "محامى", "عقد", "عقود", "حقوق", "قضية", "محكمة", "دستور", "قانون العمل", "مادة قانون", "نزاع", "شرط جزائي", "contract", "legal", "law", "lawyer", "rights", "gdpr", "privacy policy", "copyright")
 _BUILDER_WORDS = ("اعمل موقع", "اعمل لعبة", "اعمل لعبه", "ابني موقع", "ابني لعبة", "ابني تطبيق", "اعمل تطبيق", "برنامج كمبيوتر", "صفحة هبوط", "متجر الكتروني", "متجر إلكتروني", "build website", "build app", "build game", "desktop app", "landing page", "phaser", "godot", "tauri", "بنّاء", "بناء")
 _MUSIC_WORDS = ("أغنية", "اغنية", "اعمل اغنيه", "مهرجان", "مهرجانات", "شعبي", "تلحين", "موزع", "موزّع", "موسيقى", "ميوزك", "راب", "سولو", "suno", "song", "music", "lyrics", "compose")
@@ -234,6 +245,8 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         specialist = "moragaa"
     elif any(w in low for w in _BENCH_WORDS):
         specialist = "mokhtabargy"
+    elif any(w in low for w in _RULES_WORDS):
+        specialist = "zabit"
     elif any(w in low for w in _LAW_WORDS):
         specialist = "meezan"
     elif any(w in low for w in _BUILDER_WORDS):
