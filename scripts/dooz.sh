@@ -137,6 +137,9 @@ case "$CMD" in
     bash scripts/stop.sh
     echo "[OK] Stopped Zimil server, tg-poll, cloudflared tunnel, watchdog & released wake-lock."
     ;;
+  rest|reset)
+    python3 scripts/owner_reset_cli.py "${2:-}" "${3:-}"
+    ;;
   eco)
     mkdir -p data
     touch data/.eco_mode
@@ -367,7 +370,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz tg-link         Show clear Telegram Bot link + QR code immediately
   dooz theme           Show ZiMiL brand theme colors (read-only)
   dooz logo            Save ZiMiL logo straight to Phone Downloads (/sdcard/Download)
-  dooz arena           Show 16-agent Ranks & Probation scoreboard right in Termux
+  dooz arena           Show 17-agent Ranks & Probation scoreboard right in Termux
   dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
   dooz trends [EG|tech] Live trends & search-intent radar (alias: zimil trends)
   dooz wake "<text>"   Test strict wake-word filter (رد يا زميل / بقول لك يا زميل only)

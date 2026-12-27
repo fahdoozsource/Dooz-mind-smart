@@ -505,22 +505,23 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         # receiving the reset code proved ownership of the inbox
         self.assertTrue(self.auth.user_by_email("resetme@example.com")["email_verified"])
 
-    def test_http_register_without_smtp_logs_in_directly(self) -> None:
+    def test_http_register_without_smtp_stays_pending(self) -> None:
+        # Record 31 (Fahd): without SMTP no code can arrive, so the account
+        # stays PENDING — no session is ever issued before the emailed code.
         with tempfile.TemporaryDirectory() as td:
             server, thread, req = self._boot(td)
             try:
                 st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "owner-secret-1"})
                 self.assertEqual(st, 200, body)
                 st, body, cks = req("/api/auth/register", {"email": "newphone@example.com", "password": "member-pass-9", "accept_terms": True})
-                self.assertEqual(st, 200, body)
-                self.assertTrue(body.get("ok"), body)
-                self.assertFalse(body.get("needs_verification"), body)
-                self.assertTrue(body.get("unverified_no_smtp"), body)
-                self.assertTrue(cks, "expected a session cookie")
-                # login by the email works right away (new-phone identity)
+                self.assertEqual(st, 503, body)
+                self.assertFalse(body.get("ok"), body)
+                self.assertFalse(body.get("mail_sent"), body)
+                self.assertFalse(cks, "no session cookie may be issued before verification")
+                # login is gated until the inbox code is verified
                 st, body, _ = req("/api/auth/login", {"username": "newphone@example.com", "password": "member-pass-9"})
-                self.assertEqual(st, 200, body)
-                self.assertTrue(body.get("ok"), body)
+                self.assertFalse(body.get("ok"), body)
+                self.assertTrue(body.get("needs_verification"), body)
             finally:
                 server.shutdown(); server.server_close(); thread.join(timeout=5)
 

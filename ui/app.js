@@ -47,7 +47,7 @@
         models: [],
         activeModel: '',
         voiceOut: false,
-        ttsModel: 'gemini-3.8-flash-lite-tts',
+        ttsModel: 'gemini-3.8-flash-tts',
         ttsVoice: 'Kore',
         ttsStyle: 'msa_modern',
         ttsConfigured: false,
@@ -693,6 +693,123 @@
           row.appendChild(checkin);
         }
 
+        // Record 32: per-reply report (every reply) + owner correction-from-anywhere box.
+        if (role !== 'user') {
+          const actRow = document.createElement('div');
+          actRow.className = 'zmsg-actions';
+          const repBtn = document.createElement('button');
+          repBtn.type = 'button';
+          repBtn.className = 'zmsg-act-btn';
+          repBtn.textContent = '🚩 بلاغ عن مشكلة في الرد ده';
+          const corrBtn = document.createElement('button');
+          corrBtn.type = 'button';
+          corrBtn.className = 'zmsg-act-btn';
+          corrBtn.textContent = '✏️ إصلاح من المالك';
+          const form = document.createElement('div');
+          form.className = 'zmsg-form';
+          form.style.display = 'none';
+          const ta = document.createElement('textarea');
+          ta.rows = 2;
+          ta.placeholder = 'اشرح المشكلة أو التصحيح بالعامية المصرية…';
+          const fRow = document.createElement('div');
+          fRow.className = 'zmsg-form-row';
+          const fileInp = document.createElement('input');
+          fileInp.type = 'file';
+          fileInp.accept = 'image/*,video/*,audio/*';
+          fileInp.multiple = true;
+          fileInp.style.display = 'none';
+          const attachBtn = document.createElement('button');
+          attachBtn.type = 'button';
+          attachBtn.className = 'zmsg-act-btn';
+          attachBtn.textContent = '📎 إرفاق صورة / فيديو / صوت';
+          const sendBtn = document.createElement('button');
+          sendBtn.type = 'button';
+          sendBtn.className = 'zmsg-act-btn';
+          sendBtn.textContent = 'إرسال';
+          const hint = document.createElement('span');
+          hint.style.fontSize = '.72rem';
+          hint.style.opacity = '.8';
+          hint.textContent = 'الفيديو حتى ٥ دقائق • الصور مفتوحة';
+          fRow.appendChild(fileInp);
+          fRow.appendChild(attachBtn);
+          fRow.appendChild(sendBtn);
+          fRow.appendChild(hint);
+          form.appendChild(ta);
+          form.appendChild(fRow);
+          const toB64 = (f) => new Promise((res, rej) => {
+            const rd = new FileReader();
+            rd.onload = () => res(String(rd.result || ''));
+            rd.onerror = rej;
+            rd.readAsDataURL(f);
+          });
+          const readMedia = async (files) => {
+            const out = [];
+            for (const f of Array.from(files || []).slice(0, 6)) {
+              const kind = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : 'audio';
+              if (kind === 'video' && f.duration && f.duration > 300) {
+                hint.textContent = '⚠️ الفيديو أطول من ٥ دقائق — قصّره الأول';
+                continue;
+              }
+              out.push({ kind, name: f.name, b64: await toB64(f) });
+            }
+            return out;
+          };
+          repBtn.onclick = () => {
+            form.style.display = form.style.display === 'none' ? '' : 'none';
+            ta.placeholder = 'اشرح المشكلة اللي ظهرت في الرد ده (لقطة شاشة / فيديو / ملاحظة)…';
+            ta.focus();
+          };
+          corrBtn.onclick = () => {
+            form.style.display = form.style.display === 'none' ? '' : 'none';
+            ta.placeholder = 'اكتب التصحيح — زميل هيحفظه كدرس وميكررهوش…';
+            ta.focus();
+          };
+          attachBtn.onclick = () => fileInp.click();
+          sendBtn.onclick = async () => {
+            const note = ta.value.trim().slice(0, 2000);
+            const media = await readMedia(fileInp.files);
+            if (!note && !media.length) { hint.textContent = 'اكتب ملاحظة أو ارفق ملف الأول'; return; }
+            const mode = (repBtn.onclick && form.dataset.mode) || '';
+            sendBtn.disabled = true;
+            try {
+              if (corrBtn.dataset.on === '1') {
+                const cr = await apiFetch('/api/owner/corrections', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ original: String(content || '').slice(0, 800), correction: note, media }),
+                });
+                const cd = await cr.json().catch(() => ({}));
+                if (!cd.ok) throw new Error(cd.error || 'فشل الحفظ');
+                hint.textContent = cd.message || '✅ اتحفظ التصحيح';
+              } else {
+                const rr = await apiFetch('/api/reports/create', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    chat_id: state.chatId || '',
+                    reply_excerpt: String(content || '').slice(0, 600),
+                    note,
+                    media,
+                  }),
+                });
+                const rd = await rr.json().catch(() => ({}));
+                if (!rd.ok) throw new Error(rd.error || 'فشل الإرسال');
+                hint.textContent = '✅ اتسجل البلاغ — المالك هيشوفه';
+              }
+              form.style.display = 'none';
+            } catch (err) {
+              hint.textContent = '⚠️ ' + (err && err.message ? err.message : 'حصلت مشكلة');
+              sendBtn.disabled = false;
+            }
+          };
+          repBtn.addEventListener('click', () => { corrBtn.dataset.on = ''; });
+          corrBtn.addEventListener('click', () => { corrBtn.dataset.on = '1'; });
+          actRow.appendChild(repBtn);
+          actRow.appendChild(corrBtn);
+          row.appendChild(actRow);
+          row.appendChild(form);
+        }
+
         chatBox.appendChild(row);
         chatBox.scrollTop = chatBox.scrollHeight;
         return { row, bubble, footer };
@@ -1177,7 +1294,7 @@
         if (typeof MediaRecorder === 'undefined') { bioStatus('متصفحك ما يدعمش التسجيل الصوتي (MediaRecorder) — جرّب Chrome أو Edge الحديث.'); bioState.busy = false; return; }
         try {
           if (!bioState.token) await bioStart(bioState.action);
-          if (bioState.faceEnrolled && !bioState.faceOk) { bioStatus('📷 الكاميرا أولاً يا فهد — أكّد بيها وبعدين نسجّل صوتك.'); return; }
+          if (bioState.faceEnrolled && !bioState.faceOk) { bioStatus('📷 الكاميرا أولاً يا زميل — أكّد بيها وبعدين نسجّل صوتك.'); return; }
           let stream = bioState.stream;
           let ownStream = false;
           if (!(stream && stream.getAudioTracks && stream.getAudioTracks().length)) {
@@ -1438,6 +1555,72 @@
         });
       })();
 
+      // Record 32c: stop-anytime + resume-from-checkpoint (strict owner rule).
+      const stopGenBtn = el('btn-stop-gen');
+      const setStopUI = (on) => { if (stopGenBtn) stopGenBtn.style.display = on ? '' : 'none'; };
+      if (stopGenBtn) stopGenBtn.onclick = async () => {
+        try {
+          await apiFetch('/api/chat/stop', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: state.chatId || '' }),
+          });
+        } catch (_) {}
+        toast('⏹ بنوقف زميل عند أقرب نقطة آمنة وهنحفظ مكان المهمة…');
+      };
+      const resumePausedChat = async (instruction) => {
+        try {
+          const res = await apiFetch('/api/chat/resume', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: state.chatId || '', instruction: instruction || '' }),
+          });
+          const d = await res.json().catch(() => ({}));
+          if (d.reply) addMessageElement('model', d.reply);
+          await loadChats(false);
+          toast(d.stopped ? '⏸️ وقفت تاني واتحفظ مكانها' : '✅ كملت المهمة من مكان ما وقفت بالظبط');
+        } catch (_) {
+          toast('⚠️ تعذر الاستئناف دلوقتي');
+        }
+        checkPausedBanner();
+      };
+      let _pausedSeenTs = 0;
+      const checkPausedBanner = async () => {
+        try {
+          if (!state.chatId || state.sending) return;
+          const res = await apiFetch('/api/chat/checkpoint?chat_id=' + encodeURIComponent(state.chatId));
+          const d = await res.json().catch(() => ({}));
+          const cp = d.checkpoint;
+          let banner = el('zimil-paused-banner');
+          if (!cp) { if (banner) banner.remove(); return; }
+          if (_pausedSeenTs === cp.updated_at && banner) return;
+          _pausedSeenTs = cp.updated_at;
+          if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'zimil-paused-banner';
+            banner.className = 'zimil-paused-banner';
+            chatBox.prepend(banner);
+          }
+          banner.innerHTML = '';
+          const _t = document.createElement('span');
+          _t.textContent = '⏸️ فيه مهمة واقفة محفوظة: ' + String(cp.prompt || '').slice(0, 80);
+          const _b = document.createElement('button');
+          _b.type = 'button';
+          _b.className = 'meta-action';
+          _b.textContent = '▶ كمّل من مكان ما وقف';
+          _b.onclick = () => { banner.remove(); resumePausedChat(''); };
+          const _x = document.createElement('button');
+          _x.type = 'button';
+          _x.className = 'meta-action';
+          _x.textContent = 'إخفاء';
+          _x.onclick = () => banner.remove();
+          banner.appendChild(_t);
+          banner.appendChild(_b);
+          banner.appendChild(_x);
+        } catch (_) {}
+      };
+      setInterval(checkPausedBanner, 20000);
+
       async function sendMessage() {
         const text = promptInput.value.trim();
         if (!text || state.sending) return;
@@ -1448,7 +1631,7 @@
           addMessageElement('user', text);
           const gMode = guestSwitch.mode;
           if (gMode === 'off' && state.guestMode && state.guestMode.active) {
-            addMessageElement('model', '🔓 تمام يا فهد — فك قفل وضع الضيف محتاج تأكيد بصمتك (الكاميرا والصوت بيفتحوا دلوقتي).');
+            addMessageElement('model', '🔓 تمام يا زميل — فك قفل وضع الضيف محتاج تأكيد بصمتك (الكاميرا والصوت بيفتحوا دلوقتي).');
           } else if (guestSwitch.scopes && guestSwitch.scopes.length) {
             const gNames = { chat: 'المحادثة', voice: 'الصوت المباشر', memory: 'الذاكرة والدروس', tools: 'الأدوات', pages: 'الصفحات' };
             addMessageElement('model', '🔒 فهمت من كلامك: اللي معاه التليفون هيقدر يستخدم بس: ' + guestSwitch.scopes.map((s) => gNames[s] || s).join('، ') + ' — وأي حاجة تانية ممنوعة. حدّدتهم لك في إعدادات المالك ← «وضع الضيف» تحت — دوس زر التفعيل وأكّد ببصمتك (كاميرا+صوت) وهيشتغل على طول.');
@@ -1474,13 +1657,13 @@
             return;
           }
           if (ownerSwitch === 'reset') {
-            addMessageElement('model', '♻️ تمام يا فهد — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، وبعدين كود الإيميل، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت.');
+            addMessageElement('model', '♻️ تمام يا زميل — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، وبعدين كود الإيميل، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت.');
             openModal('modal-auth');
             await bioStart('owner_reset');
             const resetBtn = el('owner-reset-btn'); if (resetBtn) resetBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
           }
-          addMessageElement('model', '🔑 تمام يا فهد — اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض ويتأكدوا مع بعض، وهيتفعّل فوراً.');
+          addMessageElement('model', '🔑 تمام يا زميل — اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض ويتأكدوا مع بعض، وهيتفعّل فوراً.');
           const phraseCard = el('owner-phrase-card'); if (phraseCard) phraseCard.style.display = '';
           openModal('modal-auth');
           await bioStart('owner_on');
@@ -1493,6 +1676,7 @@
 
         state.sending = true;
         sendBtn.disabled = true;
+        setStopUI(true);
         promptInput.value = '';
         autoGrow();
 
@@ -1575,6 +1759,12 @@
                 speakEgyptian(accumulated, false);
                 zimilHealthFailures = 0;
                 zimilShowOfflineBanner(false);
+              } else if (eventName === 'stopped') {
+                accumulated = payload.reply || accumulated;
+                botRef.bubble.dataset.raw = accumulated;
+                renderMarkdownSafe(botRef.bubble, accumulated);
+                if (liveSteps.length) upsertStepsBox(botRef.row, botRef.bubble, liveSteps, false);
+                toast('⏸️ اتحفظ مكان المهمة — ابعت «كمّل» أو أي تعديل وهكمل من مكان ما وقفت');
               } else if (eventName === 'error') {
                 throw new Error(payload.error || 'خطأ غير متوقع');
               }
@@ -1598,6 +1788,7 @@
         } finally {
           state.sending = false;
           sendBtn.disabled = false;
+          setStopUI(false);
           chatBox.scrollTop = chatBox.scrollHeight;
         }
       }
@@ -1754,6 +1945,46 @@
         closeAll();
         toast('تم فتح صفحة جديدة مستقلة (بدون مستودع مرتبط)');
       }
+
+      // Record 32: owner-private chat «أنا وزميلي» (owner-only, chat_id owner-*).
+      window.zimilOpenOwnerChat = async () => {
+        const cid = 'owner-private-' + Date.now();
+        await apiFetch('/api/chats/new', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: cid, title: '💬 أنا وزميلي' }),
+        });
+        state.githubRepo = '';
+        state.ghBrowsePath = '';
+        state.ghBrowseBranch = '';
+        state.ghActiveFilePath = '';
+        if (el('gh-browser-card')) el('gh-browser-card').style.display = 'none';
+        if (el('gh-file-card')) el('gh-file-card').style.display = 'none';
+        if (el('gh-repo-input')) el('gh-repo-input').value = '';
+        await loadChats(true);
+        closeAll();
+        toast('💬 غرفة «أنا وزميلي» الخاصة اتفتحت — كلامك هنا بينك وبين زميل بس');
+      };
+
+      // Record 32b: open (or create) a FIXED owner thread by id — e.g. reports review room.
+      window.zimilOpenThread = async (chatId, title) => {
+        const hdrs = { 'Content-Type': 'application/json' };
+        let sw = await (await apiFetch('/api/chats/switch', { method: 'POST', headers: hdrs, body: JSON.stringify({ id: chatId }) })).json().catch(() => ({}));
+        if (sw.active_id && sw.active_id !== chatId) {
+          await apiFetch('/api/chats/new', { method: 'POST', headers: hdrs, body: JSON.stringify({ chat_id: chatId, title: title || chatId }) });
+          sw = await (await apiFetch('/api/chats/switch', { method: 'POST', headers: hdrs, body: JSON.stringify({ id: chatId }) })).json().catch(() => ({}));
+        }
+        state.githubRepo = '';
+        state.ghBrowsePath = '';
+        state.ghBrowseBranch = '';
+        state.ghActiveFilePath = '';
+        if (el('gh-browser-card')) el('gh-browser-card').style.display = 'none';
+        if (el('gh-file-card')) el('gh-file-card').style.display = 'none';
+        if (el('gh-repo-input')) el('gh-repo-input').value = '';
+        await loadChats(true);
+        closeAll();
+        toast('💬 اتفتحت الغرفة الخاصة');
+      };
 
       async function loadModels() {
         try {
@@ -2584,7 +2815,7 @@
           el('set-directive').value = data.system_directive || '';
           el('set-directive').readOnly = !data.can_edit_directive;
           state.voiceOut = Boolean(data.voice_enabled);
-          state.ttsModel = data.tts_model || 'gemini-3.8-flash-lite-tts';
+          state.ttsModel = data.tts_model || 'gemini-3.8-flash-tts';
           state.ttsVoice = data.tts_voice || 'Kore';
           state.ttsStyle = data.tts_style || 'msa_modern';
           state.ttsConfigured = Boolean(data.tts_configured);
@@ -2834,7 +3065,8 @@
           if (el('auth-setup-box')) el('auth-setup-box').style.display = (!d.has_owner && state.isOwner) ? 'flex' : 'none';
           if (el('auth-users-box')) el('auth-users-box').style.display = (d.has_owner && state.isOwner) ? 'flex' : 'none';
           if (el('logout-btn')) el('logout-btn').style.display = (d.auth_mode === 'session' || d.auth_mode === 'token') ? '' : 'none';
-          if (el('owner-phrase-card')) el('owner-phrase-card').style.display = d.passphrase_set ? '' : 'none';
+          if (el('owner-phrase-card')) el('owner-phrase-card').style.display = (d.passphrase_set && state.isOwner) ? '' : 'none';
+          if (el('auth-token-details')) el('auth-token-details').style.display = state.isOwner ? '' : 'none';
           if (el('owner-device-status')) {
             el('owner-device-status').textContent = d.device_challenge
               ? 'جهاز جديد — اكتب كلمة التعرف'
@@ -2984,7 +3216,7 @@
         el('auth-phrase-input').value = '';
         el('auth-err').textContent = '';
         closeAll();
-        toast('تم التعرف — أهلاً بك يا فهد 👑');
+        toast('تم التعرف — أهلاً بك يا زميل 👑');
         await boot();
       };
       el('add-user-btn').onclick = async () => {
@@ -3134,7 +3366,7 @@
         state.ttsVoice = el('set-tts-voice').value;
         state.ttsStyle = el('set-tts-style').value;
         const sample = state.ttsStyle === 'egyptian_soft'
-          ? 'أهلاً يا فهد، دي تجربة للصوت المصري الهادئ.'
+          ? 'أهلاً يا زميل، دي تجربة للصوت المصري الهادئ.'
           : 'مرحباً فهد، هذه تجربة للصوت العربي الحديث باللغة الفصحى الواضحة.';
         speakEgyptian(sample, true, el('test-tts-btn'));
       };
