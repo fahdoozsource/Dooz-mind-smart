@@ -114,9 +114,10 @@
         </select>
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
-        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="محادثة صوتية ومرئية مباشرة مع ZiMiL">📞 مباشر</button>
+        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="تعالي ندردش — محادثة صوتية مباشرة مع زميل ترد عليك بصوته">📞 تعالي ندردش</button>
         <button type="button" class="arena-live-btn" id="btn-wake-word" title="تشغيل/إيقاف الاستماع الدائم: لما يشتغل قول «رد يا زميل» أو «بقولك يا زميل» بصوتك فتفتح المحادثة من غير زرار (Chrome/Edge)">👂 استماع دائم «رد يا زميل»</button>
         <button type="button" class="arena-live-btn" id="btn-tools-visible" title="كل الأدوات في مكان واحد">🧰 الأدوات</button>
+        <button type="button" class="arena-live-btn zimil-owner-only" id="btn-owner-bell" title="تنبيهات زميل ليك — لما يفكّر في حاجة وعايز يكلمك فيها">🔔<span id="zbell-badge" class="zbell-badge" style="display:none;"></span></button>
       </div>
 
       <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
@@ -236,6 +237,9 @@
         </button>
         <button class="send-btn zimil-send-circle" id="send-btn" type="button" title="إرسال" aria-label="إرسال">
           <svg class="svg-ico" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>
+        </button>
+        <button class="send-btn" id="btn-stop-gen" type="button" title="أوقف زميل هنا — هيحفظ مكان المهمة بالظبط وتقدر تكملها بعدين أو تبعتله تعديل يكمل معاه" aria-label="إيقاف" style="display:none;">
+          <svg class="svg-ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
         </button>
       </div>
     </div>
@@ -673,7 +677,7 @@
       <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول</h2>
       <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم أو الإيميل" dir="ltr" autocomplete="username">
       <input class="field-input" id="auth-pass-input" type="password" placeholder="كلمة المرور" dir="ltr" autocomplete="current-password">
-      <details class="auth-adv-details" id="auth-token-details">
+      <details class="auth-adv-details" id="auth-token-details" style="display:none;">
         <summary>دخول متقدم برمز API (اختياري)</summary>
         <input class="field-input" id="auth-token-input" type="password" placeholder="رمز DOOZ_ACCESS_TOKEN إن كان مفعّلاً في .env" dir="ltr" style="width:100%;margin-bottom:5px;">
         <p class="small-muted">لا تحتاج هذا الحقل عند الدخول باسم المستخدم وكلمة المرور. يُستخدم فقط إذا فعّلت المتغير <span class="inline-code">DOOZ_ACCESS_TOKEN</span> داخل ملف <span class="inline-code">.env</span>.</p>
@@ -685,7 +689,7 @@
         <p class="small-muted">كلمة التعرف تُكتب هنا كتابةً فقط — صوتك للتأكيد من بصمتك (تقول أي حاجة)، مش لقول الكلمة. ولا حاجة بتتحفظ على الجهاز.</p>
       </div>
       <div class="card" id="email-register-card" style="margin-top:8px;">
-        <strong style="font-size:0.86rem;">📧 حساب جديد بالإيميل — سجّل بنفسك من غير ما فهد يعملهولك</strong>
+        <strong style="font-size:0.86rem;">📧 إنشاء حساب جديد — سجّل بنفسك في أقل من دقيقة</strong>
         <div class="small-muted" style="margin-top:4px;">ZiMiL مساعد ذكي بيردّ ويحلّل ويفكّر وبيفتكر محادثاتك — بياناتك بتفضل على جهازك وبترجعلك على أي جهاز تاني بنفس الإيميل.</div>
         <div id="register-step-1">
           <input class="field-input" id="reg-email-input" type="email" placeholder="بريدك الإلكتروني" dir="ltr" autocomplete="email" style="margin-top:6px;">
@@ -711,7 +715,7 @@
             <button class="btn-secondary" id="reset-confirm-btn" type="button" style="width:100%;margin-top:6px;">🔑 تغيير كلمة المرور ودخول</button>
           </div>
         </details>
-        <p class="small-muted" style="margin-top:4px;">الكود بيوصل من سيرفر ZiMiL على بريدك (محتاج ضبط SMTP على السيرفر مرة واحدة — فهد بيضبطه بـ dooz key). لو SMTP مش مضبوط، الحساب بيشتغل بالإيميل وكلمة المرور بس والاسترداد بيبقى متاح بعد ضبطه. سجّل مرة واحدة بنفس الإيميل وهتلاقي محادثاتك وبياناتك على أي جهاز تاني.</p>
+        <p class="small-muted" style="margin-top:4px;">الكود بيوصل من سيرفر ZiMiL على بريدك (محتاج ضبط SMTP على السيرفر مرة واحدة من Termux بأمر dooz key). الحساب مش بيشتغل قبل ما تكتب الكود — لو الكود ما وصلش، راجع ضبط SMTP واطلب كود جديد من زر «ابعت تاني». سجّل مرة واحدة بنفس الإيميل وهتلاقي محادثاتك وبياناتك على أي جهاز تاني.</p>
       </div>
       <div class="card" id="zimil-server-card" style="display:none;margin-top:8px;">
         <strong style="font-size:0.86rem;">📱 الأبلكيشن — عنوان سيرفر ZiMiL</strong>
@@ -780,13 +784,15 @@
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
-        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (16)</button>
+        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (17)</button>
         <button class="zimil-tab" data-ztab="skills" type="button">المهارات</button>
         <button class="zimil-tab" data-ztab="audit" type="button">مراجعة دورية</button>
         <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>
         <button class="zimil-tab" data-ztab="profile" type="button">أسلوبي التلقائي</button>
+        <button class="zimil-tab zimil-owner-only" data-ztab="ownerchat" type="button">💬 أنا وزميلي</button>
+        <button class="zimil-tab zimil-owner-only" data-ztab="rules" type="button">📜 القواعد</button>
         <button class="zimil-tab" data-ztab="radar" type="button">رادار النماذج</button>
-        <button class="zimil-tab" data-ztab="bench" type="button">الأداء</button>
+        <button class="zimil-tab" data-ztab="bench" type="button">أداء المشروع</button>
         <button class="zimil-tab" data-ztab="connect" type="button">حساباتي</button>
         <button class="zimil-tab" data-ztab="plugin" type="button">فحص إضافة</button>
       </div>

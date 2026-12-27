@@ -158,6 +158,21 @@
     <section id="tab-shared" class="card hidden">
       <h3>🧠 العقل المشترك الآمن لزميل (تعلّم مع كل المستخدمين بصفر تسريب!)</h3>
       <div class="muted" style="margin-bottom:8px;">أي معلومة عامة هنا تُمسح منها تلقائياً الأرقام والإيميلات والمفاتيح وتعدّي على حارس+غربال ومراجعة المالك — محادثاتك الخاصة بتفضل على موبايلك فقط.</div>
+      <div class="mini" id="sb-benefit-owner" style="margin:10px 0;border:1px solid rgba(56,189,248,.35);display:none;">
+        <strong>🤝 إزاي العقل المشترك بيخدم الكل؟ (الفائدة بالتفصيل)</strong>
+        <div class="muted" style="margin-top:4px;line-height:1.9;">
+          • <strong>ليك إنت كـ مستخدم:</strong> زميل بيجاوبك من معرفة مجرّبة وموثّقة من آلاف التجارب المشتركة — أسرع وأدق، وبيقترح عليك حلول اتجرّبت فعلاً. وكل ده من غير ما أي معلومة شخصية منك (محادثاتك وملفاتك) تطلع بره جهازك أبداً.<br>
+          • <strong>لزميل نفسه:</strong> كل درس عام موثّق بيتحفظ عنده وبيقوّي تحليله وتفكيره — فيرد عليك بجودة أعلى كل مرة، وبيتعلم من أخطاء التجارب السابقة بدل ما يكررها معاك.<br>
+          • <strong>للمالك (فهد):</strong> المشروع بيكبر وبيتعلم لوحده تحت إشرافه الكامل — أي معلومة بتمر على غربال أمني (حذف الأرقام والإيميلات والمفاتيح) + مراجعته الشخصية قبل ما تتنشر للكل، فالمصدر موثوق ومفيش تسريب.
+        </div>
+      </div>
+      <script>
+      // Record 32: shared-mind benefit explanation is OWNER-ONLY (never shown to users).
+      fetch('/api/auth/status').then((r) => r.json()).then((d) => {
+        const b = document.getElementById('sb-benefit-owner');
+        if (b && (d.is_owner || d.role === 'owner' || (d.user && d.user.role === 'owner'))) b.style.display = '';
+      }).catch(() => {});
+      </script>
       <div class="row row-left">
         <input id="sb-query" placeholder="ابحث في المعرفة المشتركة الموثّقة..." style="flex:1;">
         <button class="btn btn-primary" id="btn-sb-search" type="button">بحث</button>

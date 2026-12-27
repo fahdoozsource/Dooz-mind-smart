@@ -54,7 +54,33 @@ OVERFLOW_JS = """() => {
     let n = el.parentElement;
     while (n) {
       const ox = getComputedStyle(n).overflowX;
-      if (ox === 'auto' || ox === 'scroll') return true;
+      if (ox === 'auto' || ox === 'scroll' || ox === 'hidden' || ox === 'clip') return true;
+      n = n.parentElement;
+    }
+    return false;
+  };
+  const isHidden = (el) => {
+    let n = el;
+    while (n && n !== document.documentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+      if (parseFloat(cs.opacity || '1') === 0) return true;
+      n = n.parentElement;
+    }
+    return false;
+  };
+  // Record 30 fix: closed drawers/panels are position:fixed and transformed
+  // fully off-screen on purpose (translateX(105%) etc.). Their children are
+  // not UI overflow — skip anything inside a fixed ancestor whose own box
+  // sits entirely outside the viewport horizontally.
+  const isOffscreenFixed = (el) => {
+    let n = el;
+    while (n && n !== document.documentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.position === 'fixed') {
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && (r.right <= 0 || r.left >= vw);
+      }
       n = n.parentElement;
     }
     return false;
@@ -62,15 +88,16 @@ OVERFLOW_JS = """() => {
   const bad = [];
   document.querySelectorAll('*').forEach((el) => {
     const r = el.getBoundingClientRect();
-    if (r.width > 0 && (r.right > vw + 1 || r.left < -1) && !inScroller(el)) {
-      bad.push({
-        tag: el.tagName.toLowerCase(),
-        cls: (el.className && el.className.baseVal !== undefined ? el.className.baseVal : String(el.className || '')).slice(0, 60),
-        right: Math.round(r.right),
-        left: Math.round(r.left),
-        width: Math.round(r.width),
-      });
-    }
+    if (r.width === 0) return;
+    if (r.right <= vw + 1 && r.left >= -1) return;
+    if (inScroller(el) || isHidden(el) || isOffscreenFixed(el)) return;
+    bad.push({
+      tag: el.tagName.toLowerCase(),
+      cls: (el.className && el.className.baseVal !== undefined ? el.className.baseVal : String(el.className || '')).slice(0, 60),
+      right: Math.round(r.right),
+      left: Math.round(r.left),
+      width: Math.round(r.width),
+    });
   });
   return {
     innerWidth: vw,
@@ -199,6 +226,87 @@ def capture_binary(chrome: str, base_url: str, widths: tuple[int, ...], out: Pat
     return results
 
 
+def build_icon_sheet(out: Path) -> Path:
+    """Record 30: render launcher-icon previews at real display sizes.
+
+    Runs the Android icon generator into a temp tree and composites a contact
+    sheet: adaptive foreground on the brand background (large preview + 96dp)
+    and legacy tiles (large + true 48dp), so name/emblem legibility at home-
+    screen size is checked visually before an APK build. Uses Pillow when
+    available, else ImageMagick montage; raises RuntimeError otherwise.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    sheet_path = out / "icon-sheet.png"
+    with tempfile.TemporaryDirectory(prefix="zimil-icons-") as td:
+        work = Path(td)
+        (work / "scripts").mkdir(parents=True)
+        (work / "ui").mkdir(parents=True)
+        res = work / "android" / "android" / "app" / "src" / "main" / "res"
+        res.mkdir(parents=True)
+        shutil.copy2(ROOT / "scripts" / "generate_android_icons.py", work / "scripts" / "generate_android_icons.py")
+        shutil.copy2(ROOT / "ui" / "icon-512.png", work / "ui" / "icon-512.png")
+        proc = subprocess.run(
+            [sys.executable, str(work / "scripts" / "generate_android_icons.py")],
+            capture_output=True, text=True, timeout=300,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"icon generator failed: {(proc.stderr or proc.stdout)[-300:]}")
+        fg_big = res / "mipmap-xxxhdpi" / "ic_launcher_foreground.png"
+        fg_small = res / "mipmap-mdpi" / "ic_launcher_foreground.png"
+        legacy48 = res / "mipmap-mdpi" / "ic_launcher.png"
+        for needed in (fg_big, fg_small, legacy48):
+            if not needed.is_file():
+                raise RuntimeError(f"generated icon missing: {needed.name}")
+
+        try:
+            from PIL import Image  # type: ignore
+        except Exception:
+            Image = None  # type: ignore
+        if Image is not None:
+            brand = (8, 19, 29, 255)
+            grey = (52, 52, 52, 255)
+
+            def _cell(path: Path, size: int, flatten: bool) -> Image.Image:
+                im = Image.open(path).convert("RGBA").resize((size, size), Image.LANCZOS)
+                if flatten:
+                    bg = Image.new("RGBA", (size, size), brand)
+                    bg.alpha_composite(im)
+                    return bg
+                return im
+
+            cells = [
+                _cell(fg_big, 152, True),
+                _cell(legacy48, 152, False),
+                _cell(fg_small, 96, True),
+                _cell(legacy48, 48, False),
+            ]
+            sheet = Image.new("RGBA", (152 * 2 + 96 + 48 + 40, 168), grey)
+            x = 8
+            for cell in cells:
+                y = (168 - cell.height) // 2
+                sheet.alpha_composite(cell, (x, y))
+                x += cell.width + 8
+            sheet.save(sheet_path, format="PNG")
+            return sheet_path
+
+        montage = shutil.which("montage") or shutil.which("magick")
+        convert = shutil.which("convert") or shutil.which("magick")
+        if not montage or not convert:
+            raise RuntimeError("icon sheet needs Pillow or ImageMagick (montage/convert) installed")
+        cells_dir = work / "cells"
+        cells_dir.mkdir()
+        def _magick(args: list[str]) -> None:
+            proc2 = subprocess.run(args, capture_output=True, text=True, timeout=120)
+            if proc2.returncode != 0:
+                raise RuntimeError(f"icon sheet imaging failed: {(proc2.stderr or '')[-200:]}")
+        _magick([convert, str(fg_big), "-background", "#08131D", "-flatten", "-resize", "152x152", str(cells_dir / "c1.png")])
+        _magick([convert, str(legacy48), "-resize", "152x152", str(cells_dir / "c2.png")])
+        _magick([convert, str(fg_small), "-background", "#08131D", "-flatten", "-resize", "96x96", str(cells_dir / "c3.png")])
+        _magick([convert, str(legacy48), "-resize", "48x48", str(cells_dir / "c4.png")])
+        _magick([montage, str(cells_dir / "c1.png"), str(cells_dir / "c2.png"), str(cells_dir / "c3.png"), str(cells_dir / "c4.png"), "-tile", "4x1", "-geometry", "+6+6", "-background", "#343434", str(sheet_path)])
+        return sheet_path
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ZiMiL UI screenshot harness (phone widths + overflow)")
     parser.add_argument("--base-url", default="", help="UI base URL (default: boot a throwaway local server)")
@@ -206,6 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="", help="screenshot output dir (default: /tmp/zimil-shots)")
     parser.add_argument("--backend", choices=("auto", "playwright", "binary"), default="auto")
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON summary")
+    parser.add_argument("--icons", action="store_true", help="build the 48dp/96dp launcher-icon preview sheet only (icon-sheet.png)")
     args = parser.parse_args(list(sys.argv[1:]) if argv is None else argv)
 
     try:
@@ -216,6 +325,16 @@ def main(argv: list[str] | None = None) -> int:
 
     out = Path(args.out) if args.out else Path(tempfile.gettempdir()) / "zimil-shots"
     out.mkdir(parents=True, exist_ok=True)
+
+
+    if args.icons:
+        try:
+            sheet = build_icon_sheet(out)
+        except Exception as exc:
+            print(f"[UI-SHOT] icon sheet failed: {exc}", file=sys.stderr)
+            return 2
+        print(f"[UI-SHOT] icon sheet: {sheet}")
+        return 0
 
     chrome = find_chrome()
     backend = choose_backend(args.backend, has_playwright(), chrome)
@@ -246,6 +365,14 @@ def main(argv: list[str] | None = None) -> int:
             server.shutdown()
             server.server_close()
 
+
+    try:
+        (out / "overflow-report.json").write_text(
+            json.dumps(results, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
     overflow_found = False
     for r in results:
         if r["backend"] == "playwright":
@@ -258,6 +385,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"scrollWidth={r.get('scrollWidth')} offenders={len(offenders)} shot={r['screenshot']}"
             )
             for o in offenders[:5]:
+                print(f"::error::UI_OVERFLOW width={r['width']} <{o.get('tag')}> .{o.get('cls')} right={o.get('right')} left={o.get('left')}")
                 print(f"           overflow: <{o.get('tag')}> .{o.get('cls')} right={o.get('right')} left={o.get('left')}")
         else:
             ok = bool(r.get("captured"))
@@ -266,6 +394,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[UI-SHOT] {r['width']}w backend=binary captured={ok} shot={r['screenshot']} overflow=skipped")
             if not ok and r.get("stderr_tail"):
                 print(f"           chrome: {r['stderr_tail'].strip()[-200:]}")
+
+    if overflow_found:
+        print(f"::error::UI_OVERFLOW_SUMMARY backend={backend} — see UI_OVERFLOW lines above and overflow-report.json artifact")
 
     if args.json:
         print(json.dumps({"backend": backend, "base_url": base_url, "results": results}, ensure_ascii=False, indent=2))

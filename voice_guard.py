@@ -274,14 +274,65 @@ class VoiceProfileStore:
     def get_settings(self, owner_id: str = "owner") -> dict[str, Any]:
         with _VOICE_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
+                # Record 31 migration: approval timestamp for the voice gate.
+                try:
+                    conn.execute("ALTER TABLE voice_settings ADD COLUMN approved_at REAL")
+                except Exception:
+                    pass
+                total_s = 0.0
+                try:
+                    for (fj,) in conn.execute(
+                        "SELECT features_json FROM voice_profiles WHERE owner_id = ?",
+                        (owner_id,),
+                    ):
+                        try:
+                            total_s += float((json.loads(fj or "{}") or {}).get("duration_s") or 0.0)
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+                corpus_minutes = round(total_s / 60.0, 1)
+                extra = {
+                    "corpus_minutes": corpus_minutes,
+                    "analysis_complete": corpus_minutes >= 120.0,
+                }
                 row = conn.execute("SELECT * FROM voice_settings WHERE owner_id = ?", (owner_id,)).fetchone()
                 if not row:
-                    return {"owner_id": owner_id, "lock_enabled": False, "threshold": 0.78}
+                    return {"owner_id": owner_id, "lock_enabled": False, "threshold": 0.78, "approved": False, **extra}
+                try:
+                    approved = row["approved_at"] is not None
+                except (IndexError, KeyError):
+                    approved = False
                 return {
                     "owner_id": row["owner_id"],
                     "lock_enabled": bool(row["lock_enabled"]),
                     "threshold": float(row["threshold"]),
+                    "approved": bool(approved),
+                    **extra,
                 }
+
+    def approve(self, owner_id: str = "owner") -> dict[str, Any]:
+        """Record 31: explicit user approval gates the voiceprint controls."""
+        now = time.time()
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                try:
+                    conn.execute("ALTER TABLE voice_settings ADD COLUMN approved_at REAL")
+                except Exception:
+                    pass
+                conn.execute(
+                    """
+                    INSERT INTO voice_settings (owner_id, lock_enabled, threshold, approved_at, updated_at)
+                    VALUES (?, 0, 0.78, ?, ?)
+                    ON CONFLICT(owner_id) DO UPDATE SET
+                        approved_at = excluded.approved_at,
+                        updated_at = excluded.updated_at
+                    """,
+                    (owner_id, now, now),
+                )
+                conn.commit()
+        return self.get_settings(owner_id)
+
 
     def set_lock(self, enabled: bool, threshold: float | None = None, owner_id: str = "owner") -> dict[str, Any]:
         cur = self.get_settings(owner_id)

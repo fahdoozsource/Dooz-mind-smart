@@ -206,3 +206,276 @@
 - `design_audit` بقى v2 بفحوصات إضافية مسكّت غلط حقيقي من أول تشغيل: تباين WCAG للثيمين الداكن/الفاتح + بانر الأوفلاين (الفاتح `--muted #55788f` على `#e9f4fb` كان 4.21 < 4.5 — اتصلّح إلى `#4a6d82` = 4.95)؛ توكنز مصدر واحد (القيم المشتركة في app.css وzimil-pages.css لازم تتطابق)؛ حارس عرض المسرح النسبي للشاشة؛ ووجود هارنس اللقطات نفسه. 8 اختبارات جديدة (6 للهارنس منها مصفوفة اختيار الباك إند ومخرج الخروج الصادق، +2 للتباين).
 - الفحوصات: design_audit سليم، zimil_tree صفر OTHER، YAML الووركفلو متحقّق منه ببارسر حقيقي، py_compile/node --check سليم، وunittest **175/175 OK** (167 + 8 جديدة). مراجعة خماسية: نظافة (لقطات افتراضياً في /tmp فالريبو نضيف — zimil_tree صفر OTHER)، تعارضات (IDs/مسارات ثابتة؛ التوكن الوحيد المتغير لون باهت فاتح غمّق درجة)، ترتيب (الهارنس مستقل والمراجع بيقرأه كملف نصي)، تقسيم (أداة لقطات/مراجع ثابت/ووركفلو/توكن — كلٌّ في ملفه ومسؤوليته).
 - مقترحات لاحقة مفتوحة (من عندي، غير منفذة): أداة شات «فحص تصميم» جوه زميل نفسه بتعرض نتيجة المراجع+الهارنس في المحادثة؛ توليد ورقة معاينة أيقونة 48dp داخل الهارنس؛ تشغيل اللقطات على كل PR (حالياً يدوي+main حتى لا يبطأ CI اليومية).
+
+## سجل 30 — إصلاح ووركفلو اللقطات + أداة فحص تصميم داخلية لزميل + ورقة معاينة أيقونة (2026-12-24)
+
+- سبب فشل ما بعد دمج السجل 29 على `main` (run 51937008969): اللوحات الجانبية (drawers) المغلقة `position:fixed` ومُزاحة خارج الشاشة قصدياً بـ`translateX(±105%)`، فأبناؤها حُسبوا تجاوزاً للعرض. الإصلاح في `OVERFLOW_JS`: استثناء أي عنصر داخل سلف ثابت (`fixed`) يقع خارج الشاشة أفقياً بالكامل، واستثناء العناصر/الأسلاف المخفية (`display:none`/`visibility:hidden`/`opacity:0`).
+- تقارير دائمة للتشخيص: `overflow-report.json` داخل أرتيفاكت الووركفلو + أسطر `::error::UI_OVERFLOW` في لوج الـCI تظهر في الـannotations بأسماء العناصر المخالفة، فأي فشل مستقبلي يتشخّص فوراً دون انتظار الأرتيفاكت.
+- أداة `design_check` داخلية في `tools/builtin.py` (صلاحية `read_only`): زميل يفحص تصميم مشروعه بنفسه من الشات في أي وقت — يشغّل `design_audit.py` كاملاً ويرجع ملخصاً عربياً (المشاكل أو «سليم»). عدد الأدوات 24 ← 25.
+- ورقة معاينة الأيقونة: خيار `--icons` في `scripts/ui_shot.py` يبني شبكة (adaptive على خلفية البراند بحجمين، وlegacy بحجمين أحدهما 48dp حقيقي) لمعاينة وضوح الاسم والشعار قبل أي بناء APK. عُيّنت محلياً: الاسم واللوجو واضحان في كل المقاسات بما فيها 48dp.
+- حارس مرجعي في `design_audit.py`: وجود ووركفلو `ui-shots.yml` بخصائصه (تشغيل يدوي، تثبيت Playwright، تشغيل الهارنس، رفع أرتيفاكت) صار شرطاً دائماً في الفحص، حتى لا تختفي المراجعة البصرية بصمت.
+- `SW`: `zimil-v2.6.4` ← `zimil-v2.6.5`. الاختبارات: 180/180.
+- درس العملية (مخالفة مراجعة مني في السجل 29): الووركفلو الجديد لم يُشغَّل أبداً قبل الدمج؛ من الآن أي تغيير في الـCI يُثبَت بتنفيذ فعلي في GitHub Actions على الفرع (`workflow_dispatch`) قبل طلب الدمج.
+
+## سجل 31 — خطة تنفيذ طلبات فهد الـ60 صورة (بانتظار قوله «يلا اشتغل»)
+
+- حالة النشر: PR #15 (سجل 30) مفتوح ولم يُدمج بعد بقرار فهد؛ سيرفر موبايله شغال على كود الفرع `a520ada` (25 أداة). السجل 31 يُبنى فوقه على نفس الفرع، والدمج بموافقة واحدة بعد التنفيذ.
+- الدخول والحسابات: الدخول العادي يوزر+باسورد فقط (إخفاء حقل رمز API من صفحة الدخول)؛ خيارا «إنشاء حساب جديد في زميل»/«تسجيل دخول» فقط للمستخدم؛ الحساب الجديد يشتغل فوراً في وضع المستخدم؛ إزالة اسم «فهد» من كل أسطح المستخدم (الاسم الموحد: زميل)؛ كلمة التعرف السرية تظهر فقط عند تفعيل وضع المالك من جهاز جديد غير تلفون فهد وتسكن في لوحة تحكم المالك (تعيين/ريست)؛ دخول فهد بأكونت المالك من تلفونه يفتح وضع المالك بالداتا والإعدادات والأدوات مباشرة. مسح فوري متاح الآن من التيرمكس (جداول auth_*/face_*/biometric_*/voice*/owner_binding/email_codes في `config.DB_PATH` = mind_memory.sqlite3) مع زر/أمر رسمي في السجل 31.
+- المجسّم من الصفر: شخصية خيالية بملامح إنسان كاملة (وجه، عينين، إيدين، رجلين) بأنيميشن حي متزامن مع الأفعال والأوامر والردود (سماع/تفكير/بحث/كتابة/كلام/غير متأكد/تم)؛ الوضع الفاتح بدرجة سماوية؛ شفاف فوق الدردشة بحيث النص خلفه مقروء بوضوح؛ صغير لا يغطي الشاشة.
+- إعادة تصميم شاملة (معيار 99.9%): كل أداة/زر/صفحة/نافذة في مكانها مع اللي يشبهها: «الأداء» = أداء المشروع والنظام والداتا والسيرفر؛ القوالب مع الأدوات؛ ملفات PDF مع الملفات؛ تحكم الهاتف والأذونات مع التحكم؛ Goal Engine واختبارات عدم التكرار (Auto-Regression) في أماكنها مع شرح بسيط؛ تفكيك صفحة المركز المكدسة لأقسام واضحة بمقاسات ومساحات مظبوطة في كل مكان.
+- خصوصية الوكلاء (حرجة): للمستخدم/العامة ممنوع أي ذكر للوكلاء الستة عشر أو وجودهم — زميل يتحدث بصيغة المفرد كأنه وحده؛ بصيغة الجمع وأسماء الوكلاء في وضع المالك فقط. أي معلومة وكلاء في أي واجهة: تُحذف من أسطح المستخدم أو تُقفل خلف وضع المالك (بما فيها صفحة/تبويب الوكلاء وبرومبتات قد تكشفهم).
+- قاعدة المراجعة الخمسية لكل وكيل: كل وكيل يراجع عمله 5 مرات من الأول للآخر بدقة عالية (كود/أمر/فهم/تحليل/رد)، ويراجع مع الوكلاء المرتبطين بالأمر، ويراجع المعلومات والمصادر 5 مرات قبل تسليم أي شيء؛ القبطان مراجع ومحلل على كل المهام والأوامر والردود (ليس موجهاً فقط)؛ خوارزمي يراجع نفسه 5 مرات ولا ينشر على main.
+- المستر بوابة الذاكرة: أي درس/معلومة جديدة قبل الحفظ تعدي على المستر (يقارن بالموجود؛ تعارض → يثبت الصحيح 100%؛ تكملة → تُضاف لقديمتها؛ متشابهان/متعارضان → دمج بذكاء أو اختيار الصحيح) + مراجعة دورية على كل الدروس والمعلومات (أخطاء وتصحيح، تكرار، تعارض) في الذاكرة الخاصة والعامة. الروابط غير المرتبطة (ضوضاء الفحص المحلي) تُمسح والمصادر حقيقية مرتبطة بالموضوع.
+- تدفق تعليم فهد لزميل: فهد يملي الدرس بكلامه → زميل يعيد صياغة فهمه المنظم (ماذا سيتعدل/يُفهم/يُضاف) → فهد يؤكد «يلا فهمت» → يُحفظ. كل درس يُعرض بصيغة «ببساطة» الواضحة (شكل الدرس الأول الذي فهمه فهد).
+- شرح وتوضيح الصفحات: العقل المشترك، مختبر المنطق وقاعدة المعرفة وخريطة العلاقات (سبب ← نتيجة)، دفتر الوصفات Playbooks (وصفات موثوقة مضمونة 100% تُحفظ بعد مراجعة فهد وحفظه)، وقسم الملفات النشطة والتعديلات (تعديلات الكود الحية في الريبو من جلسة التطوير، تصل الموبايل عبر dooz update) — كلها تُشرح ببساطة وتُنقل لأماكنها الصحيحة. إجابات أسئلة فهد: درس «الاستدعاء النشط» صحيح علمياً؛ فهمه لدرس الصوت المباشر صحيح.
+- الصوت وبصمة الصوت: اختيار الصوت ونموذج TTS يثبت server-side ولا يرجع بأوامر الشات (إصلاح bug الرجوع)؛ الأساسي المصري يبقى Gemini 3.8 Flash-Lite TTS مع أصوات Edge ar-EG (سلمى/شاكر) وضبط سرعة — الهدف أقصى وضوح/سرعة مجانية قريبة من Gemini الحديث. بصمة الصوت: أزرارها مخفية حتى اكتمال تحليل 120 دقيقة مجمعة تلقائياً (فويسات + محادثات مباشرة، بأي مستخدم مسجل أو المالك) مع تصنيف تلقائي لكل درجات الصوت دون اختيار يدوي؛ عند الاكتمال إشعار + زر التفعيل (كان مخفياً) يظهر بعد موافقة فهد. إصلاح خطأ MediaRecorder بخطة بديلة آمنة.
+- بصمة الوجه: تسجيلات متعددة للمظهر (بالذقن/بدون لحية) والتركيز على ملامح الوجه وبصمة العينين بالتفاصيل، مع صدق عن حدود التعرف على الجهاز.
+- ZiMiL Live وخدمة حلّلني: كل محادثة صوت مباشرة جديدة ونظيفة بلا سياق سابق؛ كل خطوة (فكر/تحليل/بحث/رد) تظهر حية أمام المستخدم؛ تقليل زمن التفكير والرد (توجيه أسرع للايف)؛ إصلاح زر الصوت في حلّلني (تسجيل وسماع ورد، مع كتابة وفويس).
+- النماذج: زر «موافقة وتنفيذ» على نموذج ضعيف = تنفيذ الإصلاح المقترح (remove_fallback: إخراجه من قائمة الاحتياطي) فيسرع الرد؛ «رفض» = إبقاؤه وتجاهل التنبيه. الافتراضي يبقى الأسرع الصحي؛ بدائل مجانية أقوى/أسرع في الكتالوج.
+- تيليجرام: السيرفر واحد على موبايل فهد (Termux)؛ تيليجرام قناة/نافذة بوت موصلة بنفس السيرفر والعقل والذاكرة (يُشرح في الواجهة).
+- زميل يجرب كإنسان: أداة browser_check داخل زميل (لقطات + قياس overflow حقيقي) عبر Playwright/Chromium، قناة GitHub Actions الحالية، وخيار تثبيت chromium على Termux؛ وزميل يبلّغ فهد بما يحتاجه (قسم الأدوات الناقصة/المشاكل).
+- فكر زميل الخاص (أمر مهم جداً): في وضع المالك، قبل أي فعل مهم يعرض زميل فكره وتحليله وخطته ويراجعها مع فهد ولا ينفذ إلا بعد موافقته — يفكر من نفسه أولاً ثم يراجع مع فهد قبل أي حاجة.
+- تثبيت الأدوات (ثلاث حالات + كشف تلقائي): متاحة للتنزيل (أمر كامل تنزيل+تثبيت+ربط)؛ مثبتة ومرتبطة بزميل (تختفي من هنا وتظهر في «الأدوات المثبتة» باستعمالاتها)؛ مشاكل تثبيت (المشكلة والحل). الحقائق: `pkg install` يثبت على موبايل Termux فيستعمله سيرفر زميل على نفس الجهاز لكنه ليس داخل كود المشروع؛ `git clone` وحده نسخ كود لا تثبيت (يحتاج خطوات تثبيته)؛ مكتبات الملفات (Three.js) يمكن دمج ملفاتها داخل `ui/` لتصير جزءاً من زميل في كل مكان أو ربطها بـCDN؛ Remotion ثقيل على الموبايل فمكانه CI. الأدوات داخل الكود تسافر مع dooz update؛ المثبتة على جهاز تبقى على هذا الجهاز؛ المربوطة بـAPI تعمل أينما السيرفر بمفتاح جاهز.
+- أدوات معتمدة من فهد للسجل 31 (مرحلة 2): browser_check، تعليقات لقطات على PR، Lighthouse في CI، image_inspect، screenshot_diff، a11y_check + أفضل/أقوى أدوات التصميم والجرافيك الحديث (عدد لا يهم حتى 100 — الأفضل والأقوى دائماً): Three.js مدمج، Chart.js، Pillow/Imagemagick، media_understand (رؤية صور/فيديو + Whisper للصوت)، ffmpeg إطارات/صوت.
+- القاعدة الذهبية (ممنوع النسيان): مع كل أمر يطلبه فهد، إن وجدت أدوات تحسن زميل (تنزيل فيه ذاته أو ربط به) تُقترح على فهد أولاً ثم تُوصل فوراً بعد موافقته — من أي مصدر (عندي/Claude/ChatGPT/Gemini/Termux/GitHub/أي منصة).
+
+### تصويبات فهد على خطة السجل 31 (دفعة ما بعد العرض)
+- لون المجسّم الجديد: في الوضع الفاتح لبني غامق (سماوي غامق شوية — بين البينين، مش فاتح أوي ولا غامق أوي)، وفي الوضع الداكن لون متناسق مع الهوية الداكنة الحالية.
+- إصلاح كود تأكيد الإيميل (bug فعلي): إنشاء حساب (مستخدم أو مالك) بدون وصول كود التأكيد على Gmail ممنوع أن يمر بصمت — عند ضبط SMTP الكود شرط، وعند غيابه تحذير واضح لا إنشاء صامت. إعادة تعيين وضع المالك/كلمة سره تتم عن طريق إيميل Gmail المالك فقط (fahdfarouk94@gmail.com) بكود يصل فعلاً.
+- أوامر Termux سهلة رسمية: `dooz rest fahdooooz` (ريست حساب المالك: باسورد+جلسات) و`dooz rest fahdooooz go` (ريست وضع المالك: كلمة السر/التعرف + باسخات الوجه والصوت) — يكتبها فهد كما هي فتعمل فوراً، ثم يدخل زميل ويعيد التعيين من الصفر في لوحة تحكم المالك (طالما السيرفر والفون معاه). الدردشات والدروس لا تُمس.
+- الصوت الأساسي المصحح: **Gemini 3.8 Flash TTS (جودة استوديو)** — بدون «Lite». مشكلة الرجوع للصوت الخفيف بعد أوامر الشات تتصلح: الاختيار يثبت server-side ولا يُخفّض تلقائياً أبداً.
+- فايدة العقل المشترك (شرح مطلوب لأعمق): للمالك — زميل يكبر معرفته العامة الموثقة من أسئلة كل المستخدمين دون لمس بياناتك الخاصة؛ لزميل — قاعدة معرفة موثقة أكبر وأخطاء أقل وتعلم مستمر من الواقع؛ للمستخدم — إجابات فورية من خبرة مجمعة موثقة (المستر يراجع قبل دخول أي معلومة للقاعدة المشتركة) بصفر تسريب لخصوصية أي حد.
+- موافقة فهد المؤكدة على كتالوج الأدوات (browser_check، تعليقات لقطات PR، Lighthouse CI، image_inspect، screenshot_diff، a11y_check، media_understand، بوابة memory_audit) + قاعدة دائمة: أي أداة أقوى تظهر في أي مجال (فكر/ردود/تعلم/تحليل) تُقترح فوراً ثم تُوصل بعد الموافقة.
+
+## Record 31 — IMPLEMENTED (Fahd «اشتغل يلا», proof-before-merge)
+
+Implemented on branch `arena/b2e7a0ed-dooz-mind-smart` (PR #15), awaiting
+Fahd's review of the proof before merge. All items verified by
+`tests/test_record31.py` (12 tests) + updated legacy tests.
+
+1. **Login/accounts:** token field (`DOOZ_ACCESS_TOKEN`) hidden from users
+   (owner-only unhide in app.js status handler); «فهد» removed from all
+   user-facing copy → «زميل»; owner phrase card owner-gated; register card
+   retitled «إنشاء حساب جديد».
+2. **Email-code integrity (bug fix):** register NEVER issues a session
+   before the emailed code is verified — SMTP mail-fail returns 503 with an
+   honest Arabic error; no-SMTP branch now stays pending (no
+   `unverified_no_smtp` session); `auth.authenticate` raises
+   `EMAIL_UNVERIFIED` and the login handler answers with guidance (no
+   lockout hit). Owner password-reset codes go ONLY to
+   `ZIMIL_OWNER_EMAIL` (default `fahdfarouk94@gmail.com`).
+3. **Termux resets:** `dooz rest <user>` (account+sessions+codes) and
+   `dooz rest <user> go` (+ owner binding, face/voice biometrics) via
+   `scripts/owner_reset_cli.py`. Chats/lessons untouched.
+4. **Agent secrecy:** public overview introduces ZiMiL alone; roster tab +
+   «تشكيل فريق الوكلاء» step are owner-only; `agents.voice_rule()` injects
+   singular/plural voice into the prompt; leaderboard owner-gated.
+   القبطان boundaries now include the reviewer role over all tasks/replies.
+5. **Five-review rule:** `agents.FIVE_REVIEW_RULE` constant; خوارزمي
+   boundaries include 5× self-review + cross-review, never publishes to main.
+6. **Voiceprint:** mood picker removed — server auto-classifies samples
+   (`_zimil_auto_voice_mood`); corpus minutes + `analysis_complete` (≥120) +
+   `approved` gate in `voice_guard` (`/api/voice/approve`); controls hidden
+   until complete+approved; friendly Arabic mic errors (`_vpErr`).
+7. **ZiMiL Live:** fresh `live-<ts>` chat + cleared transcript/status on
+   every open; visible step chain (سمع←فكّر←بحث←رد); avatar mirrors modes.
+8. **TTS base:** `gemini-3.8-flash-tts` (non-Lite) first everywhere (config
+   order + app.js defaults).
+9. **Tool lifecycle:** `tool_catalog.py` + `GET /api/tools/catalog`
+   (owner-only) + bridge card: installed&linked (with uses) / available
+   (complete install command, click-to-copy) / install problems with fixes.
+10. **Companion character:** full-body SVG humanoid in `ui/zimil-avatar.js`
+    (head/eyes/brows/mic, arms, legs; per-state animations incl. magnifier
+    search, tablet writing, thumbs-up done, shrug unsure); light mode deep
+    sky-blue `--za-char:#177fae`; dark follows accent themes.
+11. **In-page explanations:** shared-mind benefit (user/ZiMiL/owner) in
+    coaches.html + pointer in register card; logic-lab explainer (بوابة
+    الذاكرة + سبب←نتيجة); Playbooks explainer in bench tab; Telegram
+    window explainer; Goal Engine + phone-control explainers; «الأداء»
+    tab relabeled «أداء المشروع» with whole-project explainer.
+12. **Independent thinking (owner):** `OWNER_VOICE_RULE` now instructs
+    ZiMiL to present its own analysis/plan for important actions and
+    execute only after Fahd's approval.
+
+### Process lessons (errors → fixed lessons, per Fahd's rule)
+- Batch edit scripts that assert-and-abort leave the file untouched when an
+  anchor drifts (leaderboard `<details>` whitespace) — verified twice this
+  record. Lesson: prefer line-based edits for HTML-in-JS templates, and run
+  `node --check` + the touched tests BEFORE stacking more edits.
+- Behavior changes must update legacy tests in the SAME commit (4 tests
+  pinned the old unconfirmed-register / roster-overview / holo-sphere
+  behavior; updated to the new directed behavior).
+- A new raise in `auth.authenticate` must be caught at EVERY caller — the
+  login handler now maps `EMAIL_UNVERIFIED` to guidance without burning a
+  lockout failure.
+
+---
+
+## Record 32 — Rules office + الظابط, owner-private chat, reports,
+## tool proposals/install, five dev tools, hide Shared Mind from users
+
+Fahd directives (annotated screenshots + voice/text requirements), all
+implemented on branch `arena/b2e7a0ed-dooz-mind-smart` (PR #15 stays OPEN
+until his merge approval; HEAD before this record `a3c49bc`):
+
+1. **الظابط (rules/guardian agent):** new roster agent (17 وكيلاً total now)
+   in `agents.py` — reviews ALL agents' work against owner rules, reminds
+   everyone of old/new/future rules, corrects violators, and reviews
+   himself. Keyword dispatch `_RULES_WORDS` → specialist `zabit`.
+2. **Rules office:** `rules_guard.py` `RulesStore` (table `owner_rules`,
+   8 categories: القواعد والانضباط/الردود والأخطاء/الأمان والخصوصية/
+   الذاكرة والتعلم/الأدوات والتثبيت/الصوت والبصمة/الواجهة والتصميم/عام).
+   Owner add/edit/delete via `/api/rules` (owner-only) + hub tab «📜
+   القواعد». Active rules are injected into every system prompt
+   (`active_prompt_block`, grouped, ≤4000 chars) as internal standing
+   rules. `suggest_category()` infers category from Arabic/EN keywords.
+3. **Owner-private chat «أنا وزميلي»:** hub tab `data-ztab=ownerchat`
+   (owner-only) → `window.zimilOpenOwnerChat` creates a chat with
+   `chat_id=owner-private-*` (server accepts only for owner). Router
+   appends `PRIVATE_OWNER_BLOCK`: teach-back in 3 parts (فهمت إيه/هنعمل
+   إيه/انتظر موافق) + optional separate suggestion; execution only after
+   approval, with Termux commands/GitHub links when needed. Owner-chat
+   turns force `confirm_needed`. Server guard: any `owner-*` chat_id from
+   non-owner → 403.
+4. **Strict clean replies:** `_clean_reply_text()` strips control/garbled
+   chars from every final reply. Owner correction from anywhere:
+   «✏️ إصلاح من المالك» button under every reply →
+   `/api/owner/corrections` saves a verified `correction` lesson.
+5. **Per-reply report button:** «🚩 بلاغ عن مشكلة في الرد ده» on EVERY
+   assistant reply → `/api/reports/create` (logged-in users; screenshots
+   open, video ≤5 min flagged client-side, voice/text notes). Media saved
+   under `data/reports/<id>/`; owner lists them in the rules tab and opens
+   files via owner-only `GET /api/reports/file` (path-traversal safe).
+6. **Mic + live everywhere, short live name:** live button relabeled
+   «📞 على الخط» (was the long مباشر label) with modern gradient styling;
+   per-reply action buttons styled to match.
+7. **Shared Mind hidden from users:** user-facing benefit explanation
+   removed from register card; coaches.html explainer now owner-only
+   (`#sb-benefit-owner`, shown only when `/api/auth/status` says owner).
+   It keeps silently learning from chats; review/control is owner-side.
+8. **Tool suggestion/install system:** `tool_catalog.py` tools carry
+   `trust_ar` + `strength_pct` (poppler 95 / imagemagick 92 / ffmpeg 97 /
+   tesseract 88 / numpy 96 / git 99). `ToolProposalsStore` +
+   `/api/tools/proposals` (owner-only): proposals carry full details
+   (what/why/strength%/type repo|pkg|pip/source URL/install cmd/probe/
+   trust). `install_proposal`: repo kinds are `git clone --depth 1` ONLY
+   (code never executed); pkg/pip kinds require allow-listed
+   `pkg install`/`pip install` prefixes; probe verifies after install.
+   States split: proposed/installed/failed (with result_ar problem +
+   fix). Bench tab proposals UI under the lifecycle catalog card.
+9. **Five Claude-Code-style tools** (`tools/builtin.py`, registry 25→30):
+   `file_edit` (unique find/replace or replace_all, workspace_write),
+   `grep_search` (regex, ext allowlist, ≤50 hits, sensitive paths
+   skipped), `glob_files` (fnmatch, ≤100), `text_diff` (unified diff,
+   file+new_text mode), `terminal_exec` (owner-only, deny-list incl.
+   mkfs/shutdown/curl|sh/.ssh, 30s timeout, workspace_write).
+10. **Style memory:** `infer_profile_from_message` now also learns emoji
+    density + formal tone; profile already injected per-user into every
+    system prompt (text/voice/live share the same store).
+11. **Cross-chat memory:** episodic lessons (`kind=episode`,
+    tags=`episode:<user_id>`) saved when a turn carries media or is long
+    (>400 chars), plus a system-prompt note that memory spans ALL chats
+    (text/voice/live/media/files) while each new chat starts clean
+    topic-wise. ChatStore messages hold attachments metadata for recall.
+12. **SW cache** `zimil-v2.6.7`; tools_count pin 30; roster pins 17
+    (README/directive/dooz.sh living docs updated); `rules_guard.py`
+    registered in `scripts/zimil_tree.py`. Tests: `tests/test_record32.py`
+    (17 tests) — zabit routing, RulesStore CRUD/prompt block, ReportsStore
+    media, proposals deny-list (never runs), five tools incl. permission
+    gates, clean-reply filter, teach-back block.
+
+### Process lessons (Record 32)
+- Sandbox-sensitive paths (`data/`) block even test fixtures — the five
+  tools' own tests use a throwaway `_r32tmp/` folder cleaned in tearDown.
+- Roster-count pins live in many files (tests + README + directive +
+  dooz.sh + CONTINUITY); grep ALL of them in the same commit or CI-red.
+- Keep historical SW comment `(v2.6.1)` — a legacy test pins it; only
+  CACHE_NAME moves per record.
+
+### Record 32b addendum — Fahd's annotated review (7 screenshots, pre-merge)
+All implemented same-day on top of `efef5f5` (PR #15 still open, no merge
+without his approval):
+1. **Tools embedded vs linked (answered honestly + improved):** code tools
+   merge INTO the repo (travel with `dooz update`, like the 5 dev tools);
+   external binaries/repo clones live inside ZiMiL on-device
+   (`data/tools/`, clone-only, never auto-executed) and pkg/pip installs
+   run device-side — but now ALL of them install **from inside ZiMiL with
+   one tap**: new `POST /api/tools/install_catalog` (owner-only) turns a
+   lifecycle-catalog entry into an approved proposal + installs it via
+   `install_proposal` (`catalog_install_fields()` maps kind pkg/pip/repo).
+   Bench catalog rows gained «⬇ ثبّتها من هنا» buttons.
+2. **Live voice redesign:** button renamed «📞 تعالي ندردش»; overlay retitled
+   «🎙️ تعالي ندردش مع زميل» with an ORIGINAL design (morphing conic-gradient
+   orb, hue-spin while speaking, equalizer bars by state) via ID-scoped CSS
+   in `ui/app.css` + `zl-*` overlay classes toggled in `setLiveOrb()`.
+   Deliberately not a Gemini/ChatGPT copy (Fahd's ask).
+3. **Owner corrections with media:** «إصلاح من المالك» now truly sends
+   attached screenshot/photo/video (was text-only); files land in
+   `data/corrections/<ts>/` and are referenced in the saved lesson.
+   `PRIVATE_OWNER_BLOCK` gains: media self-review (locate the error even
+   if unspecified), الظابط review of rule drafts BEFORE saving (conflict/
+   clarity/category/audience), immediate documentation, owner_notify usage.
+4. **Per-rule audience:** `owner_rules.audience` (owner|all, migrated via
+   ALTER on old DBs). Router injects owner rules only for owner ctx;
+   users only ever receive audience=all rules. Rules tab gained the
+   audience select («المالك DooZ بس» vs «للمالك والمستخدمين») + badges.
+5. **Strict rule seeded:** `RulesStore.ensure_defaults()` inserts Fahd's
+   «قاعدة صارمة: التوثيق الفوري في زميل» once (audience=all) — wired in
+   `web_app` init; also appended to `OWNER_VOICE_RULE`.
+6. **ZiMiL thinks on his own + bell:** `OwnerNotifyStore` +
+   `/api/owner/notify` (owner-only) + `owner_notify` tool (handler gates
+   owner role; registry 30→31). Header 🔔 bell (owner-only) polls every
+   45s with badge + toast; tapping opens «أنا وزميلي». Pending alerts
+   also listed in the ownerchat tab with resolve-on-open.
+7. **Reports reviewed by ZiMiL himself:** rules-tab reports gained
+   «🤖 خلّي زميل يراجعها بملفاتها» → `POST /api/reports/review` analyzes
+   image/video attachments via `analyze_media_gemini`, composes the
+   teach-back review prompt (understanding ← exact problem ← edit plan ←
+   options + smartest guaranteed suggestion ← tools needed), runs it in
+   the fixed thread `owner-private-reports`, and returns the reply (also
+   saved in that thread for «تمام اشتغل» execution). Every reply keeps
+   the 🚩 report button (unchanged from 32).
+8. SW `zimil-v2.6.8`; tools_count pins 31; `tests/test_record32.py` now
+   24 tests (audience filter, seed idempotency, notify lifecycle + tool
+   owner-gate, catalog field mapping). Process lesson: smoke-test
+   assertions must match what the block actually renders (body ≠ title);
+   INSERT placeholder counts must be re-counted whenever a column is added.
+
+### Record 32c addendum — autonomous thinking, stop/resume (Fahd strict rule)
+Fahd approved building the app right away after this batch. Implemented:
+1. **Stop-anytime + resume-from-exact-point (strict rule):** red ⏹ stop
+   button beside send; `POST /api/chat/stop` sets the chat's cancel event;
+   `router.generate` checks it at entry, in `_emit_step`, and per provider
+   attempt — `GenerationStopped(BaseException)` so broad `except Exception`
+   guards can never swallow a stop. On stop OR any generation exception
+   (provider/net cut), the handler saves a `task_checkpoints` row
+   (`task_state.py`: original prompt + slimmed steps + reason) and appends
+   a friendly paused message instead of an error. The finished reply is
+   now persisted BEFORE chunk streaming, so a mid-stream cut loses nothing.
+2. **Resume paths (all fold in new instructions):** (a) typing «كمّل» or
+   ANY new message while paused auto-continues via
+   `build_continuation_prompt` injected into the window; (b)
+   `POST /api/chat/resume {chat_id, instruction}`; (c) GET
+   `/api/chat/checkpoint` powers a client banner («⏸️ مهمة واقفة») polled
+   every 20s with a one-tap resume button. Streaming emits a `stopped`
+   event the client renders with the completed-steps box. Honest limit:
+   stop lands at the next safe check-point (an in-flight provider HTTP
+   call finishes first) — stated plainly to Fahd.
+3. **ZiMiL thinks on his own:** `think_loop.py` `ProactiveThinker` — while
+   the server runs on the owner's device (kill switch
+   `ZIMIL_THINK_LOOP=0`), every 10 min it checks gates (no pending bell,
+   ≥1.5h since last thought, material signature changed: lessons/rules/
+   reports) and runs a private thinking session (`owner-think` ctx) whose
+   prompt invites using `owner_notify` only for genuinely worthwhile
+   ideas/questions. Started from `DoozAppState.__init__`; daemon thread.
+   Honest bound told to Fahd: thinking happens while ZiMiL's server is up.
+4. **Strict documentation rule, persisted:** `seed_owner_lessons()` writes
+   3 verified process lessons (immediate documentation / stop-resume /
+   proactive thinking) on startup, idempotent via save_lesson dedup.
+5. SW `zimil-v2.6.9`; `task_state.py` + `think_loop.py` registered in
+   `scripts/zimil_tree.py`; `tests/test_record32c.py` (5 tests:
+   checkpoint lifecycle, continuation brief, cancel-at-entry, seed
+   idempotency, thinker gates incl. the `0 or default` falsy-zero fix).
+   Voice replies go through the same generate() review pipeline as text
+   (مرصاد + الظابط rules injected) — confirmed to Fahd; garbled audio
+   itself is covered by the per-reply report button.

@@ -1706,6 +1706,68 @@ body.arena-clean #zimil-digest-banner,
 body.arena-clean .arena-hidden-bar,
 body.arena-clean .za-onboard,
 body.arena-clean #zimil-name-onboarding { display: none !important; }
+/* Record 31: full-body companion CHARACTER — colors + state animations.
+   Dark mode follows the chosen accent theme; light mode = deep sky-blue
+   (بين البينين) via --za-char override. */
+#zimil-stage { --za-char: var(--za-accent, #339ec9); }
+body.z-light #zimil-stage { --za-char: #177fae; }
+.zhc-char { position: relative; width: 118px; height: 150px; flex: none; }
+.zhc-char svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.zhc-body-i, .zhc-arm-l-in, .zhc-arm-r-in, .zhc-hair, .zhc-ear { fill: var(--za-char); }
+.zhc-belly { fill: rgba(255,255,255,.22); }
+.zhc-belt { fill: rgba(0,0,0,.18); }
+.zhc-leg { fill: rgba(13,42,64,.85); }
+body.z-light .zhc-leg { fill: rgba(13,42,64,.75); }
+.zhc-shoe { fill: #16303d; }
+.zhc-face { fill: #eef7fb; stroke: rgba(10,40,60,.16); stroke-width: 1; }
+.zhc-band { stroke: var(--za-char); fill: none; stroke-width: 3; stroke-linecap: round; }
+.zhc-micb { stroke: var(--za-char); fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.zhc-micc { fill: #16303d; }
+.zhc-brow { fill: #16303d; }
+.zhc-eye-w { fill: #fff; stroke: rgba(10,40,60,.15); stroke-width: .8; }
+.zhc-pupil { fill: #16303d; transition: transform .25s ease; }
+.zhc-mouth { stroke: #16303d; fill: none; stroke-width: 2.2; stroke-linecap: round; transform-box: fill-box; transform-origin: center; }
+.zhc-cheek { fill: var(--za-char); opacity: .3; }
+.zhc-core { fill: #fff; opacity: .85; }
+.zhc-hand { fill: #eef7fb; stroke: rgba(10,40,60,.15); stroke-width: .8; }
+.zhc-tablet { fill: #16303d; opacity: 0; transition: opacity .3s; }
+.zhc-mag { opacity: 0; transition: opacity .3s; }
+.zhc-magc { fill: rgba(255,255,255,.2); stroke: var(--za-char); stroke-width: 3; }
+.zhc-magh { stroke: var(--za-char); stroke-width: 4; stroke-linecap: round; }
+.zhc-dot { fill: var(--za-char); opacity: 0; }
+.zhc-d2 { animation-delay: .2s; } .zhc-d3 { animation-delay: .4s; }
+.zhc-check { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.4); transition: opacity .3s, transform .3s; }
+.zhc-qm { position: absolute; top: 0; inset-inline-end: 4px; font-size: 1.05rem; font-weight: 800; color: var(--za-char); opacity: 0; transition: opacity .3s; pointer-events: none; }
+.zhc-arm-l-g { transform-box: fill-box; transform-origin: 85% 8%; transition: transform .35s ease; }
+.zhc-arm-r-g { transform-box: fill-box; transform-origin: 15% 8%; transition: transform .35s ease; }
+.zhc-head { transform-box: fill-box; transform-origin: 50% 88%; transition: transform .35s ease; }
+@keyframes zhcBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes zhcDot { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes zhcScan { 0%,100% { transform: translateX(-1.8px); } 50% { transform: translateX(1.8px); } }
+@keyframes zhcNod { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(2deg); } }
+@keyframes zhcTap { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-11deg); } }
+@keyframes zhcTalk { 0%,100% { transform: scaleY(.55); } 50% { transform: scaleY(1.55); } }
+#zimil-stage.state-idle .zhc-char, #zimil-stage.state-listening .zhc-char { animation: zhcBob 2.6s ease-in-out infinite; }
+#zimil-stage.state-listening .zhc-ear { filter: brightness(1.55) drop-shadow(0 0 3px var(--za-char)); }
+#zimil-stage.state-thinking .zhc-head { transform: rotate(-5deg); }
+#zimil-stage.state-thinking .zhc-pupil { transform: translateY(-1.6px); }
+#zimil-stage.state-thinking .zhc-dot { opacity: .9; animation: zhcDot 1.2s ease-in-out infinite; }
+#zimil-stage.state-searching .zhc-arm-r-g { transform: rotate(-38deg); }
+#zimil-stage.state-searching .zhc-mag { opacity: 1; }
+#zimil-stage.state-searching .zhc-pupil { animation: zhcScan 1.6s ease-in-out infinite; }
+#zimil-stage.state-reviewing .zhc-head { animation: zhcNod 1.4s ease-in-out infinite; }
+#zimil-stage.state-writing .zhc-tablet { opacity: .92; }
+#zimil-stage.state-writing .zhc-arm-r-g { animation: zhcTap .7s ease-in-out infinite; }
+#zimil-stage.state-speaking .zhc-mouth { animation: zhcTalk .32s ease-in-out infinite; }
+#zimil-stage.state-done .zhc-arm-l-g { transform: rotate(32deg); }
+#zimil-stage.state-done .zhc-arm-r-g { transform: rotate(-32deg); }
+#zimil-stage.state-done .zhc-check { opacity: 1; transform: scale(1); }
+#zimil-stage.state-unsure .zhc-arm-l-g { transform: rotate(18deg); }
+#zimil-stage.state-unsure .zhc-arm-r-g { transform: rotate(-18deg); }
+#zimil-stage.state-unsure .zhc-head { transform: rotate(4deg); }
+#zimil-stage.state-unsure .zhc-qm { opacity: 1; }
+#zimil-stage.state-unsure .zhc-pupil { transform: translateY(-1.2px); }
+
 body.arena-clean #zimil-avatar-stage {
   margin: 10px auto 6px !important;
   max-width: 240px !important;
@@ -2100,3 +2162,82 @@ body.arena-clean #zimil-stage {
   #zimil-stage .za-holo-core { width: 104px; height: 124px; }
   #zimil-stage .za-journey span { font-size: 0.68rem; padding: 2px 6px; }
 }
+
+/* Record 32: modern futuristic live/mic buttons + per-reply action rows */
+.arena-live-btn {
+  background: linear-gradient(135deg, rgba(14,116,144,.92), rgba(37,99,235,.92)) !important;
+  color: #e0f2fe !important;
+  border: 1px solid rgba(125,211,252,.6) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 2px 16px rgba(37,150,200,.4), inset 0 1px 0 rgba(255,255,255,.25);
+  font-weight: 800;
+}
+body.z-light .arena-live-btn {
+  background: linear-gradient(135deg, #0e7490, #1d7fb8) !important;
+  color: #fff !important;
+  border-color: rgba(255,255,255,.5) !important;
+}
+.zmsg-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.zmsg-act-btn {
+  font-size: .72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+  background: rgba(15,23,42,.55); color: #7dd3fc; border: 1px solid rgba(125,211,252,.35); cursor: pointer;
+}
+body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; border-color: rgba(14,116,144,.4); }
+.zmsg-form { margin-top: 8px; border: 1px dashed rgba(125,211,252,.4); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.zmsg-form textarea { width: 100%; }
+.zmsg-form .zmsg-form-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+/* Record 32b: "تعالي ندردش" live screen — original polished design (no copy):
+   morphing gradient orb + equalizer bars + pill controls. */
+#zimil-live-overlay .zlive-orb {
+  width: 152px !important; height: 152px !important;
+  border-radius: 42% 58% 55% 45% / 48% 42% 58% 52% !important;
+  background: conic-gradient(from 210deg, #7dd3fc, #38bdf8, #818cf8, #34d399, #7dd3fc) !important;
+  box-shadow: 0 0 72px rgba(56,189,248,.45), inset 0 0 48px rgba(255,255,255,.30) !important;
+  animation: zl-breathe 4.5s ease-in-out infinite;
+}
+#zimil-live-overlay.zl-speaking .zlive-orb {
+  animation: zl-breathe 1.5s ease-in-out infinite, zl-hue 9s linear infinite;
+  box-shadow: 0 0 100px rgba(52,211,153,.60), inset 0 0 54px rgba(255,255,255,.38) !important;
+}
+#zimil-live-overlay.zl-thinking .zlive-orb {
+  animation: zl-breathe 2.4s ease-in-out infinite;
+  filter: hue-rotate(35deg) saturate(1.25);
+}
+@keyframes zl-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes zl-hue { to { filter: hue-rotate(360deg); } }
+.zlive-eq { display: flex; gap: 5px; align-items: flex-end; height: 26px; justify-content: center; }
+.zlive-eq span { width: 6px; height: 8px; border-radius: 99px; background: linear-gradient(#38bdf8, #34d399); opacity: .30; transition: opacity .3s; }
+#zimil-live-overlay.zl-listening .zlive-eq span { opacity: .65; animation: zl-eq 1.8s ease-in-out infinite; }
+#zimil-live-overlay.zl-speaking .zlive-eq span { opacity: 1; animation: zl-eq .85s ease-in-out infinite; }
+.zlive-eq span:nth-child(2) { animation-delay: .12s !important; }
+.zlive-eq span:nth-child(3) { animation-delay: .24s !important; }
+.zlive-eq span:nth-child(4) { animation-delay: .36s !important; }
+.zlive-eq span:nth-child(5) { animation-delay: .48s !important; }
+.zlive-eq span:nth-child(6) { animation-delay: .60s !important; }
+.zlive-eq span:nth-child(7) { animation-delay: .72s !important; }
+@keyframes zl-eq { 0%,100% { height: 8px; } 50% { height: 25px; } }
+#zimil-live-overlay .btn-secondary, #zimil-live-overlay .btn-danger {
+  border-radius: 999px !important; padding: 10px 18px !important; font-weight: 800;
+  backdrop-filter: blur(8px);
+}
+#zimil-live-overlay .btn-danger {
+  background: linear-gradient(135deg, #f43f5e, #e11d48) !important; border: none !important;
+  color: #fff !important; box-shadow: 0 6px 22px rgba(244,63,94,.45);
+}
+/* Record 32b: owner bell badge */
+#btn-owner-bell { position: relative; }
+.zbell-badge {
+  position: absolute; top: -5px; inset-inline-end: -6px; background: #f43f5e; color: #fff;
+  border-radius: 999px; font-size: .62rem; font-weight: 800; padding: 1px 6px; line-height: 1.4;
+  box-shadow: 0 2px 8px rgba(244,63,94,.55);
+}
+
+/* Record 32c: stop-generation button + paused-task resume banner */
+#btn-stop-gen { background: linear-gradient(135deg, #f43f5e, #be123c) !important; color: #fff !important; }
+.zimil-paused-banner {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px;
+  border: 1px dashed rgba(245,158,11,.55); background: rgba(245,158,11,.12);
+  color: #fcd34d; border-radius: 12px; padding: 8px 12px; font-size: .8rem; font-weight: 700;
+}
+body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,.15); }

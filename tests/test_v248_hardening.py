@@ -248,7 +248,7 @@ class TestV248VersionAndBrand(unittest.TestCase):
         self.assertEqual(pkg["version"], "2.6.0")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.6.4", sw)
+        self.assertIn("zimil-v2.6.9", sw)
         self.assertIn("(v2.6.1)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
@@ -266,11 +266,11 @@ class TestV248VersionAndBrand(unittest.TestCase):
 
 class TestV248DocsUnified16(unittest.TestCase):
     def test_roster_is_16(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 16)
+        self.assertEqual(len(agents.AGENT_ROSTER), 17)
 
     def test_readme_public_safe_and_16(self) -> None:
         readme = Path("README.md").read_text(encoding="utf-8")
-        self.assertIn("16 متخصصاً", readme)
+        self.assertIn("17 متخصصاً", readme)
         self.assertIn("موزّع", readme)
         self.assertNotIn("15 متخصصاً", readme)
         # Public README: no internal file names or handoff doc mentions.
@@ -279,7 +279,7 @@ class TestV248DocsUnified16(unittest.TestCase):
 
     def test_continuity_and_handoff_archive(self) -> None:
         cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
-        self.assertIn("16 وكيلاً", cont)
+        self.assertIn("17 وكيلاً", cont)
         self.assertIn("v2.6.0", cont)
         self.assertIn("رد يا زميل", cont)
 
@@ -289,7 +289,7 @@ class TestV248DocsUnified16(unittest.TestCase):
 
     def test_system_directive_clean(self) -> None:
         directive = Path("system_directive.txt").read_text(encoding="utf-8")
-        self.assertIn("16 وكيلاً ذكياً", directive)
+        self.assertIn("17 وكيلاً ذكياً", directive)
         self.assertNotIn("15 وكيلاً", directive)
         self.assertNotIn("الـ 13", directive)
         self.assertNotIn("Remotion", directive)
@@ -357,7 +357,7 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         self.assertIn("handoff)", dooz)
         # New theme command + fixed help text.
         self.assertIn("theme)", dooz)
-        self.assertIn("16-agent Ranks", dooz)
+        self.assertIn("17-agent Ranks", dooz)
         self.assertIn("رد يا زميل / بقول لك يا زميل only", dooz)
         self.assertNotIn("14-agent", dooz)
         self.assertNotIn("يا زميلي vs friend talk", dooz)

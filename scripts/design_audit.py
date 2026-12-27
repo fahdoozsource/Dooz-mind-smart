@@ -159,7 +159,7 @@ def audit_ui(root: Path) -> list[str]:
     if not shot:
         issues.append("scripts/ui_shot.py is missing; UI changes cannot be screenshot-verified at phone widths")
     else:
-        for marker in ("360", "390", "430", "OVERFLOW_JS"):
+        for marker in ("360", "390", "430", "OVERFLOW_JS", "icon-sheet", "isOffscreenFixed"):
             if marker not in shot:
                 issues.append(f"scripts/ui_shot.py is missing {marker!r}; the phone-width overflow check weakened")
 
@@ -211,6 +211,16 @@ def audit_ui(root: Path) -> list[str]:
                 issues.append(
                     f"contrast too low for {label}: {fg} on {bg} = {ratio:.2f} (< 4.5 WCAG AA)"
                 )
+
+    # 9) The ui-shots workflow itself must stay wired (record 30 lesson: it
+    #    shipped untested and failed on main after the record-29 merge).
+    workflow = _read(root / ".github" / "workflows" / "ui-shots.yml")
+    if not workflow:
+        issues.append(".github/workflows/ui-shots.yml is missing; screenshot verification would silently disappear")
+    else:
+        for marker in ("workflow_dispatch", "playwright install", "scripts/ui_shot.py", "upload-artifact"):
+            if marker not in workflow:
+                issues.append(f"ui-shots workflow is missing {marker!r}; screenshot verification weakened")
 
     return issues
 
