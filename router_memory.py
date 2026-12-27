@@ -2285,6 +2285,15 @@ class RuntimeConfigStore:
             return json.loads(json.dumps(self._cfg))
 
 
+class GenerationStopped(BaseException):
+    """Record 32c: user pressed stop (or a cancel event fired) mid-generation.
+
+    Deliberately a BaseException so the many broad ``except Exception``
+    guards around step emission/provider calls can never swallow a stop —
+    the task must halt at the nearest safe point and checkpoint instead.
+    """
+
+
 class ModelRouter:
     """Orchestrates slash commands, memory recall, tools, caching, failover, and streaming."""
 
@@ -2898,10 +2907,19 @@ class ModelRouter:
         """Run slash commands, live step/thinking emission, tools, cache, retry/jitter, breaker, and usage logging."""
         started = time.time()
         cb = event_cb or ctx.event_cb
+        # Record 32c: cooperative cancellation (stop button / net-cut pause).
+        _cancel_ev = getattr(ctx, "cancel_event", None)
+
+        def _raise_if_cancelled() -> None:
+            if _cancel_ev is not None and _cancel_ev.is_set():
+                raise GenerationStopped("أوقفه المستخدم")
+
+        _raise_if_cancelled()
         steps: list[dict[str, Any]] = []
         step_counter = 0
 
         def _emit_step(phase: str, status: str, title: str, detail: str = "", tool: str = "", duration_ms: int | None = None, step_id: str | None = None) -> str:
+            _raise_if_cancelled()
             nonlocal step_counter
             if step_id is None:
                 step_counter += 1
@@ -3115,6 +3133,7 @@ class ModelRouter:
             working_messages[-1] = last
 
         for model_id in live_candidates:
+            _raise_if_cancelled()
             if not self.breaker.allow(model_id):
                 errors.append(f"{model_id}: قاطع الدائرة مفتوح مؤقتاً")
                 _emit_step("route", "error", "تخطّي نموذج", f"{model_id} (قاطع الدائرة مفتوح)")

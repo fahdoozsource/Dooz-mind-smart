@@ -440,3 +440,42 @@ without his approval):
    owner-gate, catalog field mapping). Process lesson: smoke-test
    assertions must match what the block actually renders (body ≠ title);
    INSERT placeholder counts must be re-counted whenever a column is added.
+
+### Record 32c addendum — autonomous thinking, stop/resume (Fahd strict rule)
+Fahd approved building the app right away after this batch. Implemented:
+1. **Stop-anytime + resume-from-exact-point (strict rule):** red ⏹ stop
+   button beside send; `POST /api/chat/stop` sets the chat's cancel event;
+   `router.generate` checks it at entry, in `_emit_step`, and per provider
+   attempt — `GenerationStopped(BaseException)` so broad `except Exception`
+   guards can never swallow a stop. On stop OR any generation exception
+   (provider/net cut), the handler saves a `task_checkpoints` row
+   (`task_state.py`: original prompt + slimmed steps + reason) and appends
+   a friendly paused message instead of an error. The finished reply is
+   now persisted BEFORE chunk streaming, so a mid-stream cut loses nothing.
+2. **Resume paths (all fold in new instructions):** (a) typing «كمّل» or
+   ANY new message while paused auto-continues via
+   `build_continuation_prompt` injected into the window; (b)
+   `POST /api/chat/resume {chat_id, instruction}`; (c) GET
+   `/api/chat/checkpoint` powers a client banner («⏸️ مهمة واقفة») polled
+   every 20s with a one-tap resume button. Streaming emits a `stopped`
+   event the client renders with the completed-steps box. Honest limit:
+   stop lands at the next safe check-point (an in-flight provider HTTP
+   call finishes first) — stated plainly to Fahd.
+3. **ZiMiL thinks on his own:** `think_loop.py` `ProactiveThinker` — while
+   the server runs on the owner's device (kill switch
+   `ZIMIL_THINK_LOOP=0`), every 10 min it checks gates (no pending bell,
+   ≥1.5h since last thought, material signature changed: lessons/rules/
+   reports) and runs a private thinking session (`owner-think` ctx) whose
+   prompt invites using `owner_notify` only for genuinely worthwhile
+   ideas/questions. Started from `DoozAppState.__init__`; daemon thread.
+   Honest bound told to Fahd: thinking happens while ZiMiL's server is up.
+4. **Strict documentation rule, persisted:** `seed_owner_lessons()` writes
+   3 verified process lessons (immediate documentation / stop-resume /
+   proactive thinking) on startup, idempotent via save_lesson dedup.
+5. SW `zimil-v2.6.9`; `task_state.py` + `think_loop.py` registered in
+   `scripts/zimil_tree.py`; `tests/test_record32c.py` (5 tests:
+   checkpoint lifecycle, continuation brief, cancel-at-entry, seed
+   idempotency, thinker gates incl. the `0 or default` falsy-zero fix).
+   Voice replies go through the same generate() review pipeline as text
+   (مرصاد + الظابط rules injected) — confirmed to Fahd; garbled audio
+   itself is covered by the per-reply report button.

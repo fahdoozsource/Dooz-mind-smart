@@ -1555,6 +1555,72 @@
         });
       })();
 
+      // Record 32c: stop-anytime + resume-from-checkpoint (strict owner rule).
+      const stopGenBtn = el('btn-stop-gen');
+      const setStopUI = (on) => { if (stopGenBtn) stopGenBtn.style.display = on ? '' : 'none'; };
+      if (stopGenBtn) stopGenBtn.onclick = async () => {
+        try {
+          await apiFetch('/api/chat/stop', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: state.chatId || '' }),
+          });
+        } catch (_) {}
+        toast('⏹ بنوقف زميل عند أقرب نقطة آمنة وهنحفظ مكان المهمة…');
+      };
+      const resumePausedChat = async (instruction) => {
+        try {
+          const res = await apiFetch('/api/chat/resume', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: state.chatId || '', instruction: instruction || '' }),
+          });
+          const d = await res.json().catch(() => ({}));
+          if (d.reply) addMessageElement('model', d.reply);
+          await loadChats(false);
+          toast(d.stopped ? '⏸️ وقفت تاني واتحفظ مكانها' : '✅ كملت المهمة من مكان ما وقفت بالظبط');
+        } catch (_) {
+          toast('⚠️ تعذر الاستئناف دلوقتي');
+        }
+        checkPausedBanner();
+      };
+      let _pausedSeenTs = 0;
+      const checkPausedBanner = async () => {
+        try {
+          if (!state.chatId || state.sending) return;
+          const res = await apiFetch('/api/chat/checkpoint?chat_id=' + encodeURIComponent(state.chatId));
+          const d = await res.json().catch(() => ({}));
+          const cp = d.checkpoint;
+          let banner = el('zimil-paused-banner');
+          if (!cp) { if (banner) banner.remove(); return; }
+          if (_pausedSeenTs === cp.updated_at && banner) return;
+          _pausedSeenTs = cp.updated_at;
+          if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'zimil-paused-banner';
+            banner.className = 'zimil-paused-banner';
+            chatBox.prepend(banner);
+          }
+          banner.innerHTML = '';
+          const _t = document.createElement('span');
+          _t.textContent = '⏸️ فيه مهمة واقفة محفوظة: ' + String(cp.prompt || '').slice(0, 80);
+          const _b = document.createElement('button');
+          _b.type = 'button';
+          _b.className = 'meta-action';
+          _b.textContent = '▶ كمّل من مكان ما وقف';
+          _b.onclick = () => { banner.remove(); resumePausedChat(''); };
+          const _x = document.createElement('button');
+          _x.type = 'button';
+          _x.className = 'meta-action';
+          _x.textContent = 'إخفاء';
+          _x.onclick = () => banner.remove();
+          banner.appendChild(_t);
+          banner.appendChild(_b);
+          banner.appendChild(_x);
+        } catch (_) {}
+      };
+      setInterval(checkPausedBanner, 20000);
+
       async function sendMessage() {
         const text = promptInput.value.trim();
         if (!text || state.sending) return;
@@ -1610,6 +1676,7 @@
 
         state.sending = true;
         sendBtn.disabled = true;
+        setStopUI(true);
         promptInput.value = '';
         autoGrow();
 
@@ -1692,6 +1759,12 @@
                 speakEgyptian(accumulated, false);
                 zimilHealthFailures = 0;
                 zimilShowOfflineBanner(false);
+              } else if (eventName === 'stopped') {
+                accumulated = payload.reply || accumulated;
+                botRef.bubble.dataset.raw = accumulated;
+                renderMarkdownSafe(botRef.bubble, accumulated);
+                if (liveSteps.length) upsertStepsBox(botRef.row, botRef.bubble, liveSteps, false);
+                toast('⏸️ اتحفظ مكان المهمة — ابعت «كمّل» أو أي تعديل وهكمل من مكان ما وقفت');
               } else if (eventName === 'error') {
                 throw new Error(payload.error || 'خطأ غير متوقع');
               }
@@ -1715,6 +1788,7 @@
         } finally {
           state.sending = false;
           sendBtn.disabled = false;
+          setStopUI(false);
           chatBox.scrollTop = chatBox.scrollHeight;
         }
       }
