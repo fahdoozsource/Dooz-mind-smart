@@ -356,6 +356,10 @@ class AuthStore:
                 ).fetchone()
                 if not row or not verify_password(password, row["password_hash"]):
                     return None
+                # Record 31: an email account stays locked until its inbox
+                # code is verified — no silent unconfirmed logins, ever.
+                if row["role"] == "user" and (row["email"] or "") and not row["email_verified"]:
+                    raise ValueError("EMAIL_UNVERIFIED")
                 now = time.time()
                 # One-year inactivity: the account (and, via the startup sweep,
                 # its chats/profile) is wiped — reinstalling starts fresh.

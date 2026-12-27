@@ -2991,13 +2991,18 @@ class ModelRouter:
             tier="deep" if thinking_level == "high" else ("balanced" if thinking_level == "medium" else "fast"),
             has_media=False,
         )
-        team_list = [agent_plan["manager"]]
-        if agent_plan["specialist"]["id"] != agent_plan["manager"]["id"]:
-            team_list.append(agent_plan["specialist"])
-        if agent_plan.get("reviewer"):
-            team_list.append(agent_plan["reviewer"])
-        team_names = " ← ".join(a["name"] for a in team_list)
-        _emit_step("agents", "done", "تشكيل فريق الوكلاء", team_names)
+        # Record 31 privacy: agent names/structure are OWNER-ONLY. Regular
+        # users/public see ZiMiL working solo (singular voice, no team step).
+        if getattr(ctx, "user_role", "") == "owner":
+            team_list = [agent_plan["manager"]]
+            if agent_plan["specialist"]["id"] != agent_plan["manager"]["id"]:
+                team_list.append(agent_plan["specialist"])
+            if agent_plan.get("reviewer"):
+                team_list.append(agent_plan["reviewer"])
+            team_names = " ← ".join(a["name"] for a in team_list)
+            _emit_step("agents", "done", "تشكيل فريق الوكلاء", team_names)
+        else:
+            _emit_step("agents", "done", "تحليل الطلب وتنفيذه", "زميل")
 
         if not is_guest:
             try:
@@ -3010,6 +3015,13 @@ class ModelRouter:
 
         t_mem = time.time()
         system_prompt, mem_hits, other_sessions = self._build_system_prompt(prompt, ctx)
+        # Record 31 voice rule: ZiMiL speaks solo (singular) to users/public;
+        # plural team voice is owner-mode only.
+        try:
+            from agents import voice_rule as _zimil_voice_rule
+            system_prompt = system_prompt + "\n\n" + _zimil_voice_rule(bool(getattr(ctx, "user_role", "") == "owner"))
+        except Exception:
+            pass
         repo_note = f" • مستودع الجلسة: {ctx.session_repo}" if ctx.session_repo else ""
         _emit_step("memory", "done", "مراجعة الذاكرة والجلسات", f"{mem_hits} درس موثّق • {other_sessions} جلسة أخرى{repo_note}", duration_ms=int((time.time() - t_mem) * 1000))
 

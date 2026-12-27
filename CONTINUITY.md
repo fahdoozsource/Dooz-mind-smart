@@ -246,3 +246,65 @@
 - الصوت الأساسي المصحح: **Gemini 3.8 Flash TTS (جودة استوديو)** — بدون «Lite». مشكلة الرجوع للصوت الخفيف بعد أوامر الشات تتصلح: الاختيار يثبت server-side ولا يُخفّض تلقائياً أبداً.
 - فايدة العقل المشترك (شرح مطلوب لأعمق): للمالك — زميل يكبر معرفته العامة الموثقة من أسئلة كل المستخدمين دون لمس بياناتك الخاصة؛ لزميل — قاعدة معرفة موثقة أكبر وأخطاء أقل وتعلم مستمر من الواقع؛ للمستخدم — إجابات فورية من خبرة مجمعة موثقة (المستر يراجع قبل دخول أي معلومة للقاعدة المشتركة) بصفر تسريب لخصوصية أي حد.
 - موافقة فهد المؤكدة على كتالوج الأدوات (browser_check، تعليقات لقطات PR، Lighthouse CI، image_inspect، screenshot_diff، a11y_check، media_understand، بوابة memory_audit) + قاعدة دائمة: أي أداة أقوى تظهر في أي مجال (فكر/ردود/تعلم/تحليل) تُقترح فوراً ثم تُوصل بعد الموافقة.
+
+## Record 31 — IMPLEMENTED (Fahd «اشتغل يلا», proof-before-merge)
+
+Implemented on branch `arena/b2e7a0ed-dooz-mind-smart` (PR #15), awaiting
+Fahd's review of the proof before merge. All items verified by
+`tests/test_record31.py` (12 tests) + updated legacy tests.
+
+1. **Login/accounts:** token field (`DOOZ_ACCESS_TOKEN`) hidden from users
+   (owner-only unhide in app.js status handler); «فهد» removed from all
+   user-facing copy → «زميل»; owner phrase card owner-gated; register card
+   retitled «إنشاء حساب جديد».
+2. **Email-code integrity (bug fix):** register NEVER issues a session
+   before the emailed code is verified — SMTP mail-fail returns 503 with an
+   honest Arabic error; no-SMTP branch now stays pending (no
+   `unverified_no_smtp` session); `auth.authenticate` raises
+   `EMAIL_UNVERIFIED` and the login handler answers with guidance (no
+   lockout hit). Owner password-reset codes go ONLY to
+   `ZIMIL_OWNER_EMAIL` (default `fahdfarouk94@gmail.com`).
+3. **Termux resets:** `dooz rest <user>` (account+sessions+codes) and
+   `dooz rest <user> go` (+ owner binding, face/voice biometrics) via
+   `scripts/owner_reset_cli.py`. Chats/lessons untouched.
+4. **Agent secrecy:** public overview introduces ZiMiL alone; roster tab +
+   «تشكيل فريق الوكلاء» step are owner-only; `agents.voice_rule()` injects
+   singular/plural voice into the prompt; leaderboard owner-gated.
+   القبطان boundaries now include the reviewer role over all tasks/replies.
+5. **Five-review rule:** `agents.FIVE_REVIEW_RULE` constant; خوارزمي
+   boundaries include 5× self-review + cross-review, never publishes to main.
+6. **Voiceprint:** mood picker removed — server auto-classifies samples
+   (`_zimil_auto_voice_mood`); corpus minutes + `analysis_complete` (≥120) +
+   `approved` gate in `voice_guard` (`/api/voice/approve`); controls hidden
+   until complete+approved; friendly Arabic mic errors (`_vpErr`).
+7. **ZiMiL Live:** fresh `live-<ts>` chat + cleared transcript/status on
+   every open; visible step chain (سمع←فكّر←بحث←رد); avatar mirrors modes.
+8. **TTS base:** `gemini-3.8-flash-tts` (non-Lite) first everywhere (config
+   order + app.js defaults).
+9. **Tool lifecycle:** `tool_catalog.py` + `GET /api/tools/catalog`
+   (owner-only) + bridge card: installed&linked (with uses) / available
+   (complete install command, click-to-copy) / install problems with fixes.
+10. **Companion character:** full-body SVG humanoid in `ui/zimil-avatar.js`
+    (head/eyes/brows/mic, arms, legs; per-state animations incl. magnifier
+    search, tablet writing, thumbs-up done, shrug unsure); light mode deep
+    sky-blue `--za-char:#177fae`; dark follows accent themes.
+11. **In-page explanations:** shared-mind benefit (user/ZiMiL/owner) in
+    coaches.html + pointer in register card; logic-lab explainer (بوابة
+    الذاكرة + سبب←نتيجة); Playbooks explainer in bench tab; Telegram
+    window explainer; Goal Engine + phone-control explainers; «الأداء»
+    tab relabeled «أداء المشروع» with whole-project explainer.
+12. **Independent thinking (owner):** `OWNER_VOICE_RULE` now instructs
+    ZiMiL to present its own analysis/plan for important actions and
+    execute only after Fahd's approval.
+
+### Process lessons (errors → fixed lessons, per Fahd's rule)
+- Batch edit scripts that assert-and-abort leave the file untouched when an
+  anchor drifts (leaderboard `<details>` whitespace) — verified twice this
+  record. Lesson: prefer line-based edits for HTML-in-JS templates, and run
+  `node --check` + the touched tests BEFORE stacking more edits.
+- Behavior changes must update legacy tests in the SAME commit (4 tests
+  pinned the old unconfirmed-register / roster-overview / holo-sphere
+  behavior; updated to the new directed behavior).
+- A new raise in `auth.authenticate` must be caught at EVERY caller — the
+  login handler now maps `EMAIL_UNVERIFIED` to guidance without burning a
+  lockout failure.
