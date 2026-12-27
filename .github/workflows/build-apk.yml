@@ -142,8 +142,19 @@ jobs:
           python3 ../scripts/generate_android_icons.py
           cd android
           chmod +x gradlew
-          set -o pipefail
-          ./gradlew assembleDebug --no-daemon 2>&1 | tee ../gradle-build.log
+          ./gradlew assembleDebug --no-daemon > ../gradle-build.log 2>&1 || true
+          tail -60 ../gradle-build.log
+          python3 - <<'PYEOF'
+          import pathlib
+          log = pathlib.Path("../gradle-build.log").read_text(encoding="utf-8", errors="replace")
+          if "BUILD SUCCESSFUL" not in log:
+              hits = [ln.strip() for ln in log.splitlines() if ("error:" in ln or ".java:" in ln or "FAILED" in ln or "What went wrong" in ln)]
+              for ln in hits[:30]:
+                  clean = ln.replace("%", "%25").replace("\r", "%0D")[:300]
+                  print(f"::error::{clean}")
+              raise SystemExit(1)
+          print("[OK] gradle BUILD SUCCESSFUL")
+          PYEOF
           cp app/build/outputs/apk/debug/app-debug.apk ../ZiMiL.apk
           ls -lh ../ZiMiL.apk
 
