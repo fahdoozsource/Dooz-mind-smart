@@ -349,7 +349,7 @@ class AgentMemoryHub:
         rounds: int = 1,
         source: str = "self-review",
     ) -> dict[str, Any]:
-        clean_agent = re.sub(r"[^a-z0-9_]", "", (agent_id or "bashmodeer").lower())[:32] or "bashmodeer"
+        clean_agent = re.sub(r"[^a-z0-9_]", "", (agent_id or "captain").lower())[:32] or "captain"
         clean_note = (note or "").strip()[:500]
         if not clean_note:
             raise ValueError("نص الملاحظة مطلوب")
@@ -1432,7 +1432,7 @@ def check_memory_drift(memory_store: Any, max_age_days: int = 14) -> dict[str, A
 
 
 def record_agent_attempt(db_path: Path, agent_id: str, ok_first_try: bool, attempts: int = 1, task_kind: str = "general") -> dict[str, Any]:
-    aid = (agent_id or "bashmodeer").strip()[:40]
+    aid = (agent_id or "captain").strip()[:40]
     att = max(1, min(10, int(attempts or 1)))
     now = time.time()
     with _SUITE_LOCK:

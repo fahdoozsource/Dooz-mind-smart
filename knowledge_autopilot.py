@@ -182,7 +182,7 @@ def verify_and_store_finding(
     topic: str,
     claim: str,
     source_url: str = "",
-    agent_id: str = "bahthangy",
+    agent_id: str = "seeker",
     recorded_date: str = "",
     extra_sources: list[str] | None = None,
 ) -> dict[str, Any]:

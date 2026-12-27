@@ -197,7 +197,7 @@ def log_termux_error(db_path: Path, command: str, raw_error: str) -> dict[str, A
                 topic=f"termux_fix_{ex['importance']}",
                 claim=f"{ex['where']} — الحل: {ex['fix_cmd']}",
                 source_url="https://termux.dev/en/docs/",
-                agent_id="mohandisko",
+                agent_id="engineer",
             )
         except Exception:
             pass

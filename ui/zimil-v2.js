@@ -2397,6 +2397,27 @@
       if (zEl('zlive-cam-btn')) zEl('zlive-cam-btn').onclick = () => startLiveVideo('camera');
       if (zEl('zlive-flip-btn')) zEl('zlive-flip-btn').onclick = () => { liveFacing = liveFacing === 'environment' ? 'user' : 'environment'; startLiveVideo('camera'); };
       if (zEl('zlive-screen-btn')) zEl('zlive-screen-btn').onclick = () => startLiveVideo('screen');
+      // Record 32f: floating-bubble bridge — the Android bubble queues an action
+      // on the local server (/api/bubble/action); the owner UI consumes it here
+      // and opens the matching live mode (voice / camera / screen).
+      window.zimilBubbleLive = (kind) => {
+        try {
+          liveOv.classList.add('open');
+          if (kind === 'camera') startLiveVideo('camera');
+          else if (kind === 'screen') startLiveVideo('screen');
+          else startLiveListen();
+        } catch (_) {}
+      };
+      const zimilConsumeBubble = async () => {
+        try {
+          if (document.body.classList.contains('is-regular-user')) return;
+          const rr = await fetch('/api/bubble/pending');
+          const dd = await rr.json();
+          if (dd && dd.ok && dd.action && window.zimilBubbleLive) window.zimilBubbleLive(dd.action);
+        } catch (_) {}
+      };
+      zimilConsumeBubble();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) zimilConsumeBubble(); });
       if (zEl('zlive-vid-stop')) zEl('zlive-vid-stop').onclick = stopLiveVideo;
       if (zEl('zlive-auto-btn')) zEl('zlive-auto-btn').onclick = () => {
         if (liveAutoTimer) {

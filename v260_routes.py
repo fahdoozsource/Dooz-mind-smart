@@ -341,7 +341,7 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 topic=str(body.get("topic") or ""),
                 claim=str(body.get("claim") or ""),
                 source_url=str(body.get("source_url") or ""),
-                agent_id=str(body.get("agent_id") or "bahthangy"),
+                agent_id=str(body.get("agent_id") or "seeker"),
                 recorded_date=str(body.get("recorded_date") or ""),
                 extra_sources=body.get("extra_sources") if isinstance(body.get("extra_sources"), list) else None,
             )
@@ -569,7 +569,7 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         try:
             res = submit_tool_request(
                 db_path,
-                str(body.get("agent_id") or "hr_modarreb"),
+                str(body.get("agent_id") or "trainer"),
                 str(body.get("tool_name") or ""),
                 str(body.get("why") or ""),
                 free_alt=str(body.get("free_alt") or ""),
