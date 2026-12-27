@@ -658,6 +658,86 @@
           } catch (_) {}
           return;
         }
+        if (tab === 'digest') {
+          // Record 32e: periodic project digest reports — owner reviews, hides,
+          // edits the schedule, or discusses any problem with ZiMiL in his room.
+          const _dpost = async (payload) => {
+            const rr = await fetch('/api/digest-reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            return rr.json();
+          };
+          const render = async () => {
+            const d = await _dpost({ action: 'list' });
+            if (!d.ok) { body.innerHTML = '<div class="small-muted">🗞️ تقارير المشروع للمالك فقط.</div>'; return; }
+            const sch = d.schedule || {};
+            const fmt = (ts) => { try { return new Date(Number(ts) * 1000).toLocaleString('ar-EG'); } catch (e) { return '—'; } };
+            let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(245,158,11,0.4);">
+              <strong style="color:#fcd34d;">🗞️ تقرير المشروع الدوري — كل ${esc(String(sch.interval_days || 3))} أيام الساعة ${esc(String(sch.hour ?? 2))}:${esc(String(sch.minute ?? 0).padStart(2, '0'))}</strong>
+              <div class="small-muted" style="margin-top:4px;">التقرير القادم: <strong>${fmt(sch.next_due)}</strong> — بيجمع كل اللي اتحفظ في ذاكرة زميل واتعمل في المشروع من آخر تقرير. راجعته وخلاص؟ دوس «إخفاء». فيه أي حاجة غلط؟ دوس «ناقش مع زميل» وهيفتحلك غرفة «أنا وزميلي» تكتبله فيها المشكلة عادي ونصلّحها سوا.</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;">
+                <label>كل <input id="zd-interval" type="number" min="1" max="30" value="${esc(String(sch.interval_days || 3))}" style="width:56px;"> أيام</label>
+                <label>الساعة <input id="zd-hour" type="number" min="0" max="23" value="${esc(String(sch.hour ?? 2))}" style="width:56px;"></label>
+                <label>الدقائق <input id="zd-minute" type="number" min="0" max="59" value="${esc(String(sch.minute ?? 0))}" style="width:56px;"></label>
+                <button class="mini-btn" id="zd-save" type="button">💾 حفظ الجدولة</button>
+                <button class="mini-btn" id="zd-now" type="button">🗞️ ولّد تقرير دلوقتي</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+                <label>أو حدّد التاريخ والساعة بالظبط للتقرير الجاي: <input id="zd-when" type="datetime-local"></label>
+              </div>
+            </div>`;
+            const reps = d.reports || [];
+            if (!reps.length) {
+              html += '<div class="small-muted" style="margin-top:10px;">لسه مفيش تقارير. أول تقرير هيتولّد في ميعاده — أو دوس «ولّد تقرير دلوقتي».</div>';
+            } else {
+              html += reps.map((r) => {
+                const hidden = r.status === 'hidden';
+                return `<div class="zimil-decision-item" style="padding:8px 10px;${hidden ? 'opacity:.55;' : ''}">
+                  <div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;">
+                    <strong>🗞️ ${esc(r.title || 'تقرير المشروع')}</strong>
+                    <span>${hidden ? '' : `<button class="mini-btn" data-zdhide="${r.id}" type="button">👁️ إخفاء — كله تمام</button>`}<button class="mini-btn" data-zddiscuss="${r.id}" type="button">💬 ناقش مع زميل</button></span>
+                  </div>
+                  <div class="small-muted" style="margin-top:2px;">${fmt(r.created_at)}${hidden ? ' — مخفي بعد المراجعة ✓' : ' — بانتظار مراجعتك'}</div>
+                  <div style="white-space:pre-wrap;margin-top:6px;font-size:.86rem;max-height:300px;overflow:auto;">${esc(r.body || '')}</div>
+                </div>`;
+              }).join('');
+            }
+            body.innerHTML = html;
+            const _sv = zEl('zd-save');
+            if (_sv) _sv.onclick = async () => {
+              const payload = { action: 'schedule', interval_days: Number((zEl('zd-interval') || {}).value || 3), hour: Number((zEl('zd-hour') || {}).value || 2), minute: Number((zEl('zd-minute') || {}).value || 0) };
+              const when = (zEl('zd-when') || {}).value || '';
+              if (when) payload.next_due = Math.floor(new Date(when).getTime() / 1000);
+              const rr = await _dpost(payload);
+              zToast(rr.ok ? '✅ اتحفظت جدولة التقرير' : (rr.error || 'تعذر الحفظ'));
+              if (rr.ok) render();
+            };
+            const _nw = zEl('zd-now');
+            if (_nw) _nw.onclick = async () => {
+              zToast('🗞️ بنولّد التقرير دلوقتي…');
+              const rr = await _dpost({ action: 'generate_now' });
+              zToast(rr.ok ? '✅ التقرير جاهز تحت' : (rr.error || 'تعذر التوليد دلوقتي'));
+              if (rr.ok) render();
+            };
+            body.querySelectorAll('[data-zdhide]').forEach((b) => {
+              b.onclick = async () => { await _dpost({ action: 'hide', id: Number(b.dataset.zdhide) }); render(); };
+            });
+            body.querySelectorAll('[data-zddiscuss]').forEach((b) => {
+              b.onclick = async () => {
+                const rep = reps.find((x) => String(x.id) === String(b.dataset.zddiscuss));
+                const _cl = document.querySelector('[data-close="modal-zimil-hub"]');
+                if (_cl) _cl.click();
+                if (window.zimilOpenOwnerChat) await window.zimilOpenOwnerChat();
+                const inp = document.getElementById('prompt');
+                if (inp && rep) {
+                  inp.value = 'راجع معايا ' + (rep.title || 'تقرير المشروع') + ' — فيه حاجة محتاجة إصلاح: ';
+                  inp.focus();
+                }
+                zToast('💬 اكتب المشكلة كاملة هنا وهصلّحها معاك');
+              };
+            });
+          };
+          render();
+          return;
+        }
         if (tab === 'rules') {
           // Record 32: rules office — every rule is reviewed before it is saved; users never see this.
           const _rpost = async (payload) => {

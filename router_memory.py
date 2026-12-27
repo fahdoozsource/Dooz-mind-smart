@@ -2,22 +2,15 @@
 
 from __future__ import annotations
 
-import base64
-from collections import Counter
 import contextlib
-import difflib
 import hashlib
 import json
-import math
 import os
 import random
 import re
 import sqlite3
-import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -28,9 +21,6 @@ from tools.registry import ToolContext, ToolRegistry
 
 from router_text_utils import (
     _GH_CHAT_URL_RE,
-    _LEARN_TAG_RE,
-    _PROFILE_TAG_RE,
-    _TOOL_TAG_RE,
     _USAGE_TLS,
     _bm25_score_docs,
     _enrich_lesson_row,
@@ -46,8 +36,7 @@ from router_text_utils import (
     atomic_write_json,
     atomic_write_text,
     compress_messages_window,
-    get_search_engine_label,
-    has_sqlite_fts5,
+    get_search_engine_label,  # noqa: F401  (re-exported for web_app)
     sanitize_output,
 )
 from router_providers import (
@@ -57,9 +46,8 @@ from router_providers import (
     _call_openai_compatible,
     _extract_tool_call,
     _format_json_block,
-    _http_post_json,
-    clean_text_for_tts,
-    synthesize_tts_gemini,
+    clean_text_for_tts,  # noqa: F401  (re-exported for tools/tests)
+    synthesize_tts_gemini,  # noqa: F401  (re-exported for web_app TTS)
 )
 _DB_LOCK = threading.RLock()
 

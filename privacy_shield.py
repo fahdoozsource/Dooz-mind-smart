@@ -13,7 +13,6 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any
 
 _PROBE_WORDS = (
     "انت مين", "إنت مين", "مين انت", "عرفني بنفسك", "اسامي الوكلاء", "أسامي الوكلاء",

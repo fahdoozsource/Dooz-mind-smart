@@ -10,11 +10,8 @@ import re
 import shutil
 import sqlite3
 import subprocess
-import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
@@ -1250,7 +1247,7 @@ def find_local_brain_answer(query: str, memory_store: Any, db_path: Path) -> dic
             plain = str(item.get("plain_summary") or "").strip()
             cause = str(item.get("root_cause") or "").strip()
             fix = str(item.get("fix") or "").strip()
-            lines = [f"🧠 **من ذاكرة Zimil الموثّقة مباشرة (صفر API • أسرع استجابة):**\n"]
+            lines = ["🧠 **من ذاكرة Zimil الموثّقة مباشرة (صفر API • أسرع استجابة):**\n"]
             if plain:
                 lines.append(plain)
             if cause and cause != plain:
