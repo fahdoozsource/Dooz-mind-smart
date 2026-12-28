@@ -2319,6 +2319,112 @@ class GenerationStopped(BaseException):
     """
 
 
+def build_plan_announcement(
+    prompt: str,
+    agent_plan: dict[str, Any] | None = None,
+    first_model: str = "",
+    thinking_level: str = "",
+    is_owner: bool = False,
+) -> dict[str, str]:
+    """Record 34 (owner strict rule): think-first announcement. ZiMiL says
+    what he understood and what he will do BEFORE working, so the owner/user
+    can stop or correct him mid-flight. Execution internals (agent/model)
+    are shown to the owner only; everyone else sees ZiMiL working solo."""
+    understood = " ".join(str(prompt or "").split())[:160] or "طلبك"
+    lines = [
+        f"فهمت منك: {understood}",
+        "هعمل إيه بالترتيب:",
+        "1) أحلّل الطلب وأجهّز خطة التنفيذ (أدوات وصلاحيات).",
+        "2) أنفّذ خطوة خطوة وأعلن كل خطوة أول بأول.",
+        "3) أراجع النتيجة قبل ما أرد، وأسلّمك النتيجة النهائية كاملة.",
+        "لو حابب توقّفني أو تصحّحلي، ابعت تصحيحك دلوقتي وهعيد التحليل وأكمل على طول.",
+    ]
+    if is_owner:
+        names: list[str] = []
+        if agent_plan:
+            for key in ("manager", "specialist", "reviewer"):
+                a = agent_plan.get(key) or {}
+                if a.get("name"):
+                    names.append(str(a["name"]))
+        detail_owner = " — للمالك فقط:"
+        if names:
+            detail_owner += f" الوكيل: {' ← '.join(dict.fromkeys(names))}."
+        if first_model:
+            detail_owner += f" نموذج البداية: {first_model}."
+        if thinking_level:
+            detail_owner += f" مستوى التفكير: {thinking_level}."
+        lines.append(f"تفاصيل التنفيذ{detail_owner}")
+    text = "\n".join(lines)
+    return {"title": "فهمت إيه — وهعمل إيه", "detail": understood, "text": text}
+
+
+def evaluate_lesson_quality(lesson: dict[str, Any], flags: list[str] | None = None) -> dict[str, Any]:
+    """Record 34: per-item memory evaluation (owner mirror). Deterministic
+    percentages for importance/usefulness/clarity + problems + a plain
+    recommendation. Never auto-acts; the owner decides."""
+    flags = list(flags or [])
+    fix = str(lesson.get("fix") or "")
+    cause = str(lesson.get("root_cause") or "")
+    plain = str(lesson.get("plain_summary") or "")
+    tags = [t for t in str(lesson.get("tags") or "").split(",") if t.strip()]
+    status = str(lesson.get("status") or "")
+    try:
+        conf = float(lesson.get("confidence") or 0.0)
+    except Exception:
+        conf = 0.0
+    if conf <= 1.0:
+        conf *= 100.0
+    conf = max(0.0, min(100.0, conf))
+
+    clarity = 35
+    if plain:
+        clarity += 35
+    if len(fix) >= 40:
+        clarity += 15
+    if len(cause) >= 20:
+        clarity += 10
+    if tags:
+        clarity += 5
+    clarity = int(max(0, min(100, clarity)))
+
+    usefulness = int(max(0, min(100, round(conf * 0.65 + clarity * 0.35))))
+
+    importance = int(max(0, min(100, round(conf * 0.6 + (30 if status == "verified" else 10) + min(20, len(tags) * 4)))))
+
+    problems: list[str] = []
+    if status != "verified":
+        problems.append("لسه مرشّح/غير معتمد — محتاج قرارك (للمالك فقط أم للجميع؟) قبل التفعيل.")
+    if not plain:
+        problems.append("مفيش شرح مبسط جاهز — دوس «🔍 فحص وتقييم» وهيتولّد من المِستر.")
+    if not cause.strip():
+        problems.append("ناقصه السبب/السياق — فايدته أقل من غيره.")
+    problems.extend(flags)
+
+    if status == "verified" and usefulness >= 75 and not flags:
+        recommendation = "يُحتفظ به كما هو — موثّق ومفيد."
+    elif status != "verified":
+        recommendation = "راجعه في الذاكرة: اعتمد، عدّل، أو امسح — ومش هيتفعّل من غير قرارك."
+    elif flags:
+        recommendation = "فيه ملاحظات من الفحص — راجعه وعدّله قبل الاعتماد الكامل."
+    else:
+        recommendation = "مقبول — راجعه دورياً مع باقي الذاكرة."
+
+    kind_labels = {
+        "lesson": "درس", "bug": "خطأ وإصلاح", "knowledge": "معرفة موثّقة",
+        "skill": "مهارة/وصفة", "architecture": "معمارية", "prompt": "توجيه جاهز",
+        "security": "أمان", "tool": "أداة", "github": "GitHub",
+    }
+    return {
+        "role": kind_labels.get(str(lesson.get("kind") or ""), str(lesson.get("kind") or "درس")),
+        "importance_pct": importance,
+        "usefulness_pct": usefulness,
+        "clarity_pct": clarity,
+        "confidence_pct": int(conf),
+        "problems": problems,
+        "recommendation": recommendation,
+    }
+
+
 class ModelRouter:
     """Orchestrates slash commands, memory recall, tools, caching, failover, and streaming."""
 
@@ -3084,6 +3190,13 @@ class ModelRouter:
             m for m in candidates if m != "demo-local" and self._provider_is_configured(config.infer_provider(m))
         ]
         if not live_candidates:
+            # Record 34: even in local demo mode, announce understanding first.
+            try:
+                _dplan = build_plan_announcement(prompt, None, "demo-local", str(thinking_level or ""), getattr(ctx, "user_role", "") == "owner")
+                _emit_step("plan", "running", _dplan["title"], _dplan["detail"])
+                _emit_thought(_dplan["text"])
+            except Exception:
+                pass
             _emit_step("route", "done", "توجيه الطلب", "وضع المعاينة المحلي (demo-local)")
             t_demo = time.time()
             sid = _emit_step("tool", "running", "فحص الأدوات المحلية والذاكرة")
@@ -3137,6 +3250,21 @@ class ModelRouter:
             _emit_step("agents", "done", "تشكيل فريق الوكلاء", team_names)
         else:
             _emit_step("agents", "done", "تحليل الطلب وتنفيذه", "زميل")
+
+        # Record 34: announce the plan BEFORE executing so the user/owner
+        # can stop or correct mid-flight (owner sees agent/model internals).
+        try:
+            _plan = build_plan_announcement(
+                prompt,
+                agent_plan,
+                first_model=str(live_candidates[0]) if live_candidates else "",
+                thinking_level=str(thinking_level or ""),
+                is_owner=getattr(ctx, "user_role", "") == "owner",
+            )
+            _emit_step("plan", "running", _plan["title"], _plan["detail"])
+            _emit_thought(_plan["text"])
+        except Exception:
+            pass
 
         if not is_guest:
             try:
@@ -3688,6 +3816,7 @@ class ModelRouter:
             "rounds": rounds_done,
             "sources": sources,
             "flags": flags,
+            "evaluation": evaluate_lesson_quality(updated or lesson, flags),
         }
 
     def stream_chunks(self, result: dict[str, Any]) -> Iterator[str]:

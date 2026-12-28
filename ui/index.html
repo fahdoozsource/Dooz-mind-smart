@@ -451,6 +451,7 @@
         <div style="display:flex;gap:6px;">
           <button class="btn-secondary" id="bak-local-btn" type="button" style="flex:1;">حفظ نسخة على الجهاز</button>
           <button class="btn-primary" id="bak-drive-btn" type="button" style="flex:1;">رفع لـ Google Drive</button>
+          <button class="btn-secondary" id="bak-drive-latest-btn" type="button" style="flex:1;">📥 تنزيل آخر نسخة من Drive</button>
         </div>
         <div id="bak-local-list" style="display:flex;flex-direction:column;gap:4px;"></div>
         <div id="bak-drive-list" style="display:flex;flex-direction:column;gap:4px;"></div>
@@ -778,6 +779,7 @@
           <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.7.4</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
+          <a href="#" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط" onclick="window.zimilDriveLatest&&window.zimilDriveLatest();return false;">📥 آخر نسخة Drive</a>
           <a href="/analyze-me" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;">🧠 حلّلني</a>
           <a href="/logic-lab" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#2563eb);">🧠 المنطق والأدوات</a>
           <a href="/coaches" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#247fa5);">🤝 الكوتش والعقل</a>

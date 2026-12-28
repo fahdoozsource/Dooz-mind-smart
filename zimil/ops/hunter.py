@@ -354,6 +354,118 @@ def score_candidate(cand: dict[str, Any], service: str) -> tuple[int, list[str]]
     return min(100, score), reasons
 
 
+_SOCIAL_URL_BASE = {
+    "facebook": "https://www.facebook.com/",
+    "instagram": "https://www.instagram.com/",
+    "x": "https://x.com/",
+    "twitter": "https://x.com/",
+    "linkedin": "https://www.linkedin.com/",
+    "youtube": "https://www.youtube.com/@",
+    "tiktok": "https://www.tiktok.com/@",
+    "telegram": "https://t.me/",
+    "whatsapp": "https://wa.me/",
+}
+
+
+def _social_url(key: str, value: Any) -> str:
+    v = str(value or "").strip()
+    if not v:
+        return ""
+    if v.startswith(("http://", "https://")):
+        return v
+    handle = v.lstrip("@")
+    base = _SOCIAL_URL_BASE.get(str(key or "").lower(), "")
+    if base and "/" not in handle:
+        return base + handle
+    return ("https://" + v) if "." in v.split("/")[0] else ""
+
+
+def contact_links(cand: dict[str, Any]) -> dict[str, str]:
+    """Record 34: every contact route as one-tap links — call, WhatsApp,
+    email, website, each social, and the place on the map. The owner taps
+    and lands directly on the prospect's channel."""
+    links: dict[str, str] = {}
+    phone = _clean(cand.get("phone"), 40)
+    digits = re.sub(r"\D", "", phone)
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if len(digits) >= 8:
+        links["call"] = f"tel:+{digits}"
+        links["whatsapp"] = f"https://wa.me/{digits}"
+    emails = cand.get("emails") or []
+    if emails and "@" in str(emails[0]):
+        links["email"] = "mailto:" + str(emails[0]).strip()
+    site = _clean(cand.get("website"), 300)
+    if site:
+        links["website"] = site if site.startswith(("http://", "https://")) else "https://" + site
+    for key, val in (cand.get("socials") or {}).items():
+        u = _social_url(str(key), val)
+        if u:
+            links[str(key).lower()] = u
+    addr = _clean(cand.get("address"), 300)
+    name = _clean(cand.get("name"), 120)
+    if addr or name:
+        q = urllib.parse.quote(f"{name} {addr}".strip())
+        links["map"] = f"https://www.google.com/maps/search/?api=1&query={q}"
+    return links
+
+
+def assess_candidate(cand: dict[str, Any], service: str = "") -> dict[str, Any]:
+    """Record 34: understand the prospect honestly — nature of their work,
+    how reachable they are, need signals, risks — and judge whether they are
+    a plausible customer for this service (عميل محتمل ولا لأ) with a %.
+    Transparent heuristics only; never a guarantee."""
+    sc = cand.get("score")
+    if not isinstance(sc, int) or isinstance(sc, bool):
+        sc, _reasons = score_candidate(cand, service)
+    sc = max(0, min(100, int(sc or 0)))
+    nature_bits = [cand.get("category"), cand.get("about")]
+    nature = _clean(" ".join(str(b) for b in nature_bits if b), 160) or "نشاط تجاري (التفاصيل محدودة من المصدر)"
+    signals = list(cand.get("signals") or _detect_signals(cand))
+    links = contact_links(cand)
+    reach = 0
+    if links.get("whatsapp") or links.get("call"):
+        reach += 35
+    if links.get("email"):
+        reach += 30
+    if links.get("website"):
+        reach += 15
+    if any(links.get(k) for k in ("facebook", "instagram", "linkedin", "telegram", "x", "twitter", "youtube", "tiktok")):
+        reach += 20
+    reach = min(100, reach)
+    pct = int(round(0.7 * sc + 0.3 * reach))
+    risks: list[str] = []
+    if not (links.get("whatsapp") or links.get("email")):
+        risks.append("مافيش وسيلة تواصل مباشرة منشورة (لا تليفون ولا إيميل) — الوصول صعب.")
+    if not signals:
+        risks.append("مافيش إشارة احتياج واضحة في البيانات المتاحة — ممكن يكون اكتشافه صدفة.")
+    if not cand.get("website") and not cand.get("socials"):
+        risks.append("حضوره الأونلاين ضعيف أو مش ظاهر — التحقق منه أصعب.")
+    if cand.get("category") and ":" in str(cand.get("category")) and not cand.get("about"):
+        risks.append("التصنيف عام من الخريطة بس من غير وصف نشاطه — طبيعة عمله مش مؤكدة بالتفصيل.")
+    if pct >= 70:
+        verdict = "عميل محتمل قوي"
+        step = "جهّز له مسودة فريدة واعرضها على المالك للاعتماد."
+    elif pct >= 45:
+        verdict = "عميل محتمل"
+        step = "جهّز له مسودة واعرضها على المالك للاعتماد."
+    elif pct >= 25:
+        verdict = "محتاج تحقق قبل التواصل"
+        step = "راجع بياناته من مصدر إضافي الأول، وبعدين قرّر."
+    else:
+        verdict = "غير مناسب غالباً"
+        step = "سيبه في القائمة للمراجعة بس ما تجهّزش رسالة دلوقتي."
+    return {
+        "potential_pct": pct,
+        "verdict": verdict,
+        "business_nature": nature,
+        "need_signals": signals,
+        "contactability_pct": reach,
+        "risks": risks,
+        "next_step": step,
+    }
+
+
 FetcherSet = dict[str, Callable[..., Any]]
 
 
@@ -361,13 +473,16 @@ def discover_candidates(
     *,
     service: str,
     area: str = "",
+    country: str = "",
     niche_query: str = "",
     osm_filter: str = "",
     limit: int = 10,
     enrich: bool = True,
     fetchers: FetcherSet | None = None,
 ) -> dict[str, Any]:
-    """Full discovery pipeline: places + web leads → enrich → score → rank."""
+    """Full discovery pipeline: places + web leads → enrich → score → rank.
+    Record 34: country scopes the hunt (one specific country, or blank =
+    follow the area text as-is / worldwide web leads)."""
     fetchers = fetchers or {}
     places_fn: Callable[..., Any] = fetchers.get("places") or discover_places
     web_fn: Callable[..., Any] = fetchers.get("web") or search_web_leads
@@ -375,15 +490,19 @@ def discover_candidates(
     errors: list[str] = []
     raw: list[dict[str, Any]] = []
     sources_used: list[str] = []
-    if area:
+    area_eff = str(area or "").strip()
+    country_clean = str(country or "").strip()
+    if country_clean and country_clean not in area_eff:
+        area_eff = f"{area_eff}، {country_clean}".strip("، ") if area_eff else country_clean
+    if area_eff:
         try:
-            got = places_fn(area, osm_filter=osm_filter, limit=limit) or []
+            got = places_fn(area_eff, osm_filter=osm_filter, limit=limit) or []
             if got:
                 sources_used.append("خرائط OpenStreetMap")
             raw.extend(got)
         except Exception as exc:
             errors.append(f"خرائط: {type(exc).__name__}")
-    query = (niche_query or f"{service} {area}".strip()).strip()
+    query = (niche_query or f"{service} {area_eff}".strip()).strip()
     if query:
         try:
             got = web_fn(query, limit=limit) or []
@@ -410,6 +529,8 @@ def discover_candidates(
         cand["score_reasons"] = reasons
         if not cand.get("signals"):
             cand["signals"] = _detect_signals(cand)
+        cand["assessment"] = assess_candidate(cand, service)
+        cand["contact_links"] = contact_links(cand)
         candidates.append(cand)
     candidates.sort(key=lambda c: -int(c.get("score") or 0))
     return {
@@ -470,7 +591,7 @@ def draft_for_candidate(cand: dict[str, Any], offer: dict[str, Any]) -> dict[str
         lines += ["", cta or _CLOSINGS_AR[(pick // 13) % len(_CLOSINGS_AR)], "", f"— {sender}", "", "لو مش مناسب، رد بـ«لا شكراً» ومش هبعت تاني."]
     draft = "\n".join(lines)[:MAX_DRAFT_CHARS]
     channel = "whatsapp" if cand.get("phone") else ("email" if cand.get("emails") else "other")
-    return {"ok": True, "draft": draft, "channel": channel, "target": name, "problems": []}
+    return {"ok": True, "draft": draft, "channel": channel, "target": name, "problems": [], "contact_links": contact_links(cand)}
 
 
 def prepare_queue(
@@ -508,6 +629,8 @@ def prepare_queue(
             "draft_preview": res["draft"][:240], "saved_as_candidate": saved.get("saved", False),
             "emails": cand.get("emails") or [], "phone": cand.get("phone") or "",
             "socials": cand.get("socials") or {},
+            "assessment": cand.get("assessment") or assess_candidate(cand, ""),
+            "contact_links": res.get("contact_links") or contact_links(cand),
         })
     return {"ok": bool(prepared), "prepared": prepared, "skipped": skipped, "sent": False}
 

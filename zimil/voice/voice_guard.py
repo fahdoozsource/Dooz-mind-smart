@@ -248,6 +248,14 @@ class VoiceProfileStore:
         self.db_path = Path(db_path)
         self._init_db()
 
+    def _ensure_learning_columns(self, conn: Any) -> None:
+        """Record 34: 120-min voiceprint lifecycle timestamps (idempotent)."""
+        for col in ("learning_notified_at REAL", "learning_refreshed_at REAL"):
+            try:
+                conn.execute(f"ALTER TABLE voice_settings ADD COLUMN {col}")
+            except Exception:
+                pass
+
     def _init_db(self) -> None:
         with _VOICE_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
@@ -269,6 +277,7 @@ class VoiceProfileStore:
                     );
                     """
                 )
+                self._ensure_learning_columns(conn)
                 conn.commit()
 
     def get_settings(self, owner_id: str = "owner") -> dict[str, Any]:
@@ -373,7 +382,7 @@ class VoiceProfileStore:
         with _VOICE_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 rows = conn.execute(
-                    "SELECT id, mood, label, features_json, created_at FROM voice_profiles WHERE owner_id = ? ORDER BY created_at DESC LIMIT 30",
+                    "SELECT id, mood, label, features_json, created_at FROM voice_profiles WHERE owner_id = ? ORDER BY created_at DESC LIMIT 300",
                     (owner_id,),
                 ).fetchall()
         out = []
@@ -422,6 +431,134 @@ class VoiceProfileStore:
             "mood_labels_ar": {m: MOOD_LABELS_AR[m] for m in VALID_MOODS},
             "message": _msg,
         }
+
+    # Record 34: the 120-minute voiceprint learning lifecycle. Only REAL
+    # analysed speech counts (>=1.2s quality samples); raw audio is never
+    # stored, only acoustic features. Ready requires BOTH 120 quality
+    # minutes AND every mood/degree covered with a quality sample.
+    LEARNING_TARGET_SECONDS = 120 * 60
+
+    def learning_status(self, owner_id: str = "owner") -> dict[str, Any]:
+        total_s = 0.0
+        quality_s = 0.0
+        count = 0
+        quality_count = 0
+        covered: set[str] = set()
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                rows = conn.execute(
+                    "SELECT mood, features_json FROM voice_profiles WHERE owner_id = ?", (owner_id,)
+                ).fetchall()
+                self._ensure_learning_columns(conn)
+                srow = conn.execute("SELECT * FROM voice_settings WHERE owner_id = ?", (owner_id,)).fetchone()
+        for r in rows:
+            count += 1
+            try:
+                fj = json.loads(r["features_json"] or "{}") or {}
+            except Exception:
+                fj = {}
+            dur = float(fj.get("duration_s") or 0.0)
+            total_s += dur
+            if dur >= 1.2:
+                quality_s += dur
+                quality_count += 1
+                covered.add(str(r["mood"] or "normal"))
+        minutes = round(quality_s / 60.0, 1)
+        percent = int(max(0.0, min(100.0, quality_s / self.LEARNING_TARGET_SECONDS * 100))) if self.LEARNING_TARGET_SECONDS else 0
+        ready = quality_s >= self.LEARNING_TARGET_SECONDS and all(m in covered for m in VALID_MOODS)
+        notified_at = None
+        refreshed_at = None
+        try:
+            if srow is not None:
+                notified_at = srow["learning_notified_at"]
+                refreshed_at = srow["learning_refreshed_at"]
+        except Exception:
+            pass
+        return {
+            "owner_id": owner_id,
+            "ready": bool(ready),
+            "quality_seconds": round(quality_s, 1),
+            "total_seconds": round(total_s, 1),
+            "minutes": minutes,
+            "target_minutes": 120,
+            "percent": percent,
+            "samples_count": count,
+            "quality_samples": quality_count,
+            "covered_moods": sorted(covered),
+            "required_moods": list(VALID_MOODS),
+            "notified_at": notified_at,
+            "refreshed_at": refreshed_at,
+            "message": (
+                "🎙️ بصمة صوتك جاهزة ومكتملة — فعّلها دلوقتي من مكانها."
+                if ready else
+                f"🎙️ بنتعلّم بصمة صوتك: {minutes} من 120 دقيقة ({percent}%) — درجات محفوظة ({len(covered)}/5). كمّل تسجيلك بصوتك وهتتكمل لوحدها."
+            ),
+        }
+
+    def _mark_learning(self, owner_id: str, column: str) -> None:
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                self._ensure_learning_columns(conn)
+                conn.execute(
+                    f"INSERT INTO voice_settings (owner_id, lock_enabled, threshold, updated_at, {column}) "
+                    "VALUES (?, 0, 0.78, ?, ?) ON CONFLICT(owner_id) DO UPDATE SET "
+                    f"{column} = excluded.{column}, updated_at = excluded.updated_at",
+                    (owner_id, time.time(), time.time()),
+                )
+                conn.commit()
+
+    def mark_learning_notified(self, owner_id: str = "owner") -> None:
+        self._mark_learning(owner_id, "learning_notified_at")
+
+    def mark_learning_refreshed(self, owner_id: str = "owner") -> None:
+        self._mark_learning(owner_id, "learning_refreshed_at")
+
+    def prune_samples(self, owner_id: str = "owner", *, keep_per_mood: int = 60) -> dict[str, Any]:
+        """Record 34 weekly cleanup: drop too-short blips and keep only the
+        longest/clearest samples per mood so the stored voiceprint stays
+        sharp. Returns deleted/kept counts. Never called implicitly."""
+        with _VOICE_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                self._ensure_learning_columns(conn)
+                rows = conn.execute(
+                    "SELECT id, mood, features_json, created_at FROM voice_profiles WHERE owner_id = ? ORDER BY created_at DESC",
+                    (owner_id,),
+                ).fetchall()
+                scored: list[tuple[int, str, float, float]] = []
+                for r in rows:
+                    try:
+                        fj = json.loads(r["features_json"] or "{}") or {}
+                    except Exception:
+                        fj = {}
+                    scored.append((int(r["id"]), str(r["mood"] or "normal"), float(fj.get("duration_s") or 0.0), float(r["created_at"] or 0.0)))
+                keep: set[int] = set()
+                per_mood: dict[str, int] = {}
+                kept_seconds = 0.0
+                # longest first; ties -> newest first (rows already newest-first)
+                for sid, mood, dur, _ts in sorted(scored, key=lambda x: (-x[2], -x[3])):
+                    if dur < 1.2:
+                        continue
+                    if per_mood.get(mood, 0) >= max(1, int(keep_per_mood or 60)):
+                        continue
+                    keep.add(sid)
+                    per_mood[mood] = per_mood.get(mood, 0) + 1
+                    kept_seconds += dur
+                # Record 34: a completed 120-min voiceprint must never fall
+                # below the target because of pruning — top up with the next
+                # longest quality samples until 120 minutes are retained.
+                if kept_seconds < self.LEARNING_TARGET_SECONDS:
+                    for sid, _mood, dur, _ts in sorted(scored, key=lambda x: (-x[2], -x[3])):
+                        if kept_seconds >= self.LEARNING_TARGET_SECONDS:
+                            break
+                        if sid in keep or dur < 1.2:
+                            continue
+                        keep.add(sid)
+                        kept_seconds += dur
+                delete_ids = [sid for sid, _m, _d, _t in scored if sid not in keep]
+                for sid in delete_ids:
+                    conn.execute("DELETE FROM voice_profiles WHERE id = ? AND owner_id = ?", (sid, owner_id))
+                conn.commit()
+        return {"owner_id": owner_id, "deleted": len(delete_ids), "kept": len(keep)}
 
     def clear_owner(self, owner_id: str = "owner") -> None:
         with _VOICE_LOCK:

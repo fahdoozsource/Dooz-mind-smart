@@ -3293,6 +3293,10 @@
         toast(r.ok ? ('تم الرفع لـ Drive: ' + (d.name || '')) : (d.error || 'تعذر الرفع لـ Drive'));
         if (r.ok) loadBackups();
       };
+      if (el('bak-drive-latest-btn')) el('bak-drive-latest-btn').onclick = async () => {
+        if (window.zimilDriveLatest) { await window.zimilDriveLatest(); }
+        else toast('جرّب تاني بعد تحديث الصفحة');
+      };
       el('gh-session-unlink-btn').onclick = async () => {
         await apiFetch('/api/github/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: '' }) });
         state.githubRepo = '';

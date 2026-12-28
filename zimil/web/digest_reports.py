@@ -306,6 +306,31 @@ def collect_digest_facts(
         facts["hunter_drafts_pending"] = {"count": len(_hunter), "items": _titles(_hunter, "title")}
     except Exception:
         facts["hunter_drafts_pending"] = {"count": 0, "items": []}
+    # Record 34: voiceprints whose 120-min learning completed but are not
+    # yet activated (owner sees them in every periodic report until active).
+    try:
+        import sqlite3 as _sq
+
+        from zimil.voice.voice_guard import VoiceProfileStore as _VPS
+
+        _vdb = getattr(memory, "db_path", None)
+        _pending_vp: list[str] = []
+        if _vdb is not None:
+            _vstore = _VPS(Path(_vdb))
+            _conn = _sq.connect(str(_vdb), timeout=5)
+            try:
+                _uids = [str(r[0]) for r in _conn.execute(
+                    "SELECT DISTINCT owner_id FROM voice_profiles").fetchall()]
+            finally:
+                _conn.close()
+            for _uid in _uids:
+                _st = _vstore.learning_status(_uid)
+                _set = _vstore.get_settings(_uid)
+                if _st.get("ready") and not _set.get("lock_enabled"):
+                    _pending_vp.append(f"بصمة صوت أكاونت {_uid}: خلصت 120 دقيقة ومنتظرة التفعيل")
+        facts["voiceprint_pending_activation"] = {"count": len(_pending_vp), "items": _pending_vp}
+    except Exception:
+        facts["voiceprint_pending_activation"] = {"count": 0, "items": []}
     return facts
 
 
@@ -334,6 +359,8 @@ def digest_fallback_body(facts: dict[str, Any]) -> str:
         sec("🛠️ نشاط الأدوات", "tools_activity"),
         "",
         sec("⚠️ بلاغات/مشاكل من المستخدمين", "user_reports"),
+        "",
+        sec("🎙️ بصمات صوت جاهزة ومنتظرة التفعيل", "voiceprint_pending_activation"),
     ]
     return "\n".join(parts)
 
