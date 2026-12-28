@@ -2139,16 +2139,16 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="hunter_search",
-            description="الصيّاد — اكتشاف مرشحين: يبحث عن عملاء محتملين محتاجين خدمة المالك فعلياً من خرائط OpenStreetMap حول منطقة + بحث ويب في تخصصه، يجمع بياناتهم العامة المنشورة (تليفون/إيميل/موقع/سوشيال)، يكتشف إشارات احتياج حقيقية (تعيينات/شكاوى)، يقيّم كل مرشح (طبيعة شغله + هل هو عميل محتمل فعلاً بالنسبه + قابلية الوصول + المخاطر)، ويرتبهم بنقاط شفافة مع روابط تواصل بضغطة واحدة. يقدر يحدد البحث في دولة بعينها أو على مستوى العالم. يحفظ القائمة مرشحة للمالك. لا يرسل شيئاً. المعاملات: service (الخدمة), area (المنطقة), country اختياري (دولة محددة), niche_query اختياري, osm_filter اختياري, limit اختياري.",
+            description="الصيّاد — اكتشاف مرشحين: يبحث عن عملاء محتملين محتاجين خدمة المالك فعلياً من خرائط OpenStreetMap حول منطقة + بحث ويب في تخصصه، يجمع بياناتهم العامة المنشورة (تليفون/إيميل/موقع/سوشيال)، يكتشف إشارات احتياج حقيقية (تعيينات/شكاوى)، يقيّم كل مرشح (طبيعة شغله + هل هو عميل محتمل فعلاً بالنسبه + قابلية الوصول + المخاطر)، ويرتبهم بنقاط شفافة مع روابط تواصل بضغطة واحدة. يقدر يحدد البحث في دولة بعينها أو على مستوى العالم. يحفظ القائمة مرشحة في ذاكرة زميل. خدمة جاهزة لأي مستخدم أو المالك: المستخدم يقول بيبيع أو بيعرض إيه + الدولة المطلوبة، والصيّاد يعمل الباقي كله. لا يرسل شيئاً أبداً. المعاملات: service (الخدمة), area (المنطقة), country اختياري (دولة محددة), niche_query اختياري, osm_filter اختياري, limit اختياري.",
             permission="workspace_write",
-            parameters={"service": "الخدمة اللي بيقدمها المالك", "area": "المنطقة أو المدينة", "country": "دولة محددة اختياري — اتركها فارغة للبحث العالمي", "niche_query": "بحث ويب مخصص اختياري", "limit": "عدد المرشحين"},
+            parameters={"service": "الخدمة أو المنتج اللي الطالب (مالك أو مستخدم) بيبيعه أو بيعرضه", "area": "المنطقة أو المدينة", "country": "دولة محددة اختياري — اتركها فارغة للبحث العالمي", "niche_query": "بحث ويب مخصص اختياري", "limit": "عدد المرشحين"},
             handler=_tool_hunter_search,
         )
     )
     registry.register(
         ToolDefinition(
             name="hunter_prepare",
-            description="الصيّاد — تجهيز مسودات فريدة: يكتشف المرشحين ثم يكتب لكل مرشح من الأعلى نقاطاً رسالة تواصل مختلفة البنية والأسلوب مربوطة بإشارة احتياجه الحقيقية (مسوّق محترف، تبدو بشرية، صفر تشابه)، ويحفظ كل مسودة مرشحة بانتظار موافقة المالك. لا يرسل شيئاً أبداً. المعاملات: service, area, value_prop, sender_name, proof اختياري, cta اختياري, top_n, min_score.",
+            description="الصيّاد — تجهيز مسودات فريدة: يكتشف المرشحين ثم يكتب لكل مرشح من الأعلى نقاطاً رسالة تواصل مختلفة البنية والأسلوب مربوطة بإشارة احتياجه الحقيقية (مسوّق محترف، تبدو بشرية، صفر تشابه)، ويحفظ كل مسودة مرشحة بانتظار الموافقة الصريحة. متاح لأي مستخدم مسجل (مالك أو مستخدم): المسودات بتاعة الطالب نفسه، والإرسال ما بيحصلش إلا برابط ضغطة واحدة أو موافقة صريحة. لا يرسل شيئاً أبداً تلقائياً. المعاملات: service, area, value_prop, sender_name, proof اختياري, cta اختياري, top_n, min_score.",
             permission="workspace_write",
             parameters={"service": "الخدمة", "area": "المنطقة", "country": "دولة محددة اختياري", "value_prop": "العرض", "sender_name": "اسم المرسل", "top_n": "عدد المسودات", "min_score": "أقل نقاط للقبول"},
             handler=_tool_hunter_prepare,
@@ -2190,6 +2190,74 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             handler=_tool_github_branch_write,
         )
     )
+    registry.register(
+        ToolDefinition(
+            name="github_pr_checks",
+            description="فحص فحوصات GitHub لطلب دمج (PR): يقرأ نتيجة كل التشييكات من GitHub API ويرجع الحالة (أخضر/أحمر/لسه شغال) وعدد الناجح والفاشل والمعلّق. يقرأ فقط. المعاملات: repo بصيغة owner/repo، وpr رقم اختياري (من غيره ياخد أحدث PR مفتوح).",
+            permission="read_only",
+            parameters={"repo": "owner/repo", "pr": "رقم الـPR اختياري"},
+            handler=_tool_github_pr_checks,
+        )
+    )
+
+
+def _tool_github_pr_checks(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 35 (owner-approved suggestion #1): read a PR's GitHub check
+    runs via the GitHub API so ZiMiL himself can confirm everything is
+    green before any delivery (zero-error rule)."""
+    import os as _os
+    import urllib.error as _ue
+    import urllib.request as _ur
+
+    repo = str(args.get("repo") or "").strip()
+    if "/" not in repo:
+        return {"ok": False, "error": "لازم repo بصيغة owner/repo."}
+    token = (_os.environ.get("GITHUB_TOKEN") or _os.environ.get("GH_TOKEN") or "").strip()
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "ZiMiL"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    def _get(url: str) -> Any:
+        req = _ur.Request(url, headers=headers, method="GET")
+        with _ur.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+    try:
+        pr_num = int(args.get("pr") or 0)
+        if pr_num <= 0:
+            pulls = _get(f"https://api.github.com/repos/{repo}/pulls?state=open&per_page=1")
+            if not pulls:
+                return {"ok": False, "error": "مفيش أي PR مفتوح في الريبو ده."}
+            pr_num = int(pulls[0].get("number") or 0)
+        pr = _get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
+        sha = str((pr.get("head") or {}).get("sha") or "")
+        if not sha:
+            return {"ok": False, "error": "ما قدرتش أحدد commit الـPR."}
+        runs = _get(f"https://api.github.com/repos/{repo}/commits/{sha}/check-runs?per_page=100")
+        checks = []
+        passed = failed = pending = 0
+        for r in runs.get("check_runs") or []:
+            status = str(r.get("status") or "")
+            conclusion = str(r.get("conclusion") or "")
+            if status != "completed":
+                pending += 1
+            elif conclusion in ("success", "neutral", "skipped"):
+                passed += 1
+            else:
+                failed += 1
+            checks.append({"name": str(r.get("name") or "")[:80], "status": status, "conclusion": conclusion})
+        state = "green" if (checks and failed == 0 and pending == 0) else ("red" if failed else "pending")
+        return {
+            "ok": True, "repo": repo, "pr": pr_num, "sha": sha[:7],
+            "state": state, "passed": passed, "failed": failed, "pending": pending,
+            "checks": checks[:30],
+            "url": pr.get("html_url") or "",
+            "note": "✅ كله أخضر — جاهز للتسليم." if state == "green" else "⏳ لسه مش أخضر بالكامل — التسليم يستنى الخضرة (قاعدة صفر الأخطاء).",
+        }
+    except _ue.HTTPError as exc:
+        return {"ok": False, "error": f"GitHub رد بـ HTTP {exc.code} — اتأكد من اسم الريبو والتوكن."}
+    except Exception as exc:  # pragma: no cover - network dependent
+        return {"ok": False, "error": f"تعذر قراءة فحوصات GitHub: {exc}"}
 
 
 def _tool_create_office_document(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:

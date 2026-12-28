@@ -229,7 +229,7 @@ class TestRulesAudienceAndStrictSeed(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_seed_once_and_for_everyone(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 15)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 16)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         seeded = [r for r in self.rules.list_rules() if "التوثيق الفوري" in (r.get("title") or "")]
         self.assertEqual(len(seeded), 1)

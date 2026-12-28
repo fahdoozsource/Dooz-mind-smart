@@ -70,7 +70,7 @@ class TestStrictRules34(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 15)
+            self.assertEqual(rules.ensure_defaults(), 16)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("يعلن خطته قبل الشغل" in t for t in titles))
             self.assertTrue(any("صفر أخطاء" in t for t in titles))
@@ -218,12 +218,10 @@ class TestDriveAndPrompt34(unittest.TestCase):
         self.assertIn("data-znotvoice", v2)
         self.assertIn("voice_learning", v2)
 
-    def test_photo_prompt_ready(self) -> None:
-        p = Path("PHOTO_CHAT_PROMPT.md")
-        self.assertTrue(p.is_file())
-        txt = p.read_text(encoding="utf-8")
-        for needle in ("اللي فهمته من الصور", "الخطة المقترحة", "اقتراحات إضافية", "أسئلة محتاجة قرار المالك"):
-            self.assertIn(needle, txt)
+    def test_photo_prompt_not_in_repo(self) -> None:
+        # Record 35 (owner strict rule #16): the photo-chat prompt lives on
+        # the owner's linked Drive, never inside the project/ZiMiL.
+        self.assertFalse(Path("PHOTO_CHAT_PROMPT.md").exists())
 
     def test_self_check_script_exists(self) -> None:
         s = Path("scripts/zimil_self_check.py")

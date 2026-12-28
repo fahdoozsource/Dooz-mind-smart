@@ -246,8 +246,8 @@ def drive_list_backups(limit: int = 15, timeout: int = 20) -> list[dict[str, Any
     return out
 
 
-def drive_restore_backup(memory: MemoryStore, file_id: str, timeout: int = 25) -> dict[str, Any]:
-    """Download a backup JSON from Google Drive and import strictly into candidate queue."""
+def _drive_download_payload(file_id: str, timeout: int = 25) -> tuple[str, Any]:
+    """Record 35: shared Drive download+parse for restore/replace paths."""
     clean_id = (file_id or "").strip()
     if not _DRIVE_FILE_ID_RE.match(clean_id):
         raise ValueError("معرّف ملف Google Drive غير صالح.")
@@ -267,5 +267,33 @@ def drive_restore_backup(memory: MemoryStore, file_id: str, timeout: int = 25) -
         payload = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ValueError("ملف النسخة الاحتياطية على Google Drive ليس JSON صالحاً.") from exc
+    return clean_id, payload
+
+
+def drive_restore_backup(memory: MemoryStore, file_id: str, timeout: int = 25) -> dict[str, Any]:
+    """Download a backup JSON from Google Drive and import strictly into candidate queue."""
+    clean_id, payload = _drive_download_payload(file_id, timeout=timeout)
     result = memory.import_memory(payload, max_items=200)
     return {"file_id": clean_id, **result}
+
+
+def drive_replace_latest(memory: MemoryStore, timeout: int = 30) -> dict[str, Any]:
+    """Record 35 (owner two-button rule): pull the NEWEST Drive backup and
+    FULLY replace ZiMiL's memory with it (old<->new both ways). A local
+    safety snapshot of the current copy is taken first so the owner can
+    always roll back. Owner-only is enforced by the route."""
+    items = drive_list_backups(limit=1, timeout=timeout)
+    if not items:
+        raise ValueError("مفيش أي نسخة على Drive لسه — ارفع نسخة السيرفر الحالي الأول.")
+    latest = items[0]
+    safety = create_local_backup(memory)
+    clean_id, payload = _drive_download_payload(str(latest.get("id") or ""), timeout=timeout)
+    counts = memory.replace_memory(payload)
+    return {
+        "ok": True,
+        "file_id": clean_id,
+        "name": latest.get("name") or "",
+        "modified_time": latest.get("modified_time") or "",
+        "safety_file": safety.get("filename") or "",
+        "replaced": counts,
+    }

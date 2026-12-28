@@ -315,6 +315,7 @@ def collect_digest_facts(
 
         _vdb = getattr(memory, "db_path", None)
         _pending_vp: list[str] = []
+        _quality_vp: list[str] = []
         if _vdb is not None:
             _vstore = _VPS(Path(_vdb))
             _conn = _sq.connect(str(_vdb), timeout=5)
@@ -326,11 +327,18 @@ def collect_digest_facts(
             for _uid in _uids:
                 _st = _vstore.learning_status(_uid)
                 _set = _vstore.get_settings(_uid)
+                _cov = _st.get("covered_moods") or []
+                _quality_vp.append(
+                    f"جودة بصمة {_uid}: {_st.get('minutes') or 0} دقيقة تعلّم ({_st.get('percent') or 0}%)"
+                    f" • درجات الصوت {len(_cov)}/5 • {'جاهزة للتفعيل ✓' if _st.get('ready') else 'لسه بتتعلم'}"
+                )
                 if _st.get("ready") and not _set.get("lock_enabled"):
                     _pending_vp.append(f"بصمة صوت أكاونت {_uid}: خلصت 120 دقيقة ومنتظرة التفعيل")
         facts["voiceprint_pending_activation"] = {"count": len(_pending_vp), "items": _pending_vp}
+        facts["voiceprint_quality"] = {"count": len(_quality_vp), "items": _quality_vp}
     except Exception:
         facts["voiceprint_pending_activation"] = {"count": 0, "items": []}
+        facts["voiceprint_quality"] = {"count": 0, "items": []}
     return facts
 
 
@@ -361,6 +369,8 @@ def digest_fallback_body(facts: dict[str, Any]) -> str:
         sec("⚠️ بلاغات/مشاكل من المستخدمين", "user_reports"),
         "",
         sec("🎙️ بصمات صوت جاهزة ومنتظرة التفعيل", "voiceprint_pending_activation"),
+        "",
+        sec("🎚️ جودة بصمات الصوت (تعلّم/تغطية الدرجات)", "voiceprint_quality"),
     ]
     return "\n".join(parts)
 
