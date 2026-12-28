@@ -1702,6 +1702,18 @@ def _tool_hunter_draft(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]
 
 
 def _hunter_slim(cand: dict[str, Any]) -> dict[str, Any]:
+    # Record 34: include the honest potential assessment + one-tap contact
+    # links so the owner can judge "عميل محتمل ولا لأ" and reach out fast.
+    assessment = cand.get("assessment")
+    links = cand.get("contact_links")
+    if not isinstance(assessment, dict) or not isinstance(links, dict):
+        try:
+            from zimil.ops.hunter import assess_candidate, contact_links
+
+            assessment = assessment if isinstance(assessment, dict) else assess_candidate(cand, "")
+            links = links if isinstance(links, dict) else contact_links(cand)
+        except Exception:
+            assessment, links = {}, {}
     return {
         "name": cand.get("name"), "score": cand.get("score"),
         "score_reasons": cand.get("score_reasons") or [],
@@ -1709,6 +1721,7 @@ def _hunter_slim(cand: dict[str, Any]) -> dict[str, Any]:
         "phone": cand.get("phone") or "", "website": cand.get("website") or "",
         "emails": cand.get("emails") or [], "socials": cand.get("socials") or {},
         "signals": cand.get("signals") or [], "source": cand.get("source") or "",
+        "assessment": assessment or {}, "contact_links": links or {},
     }
 
 
@@ -1727,6 +1740,7 @@ def _tool_hunter_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     res = discover_candidates(
         service=service,
         area=str(args.get("area") or ""),
+        country=str(args.get("country") or ""),
         niche_query=str(args.get("niche_query") or ""),
         osm_filter=str(args.get("osm_filter") or ""),
         limit=max(1, min(20, int(args.get("limit") or 10))),
@@ -1779,6 +1793,7 @@ def _tool_hunter_prepare(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     found = discover_candidates(
         service=service,
         area=str(args.get("area") or ""),
+        country=str(args.get("country") or ""),
         niche_query=str(args.get("niche_query") or ""),
         osm_filter=str(args.get("osm_filter") or ""),
         limit=max(1, min(20, int(args.get("limit") or 10))),
@@ -1790,7 +1805,7 @@ def _tool_hunter_prepare(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
         top_n=max(1, min(10, int(args.get("top_n") or 5))),
         min_score=max(0, min(100, int(args.get("min_score") or 40))),
     )
-    return {"ok": queue.get("ok", False), **queue, "note": "المسودات محفوظة مرشحة بانتظار موافقتك — راجعها في الذاكرة (الصيّاد) وعدّل أو امسح، ثم وافق على الإرسال."}
+    return {"ok": queue.get("ok", False), **queue, "note": "المسودات محفوظة مرشحة بانتظار موافقتك — راجعها في الذاكرة (الصيّاد) وعدّل أو امسح، ثم وافق على الإرسال. اعرض كل مسودة في بلوك كود لوحده (عشان زرار نسخ الرسالة يظهر جنبها منفصل عن نسخ الدردشة كلها)، وبعد كل مسودة اكتب روابط التواصل القابلة للضغط (واتساب/تليفون/إيميل/سوشيال) وتقييم «عميل محتمل ولا لأ» بالنسبه."}
 
 
 def _tool_hunter_send(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -2124,9 +2139,9 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="hunter_search",
-            description="الصيّاد — اكتشاف مرشحين: يبحث عن عملاء محتملين محتاجين خدمة المالك فعلياً من خرائط OpenStreetMap حول منطقة + بحث ويب في تخصصه، يجمع بياناتهم العامة المنشورة (تليفون/إيميل/موقع/سوشيال)، يكتشف إشارات احتياج حقيقية (تعيينات/شكاوى)، ويرتبهم بنقاط شفافة مع الأسباب. يحفظ القائمة مرشحة للمالك. لا يرسل شيئاً. المعاملات: service (الخدمة), area (المنطقة), niche_query اختياري, osm_filter اختياري, limit اختياري.",
+            description="الصيّاد — اكتشاف مرشحين: يبحث عن عملاء محتملين محتاجين خدمة المالك فعلياً من خرائط OpenStreetMap حول منطقة + بحث ويب في تخصصه، يجمع بياناتهم العامة المنشورة (تليفون/إيميل/موقع/سوشيال)، يكتشف إشارات احتياج حقيقية (تعيينات/شكاوى)، يقيّم كل مرشح (طبيعة شغله + هل هو عميل محتمل فعلاً بالنسبه + قابلية الوصول + المخاطر)، ويرتبهم بنقاط شفافة مع روابط تواصل بضغطة واحدة. يقدر يحدد البحث في دولة بعينها أو على مستوى العالم. يحفظ القائمة مرشحة للمالك. لا يرسل شيئاً. المعاملات: service (الخدمة), area (المنطقة), country اختياري (دولة محددة), niche_query اختياري, osm_filter اختياري, limit اختياري.",
             permission="workspace_write",
-            parameters={"service": "الخدمة اللي بيقدمها المالك", "area": "المنطقة أو المدينة", "niche_query": "بحث ويب مخصص اختياري", "limit": "عدد المرشحين"},
+            parameters={"service": "الخدمة اللي بيقدمها المالك", "area": "المنطقة أو المدينة", "country": "دولة محددة اختياري — اتركها فارغة للبحث العالمي", "niche_query": "بحث ويب مخصص اختياري", "limit": "عدد المرشحين"},
             handler=_tool_hunter_search,
         )
     )
@@ -2135,7 +2150,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             name="hunter_prepare",
             description="الصيّاد — تجهيز مسودات فريدة: يكتشف المرشحين ثم يكتب لكل مرشح من الأعلى نقاطاً رسالة تواصل مختلفة البنية والأسلوب مربوطة بإشارة احتياجه الحقيقية (مسوّق محترف، تبدو بشرية، صفر تشابه)، ويحفظ كل مسودة مرشحة بانتظار موافقة المالك. لا يرسل شيئاً أبداً. المعاملات: service, area, value_prop, sender_name, proof اختياري, cta اختياري, top_n, min_score.",
             permission="workspace_write",
-            parameters={"service": "الخدمة", "area": "المنطقة", "value_prop": "العرض", "sender_name": "اسم المرسل", "top_n": "عدد المسودات", "min_score": "أقل نقاط للقبول"},
+            parameters={"service": "الخدمة", "area": "المنطقة", "country": "دولة محددة اختياري", "value_prop": "العرض", "sender_name": "اسم المرسل", "top_n": "عدد المسودات", "min_score": "أقل نقاط للقبول"},
             handler=_tool_hunter_prepare,
         )
     )

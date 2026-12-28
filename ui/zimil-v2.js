@@ -226,6 +226,29 @@
       const memBtn = zEl('btn-memory');
       if (memBtn) memBtn.addEventListener('click', () => setTimeout(loadDecisions, 220));
 
+      // Record 34: owner-only — download + restore the LATEST Drive backup
+      // (restores land in the candidate queue first, never overwrite live).
+      window.zimilDriveLatest = async () => {
+        try {
+          zToast('📥 بندوّر على آخر نسخة ليك في Drive…');
+          const lr = await fetch('/api/backups/drive/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          const ld = await lr.json().catch(() => ({}));
+          if (!lr.ok || !ld.ok) { zToast(ld.error || 'تعذر قراءة نسخ Drive — الزر ده للمالك فقط'); return; }
+          const items = ld.items || [];
+          if (!items.length) { zToast('مافيش نسخ احتياطية على Drive لسه — ارفع نسخة الأول'); return; }
+          const latest = items[0];
+          const rr = await fetch('/api/backups/drive/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: latest.id }) });
+          const rd = await rr.json().catch(() => ({}));
+          if (rr.ok && rd.ok !== false) {
+            zToast('✅ نزلت آخر نسخة (' + (latest.name || '') + ') — هتلاقيها في «بانتظار الاعتماد» للمراجعة قبل ما تتفعّل');
+          } else {
+            zToast(rd.error || 'تعذر تنزيل آخر نسخة من Drive');
+          }
+        } catch (e) {
+          zToast('تعذر تنزيل آخر نسخة من Drive — جرّب تاني');
+        }
+      };
+
       // Zimil Hub Modal (6 tabs)
       async function renderHubTab(tab) {
         const body = zEl('zimil-hub-body');
@@ -644,7 +667,14 @@
             const _box = zEl('znot-list');
             if (_box && _nd.ok) {
               const _items = (_nd.items || []).filter((x) => x.status === 'pending');
-              _box.innerHTML = _items.length ? _items.map((x) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><strong>🔔 ${esc(x.title || 'زميل عايز يكلمك')}</strong><button class="mini-btn" data-znotopen="${x.id}" type="button">💬 ادخل ورد عليه</button></div><div class="small-muted" style="margin-top:2px;">${esc(x.body || '')}</div></div>`).join('') : '<div class="small-muted">مفيش تنبيهات دلوقتي. لما زميل يفكّر في حاجة وعايز يسألك عنها هتظهر هنا وتوصلك بجرس 🔔.</div>';
+              _box.innerHTML = _items.length ? _items.map((x) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><strong>🔔 ${esc(x.title || 'زميل عايز يكلمك')}</strong><span style="white-space:nowrap;">${x.action_url ? `<button class="mini-btn" data-znotvoice="${x.id}" type="button" style="color:#6ee7b7;">🎙️ فعّل بصمة صوتك</button> ` : ''}<button class="mini-btn" data-znotopen="${x.id}" type="button">💬 ادخل ورد عليه</button></span></div><div class="small-muted" style="margin-top:2px;">${esc(x.body || '')}</div></div>`).join('') : '<div class="small-muted">مفيش تنبيهات دلوقتي. لما زميل يفكّر في حاجة وعايز يسألك عنها هتظهر هنا وتوصلك بجرس 🔔.</div>';
+              _box.querySelectorAll('[data-znotvoice]').forEach((b) => {
+                b.onclick = async () => {
+                  await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotvoice) }) }).catch(() => {});
+                  renderHubTab('bench');
+                  zToast('🎙️ هنا بصمة صوتك — فعّلها من قسم البصمة وخلاص، الإشعار اختفى تلقائياً');
+                };
+              });
               _box.querySelectorAll('[data-znotopen]').forEach((b) => {
                 b.onclick = async () => {
                   await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotopen) }) }).catch(() => {});
@@ -855,14 +885,23 @@
                 <button class="btn-primary" id="zmem-save" type="button" style="align-self:flex-start;padding:4px 12px;font-size:.78rem;">💾 حفظ التعديل</button>
               </div>` : ''}
             </div>`;
-            html += items.length ? items.map((it) => `<div class="zimil-decision-item" style="padding:7px 10px;">
+            // Record 34: organized sections by kind + per-item agent review.
+            const _kindAr = { lesson: 'دروس', bug: 'أخطاء وإصلاح', knowledge: 'معرفة موثقة', skill: 'مهارات ووصفات', architecture: 'معمارية', prompt: 'توجيهات جاهزة', security: 'أمان', tool: 'أدوات', github: 'GitHub' };
+            const _kindOrder = ['lesson', 'bug', 'knowledge', 'skill', 'architecture', 'prompt', 'security', 'tool', 'github'];
+            const _sortedItems = [...items].sort((a, b) => (((_kindOrder.indexOf(a.kind) + 99) % 99) - ((_kindOrder.indexOf(b.kind) + 99) % 99)) || (Number(b.id) - Number(a.id)));
+            let _lastKind = '__none__';
+            html += items.length ? _sortedItems.map((it) => {
+              const _kh = it.kind !== _lastKind ? ((_lastKind = it.kind), `<div class="small-muted" style="margin:10px 0 2px;font-weight:700;color:#fcd34d;">📂 ${esc(_kindAr[it.kind] || it.kind || 'دروس')} (${items.filter((x) => x.kind === it.kind).length})</div>`) : '';
+              return _kh + `<div class="zimil-decision-item" style="padding:7px 10px;">
               <div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;">
                 <span><strong>${esc(it.title || '')}</strong> <span class="badge ${it.status === 'verified' ? 'ok' : ''}">${esc(it.status || '')}</span></span>
-                ${owner ? `<span style="white-space:nowrap;"><button class="mini-btn" data-zmemedit="${it.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zmemdel="${it.id}" type="button">🗑️ حذف</button></span>` : ''}
+                ${owner ? `<span style="white-space:nowrap;"><button class="mini-btn" data-zmemedit="${it.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zmemaudit="${it.id}" type="button" style="color:#6ee7b7;">🔍 فحص وتقييم</button> <button class="mini-btn" data-zmemdel="${it.id}" type="button">🗑️ حذف</button></span>` : ''}
               </div>
               <div class="small-muted" style="margin-top:2px;">${esc(it.fix || '')}</div>
               ${it.root_cause ? `<div class="small-muted">السبب: ${esc(it.root_cause)}</div>` : ''}
-            </div>`).join('') : '<div class="small-muted">لسه مفيش دروس مطابقة.</div>';
+              <div id="zmem-audit-${it.id}"></div>
+            </div>`;
+            }).join('') : '<div class="small-muted">لسه مفيش دروس مطابقة.</div>';
             body.innerHTML = html;
             const _sq = zEl('zmem-search');
             if (_sq) _sq.onclick = () => render((zEl('zmem-q') || {}).value || '');
@@ -893,6 +932,24 @@
                   const rr = await _mpost('/api/memory/delete', { id: Number(b.dataset.zmemdel) });
                   zToast(rr.ok ? '🗑️ اتحذف الدرس' : (rr.error || 'تعذر الحذف'));
                   if (rr.ok) render((zEl('zmem-q') || {}).value || '');
+                };
+              });
+              body.querySelectorAll('[data-zmemaudit]').forEach((b) => {
+                b.onclick = async () => {
+                  const box = zEl('zmem-audit-' + b.dataset.zmemaudit);
+                  if (box) box.innerHTML = '<div class="small-muted" style="margin-top:4px;">🔍 الوكلاء بيفحصوا الدرس دلوقتي…</div>';
+                  const rr = await _mpost('/api/memory/audit', { id: Number(b.dataset.zmemaudit), allow_web: false });
+                  if (!box) return;
+                  if (!rr.ok) { box.innerHTML = `<div class="small-muted" style="margin-top:4px;">تعذر الفحص: ${esc(rr.error || 'خطأ')}</div>`; return; }
+                  const ev = rr.evaluation || {};
+                  const probs = (ev.problems && ev.problems.length ? ev.problems : (rr.flags || []));
+                  box.innerHTML = `<div class="small-muted" style="margin-top:6px;padding:7px 9px;border-radius:9px;background:rgba(15,23,42,.85);border:1px solid rgba(52,211,153,.35);">
+                    <strong style="color:#6ee7b7;">🔍 نتيجة فحص الوكلاء (${rr.rounds} جولات)</strong> — الحكم: <strong>${esc(rr.verdict || '')}</strong> • الثقة: <strong>${rr.confidence}%</strong><br>
+                    📂 الدور: ${esc(ev.role || '')} • الأهمية: <strong>${ev.importance_pct ?? '—'}%</strong> • الفايدة: <strong>${ev.usefulness_pct ?? '—'}%</strong> • الوضوح: <strong>${ev.clarity_pct ?? '—'}%</strong><br>
+                    ${probs.length ? '⚠️ المشكلات: ' + probs.map((p) => esc(p)).join('؛ ') + '<br>' : ''}
+                    ✅ التوصية: ${esc(ev.recommendation || '')}
+                    ${rr.item && rr.item.plain_summary ? '<br>💬 ببساطة: ' + esc(rr.item.plain_summary) : ''}
+                  </div>`;
                 };
               });
             }
@@ -1025,6 +1082,7 @@
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🎙️ بصمة الصوت وقفل «اسمع صوتي أنا بس» (${vpSamples.length} عينة)</summary>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                 <div class="small-muted">⏱️ البصمة بتتجمع <strong>تلقائياً</strong> من ملاحظاتك الصوتية ومحادثاتك الصوتية — النظام بيحلّل وبيصنّف كل عينة بنفسه في كل درجات الصوت (طبيعي / تعبان / مبسوط / هادي / عالي) من غير ما تختار أي درجة بنفسك. الهدف 120 دقيقة، والتقدّم الحالي: <strong>${vpSet.corpus_minutes ?? 0} دقيقة</strong>${vpSet.analysis_complete ? ' — التحليل اكتمل ✓' : ''}. <em>ملاحظة أمان: فلتر صوتي ذكي للخصوصية (وليس قفلاً بنكياً)، وتقييم النبرة غير طبي.</em></div>
+                ${vp.voice_learning ? `<div class="small-muted" style="margin-top:4px;">🎙️ تقدّم تعلّم بصمة الصوت: <strong>${vp.voice_learning.minutes} من 120 دقيقة (${vp.voice_learning.percent}%)</strong> — درجات محفوظة: ${vp.voice_learning.covered_moods ? vp.voice_learning.covered_moods.length : 0}/5${vp.voice_learning.ready ? ' — <strong style="color:#6ee7b7;">جاهزة للتفعيل ✓</strong>' : ''}</div>` : ''}
                 ${vpSet.analysis_complete && !vpSet.approved ? '<button class="btn-primary" id="zvp-approve" type="button" style="padding:5px 10px;">✅ التحليل اكتمل — اعتمد بصمة صوتي واظهر الأدوات</button>' : ''}
                 <div id="zvp-controls" style="display:${vpReady ? 'flex' : 'none'};flex-direction:column;gap:6px;">
                   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">

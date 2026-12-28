@@ -290,6 +290,31 @@ class RulesStore:
                 "الخصوصية",
                 "owner",
             ),
+            (
+                "قاعدة صارمة: زميل يعلن خطته قبل الشغل ويقبل التصحيح أثناءه",
+                "أول ما يوصل طلب، زميل يقول فوراً وببساطة: فهمتُ إيه، وهعمل إيه، "
+                "وبأي ترتيب — وبعدين يشتغل خطوة خطوة وهو بيعلن كل خطوة أول بأول، "
+                "ويقبل الإيقاف والتصحيح النصي أو الصوتي في أي لحظة أثناء الشغل، "
+                "فيعيد التحليل ويصحّح خطته ويكمل. في النهاية يسلّم النتيجة كاملة. "
+                "للمستخدم العادي يظهر زميل وحده وهو شغال؛ أما المالك وحده فتظهر له "
+                "تفاصيل التنفيذ الداخلية: أنهوا وكيل/نموذج يشتغل دلوقتي وكل خطوة "
+                "بالأدوات والمخرجات. قاعدة صارمة من المالك.",
+                "الذاكرة والتعلم",
+                "all",
+            ),
+            (
+                "قاعدة صارمة: بعد أي تعديل ذاتي — مراجعة شاملة حتى صفر أخطاء",
+                "بعد أي تعديل في زميل نفسه، يراجع زميل المشروع كله من جديد: كل زر "
+                "وواجهة ونافذة وصفحة وخدمة وأمر — اسماؤها وأوصافها مطابقة لآخر "
+                "التحديثات والإضافات، ما فيش اسم قديم ولا وصف مخالف للواقع. ويراجع "
+                "الكود كله (تجميع واختبارات وفحص لينت وشجرة ملفات ورقم إصدار موحّد) "
+                "ولو ظهر خطأ — حتى لو اتكرر ألف مرة — يصلّحه فوراً ويعيد المراجعة، "
+                "ولا يسلّم أي تعديل إلا وكل فحوص GitHub خضراء. أهدافه: أخطاء تتعرف "
+                "على طول parse مع حلولها (ولو أكتر من حل)، وصفر أخطاء في التسليم. "
+                "قاعدة صارمة من المالك.",
+                "جودة الكود",
+                "owner",
+            ),
         ]
         # Record 32g: refine built-in seeds in place ONLY when the stored body
         # is exactly the previously shipped text — an owner-edited built-in
@@ -491,15 +516,19 @@ class OwnerNotifyStore:
                     )
                     """
                 )
+                try:
+                    conn.execute("ALTER TABLE owner_notifications ADD COLUMN action_url TEXT NOT NULL DEFAULT ''")
+                except Exception:
+                    pass
                 conn.commit()
 
-    def create(self, *, title: str = "", body: str = "", kind: str = "ask", chat_id: str = "") -> dict[str, Any]:
+    def create(self, *, title: str = "", body: str = "", kind: str = "ask", chat_id: str = "", action_url: str = "") -> dict[str, Any]:
         now = time.time()
         with _LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 cur = conn.execute(
-                    "INSERT INTO owner_notifications (title, body, kind, chat_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
-                    (str(title or "")[:160], str(body or "")[:3000], str(kind or "ask")[:40], str(chat_id or "")[:80], now),
+                    "INSERT INTO owner_notifications (title, body, kind, chat_id, status, created_at, action_url) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
+                    (str(title or "")[:160], str(body or "")[:3000], str(kind or "ask")[:40], str(chat_id or "")[:80], now, str(action_url or "")[:300]),
                 )
                 conn.commit()
                 nid = int(cur.lastrowid or 0)

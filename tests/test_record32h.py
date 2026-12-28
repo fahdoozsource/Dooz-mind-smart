@@ -220,7 +220,7 @@ class TestCommands32h(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 13)
+            self.assertEqual(rules.ensure_defaults(), 15)
             seeded = rules.list_rules()
             books = [r for r in seeded if "عقل الكتب" in (r.get("title") or "")]
             self.assertEqual(len(books), 1)

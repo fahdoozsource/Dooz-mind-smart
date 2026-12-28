@@ -365,6 +365,10 @@ def _seed_master_knowledge(memory) -> int:
          "Record 33: الأرشيفنجي وكيل الكتب والأرشيف (24 مجالاً + دورة يومية)، والصيّاد اكتشاف عملاء حقيقيين، وبصمة صوت لكل الأكاونتات، ومفاتيح مزودين متعددة بتبديل تلقائي، وبوابة قرار المالك، وتذكير خصوصية يومي",
          "الأرشيفنجي (كان عقل الكتب): وكيل متخصص في جمع وتحليل وفهم ودمج المعلومات من الكتب والوثائق والخرائط واللغات والبرديات والملفات في 24 مجالاً (أضيف: مخطوطات وبرديات ووثائق قديمة، لغات العالم واللسانيات، خرائط وأطالس). مصادر جديدة: ويكي مصدر للنصوص الأولية، الأرشيف المفتوح للمخطوطات والكتب القديمة، ويكاموس للغات. خمس مراجعات قانون لا يتغير، والمؤكد 100% فقط يُحفظ موثقاً. دورة يومية كل 24 ساعة تعمّر أضعف المجالات أولاً (تبديل تلقائي بين حسابات المزودين: GEMINI_API_KEY_2..9 أو مفصولة بفاصلة — عند نفاد حصة مفتاح يبدّل زميل على اللي بعده). الصيّاد يصطاد عملاء محتاجين خدمة المالك من خرائط OpenStreetMap وبحث الويب، يجمّع بياناتهم المنشورة، يكتشف إشارات احتياجهم، يكتب لكل واحد رسالة فريدة، وينتظر موافقة المالك قبل أي إرسال (إيميل/تيليجرام فعلي عند التهيئة، واتساب وسوشيال روابط بضغطة). النداء الصوتي يتحقق من بصمة أي أكاونت مسجل (مالك أو مستخدم) — الدوشة والمزيكا والأصوات الغريبة بتتسكت. الردود عند غياب النت أو سقوط المزودين بتطلع فوراً من الذاكرة الموثقة. قاعدة صارمة جديدة: أي جديد يسأل المالك أولاً (للمالك فقط أم للجميع؟) ويظهر في كل تقرير لحد الحسم، ويقدر يعدّل أو يمسح من الذاكرة. تذكير المستودع الخاص بقى يومي برابط سريع وشرح، ويختفي لما يشوفه ويرجع تاني يوم، ويقف لو GitHub أكد إنه بقى خاص (وجعله خاص لا يوقف عمل زميل على المشروع من Termux بالتوكن). كل أزرار وأسماء الواجهة اتراجعت وبقت واضحة ومبسطة بالعربي. عدد الأدوات 40، والوكلاء 18، والإصدار 2.7.4.",
          "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث إعلان الخطة والذاكرة المقيّمة وبصمة 120 دقيقة والصيّاد المحلّل (Record 34)",
+         "Record 34: زميل يعلن خطته قبل الشغل ويقبل التصحيح أثناءه، والذاكرة منظمة بأقسام مع فحص وتقييم بالنسبة المئوية لكل درس، وبصمة صوت 120 دقيقة بإشعار تفعيل وتحديث أسبوعي وتنظيف، والصيّاد يقيّم العميل المحتمل بروابط تواصل ودولة محددة، وزر مالك فقط لآخر نسخة Drive، وقاعدة مراجعة شاملة بعد أي تعديل ذاتي حتى صفر أخطاء",
+         "نمط «فكّر واعلن ونفّذ»: زميل يبدأ كل طلب بإعلان بسيط (فهمت إيه/هعمل إيه بالترتيب) ثم يشتغل خطوة خطوة ويعلن كل خطوة، ويقبل الإيقاف والتصحيح النصي/الصوتي أثناء الشغل فيعيد التحليل ويصحّح خطته. للمستخدم يظهر زميل وحده؛ وللمالك وحده تظهر تفاصيل التنفيذ (الوكيل المسؤول والنموذج ومستوى التفكير) في خطوة الخطة والخطوات. الذاكرة مرآة منظمة بأقسام حسب النوع، وكل درس له زر «فحص وتقييم» من المِستر يرجع: دوره ونوعه، أهميته %، فايدته %، وضوحه %، ثقته %، مشكلاته وحلوله، وتوصية واضحة (يُحتفظ/يُراجَع/يُعدَّل). بصمة الصوت: التعلّم بيجمع دقائق حقيقية محلّلة (عينات >=1.2 ثانية، من غير حفظ صوت خام)، والجاهزية = 120 دقيقة + كل الدرجات الخمس. عند الاكتمال يوصل إشعار بزر «فعّل بصمة صوتك» يودّي لقسم البصمة في تبويب السرعة والاستهلاك، وهناك الأدوات ظاهرة لكن مقفلة لحد الاعتماد. كل أسبوع: تنظيف تلقائي (يمسح القصير والمكرر ويحتفظ بالأوضح، ومن غير ما ينزل تحت 120 دقيقة بعد الاكتمال) ثم إشعار «تم تحديث بصمة صوتك». أي أكاونت (مالك أو مستخدم) نفس التجربة على حسابه. الصيّاد: يقيّم كل مرشح (طبيعة شغله + عميل محتمل ولا لأ بنسبة + قابلية وصول + مخاطر + الخطوة الجاية)، وكل وسيلة تواصل رابط بضغطة (تليفون/واتساب/إيميل/سوشيال/موقع/خريطة)، والبحث يقدر يتحدد في دولة بعينها أو عالمياً، وكل مسودة لوحدها في بلوك كود بزرار نسخ مستقل. زر للمالك فقط «تنزيل آخر نسخة احتياطية من Drive» في مركز زميل وبطاقة النسخ الاحتياطي: يجيب أحدث نسخة من Drive المربوط ويستعيدها لقائمة الانتظار بأمان. قاعدة صارمة جديدة: بعد أي تعديل ذاتي مراجعة شاملة (أسماء وأوصاف كل زر وصفحة وخدمة مطابقة لآخر التحديثات + كود واختبارات ولينت وشجرة ورقم إصدار) وإصلاح أي خطأ فوراً وإعادة المراجعة لحد ما كل فحوص GitHub تبقى خضراء — صفر أخطاء في التسليم. كل دفعة انجازاتها تُحفظ هنا فوراً. الإصدار لسه 2.7.4 لحين موافقة المالك على النشر.",
+         "master-knowledge,owner-strict"),
     ]
     saved = 0
     for kind, title, root, fix, tags in seeds:
@@ -462,6 +466,92 @@ def _seed_private_repo_reminder(db_path) -> None:
         pass
 
 
+def _zimil_owner_canonical_id(app_state: Any, fallback: str = "owner") -> str:
+    try:
+        ow = app_state.auth.get_owner()
+        if ow:
+            return str(ow["id"])
+    except Exception:
+        pass
+    return str(fallback or "owner")
+
+
+def _zimil_voiceprint_maybe_notify(app_state: Any, uid: str, *, refreshed: bool = False) -> bool:
+    """Record 34: when the 120-minute voiceprint learning completes, notify
+    ONCE with a button into the activation spot. Activation happens in the
+    voiceprint settings (bench tab) — the controls stay visible there but
+    locked until ready+approved, exactly as the owner designed."""
+    try:
+        st = app_state.voice.learning_status(uid)
+        if not st.get("ready"):
+            return False
+        if not refreshed and st.get("notified_at"):
+            return False
+        owner_id = _zimil_owner_canonical_id(app_state)
+        is_owner_uid = str(uid) == owner_id or str(uid) == "owner"
+        minutes = st.get("minutes") or 120
+        if refreshed:
+            title = "🎙️ تم تحديث بصمة صوتك"
+            body = (
+                f"راجعنا وحلّلنا تسجيلات صوتك ونضّفناها: احتفظنا بالعينات الواضحة "
+                f"الأقوى ({minutes} دقيقة تعلّم) ومسحنا القصير والمكرر. بصمتك محدّثة "
+                "ودقتها أعلى دلوقتي. من تبويب «سرعة زميل والاستهلاك» تقدر تراجع حالة البصمة في أي وقت."
+            )
+        else:
+            title = "🎙️ بصمة صوتك خلصت — جاهزة للتفعيل"
+            body = (
+                f"زميل خلّص تعلّم بصمة صوتك ({minutes} دقيقة تحليل وحفظ لكل درجات صوتك "
+                "ونبراته بالتفاصيل). دوس الزر تحت لتفعيلها من مكانها: بعد التفعيل هيسمع "
+                "صوتك إنت بس في المحادثات الصوتية المباشرة والنداء من بعيد — لا أصوات "
+                "غريبة ولا دوشة ولا مزيكا. التحديث الأسبوعي التلقائي شغال في الخلفية."
+            )
+        if is_owner_uid:
+            app_state.notify.create(
+                title=title, body=body, kind="voiceprint",
+                chat_id="owner-digest", action_url="#voiceprint-settings",
+            )
+        else:
+            from datetime import date as _date
+
+            from zimil.memory.sync_reminders import create_reminder
+
+            create_reminder(
+                Path(app_state.memory.db_path), str(uid), title,
+                _date.today().isoformat(), due_time="09:00", category="general",
+                notes=body + " لتفعيل البصمة: افتح «سرعة زميل والاستهلاك» في مركز زميل وفعّلها من قسم بصمة الصوت هناك. أول ما تفعّلها، التذكير ده بيختفي.",
+                source_channel="system",
+            )
+        app_state.voice.mark_learning_notified(uid)
+        return True
+    except Exception:
+        return False
+
+
+def _zimil_voiceprint_weekly(app_state: Any) -> None:
+    """Record 34: weekly voiceprint refresh — prune weak/short samples, keep
+    the clearest coverage (never below the 120-min target once ready), then
+    notify «تم تحديث بصمة الصوت». Runs inside the daily jobs; the 7-day
+    gate lives in learning_refreshed_at."""
+    try:
+        owner_id = _zimil_owner_canonical_id(app_state)
+        for uid in _enrolled_voice_user_ids(app_state, owner_id):
+            try:
+                st = app_state.voice.learning_status(uid)
+                last = float(st.get("refreshed_at") or 0.0)
+                if last and (time.time() - last) < 7 * 24 * 3600:
+                    _zimil_voiceprint_maybe_notify(app_state, uid)
+                    continue
+                if int(st.get("samples_count") or 0) <= 0:
+                    continue
+                app_state.voice.prune_samples(uid)
+                app_state.voice.mark_learning_refreshed(uid)
+                _zimil_voiceprint_maybe_notify(app_state, uid, refreshed=True)
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+
 def _zimil_daily_jobs(app_state: Any) -> None:
     """Record 33: the once-a-day jobs — archivist research cycle (24h gate
     inside) + the daily private-repo reminder seed."""
@@ -488,6 +578,7 @@ def _zimil_daily_jobs(app_state: Any) -> None:
     except Exception:
         pass
     _seed_private_repo_reminder(app_state.memory.db_path)
+    _zimil_voiceprint_weekly(app_state)
 
 
 def _zimil_owner_telegram_ping(text: str) -> None:
@@ -1802,6 +1893,7 @@ def make_handler(app_state: DoozAppState):
                     "samples": app_state.voice.list_samples(_oid),
                     "moods": MOOD_LABELS_AR,
                     "voice_training": app_state.voice.training_status(_oid),
+                    "voice_learning": app_state.voice.learning_status(_oid),
                     "face_enrolled": app_state.face.has_face(_oid) if is_owner else False,
                     "faces": app_state.face.list_faces(_oid) if is_owner else [],
                 })
@@ -3339,6 +3431,16 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 404)
                 return
 
+            if path == "/api/backups/drive/list":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    self._send_json({"ok": True, "items": backup.drive_list_backups()})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
             if path == "/api/backups/drive/upload":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
@@ -3798,7 +3900,8 @@ def make_handler(app_state: DoozAppState):
                         label=str(body.get("label") or ""),
                         owner_id=uid,
                     )
-                    self._send_json({"ok": True, "item": rec, "samples": app_state.voice.list_samples(uid)})
+                    _zimil_voiceprint_maybe_notify(app_state, uid)
+                    self._send_json({"ok": True, "item": rec, "samples": app_state.voice.list_samples(uid), "voice_learning": app_state.voice.learning_status(uid)})
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
