@@ -167,7 +167,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 41)  # 35
+        self.assertEqual(len(names), 42)  # 36
         self.assertIn("design_check", names)
         self.assertIn("generate_image", names)
 
@@ -332,7 +332,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
         self.assertEqual(health["version"], "2.7.4")
-        self.assertEqual(health["tools_count"], 41)  # 35
+        self.assertEqual(health["tools_count"], 42)  # 36
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)

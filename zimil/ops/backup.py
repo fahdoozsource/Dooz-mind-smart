@@ -19,11 +19,95 @@ from zimil.memory.router_memory import MemoryStore, atomic_write_text
 
 _BACKUP_FILENAME_RE = re.compile(r"^dooz-memory-[A-Za-z0-9_-]{4,64}\.json$")
 _DRIVE_FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+# Record 36: every Drive backup carries an update number + date/time in its
+# name (dooz-memory-v007-20261224-093015.json); pre-36 names without the
+# number still parse (version=None).
+_DRIVE_VERSION_RE = re.compile(r"^dooz-memory-(?:v(\d+)-)?(\d{8})-(\d{6})(?:-[A-Za-z0-9_-]+)?\.json$")
+_DRIVE_META_NAME = "drive_meta.json"
+HEALTH_MAX_AGE_SECONDS = 48 * 3600  # Record 36: sync must succeed at least every 2 days
 _MAX_LOCAL_BACKUPS = 30
 
 
 def _stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+
+
+def parse_drive_version(name: str) -> dict[str, Any]:
+    """Record 36: parse the update number + date/time stamped into a Drive
+    backup filename. Unversioned legacy names parse with version=None."""
+    m = _DRIVE_VERSION_RE.match(str(name or ""))
+    if not m:
+        return {"version": None, "stamp": "", "date_text": "", "time_text": ""}
+    ver, ymd, hms = m.group(1), m.group(2), m.group(3)
+    return {
+        "version": int(ver) if ver else None,
+        "stamp": f"{ymd}-{hms}",
+        "date_text": f"{ymd[0:4]}-{ymd[4:6]}-{ymd[6:8]}",
+        "time_text": f"{hms[0:2]}:{hms[2:4]}:{hms[4:6]}",
+    }
+
+
+def format_drive_version_name(version: int, when: datetime | None = None) -> str:
+    dt = when or datetime.now(timezone.utc)
+    return f"dooz-memory-v{max(1, int(version)):03d}-{dt.strftime('%Y%m%d-%H%M%S')}.json"
+
+
+def _drive_meta_path(backups_dir: Path | None = None) -> Path:
+    return (backups_dir or config.get_backups_dir()) / _DRIVE_META_NAME
+
+
+def read_drive_meta(backups_dir: Path | None = None) -> dict[str, Any]:
+    try:
+        raw = json.loads(_drive_meta_path(backups_dir).read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def record_drive_upload(info: dict[str, Any], backups_dir: Path | None = None) -> None:
+    """Record 36: remember the last successful Drive upload (the health
+    check reads this; failures to write meta never break an upload)."""
+    try:
+        parsed = parse_drive_version(str(info.get("name") or ""))
+        meta = {
+            "last_upload_at": float(info.get("uploaded_at") or time.time()),
+            "last_name": str(info.get("name") or ""),
+            "last_version": info.get("version", parsed.get("version")),
+        }
+        target_dir = backups_dir or config.get_backups_dir()
+        target_dir.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(_drive_meta_path(backups_dir), json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+    except Exception:
+        pass
+
+
+def next_drive_version(existing_names: Any, backups_dir: Path | None = None) -> int:
+    """Record 36: the next update number = max seen on Drive/meta + 1."""
+    top = 0
+    for name in existing_names or []:
+        v = parse_drive_version(str(name)).get("version")
+        if isinstance(v, int) and v > top:
+            top = v
+    meta_v = read_drive_meta(backups_dir).get("last_version")
+    if isinstance(meta_v, int) and meta_v > top:
+        top = meta_v
+    return top + 1
+
+
+def drive_health_status(backups_dir: Path | None = None, now: float | None = None) -> dict[str, Any]:
+    """Record 36: is the Drive sync still healthy (upload within 48h)?"""
+    meta = read_drive_meta(backups_dir)
+    last = meta.get("last_upload_at")
+    last_ts = float(last) if isinstance(last, (int, float)) and last > 0 else None
+    current = float(time.time() if now is None else now)
+    age_hours = round((current - last_ts) / 3600.0, 1) if last_ts else None
+    return {
+        "last_upload_at": last_ts,
+        "last_name": str(meta.get("last_name") or ""),
+        "last_version": meta.get("last_version"),
+        "age_hours": age_hours,
+        "due": last_ts is None or (age_hours is not None and age_hours * 3600 >= HEALTH_MAX_AGE_SECONDS),
+    }
 
 
 def create_local_backup(memory: MemoryStore, backups_dir: Path | None = None) -> dict[str, Any]:
@@ -163,7 +247,16 @@ def drive_upload_backup(memory: MemoryStore, timeout: int = 25) -> dict[str, Any
     token = _drive_get_access_token(timeout=timeout)
     cfg = config.get_google_drive_config()
     payload = memory.export_memory()
-    filename = f"dooz-memory-{_stamp()}.json"
+    # Record 36: numbered + dated filename. Listing Drive first lets the
+    # number keep climbing across devices; any failure falls back to the
+    # locally recorded meta counter.
+    existing_names: list[str] = []
+    try:
+        existing_names = [str(x.get("name") or "") for x in drive_list_backups(limit=50, timeout=timeout)]
+    except Exception:
+        existing_names = []
+    version = next_drive_version(existing_names)
+    filename = format_drive_version_name(version)
     content_bytes = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
 
     meta: dict[str, Any] = {"name": filename, "mimeType": "application/json"}
@@ -194,16 +287,19 @@ def drive_upload_backup(memory: MemoryStore, timeout: int = 25) -> dict[str, Any
     except urllib.error.HTTPError as exc:
         err_text = exc.read().decode("utf-8", errors="replace")[:240]
         raise RuntimeError(f"فشل رفع النسخة إلى Google Drive: HTTP {exc.code} {err_text}") from exc
-    return {
+    result = {
         "ok": True,
         "file_id": created.get("id") or "",
         "name": created.get("name") or filename,
+        "version": version,
         "modified_time": created.get("modifiedTime") or "",
         "size": int(created.get("size") or len(content_bytes)),
         "verified_count": len(payload.get("verified") or []),
         "candidate_count": len(payload.get("candidates") or []),
         "uploaded_at": time.time(),
     }
+    record_drive_upload(result)
+    return result
 
 
 def drive_list_backups(limit: int = 15, timeout: int = 20) -> list[dict[str, Any]]:
@@ -234,11 +330,18 @@ def drive_list_backups(limit: int = 15, timeout: int = 20) -> list[dict[str, Any
         err_text = exc.read().decode("utf-8", errors="replace")[:240]
         raise RuntimeError(f"فشل قراءة نسخ Google Drive: HTTP {exc.code} {err_text}") from exc
     out: list[dict[str, Any]] = []
-    for f in data.get("files") or []:
+    for idx, f in enumerate(data.get("files") or []):
+        # Record 36: expose the update number + date/time; the API returns
+        # newest first, so index 0 is the latest version.
+        parsed = parse_drive_version(str(f.get("name") or ""))
         out.append(
             {
                 "id": f.get("id") or "",
                 "name": f.get("name") or "",
+                "version": parsed.get("version"),
+                "date_text": parsed.get("date_text") or "",
+                "time_text": parsed.get("time_text") or "",
+                "is_latest": idx == 0,
                 "modified_time": f.get("modifiedTime") or "",
                 "size": int(f.get("size") or 0),
             }
@@ -295,5 +398,44 @@ def drive_replace_latest(memory: MemoryStore, timeout: int = 30) -> dict[str, An
         "name": latest.get("name") or "",
         "modified_time": latest.get("modified_time") or "",
         "safety_file": safety.get("filename") or "",
+        "replaced": counts,
+    }
+
+
+def drive_replace_version(memory: MemoryStore, file_id: str, timeout: int = 30) -> dict[str, Any]:
+    """Record 36 (owner Drive versions): FULLY replace memory with one
+    specific numbered Drive version. Memory lives server-side, so a pull
+    from any device changes the server copy — safety therefore comes
+    first: a local snapshot always, plus (when the chosen version is NOT
+    the newest) the current server copy is uploaded to Drive as a brand
+    new numbered version before replacing, so the owner can test an old
+    copy and roll straight back to the newest afterwards."""
+    clean = (file_id or "").strip()
+    if not _DRIVE_FILE_ID_RE.match(clean):
+        raise ValueError("معرّف نسخة Drive غير صالح.")
+    items = drive_list_backups(limit=50, timeout=timeout)
+    chosen = next((x for x in items if str(x.get("id") or "") == clean), None)
+    if chosen is None:
+        raise ValueError("النسخة المطلوبة مش موجودة في قائمة Drive الحالية — حدّث القائمة وجرّب تاني.")
+    newest_id = str((items[0] if items else {}).get("id") or "")
+    parsed = parse_drive_version(str(chosen.get("name") or ""))
+    safety = create_local_backup(memory)
+    safety_upload: dict[str, Any] = {}
+    if clean != newest_id:
+        try:
+            safety_upload = drive_upload_backup(memory, timeout=timeout)
+        except Exception:
+            safety_upload = {}
+    _cid, payload = _drive_download_payload(clean, timeout=timeout)
+    counts = memory.replace_memory(payload)
+    return {
+        "ok": True,
+        "file_id": clean,
+        "name": chosen.get("name") or "",
+        "version": parsed.get("version"),
+        "modified_time": chosen.get("modified_time") or "",
+        "safety_file": safety.get("filename") or "",
+        "safety_upload_name": safety_upload.get("name") or "",
+        "safety_upload_version": safety_upload.get("version"),
         "replaced": counts,
     }

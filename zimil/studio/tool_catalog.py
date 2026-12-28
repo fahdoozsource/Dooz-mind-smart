@@ -1,4 +1,4 @@
-"""Record 31: tool lifecycle catalog for the bridge (owner panel).
+"""Record 31: tool lifecycle catalog for the owner panel.
 
 available -> not installed yet, with the COMPLETE command (download+install+link)
 installed -> present on this device (auto-detected), listed with its uses
@@ -77,7 +77,7 @@ def _probe(item: dict[str, Any]) -> tuple[bool, str]:
 
 
 def build_catalog(builtin_tools: list[dict[str, Any]] | None) -> dict[str, Any]:
-    """Group every known tool by lifecycle state (owner bridge view)."""
+    """Group every known tool by lifecycle state (owner panel view)."""
     installed: list[dict[str, Any]] = []
     available: list[dict[str, Any]] = []
     problems: list[dict[str, str]] = [dict(p) for p in _KNOWN_PROBLEMS]

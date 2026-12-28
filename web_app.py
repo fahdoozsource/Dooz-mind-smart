@@ -373,6 +373,10 @@ def _seed_master_knowledge(memory) -> int:
          "Record 35: تصحيحات المالك على الدفعة 34 — كل مستخدم يرى التفكير والخطوات زي المالك، والداخليات (وكيل/نموذج/مستوى تفكير) للمالك فقط، والذاكرة والقواعد قديم وجديد منفصلين مع فحص لكل قاعدة وإعادة حفظ، وDrive بزرّين (حفظ الحالي واستبدال بآخر نسخة)، والصيّاد خدمة لأي مستخدم، وممنوع أي حاجة عن جسر التطوير أو نموذج خارجي جوّه المشروع أو زميل",
          "نمط الشرح الموحّد: المالك والمستخدم الاتنين بيشوفوا إعلان الخطة والتفكير والخطوات خطوة خطوة أثناء الشغل — بما فيها المشكلة اللي بتقابل زميل وهو بيصلحها إزاي (سطر «بنصلّح المسار»). الفرق الوحيد: اسم الوكيل والنموذج ومستوى التفكير يظهروا للمالك بس؛ المستخدم بيشوف «زميل» شغال بهدوء. أي جديد من غير ما المالك يحدد جمهوره: زميل يسأله الأول (للمالك فقط أم للجميع؟) — ولو حدد خلاص. الذاكرة: قديم وجديد في مكانين منفصلين بأقسام وعدّادات، تعديل وحذف وإضافة من نفس المكان. القواعد: نفس الفصل قديم/جديد، وزر «فحص وتقييم» لكل قاعدة (أهمية/فايدة/وضوح/ثقة % + مشكلات + توصية) وزر «خلّي زميل يحفظها تاني» يعيد تثبيتها في الذاكرة الموثقة. بصمة الصوت للمالك بإشعار فيه زرّان: تفعيل في مكان المحادثة الصوتية المباشرة، وتفعيل بصمة وضع المالك من أي جهاز (الكاميرا). Drive بزرّين للمالك فقط من أي مكان: «احفظ نسخة السيرفر الحالي على Drive» و«استبدال بآخر نسخة من Drive» (استبدال كامل للذاكرة مع لقطة أمان تلقائية من النسخة الحالية قبل الاستبدال، ينفع قديم→جديد وجديد→قديم). الصيّاد خدمة جاهزة لأي مستخدم أو المالك: يقول بيبيع/بيعرض إيه + الدولة، والصيّاد يبحث ويقيّم ويجهّز المسودات — والإرسال بموافقة صريحة وروابط ضغطة واحدة. قاعدة صارمة جديدة رقم 16: ممنوع أي ذكر لجسر التطوير الخارجي أو النماذج العاملة على المشروع جوّه المشروع أو زميل؛ الحفظ الخارجي على Drive المربوط للمالك فقط. الإصدار لسه 2.7.4 لحين موافقة المالك على الدمج والنشر.",
          "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث نسخ Drive المرقّمة ومراقبة المزامنة وإصلاح كلمة التعرف وموديلات الوكلاء المتخصصة (Record 36)",
+         "Record 36: كل نسخة Drive برقم تحديث وتاريخ ووقت في اسمها وزرار السحب يعرض كل النسخ، مراقبة مزامنة Drive كل يومين بإشعار فوري وزر نسخ فوري، إصلاح كلمة التعرف (توحيد قص المسافات والتطبيع القياسي بين التعيين والتحقق وحد أدنى ثابت)، كل وكيل بموديل متخصص في مهمته مع توزيع الحمل، حدود يومية لتوليد الصور والفيديو حماية للتوكن، ونسبة بصمة الصوت للمستخدم وحده من غير أي تفاصيل",
+         "نسخ Drive المرقّمة: كل رفع جديد اسمه يحمل رقم تحديث متزايد (v001، v002...) وتاريخ ووقت الرفع، والرقم بيتحسب من قائمة Drive نفسها فبيفضل متسلسل من أي جهاز. زرار السحب للمالك يعرض كل النسخ برقمها وتاريخها ووقتها وزر «اسحب دي» لكل واحدة؛ والسحب استبدال كامل لذاكرة السيرفر (الذاكرة عايشة على السيرفر فالسحب من أي جهاز بينعكس عليها) — قبله دايماً لقطة أمان محلية، ولو النسخة المسحوبة مش الأحدث بتترفع النسخة الحالية رقمياً جديداً على Drive الأول فتقدر تجرب القديمة وترجع للأحدث في أي وقت. مراقبة الصحة: كل يومين بتتأكد إن آخر رفع على Drive حصل في آخر 48 ساعة؛ لو وقفت يروح للمالك إشعار فوري بزرار «اعمل نسخة Drive دلوقتي» بدل انتظار التقرير الأسبوعي. كلمة التعرف: كانت بتتخزن بعد قص المسافات وبتتتحقق من غير قص فمسافة زايدة من كيبورد الموبايل قفلت المالك نهائياً — دلوقتي التعيين والتحقق بيمرّوا بنفس التطبيع (قص أطراف + توحيد قياسي لحروف العربية) وحد أدنى ثابت 6 أحرف. موديلات الوكلاء: كل وكيل متخصص له موديل مفضل في مهمته (كود/مراجعة/بحث/سرعة/عربي...) من مزود مضبوط فعلياً، ويُولَّى أولوية عند التوجيه مع بقاء سلسلة الاحتياطي؛ وده يقدر يشتغل بالتوازي لأن كل وكيل على موديله ومفتاحه. توليد الصور والفيديو بحدود يومية افتراضية (صور 40، فيديو 3) قابلة للتعديل من البيئة حماية لتوكن المزود. للمستخدم العادي نسبة بصمة صوته بس من غير دقايق ولا درجات؛ وتقرير جودة بصمات الصوت تفصيلياً للمالك وحده. التقييم على الدروس أرقام حقيقية محسوبة من الاستخدام والمراجعات الفعلية، والمالك يوافق أو يرفض أو يعدّل كل درس على حدة. الإصدار لسه 2.7.4 لحين موافقة المالك على الدمج والنشر.",
+         "master-knowledge,owner-strict"),
     ]
     saved = 0
     for kind, title, root, fix, tags in seeds:
@@ -533,6 +537,66 @@ def _zimil_voiceprint_maybe_notify(app_state: Any, uid: str, *, refreshed: bool 
         return False
 
 
+def _zimil_drive_health_check(app_state: Any) -> None:
+    """Record 36: every 2 days verify the last Drive upload is fresh; when
+    the sync stalls, notify the owner IMMEDIATELY (never waiting for the
+    weekly report) with a one-tap button that uploads a fresh numbered
+    copy right now. Server-alive only, like the other daily jobs."""
+    try:
+        from zimil.ops import backup as _bk
+
+        if not _bk.drive_status().get("configured"):
+            return
+        health = _bk.drive_health_status()
+        if not health.get("due"):
+            return
+        # Confirm against Drive itself before alarming (local meta can be
+        # missing on a fresh server): a recent newest file means healthy.
+        try:
+            items = _bk.drive_list_backups(limit=1)
+        except Exception:
+            items = []
+        if items:
+            newest_ts = 0.0
+            try:
+                from datetime import datetime as _dt
+
+                newest_ts = _dt.fromisoformat(
+                    str(items[0].get("modified_time") or "").replace("Z", "+00:00")
+                ).timestamp()
+            except Exception:
+                newest_ts = 0.0
+            if newest_ts and (time.time() - newest_ts) < _bk.HEALTH_MAX_AGE_SECONDS:
+                _bk.record_drive_upload(
+                    {"uploaded_at": newest_ts, "name": items[0].get("name") or "", "version": items[0].get("version")}
+                )
+                return
+        pending = app_state.notify.list_items(pending_only=True, limit=20)
+        if any(str(x.get("kind") or "") == "drive_health" for x in pending):
+            return
+        last_name = str(health.get("last_name") or "")
+        age = health.get("age_hours")
+        if last_name:
+            detail = f"آخر نسخة مرفوعة: {last_name} (من {age} ساعة)."
+        else:
+            detail = "لسه مفيش أي نسخة مرفوعة على Drive من السيرفر ده."
+        app_state.notify.create(
+            title="📡 مزامنة Drive محتاجة نسخة جديدة",
+            body=(
+                "مراقبة Drive كل يومين لاحظت إن النسخ الاحتياطية وقفت. "
+                + detail
+                + " دوس الزر وهنرفع نسخة جديدة برقم تحديث جديد في ساعتها — من غير ما تستنى التقرير الأسبوعي."
+            ),
+            kind="drive_health",
+            chat_id="owner-digest",
+            action_url="#owner-device-card",
+            action_url_2="#drive-health-upload",
+            action_label_2="📤 اعمل نسخة Drive دلوقتي",
+        )
+    except Exception:
+        pass
+
+
 def _zimil_voiceprint_weekly(app_state: Any) -> None:
     """Record 34: weekly voiceprint refresh — prune weak/short samples, keep
     the clearest coverage (never below the 120-min target once ready), then
@@ -585,6 +649,7 @@ def _zimil_daily_jobs(app_state: Any) -> None:
         pass
     _seed_private_repo_reminder(app_state.memory.db_path)
     _zimil_voiceprint_weekly(app_state)
+    _zimil_drive_health_check(app_state)
 
 
 def _zimil_owner_telegram_ping(text: str) -> None:
@@ -3483,6 +3548,26 @@ def make_handler(app_state: DoozAppState):
                     return
                 try:
                     res = backup.drive_replace_latest(app_state.memory)
+                    self._send_json({**res, "stats": app_state.memory.stats()})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            if path == "/api/backups/drive/replace-version":
+                # Record 36 (owner Drive versions): pull ONE specific numbered
+                # Drive version and FULLY replace memory with it. Before
+                # replacing, the current server copy is kept as a local
+                # safety snapshot AND (for non-latest versions) uploaded to
+                # Drive as a new numbered version, so rolling back is one
+                # tap. Owner only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                fid = str(body.get("file_id") or "").strip()
+                try:
+                    res = backup.drive_replace_version(app_state.memory, fid)
                     self._send_json({**res, "stats": app_state.memory.stats()})
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)

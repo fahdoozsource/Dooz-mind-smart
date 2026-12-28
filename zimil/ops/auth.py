@@ -107,6 +107,16 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
+def _normalize_passphrase(phrase: str) -> str:
+    """Record 36: the recognition phrase is normalized (NFC + strip) BOTH
+    when set and when verified. Previously setting stripped whitespace but
+    verifying did not, so a trailing space from a phone keyboard locked the
+    owner out forever with "كلمة التعرف غير صحيحة"."""
+    import unicodedata
+
+    return unicodedata.normalize("NFC", str(phrase or "")).strip()
+
+
 def _hash_token(token: str) -> str:
     return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
 
@@ -821,8 +831,8 @@ class AuthStore:
         return bool(self._binding_get("phrase_hash"))
 
     def set_owner_passphrase(self, phrase: str) -> bool:
-        p = str(phrase or "").strip()
-        if len(p) < 4:
+        p = _normalize_passphrase(phrase)
+        if len(p) < 6:
             return False
         self._binding_set("phrase_hash", hash_password(p))
         return True
@@ -840,9 +850,9 @@ class AuthStore:
                 raise PermissionError("حساب المالك غير موجود.")
             if not verify_password(str(current_password or ""), row["password_hash"]):
                 raise PermissionError("كلمة المرور الحالية غير صحيحة.")
-        p = str(phrase or "").strip()
-        if len(p) < 4:
-            raise ValueError("كلمة التعرف قصيرة جداً — 4 أحرف على الأقل.")
+        p = _normalize_passphrase(phrase)
+        if len(p) < 6:
+            raise ValueError("كلمة التعرف قصيرة جداً — ٦ أحرف على الأقل.")
         self._binding_set("phrase_hash", hash_password(p))
         return {"ok": True}
 
@@ -876,7 +886,7 @@ class AuthStore:
         stored = self._binding_get("phrase_hash")
         if not stored:
             return False
-        return verify_password(str(phrase or ""), stored)
+        return verify_password(_normalize_passphrase(phrase), stored)
 
     def bind_owner_device(self, fp: str) -> None:
         if fp:

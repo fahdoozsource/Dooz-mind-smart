@@ -3077,11 +3077,25 @@ class ModelRouter:
                 sections.append(catalog)
         return "\n\n".join(sections), len(relevant), other_count
 
-    def _candidate_models(self, tier: str | None = None) -> list[str]:
+    def _candidate_models(self, tier: str | None = None, specialist_id: str = "") -> list[str]:
         cfg = self.runtime_cfg.get()
         primary = str(cfg.get("active_model") or "demo-local")
         if primary == "demo-local":
             return ["demo-local"]
+        # Record 36: per-agent specialized model — the office handling this
+        # turn prefers its strong model (engineer=code, judge=reasoning,
+        # seeker=research...) when that provider is actually configured;
+        # the tier chain stays as the safety net. Distinct agents prefer
+        # distinct models/keys, so parallel work spreads load instead of
+        # piling onto one model.
+        pref = ""
+        if specialist_id:
+            try:
+                pref = config.agent_model_preference(str(specialist_id))
+            except Exception:
+                pref = ""
+            if pref and not self._provider_is_configured(config.infer_provider(pref)):
+                pref = ""
         env_fast = (os.environ.get("DOOZ_MODEL_FAST") or "").strip() or "gemini-3.1-flash-lite"
         env_balanced = (os.environ.get("DOOZ_MODEL_BALANCED") or "").strip() or "gemini-4-hydrogen"
         env_deep = (os.environ.get("DOOZ_MODEL_DEEP") or "").strip() or "gemini-3.8-flash"
@@ -3095,9 +3109,13 @@ class ModelRouter:
             for fb in cfg.get("fallback_models") or []:
                 if fb and fb != "auto":
                     ordered.append(fb)
+            if pref and pref not in ordered:
+                ordered.insert(0, pref)
             return list(dict.fromkeys(m for m in ordered if m and m != "demo-local"))
 
         candidates = [primary]
+        if pref and pref != primary:
+            candidates.insert(0, pref)
         if cfg.get("auto_failover"):
             for fb in cfg.get("fallback_models") or []:
                 if fb and fb not in candidates and fb != "auto":
@@ -3124,7 +3142,7 @@ class ModelRouter:
             )
         if provider == "anthropic":
             return _call_anthropic(model_id, messages, system_prompt, timeout), ""
-        if provider in ("openai", "groq", "openrouter", "ollama"):
+        if provider in ("openai", "groq", "openrouter", "ollama", "deepseek"):
             return _call_openai_compatible(provider, model_id, messages, system_prompt, timeout), ""
         if provider == "cloudflare":
             from zimil.providers.providers_extra import call_cloudflare_text
@@ -3294,7 +3312,11 @@ class ModelRouter:
             route = classify_prompt(prompt, session_repo=ctx.session_repo)
             thinking_level = route["thinking_level"]
             routing_reason = route["reason"]
-            candidates = self._candidate_models(tier=route["tier"])
+            from zimil.brain.agents import assign_agents as _assign_agents36
+
+            _plan36 = _assign_agents36(prompt, session_repo=ctx.session_repo, tier=route["tier"])
+            _spec36 = str((_plan36.get("specialist") or {}).get("id") or "")
+            candidates = self._candidate_models(tier=route["tier"], specialist_id=_spec36)
         else:
             thinking_level = str(cfg.get("thinking_level") or config.get_default_thinking_level())
             candidates = self._candidate_models()
