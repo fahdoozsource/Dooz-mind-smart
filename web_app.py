@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import base64
 import json
+import re
 import sys
 import time
 import threading
@@ -321,6 +322,14 @@ def seed_owner_lessons(memory) -> int:
          "ZiMiL يقدر يُوقَف في نص أي رد أو مهمة (زر الإيقاف) فيحفظ نقطة تفتيش (checkpoint) بالخطوات المنجزة، ويُستأنف بالظبط من مكانها مع تطبيق أي تعديل جديد يبعته المستخدم؛ وانقطاع الاتصال يحفظ المهمة تلقائياً بنفس الطريقة.", "owner-strict,checkpoint"),
         ("process", "تفكير زميل المستقل والتنبيه", "طلب المالك (Record 32c)",
          "زميل يفكر من نفسه دورياً أثناء تشغيله على جهاز المالك من غير طلب محدد، ولو فكّر في حاجة تستاهل يبلّغ المالك بأداة owner_notify (جرس) فيدخل يرد عليه في الغرفة الخاصة طبيعي.", "owner-strict,proactive"),
+        ("knowledge", "قاموس اللهجة المصرية ونطقها — برنامج صوت زميلي المصري",
+         "طلب المالك (Record 37): زميل يتعلّم المصرية الأصيلة من الأفلام والمسلسلات والأغاني (قديمها وجديدها) وبصمات أصوات مستخدميه، ويتكلم بصوته الخاص الجديد — لا يقلّد أي شخص حقيقي أبداً",
+         "كلمات مصرية بنطقها ومعناها: إزيك=كيف حالك (تُنطق إزّيّك)، كده=هكذا، أوي/قوي=جداً، دلوقتي=الآن، عشان=لأن/من أجل، برضه=أيضاً، كمان=أيضاً، يلا=هيا بنا، معلش=لا بأس، ماشي=حسناً/تمام، طيب=حسناً، خلاص=انتهى/يكفي، أصلاً=في الأصل، شوية=قليلاً، حبة=قليل من الوقت/القدر، عايز/عاوز=أريد، هات=أعطِ، بص=انظر، استنى=انتظر، بسرعة=فوراً، حلو=جميل/جيد، وحش=سيئ، جدع=شهم وكفء، شاطر=ذكي ومهاري، لسه=ما زال. النطق المصري: الجيم تُنطق [g] كما في جمال وراجل وأجمل، والقاف تُنطق همزة في الكلام العامي (قال←أل، بقى، ليه) وتُحفظ قافاً في الفصحى الرسمية، والتاء المربوطة تُنطق تاء واضحة. هوية صوت زميل: مصري أصيل دافئ وواثق كصديق قاهري ذكي — يُحفظ الاختيار الدائم في بطاقة الصوت (أنماط zimil_voice وegyptian_authentic) ولا يتغير وحده أبداً، ولا يُغيَّر إلا بزر الحفظ الصريح أو بتغيير متعمَّد من المالك. المرحلة التالية بموافقة المالك وتوجيهه: بناء نموذج صوت مخصص بالكامل لزميل من بيانات مرخّصة — صوت أصلي جديد كلياً، لا تقليد لأي شخص حقيقي مهما كان قريباً أو مشهوراً.",
+         "owner-strict,egyptian-voice,dialect"),
+        ("security", "الأمن السيبراني: دفاع زميل عن نفسه وضوابط الهجوم",
+         "طلب المالك (Record 37): زميل يتقن الأمن السيبراني (دفاعي وهجومي) والبرمجة، ويدافع عن نفسه ذاتياً، وأي فعل هجومي يحتاج موافقته الصريحة كل مرة",
+         "منهج زميل الأمني: فحص تلقائي مرتين يومياً (كل 12 ساعة افتراضياً عبر ZIMIL_SECURITY_SCAN_HOURS، وإيقافه بـ ZIMIL_SECURITY_SCAN=0) + زر فحص يدوي في تبويب «مراجعة دورية» + أداتَا security_scan وself_inspect من المحادثة للمالك. الفحص يمسح: أسراراً مكشوفة مكتوبة في الكود، ملف .env إن تتبّعه Git أو غابت حمايته من .gitignore أو كان مقروءاً للغير، ثغرات المكتبات المعروفة عبر pip-audit (إن ثُبّت)، ونقاط تنفيذ حساسة (eval/exec/shell). الإصلاح التلقائي للآمن فقط: إضافة سطور حماية .env للتجاهل وضبط صلاحيات .env على 600 — والباقي تقرير عربي كامل للمالك: إيه اللي لقاه + الضرر المتوقع + الإصلاح المقترح + أدوات دفاع (pip-audit، bandit، gitleaks، Secret scanning في GitHub، تدوير مفاتيح كل 90 يوماً، مستودع خاص، تحقق ثنائي). قاعدة حديدية منفصلة في القواعد الصارمة: الدفاع والترميم ذاتيان فوراً، وأي فعل هجومي أو اختبار اختراق على هدف خارجي ممنوع تماماً من غير موافقة المالك الصريحة على الفعل بعينه قبل تنفيذه — كل فعل، كل مرة، من غير استثناء.",
+         "owner-strict,cybersecurity,self-defense"),
     ]
     saved = 0
     for kind, title, root, fix, tags in seeds:
@@ -376,6 +385,10 @@ def _seed_master_knowledge(memory) -> int:
         ("knowledge", "تحديث نسخ Drive المرقّمة ومراقبة المزامنة وإصلاح كلمة التعرف وموديلات الوكلاء المتخصصة (Record 36)",
          "Record 36: كل نسخة Drive برقم تحديث وتاريخ ووقت في اسمها وزرار السحب يعرض كل النسخ، مراقبة مزامنة Drive كل يومين بإشعار فوري وزر نسخ فوري، إصلاح كلمة التعرف (توحيد قص المسافات والتطبيع القياسي بين التعيين والتحقق وحد أدنى ثابت)، كل وكيل بموديل متخصص في مهمته مع توزيع الحمل، حدود يومية لتوليد الصور والفيديو حماية للتوكن، ونسبة بصمة الصوت للمستخدم وحده من غير أي تفاصيل",
          "نسخ Drive المرقّمة: كل رفع جديد اسمه يحمل رقم تحديث متزايد (v001، v002...) وتاريخ ووقت الرفع، والرقم بيتحسب من قائمة Drive نفسها فبيفضل متسلسل من أي جهاز. زرار السحب للمالك يعرض كل النسخ برقمها وتاريخها ووقتها وزر «اسحب دي» لكل واحدة؛ والسحب استبدال كامل لذاكرة السيرفر (الذاكرة عايشة على السيرفر فالسحب من أي جهاز بينعكس عليها) — قبله دايماً لقطة أمان محلية، ولو النسخة المسحوبة مش الأحدث بتترفع النسخة الحالية رقمياً جديداً على Drive الأول فتقدر تجرب القديمة وترجع للأحدث في أي وقت. مراقبة الصحة: كل يومين بتتأكد إن آخر رفع على Drive حصل في آخر 48 ساعة؛ لو وقفت يروح للمالك إشعار فوري بزرار «اعمل نسخة Drive دلوقتي» بدل انتظار التقرير الأسبوعي. كلمة التعرف: كانت بتتخزن بعد قص المسافات وبتتتحقق من غير قص فمسافة زايدة من كيبورد الموبايل قفلت المالك نهائياً — دلوقتي التعيين والتحقق بيمرّوا بنفس التطبيع (قص أطراف + توحيد قياسي لحروف العربية) وحد أدنى ثابت 6 أحرف. موديلات الوكلاء: كل وكيل متخصص له موديل مفضل في مهمته (كود/مراجعة/بحث/سرعة/عربي...) من مزود مضبوط فعلياً، ويُولَّى أولوية عند التوجيه مع بقاء سلسلة الاحتياطي؛ وده يقدر يشتغل بالتوازي لأن كل وكيل على موديله ومفتاحه. توليد الصور والفيديو بحدود يومية افتراضية (صور 40، فيديو 3) قابلة للتعديل من البيئة حماية لتوكن المزود. للمستخدم العادي نسبة بصمة صوته بس من غير دقايق ولا درجات؛ وتقرير جودة بصمات الصوت تفصيلياً للمالك وحده. التقييم على الدروس أرقام حقيقية محسوبة من الاستخدام والمراجعات الفعلية، والمالك يوافق أو يرفض أو يعدّل كل درس على حدة. الإصدار لسه 2.7.4 لحين موافقة المالك على الدمج والنشر.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث إصلاح الواجهة والأدوات والأمن والمفاتيح والصوت المصري (Record 37)",
+         "Record 37: شكاوى المالك من لقطات التطبيق — بطاقات أخطاء مزودين مخيفة (Gemini 504/503 وCohere انقطاع اتصال) أثناء التبديل التلقائي، تسريب نص استدعاء أداة خام (TOOL>>) في الرد المرئي، تبويبات مركز زميل وأزرار عليا غير مستجيبة على الموبايل، فيض بطاقات الذاكرة بروابط مشفرة، بطاقة صوت Gemini بلا زر حفظ فتضيع الاختيارات، وطلبات جديدة: وكيل فيديو يبحث ويشاهد ويقارن، زر فحص شامل للكود سطراً بسطر، زر فحص أمني + فحص تلقائي مرتين يومياً، منظم مفاتيح ولوحة حالتها، تحذير فوري عند إرسال مفتاح في الشات، وبرنامج الصوت المصري الخاص بزميل",
+         "أخطاء المزودين العابرة (503/504/انقطاع): إعادة محاولة سريعة على نفس المفتاح ثم المفتاح التالي في البول، ثم إعادة محاولة على نفس النموذج حتى 3 مرات بخطوات هادئة «المحرك مشغول لحظياً — إعادة محاولة سريعة» — كارت خطأ أحمر لا يظهر إلا لو مات آخر نموذج في السلسلة. تسريب الأدوات: الاستخراج صار متسامحاً مع كل الصيغ (TOOL>> و<TOOL> وغياب الإغلاق والـJSON المتداخل والمزروع بفواصل زائدة)، ولو بقيت صيغة مكسورة يُخفي زميل النص الخام وينبّه النموذج مرة واحدة، وتنظيف الرد النهائي يزيل أي بقايا أداة مهما كان شكلها فلا يصل للمستخدم أي نص خام أبداً. الواجهة: تبويبات ومرافق مركز زميل مربوطة بتركيب آمن مع معالجة أخطاء ومهلة وإعادة محاولة فلا تجمّد أبداً (السبب المرجح على الموبايل: كاش خدمة عامل قديم يرجّع الصفحة الرئيسية بدل صفحات الروابط — أُصلح احتياطي التنقل)، أزرار الأرشيفنجي والصيّاد وآخر نسخة Drive مربوطة بـJS نظيف بدل onclick الداخلي، مقاسات موحدة ولف نصوص طويلة وفك ترميز روابط المصادر في بطاقات الذاكرة على الموبايل والكمبيوتر. الصوت: زر حفظ صريح داخل بطاقة الصوت + حفظ تلقائي عند التغيير، يُحفظ النموذج والصوت والنمط في خادم زميل ولا يتغير أبداً وحده؛ وأُضيف نمطان مصريان (مصرية أصيلة وصوت زميل المميز) مع قاموس لهجة ونطق محفوظ كدرس دائم — تدريب نموذج صوت مخصص كلياً مرحلة تالية بموافقة المالك وبيانات مرخصة، من غير تقليد لأي شخص. وكيل الفيديو (video_research): بحث في مصادر متعددة أو روابط معطاة، مشاهدة عبر الترجمة، قراءة أهم التعليقات، وزن المشاهدات واللايكات والتعليقات بدرجات شفافة وترتيب الأفضل ثم تلخيص ومقارنة للمستخدم. الفحص الشامل (self_inspect + زر في المراجعة الدورية): مسح ملف بملف وسطر بسطر لأخطاء الصياغة والتعريفات المكررة والكود الميت وTODO — قراءة فقط، والحذف بقرار المالك. الفحص الأمني (security_scan + زر + تلقائي كل 12 ساعة): أسرار مكشوفة وحماية .env وثغرات مكتبات ونقاط حساسة، إصلاح تلقائي للآمن فقط وتقرير عربي كامل بالضرر والإصلاح وأدوات دفاع مقترحة، وقاعدة صارمة: الدفاع ذاتي والهجوم بموافقة المالك الصريحة كل مرة. منظم المفاتيح (key_status + تبويب مفاتيح في مركز زميل): من الممكن مفاتيح متعددة لكل مزود (الأساسي ثم _2 ثم _3 لDeepSeek كما طلب المالك) وتدوير تلقائي عند نفاد حصة أي مفتاح مع لوحة حالة حية (مخفياً). تحذير المفاتيح: أي مفتاح يُرسل في الشات يُخفى فوراً ولا يُحفظ ولا يُعرض، مع تنبيه فوري للمرسل ونصيحة التدوير — قاعدة صارمة رقم 18. الإصدار 2.7.5 في الكود لحين موافقة المالك على الدمج والنشر الرسمي.",
          "master-knowledge,owner-strict"),
     ]
     saved = 0
@@ -622,6 +635,113 @@ def _zimil_voiceprint_weekly(app_state: Any) -> None:
         pass
 
 
+# Record 37: pasted-secret guard (owner strict rule 18). Anything that looks
+# like an API key / token / password sent in chat is REDACTED before it is
+# stored or routed, and the reply carries an immediate friendly warning.
+# The secret itself is never saved, shown, or echoed anywhere.
+_PASTED_SECRET_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(r"sk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
+    re.compile(r"ghp_[A-Za-z0-9]{20,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+]
+_PASTED_SECRET_BEARER_RE = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._-]{12,}")
+_PASTED_SECRET_ASSIGN_RE = re.compile(
+    r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd)\b(\s*[:=]\s*)['\"]?[^\s'\",;]{8,}"
+)
+_SECRET_PLACEHOLDER = "[مخفي أمنياً — لم يُحفظ]"
+_KEY_WARNING_TEXT = (
+    "\n\n⚠️ **تنبيه أمني مهم:** وصلي نص شبه مفتاح/توكن في رسالتك، فخفيته فوراً ولم أحفظه ولم أعرضه في أي مكان. "
+    "المفاتيح وكلمات السر ما بتتبعتش في الشات أبداً — مكانها الوحيد إعدادات جهازك وملف البيئة `.env`. "
+    "وبما إن المفتاح اتكتب هنا، الأأمن إنك تدوّره (تغيّره) عند مزوّده، وبعدين تحطه في الإعدادات عندي. "
+    "لو كان ده مجرد مثال أو تجربة فتجاهل التنبيه."
+)
+
+
+def _redact_pasted_secrets(text: str) -> tuple[str, int]:
+    """Return (redacted_text, replacement_count). Secrets are replaced by a
+    fixed placeholder — the originals never reach storage, logs or routing."""
+    s = str(text or "")
+    found = 0
+    for rx in _PASTED_SECRET_PATTERNS:
+        s, n = rx.subn(_SECRET_PLACEHOLDER, s)
+        found += n
+    s, n = _PASTED_SECRET_BEARER_RE.subn(lambda m: m.group(1) + _SECRET_PLACEHOLDER, s)
+    found += n
+    s, n = _PASTED_SECRET_ASSIGN_RE.subn(lambda m: m.group(1) + m.group(2) + _SECRET_PLACEHOLDER, s)
+    found += n
+    return s, found
+
+
+def _zimil_security_watch(app_state: Any) -> None:
+    """Record 37: twice-daily automatic security self-scan (default every
+    12h via ZIMIL_SECURITY_SCAN_HOURS; kill switch ZIMIL_SECURITY_SCAN=0).
+    Safe auto-fixes only; the owner gets an Arabic notify with the verdict
+    plus a one-tap link into the hub's periodic-review tab."""
+    import os as _os_local
+
+    while True:
+        try:
+            time.sleep(600)
+            if _os_local.environ.get("ZIMIL_SECURITY_SCAN", "1") == "0":
+                continue
+            try:
+                interval_h = float(_os_local.environ.get("ZIMIL_SECURITY_SCAN_HOURS") or 12)
+            except ValueError:
+                interval_h = 12.0
+            if interval_h <= 0:
+                continue
+            if time.time() - float(getattr(app_state, "_security_last_run", 0.0) or 0) < interval_h * 3600:
+                continue
+            from zimil.ops.inspect_security import run_security_scan
+
+            res = run_security_scan(auto_fix=True)
+            counts = res.get("counts") or {}
+            app_state._security_last_run = time.time()
+            app_state._security_last_summary = {
+                "scanned_at": res.get("scanned_at"),
+                "counts": counts,
+                "verdict": res.get("verdict"),
+                "auto_fixed": res.get("auto_fixed") or [],
+            }
+            try:
+                body = (
+                    f"الفحص الأمني التلقائي (مرتين يومياً): {res.get('verdict')} "
+                    f"حرج {counts.get('critical', 0)} • تحذيرات {counts.get('warning', 0)} • ملاحظات {counts.get('info', 0)}"
+                )
+                if res.get("auto_fixed"):
+                    body += " • أُصلح تلقائياً: " + "، ".join(res["auto_fixed"])
+                app_state.notify.create(
+                    title="🛡️ فحص أمني تلقائي — زميل",
+                    body=body,
+                    kind="security",
+                    chat_id="owner-digest",
+                    action_url="#zimil-hub-tabs",
+                    action_url_2="#zimil-hub-tabs",
+                    action_label_2="افتح مركز زميل",
+                )
+            except Exception:
+                pass
+            try:
+                app_state.memory.save_lesson(
+                    kind="security",
+                    title=f"فحص أمني تلقائي {res.get('scanned_at')}",
+                    root_cause="فحص أمني دوري مرتين يومياً (Record 37)",
+                    fix=str(res.get("verdict") or "")[:600],
+                    status="verified",
+                    source_model="system",
+                    tags="security-scan",
+                )
+            except Exception:
+                pass
+        except Exception:
+            continue
+
+
 def _zimil_daily_jobs(app_state: Any) -> None:
     """Record 33: the once-a-day jobs — archivist research cycle (24h gate
     inside) + the daily private-repo reminder seed."""
@@ -857,6 +977,14 @@ class DoozAppState:
         except Exception:
             self.digests = None
             self.digest_scheduler = None
+        # Record 37: twice-daily automatic security self-scan thread.
+        self._security_last_run = 0.0
+        self._security_last_summary = None
+        try:
+            if _os_env.environ.get("ZIMIL_SECURITY_SCAN", "1") != "0":
+                threading.Thread(target=_zimil_security_watch, args=(self,), daemon=True).start()
+        except Exception:
+            pass
         self.started_at = time.time()
 
     def build_health_payload(self) -> dict[str, Any]:
@@ -2115,6 +2243,23 @@ def make_handler(app_state: DoozAppState):
                 self.send_header("Cache-Control", "private, max-age=3600")
                 self.end_headers()
                 self.wfile.write(raw)
+                return
+
+            # Record 37: key organizer status + last auto security scan (owner-only).
+            if path == "/api/keys/status":
+                if not is_owner:
+                    self._send_json({"error": "حالة مفاتيح المزودين تظهر للمالك فقط."}, 403)
+                    return
+                from zimil.providers.router_providers import key_pool_status
+
+                self._send_json(key_pool_status())
+                return
+
+            if path == "/api/security/status":
+                if not is_owner:
+                    self._send_json({"error": "الفحص الأمني للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "last": getattr(app_state, "_security_last_summary", None)})
                 return
 
             if path == "/api/settings":
@@ -4815,12 +4960,42 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": str(exc)}, 400)
                 return
 
+            # Record 37: owner's full self-inspection + security scan buttons.
+            if path == "/api/self-inspect":
+                if not is_owner:
+                    self._send_json({"error": "فحص كود زميل نفسه متاح للمالك فقط."}, 403)
+                    return
+                from zimil.ops.inspect_security import run_self_inspect
+
+                self._send_json(run_self_inspect())
+                return
+
+            if path == "/api/security/scan":
+                if not is_owner:
+                    self._send_json({"error": "الفحص الأمني متاح للمالك فقط."}, 403)
+                    return
+                from zimil.ops.inspect_security import run_security_scan
+
+                _scan_res = run_security_scan(auto_fix=bool(body.get("auto_fix", True)))
+                app_state._security_last_run = time.time()
+                app_state._security_last_summary = {
+                    "scanned_at": _scan_res.get("scanned_at"),
+                    "counts": _scan_res.get("counts"),
+                    "verdict": _scan_res.get("verdict"),
+                    "auto_fixed": _scan_res.get("auto_fixed") or [],
+                }
+                self._send_json(_scan_res)
+                return
+
             if path in ("/chat", "/chat/stream"):
                 # Record 32: owner-private chat («أنا وزميلي» / rules) is owner-only.
                 if str(body.get("chat_id") or "").startswith("owner-") and not is_owner:
                     self._send_json({"error": "شاشة «أنا وزميلي» وقواعد المالك خاصة بالمالك فقط."}, 403)
                     return
                 prompt = str(body.get("prompt") or "").strip()
+                # Record 37 (owner rule 18): hide any pasted key/token BEFORE
+                # storage/routing; the reply carries an immediate warning.
+                prompt, _secrets_found = _redact_pasted_secrets(prompt)
                 if not prompt:
                     self._send_json({"error": "الرسالة فارغة."}, 400)
                     return
@@ -4885,6 +5060,8 @@ def make_handler(app_state: DoozAppState):
                         pass
                     try:
                         res = app_state.router.generate(window, prompt, ctx)
+                        if _secrets_found:
+                            res = {**res, "reply": (res.get("reply") or "") + _KEY_WARNING_TEXT}
                         meta = _meta_from_result(res)
                         app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
                         app_state.checkpoints.clear(chat_id)
@@ -4947,6 +5124,8 @@ def make_handler(app_state: DoozAppState):
                 try:
                     _emit("status", {"message": "جاري التحليل والتنفيذ..."})
                     res = app_state.router.generate(window, prompt, ctx, event_cb=_emit2)
+                    if _secrets_found:
+                        res = {**res, "reply": (res.get("reply") or "") + _KEY_WARNING_TEXT}
                     meta = _meta_from_result(res)
                     # Record 32c/32d: persist BEFORE streaming so a net cut never
                     # loses a finished answer; emit voice segments in sync with

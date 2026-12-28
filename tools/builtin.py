@@ -1371,6 +1371,10 @@ def extract_youtube_transcript(url: str, lang: str = "ar,en", max_chars: int = 8
                     "channel": str(info.get("channel") or info.get("uploader") or "")[:120],
                     "duration_sec": info.get("duration") or 0,
                     "description": str(info.get("description") or "")[:800],
+                    # Record 37: engagement counters for video research scoring.
+                    "view_count": info.get("view_count") or 0,
+                    "like_count": info.get("like_count") or 0,
+                    "comment_count": info.get("comment_count") or 0,
                 }
             except Exception:
                 pass
@@ -1401,6 +1405,179 @@ def _tool_youtube_transcript(args: dict[str, Any], _ctx: ToolContext) -> dict[st
         lang=str(args.get("lang") or "ar,en").strip(),
         max_chars=int(args.get("max_chars") or 8000),
     )
+
+
+def _video_score(views: int, likes: int, comments: int, has_transcript: bool) -> int:
+    """Record 37: transparent engagement score for ranking videos —
+    views count once, a like weighs 20 views, a comment weighs 50 (real
+    discussion signals intent), and having a transcript (so the video can
+    actually be *understood*) adds a 25% bonus."""
+    base = int(views or 0) + int(likes or 0) * 20 + int(comments or 0) * 50
+    if has_transcript:
+        base = int(base * 1.25)
+    return base
+
+
+def _yt_dlp_probe(url: str, *, want_comments: bool = False, timeout: int = 45) -> dict[str, Any]:
+    """Metadata (+ optional top comments) for one YouTube URL via yt-dlp."""
+    cmd = ["yt-dlp", "--skip-download", "--no-playlist", "--print-json", str(url or "").strip()]
+    if want_comments:
+        cmd.insert(2, "--get-comments")
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(15, int(timeout)))
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)[:160]}
+    first = (proc.stdout or "").strip().splitlines()
+    info: dict[str, Any] = {}
+    if first:
+        try:
+            info = json.loads(first[0])
+        except Exception:
+            info = {}
+    comments = []
+    for c in (info.get("comments") or [])[:8]:
+        if isinstance(c, dict) and c.get("text"):
+            comments.append(
+                {
+                    "author": str(c.get("author") or "")[:60],
+                    "text": str(c.get("text") or "")[:280],
+                    "likes": c.get("like_count") or 0,
+                }
+            )
+    return {
+        "ok": bool(info),
+        "title": str(info.get("title") or "")[:200],
+        "channel": str(info.get("channel") or info.get("uploader") or "")[:120],
+        "duration_sec": info.get("duration") or 0,
+        "view_count": info.get("view_count") or 0,
+        "like_count": info.get("like_count") or 0,
+        "comment_count": info.get("comment_count") or len(info.get("comments") or []),
+        "description": str(info.get("description") or "")[:600],
+        "top_comments": comments,
+    }
+
+
+def _yt_search_urls(query: str, count: int) -> list[str]:
+    """Candidate YouTube URLs for a topic via yt-dlp flat search (no key)."""
+    cmd = ["yt-dlp", "--flat-playlist", "--dump-json", f"ytsearch{max(1, min(int(count or 5), 10))}:{query}"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except Exception:
+        return []
+    urls: list[str] = []
+    for line in (proc.stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            entry = json.loads(line)
+        except Exception:
+            continue
+        u = str(entry.get("webpage_url") or entry.get("url") or "").strip()
+        if u and not u.startswith("http"):
+            vid = str(entry.get("id") or "").strip()
+            u = f"https://www.youtube.com/watch?v={vid}" if vid else u
+        if u.startswith("http") and u not in urls:
+            urls.append(u)
+    return urls
+
+
+def video_research(
+    query: str = "",
+    urls: list[str] | None = None,
+    max_videos: int = 5,
+    read_comments: bool = True,
+) -> dict[str, Any]:
+    """Record 37 video agent core: find the best videos on a topic (or analyze
+    given URLs) — watch via subtitles/transcript, weigh views/likes/comments,
+    read top comments, rank transparently, and hand everything to ZiMiL to
+    summarize/compare for the user like a human researcher would."""
+    import shutil
+
+    if not shutil.which("yt-dlp"):
+        return {"ok": False, "error": "أداة yt-dlp غير مثبّتة. نفّذ: pip install yt-dlp — بدونها لا أقدر أشوف الفيديوهات."}
+    cap = max(1, min(int(max_videos or 5), 6))
+    given = [str(u).strip() for u in (urls or []) if str(u).strip()]
+    cand = given[:cap] if given else _yt_search_urls(str(query or "").strip(), cap * 2)[:cap]
+    if not cand:
+        return {"ok": False, "error": "لم أجد فيديوهات مطابقة — جرّب صياغة تانية للموضوع."}
+
+    videos: list[dict[str, Any]] = []
+    for u in cand:
+        info = _yt_dlp_probe(u, want_comments=bool(read_comments), timeout=60 if read_comments else 40)
+        tr = extract_youtube_transcript(u, max_chars=6000)
+        has_tr = bool(tr.get("ok") and tr.get("has_transcript"))
+        transcript = str(tr.get("transcript") or "")[:3500] if tr.get("ok") else ""
+        views = int(info.get("view_count") or tr.get("view_count") or 0)
+        likes = int(info.get("like_count") or tr.get("like_count") or 0)
+        ncom = int(info.get("comment_count") or tr.get("comment_count") or 0)
+        videos.append(
+            {
+                "url": u,
+                "title": (info.get("title") or tr.get("title") or "")[:200],
+                "channel": (info.get("channel") or tr.get("channel") or "")[:120],
+                "duration_sec": info.get("duration_sec") or tr.get("duration_sec") or 0,
+                "views": views,
+                "likes": likes,
+                "comments_count": ncom,
+                "has_transcript": has_tr,
+                "transcript": transcript,
+                "top_comments": info.get("top_comments") or [],
+                "description": (info.get("description") or tr.get("description") or "")[:500],
+                "score": _video_score(views, likes, ncom, has_tr),
+            }
+        )
+    videos.sort(key=lambda v: -int(v.get("score") or 0))
+    return {
+        "ok": True,
+        "query": str(query or "")[:200],
+        "videos_considered": len(videos),
+        "videos": videos,
+        "note": (
+            "الترتيب حسب تفاعل حقيقي (مشاهدات + لايكات×20 + تعليقات×50، ومكافأة 25% عند توفر ترجمة يُفهم منها المحتوى). "
+            "التعليقات المرفقة أهم ما وصل yt-dlp وليست كل التعليقات إن كان عددها ضخماً. "
+            "لخّص وقارن للمستخدم وقل له أي فيديو الأفضل وليه، بأمانة."
+        ),
+    }
+
+
+def _tool_video_research(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    raw_urls = args.get("urls") or []
+    if isinstance(raw_urls, str):
+        raw_urls = [raw_urls]
+    return video_research(
+        query=str(args.get("query") or "").strip(),
+        urls=[str(u) for u in raw_urls] if isinstance(raw_urls, list) else None,
+        max_videos=int(args.get("max_videos") or 5),
+        read_comments=bool(args.get("read_comments", True)),
+    )
+
+
+def _tool_self_inspect(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 37: owner's full code inspection button (read-only)."""
+    if ctx.user_role != "owner":
+        return {"ok": False, "error": "فحص كود زميل نفسه سطراً بسطر متاح للمالك فقط."}
+    from zimil.ops.inspect_security import run_self_inspect
+
+    return run_self_inspect()
+
+
+def _tool_security_scan(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 37: owner's security scan (safe auto-fixes only; owner-gated)."""
+    if ctx.user_role != "owner":
+        return {"ok": False, "error": "الفحص الأمني متاح للمالك فقط."}
+    from zimil.ops.inspect_security import run_security_scan
+
+    return run_security_scan(auto_fix=bool(args.get("auto_fix", True)))
+
+
+def _tool_key_status(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 37: key organizer status — masked pools, live vs cooling keys."""
+    if ctx.user_role != "owner":
+        return {"ok": False, "error": "حالة مفاتيح المزودين تظهر للمالك فقط (المفاتيح نفسها لا تظهر أبداً)."}
+    from zimil.providers.router_providers import key_pool_status
+
+    return key_pool_status()
 
 
 def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -2208,6 +2385,42 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={"repo": "owner/repo", "pr": "رقم الـPR اختياري"},
             handler=_tool_github_pr_checks,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="video_research",
+            description="وكيل الفيديو: يبحث عن فيديوهات موضوع في YouTube (أو يحلّل روابط معطاة)، يشاهدها عبر الترجمة النصية، يقرأ أهم التعليقات، ويوزن المشاهدات واللايكات والتعليقات ليرتّب الأفضل بدرجة شفافة. استخدمه عندما يطلب المستخدم مشاهدة/بحث فيديو أو مقارنة فيديوهات. المعاملات: query (موضوع البحث) أو urls (قائمة روابط)، max_videos (افتراضي 5)، read_comments (افتراضي true).",
+            permission="read_only",
+            parameters={"query": "موضوع البحث (بدون روابط)", "urls": "قائمة روابط YouTube (اختيارية)", "max_videos": "أقصى عدد فيديوهات (اختياري)", "read_comments": "قراءة أهم التعليقات (اختياري)"},
+            handler=_tool_video_research,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="self_inspect",
+            description="فحص شامل لكود زميل نفسه سطراً بسطر (للمالك فقط): أخطاء الصياغة، التعريفات المكررة، الكود الميت المحتمل، بنود TODO، وأكبر الملفات — قراءة فقط بلا حذف، والحذف بقرار المالك. المعاملات: لا شيء.",
+            permission="read_only",
+            parameters={},
+            handler=_tool_self_inspect,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="security_scan",
+            description="فحص أمني شامل (للمالك فقط): أسرار مكشوفة في الكود، حماية .env، ثغرات مكتبات معروفة (pip-audit إن توفر)، نقاط حساسة، مع تقرير عربي (الضرر + الإصلاح). الإصلاح التلقائي للآمن فقط (.gitignore/صلاحيات). المعاملات: auto_fix اختياري (افتراضي true).",
+            permission="read_only",
+            parameters={"auto_fix": "تطبيق الإصلاحات الآمنة تلقائياً (افتراضي true)"},
+            handler=_tool_security_scan,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="key_status",
+            description="منظم المفاتيح (للمالك فقط): حالة كل مفاتيح مزودي الذكاء المضبوطة — عددها (مخفياً)، الحي منها مقابل المبرَّد بعد نفاد حصته، وآخر خطأ لكل مفتاح. المفاتيح نفسها لا تظهر أبداً. المعاملات: لا شيء.",
+            permission="read_only",
+            parameters={},
+            handler=_tool_key_status,
         )
     )
 

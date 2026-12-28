@@ -1,6 +1,12 @@
     (function () {
       const zEl = (id) => document.getElementById(id);
       const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      // Record 37: URLs saved percent-encoded look broken/overflow cards —
+      // decode for DISPLAY (href keeps the original) and wrap anywhere.
+      const decodeSafe = (u) => {
+        const s = String(u || '');
+        try { return decodeURIComponent(s); } catch (e) { try { return decodeURI(s); } catch (e2) { return s; } }
+      };
       let toastTimer = null;
       let currentUndoId = null;
 
@@ -285,7 +291,7 @@
       };
 
       // Zimil Hub Modal (6 tabs)
-      async function renderHubTab(tab) {
+      async function _renderHubTabInner(tab) {
         const body = zEl('zimil-hub-body');
         if (!body) return;
         document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => t.classList.toggle('active', t.dataset.ztab === tab));
@@ -338,6 +344,16 @@
                 <span class="small-muted"><strong>🌊 رادار تحديث الذاكرة (Live Drift Guard):</strong> يكتشف أي درس تقني قديم (نماذج/أسعار/API مر عليها >14 يوم) لتحديثه فوراً.</span>
                 <button class="btn-secondary" id="zaud-drift" type="button" style="padding:5px 10px;">🌊 افحص التحديثات</button>
               </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>🔬 فحص زميل نفسه بالكامل:</strong> مسح ملف بملف وسطر بسطر — أخطاء صياغة، تعريفات مكررة، كود ميت محتمل، بنود TODO. قراءة فقط: التنظيف والحذف بقرارك أنت.</span>
+                <button class="btn-secondary" id="zaud-inspect" type="button" style="padding:5px 10px;">🔬 افحص الكود كله</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>🛡️ الفحص الأمني:</strong> أسرار مكشوفة + حماية .env + ثغرات المكتبات المعروفة + نقاط حساسة. الآمن يُصلح تلقائياً، والباقي تقرير عربي كامل (الضرر + الإصلاح + أدوات دفاع). يشتغل تلقائياً كمان مرتين يومياً.</span>
+                <button class="btn-primary" id="zaud-security" type="button" style="padding:5px 10px;">🛡️ افحص الأمان</button>
+              </div>
+              <div id="zaud-inspect-out" class="small-muted" style="margin-top:6px;display:none;"></div>
+              <div id="zaud-security-out" class="small-muted" style="margin-top:6px;display:none;"></div>
               <div id="zaud-graph-out" class="small-muted" style="margin-top:6px;display:none;"></div>
               <div id="zaud-drift-out" class="small-muted" style="margin-top:6px;display:none;"></div>
             </div>
@@ -390,6 +406,43 @@
               ? `🌊 دروس تحتاج تحديث (>14 يوم): <strong>${dr.flagged_count || 0}</strong>` +
                 (dr.items || []).slice(0, 5).map((x) => `<div>• <strong>${esc(x.title)}</strong> (${x.age_days} يوم) — ${esc(x.reason)}</div>`).join('')
               : '❌ تعذر الفحص';
+          };
+          if (zEl('zaud-inspect')) zEl('zaud-inspect').onclick = async () => {
+            const out = zEl('zaud-inspect-out');
+            if (out) { out.style.display = 'block'; out.textContent = 'جاري فحص كود زميل نفسه سطراً بسطر…'; }
+            try {
+              const r = await (await fetch('/api/self-inspect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+              if (!out) return;
+              if (!r.ok) { out.textContent = '❌ ' + (r.error || 'تعذر الفحص'); return; }
+              out.innerHTML = `<div class="zimil-decision-item" style="margin-top:6px;">
+                <strong>🔬 نتيجة الفحص الشامل</strong> <span class="badge">${esc(r.verdict || '')}</span>
+                <div class="small-muted" style="margin-top:6px;">ملفات مفحوصة: <strong>${r.files_scanned}</strong> (بايثون: ${r.python_files}) • أسطر بايثون: <strong>${r.total_lines_python}</strong> • TODO/FIXME: <strong>${r.todo_count}</strong></div>
+                ${(r.syntax_errors || []).length ? `<div style="margin-top:6px;color:#fca5a5;">❌ أخطاء صياغة (${r.syntax_errors.length}):<br/>${r.syntax_errors.map((e) => `• ${esc(e.path)}:${e.line} — ${esc(e.error)}`).join('<br/>')}</div>` : '<div class="small-muted" style="margin-top:6px;">✅ لا أخطاء صياغة إطلاقاً.</div>'}
+                ${(r.duplicate_definitions || []).length ? `<div style="margin-top:6px;color:#fcd34d;">⚠️ تعريفات مكررة (الأول ميت بصمت):<br/>${r.duplicate_definitions.map((d) => `• ${esc(d.name)} في ${esc(d.path)} (سطران ${(d.lines || []).join('، ')})`).join('<br/>')}</div>` : ''}
+                ${(r.dead_code_candidates || []).length ? `<details style="margin-top:6px;"><summary style="cursor:pointer;">🧹 كود ميت محتمل (مش مستخدم في أي مكان) — ${r.dead_code_candidates.length}</summary><div class="small-muted" style="margin-top:4px;">${r.dead_code_candidates.map((d) => `• <code dir="ltr">${esc(d.name)}</code> — ${esc(d.defined_in)}`).join('<br/>')}<br/>ملحوظة: ترشيح احتمالي للمراجعة فقط — لا يُحذف شيء إلا بقرارك.</div></details>` : ''}
+                ${(r.largest_files || []).length ? `<details style="margin-top:6px;"><summary style="cursor:pointer;">📏 أكبر الملفات (للترتيب لاحقاً)</summary><div class="small-muted" style="margin-top:4px;">${r.largest_files.map((f) => `• ${esc(f.path)} — ${f.lines} سطر`).join('<br/>')}</div></details>` : ''}
+              </div>`;
+            } catch (e) { if (out) out.textContent = '❌ تعذر الفحص — جرّب تاني.'; }
+          };
+          if (zEl('zaud-security')) zEl('zaud-security').onclick = async () => {
+            const out = zEl('zaud-security-out');
+            if (out) { out.style.display = 'block'; out.textContent = 'جاري الفحص الأمني الشامل…'; }
+            try {
+              const r = await (await fetch('/api/security/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auto_fix: true }) })).json();
+              if (!out) return;
+              if (!r.ok) { out.textContent = '❌ ' + (r.error || 'تعذر الفحص الأمني'); return; }
+              const sevBadge = (s) => s === 'critical' ? '<span class="badge danger">حرج</span>' : (s === 'warning' ? '<span class="badge">تحذير</span>' : '<span class="badge ok">ملاحظة</span>');
+              out.innerHTML = `<div class="zimil-decision-item" style="margin-top:6px;">
+                <strong>🛡️ نتيجة الفحص الأمني</strong> <span class="badge">${esc(r.verdict || '')}</span>
+                ${(r.auto_fixed || []).length ? `<div class="small-muted" style="margin-top:6px;color:#6ee7b7;">🔧 أُصلح تلقائياً (آمن فقط): ${r.auto_fixed.map((x) => esc(x)).join('، ')}</div>` : ''}
+                <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                ${(r.findings || []).map((f) => `<div class="zimil-decision-item" style="padding:7px;">${sevBadge(f.severity)} <strong>${esc(f.title)}</strong>${f.auto_fixed ? ' <span class="badge ok">أُصلح ✓</span>' : ''}
+                  <div class="small-muted">${esc(f.detail)}</div>
+                  <div class="small-muted" style="color:#7dd3fc;">الإصلاح: ${esc(f.fix)}</div></div>`).join('')}
+                </div>
+                ${(r.recommendations || []).length ? `<details style="margin-top:8px;"><summary style="cursor:pointer;">🧭 اقتراحات دفاع إضافية</summary><div class="small-muted" style="margin-top:4px;">${r.recommendations.map((x) => `• ${esc(x)}`).join('<br/>')}</div></details>` : ''}
+              </div>`;
+            } catch (e) { if (out) out.textContent = '❌ تعذر الفحص الأمني — جرّب تاني.'; }
           };
           body.querySelectorAll('[data-zares]').forEach((b) => {
             b.onclick = async () => {
@@ -1505,7 +1558,7 @@
                   <div class="small-muted">${esc(x.purpose_ar || '')}</div>
                   <div class="small-muted">ليه؟ ${esc(x.why_ar || '')}</div>
                   <div class="small-muted">القوة التقديرية: <strong>${Number(x.strength_pct || 0)}%</strong> • النوع: ${x.kind === 'repo' ? 'داخل زميل (بتسافر مع dooz update)' : x.kind === 'pkg' ? 'حزمة جهاز (pkg)' : 'حزمة بايثون (pip)'} • الثقة: ${esc(x.trust_ar || '')}</div>
-                  ${x.source_url ? `<div class="small-muted">المصدر: <a href="${esc(x.source_url)}" target="_blank" rel="noopener" dir="ltr">${esc(x.source_url)}</a></div>` : ''}
+                  ${x.source_url ? `<div class="small-muted wrap-any">المصدر: <a href="${esc(x.source_url)}" target="_blank" rel="noopener" dir="ltr">${esc(decodeSafe(x.source_url))}</a></div>` : ''}
                   ${x.install_cmd ? `<div class="small-muted" dir="ltr" style="text-align:left;">${esc(x.install_cmd)}</div>` : ''}
                   ${x.result_ar ? `<div class="small-muted" style="color:${x.status === 'failed' ? '#fca5a5' : '#6ee7b7'};">${esc(x.result_ar)}</div>` : ''}
                   ${x.status === 'proposed' ? `<button class="btn-primary" data-zpropinst="${x.id}" type="button" style="padding:4px 12px;font-size:.72rem;margin-top:4px;">✅ موافق — ثبّتها دلوقتي</button>` : ''}
@@ -1685,6 +1738,23 @@
           };
           return;
         }
+        if (tab === 'keys') {
+          const d = await (await fetch('/api/keys/status')).json();
+          const provs = d.providers || {};
+          const provName = { gemini: 'Gemini — بحث وصوت وصور', groq: 'Groq — سرعة فائقة', openrouter: 'OpenRouter — بوابة نماذج كتير', anthropic: 'Anthropic Claude', openai: 'OpenAI', deepseek: 'DeepSeek — كود قوي ورخيص' };
+          body.innerHTML = `<div class="small-muted" style="margin-bottom:6px;">🔑 منظم مفاتيح زميل: كل مزود يقدر يشتغل بمفاتيح متعددة — الأساسي ثم <b dir="ltr">_2</b> ثم <b dir="ltr">_3</b> (DeepSeek بثلاثة مفاتيح). لما حصة مفتاح تخلص زميل يبرّده تلقائياً وينقل على اللي بعده من غير ما تحس. المفاتيح نفسها لا تظهر هنا أبداً — مخفياً فقط.</div>
+            ${Object.keys(provName).map((p) => {
+              const s = provs[p] || {};
+              const rows = (s.keys || []).map((k) => `<span class="badge ${k.state === 'live' ? 'ok' : 'danger'}" title="${esc(k.last_error || 'سليم')}">${esc(k.masked)} ${k.state === 'live' ? '• حي' : `• مبرّد ${k.cooldown_left_seconds}ث`}</span>`).join(' ');
+              return `<div class="zimil-decision-item" style="margin-top:6px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(provName[p])}</strong><span class="badge ${s.configured ? 'ok' : ''}">${s.configured ? `${s.live_count}/${s.key_count} حي` : 'غير مضبوط'}</span></div>
+              <div class="small-muted wrap-any" dir="ltr" style="text-align:left;margin-top:4px;">${esc(s.env_base || '')}</div>
+              ${rows ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">${rows}</div>` : '<div class="small-muted" style="margin-top:4px;">أضف المفتاح في ملف البيئة .env ثم أعد تشغيل زميل.</div>'}</div>`;
+            }).join('')}
+            <div style="margin-top:8px;"><button class="btn-secondary" id="zkey-refresh" type="button">🔄 تحديث الحالة</button></div>`;
+          const rb = zEl('zkey-refresh');
+          if (rb) rb.onclick = () => renderHubTab('keys');
+          return;
+        }
         if (tab === 'plugin') {
           body.innerHTML = `
             <div class="small-muted">فاحص أمان الإضافات يفحص مستودع GitHub للقراءة فقط بحثاً عن أوامر خطرة قبل التفكير في تثبيته.</div>
@@ -1705,10 +1775,59 @@
         }
       }
 
+      // Record 37: hub tabs can never freeze dead again — every render is
+      // wrapped with a timeout + friendly error + retry button.
+      async function renderHubTab(tab) {
+        const body = zEl('zimil-hub-body');
+        document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => t.classList.toggle('active', t.dataset.ztab === tab));
+        const attempt = _renderHubTabInner(tab);
+        attempt.catch(() => {});
+        try {
+          await Promise.race([
+            attempt,
+            new Promise((_, rej) => setTimeout(() => rej(new Error('انتهت مهلة التحميل (25 ثانية)')), 25000)),
+          ]);
+        } catch (e) {
+          if (body) {
+            body.innerHTML = `<div class="zimil-decision-item" style="text-align:center;padding:14px;">
+              <div style="font-size:1rem;margin-bottom:6px;">⚠️ تعذّر تحميل هذا التبويب</div>
+              <div class="small-muted" style="margin-bottom:10px;">${esc(String((e && e.message) || e).slice(0, 140))}<br/>غالباً الشبكة بطيئة أو السيرفر مشغول لحظة — جرّب تاني وهتشتغل.</div>
+              <button class="btn-primary" id="z37-retry" type="button">🔄 إعادة المحاولة</button></div>`;
+            const rb = zEl('z37-retry');
+            if (rb) rb.onclick = () => renderHubTab(tab);
+          }
+        }
+      }
+
       const hubBtn = zEl('btn-zimil-hub');
       if (hubBtn) hubBtn.onclick = () => { openZModal('modal-zimil-hub'); renderHubTab('agents'); };
-      document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => {
-        t.onclick = () => renderHubTab(t.dataset.ztab);
+      // Record 37: delegated tab clicks — survive re-renders, never dead.
+      const hubTabsBar = document.getElementById('zimil-hub-tabs');
+      if (hubTabsBar) hubTabsBar.addEventListener('click', (ev) => {
+        const t = ev.target && ev.target.closest ? ev.target.closest('.zimil-tab[data-ztab]') : null;
+        if (t) renderHubTab(t.dataset.ztab);
+      });
+      // Record 37: top shortcut buttons via clean JS binding (no inline onclick).
+      const driveLatestBtn = document.getElementById('btn-drive-latest');
+      if (driveLatestBtn) driveLatestBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        if (window.zimilDriveLatest) {
+          try { window.zimilDriveLatest(); } catch (e) { zToast('تعذر فتح نسخ Drive — جرّب تاني'); }
+        }
+      });
+      const archivistBtn = document.getElementById('btn-archivist-open');
+      if (archivistBtn) archivistBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const p = document.getElementById('prompt');
+        if (p) { p.value = '/books'; p.focus(); }
+        window.scrollTo(0, 0);
+      });
+      const hunterBtn = document.getElementById('btn-hunter-open');
+      if (hunterBtn) hunterBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const p = document.getElementById('prompt');
+        if (p) { p.value = 'شغّل الصيّاد: دور على عملاء محتاجين خدمتي — خدمتي هي: '; p.focus(); }
+        window.scrollTo(0, 0);
       });
 
       // Media Analyze Modal

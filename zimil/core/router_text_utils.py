@@ -22,6 +22,76 @@ from zimil.core import config
 
 _USAGE_TLS = threading.local()
 _TOOL_TAG_RE = re.compile(r"<<TOOL>>\s*(\{.*?\})\s*<</TOOL>>", re.DOTALL)
+# Record 37: models often emit tool calls in variant spellings (TOOL>>{...},
+# <TOOL>{...}, missing closing tag, nested braces). Extraction must be
+# brace-balanced and tolerant, and NOTHING tool-shaped may leak into the
+# user-visible reply — strip_tool_remnants guarantees that.
+_TOOL_OPEN_RE = re.compile(r"(?:<<\s*TOOL\s*>>|<\s*TOOL\s*>|(?<![A-Za-z])TOOL\s*>>)", re.IGNORECASE)
+_TOOL_CLOSE_RE = re.compile(r"\s*(?:<<\s*/\s*TOOL\s*>>|<\s*/\s*TOOL\s*>)", re.IGNOREALL if False else re.IGNORECASE)
+
+
+def _scan_brace_json(text: str, start: int) -> int:
+    """Index just past the balanced {...} that begins at/after `start`
+    (whitespace skipped), honoring strings/escapes; -1 when unbalanced."""
+    s = text or ""
+    i = int(start)
+    while i < len(s) and s[i] in " \t\r\n":
+        i += 1
+    if i >= len(s) or s[i] != "{":
+        return -1
+    depth = 0
+    in_str = False
+    esc = False
+    for j in range(i, len(s)):
+        c = s[j]
+        if in_str:
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return j + 1
+    return -1
+
+
+def has_tool_marker(text: str) -> bool:
+    """True when the text carries any tool-call marker variant."""
+    return bool(_TOOL_OPEN_RE.search(text or ""))
+
+
+def strip_tool_remnants(text: str) -> str:
+    """Remove every tool-call remnant (complete, half-open or variant
+    spellings) so raw TOOL>>{...} payloads NEVER reach the user's chat."""
+    s = text or ""
+    if not _TOOL_OPEN_RE.search(s):
+        return s
+    out: list[str] = []
+    pos = 0
+    for m in _TOOL_OPEN_RE.finditer(s):
+        if m.start() < pos:
+            continue  # inside an already-consumed call/closing tag
+        out.append(s[pos : m.start()])
+        end = _scan_brace_json(s, m.end())
+        if end == -1:
+            # Cut-off call: everything from the marker onward is tool junk.
+            pos = len(s)
+            break
+        cm = _TOOL_CLOSE_RE.match(s, end)
+        pos = end + (cm.end() - end if cm else 0)
+    out.append(s[pos:])
+    cleaned = "".join(out)
+    cleaned = re.sub(r"<<\s*/?\s*TOOL\s*>>", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"<\s*/?\s*TOOL\s*>", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
 _LEARN_TAG_RE = re.compile(r"<<LEARN>>\s*(\{.*?\})\s*<</LEARN>>", re.DOTALL)
 _PROFILE_TAG_RE = re.compile(r"<<PROFILE>>\s*(\{.*?\})\s*<</PROFILE>>", re.DOTALL)
 
@@ -120,6 +190,9 @@ def sanitize_output(text: str) -> str:
     # Strip internal <<LEARN>> and <<PROFILE>> metadata tags before displaying to the user.
     cleaned = _LEARN_TAG_RE.sub("", cleaned)
     cleaned = _PROFILE_TAG_RE.sub("", cleaned)
+    # Record 37: tool-call payloads (any spelling, even cut-off ones) must
+    # never leak into the visible reply.
+    cleaned = strip_tool_remnants(cleaned)
     # Remove non-printable ASCII control chars except tab and newline.
     cleaned = re.sub(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
     cleaned = cleaned.strip()

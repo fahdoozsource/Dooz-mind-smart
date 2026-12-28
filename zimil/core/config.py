@@ -22,7 +22,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.7.4"
+APP_VERSION = "2.7.5"
 
 # Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
 BRAND_THEME = {
@@ -301,6 +301,15 @@ DEFAULT_TTS_STYLES: dict[str, str] = {
     "msa_modern": "Speak in clear, natural, modern Modern Standard Arabic like a polished helpful AI assistant. Steady pace, crisp pronunciation, warm tone.",
     "msa_calm": "Speak in calm, professional, articulate Modern Standard Arabic with clear pauses between sentences.",
     "egyptian_soft": "Speak in natural, clear, gentle Egyptian Arabic with crisp pronunciation and friendly modern assistant tone.",
+    # Record 37 (Egyptian voice program, phase 1): authentic Cairo Egyptian
+    # dialect — native vocabulary and intonation like Egyptian film dialogue,
+    # words such as ازيك / كده / أوي / دلوقتي / عشان / برضه, the Egyptian ج
+    # (as in جمال) and ء for ق where natives soften it, natural rhythm.
+    "egyptian_authentic": "Speak in authentic Egyptian Arabic dialect (مصري أصيل) exactly like a native Cairene: use everyday Egyptian words (ازيك، كده، أوي، دلوقتي، عشان، برضه، يلا، معلش), pronounce the letter ج the Egyptian way and soften ق to ء naturally, warm film-dialogue intonation and rhythm, never bookish Fusha.",
+    # Record 37: ZiMiL's own signature voice identity — warm Egyptian
+    # assistant persona voice (engine stays cloud TTS until the dedicated
+    # own-voice model of phase 2; identity, style and lexicon are ZiMiL's).
+    "zimil_voice": "You are ZiMiL, a warm Egyptian AI assistant with his OWN signature voice: speak Egyptian dialect (مصري) naturally and confidently like a smart Cairene friend, friendly and calm, clear crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person, this is your own original voice.",
 }
 
 VALID_THINKING_LEVELS = ("minimal", "low", "medium", "high")

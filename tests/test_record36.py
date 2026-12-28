@@ -231,7 +231,7 @@ class TestMediaCapsAndFirecrawl36(unittest.TestCase):
 
         reg = ToolRegistry(); register_builtin_tools(reg)
         names = [(x.get("name") if isinstance(x, dict) else x.name) for x in reg.list_tools()]
-        self.assertEqual(len(names), 42)
+        self.assertEqual(len(names), 46)
         self.assertIn("firecrawl_scrape", names)
 
 
@@ -241,7 +241,7 @@ class TestWiringAndSweep36(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 17)
+            self.assertEqual(rules.ensure_defaults(), 19)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("سحب من Drive" in t for t in titles))
 

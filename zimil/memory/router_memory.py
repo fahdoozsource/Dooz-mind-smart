@@ -37,7 +37,9 @@ from zimil.core.router_text_utils import (
     atomic_write_text,
     compress_messages_window,
     get_search_engine_label,  # noqa: F401  (re-exported for web_app)
+    has_tool_marker,
     sanitize_output,
+    strip_tool_remnants,
 )
 from zimil.providers.router_providers import (
     CircuitBreaker,
@@ -45,6 +47,7 @@ from zimil.providers.router_providers import (
     _call_gemini,
     _call_openai_compatible,
     _extract_tool_call,
+    _is_transient_text,
     _format_json_block,
     clean_text_for_tts,  # noqa: F401  (re-exported for tools/tests)
     synthesize_tts_gemini,  # noqa: F401  (re-exported for web_app TTS)
@@ -3469,7 +3472,7 @@ class ModelRouter:
                 _emit_step("route", "error", "تخطّي نموذج", f"{model_id} (قاطع الدائرة مفتوح)" if _is_owner_ctx else "المحرك الحالي مشغول مؤقتاً — بنجرّب البديل")
                 continue
 
-            for attempt in range(2):
+            for attempt in range(3):
                 try:
                     raw_reply = ""
                     thinking_summary = ""
@@ -3477,6 +3480,7 @@ class ModelRouter:
                     seen_tool_calls: set[str] = set()
                     failed_tool_counts: dict[str, int] = {}
                     empty_nudged = False
+                    tool_fix_nudged = False
 
                     for step_idx in range(config.MAX_TOOL_STEPS):
                         _USAGE_TLS.last = None
@@ -3511,7 +3515,10 @@ class ModelRouter:
                             thinking_summary = (thinking_summary + "\n" + step_thought).strip()[:1600]
                             _emit_thought(thinking_summary)
 
-                        if not sanitize_output(raw_reply):
+                        # Record 37: a reply that is ONLY a tool call sanitizes
+                        # to empty (remnants stripped) — that is NOT an empty
+                        # reply; let extraction below handle it.
+                        if not sanitize_output(raw_reply) and not has_tool_marker(raw_reply):
                             if not empty_nudged:
                                 empty_nudged = True
                                 working_messages.append({
@@ -3523,6 +3530,21 @@ class ModelRouter:
 
                         call = _extract_tool_call(raw_reply)
                         if not call:
+                            # Record 37: a tool marker with unparseable JSON
+                            # must never leak raw into the reply — nudge the
+                            # model once to re-emit cleanly or just answer.
+                            if has_tool_marker(raw_reply) and not tool_fix_nudged:
+                                tool_fix_nudged = True
+                                working_messages.append({"role": "model", "content": strip_tool_remnants(raw_reply) or "…" })
+                                working_messages.append({
+                                    "role": "user",
+                                    "content": (
+                                        "كتبتَ استدعاء أداة بصيغة غير مقروءة فلم يُنفَّذ ولم يصل للمستخدم أي شيء خام. "
+                                        "إما أعد إرساله بالصيغة الصحيحة تماماً: <<TOOL>>{\"name\":\"اسم_الأداة\",\"args\":{...}}<</TOOL>> "
+                                        "وحدها في نهاية رسالتك، أو قدّم الإجابة النهائية النصية للمستخدم مباشرة."
+                                    ),
+                                })
+                                continue
                             break
                         tool_name = call["name"]
                         call_sig = f"{tool_name}:{json.dumps(call['args'], sort_keys=True, ensure_ascii=False)}"
@@ -3697,6 +3719,22 @@ class ModelRouter:
                 except Exception as exc:
                     err_msg = str(exc)
                     errors.append(f"{model_id if _is_owner_ctx else 'المحرك الحالي'}#{attempt + 1}: {err_msg}")
+                    err_low = err_msg.lower()
+                    # Record 37: transient faults (503/504 high-demand,
+                    # deadline exceeded, connection reset) are retried
+                    # quickly on the SAME model and shown as calm steps —
+                    # the scary mid-failover error cards are gone. A hard
+                    # error step appears only when the LAST candidate dies.
+                    is_transient = _is_transient_text(err_msg)
+                    is_quotaish = any(k in err_low for k in ("429", "quota", "rate limit", "resource_exhausted", "404"))
+                    retry_same = (is_transient and attempt < 2) or (not is_transient and not is_quotaish and attempt < 1)
+                    if retry_same:
+                        _emit_step(
+                            "route", "running", "المحرك مشغول لحظياً — إعادة محاولة سريعة",
+                            f"{model_id}: {err_msg[:90]}" if _is_owner_ctx else "لحظة واحدة وبنكمل من حيث وقفنا",
+                        )
+                        time.sleep(0.5 * (attempt + 1) + random.uniform(0.05, 0.3))
+                        continue
                     self.breaker.record_failure(model_id, err_msg)
                     try:
                         self.memory.log_usage(
@@ -3705,14 +3743,11 @@ class ModelRouter:
                         )
                     except Exception:
                         pass
-                    _emit_step("model", "error", ("تعذر الاتصال بـ " + model_id) if _is_owner_ctx else "واجهنا مشكلة في المحرك الحالي", err_msg[:120])
-                    if model_id != live_candidates[-1]:
+                    if model_id == live_candidates[-1]:
+                        _emit_step("model", "error", ("تعذر الاتصال بـ " + model_id) if _is_owner_ctx else "واجهنا مشكلة في المحرك الحالي", err_msg[:120])
+                    else:
                         _emit_step("route", "running", "بنصلّح المسار", f"بنتقل من {model_id} لمحرك تاني وأكمل من حيث وقفنا" if _is_owner_ctx else "بنتقل لمحرك تاني وأكمل من حيث وقفنا")
-                    err_low = err_msg.lower()
-                    if any(k in err_low for k in ("429", "quota", "rate limit", "resource_exhausted", "404")):
-                        break
-                    if attempt == 0:
-                        time.sleep(min(0.6 * (2 ** attempt) + random.uniform(0.05, 0.25), 2.5))
+                    break
 
         # Record 33: every provider unreachable (offline / quota) — answer
         # instantly from local verified memory instead of failing.
