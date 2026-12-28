@@ -1,4 +1,12 @@
-"""ZiMiL BookBrain (Record 32h): the verified-books knowledge engine.
+"""ZiMiL الأرشيفنجي (Record 33, formerly BookBrain): the verified-books agent.
+
+Owner directive (32h/33): «الأرشيفنجي» — ZiMiL's archivist agent, a specialist
+in gathering, analysing, understanding and merging information from books,
+documents, maps, languages, papyri and files in EVERY field, with zero-error
+ambition: five reviews before any merge, only 100%-corroborated knowledge is
+saved as verified, everything else waits in the owner's review queue. A
+daily 24h research cycle keeps coverage growing field by field so no agent
+ever lacks a ready, verified fact.
 
 Owner directive: ZiMiL understands from REAL information gathered from
 books and scientific studies in EVERY field — comparing sources, merging
@@ -20,9 +28,13 @@ Pipeline (deterministic core; the chat brain supplies judgment on top):
 from __future__ import annotations
 
 import json
+import os
 import re
+import sqlite3
+import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any, Callable
 
 # --------------------------------------------------------------------------
@@ -53,6 +65,9 @@ FIELDS: tuple[dict[str, Any], ...] = (
     {"id": "law_society", "name": "القانون والمجتمع", "aliases": ["قانون", "حقوق", "مجتمع", "سياسة", "law", "society"], "queries": ["مبادئ القانون الدستوري", "حقوق الإنسان"]},
     {"id": "health_fitness", "name": "الصحة والغذاء واللياقة", "aliases": ["صحة", "غذاء", "رياضة", "لياقة", "نوم", "health", "fitness", "nutrition"], "queries": ["أساسيات التغذية السليمة", "فوائد النوم الجيد"]},
     {"id": "engineering_energy_agriculture", "name": "الهندسة والطاقة والزراعة", "aliases": ["هندسة", "طاقة", "زراعة", "طاقة شمسية", "engineering", "energy", "agriculture"], "queries": ["كيف تولد الطاقة الشمسية الكهرباء", "أساسيات الهندسة المدنية"]},
+    {"id": "ancient_manuscripts", "name": "المخطوطات والبرديات والوثائق القديمة", "aliases": ["برديات", "مخطوطات", "وثائق قديمة", "نقوش", "ألواح", "papyri", "manuscripts", "ancient texts"], "queries": ["برديات مصرية قديمة", "مخطوطات تاريخية مشهورة", "نقوش ومعابد مصر القديمة"]},
+    {"id": "languages_linguistics", "name": "لغات العالم واللسانيات", "aliases": ["لغات", "لسانيات", "عائلة لغوية", "أبجدية", "كتابة هيروغليفية", "languages", "linguistics", "scripts"], "queries": ["عائلات اللغات في العالم", "تطور الأبجدية عبر التاريخ", "الكتابة الهيروغليفية والمسمارية"]},
+    {"id": "maps_atlases", "name": "الخرائط والأطالس والجغرافيا التاريخية", "aliases": ["خرائط", "أطلس", "جغرافيا تاريخية", "maps", "atlases", "cartography"], "queries": ["تاريخ رسم الخرائط", "أطلس العالم العربي", "خرائط قديمة ومخطوطات جغرافية"]},
 )
 
 FIELD_BY_ID = {f["id"]: f for f in FIELDS}
@@ -69,6 +84,8 @@ TRUSTED_REFERENCES: tuple[dict[str, Any], ...] = (
     {"name": "Internet Archive", "domain": "archive.org", "trust": 2, "kind": "books"},
     {"name": "PubMed", "domain": "pubmed.ncbi.nlm.nih.gov", "trust": 3, "kind": "scientific"},
     {"name": "arXiv", "domain": "arxiv.org", "trust": 2, "kind": "scientific"},
+    {"name": "ويكي مصدر (نصوص أولية)", "domain": "wikisource.org", "trust": 3, "kind": "primary-texts"},
+    {"name": "ويكاموس (قواميس لغات العالم)", "domain": "wiktionary.org", "trust": 2, "kind": "dictionary"},
 )
 
 _STOPWORDS = frozenset(
@@ -183,9 +200,101 @@ def fetch_google_books(query: str, results: int = 5) -> list[dict[str, Any]]:
     return out
 
 
+
+
+def _fetch_wiki_like(host: str, query: str, results: int, trust: int, kind: str, lang: str) -> list[dict[str, Any]]:
+    params = urllib.parse.urlencode({
+        "action": "query", "list": "search", "srsearch": query,
+        "srlimit": str(results), "format": "json",
+    })
+    data = _http_json(f"{host}/w/api.php?{params}")
+    titles = [h.get("title") for h in (data.get("query", {}) or {}).get("search", []) if h.get("title")]
+    out: list[dict[str, Any]] = []
+    for title in titles[:results]:
+        p2 = urllib.parse.urlencode({
+            "action": "query", "prop": "extracts", "explaintext": "1",
+            "exintro": "1", "titles": title, "redirects": "1", "format": "json",
+        })
+        page_data = _http_json(f"{host}/w/api.php?{p2}")
+        pages = (page_data.get("query", {}) or {}).get("pages", {}) or {}
+        for page in pages.values():
+            text = str(page.get("extract") or "")[:6000]
+            if text:
+                out.append({
+                    "title": str(page.get("title") or title),
+                    "url": f"{host}/wiki/{urllib.parse.quote(str(page.get('title') or title))}",
+                    "excerpt": text, "trust": trust, "kind": kind, "lang": lang,
+                })
+    return out
+
+
+def fetch_wikisource(query: str, lang: str = "ar", results: int = 2) -> list[dict[str, Any]]:
+    """Primary/ancient texts (Record 33): Wikisource carries historical
+    documents, papyri translations and classical books."""
+    return _fetch_wiki_like(f"https://{lang}.wikisource.org", query, results, 3, "primary-text", lang)
+
+
+def fetch_wiktionary(query: str, lang: str = "en") -> list[dict[str, Any]]:
+    """Word meanings & etymology across languages (Record 33) — one lookup
+    per query term; multi-word topics simply miss softly."""
+    word = str(query or "").strip().split()[0] if str(query or "").strip() else ""
+    if len(word) < 2:
+        return []
+    host = f"https://{lang}.wiktionary.org"
+    params = urllib.parse.urlencode({
+        "action": "query", "prop": "extracts", "explaintext": "1",
+        "titles": word, "redirects": "1", "format": "json",
+    })
+    data = _http_json(f"{host}/w/api.php?{params}")
+    out: list[dict[str, Any]] = []
+    pages = (data.get("query", {}) or {}).get("pages", {}) or {}
+    for page in pages.values():
+        text = str(page.get("extract") or "")[:4000]
+        if text and len(text) >= 60:
+            out.append({
+                "title": f"ويكاموس: {page.get('title') or word}",
+                "url": f"{host}/wiki/{urllib.parse.quote(str(page.get('title') or word))}",
+                "excerpt": text, "trust": 2, "kind": "dictionary", "lang": lang,
+            })
+    return out
+
+
+def fetch_archive_org(query: str, results: int = 5) -> list[dict[str, Any]]:
+    """Internet Archive (Record 33): books, manuscripts, papyri scans and
+    historical texts — keyless advancedsearch API."""
+    params = urllib.parse.urlencode([
+        ("q", query), ("fl[]", "identifier"), ("fl[]", "title"),
+        ("fl[]", "creator"), ("fl[]", "year"), ("fl[]", "description"),
+        ("rows", str(results)), ("output", "json"),
+    ])
+    data = _http_json(f"https://archive.org/advancedsearch.php?{params}")
+    docs = ((data.get("response") or {}).get("docs") or [])[:results]
+    out: list[dict[str, Any]] = []
+    for doc in docs:
+        title = str(doc.get("title") or "")
+        if not title:
+            continue
+        desc = re.sub(r"<[^>]+>", " ", str(doc.get("description") or ""))[:1200]
+        ident = str(doc.get("identifier") or "")
+        excerpt = (
+            f"عمل محفوظ في الأرشيف المفتوح: {title}. "
+            f"المؤلف/المنشئ: {doc.get('creator') or 'غير مذكور'}. السنة: {doc.get('year') or 'غير مذكورة'}. {desc}"
+        ).strip()
+        out.append({
+            "title": title,
+            "url": f"https://archive.org/details/{ident}" if ident else "https://archive.org",
+            "excerpt": excerpt, "trust": 2, "kind": "archive", "lang": "متعدد",
+        })
+    return out
+
+
 DEFAULT_FETCHERS: tuple[Callable[[str], list[dict[str, Any]]], ...] = (
     lambda q: fetch_wikipedia(q, "ar", 2),
     lambda q: fetch_wikipedia(q, "en", 1),
+    lambda q: fetch_wikisource(q, "ar", 2),
+    lambda q: fetch_wikisource(q, "en", 1),
+    fetch_archive_org,
+    fetch_wiktionary,
     fetch_openlibrary,
     fetch_google_books,
 )
@@ -394,7 +503,7 @@ def save_research(report: dict[str, Any], memory: Any) -> dict[str, Any]:
             if memory.save_lesson(
                 kind="knowledge",
                 title=f"[{field_name}] {statement[:70]}",
-                root_cause=f"عقل الكتب الموثّقة (Record 32h) — مصادر: {src_lines}",
+                root_cause=f"الأرشيفنجي — وكيل الكتب والأرشيف الموثّق — مصادر: {src_lines}",
                 fix=statement,
                 status="verified",
                 source_model="book-brain",
@@ -442,8 +551,8 @@ def save_research(report: dict[str, Any], memory: Any) -> dict[str, Any]:
     return {"saved_verified": saved_verified, "saved_review": saved_review}
 
 
-def field_coverage(memory: Any, *, limit: int = 600) -> dict[str, Any]:
-    """Verified book-brain knowledge per field + which fields are still empty."""
+def _field_counts(memory: Any, *, limit: int = 600) -> dict[str, int]:
+    """Verified archivist knowledge count per field id."""
     counts: dict[str, int] = {f["id"]: 0 for f in FIELDS}
     counts["general"] = 0
     try:
@@ -458,6 +567,12 @@ def field_coverage(memory: Any, *, limit: int = 600) -> dict[str, Any]:
             if fid in tokens:
                 counts[fid] += 1
                 break
+    return counts
+
+
+def field_coverage(memory: Any, *, limit: int = 600) -> dict[str, Any]:
+    """Verified book-brain knowledge per field + which fields are still empty."""
+    counts = _field_counts(memory, limit=limit)
     covered = {fid: n for fid, n in counts.items() if n > 0}
     missing = [f["name"] for f in FIELDS if counts.get(f["id"], 0) == 0]
     return {
@@ -466,4 +581,127 @@ def field_coverage(memory: Any, *, limit: int = 600) -> dict[str, Any]:
                            for fid, n in covered.items()},
         "missing_fields": missing,
         "total_verified": sum(counts.values()),
+    }
+
+
+# --------------------------------------------------------------------------
+# Record 33: the archivist's daily 24h research cycle.
+# Every day the archivist deepens the thinnest fields first (one starter
+# query per field per day, rotating through each field's query list), so the
+# verified knowledge base grows steadily and NO field is ever forgotten.
+# State lives in an `archivist_state` table in the shared memory DB.
+# Kill switch: ZIMIL_ARCHIVIST_DAILY=0.
+# --------------------------------------------------------------------------
+
+DAILY_INTERVAL_SECONDS = 24 * 60 * 60
+_STATE_KEY_LAST_RUN = "archivist_last_run"
+
+
+def _state_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS archivist_state (k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '')"
+    )
+
+
+def _state_get(db_path: Any, key: str) -> str:
+    try:
+        conn = sqlite3.connect(str(db_path), timeout=5)
+        try:
+            _state_table(conn)
+            row = conn.execute("SELECT v FROM archivist_state WHERE k = ?", (key,)).fetchone()
+            return str(row[0]) if row else ""
+        finally:
+            conn.close()
+    except Exception:
+        return ""
+
+
+def _state_set(db_path: Any, key: str, value: str) -> None:
+    try:
+        conn = sqlite3.connect(str(db_path), timeout=5)
+        try:
+            _state_table(conn)
+            conn.execute(
+                "INSERT INTO archivist_state (k, v) VALUES (?, ?) "
+                "ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                (key, value),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
+def _memory_db_path(memory: Any) -> Path | None:
+    raw = getattr(memory, "db_path", None)
+    return Path(raw) if raw else None
+
+
+def archivist_due(memory: Any, now: float | None = None) -> bool:
+    """True when the last daily cycle ran >= 24h ago (or never)."""
+    db_path = _memory_db_path(memory)
+    if db_path is None:
+        return False
+    last_raw = _state_get(db_path, _STATE_KEY_LAST_RUN)
+    try:
+        last = float(last_raw or 0)
+    except Exception:
+        last = 0.0
+    return (time.time() if now is None else now) - last >= DAILY_INTERVAL_SECONDS
+
+
+def daily_research_cycle(
+    memory: Any,
+    *,
+    fetchers: tuple[Callable[[str], list[dict[str, Any]]], ...] | None = None,
+    max_fields: int = 6,
+    force: bool = False,
+) -> dict[str, Any]:
+    """One daily archivist round: research the thinnest fields, save only
+    five-pass-verified knowledge, queue the rest for the owner. Idempotent
+    within 24h unless force=True."""
+    if (os.environ.get("ZIMIL_ARCHIVIST_DAILY") or "").strip() == "0":
+        return {"ran": False, "reason": "disabled"}
+    if memory is None:
+        return {"ran": False, "reason": "no-memory"}
+    if not force and not archivist_due(memory):
+        return {"ran": False, "reason": "not-due"}
+    counts = _field_counts(memory)
+    before = sum(counts.values())
+    order = sorted(FIELDS, key=lambda f: (counts.get(f["id"], 0), FIELDS.index(f)))
+    picked = [f for f in order if f.get("queries")][: max(1, int(max_fields or 6))]
+    results: list[dict[str, Any]] = []
+    tot_v = 0
+    tot_r = 0
+    for f in picked:
+        queries = f["queries"]
+        q = queries[counts.get(f["id"], 0) % len(queries)]
+        rep = research_books(q, f["id"], fetchers=fetchers)
+        if rep.get("ok"):
+            sv = save_research(rep, memory)
+            tot_v += int(sv.get("saved_verified") or 0)
+            tot_r += int(sv.get("saved_review") or 0)
+            results.append({
+                "field": f["id"], "query": q, "ok": True,
+                "saved_verified": sv.get("saved_verified", 0),
+                "saved_review": sv.get("saved_review", 0),
+                "sources": len(rep.get("sources") or []),
+            })
+        else:
+            results.append({
+                "field": f["id"], "query": q, "ok": False,
+                "error": str(rep.get("error") or "")[:120],
+            })
+    db_path = _memory_db_path(memory)
+    if db_path is not None:
+        _state_set(db_path, _STATE_KEY_LAST_RUN, str(time.time()))
+    after = sum(_field_counts(memory).values())
+    return {
+        "ran": True,
+        "researched": results,
+        "saved_verified": tot_v,
+        "saved_review": tot_r,
+        "total_verified_before": before,
+        "total_verified_after": after,
     }

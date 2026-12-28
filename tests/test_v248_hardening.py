@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.7.3")
+        self.assertEqual(config.APP_VERSION, "2.7.4")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.7.3")
+        self.assertEqual(pkg["version"], "2.7.4")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.7.3", sw)
-        self.assertIn("(v2.7.3)", sw)
+        self.assertIn("zimil-v2.7.4", sw)
+        self.assertIn("(v2.7.4)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.7.3", idx)
+        self.assertIn("v2.7.4", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -266,7 +266,7 @@ class TestV248VersionAndBrand(unittest.TestCase):
 
 class TestV248DocsUnified16(unittest.TestCase):
     def test_roster_is_16(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 17)
+        self.assertEqual(len(agents.AGENT_ROSTER), 18)
 
     def test_readme_public_safe_and_current(self) -> None:
         # Record 32d strict rules: the public description is rewritten in full
@@ -365,7 +365,7 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         self.assertIn("handoff)", dooz)
         # New theme command + fixed help text.
         self.assertIn("theme)", dooz)
-        self.assertIn("17-agent Ranks", dooz)
+        self.assertIn("18-agent Ranks", dooz)
         self.assertIn("رد يا زميل / بقول لك يا زميل only", dooz)
         self.assertNotIn("14-agent", dooz)
         self.assertNotIn("يا زميلي vs friend talk", dooz)

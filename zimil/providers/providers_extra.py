@@ -188,7 +188,19 @@ def call_mistral_text(
     system_instruction: str,
     timeout: int = 45,
 ) -> tuple[str, dict[str, int | bool]]:
-    api_key = (os.environ.get("MISTRAL_API_KEY") or "").strip()
+    """Record 33: Mistral over the multi-account key pool."""
+    from zimil.providers.router_providers import _pool_call
+
+    return _pool_call("mistral", "MISTRAL_API_KEY", lambda k: _call_mistral_text_with_key(k, model_id, messages, system_instruction, timeout))
+
+
+def _call_mistral_text_with_key(
+    api_key: str,
+    model_id: str,
+    messages: list[dict[str, str]],
+    system_instruction: str,
+    timeout: int = 45,
+) -> tuple[str, dict[str, int | bool]]:
     if not api_key:
         raise RuntimeError("MISTRAL_API_KEY غير مضبوط في .env.")
     clean_model = model_id.removeprefix("mistral/").strip()
@@ -221,7 +233,19 @@ def call_cohere_text(
     system_instruction: str,
     timeout: int = 45,
 ) -> tuple[str, dict[str, int | bool]]:
-    api_key = (os.environ.get("COHERE_API_KEY") or "").strip()
+    """Record 33: Cohere over the multi-account key pool."""
+    from zimil.providers.router_providers import _pool_call
+
+    return _pool_call("cohere", "COHERE_API_KEY", lambda k: _call_cohere_text_with_key(k, model_id, messages, system_instruction, timeout))
+
+
+def _call_cohere_text_with_key(
+    api_key: str,
+    model_id: str,
+    messages: list[dict[str, str]],
+    system_instruction: str,
+    timeout: int = 45,
+) -> tuple[str, dict[str, int | bool]]:
     if not api_key:
         raise RuntimeError("COHERE_API_KEY غير مضبوط في .env.")
     clean_model = model_id.removeprefix("cohere/").strip()
@@ -261,8 +285,37 @@ def analyze_media_gemini(
     system_instruction: str = "",
     timeout: int = 90,
 ) -> dict[str, Any]:
-    """Analyze images, short videos (<=10 min / <=20 MB inline), or public YouTube URLs via Gemini."""
-    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    """Analyze images, short videos (<=10 min / <=20 MB inline), or public YouTube URLs via Gemini.
+    Record 33: runs over the owner's multi-account Gemini key pool."""
+    from zimil.providers.router_providers import _env_keys, _is_quota_error
+
+    _pool = _env_keys("GEMINI_API_KEY")
+    if not _pool:
+        raise RuntimeError("تحليل الصور والفيديو يحتاج GEMINI_API_KEY في ملف .env.")
+    _last_exc: BaseException | None = None
+    for _k in _pool[:3]:
+        try:
+            return _analyze_media_gemini_with_key(_k, prompt, media_b64, mime_type, youtube_url, model_id, system_instruction, timeout)
+        except Exception as _exc:
+            _last_exc = _exc
+            if len(_pool) > 1 and _is_quota_error(_exc):
+                continue
+            raise
+    if _last_exc is not None:
+        raise _last_exc
+    raise RuntimeError("تعذر تحليل الوسائط.")
+
+
+def _analyze_media_gemini_with_key(
+    api_key: str,
+    prompt: str,
+    media_b64: str = "",
+    mime_type: str = "",
+    youtube_url: str = "",
+    model_id: str = "gemini-4-hydrogen",
+    system_instruction: str = "",
+    timeout: int = 90,
+) -> dict[str, Any]:
     if not api_key:
         raise RuntimeError("تحليل الصور والفيديو يحتاج GEMINI_API_KEY في ملف .env.")
 

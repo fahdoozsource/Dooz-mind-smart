@@ -956,7 +956,7 @@
           <div class="quick-grid">
             <button class="quick-btn" type="button" id="welcome-link-repo">📁 ربط مستودع لهذه الصفحة</button>
             <button class="quick-btn" type="button" data-prompt="/sessions">الجلسات الأخرى</button>
-            <button class="quick-btn" type="button" data-prompt="/health">فحص الصحة</button>
+            <button class="quick-btn" type="button" data-prompt="/health">فحص حالة الخادم</button>
             <button class="quick-btn" type="button" data-prompt="/calc 2**3**2 + sqrt(144)">اختبار الحاسبة</button>
             <button class="quick-btn" type="button" data-prompt="/help">دليل الأوامر</button>
           </div>
@@ -2242,7 +2242,7 @@
           bug: 'خطأ وإصلاح',
           github: 'GitHub',
           architecture: 'معمارية',
-          prompt: 'برومبت',
+          prompt: 'توجيه جاهز',
           security: 'أمان',
           tool: 'أداة',
         };

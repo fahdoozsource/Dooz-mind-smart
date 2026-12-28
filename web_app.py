@@ -175,6 +175,88 @@ def _zimil_send_smtp_email(to_addr: str, subject: str, body_text: str) -> bool:
         return False
 
 
+def _voice_feats_from_b64(audio_b64: str) -> dict[str, Any] | None:
+    """Record 33: decode a voice clip (ogg/m4a/webm) to features once.
+    Returns None when undecodable; {} when too short to judge."""
+    try:
+        import base64 as _b64
+
+        from zimil.web.telegram_bot import convert_audio_to_wav16
+
+        raw = _b64.b64decode(str(audio_b64 or ""))
+        if not raw:
+            return None
+        wav = b""
+        for _ext in (".ogg", ".m4a", ".webm", ".wav"):
+            wav = convert_audio_to_wav16(raw, _ext)
+            if wav:
+                break
+        if not wav:
+            return None
+        feats = extract_wav_features(wav)
+        if float(feats.get("duration_s") or 0.0) < 1.2:
+            return {}
+        return feats
+    except Exception:
+        return None
+
+
+def _enrolled_voice_user_ids(app_state: Any, owner_id: str) -> list[str]:
+    """Record 33: every account with an enrolled voiceprint (owner first)."""
+    ids: list[str] = []
+    try:
+        if app_state.voice.list_samples(owner_id):
+            ids.append(owner_id)
+    except Exception:
+        pass
+    try:
+        for user in app_state.auth.list_users() or []:
+            uid = str(user.get("id") or "")
+            if uid and uid != owner_id and uid not in ids:
+                try:
+                    if app_state.voice.list_samples(uid):
+                        ids.append(uid)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return ids
+
+
+def _verify_any_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tuple[str, float, str]:
+    """Record 33: wake-gate verification for the OWNER and every enrolled
+    user account. Noise, music, crowds and strangers match nobody (silent);
+    any enrolled voice proceeds. Returns (decision, score, matched_user_id)
+    with decision in owner|user|not_owner|unavailable."""
+    try:
+        if not audio_b64:
+            return "unavailable", 0.0, ""
+        candidates = _enrolled_voice_user_ids(app_state, owner_id)
+        if not candidates:
+            return "unavailable", 0.0, ""
+        feats = _voice_feats_from_b64(audio_b64)
+        if feats is None:
+            return "unavailable", 0.0, ""
+        if not feats:
+            return "not_owner", 0.0, ""
+        best_uid, best_score = "", -1.0
+        for uid in candidates:
+            try:
+                res = app_state.voice.verify(feats, uid)
+            except Exception:
+                continue
+            sc = float(res.get("score") or 0.0)
+            if res.get("speaker_is_owner") and sc > best_score:
+                best_uid, best_score = uid, sc
+            elif sc > best_score and not best_uid:
+                best_score = sc
+        if best_uid:
+            return ("owner" if best_uid == owner_id else "user"), best_score, best_uid
+        return "not_owner", max(best_score, 0.0), ""
+    except Exception:
+        return "unavailable", 0.0, ""
+
+
 def _verify_owner_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tuple[str, float]:
     """Record 18 (the owner): is this Telegram voice note REALLY the owner?
 
@@ -279,6 +361,10 @@ def _seed_master_knowledge(memory) -> int:
          "Record 32h: عقل كتب موثّق في 21 مجالاً، وبصمة صوت على النداء، وتقرير دوري صوتي، وتذكير خصوصية دوري",
          "أداة research_books تبحث في كتب وموسوعات موثوقة (ويكيبيديا عربي/إنجليزي، Open Library، Google Books) في 21 مجالاً: فيزياء، كيمياء، أحياء وطب، فلك وفضاء، رياضيات، أرض وبيئة، تاريخ وحضارات، دين (قرآن وحديث وفقه وسيرة بمصادر أصيلة)، تقنية، برمجة، أمن سيبراني، ذكاء اصطناعي، علم نفس، تعليم وتدريب، اقتصاد، أدب ولغات، فنون، فلسفة ومنطق، قانون ومجتمع، صحة ولياقة، هندسة وطاقة وزراعة. المنهج: مقارنة بين مصادر مستقلة، دمج المتعارض في صياغة واحدة بعد خمس مراجعات (ثقة المصدر، تأكيد مستقل، فحص تعارض، اتساق أرقام، بوابة مالك)؛ المؤكد يُحفظ موثّقاً في الذاكرة، وغير المؤكد والمتعارض ينتظر في قائمة مراجعة المالك. النداء الصوتي محمي ببصمة صوت المالك: بعد سماع العبارة تُقارن عينة صوت قصيرة بالبصمة المسجلة ولا يتابع إلا صوت المالك. التقرير الدوري يصل أيضاً كرسالة صوتية على تيليجرام. المستودع ما زال عاماً باتفاق مؤجل: تذكير دوري للمالك حتى يُجعل خاصاً بعد تجهيز توكن Termux. عدد الأدوات 37، والإصدار 2.7.2.",
          "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث الأرشيفنجي والصيّاد ومفاتيح المزودين (Record 33)",
+         "Record 33: الأرشيفنجي وكيل الكتب والأرشيف (24 مجالاً + دورة يومية)، والصيّاد اكتشاف عملاء حقيقيين، وبصمة صوت لكل الأكاونتات، ومفاتيح مزودين متعددة بتبديل تلقائي، وبوابة قرار المالك، وتذكير خصوصية يومي",
+         "الأرشيفنجي (كان عقل الكتب): وكيل متخصص في جمع وتحليل وفهم ودمج المعلومات من الكتب والوثائق والخرائط واللغات والبرديات والملفات في 24 مجالاً (أضيف: مخطوطات وبرديات ووثائق قديمة، لغات العالم واللسانيات، خرائط وأطالس). مصادر جديدة: ويكي مصدر للنصوص الأولية، الأرشيف المفتوح للمخطوطات والكتب القديمة، ويكاموس للغات. خمس مراجعات قانون لا يتغير، والمؤكد 100% فقط يُحفظ موثقاً. دورة يومية كل 24 ساعة تعمّر أضعف المجالات أولاً (تبديل تلقائي بين حسابات المزودين: GEMINI_API_KEY_2..9 أو مفصولة بفاصلة — عند نفاد حصة مفتاح يبدّل زميل على اللي بعده). الصيّاد يصطاد عملاء محتاجين خدمة المالك من خرائط OpenStreetMap وبحث الويب، يجمّع بياناتهم المنشورة، يكتشف إشارات احتياجهم، يكتب لكل واحد رسالة فريدة، وينتظر موافقة المالك قبل أي إرسال (إيميل/تيليجرام فعلي عند التهيئة، واتساب وسوشيال روابط بضغطة). النداء الصوتي يتحقق من بصمة أي أكاونت مسجل (مالك أو مستخدم) — الدوشة والمزيكا والأصوات الغريبة بتتسكت. الردود عند غياب النت أو سقوط المزودين بتطلع فوراً من الذاكرة الموثقة. قاعدة صارمة جديدة: أي جديد يسأل المالك أولاً (للمالك فقط أم للجميع؟) ويظهر في كل تقرير لحد الحسم، ويقدر يعدّل أو يمسح من الذاكرة. تذكير المستودع الخاص بقى يومي برابط سريع وشرح، ويختفي لما يشوفه ويرجع تاني يوم، ويقف لو GitHub أكد إنه بقى خاص (وجعله خاص لا يوقف عمل زميل على المشروع من Termux بالتوكن). كل أزرار وأسماء الواجهة اتراجعت وبقت واضحة ومبسطة بالعربي. عدد الأدوات 40، والوكلاء 18، والإصدار 2.7.4.",
+         "master-knowledge,owner-strict"),
     ]
     saved = 0
     for kind, title, root, fix, tags in seeds:
@@ -308,32 +394,100 @@ def _zimil_owner_telegram_voice(text: str) -> None:
         pass
 
 
-def _seed_private_repo_reminder(db_path) -> None:
-    """Record 32h: the owner deferred making the repo private and asked to be
-    reminded periodically — seed one owner reminder (idempotent by title)."""
+def _repo_is_private() -> bool | None:
+    """Record 33: ask GitHub directly when a token is configured.
+    Returns True/False, or None when it cannot be determined."""
     try:
-        from datetime import date, timedelta
+        import json as _json
+        import os as _os_local
+        import urllib.request as _u
+
+        token = (_os_local.environ.get("GITHUB_TOKEN") or "").strip()
+        if not token:
+            return None
+        user = (_os_local.environ.get("GITHUB_USERNAME") or "").strip()
+        repo = (_os_local.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
+        if not (user and repo):
+            return None
+        req = _u.Request(
+            f"https://api.github.com/repos/{user}/{repo}",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": "ZiMiL-reminder"},
+        )
+        with _u.urlopen(req, timeout=6) as resp:
+            data = _json.loads(resp.read().decode("utf-8", errors="replace"))
+        return bool(data.get("private"))
+    except Exception:
+        return None
+
+
+def _seed_private_repo_reminder(db_path) -> None:
+    """Record 33: DAILY nudge until the repo is private (owner directive:
+    «كل يوم يفكرني» — hideable any day, returns the next day, stops for good
+    once GitHub confirms the repo is private)."""
+    try:
+        import os as _os_local
+        from datetime import date
 
         from zimil.memory.sync_reminders import create_reminder, sync_reminders_since
 
-        payload = sync_reminders_since(db_path, "owner", 0, include_deleted=True) or {}
+        if _repo_is_private() is True:
+            return
+        today = date.today().isoformat()
+        payload = sync_reminders_since(Path(db_path), "owner", 0, include_deleted=True) or {}
         items = payload.get("items") or payload.get("reminders") or []
         marker = "مستودع المشروع خاصاً"
-        if any(marker in str(i.get("title") or "") for i in items):
-            return
-        due = (date.today() + timedelta(days=10)).isoformat()
+        if any(marker in str(i.get("title") or "") and str(i.get("due_date") or "")[:10] == today for i in items):
+            return  # today's reminder already shown (even if hidden/done)
+        user = (_os_local.environ.get("GITHUB_USERNAME") or "").strip()
+        repo = (_os_local.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
+        link = f"https://github.com/{user}/{repo}/settings" if (user and repo) else "https://github.com/settings/repositories"
         create_reminder(
             Path(db_path),
             "owner",
-            "تذكير دوري: اجعل مستودع المشروع خاصاً (Private)",
-            due,
+            "تذكير يومي: اجعل مستودع المشروع خاصاً (Private)",
+            today,
             due_time="09:00",
             category="general",
-            notes="اتفقنا (32h) تأجيل جعل المستودع خاصاً حتى نجهّز توكن GitHub على Termux أولاً فلا تنقطع المزامنة، مع تذكير دوري حتى يُنفَّذ.",
+            notes=(
+                "ازاي تعمله خاص (دقيقتين): "
+                "1) اعمل توكن وصول من GitHub وحطه في Termux (عشان المزامنة متقفش) "
+                "2) افتح رابط الإعدادات وروح تحت لآخر الصفحة Danger Zone ← Change visibility ← Make private: "
+                f"{link} "
+                "بعد ما تعمله احذف التذكير ده من قائمة التذكيرات وهسكت عنه للأبد. "
+                "تقدر تخفي التذكير النهاردة وهيرجع بكرة لحد ما يتنفذ."
+            ),
             source_channel="system",
         )
     except Exception:
         pass
+
+
+def _zimil_daily_jobs(app_state: Any) -> None:
+    """Record 33: the once-a-day jobs — archivist research cycle (24h gate
+    inside) + the daily private-repo reminder seed."""
+    try:
+        from zimil.knowledge.book_brain import daily_research_cycle
+
+        res = daily_research_cycle(app_state.memory)
+        if res.get("ran"):
+            try:
+                body = (
+                    f"الأرشيفنجي خلّص جولة اليوم: بحث في {len(res.get('researched') or [])} مجالات، "
+                    f"حفظ {res.get('saved_verified', 0)} معلومة موثقة جديدة "
+                    f"(المجموع الموثق دلوقتي {res.get('total_verified_after', 0)})، "
+                    f"و{res.get('saved_review', 0)} بند منتظر مراجعتك في الذاكرة."
+                )
+                app_state.notify.create(
+                    title="📚 الأرشيفنجي: جولة البحث اليومية خلصت",
+                    body=body,
+                    kind="archivist",
+                    chat_id="owner-digest",
+                )
+            except Exception:
+                pass
+    except Exception:
+        pass
+    _seed_private_repo_reminder(app_state.memory.db_path)
 
 
 def _zimil_owner_telegram_ping(text: str) -> None:
@@ -534,6 +688,7 @@ class DoozAppState:
                 ),
                 telegram_fn=lambda _txt: _zimil_owner_telegram_ping(_txt),
                 voice_fn=lambda _txt: _zimil_owner_telegram_voice(_txt),
+                daily_fn=lambda: _zimil_daily_jobs(self),
             )
             if _os_env.environ.get("ZIMIL_DIGEST", "1") != "0":
                 self.digest_scheduler.start()
@@ -1888,13 +2043,15 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "التحقق الصوتي من داخل الجهاز فقط."}, 403)
                     return
                 _owner_id = self._canonical_owner_id()
-                _dec, _score = _verify_owner_voice_b64(app_state, _owner_id, str(body.get("audio_b64") or ""))
+                _dec, _score, _matched_user = _verify_any_voice_b64(app_state, _owner_id, str(body.get("audio_b64") or ""))
                 _enrolled = False
+                _owner_enrolled = False
                 try:
-                    _enrolled = bool(app_state.voice.list_samples(_owner_id))
+                    _owner_enrolled = bool(app_state.voice.list_samples(_owner_id))
+                    _enrolled = bool(_enrolled_voice_user_ids(app_state, _owner_id))
                 except Exception:
-                    _enrolled = False
-                self._send_json({"ok": True, "decision": _dec, "score": _score, "voiceprint_enrolled": _enrolled})
+                    _enrolled = _owner_enrolled
+                self._send_json({"ok": True, "decision": _dec, "score": _score, "matched_user": _matched_user, "voiceprint_enrolled": _enrolled, "owner_enrolled": _owner_enrolled})
                 return
 
             if path == "/api/bubble/action":

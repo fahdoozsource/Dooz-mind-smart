@@ -2921,6 +2921,47 @@ class ModelRouter:
             return txt, ""
         raise RuntimeError(f"مزود غير مدعوم: {provider}")
 
+    def _offline_local_answer(self, prompt: str) -> dict[str, Any] | None:
+        """Record 33: instant answer from local verified memory when every
+        provider is unreachable (no internet / server models down). Owner-
+        strict lessons are never served through this fallback."""
+        try:
+            from zimil.memory.knowledge_autopilot import lookup_local_knowledge
+
+            res = lookup_local_knowledge(self.memory.db_path, prompt, limit=3)
+            hits = res.get("hits") or []
+            for top in hits[:1]:
+                body = str(top.get("claim") or "").strip()
+                if body:
+                    return {
+                        "reply": f"📴 جاوبت من ذاكرتي الموثقة المحلية (من غير إنترنت):\n{body}",
+                        "source": "offline-vault",
+                        "model": "local-memory",
+                        "cached": True,
+                        "tools_used": [],
+                    }
+        except Exception:
+            pass
+        try:
+            found = self.memory.search_lessons(prompt, limit=3, status="verified", count_use=False) or []
+            for it in found:
+                if "owner-strict" in str(it.get("tags") or ""):
+                    continue
+                if float(it.get("confidence") or 0.0) < 0.90:
+                    continue
+                body = str(it.get("plain_summary") or it.get("fix") or "").strip()
+                if body:
+                    return {
+                        "reply": f"📴 جاوبت من ذاكرتي الموثقة المحلية (من غير إنترنت):\n{body[:1500]}",
+                        "source": "offline-memory",
+                        "model": "local-memory",
+                        "cached": True,
+                        "tools_used": [],
+                    }
+        except Exception:
+            pass
+        return None
+
     def generate(
         self,
         messages: list[dict[str, str]],
@@ -3406,6 +3447,17 @@ class ModelRouter:
                     if attempt == 0:
                         time.sleep(min(0.6 * (2 ** attempt) + random.uniform(0.05, 0.25), 2.5))
 
+        # Record 33: every provider unreachable (offline / quota) — answer
+        # instantly from local verified memory instead of failing.
+        _off = self._offline_local_answer(prompt)
+        if _off is not None:
+            _off["latency_ms"] = int((time.time() - started) * 1000)
+            _off["steps"] = steps
+            try:
+                _emit_step("model", "done", "رد فوري من الذاكرة المحلية", "بدون إنترنت")
+            except Exception:
+                pass
+            return _off
         raise RuntimeError("تعذر الوصول لكل النماذج المفعّلة: " + " | ".join(errors))
 
     def _safe_bg_audit(self, lesson_id: int) -> None:

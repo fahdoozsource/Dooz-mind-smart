@@ -1700,6 +1700,114 @@ def _tool_hunter_draft(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]
     return res
 
 
+
+def _hunter_slim(cand: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": cand.get("name"), "score": cand.get("score"),
+        "score_reasons": cand.get("score_reasons") or [],
+        "category": cand.get("category") or "", "address": cand.get("address") or "",
+        "phone": cand.get("phone") or "", "website": cand.get("website") or "",
+        "emails": cand.get("emails") or [], "socials": cand.get("socials") or {},
+        "signals": cand.get("signals") or [], "source": cand.get("source") or "",
+    }
+
+
+def _tool_hunter_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 33 «الصيّاد»: discover real prospects who need the owner's
+    service (OSM places around an area + web leads), enrich from their own
+    public sites, score transparently. Saves the ranked queue as a candidate
+    for the owner. Sends nothing."""
+    import json as _json
+
+    from zimil.ops.hunter import discover_candidates
+
+    service = str(args.get("service") or args.get("offer") or "").strip()
+    if len(service) < 3:
+        return {"ok": False, "error": "اكتب الخدمة (service) اللي بتبيعها أو بتقدمها — مثال: تصميم مواقع لمحلات الملابس.", "sent": False}
+    res = discover_candidates(
+        service=service,
+        area=str(args.get("area") or ""),
+        niche_query=str(args.get("niche_query") or ""),
+        osm_filter=str(args.get("osm_filter") or ""),
+        limit=max(1, min(20, int(args.get("limit") or 10))),
+    )
+    slim = [_hunter_slim(c) for c in res.get("candidates") or []]
+    saved = False
+    if ctx.memory_api is not None and slim:
+        try:
+            saved = bool(ctx.memory_api.save_lesson(
+                kind="skill",
+                title=f"[الصيّاد] مرشحون جدد لخدمة: {service[:60]} — {args.get('area') or 'ويب'}",
+                root_cause="Record 33: قائمة مرشحين من خرائط OpenStreetMap وبحث الويب — بانتظار مراجعة المالك",
+                fix=_json.dumps(slim, ensure_ascii=False)[:6000],
+                status="candidate",
+                source_model="hunter",
+                confidence=0.5,
+                evidence="hunter:discovery",
+                tags="hunter,candidates,pending-owner",
+            ))
+        except Exception:
+            saved = False
+    return {
+        "ok": res.get("ok", False),
+        "candidates": slim,
+        "sources_used": res.get("sources_used") or [],
+        "errors": res.get("errors") or [],
+        "saved_candidates": saved,
+        "sent": False,
+        "note": "القائمة اتحفظت كمرشحة في الذاكرة. الخطوة التالية: hunter_prepare لتجهيز مسودة فريدة لكل مرشح — ومفيش حاجة هتتبعت قبل موافقتك.",
+    }
+
+
+def _tool_hunter_prepare(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 33: draft a unique outreach message for each top candidate and
+    queue it for the owner's approval. NEVER sends."""
+    from zimil.ops.hunter import discover_candidates, prepare_queue
+
+    service = str(args.get("service") or args.get("offer") or "").strip()
+    value_prop = str(args.get("value_prop") or "").strip()
+    sender_name = str(args.get("sender_name") or "").strip()
+    if len(service) < 3 or len(value_prop) < 8 or len(sender_name) < 2:
+        return {"ok": False, "error": "ناقص: service و value_prop و sender_name مطلوبون.", "sent": False}
+    offer = {
+        "value_prop": value_prop,
+        "sender_name": sender_name,
+        "proof": str(args.get("proof") or ""),
+        "cta": str(args.get("cta") or ""),
+        "lang": str(args.get("lang") or ""),
+    }
+    found = discover_candidates(
+        service=service,
+        area=str(args.get("area") or ""),
+        niche_query=str(args.get("niche_query") or ""),
+        osm_filter=str(args.get("osm_filter") or ""),
+        limit=max(1, min(20, int(args.get("limit") or 10))),
+    )
+    queue = prepare_queue(
+        found.get("candidates") or [],
+        offer,
+        ctx.memory_api,
+        top_n=max(1, min(10, int(args.get("top_n") or 5))),
+        min_score=max(0, min(100, int(args.get("min_score") or 40))),
+    )
+    return {"ok": queue.get("ok", False), **queue, "note": "المسودات محفوظة مرشحة بانتظار موافقتك — راجعها في الذاكرة (الصيّاد) وعدّل أو امسح، ثم وافق على الإرسال."}
+
+
+def _tool_hunter_send(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 33: send ONE approved draft. Owner role + approved=True are
+    both mandatory; whatsapp/social return one-tap links honestly."""
+    from zimil.ops.hunter import send_approved
+
+    return send_approved(
+        channel=str(args.get("channel") or ""),
+        to=str(args.get("to") or ""),
+        draft=str(args.get("draft") or ""),
+        subject=str(args.get("subject") or ""),
+        approved=bool(args.get("approved")),
+        role=ctx.user_role or "",
+    )
+
+
 def register_builtin_tools(registry: ToolRegistry) -> None:
     """Register all safe built-in tools."""
     registry.register(
@@ -1980,7 +2088,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="research_books",
-            description="بحث موثّق في الكتب والموسوعات الموثوقة في أي مجال (فيزياء، دين، تاريخ، برمجة، سيبراني، طب...): يجمع من مصادر مستقلة، يقارن، يدمج المتعارض بذكاء بعد خمس مراجعات، يحفظ المؤكد كمعرفة موثقة ويترك غير المؤكد في قائمة مراجعة المالك. استخدمها فوراً عندما يسأل المستخدم عن معلومة علمية/دينية/تاريخية تحتاج دقة توثيق.",
+            description="الأرشيفنجي — بحث موثّق في الكتب والموسوعات الموثوقة في أي مجال (فيزياء، دين، تاريخ، برمجة، سيبراني، طب...): يجمع من مصادر مستقلة، يقارن، يدمج المتعارض بذكاء بعد خمس مراجعات، يحفظ المؤكد كمعرفة موثقة ويترك غير المؤكد في قائمة مراجعة المالك. استخدمها فوراً عندما يسأل المستخدم عن معلومة علمية/دينية/تاريخية تحتاج دقة توثيق.",
             permission="workspace_write",
             parameters={"query": "موضوع البحث", "field": "المجال (اختياري: physics, religion, history_civilizations, programming, cybersecurity, psychology...)", "save": "حفظ المؤكد في الذاكرة (المالك فقط، الافتراضي true)"},
             handler=_tool_research_books,
@@ -2011,6 +2119,33 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="workspace_write",
             parameters={"target_name": "اسم الشخص أو الشركة", "why_relevant": "سبب محدد وحقيقي لاختياره", "channel": "email/whatsapp/telegram/linkedin", "value_prop": "العرض المختصر", "sender_name": "اسم المرسل", "proof": "دليل اختياري", "cta": "دعوة لخطوة تالية اختيارية", "lang": "ar/en اختياري"},
             handler=_tool_hunter_draft,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="hunter_search",
+            description="الصيّاد — اكتشاف مرشحين: يبحث عن عملاء محتملين محتاجين خدمة المالك فعلياً من خرائط OpenStreetMap حول منطقة + بحث ويب في تخصصه، يجمع بياناتهم العامة المنشورة (تليفون/إيميل/موقع/سوشيال)، يكتشف إشارات احتياج حقيقية (تعيينات/شكاوى)، ويرتبهم بنقاط شفافة مع الأسباب. يحفظ القائمة مرشحة للمالك. لا يرسل شيئاً. المعاملات: service (الخدمة), area (المنطقة), niche_query اختياري, osm_filter اختياري, limit اختياري.",
+            permission="workspace_write",
+            parameters={"service": "الخدمة اللي بيقدمها المالك", "area": "المنطقة أو المدينة", "niche_query": "بحث ويب مخصص اختياري", "limit": "عدد المرشحين"},
+            handler=_tool_hunter_search,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="hunter_prepare",
+            description="الصيّاد — تجهيز مسودات فريدة: يكتشف المرشحين ثم يكتب لكل مرشح من الأعلى نقاطاً رسالة تواصل مختلفة البنية والأسلوب مربوطة بإشارة احتياجه الحقيقية (مسوّق محترف، تبدو بشرية، صفر تشابه)، ويحفظ كل مسودة مرشحة بانتظار موافقة المالك. لا يرسل شيئاً أبداً. المعاملات: service, area, value_prop, sender_name, proof اختياري, cta اختياري, top_n, min_score.",
+            permission="workspace_write",
+            parameters={"service": "الخدمة", "area": "المنطقة", "value_prop": "العرض", "sender_name": "اسم المرسل", "top_n": "عدد المسودات", "min_score": "أقل نقاط للقبول"},
+            handler=_tool_hunter_prepare,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="hunter_send",
+            description="الصيّاد — إرسال بعد الموافقة فقط: يرسل مسودة واحدة معتمدة (المالك فقط + موافقة صريحة approved=True). إيميل عبر سيرفر البريد المظبوط على الجهاز أو رابط mailto، تيليجرام للشات المعروف، واتساب وسوشيال روابط جاهزة بضغطة واحدة (الإرسال التلقائي الرسمي محتاج خدمات باشتراك). المعاملات: channel, to, draft, subject اختياري, approved.",
+            permission="workspace_write",
+            parameters={"channel": "email/whatsapp/telegram/social", "to": "الإيميل أو الرقم أو الشات", "draft": "نص الرسالة المعتمدة", "approved": "موافقة المالك الصريحة (true)"},
+            handler=_tool_hunter_send,
         )
     )
     registry.register(

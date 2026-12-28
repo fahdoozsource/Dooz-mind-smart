@@ -113,7 +113,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.7.3")
+        self.assertEqual(health["version"], "2.7.4")
         self.assertIn("tools_count", health)
         self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)
@@ -321,7 +321,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         stats = json.loads(add_raw)["stats"]
         self.assertEqual(stats["candidates"], 1)
-        self.assertEqual(stats["verified"], 9)  # 32h: +1 master lesson
+        self.assertEqual(stats["verified"], 10)  # 33: +1 master lesson
 
         status, cand_raw, _ = self._req("/api/memory?status=candidate")
         cand_items = json.loads(cand_raw)["items"]
@@ -329,7 +329,7 @@ class TestWebAppServer(unittest.TestCase):
         cid = cand_items[0]["id"]
 
         status, ver_raw, _ = self._req("/api/memory?status=verified")
-        self.assertEqual(len(json.loads(ver_raw)["items"]), 9)  # 32h seeds
+        self.assertEqual(len(json.loads(ver_raw)["items"]), 10)  # 33 seeds
 
         status, bad_v, _ = self._req("/api/memory/verify", "POST", {"id": "abc"})
         self.assertEqual(status, 400)
@@ -340,14 +340,14 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         ok_data = json.loads(ok_v)
         self.assertTrue(ok_data["ok"])
-        self.assertEqual(ok_data["stats"]["verified"], 10)  # 32h: 9 seeds + this one
+        self.assertEqual(ok_data["stats"]["verified"], 11)  # 33: 10 seeds + this one
         self.assertEqual(ok_data["stats"]["candidates"], 0)
 
         status, exp_raw, exp_hdrs = self._req("/api/memory/export")
         self.assertEqual(status, 200)
         self.assertIn("dooz-memory.json", exp_hdrs.get("Content-Disposition", ""))
         exported = json.loads(exp_raw)
-        self.assertEqual(len(exported["verified"]), 10)  # 32h: 9 seeds + verified candidate
+        self.assertEqual(len(exported["verified"]), 11)  # 33: 10 seeds + verified candidate
 
         # Toggle include_thoughts in /api/settings
         status, s_raw, _ = self._req("/api/settings", "POST", {"include_thoughts": False})
@@ -424,7 +424,7 @@ class TestWebAppServer(unittest.TestCase):
         imp_data = json.loads(imp_raw)
         self.assertEqual(imp_data["imported"], 1)
         self.assertEqual(imp_data["stats"]["candidates"], 1)
-        self.assertEqual(imp_data["stats"]["verified"], 10)  # 32h: 9 seeds + 1 verified earlier in this test; import adds none
+        self.assertEqual(imp_data["stats"]["verified"], 11)  # 33: 10 seeds + 1 verified earlier in this test; import adds none
 
         # Bad import payload returns 400
         status, bad_imp, _ = self._req("/api/memory/import", "POST", {"items": []})

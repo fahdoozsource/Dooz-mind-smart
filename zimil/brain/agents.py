@@ -1,4 +1,4 @@
-"""17-Agent Non-Overlapping Team Orchestrator for ZiMiL (زميل)."""
+"""18-Agent Non-Overlapping Team Orchestrator for ZiMiL (زميل)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from typing import Any
 
-# Official 17 specialized agents — each strictly owns ONE office (zero overlap).
+# Official 18 specialized agents — each strictly owns ONE office (zero overlap).
 AGENT_ROSTER: list[dict[str, str]] = [
     {
         "id": "captain",
@@ -181,8 +181,17 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#f43f5e",
         "description": "كاتب كلمات وملحّن وموزّع ومنتج ومخرج أغانٍ داخل ZiMiL: يعرض المسودة والتوزيع أولاً ثم ينتج عيّنة لحن وإيقاع WAV حقيقية أوفلاين + برومبت Suno جاهز بعد الموافقة.",
     },
+    {
+        "id": "archivist",
+        "name": "أرشيفنجي",
+        "role": "وكيل الكتب والأرشيف — جمع وتحليل وفهم ودمج المعلومات الموثقة من الكتب والوثائق والخرائط واللغات والبرديات والملفات",
+        "office": "مكتب الأرشيف والمعرفة الموثقة",
+        "boundaries": "يجمع المعلومات من مصادر موثوقة فقط (كتب وموسوعات ودراسات ومخطوطات)، يقارن ويدمج المتعارض بذكاء في صياغة واحدة بعد خمس مراجعات كاملة (ثقة المصدر، تأكيد مستقل، فحص تعارض، اتساق أرقام، بوابة مالك) — صفر أخطاء هدفه: لا يُعتمد إلا المؤكد 100%، وغير المؤكد ينتظر قرار المالك. دوره دورة بحث يومية كل 24 ساعة تعمّر المجالات الأضعف أولاً، ويخدم كل الوكلاء بمعلومات موثقة جاهزة. لا يكتب كوداً ولا يحرر أحكاماً نهائية بدل المالك.",
+        "icon": "📚",
+        "color": "#fbbf24",
+        "description": "أرشيفي خارق الذكاء والدقة: يبحث في كل مجالات العالم (علوم ودين وتاريخ وتقنية ونفس وبرمجة ولغات العالم قديمها وحديثها ورموزها وبردياتها وخرائطها) واحداً واحداً بلا نسيان، يوحد المعلومات المتعارضة بعد خمس مراجعات، ويحفظ المؤكد فقط — لتصبح أي معلومة يحتاجها أي وكيل جاهزة وموثقة في الذاكرة.",
+    },
 ]
-
 # Record 31 (the owner directives): the five-review rule for EVERY agent + voice privacy.
 FIVE_REVIEW_RULE = (
     "قاعدة المراجعة الخمسية (ملزمة لكل مكتب): راجع شغلك بنفسك 5 مرات كاملة من الأول للآخر "

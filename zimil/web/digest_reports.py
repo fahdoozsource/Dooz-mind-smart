@@ -61,6 +61,14 @@ class DigestStore:
             )
             conn.execute(
                 """
+                CREATE TABLE IF NOT EXISTS daily_state (
+                    k TEXT PRIMARY KEY,
+                    v TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS digest_schedule (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     interval_days INTEGER NOT NULL DEFAULT 3,
@@ -70,6 +78,21 @@ class DigestStore:
                     updated_at REAL NOT NULL DEFAULT 0
                 )
                 """
+            )
+            conn.commit()
+
+    def get_daily_state(self, key: str) -> str:
+        with _LOCK, closing(self._conn()) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS daily_state (k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '')")
+            row = conn.execute("SELECT v FROM daily_state WHERE k = ?", (str(key),)).fetchone()
+            return str(row[0]) if row else ""
+
+    def set_daily_state(self, key: str, value: str) -> None:
+        with _LOCK, closing(self._conn()) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS daily_state (k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '')")
+            conn.execute(
+                "INSERT INTO daily_state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                (str(key), str(value)),
             )
             conn.commit()
 
@@ -255,6 +278,34 @@ def collect_digest_facts(
         facts["memory_totals"] = memory.stats() or {}
     except Exception:
         facts["memory_totals"] = {}
+    # Record 33: archivist (الأرشيفنجي) knowledge coverage snapshot
+    try:
+        from zimil.knowledge.book_brain import field_coverage as _bb_coverage
+
+        _cov = _bb_coverage(memory)
+        facts["archivist"] = {
+            "total_verified": _cov.get("total_verified", 0),
+            "fields_total": _cov.get("fields_total", 0),
+            "covered_counts": _cov.get("covered_counts") or {},
+            "missing_fields": (_cov.get("missing_fields") or [])[:10],
+        }
+    except Exception:
+        facts["archivist"] = {"total_verified": 0, "fields_total": 0, "covered_counts": {}, "missing_fields": []}
+    # Record 33: items still waiting the owner's audience decision
+    # (للمالك فقط أم للجميع؟) — resurfaced in EVERY report until decided.
+    try:
+        _cand = memory.list_lessons(limit=300, status="candidate") or []
+        _aud = [r for r in _cand if "needs-audience" in str(r.get("tags") or "")]
+        facts["audience_decisions_pending"] = {"count": len(_aud), "items": _titles(_aud, "title")}
+    except Exception:
+        facts["audience_decisions_pending"] = {"count": 0, "items": []}
+    # Record 33: hunter drafts still awaiting the owner's approval
+    try:
+        _hd = memory.list_lessons(limit=300, status="candidate") or []
+        _hunter = [r for r in _hd if "hunter" in str(r.get("tags") or "")]
+        facts["hunter_drafts_pending"] = {"count": len(_hunter), "items": _titles(_hunter, "title")}
+    except Exception:
+        facts["hunter_drafts_pending"] = {"count": 0, "items": []}
     return facts
 
 
@@ -358,6 +409,7 @@ class ProjectDigestScheduler:
         ctx_factory: Callable[[], Any],
         telegram_fn: Callable[[str], Any] | None = None,
         voice_fn: Callable[[str], Any] | None = None,
+        daily_fn: Callable[[], Any] | None = None,
         tick_seconds: int = 60,
     ) -> None:
         self.store = store
@@ -370,6 +422,7 @@ class ProjectDigestScheduler:
         self.ctx_factory = ctx_factory
         self.telegram_fn = telegram_fn
         self.voice_fn = voice_fn
+        self.daily_fn = daily_fn
         self.tick_seconds = max(15, int(tick_seconds or 60))
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -406,7 +459,9 @@ class ProjectDigestScheduler:
                 + json.dumps(facts, ensure_ascii=False, indent=1)[:9000]
                 + "\n\nقسّم التقرير لأقسام واضحة بالعربي: (1) أهم ما اتحفظ جديداً في الذاكرة "
                 "(2) أدوات واستخدام (3) معلومات ومشاكل وحلول (4) أرقام سريعة "
-                "(5) أي حاجة غلط أو محتاجة انتباه وإصلاح من المالك — ولو مفيش نشاط في فترة ما قل كده بوضوح."
+                "(5) أي حاجة غلط أو محتاجة انتباه وإصلاح من المالك — ولو مفيش نشاط في فترة ما قل كده بوضوح. "
+                "(6) قرارات مطلوبة من المالك لم يُحسم بعد: معلومات أو قواعد جديدة منتظرة قراره (للمالك فقط أم للجميع؟) — اذكرها بالاسم وما زال منتظراً، "
+                "وكذلك حالة الأرشيفنجي (كم معلومة موثقة، كم مجالاً مغطى، وكم مجالاً لسه بيتعمر) ومسودات الصيّاد المنتظرة اعتماده."
             )
             ctx = self.ctx_factory()
             res = self.generate_fn([{"role": "user", "content": prompt}], prompt, ctx) or {}
@@ -453,9 +508,28 @@ class ProjectDigestScheduler:
             pass
         return row
 
+    def _maybe_daily(self) -> None:
+        """Record 33: once per calendar day run the owner's daily jobs
+        (archivist research cycle + private-repo reminder seed)."""
+        if self.daily_fn is None:
+            return
+        try:
+            from datetime import date as _date
+
+            today = _date.today().isoformat()
+            if self.store.get_daily_state("last_daily_date") != today:
+                try:
+                    self.daily_fn()
+                except Exception:
+                    pass
+                self.store.set_daily_state("last_daily_date", today)
+        except Exception:
+            pass
+
     def _loop(self) -> None:
         while not self._stop.wait(self.tick_seconds):
             try:
+                self._maybe_daily()
                 if self.due():
                     self.generate_now("schedule")
             except Exception:

@@ -215,16 +215,24 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
             return _txt, _how
     except Exception:
         pass
-    groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
-    if groq_key:
+    # Record 33: multi-account key pools — a quota-exhausted key fails over
+    # to the owner's next account key automatically.
+    try:
+        from zimil.providers.router_providers import _env_keys
+    except Exception:
+        _env_keys = lambda b: [(os.environ.get(b) or "").strip()]  # noqa: E731
+    for groq_key in _env_keys("GROQ_API_KEY")[:3]:
+        if not groq_key:
+            continue
         try:
             txt = _transcribe_groq(audio_bytes, ext, groq_key)
             if txt:
                 return txt, "groq-whisper"
         except Exception as exc:
             _log.warning("تفريغ الصوت (groq): %s", type(exc).__name__)
-    gem_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
-    if gem_key:
+    for gem_key in _env_keys("GEMINI_API_KEY")[:3]:
+        if not gem_key:
+            continue
         try:
             txt = _transcribe_gemini(audio_bytes, ext, gem_key)
             if txt:

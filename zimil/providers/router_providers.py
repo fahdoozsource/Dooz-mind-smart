@@ -17,6 +17,70 @@ from typing import Any
 from zimil.core import config
 from zimil.core.router_text_utils import _TOOL_TAG_RE, _USAGE_TLS
 
+# Record 33: multi-account key pools. The owner may configure several API
+# keys (several free accounts) per provider — GEMINI_API_KEY, GEMINI_API_KEY_2
+# ... GEMINI_API_KEY_9, and/or comma-separated inside one variable. When a
+# key exhausts its daily quota (429/401/403/quota errors) it is cooled down
+# and the next key takes over automatically — no restart, no manual switch.
+_KEY_COOLDOWN: dict[str, float] = {}
+_KEY_CURSOR: dict[str, int] = {}
+_KEY_QUOTA_WORDS = ("429", "quota", "resource_exhausted", "resource exhausted", "rate limit", "rate_limit", "401", "403", "unauthorized", "overloaded", "busy", "daily limit", "exceeded")
+
+
+def _env_keys(base: str) -> list[str]:
+    """All configured keys for a provider env base, de-duplicated, in order."""
+    out: list[str] = []
+    for suffix in ("", "_2", "_3", "_4", "_5", "_6", "_7", "_8", "_9"):
+        raw = (os.environ.get(base + suffix) or "").strip()
+        for part in raw.split(","):
+            k = part.strip()
+            if k and k not in out:
+                out.append(k)
+    return out
+
+
+def _key_order(provider: str, keys: list[str]) -> list[str]:
+    """Rotation order starting at the provider cursor, cooled keys last."""
+    if len(keys) <= 1:
+        return list(keys)
+    now = time.time()
+    start = int(_KEY_CURSOR.get(provider, 0)) % len(keys)
+    ordered = keys[start:] + keys[:start]
+    live = [k for k in ordered if _KEY_COOLDOWN.get(f"{provider}:{k}", 0) <= now]
+    cooled = [k for k in ordered if k not in live]
+    return live + cooled
+
+
+def _cool_key(provider: str, key: str, seconds: int = 600) -> None:
+    _KEY_COOLDOWN[f"{provider}:{key}"] = time.time() + max(30, int(seconds))
+    _KEY_CURSOR[provider] = int(_KEY_CURSOR.get(provider, 0)) + 1
+
+
+def _is_quota_error(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return any(w in msg for w in _KEY_QUOTA_WORDS)
+
+
+def _pool_call(provider: str, env_base: str, call: Any, *, max_tries: int = 4) -> Any:
+    """Run call(api_key) over the provider's key pool with quota failover."""
+    keys = _env_keys(env_base)
+    if not keys:
+        raise RuntimeError(f"مفتاح {env_base} غير مضبوط.")
+    last_exc: BaseException | None = None
+    for api_key in _key_order(provider, keys)[: max(1, min(int(max_tries or 4), len(keys)))]:
+        try:
+            return call(api_key)
+        except Exception as exc:
+            last_exc = exc
+            if len(keys) > 1 and _is_quota_error(exc):
+                _cool_key(provider, api_key)
+                continue
+            raise
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError(f"تعذر الاتصال بالمزود {provider}.")
+
+
 class CircuitBreaker:
     """Prevents hammering a failing provider/model by opening briefly after repeated errors."""
 
@@ -95,7 +159,22 @@ def _call_gemini(
     timeout: int,
     include_thoughts: bool = True,
 ) -> tuple[str, str]:
-    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    """Record 33: Gemini chat over the owner's multi-account key pool."""
+    return _pool_call(
+        "gemini", "GEMINI_API_KEY",
+        lambda k: _call_gemini_with_key(k, model_id, messages, system_instruction, thinking_level, timeout, include_thoughts),
+    )
+
+
+def _call_gemini_with_key(
+    api_key: str,
+    model_id: str,
+    messages: list[dict[str, str]],
+    system_instruction: str,
+    thinking_level: str,
+    timeout: int,
+    include_thoughts: bool = True,
+) -> tuple[str, str]:
     if not api_key:
         raise RuntimeError("مفتاح GEMINI_API_KEY غير مضبوط.")
 
@@ -213,15 +292,15 @@ def _call_openai_compatible(
     timeout: int,
 ) -> str:
     clean_model = model_id
+    env_base = "OPENAI_API_KEY"
     if provider == "groq":
-        api_key = (os.environ.get("GROQ_API_KEY") or "").strip()
+        env_base = "GROQ_API_KEY"
         base_url = (os.environ.get("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").strip().rstrip("/")
         clean_model = model_id.removeprefix("groq/")
     elif provider == "openrouter":
-        api_key = (os.environ.get("OPENROUTER_API_KEY") or "").strip()
+        env_base = "OPENROUTER_API_KEY"
         base_url = (os.environ.get("OPENROUTER_BASE_URL") or "https://openrouter.ai/api/v1").strip().rstrip("/")
     elif provider == "ollama":
-        api_key = "ollama"
         base_url = (os.environ.get("OLLAMA_BASE_URL") or "").strip().rstrip("/")
         if not base_url:
             raise RuntimeError("OLLAMA_BASE_URL غير مضبوط.")
@@ -229,10 +308,11 @@ def _call_openai_compatible(
             base_url += "/v1"
         clean_model = model_id.removeprefix("ollama/")
     else:
-        api_key = (os.environ.get("OPENAI_API_KEY") or "").strip()
         base_url = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip().rstrip("/")
 
-    if provider != "ollama" and not api_key:
+    # Record 33: multi-account key pool with automatic quota failover.
+    keys = ["ollama"] if provider == "ollama" else _env_keys(env_base)
+    if provider != "ollama" and not keys:
         raise RuntimeError(f"مفتاح المزود {provider} غير مضبوط.")
 
     oai_messages = [{"role": "system", "content": system_instruction}]
@@ -241,13 +321,19 @@ def _call_openai_compatible(
             {"role": "user" if m["role"] == "user" else "assistant", "content": m["content"]}
         )
 
-    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
-    data = _http_post_json(
-        f"{base_url}/chat/completions",
-        {"model": clean_model, "messages": oai_messages},
-        headers,
-        timeout=timeout,
-    )
+    def _attempt(api_key: str) -> dict[str, Any]:
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
+        return _http_post_json(
+            f"{base_url}/chat/completions",
+            {"model": clean_model, "messages": oai_messages},
+            headers,
+            timeout=timeout,
+        )
+
+    if provider == "ollama":
+        data = _attempt("ollama")
+    else:
+        data = _pool_call(provider, env_base, _attempt)
     choices = data.get("choices") or []
     if not choices:
         raise RuntimeError(f"رد فارغ من {provider}.")
@@ -270,30 +356,31 @@ def _call_anthropic(
     system_instruction: str,
     timeout: int,
 ) -> str:
-    api_key = (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
-    if not api_key:
-        raise RuntimeError("مفتاح ANTHROPIC_API_KEY غير مضبوط.")
     clean_model = model_id.removeprefix("anthropic/")
     anth_messages = [
         {"role": "user" if m["role"] == "user" else "assistant", "content": m["content"]}
         for m in messages
     ]
-    headers = {
-        "Content-Type": "application/json",
-        "x-api-key": api_key,
-        "anthropic-version": "2023-06-01",
-    }
-    data = _http_post_json(
-        "https://api.anthropic.com/v1/messages",
-        {
-            "model": clean_model,
-            "max_tokens": 4096,
-            "system": system_instruction,
-            "messages": anth_messages,
-        },
-        headers,
-        timeout=timeout,
-    )
+
+    def _attempt(api_key: str) -> dict[str, Any]:
+        headers = {
+            "Content-Type": "application/json",
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+        }
+        return _http_post_json(
+            "https://api.anthropic.com/v1/messages",
+            {
+                "model": clean_model,
+                "max_tokens": 4096,
+                "system": system_instruction,
+                "messages": anth_messages,
+            },
+            headers,
+            timeout=timeout,
+        )
+
+    data = _pool_call("anthropic", "ANTHROPIC_API_KEY", _attempt)
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     _USAGE_TLS.last = {
         "input_tokens": int(usage.get("input_tokens") or 0),
@@ -333,8 +420,23 @@ def synthesize_tts_gemini(
     style_key: str = "msa_modern",
     timeout: int = 30,
 ) -> tuple[bytes, str, dict[str, str]]:
+    """Record 33: Gemini TTS over the multi-account key pool."""
+    return _pool_call(
+        "gemini", "GEMINI_API_KEY",
+        lambda k: _synthesize_tts_gemini_with_key(k, text, model_id, voice, style_key, timeout),
+        max_tries=3,
+    )
+
+
+def _synthesize_tts_gemini_with_key(
+    api_key: str,
+    text: str,
+    model_id: str | None = None,
+    voice: str | None = None,
+    style_key: str = "msa_modern",
+    timeout: int = 30,
+) -> tuple[bytes, str, dict[str, str]]:
     """Synthesize modern neural Arabic speech via Gemini 3.8 TTS REST API (returns WAV bytes)."""
-    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
         raise RuntimeError("مفتاح GEMINI_API_KEY غير مضبوط؛ سيتم استخدام صوت المتصفح الاحتياطي.")
 
