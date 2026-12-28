@@ -6,6 +6,12 @@
 // friend-talk («إنت فين يا زميلي») stays completely silent. On a real wake:
 // ZiMiL speaks an acknowledgment, posts a "live" bubble action so the UI
 // opens the live voice conversation, and launches the app.
+// Record 32h voiceprint gate: right after a wake phrase is heard, the
+// service records a short clip and asks the local server
+// (POST /api/wake/verify-voice) to compare it with the OWNER's enrolled
+// voiceprint. A stranger saying the phrase is silently ignored (decisions:
+// "owner" / other -> proceed; "not_owner" -> stay silent; "unavailable"
+// (no voiceprint enrolled yet) -> proceed).
 // The generated Capacitor project has no Kotlin plugin, so this is Java.
 package ai.zimil.app;
 
@@ -18,6 +24,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,11 +34,14 @@ import android.speech.RecognizerIntent;
 import android.speech.RecognitionListener;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.util.Base64;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -274,7 +284,7 @@ public class ZimilWakeService extends Service {
         }).start();
     }
 
-    private void onWakeDetected(String ack) {
+    private void onWakeDetected(final String ack) {
         // Pause listening while ZiMiL speaks so he doesn't hear himself.
         pausedForAck = true;
         try {
@@ -283,6 +293,11 @@ public class ZimilWakeService extends Service {
             }
         } catch (Exception ignored) {
         }
+        // Record 32h: voiceprint gate before anything else happens.
+        recordClipThenVerify(ack);
+    }
+
+    private void proceedWake(final String ack) {
         speak(ack);
         postBubbleLive();
         openApp();
@@ -294,6 +309,99 @@ public class ZimilWakeService extends Service {
                 startListening();
             }
         }, RESUME_AFTER_ACK_MS);
+    }
+
+    private void recordClipThenVerify(final String ack) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String decision = "proceed";
+                MediaRecorder recorder = null;
+                try {
+                    File clip = new File(getCacheDir(), "zimil_wake_clip.m4a");
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        recorder = new MediaRecorder(ZimilWakeService.this);
+                    } else {
+                        recorder = new MediaRecorder();
+                    }
+                    recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+                    recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                    recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                    recorder.setOutputFile(clip.getAbsolutePath());
+                    recorder.prepare();
+                    recorder.start();
+                    try {
+                        Thread.sleep(3000L);
+                    } catch (InterruptedException ignored) {
+                    }
+                    try {
+                        recorder.stop();
+                    } catch (Exception ignored) {
+                    }
+                    recorder.release();
+                    recorder = null;
+                    byte[] bytes = readAll(clip);
+                    if (bytes != null && bytes.length > 0) {
+                        String b64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
+                        JSONObject resp = postJson(
+                                "http://127.0.0.1:8080/api/wake/verify-voice",
+                                jsonPair("audio_b64", b64));
+                        if (resp != null && "not_owner".equals(resp.optString("decision", ""))) {
+                            decision = "not_owner";
+                        }
+                    }
+                } catch (Exception ignored) {
+                    decision = "proceed"; // recording/server issue: fail open
+                } finally {
+                    try {
+                        if (recorder != null) {
+                            recorder.release();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+                final String verdict = decision;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if ("not_owner".equals(verdict)) {
+                            Toast.makeText(ZimilWakeService.this,
+                                    "👂 الصوت ده مش صوت المالك — تجاهلت النداء",
+                                    Toast.LENGTH_SHORT).show();
+                            main.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    pausedForAck = false;
+                                    startListening();
+                                }
+                            }, 800L);
+                        } else {
+                            proceedWake(ack);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private byte[] readAll(File f) {
+        try {
+            FileInputStream fis = new FileInputStream(f);
+            byte[] buf = new byte[(int) Math.min(f.length(), 2_000_000L)];
+            int read = fis.read(buf);
+            fis.close();
+            if (read <= 0) {
+                return null;
+            }
+            if (read == buf.length) {
+                return buf;
+            }
+            byte[] out = new byte[read];
+            System.arraycopy(buf, 0, out, 0, read);
+            return out;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private void speak(String text) {

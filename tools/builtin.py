@@ -1613,6 +1613,93 @@ def _tool_github_branch_write(args: dict[str, Any], ctx: ToolContext) -> dict[st
 
 
 
+
+def _tool_research_books(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 32h BookBrain: search trusted books/encyclopedias in ANY field,
+    corroborate across independent sources, detect conflicts, run the five
+    verification passes; verified consensus is saved as knowledge (owner
+    only), everything else is queued as candidate lessons for review."""
+    import book_brain
+
+    query = str(args.get("query") or args.get("topic") or "").strip()
+    if len(query) < 3:
+        return {"ok": False, "error": "اكتب موضوع البحث (query) — مثال: قانون الجاذبية العام."}
+    report = book_brain.research_books(query, str(args.get("field") or "") or None)
+    if not report.get("ok"):
+        return {"ok": False, "error": report.get("error") or "تعذر البحث في المصادر الموثوقة الآن.", "field": report.get("field")}
+    want_save = bool(args.get("save", True)) and ctx.user_role == "owner" and ctx.memory_api is not None
+    saved = {"saved_verified": 0, "saved_review": 0}
+    if want_save:
+        saved = book_brain.save_research(report, ctx.memory_api)
+    return {
+        "ok": True,
+        "field": report.get("field"),
+        "sources_count": len(report.get("sources") or []),
+        "consensus": report.get("consensus") or [],
+        "conflicts": report.get("conflicts") or [],
+        "review_queue": report.get("review_queue") or [],
+        "saved": saved,
+        "note": (
+            "المعرفة الموثقة اتحفظت في ذاكرة زميل. أي تعارض أو معلومة ناقصة التأكيد "
+            "اتسابت في قائمة المراجعة (دروس مرشحة) — راجعها مع المالك قبل اعتمادها."
+            if want_save else "لم يتم الحفظ (الحفظ للمالك فقط أو memory غير متاح)."
+        ),
+    }
+
+
+def _tool_knowledge_coverage(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 32h: which knowledge fields already have verified book-brain
+    knowledge, and which fields still need research (none may be forgotten)."""
+    import book_brain
+
+    if ctx.memory_api is None:
+        return {"ok": False, "error": "الذاكرة غير متاحة في هذا السياق."}
+    cov = book_brain.field_coverage(ctx.memory_api)
+    return {"ok": True, **cov}
+
+
+
+def _tool_offline_stt_status(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 32h: is on-device (airplane-mode) Arabic dictation ready?"""
+    from offline_stt import offline_status
+
+    st = offline_status()
+    return {
+        "ok": True,
+        "available": st["available"],
+        "vosk_package": st["vosk_package"],
+        "model_present": st["model_present"],
+        "model_dir": st["model_dir"],
+        "ffmpeg": st["ffmpeg"],
+        "hint": st["hint"],
+        "note": "عند توفر النموذج: ملاحظات تيليجرام الصوتية تُفرَّغ على الجهاز أولاً، وزر المايك في الواجهة يسجل مقطعاً ويفرّغه محلياً عند غياب الإنترنت.",
+    }
+
+
+
+def _tool_hunter_draft(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 32h «الصيّاد»: prepare ONE personalised outreach draft and save
+    it as a candidate for the owner's approval. NEVER sends anything."""
+    from hunter import hunter_draft
+
+    target = {
+        "name": args.get("target_name") or args.get("company") or "",
+        "why_relevant": args.get("why_relevant") or "",
+        "channel": args.get("channel") or "email",
+        "lang": args.get("lang") or "",
+    }
+    offer = {
+        "value_prop": args.get("value_prop") or args.get("offer") or "",
+        "sender_name": args.get("sender_name") or "",
+        "proof": args.get("proof") or "",
+        "cta": args.get("cta") or "",
+    }
+    res = hunter_draft(target, offer, ctx.memory_api)
+    if not res.get("ok"):
+        return {"ok": False, "error": "؛ ".join(res.get("problems") or ["بيانات ناقصة"]), "sent": False}
+    return res
+
+
 def register_builtin_tools(registry: ToolRegistry) -> None:
     """Register all safe built-in tools."""
     registry.register(
@@ -1888,6 +1975,42 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={"text": "نص المحاضرة", "max_questions": "عدد الأسئلة (اختياري، الافتراضي 8)"},
             handler=_tool_lecture_to_questions,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="research_books",
+            description="بحث موثّق في الكتب والموسوعات الموثوقة في أي مجال (فيزياء، دين، تاريخ، برمجة، سيبراني، طب...): يجمع من مصادر مستقلة، يقارن، يدمج المتعارض بذكاء بعد خمس مراجعات، يحفظ المؤكد كمعرفة موثقة ويترك غير المؤكد في قائمة مراجعة المالك. استخدمها فوراً عندما يسأل المستخدم عن معلومة علمية/دينية/تاريخية تحتاج دقة توثيق.",
+            permission="workspace_write",
+            parameters={"query": "موضوع البحث", "field": "المجال (اختياري: physics, religion, history_civilizations, programming, cybersecurity, psychology...)", "save": "حفظ المؤكد في الذاكرة (المالك فقط، الافتراضي true)"},
+            handler=_tool_research_books,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="knowledge_coverage",
+            description="تقرير تغطية المعرفة: أي مجالات العلوم والمعرفة فيها معرفة موثقة مجمعة من الكتب، وأي مجالات لسه محتاجة بحث — عشان مفيش مجال يتنسى.",
+            permission="read_only",
+            parameters={},
+            handler=_tool_knowledge_coverage,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="offline_stt_status",
+            description="حالة الكتابة الصوتية المحلية العربية بدون إنترنت (Vosk على الجهاز): هل الحزمة والنموذج وffmpeg جاهزون؟ استخدمها عندما يسأل المستخدم عن العمل في وضع الطائرة أو خصوصية الصوت.",
+            permission="read_only",
+            parameters={},
+            handler=_tool_offline_stt_status,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="hunter_draft",
+            description="الصيّاد (وضع مسودة فقط): يجهّز مسودة رسالة تواصل شخصية واحدة لعميل محتمل (اسم + سبب حقيقي لاختياره + عرض واضح) ويحفظها مرشحة بانتظار اعتماد المالك. لا يُرسل أي شيء أبداً — الإرسال يدوي بعد موافقة المالك. القوائم الجماعية مرفوضة. المعاملات: target_name, why_relevant, channel, value_prop, sender_name, proof اختياري, cta اختياري, lang اختياري.",
+            permission="workspace_write",
+            parameters={"target_name": "اسم الشخص أو الشركة", "why_relevant": "سبب محدد وحقيقي لاختياره", "channel": "email/whatsapp/telegram/linkedin", "value_prop": "العرض المختصر", "sender_name": "اسم المرسل", "proof": "دليل اختياري", "cta": "دعوة لخطوة تالية اختيارية", "lang": "ar/en اختياري"},
+            handler=_tool_hunter_draft,
         )
     )
     registry.register(

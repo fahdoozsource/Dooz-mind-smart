@@ -275,6 +275,10 @@ def _seed_master_knowledge(memory) -> int:
          "Record 32f/32g: بناء APK فشل أول مرة، وخدمتا أندرويد قديمتان كانتا لا تُبنيان أصلاً بصمت",
          "السبب: المشروع الأندرويد المولّد بـCapacitor لا يحمل إضافة Kotlin، فملفات القوالب .kt كانت تُنسخ وتُتجاهل ولا تُترجم أبداً (خدمة النداء وسياج وضع الضيف نامتا مبكراً بنفس الطريقة رغم وجودهما في الـmanifest). الإصلاح: كل القوالب الأصلية في المشروع Java تُبنى أكيداً بـjavac (الكرة العائمة، خدمة النداء الصوتي، سياج وضع الضيف). درس الاختصار الثابت: الاشتباه به في فشل ربط موارد aapt2 فاستُبدل بأيقونة درج تطبيقات عبر activity-alias. القاعدة الدائمة: أي قالب أصلي جديد يكون Java ما لم تُفعَّل Kotlin صراحة في المشروع المولّد، وبناء APK الناجح وحده هو الدليل.",
          "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث عقل الكتب والنداء الموثّق (Record 32h)",
+         "Record 32h: عقل كتب موثّق في 21 مجالاً، وبصمة صوت على النداء، وتقرير دوري صوتي، وتذكير خصوصية دوري",
+         "أداة research_books تبحث في كتب وموسوعات موثوقة (ويكيبيديا عربي/إنجليزي، Open Library، Google Books) في 21 مجالاً: فيزياء، كيمياء، أحياء وطب، فلك وفضاء، رياضيات، أرض وبيئة، تاريخ وحضارات، دين (قرآن وحديث وفقه وسيرة بمصادر أصيلة)، تقنية، برمجة، أمن سيبراني، ذكاء اصطناعي، علم نفس، تعليم وتدريب، اقتصاد، أدب ولغات، فنون، فلسفة ومنطق، قانون ومجتمع، صحة ولياقة، هندسة وطاقة وزراعة. المنهج: مقارنة بين مصادر مستقلة، دمج المتعارض في صياغة واحدة بعد خمس مراجعات (ثقة المصدر، تأكيد مستقل، فحص تعارض، اتساق أرقام، بوابة مالك)؛ المؤكد يُحفظ موثّقاً في الذاكرة، وغير المؤكد والمتعارض ينتظر في قائمة مراجعة المالك. النداء الصوتي محمي ببصمة صوت المالك: بعد سماع العبارة تُقارن عينة صوت قصيرة بالبصمة المسجلة ولا يتابع إلا صوت المالك. التقرير الدوري يصل أيضاً كرسالة صوتية على تيليجرام. المستودع ما زال عاماً باتفاق مؤجل: تذكير دوري للمالك حتى يُجعل خاصاً بعد تجهيز توكن Termux. عدد الأدوات 37، والإصدار 2.7.2.",
+         "master-knowledge,owner-strict"),
     ]
     saved = 0
     for kind, title, root, fix, tags in seeds:
@@ -284,6 +288,52 @@ def _seed_master_knowledge(memory) -> int:
         except Exception:
             pass
     return saved
+
+
+def _zimil_owner_telegram_voice(text: str) -> None:
+    """Record 32h: spoken digest voice note to the owner chat (env-gated)."""
+    try:
+        import os as _os_local
+
+        from telegram_bot import send_telegram_voice_bytes
+
+        tok = (_os_local.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+        chat = (_os_local.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
+        if not (tok and chat):
+            return
+        audio, mime, _meta = synthesize_tts_gemini(str(text or "")[:900])
+        if audio:
+            send_telegram_voice_bytes(tok, chat, audio, "digest.wav", mime or "audio/wav")
+    except Exception:
+        pass
+
+
+def _seed_private_repo_reminder(db_path) -> None:
+    """Record 32h: the owner deferred making the repo private and asked to be
+    reminded periodically — seed one owner reminder (idempotent by title)."""
+    try:
+        from datetime import date, timedelta
+
+        from sync_reminders import create_reminder, sync_reminders_since
+
+        payload = sync_reminders_since(db_path, "owner", 0, include_deleted=True) or {}
+        items = payload.get("items") or payload.get("reminders") or []
+        marker = "مستودع المشروع خاصاً"
+        if any(marker in str(i.get("title") or "") for i in items):
+            return
+        due = (date.today() + timedelta(days=10)).isoformat()
+        create_reminder(
+            Path(db_path),
+            "owner",
+            "تذكير دوري: اجعل مستودع المشروع خاصاً (Private)",
+            due,
+            due_time="09:00",
+            category="general",
+            notes="اتفقنا (32h) تأجيل جعل المستودع خاصاً حتى نجهّز توكن GitHub على Termux أولاً فلا تنقطع المزامنة، مع تذكير دوري حتى يُنفَّذ.",
+            source_channel="system",
+        )
+    except Exception:
+        pass
 
 
 def _zimil_owner_telegram_ping(text: str) -> None:
@@ -423,6 +473,7 @@ class DoozAppState:
             self.rules.ensure_defaults()
         except Exception:
             pass
+        _seed_private_repo_reminder(self.memory.db_path)
         self.notify = OwnerNotifyStore(db_path=self.memory.db_path)
         self.memory.notify_store = self.notify
         # Record 32c: checkpoints + generation registry + strict seed lessons.
@@ -482,6 +533,7 @@ class DoozAppState:
                     assistant_name=self.auth.assistant_name("owner"),
                 ),
                 telegram_fn=lambda _txt: _zimil_owner_telegram_ping(_txt),
+                voice_fn=lambda _txt: _zimil_owner_telegram_voice(_txt),
             )
             if _os_env.environ.get("ZIMIL_DIGEST", "1") != "0":
                 self.digest_scheduler.start()
@@ -1806,6 +1858,43 @@ def make_handler(app_state: DoozAppState):
             except ValueError as exc:
                 self.close_connection = True
                 self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/api/stt/offline":
+                # Record 32h: on-device dictation fallback (airplane mode).
+                # Same-device only; returns {"text", "how", "status"}.
+                if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
+                    self._send_json({"ok": False, "error": "التفريغ المحلي من داخل الجهاز فقط."}, 403)
+                    return
+                try:
+                    import base64 as _b64
+
+                    from offline_stt import offline_status, offline_transcribe
+
+                    _raw = _b64.b64decode(str(body.get("audio_b64") or ""), validate=False)
+                    _ext = str(body.get("ext") or ".webm")
+                    _text, _how = offline_transcribe(_raw, _ext) if _raw else ("", "none")
+                    self._send_json({"ok": True, "text": _text, "how": _how, "status": offline_status()})
+                except Exception as _exc:
+                    self._send_json({"ok": False, "error": str(_exc)[:200]})
+                return
+
+            if path == "/api/wake/verify-voice":
+                # Record 32h: voiceprint gate for the hands-free wake service.
+                # Device-local only (same trust boundary as the floating bubble):
+                # the Android wake service sends a short clip right after it
+                # hears a wake phrase; only the owner's voice proceeds.
+                if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
+                    self._send_json({"ok": False, "error": "التحقق الصوتي من داخل الجهاز فقط."}, 403)
+                    return
+                _owner_id = self._canonical_owner_id()
+                _dec, _score = _verify_owner_voice_b64(app_state, _owner_id, str(body.get("audio_b64") or ""))
+                _enrolled = False
+                try:
+                    _enrolled = bool(app_state.voice.list_samples(_owner_id))
+                except Exception:
+                    _enrolled = False
+                self._send_json({"ok": True, "decision": _dec, "score": _score, "voiceprint_enrolled": _enrolled})
                 return
 
             if path == "/api/bubble/action":

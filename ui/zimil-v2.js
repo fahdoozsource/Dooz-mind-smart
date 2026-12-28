@@ -2173,6 +2173,37 @@
             const pr = zEl('prompt');
             if (pr && txt) pr.value = (pr.value ? pr.value + ' ' : '') + txt;
           };
+          // Record 32h: browser speech needs the internet (airplane mode ->
+          // 'network' error). Fall back to recording a clip and transcribing
+          // it ON the phone server (Vosk Arabic, fully offline).
+          rec.onerror = async (ev) => {
+            const err = (ev && ev.error) || '';
+            if (err !== 'network') return;
+            try {
+              zToast('✈️ مفيش إنترنت — هسجّل وأفرّغ على الجهاز… اتكلم (٨ ثوانٍ)');
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              const mr = new MediaRecorder(stream);
+              const chunks = [];
+              mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+              const stopped = new Promise((r) => { mr.onstop = r; });
+              mr.start();
+              setTimeout(() => { try { mr.stop(); } catch (_) {} }, 8000);
+              await stopped;
+              stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+              const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+              const buf = new Uint8Array(await blob.arrayBuffer());
+              let bin = '';
+              for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+              const resp = await fetch('/api/stt/offline', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ audio_b64: btoa(bin), ext: (blob.type.includes('ogg') ? '.ogg' : '.webm') }),
+              });
+              const d = await resp.json().catch(() => ({}));
+              const pr = zEl('prompt');
+              if (d && d.text && pr) { pr.value = (pr.value ? pr.value + ' ' : '') + d.text; zToast('✔️ اتفرّغ على الجهاز'); }
+              else zToast('التفريغ المحلي مش جاهز بعد — ' + ((d && d.status && d.status.hint) || 'جرّب بعد توصيل الإنترنت'));
+            } catch (_) { zToast('تعذّر التسجيل المحلي.'); }
+          };
           rec.start();
           zToast('🎙️ اتكلم دلوقتي...');
         };
@@ -2673,6 +2704,8 @@
           if (err === 'not-allowed' || err === 'service-not-allowed') {
             stopWakeWord();
             try { zEl('zlive-status').textContent = 'المايك/التعرف الصوتي مرفوض — اسمح للمتصفح بالميكروفون من إعدادات الجهاز.'; } catch (_) {}
+          } else if (err === 'network') {
+            try { zEl('zlive-status').textContent = 'وضع الطائرة: تعرّف المتصفح الصوتي محتاج إنترنت — استخدم زر المايك الرئيسي (بيسجل وبيفرّغ على الجهاز) أو خدمة النداء في التطبيق.'; } catch (_) {}
           }
         };
         try { wakeRec.start(); } catch (_) {}

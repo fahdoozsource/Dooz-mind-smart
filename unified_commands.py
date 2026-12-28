@@ -391,6 +391,8 @@ def handle_unified_command(
                 "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
                 "• /digest — أحدث تقرير مشروع دوري (للمالك فقط، من أي مكان).\n"
                 "• /notify — تنبيهات المالك المعلّقة (للمالك فقط، من أي مكان).\n"
+                "• /books — تغطية معرفة الكتب الموثّقة عبر كل المجالات (للمالك فقط).\n"
+                "• /weekly — ملخص التعلم الأسبوعي.\n"
                 "• /remind العنوان | 2027-01-15 — تذكير متزامن على كل القنوات (للمالك فقط).\n"
                 "• «وضع المالك» — كلمتين (صوت أو كتابة): تفتح كلمة التعرف/تأكيد الكاميرا لتشغيل وضع المالك.\n"
                 "• «وضع مستخدم» — كلمتين: ترجعك لوضع المستخدم فوراً."
@@ -452,6 +454,29 @@ def handle_unified_command(
             return {"command": "remind", "channel": channel, "reply": f"اتحفظ وتزامن على كل القنوات: {it['title']} — {it['due_date']} (v{it['version']})"}
         except ValueError as exc:
             return {"command": "remind", "channel": channel, "reply": str(exc)}
+
+    if cmd == "/books":
+        # Record 32h: verified-books coverage across every field (owner only).
+        if not is_owner:
+            return {"command": "books", "channel": channel, "reply": "تقرير تغطية الكتب متاح للمالك فقط."}
+        try:
+            import book_brain as _bb
+            from router_memory import MemoryStore as _MS
+
+            _cov = _bb.field_coverage(_MS(db_path))
+            _lines = "\n".join(f"• {k}: {v} معلومة موثقة" for k, v in (_cov.get("covered_counts") or {}).items())
+            _missing = "، ".join(_cov.get("missing_fields") or []) or "لا شيء — كل المجالات مغطاة"
+            return {
+                "command": "books",
+                "channel": channel,
+                "reply": (
+                    f"📚 تغطية عقل الكتب: {_cov.get('total_verified', 0)} معلومة موثقة من الكتب في {_cov.get('fields_total')} مجالاً.\n"
+                    f"{_lines or 'لسه مفيش معرفة كتب موثقة — اطلب من زميل: ابحث في كتب الفيزياء عن... (أي مجال)'}\n"
+                    f"مجالات محتاجة بحث: {_missing}"
+                ),
+            }
+        except Exception as _exc:
+            return {"command": "books", "channel": channel, "reply": f"تعذر قراءة تغطية الكتب: {_exc}"}
 
     if cmd == "/digest":
         # Record 32g: the periodic project digest, reachable from ANY surface
@@ -781,10 +806,12 @@ def handle_unified_command(
             "reply": "👀 ده بالظبط اللي بيشوفه أي مستخدم عادي (غير المالك):\n\n" + (rep or "(يمر كسؤال عادي بدون أي ملفات داخلية أو أسرار!)"),
         }
 
-    if cmd == "/digest":
+    if cmd == "/weekly":
+        # Record 32h: this weekly learning digest predates /digest (project
+        # report, 32g) — renamed so both commands stay reachable (no shadow).
         from memory_fts import weekly_digest
         d = weekly_digest(db_path, vault_path=db_path.parent / "learning_vault.jsonl")
-        return {"command": "digest", "channel": channel, "reply": d["summary_ar"]}
+        return {"command": "weekly", "channel": channel, "reply": d["summary_ar"]}
 
     if cmd == "/study":
         from study_coach import generate_cards_from_knowledge, list_due_study_cards

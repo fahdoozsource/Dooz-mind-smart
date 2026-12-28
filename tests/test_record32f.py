@@ -35,7 +35,7 @@ class TestVersionRule(unittest.TestCase):
         for name, val in spots.items():
             self.assertEqual(val, "2.7.1", f"version drift at {name}: {val}")
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.7.1", sw)
+        self.assertIn("zimil-v2.7.2", sw)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("?v=2.7.1", idx)
         self.assertNotIn("?v=2.6.0", idx)
@@ -53,7 +53,7 @@ class TestNewStrictRules(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_with_new_rules(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 10)
+        self.assertEqual(self.rules.ensure_defaults(), 12)  # 32h: +books +private-repo seeds
         self.assertEqual(self.rules.ensure_defaults(), 0)  # idempotent
         titles = " || ".join(str(r.get("title") or "") for r in self.rules.list_rules())
         self.assertIn("فحص التعريفات المكررة", titles)
