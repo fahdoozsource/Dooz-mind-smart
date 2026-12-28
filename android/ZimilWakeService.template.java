@@ -366,7 +366,7 @@ public class ZimilWakeService extends Service {
                     public void run() {
                         if ("not_owner".equals(verdict)) {
                             Toast.makeText(ZimilWakeService.this,
-                                    "👂 الصوت ده مش صوت المالك — تجاهلت النداء",
+                                    "👂 الصوت ده مش متسجل عند زميل — تجاهلت النداء",
                                     Toast.LENGTH_SHORT).show();
                             main.postDelayed(new Runnable() {
                                 @Override

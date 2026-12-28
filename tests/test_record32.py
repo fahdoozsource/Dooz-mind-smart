@@ -24,7 +24,7 @@ class TestZabitAgent(unittest.TestCase):
         officer = [a for a in agents.AGENT_ROSTER if a.get("id") == "officer"]
         self.assertEqual(len(officer), 1)
         self.assertEqual(officer[0].get("name"), "الظابط")
-        self.assertEqual(len(agents.AGENT_ROSTER), 17)
+        self.assertEqual(len(agents.AGENT_ROSTER), 18)
 
     def test_rules_request_routes_to_zabit(self) -> None:
         plan = agents.assign_agents("راجع القواعد وشوف مين خالف القاعدة")
@@ -229,7 +229,7 @@ class TestRulesAudienceAndStrictSeed(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_seed_once_and_for_everyone(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 12)  # 32h: +books +private-repo seeds
+        self.assertEqual(self.rules.ensure_defaults(), 13)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         seeded = [r for r in self.rules.list_rules() if "التوثيق الفوري" in (r.get("title") or "")]
         self.assertEqual(len(seeded), 1)

@@ -287,6 +287,32 @@ def verify_and_store_finding(
                 (tp, c["old_id"], stored_id, c["old_claim"], final_claim, c["resolution"]),
             )
         conn.commit()
+
+        # Record 33 (owner strict rule): anything held for the owner is ALSO
+        # mirrored into the memory mirror as a candidate tagged
+        # "needs-audience" — the owner decides (للمالك فقط أم للجميع؟),
+        # can edit/delete it anytime, and it resurfaces in every periodic
+        # report until decided. Never auto-activated.
+        if status == "pending":
+            try:
+                from zimil.memory.router_memory import MemoryStore as _MS
+
+                _MS(db_path).save_lesson(
+                    kind="knowledge",
+                    title=f"[قرار مطلوب: للمالك فقط أم للجميع؟] {tp[:50]}",
+                    root_cause=(
+                        f"معلومة جديدة منتظرة قرار المالك قبل التفعيل (المؤشر {combined_index}%). "
+                        "القاعدة الصارمة: اسأل المالك أولاً للمالك فقط أم للجميع."
+                    ),
+                    fix=final_claim,
+                    status="candidate",
+                    source_model="knowledge-autopilot",
+                    confidence=round(combined_index / 100.0, 2),
+                    evidence="autopilot:needs-audience-decision",
+                    tags="knowledge-autopilot,needs-audience,pending-owner",
+                )
+            except Exception:
+                pass
     finally:
         if conn is not None:
             conn.close()
@@ -296,6 +322,12 @@ def verify_and_store_finding(
         "id": stored_id,
         "decision": decision,
         "needs_owner_approval": decision == "pending_owner_approval",
+        "needs_audience_decision": decision == "pending_owner_approval",
+        "audience_question": (
+            "للمالك فقط أم للجميع؟ — اتحفظت مرشحة في الذاكرة (تبويب الذاكرة: عدّل أو امسح أي وقت)، "
+            "وهتظهر تاني في كل تقرير دوري لحد ما تحسمها."
+            if decision == "pending_owner_approval" else ""
+        ),
         "topic": tp,
         "stored_claim": final_claim,
         "tier": tier,

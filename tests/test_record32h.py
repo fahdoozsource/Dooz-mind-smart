@@ -211,7 +211,7 @@ class TestCommands32h(unittest.TestCase):
             weekly = handle_unified_command("/weekly", db_path=db, channel="telegram", user_id="1", is_owner=True)
             self.assertIn("ملخّص أسبوعك", weekly["reply"])  # pre-existing weekly digest reachable again
             books_owner = handle_unified_command("/books", db_path=db, channel="telegram", user_id="1", is_owner=True)
-            self.assertIn("21 مجالاً", books_owner["reply"])
+            self.assertIn("24 مجالاً", books_owner["reply"])
             books_stranger = handle_unified_command("/books", db_path=db, channel="telegram", user_id="2", is_owner=False)
             self.assertIn("للمالك فقط", books_stranger["reply"])
 
@@ -220,7 +220,7 @@ class TestCommands32h(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 12)
+            self.assertEqual(rules.ensure_defaults(), 13)
             seeded = rules.list_rules()
             books = [r for r in seeded if "عقل الكتب" in (r.get("title") or "")]
             self.assertEqual(len(books), 1)
@@ -237,7 +237,7 @@ class TestRegistryTools32h(unittest.TestCase):
         names = {t["name"] for t in build_default_registry().list_tools()}
         for tool in ("research_books", "knowledge_coverage", "offline_stt_status", "hunter_draft"):
             self.assertIn(tool, names)
-        self.assertEqual(len(names), 37)
+        self.assertEqual(len(names), 40)
 
 
 if __name__ == "__main__":

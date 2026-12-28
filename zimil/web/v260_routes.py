@@ -345,6 +345,20 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 recorded_date=str(body.get("recorded_date") or ""),
                 extra_sources=body.get("extra_sources") if isinstance(body.get("extra_sources"), list) else None,
             )
+            if res.get("needs_audience_decision"):
+                try:
+                    app_state.notify.create(
+                        title="❓ قرار مطلوب منك: للمالك فقط أم للجميع؟",
+                        body=(
+                            f"معلومة جديدة وصلت: {res.get('topic')} (المؤشر {res.get('combined_index')}%). "
+                            "اتحفظت مرشحة ومش مفعّلة. قرر: للمالك بس ولا للجميع؟ "
+                            "من تبويب الذاكرة تقدر تعدّل أو تمسح، وهتظهر في كل تقرير دوري لحد ما تحسمها."
+                        ),
+                        kind="audience",
+                        chat_id="owner-digest",
+                    )
+                except Exception:
+                    pass
             handler._send_json(res)
         except ValueError as exc:
             handler._send_json({"ok": False, "error": str(exc)}, 400)

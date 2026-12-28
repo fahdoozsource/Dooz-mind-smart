@@ -940,7 +940,7 @@
           const tplItems = tpls.items || [];
           const lfItems = lf.items || [];
           body.innerHTML = `
-            <div class="small-muted" style="margin-bottom:6px;">⚡ <strong>أداء المشروع كله في مكان واحد:</strong> تكلفة الاستهلاك وبنك الذكاء، أهدافك، تحكم الهاتف، ملفاتك وقوالبك، ومقارنة النماذج — مرتبة بمجموعات واضحة من غير زحمة.</div>
+            <div class="small-muted" style="margin-bottom:6px;">⚡ <strong>سرعة زميل واستهلاكه كله في مكان واحد:</strong> تكلفة الاستهلاك وبنك الذكاء، أهدافك، تحكم الهاتف، ملفاتك وقوالبك، ومقارنة النماذج — مرتبة بمجموعات واضحة من غير زحمة.</div>
             <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(52,211,153,0.38);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <strong style="color:#6ee7b7;">💰 مقياس التوفير وبنك ذكاء Zimil</strong>
@@ -1683,9 +1683,9 @@
             <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>القدرات الداخلية (9)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="skills">📦 <span>المهارات (Skills)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="reminders">🔔 <span>تنبيهات ذكية</span></button>
-            <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>رادار النماذج</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>أجدد نماذج الذكاء الاصطناعي</span></button>
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tools">🛠️ <span>الأدوات والإضافات</span></button>
-            <button class="zimil-menu-card-btn" type="button" data-zhub="plugin">🛡️ <span>فحص إضافة</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="plugin">🛡️ <span>فحص أداة قبل تثبيتها</span></button>
           </div>
           <div class="zimil-menu-group-title zimil-owner-only">الحساب والربط (للمالك فقط)</div>
           <div class="zimil-menu-grid zimil-owner-only">

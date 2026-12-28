@@ -470,7 +470,7 @@ def handle_unified_command(
                 "command": "books",
                 "channel": channel,
                 "reply": (
-                    f"📚 تغطية عقل الكتب: {_cov.get('total_verified', 0)} معلومة موثقة من الكتب في {_cov.get('fields_total')} مجالاً.\n"
+                    f"📚 الأرشيفنجي — تغطية عقل الكتب: {_cov.get('total_verified', 0)} معلومة موثقة من الكتب في {_cov.get('fields_total')} مجالاً.\n"
                     f"{_lines or 'لسه مفيش معرفة كتب موثقة — اطلب من زميل: ابحث في كتب الفيزياء عن... (أي مجال)'}\n"
                     f"مجالات محتاجة بحث: {_missing}"
                 ),
