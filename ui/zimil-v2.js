@@ -231,19 +231,56 @@
       // safety snapshot of the current copy is saved first (server-side).
       // Owner-only, from any surface the owner opens.
       window.zimilDriveLatest = async () => {
+        // Record 36: the pull button opens the full numbered Drive version
+        // list (update number + date + time per version). Pulling one row
+        // FULLY replaces the SERVER memory with that version: a local
+        // safety snapshot is always taken first, and for non-latest
+        // versions the current copy is also uploaded as a NEW numbered
+        // version before replacing — testing an old copy never loses the
+        // newest one. Owner-only (enforced server-side).
         try {
-          if (!window.confirm('استبدال كامل: ذاكرة زميل الحالية هتتستبدل بآخر نسخة من Drive المربوط (قديم ← جديد أو جديد ← قديم). قبل الاستبدال هيتحفظ لقطة أمان من النسخة الحالية على الجهاز وتقدر ترجع لها في أي وقت.\n\nأكمل؟')) { return; }
-          zToast('📥 بنسحب آخر نسخة من Drive ونستبدلها…');
-          const rr = await fetch('/api/backups/drive/replace-latest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          const _old36 = document.getElementById('zimil-drive-versions');
+          if (_old36) { _old36.remove(); return; }
+          const panel = document.createElement('div');
+          panel.id = 'zimil-drive-versions';
+          panel.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;max-height:62vh;overflow:auto;z-index:9999;background:#0f172a;border:1px solid #334155;border-radius:14px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:8px;';
+          panel.innerHTML = '<div class="small-muted">📥 بنجيب كل نسخ Drive المرقّمة…</div>';
+          document.body.appendChild(panel);
+          const rr = await fetch('/api/backups/drive/list');
           const rd = await rr.json().catch(() => ({}));
-          if (rr.ok && rd.ok !== false) {
-            const rep2 = rd.replaced || {};
-            zToast('✅ الذاكرة اتستبدلت بآخر نسخة من Drive (' + (rd.name || '') + ') — موثّق: ' + (rep2.verified || 0) + ' • مرشّح: ' + (rep2.candidate || 0) + (rd.safety_file ? ' • لقطة الأمان: ' + rd.safety_file : ''));
+          const items = (rd && rd.items) || [];
+          if (!items.length) {
+            panel.innerHTML = '<div class="small-muted">مفيش أي نسخة على Drive لسه — ارفع نسخة السيرفر الحالي الأول من زرار «احفظ نسخة السيرفر الحالي على Drive».</div><button class="mini-btn" type="button" id="zdrive-close36">✕ قفل</button>';
           } else {
-            zToast(rd.error || 'تعذر الاستبدال بآخر نسخة من Drive — الزر ده للمالك فقط');
+            panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong>📥 اسحب نسخة من Drive — اختار رقم التحديث</strong><button class="mini-btn" type="button" id="zdrive-close36">✕ قفل</button></div>'
+              + '<div class="small-muted">السحب بيستبدل ذاكرة السيرفر بالنسخة المختارة بعد حفظ نسخة أمان — ولو اخترت نسخة قديمة، الحالية هتتحفظ على Drive برقم جديد الأول فتقدر ترجع لها.</div>'
+              + items.map((x) => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid rgba(52,211,153,.25);border-radius:10px;">'
+                + '<span><strong>' + (x.version ? ('v' + String(x.version).padStart(3, '0')) : '—') + '</strong> • ' + esc(x.date_text || '') + ' ' + esc(x.time_text || '') + (x.is_latest ? ' <span class="badge ok">الأحدث</span>' : '') + '<br><span class="small-muted" dir="ltr">' + esc(x.name || '') + '</span></span>'
+                + '<button class="btn-primary" type="button" data-zdrivever="' + esc(x.id || '') + '" data-zdrivelatest="' + (x.is_latest ? '1' : '0') + '" style="padding:4px 10px;white-space:nowrap;">📥 اسحب دي</button></div>').join('');
           }
+          const _close36 = panel.querySelector('#zdrive-close36');
+          if (_close36) _close36.onclick = () => panel.remove();
+          panel.querySelectorAll('[data-zdrivever]').forEach((b) => {
+            b.onclick = async () => {
+              const _isLatest = b.dataset.zdrivelatest === '1';
+              const _msg = _isLatest
+                ? 'استبدال كامل: ذاكرة السيرفر الحالية هتتستبدل بأحدث نسخة من Drive. قبل الاستبدال هيتحفظ لقطة أمان من النسخة الحالية على الجهاز.\n\nأكمل؟'
+                : 'استبدال كامل بنسخة قديمة للتجربة: ذاكرة السيرفر الحالية هتتستبدل بالنسخة المختارة. قبل الاستبدال هنحفظ لقطة أمان محلية وهنرفع النسخة الحالية على Drive برقم تحديث جديد — فتقدر ترجع للأحدث في أي وقت.\n\nأكمل؟';
+              if (!window.confirm(_msg)) return;
+              zToast('📥 بنسحب النسخة المختارة من Drive وبنستبدل…');
+              const r2 = await fetch('/api/backups/drive/replace-version', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: b.dataset.zdrivever }) });
+              const d2 = await r2.json().catch(() => ({}));
+              if (r2.ok && d2.ok !== false) {
+                const rep36 = d2.replaced || {};
+                zToast('✅ الذاكرة اتستبدلت بالنسخة المختارة (' + (d2.name || '') + ') — موثّق: ' + (rep36.verified || 0) + ' • مرشّح: ' + (rep36.candidate || 0) + (d2.safety_upload_name ? ' • الحالية اتحفظت على Drive: ' + d2.safety_upload_name : '') + (d2.safety_file ? ' • لقطة الأمان: ' + d2.safety_file : ''));
+                panel.remove();
+              } else {
+                zToast(d2.error || 'تعذر السحب من Drive — الزر ده للمالك فقط');
+              }
+            };
+          });
         } catch (e) {
-          zToast('تعذر الاستبدال بآخر نسخة من Drive — جرّب تاني');
+          zToast('تعذر فتح قائمة نسخ Drive — جرّب تاني');
         }
       };
 
@@ -665,7 +702,7 @@
             const _box = zEl('znot-list');
             if (_box && _nd.ok) {
               const _items = (_nd.items || []).filter((x) => x.status === 'pending');
-              _box.innerHTML = _items.length ? _items.map((x) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><strong>🔔 ${esc(x.title || 'زميل عايز يكلمك')}</strong><span style="white-space:nowrap;">${x.action_url ? `<button class="mini-btn" data-znotvoice="${x.id}" type="button" style="color:#6ee7b7;">🎙️ فعّل بصمة صوتك</button> ` : ''}${x.action_url_2 ? `<button class="mini-btn" data-znotvoice2="${x.id}" type="button" style="color:#6ee7b7;">${esc(x.action_label_2 || '🎙️ بصمة وضع المالك')}</button> ` : ''}<button class="mini-btn" data-znotopen="${x.id}" type="button">💬 ادخل ورد عليه</button></span></div><div class="small-muted" style="margin-top:2px;">${esc(x.body || '')}</div></div>`).join('') : '<div class="small-muted">مفيش تنبيهات دلوقتي. لما زميل يفكّر في حاجة وعايز يسألك عنها هتظهر هنا وتوصلك بجرس 🔔.</div>';
+              _box.innerHTML = _items.length ? _items.map((x) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><strong>🔔 ${esc(x.title || 'زميل عايز يكلمك')}</strong><span style="white-space:nowrap;">${x.action_url ? `<button class="mini-btn" data-znotvoice="${x.id}" type="button" style="color:#6ee7b7;">🎙️ فعّل بصمة صوتك</button> ` : ''}${x.action_url_2 ? `<button class="mini-btn" data-znotvoice2="${x.id}" type="button" style="color:#6ee7b7;">${esc(x.action_label_2 || '🎙️ بصمة وضع المالك')}</button> ` : ''}${x.kind === 'drive_health' && x.action_url_2 ? `<button class="mini-btn" data-znotdrive="${x.id}" type="button" style="color:#7dd3fc;">${esc(x.action_label_2 || '📤 اعمل نسخة Drive دلوقتي')}</button> ` : ''}<button class="mini-btn" data-znotopen="${x.id}" type="button">💬 ادخل ورد عليه</button></span></div><div class="small-muted" style="margin-top:2px;">${esc(x.body || '')}</div></div>`).join('') : '<div class="small-muted">مفيش تنبيهات دلوقتي. لما زميل يفكّر في حاجة وعايز يسألك عنها هتظهر هنا وتوصلك بجرس 🔔.</div>';
               _box.querySelectorAll('[data-znotvoice]').forEach((b) => {
                 b.onclick = async () => {
                   await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotvoice) }) }).catch(() => {});
@@ -685,6 +722,19 @@
                     if (_c2) { _c2.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
                   }, 300);
                   zToast('🎙️ هنا تفعيل بصمة وضع المالك — بالكاميرا والصوت من أي جهاز، والإشعار اختفى تلقائياً');
+                };
+              });
+              _box.querySelectorAll('[data-znotdrive]').forEach((b) => {
+                b.onclick = async () => {
+                  zToast('📤 بنرفع نسخة Drive جديدة دلوقتي…');
+                  try {
+                    const _rd36 = await fetch('/api/backups/drive/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                    const _dd36 = await _rd36.json().catch(() => ({}));
+                    if ((_rd36.ok && _dd36.ok !== false) || _dd36.file_id) {
+                      await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotdrive) }) }).catch(() => {});
+                      zToast('✅ اترفعت نسخة Drive جديدة: ' + (_dd36.name || '') + (_dd36.version ? ' (v' + String(_dd36.version).padStart(3, '0') + ')' : ''));
+                    } else { zToast(_dd36.error || 'تعذر رفع نسخة Drive — جرّب من زرار الحفظ في النسخ الاحتياطي'); }
+                  } catch (e) { zToast('تعذر رفع نسخة Drive — جرّب تاني'); }
                 };
               });
               _box.querySelectorAll('[data-znotopen]').forEach((b) => {
@@ -938,7 +988,7 @@
             const _lessonRow = (it) => `<div class="zimil-decision-item" style="padding:7px 10px;">
               <div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;">
                 <span><strong>${esc(it.title || '')}</strong> <span class="badge ${it.status === 'verified' ? 'ok' : ''}">${esc(it.status || '')}</span></span>
-                ${owner ? `<span style="white-space:nowrap;"><button class="mini-btn" data-zmemedit="${it.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zmemaudit="${it.id}" type="button" style="color:#6ee7b7;">🔍 فحص وتقييم</button> <button class="mini-btn" data-zmemdel="${it.id}" type="button">🗑️ حذف</button></span>` : ''}
+                ${owner ? `<span style="white-space:nowrap;"><button class="mini-btn" data-zmemedit="${it.id}" type="button">✏️ تعديل</button> ${it.status === 'candidate' ? `<button class="mini-btn" data-zmemverify="${it.id}" type="button" style="color:#6ee7b7;">✅ اعتماد كموثوق</button> ` : ''}<button class="mini-btn" data-zmemaudit="${it.id}" type="button" style="color:#6ee7b7;">🔍 فحص وتقييم</button> <button class="mini-btn" data-zmemdel="${it.id}" type="button">🗑️ حذف</button></span>` : ''}
               </div>
               <div class="small-muted" style="margin-top:2px;">${esc(it.fix || '')}</div>
               ${it.root_cause ? `<div class="small-muted">السبب: ${esc(it.root_cause)}</div>` : ''}
@@ -983,6 +1033,14 @@
                   if (!window.confirm('تحذف الدرس ده نهائياً من ذاكرة زميل؟')) return;
                   const rr = await _mpost('/api/memory/delete', { id: Number(b.dataset.zmemdel) });
                   zToast(rr.ok ? '🗑️ اتحذف الدرس' : (rr.error || 'تعذر الحذف'));
+                  if (rr.ok) render((zEl('zmem-q') || {}).value || '');
+                };
+              });
+              body.querySelectorAll('[data-zmemverify]').forEach((b) => {
+                b.onclick = async () => {
+                  if (!window.confirm('اعتماد الدرس ده كموثوق رسمياً في ذاكرة زميل للكل؟')) return;
+                  const rr = await _mpost('/api/memory/verify', { id: Number(b.dataset.zmemverify) });
+                  zToast(rr.ok ? '✅ الدرس بقى موثّق رسمياً' : (rr.error || 'تعذر الاعتماد'));
                   if (rr.ok) render((zEl('zmem-q') || {}).value || '');
                 };
               });
@@ -1131,11 +1189,11 @@
               </div>
             </details>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.28);">
-              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🎙️ بصمة الصوت وقفل «اسمع صوتي أنا بس» (${vpSamples.length} عينة)</summary>
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🎙️ بصمة الصوت وقفل «اسمع صوتي أنا بس»${(typeof state !== 'undefined' && state.isOwner) ? ` (${vpSamples.length} عينة)` : ''}</summary>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
-                <div class="small-muted">⏱️ البصمة بتتجمع <strong>تلقائياً</strong> من ملاحظاتك الصوتية ومحادثاتك الصوتية — النظام بيحلّل وبيصنّف كل عينة بنفسه في كل درجات الصوت (طبيعي / تعبان / مبسوط / هادي / عالي) من غير ما تختار أي درجة بنفسك. الهدف 120 دقيقة، والتقدّم الحالي: <strong>${vpSet.corpus_minutes ?? 0} دقيقة</strong>${vpSet.analysis_complete ? ' — التحليل اكتمل ✓' : ''}. <em>ملاحظة أمان: فلتر صوتي ذكي للخصوصية (وليس قفلاً بنكياً)، وتقييم النبرة غير طبي.</em></div>
-                ${vp.voice_learning ? `<div class="small-muted" style="margin-top:4px;">🎙️ تقدّم تعلّم بصمة الصوت: <strong>${vp.voice_learning.minutes} من 120 دقيقة (${vp.voice_learning.percent}%)</strong> — درجات محفوظة: ${vp.voice_learning.covered_moods ? vp.voice_learning.covered_moods.length : 0}/5${vp.voice_learning.ready ? ' — <strong style="color:#6ee7b7;">جاهزة للتفعيل ✓</strong>' : ''}</div>` : ''}
-                ${vpSet.analysis_complete && !vpSet.approved ? '<button class="btn-primary" id="zvp-approve" type="button" style="padding:5px 10px;">✅ التحليل اكتمل — اعتمد بصمة صوتي واظهر الأدوات</button>' : ''}
+                ${(typeof state !== 'undefined' && state.isOwner) ? `<div class="small-muted">⏱️ البصمة بتتجمع <strong>تلقائياً</strong> من ملاحظاتك الصوتية ومحادثاتك الصوتية — النظام بيحلّل وبيصنّف كل عينة بنفسه في كل درجات الصوت (طبيعي / تعبان / مبسوط / هادي / عالي) من غير ما تختار أي درجة بنفسك. الهدف 120 دقيقة، والتقدّم الحالي: <strong>${vpSet.corpus_minutes ?? 0} دقيقة</strong>${vpSet.analysis_complete ? ' — التحليل اكتمل ✓' : ''}. <em>ملاحظة أمان: فلتر صوتي ذكي للخصوصية (وليس قفلاً بنكياً)، وتقييم النبرة غير طبي.</em></div>` : ''}
+                ${vp.voice_learning ? ((typeof state !== 'undefined' && state.isOwner) ? `<div class="small-muted" style="margin-top:4px;">🎙️ تقدّم تعلّم بصمة الصوت: <strong>${vp.voice_learning.minutes} من 120 دقيقة (${vp.voice_learning.percent}%)</strong> — درجات محفوظة: ${vp.voice_learning.covered_moods ? vp.voice_learning.covered_moods.length : 0}/5${vp.voice_learning.ready ? ' — <strong style="color:#6ee7b7;">جاهزة للتفعيل ✓</strong>' : ''}</div>` : `<div class="small-muted" style="margin-top:4px;">🎙️ بصمة صوتك بتتجهز: <strong>${vp.voice_learning.percent}%</strong>${vp.voice_learning.ready ? ' — جاهزة ✓' : ''}<div style="height:8px;border-radius:99px;background:rgba(148,163,184,.25);margin-top:6px;overflow:hidden;"><div style="height:100%;width:${vp.voice_learning.percent}%;background:linear-gradient(90deg,#38bdf8,#34d399);"></div></div></div>`) : ''}
+                ${(typeof state !== 'undefined' && state.isOwner) && vpSet.analysis_complete && !vpSet.approved ? '<button class="btn-primary" id="zvp-approve" type="button" style="padding:5px 10px;">✅ التحليل اكتمل — اعتمد بصمة صوتي واظهر الأدوات</button>' : ''}
                 <div id="zvp-controls" style="display:${vpReady ? 'flex' : 'none'};flex-direction:column;gap:6px;">
                   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                     <button class="btn-primary" id="zvp-enroll" type="button" style="padding:5px 10px;">🎙️ سجّل عينة صوت (3ث)</button>
@@ -1148,7 +1206,7 @@
                 </div>
                 ${vpReady ? '<div class="small-muted">✅ البصمة جاهزة ومعتمدة — زميل بيتعرف على صوتك في المحادثات الصوتية.</div>' : '<div class="small-muted">🔒 أزرار البصمة مخفية لحد ما التحليل يخلص (120 دقيقة تجميع تلقائي) وتوافق بنفسك — التعلم شغال في الخلفية من غير ما تعمل حاجة.</div>'}
                 <div id="zvp-out" class="small-muted"></div>
-                ${vpSamples.map((s) => `<div class="small-muted" style="display:flex;justify-content:space-between;align-items:center;"><span>• ${esc(s.label)} — F0: ${s.features?.f0_hz || 0}Hz • RMS: ${s.features?.rms || 0}</span><button class="mini-btn" data-zvpdel="${s.id}" type="button">حذف</button></div>`).join('')}
+                ${(typeof state !== 'undefined' && state.isOwner) ? vpSamples.map((s) => `<div class="small-muted" style="display:flex;justify-content:space-between;align-items:center;"><span>• ${esc(s.label)} — F0: ${s.features?.f0_hz || 0}Hz • RMS: ${s.features?.rms || 0}</span><button class="mini-btn" data-zvpdel="${s.id}" type="button">حذف</button></div>`).join('') : ''}
               </div>
             </details>
             <details class="zimil-owner-only" style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.25);">

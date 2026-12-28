@@ -3036,11 +3036,11 @@
             row.className = 'backup-item';
             const lbl = document.createElement('span');
             lbl.dir = 'ltr';
-            lbl.textContent = '☁️ ' + f.name + ' (' + fmtBytes(f.size) + ')';
+            lbl.textContent = '☁️ ' + (f.version ? ('v' + String(f.version).padStart(3, '0') + ' • ') : '') + f.name + ' (' + fmtBytes(f.size) + ')';
             const rs = document.createElement('button');
             rs.type = 'button';
             rs.className = 'mini-btn';
-            rs.textContent = 'استعادة';
+            rs.textContent = 'استيراد للمراجعة';
             rs.onclick = async () => {
               const r = await apiFetch('/api/backups/drive/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: f.id }) });
               const rd = await r.json().catch(() => ({}));
@@ -3325,7 +3325,7 @@
           return;
         }
         if (bioState.voiceNeeded && !bioState.voiceOk) { toast('🎙️ سجّل صوتك مرة واحدة مع الكاميرا الأول'); return; }
-        const phrase = el('owner-phrase-input').value;
+        const phrase = el('owner-phrase-input').value.trim();
         const password = el('owner-phrase-pass').value;
         const r = await apiFetch('/api/auth/owner/passphrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, phrase, biometric_token: bioState.token || '' }) });
         const d = await r.json().catch(() => ({}));
@@ -3342,7 +3342,7 @@
         await loadAuthStatus();
       };
       el('auth-phrase-btn').onclick = async () => {
-        const phrase = el('auth-phrase-input').value;
+        const phrase = el('auth-phrase-input').value.trim();
         const r = await fetch('/api/auth/owner/phrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phrase, biometric_token: bioState.token || '' }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) {
@@ -3927,7 +3927,7 @@ ${url}`;
       boot();
     })();
 
-/* Record 26: Claude design-proposal wiring — visible tools button, sidebar account row,
+/* Record 26: design-proposal wiring — visible tools button, sidebar account row,
    sky light theme, and فانوس state helpers on top of the existing avatar engine. */
 (function () {
   function ready(fn) {

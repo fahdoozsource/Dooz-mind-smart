@@ -121,13 +121,19 @@ class TestAuthAndBackup(unittest.TestCase):
             with mock.patch(
                 "backup.urllib.request.urlopen",
                 side_effect=[
+                    # Record 36: upload first lists Drive (to stamp the next
+                    # version number), which takes its own token+list calls.
                     _FakeHttpResp({"access_token": "acc_1"}),
-                    _FakeHttpResp({"id": "file_12345678", "name": "dooz-memory-test.json", "size": 321}),
+                    _FakeHttpResp({"access_token": "acc_1"}),
+                    _FakeHttpResp({"files": [{"id": "file_00000004", "name": "dooz-memory-v004-20261220-120000.json", "size": 111}]}),
+                    _FakeHttpResp({"id": "file_12345678", "name": "dooz-memory-v005-20261224-120000.json", "size": 321}),
                 ],
             ):
-                up = backup.drive_upload_backup(self.memory)
+                with mock.patch.object(backup.config, "get_backups_dir", return_value=Path(self.backups_dir)):
+                    up = backup.drive_upload_backup(self.memory)
                 self.assertTrue(up["ok"])
                 self.assertEqual(up["file_id"], "file_12345678")
+                self.assertEqual(up["version"], 5)
 
             with mock.patch(
                 "backup.urllib.request.urlopen",

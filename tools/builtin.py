@@ -7,6 +7,8 @@ import base64
 import json
 import math
 import operator
+import os
+import time
 import re
 import subprocess
 import urllib.error
@@ -608,7 +610,7 @@ _PLUGIN_RISK_PATTERNS = (
 
 
 
-# ── Record 32: Claude-Code-style tools the owner approved (edit/grep/glob/diff/terminal) ──
+# ── Record 32: professional coding tools the owner approved (edit/grep/glob/diff/terminal) ──
 
 _TERMINAL_DENY = (
     "rm -rf /", "rm -rf /*", "mkfs", "dd if=", "shutdown", "reboot", "halt", "poweroff",
@@ -2192,6 +2194,15 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     )
     registry.register(
         ToolDefinition(
+            name="firecrawl_scrape",
+            description="قراءة صفحة ويب عميقة بصيغة ماركداون نظيفة (Firecrawl) عندما يكون مفتاح FIRECRAWL_API_KEY مضبوطاً؛ ومن غير مفتاح بيشتغل بالجلب النظيف المدمج المجاني. المعاملات: url.",
+            permission="read_only",
+            parameters={"url": "رابط http/https للصفحة"},
+            handler=_tool_firecrawl_scrape,
+        )
+    )
+    registry.register(
+        ToolDefinition(
             name="github_pr_checks",
             description="فحص فحوصات GitHub لطلب دمج (PR): يقرأ نتيجة كل التشييكات من GitHub API ويرجع الحالة (أخضر/أحمر/لسه شغال) وعدد الناجح والفاشل والمعلّق. يقرأ فقط. المعاملات: repo بصيغة owner/repo، وpr رقم اختياري (من غيره ياخد أحدث PR مفتوح).",
             permission="read_only",
@@ -2397,12 +2408,93 @@ def _tool_lecture_to_questions(args: dict[str, Any], _ctx: ToolContext) -> dict[
     }
 
 
+def _media_daily_cap(env_name: str, default: int) -> int:
+    """Record 36: daily generation caps protect provider tokens/credits."""
+    try:
+        value = int(str(os.environ.get(env_name) or "").strip() or default)
+    except (TypeError, ValueError):
+        value = default
+    return max(0, value)
+
+
+def _media_today_count(directory: Any, pattern: str) -> int:
+    """Count today's generated files via the epoch stamp in their names
+    (images: zimil-img-<epoch_millis>; videos: zimil_<epoch_s>_<hex>)."""
+    try:
+        rx = re.compile(pattern)
+        today = time.strftime("%Y%m%d")
+        target = Path(str(directory or ""))
+        if not target.is_dir():
+            return 0
+        count = 0
+        for f in target.iterdir():
+            m = rx.match(f.name)
+            if not m:
+                continue
+            digits = m.group(1)
+            ts = int(digits) / 1000.0 if len(digits) > 10 else float(int(digits))
+            if time.strftime("%Y%m%d", time.localtime(ts)) == today:
+                count += 1
+        return count
+    except Exception:
+        return 0
+
+
+def _tool_firecrawl_scrape(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 36: deep clean web read. With a FIRECRAWL_API_KEY it
+    calls the Firecrawl scrape API (markdown out); without one it falls
+    back to the built-in free clean fetch so the tool always works."""
+    url = str(args.get("url") or "").strip()
+    if not url.lower().startswith(("http://", "https://")):
+        return {"ok": False, "error": "اكتب رابط صفحة ويب يبدأ بـ http/https."}
+    api_key = (os.environ.get("FIRECRAWL_API_KEY") or "").strip()
+    if not api_key:
+        try:
+            from zimil.providers.router_providers import _env_keys
+
+            pool = _env_keys("FIRECRAWL_API_KEY")
+            api_key = pool[0] if pool else ""
+        except Exception:
+            api_key = ""
+    if api_key:
+        try:
+            req = urllib.request.Request(
+                "https://api.firecrawl.dev/v1/scrape",
+                data=json.dumps({"url": url, "formats": ["markdown"]}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                    "User-Agent": f"ZimilDooZ/{config.APP_VERSION}",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            inner = data.get("data") if isinstance(data.get("data"), dict) else {}
+            markdown = str(inner.get("markdown") or data.get("markdown") or "")
+            if not markdown:
+                raise RuntimeError("Firecrawl رجّع صفحة فاضية.")
+            return {"ok": True, "url": url, "source": "firecrawl", "markdown": markdown[:30000]}
+        except Exception as exc:
+            return {"ok": False, "error": f"تعذر القراءة عبر Firecrawl: {exc}"}
+    fallback = _tool_fetch_webpage_clean({"url": url}, _ctx)
+    if isinstance(fallback, dict):
+        fallback = dict(fallback)
+        fallback["source"] = "builtin-clean-fetch"
+        fallback["note"] = "FIRECRAWL_API_KEY مش مضبوط — اتستخدم الجلب النظيف المدمج المجاني. ضيف المفتاح (باقة مجانية) عشان القراءة الأعمق."
+    return fallback
+
+
 def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     from zimil.providers.providers_extra import generate_image_cloudflare
 
     prompt_img = str(args.get("prompt") or "").strip()
     if not prompt_img:
         return {"ok": False, "error": "اكتب وصف الصورة المطلوبة بالإنجليزية أو العربية."}
+    # Record 36: daily cap protects the provider token/credit pool.
+    _img_cap = _media_daily_cap("ZIMIL_IMAGE_DAILY_CAP", 40)
+    if _img_cap and _media_today_count(config.get_generated_dir(), r"zimil-img-(\d{13})") >= _img_cap:
+        return {"ok": False, "error": f"وصلنا حد توليد الصور اليوم ({_img_cap} صورة) حمايةً للتوكن — جرّب بكرة، أو زوّد الحد من ZIMIL_IMAGE_DAILY_CAP."}
     try:
         res_img = generate_image_cloudflare(prompt_img, out_dir=config.get_generated_dir())
         url = str(res_img.get("url") or "")
@@ -2420,6 +2512,13 @@ def _tool_generate_video(args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
     from zimil.brain.zimil_suite import generate_video_storyboard
 
     prompt_v = str(args.get("prompt") or "").strip()
+    if not prompt_v:
+        return {"ok": False, "error": "اكتب وصف الفيديو المطلوب."}
+    # Record 36: video is far pricier than text — strict daily cap (default 3)
+    # so a busy day can never drain the token pool.
+    _vid_cap = _media_daily_cap("ZIMIL_VIDEO_DAILY_CAP", 3)
+    if _vid_cap and _media_today_count(config.get_generated_videos_dir(), r"zimil_(\d{10})_") >= _vid_cap:
+        return {"ok": False, "error": f"وصلنا حد توليد الفيديو اليوم ({_vid_cap} فيديو) حمايةً للتوكن — جرّب بكرة، أو زوّد الحد من ZIMIL_VIDEO_DAILY_CAP."}
     dur = int(args.get("duration_sec") or 5)
     return generate_video_storyboard(prompt_v, out_dir=config.get_generated_videos_dir(), duration_sec=dur)
 

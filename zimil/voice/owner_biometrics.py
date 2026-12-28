@@ -1,6 +1,6 @@
 """Owner face-confirmation engine (`owner_biometrics.py`) — camera-first gate.
 
-Design (the owner directive, bridge record 12 — December 2026):
+Design (the owner directive, development record 12 — December 2026):
 - ZERO heavy/native dependencies (pure Python stdlib, runs on Termux & low-RAM phones).
 - The browser downscales the live selfie to a small grayscale vector (48x48);
   the heavy lifting is one cosine similarity on the server — fast, no lag, no uploads

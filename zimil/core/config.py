@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -191,6 +192,63 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "label": "Nemotron 3 Ultra (:free)",
         "tier": "deep",
         "description": "نموذج عميق مجاني عبر OpenRouter (:free)",
+    },
+    # Record 36: direct DeepSeek + Mistral/Cohere strongholds + OpenRouter flagships
+    {
+        "id": "deepseek-chat",
+        "provider": "deepseek",
+        "label": "DeepSeek Chat (مباشر)",
+        "tier": "balanced",
+        "description": "أقوى كود ورخيص بمفتاح DeepSeek المباشر — المفضل لوكيل المهندس والمختبر والبنّاء",
+    },
+    {
+        "id": "deepseek-reasoner",
+        "provider": "deepseek",
+        "label": "DeepSeek Reasoner (مباشر)",
+        "tier": "deep",
+        "description": "استدلال عميق ومراجعة وتحقق دقيق — المفضل للقاضي والمدقق والحارس",
+    },
+    {
+        "id": "mistral/mistral-large-latest",
+        "provider": "mistral",
+        "label": "Mistral Large",
+        "tier": "deep",
+        "description": "قوي ومتوازن وسريع — المفضل للحارس والضابط",
+    },
+    {
+        "id": "mistral/codestral-latest",
+        "provider": "mistral",
+        "label": "Codestral",
+        "tier": "balanced",
+        "description": "متخصص كود من Mistral — احتياطي قوي لوكيل المهندس",
+    },
+    {
+        "id": "cohere/command-a-03-2025",
+        "provider": "cohere",
+        "label": "Cohere Command A",
+        "tier": "balanced",
+        "description": "سياق طويل واسترجاع وثائقي — المفضل للباحث والأرشيفنجي",
+    },
+    {
+        "id": "deepseek/deepseek-chat",
+        "provider": "openrouter",
+        "label": "DeepSeek Chat عبر OpenRouter",
+        "tier": "balanced",
+        "description": "نفس قوة DeepSeek من مفتاح OpenRouter الواحد",
+    },
+    {
+        "id": "google/gemini-2.5-pro",
+        "provider": "openrouter",
+        "label": "Gemini Pro عبر OpenRouter",
+        "tier": "deep",
+        "description": "متعدد الوسائط وسياق ضخم وتفكير عميق عبر OpenRouter",
+    },
+    {
+        "id": "openai/gpt-5",
+        "provider": "openrouter",
+        "label": "GPT-5 عبر OpenRouter",
+        "tier": "deep",
+        "description": "أقوى نموذج عام متاح عبر OpenRouter للمهام المعقدة",
     },
     # Cloudflare Workers AI free tier (10,000 Neurons/day shared with FLUX.1 images)
     {
@@ -474,6 +532,7 @@ def detect_configured_providers() -> dict[str, dict[str, Any]]:
     groq_key = bool((os.environ.get("GROQ_API_KEY") or "").strip())
     openrouter_key = bool((os.environ.get("OPENROUTER_API_KEY") or "").strip())
     anthropic_key = bool((os.environ.get("ANTHROPIC_API_KEY") or "").strip())
+    deepseek_key = bool((os.environ.get("DEEPSEEK_API_KEY") or "").strip())
     cf_cfg = get_cloudflare_config()
     cf_ok = bool(cf_cfg["account_id"] and cf_cfg["api_token"])
     mistral_key = bool((os.environ.get("MISTRAL_API_KEY") or "").strip())
@@ -531,6 +590,12 @@ def detect_configured_providers() -> dict[str, dict[str, Any]]:
             "env_var": "OLLAMA_BASE_URL",
             "base_url": ollama_url,
         },
+        "deepseek": {
+            "configured": deepseek_key,
+            "label": "DeepSeek (مباشر — أقوى كود رخيص)",
+            "env_var": "DEEPSEEK_API_KEY",
+            "base_url": (os.environ.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").strip(),
+        },
         "demo": {
             "configured": True,
             "label": "وضع المعاينة المحلي",
@@ -542,6 +607,52 @@ def detect_configured_providers() -> dict[str, dict[str, Any]]:
 def has_live_provider() -> bool:
     providers = detect_configured_providers()
     return any(info["configured"] for name, info in providers.items() if name != "demo")
+
+
+# Record 36: each office (agent) prefers the strong model for ITS specialty
+# when that provider is configured; the tier chain in the router stays as
+# the safety net. Distinct agents on distinct models/keys can run in
+# parallel, spreading load instead of piling onto one model. Override any
+# agent at runtime with ZIMIL_AGENT_MODELS='{"engineer":"deepseek-chat"}'.
+AGENT_MODEL_PREFERENCES: dict[str, str] = {
+    "captain": "gemini-4-hydrogen",
+    "officer": "mistral/mistral-large-latest",
+    "watcher": "gemini-3.1-flash-lite",
+    "engineer": "deepseek-chat",
+    "seeker": "cohere/command-a-03-2025",
+    "selfmind": "groq/qwen/qwen3.8-27b",
+    "painter": "gemini-3.8-flash",
+    "guardian": "deepseek-reasoner",
+    "bridge": "groq/openai/gpt-oss-120b",
+    "verifier": "deepseek-reasoner",
+    "mirror": "gemini-3.5-flash-lite",
+    "trainer": "groq/qwen/qwen3.8-27b",
+    "maintainer": "gemini-3.1-flash-lite",
+    "tester": "deepseek-chat",
+    "judge": "deepseek-reasoner",
+    "builder": "mistral/codestral-latest",
+    "arranger": "gemini-3.5-flash-lite",
+    "archivist": "cohere/command-a-03-2025",
+}
+
+
+def agent_model_preference(agent_id: str) -> str:
+    """Record 36: the preferred model for one agent office (env override
+    ZIMIL_AGENT_MODELS JSON wins over the built-in specialty defaults)."""
+    aid = str(agent_id or "").strip().lower()
+    if not aid:
+        return ""
+    raw = (os.environ.get("ZIMIL_AGENT_MODELS") or "").strip()
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                hit = str(parsed.get(aid) or "").strip()
+                if hit:
+                    return hit
+        except Exception:
+            pass
+    return str(AGENT_MODEL_PREFERENCES.get(aid) or "").strip()
 
 
 def build_available_models(custom_models: list[dict[str, str]] | None = None) -> list[dict[str, str]]:
@@ -598,6 +709,8 @@ def infer_provider(model_id: str) -> str:
         return "mistral"
     if low.startswith("cohere/"):
         return "cohere"
+    if low.startswith("deepseek-direct/") or low in ("deepseek-chat", "deepseek-reasoner"):
+        return "deepseek"
     if low.startswith("ollama/"):
         return "ollama"
     if "/" in low:

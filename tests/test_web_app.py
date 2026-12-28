@@ -321,7 +321,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         stats = json.loads(add_raw)["stats"]
         self.assertEqual(stats["candidates"], 1)
-        self.assertEqual(stats["verified"], 12)  # 35: +1 master lesson
+        self.assertEqual(stats["verified"], 13)  # 36: +1 master lesson
 
         status, cand_raw, _ = self._req("/api/memory?status=candidate")
         cand_items = json.loads(cand_raw)["items"]
@@ -329,7 +329,7 @@ class TestWebAppServer(unittest.TestCase):
         cid = cand_items[0]["id"]
 
         status, ver_raw, _ = self._req("/api/memory?status=verified")
-        self.assertEqual(len(json.loads(ver_raw)["items"]), 12)  # 35 seeds
+        self.assertEqual(len(json.loads(ver_raw)["items"]), 13)  # 36 seeds
 
         status, bad_v, _ = self._req("/api/memory/verify", "POST", {"id": "abc"})
         self.assertEqual(status, 400)
@@ -340,14 +340,14 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         ok_data = json.loads(ok_v)
         self.assertTrue(ok_data["ok"])
-        self.assertEqual(ok_data["stats"]["verified"], 13)  # 35: 12 seeds + this one
+        self.assertEqual(ok_data["stats"]["verified"], 14)  # 36: 13 seeds + this one
         self.assertEqual(ok_data["stats"]["candidates"], 0)
 
         status, exp_raw, exp_hdrs = self._req("/api/memory/export")
         self.assertEqual(status, 200)
         self.assertIn("dooz-memory.json", exp_hdrs.get("Content-Disposition", ""))
         exported = json.loads(exp_raw)
-        self.assertEqual(len(exported["verified"]), 13)  # 35: 12 seeds + verified candidate
+        self.assertEqual(len(exported["verified"]), 14)  # 36: 13 seeds + verified candidate
 
         # Toggle include_thoughts in /api/settings
         status, s_raw, _ = self._req("/api/settings", "POST", {"include_thoughts": False})
@@ -424,7 +424,7 @@ class TestWebAppServer(unittest.TestCase):
         imp_data = json.loads(imp_raw)
         self.assertEqual(imp_data["imported"], 1)
         self.assertEqual(imp_data["stats"]["candidates"], 1)
-        self.assertEqual(imp_data["stats"]["verified"], 13)  # 35: 12 seeds + 1 verified earlier in this test; import adds none
+        self.assertEqual(imp_data["stats"]["verified"], 14)  # 36: 13 seeds + 1 verified earlier in this test; import adds none
 
         # Bad import payload returns 400
         status, bad_imp, _ = self._req("/api/memory/import", "POST", {"items": []})

@@ -307,6 +307,11 @@ def _call_openai_compatible(
         if not base_url.endswith("/v1"):
             base_url += "/v1"
         clean_model = model_id.removeprefix("ollama/")
+    elif provider == "deepseek":
+        # Record 36: DeepSeek direct (OpenAI-compatible) — strongest cheap code model.
+        env_base = "DEEPSEEK_API_KEY"
+        base_url = (os.environ.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").strip().rstrip("/")
+        clean_model = model_id.removeprefix("deepseek-direct/")
     else:
         base_url = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip().rstrip("/")
 

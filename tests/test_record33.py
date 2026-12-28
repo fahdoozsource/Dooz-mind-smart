@@ -159,7 +159,7 @@ class TestAskFirstGate33(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 16)
+            self.assertEqual(rules.ensure_defaults(), 17)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("اسأل المالك أولاً" in t for t in titles))
 
