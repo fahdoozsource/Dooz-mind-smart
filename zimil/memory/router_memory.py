@@ -914,6 +914,100 @@ class MemoryStore:
             "skipped_invalid": skipped_invalid,
         }
 
+    def replace_memory(self, payload: Any, max_items: int = 400) -> dict[str, int]:
+        """Record 35 (owner Drive two-button rule): FULL replace of ZiMiL's
+        memory from a trusted backup payload — old<->new both ways.
+        Statuses and original created_at are preserved; the caller takes a
+        safety snapshot of the current copy first. The candidate-queue
+        import (import_memory) stays untouched for public imports."""
+        init_db(self.db_path)
+        buckets: list[tuple[str | None, list[Any]]] = []
+        if isinstance(payload, list):
+            buckets = [("verified", payload)]
+        elif isinstance(payload, dict):
+            if isinstance(payload.get("verified"), list):
+                buckets.append(("verified", payload["verified"]))
+            if isinstance(payload.get("candidates"), list):
+                buckets.append(("candidate", payload["candidates"]))
+            if isinstance(payload.get("items"), list):
+                buckets.append((None, payload["items"]))
+        else:
+            raise ValueError("صيغة ملف النسخة غير مدعومة.")
+        if sum(len(v) for _, v in buckets) == 0:
+            raise ValueError("النسخة فاضية — مفيش دروس قابلة للاستبدال.")
+        now = time.time()
+        counts = {"verified": 0, "candidate": 0, "skipped": 0, "deleted": 0}
+        synced: list[tuple[str, str, str, str, str]] = []
+        with _DB_LOCK:
+            with contextlib.closing(_connect_db(self.db_path)) as conn:
+                cur = conn.execute("DELETE FROM memory")
+                counts["deleted"] = int(cur.rowcount or 0)
+                seen = 0
+                for origin_status, entries in buckets:
+                    for entry in entries:
+                        if seen >= int(max_items):
+                            counts["skipped"] += 1
+                            continue
+                        seen += 1
+                        if not isinstance(entry, dict):
+                            counts["skipped"] += 1
+                            continue
+                        title = str(entry.get("title") or "").strip()[:160]
+                        fix = str(entry.get("fix") or "").strip()[:800]
+                        if not title or not fix:
+                            counts["skipped"] += 1
+                            continue
+                        kind = str(entry.get("kind") or "lesson").strip().lower()[:40] or "lesson"
+                        status = str(entry.get("status") or origin_status or "candidate").strip()
+                        if status not in ("verified", "candidate"):
+                            status = "verified" if origin_status == "verified" else "candidate"
+                        cause = str(entry.get("root_cause") or "").strip()[:400]
+                        plain = str(entry.get("plain_summary") or "").strip()[:420]
+                        try:
+                            conf = max(0.0, min(1.0, float(entry.get("confidence", 0.85))))
+                        except (TypeError, ValueError):
+                            conf = 0.85
+                        try:
+                            created = float(entry.get("created_at") or now)
+                        except (TypeError, ValueError):
+                            created = now
+                        if created <= 0 or created > now + 86400:
+                            created = now
+                        tags = normalize_tags(entry.get("tags"))
+                        record = {"title": title, "root_cause": cause, "fix": fix}
+                        raw = json.dumps(record, ensure_ascii=False, sort_keys=True)
+                        key_hash = hashlib.sha256(f"{kind}:{raw}".encode("utf-8")).hexdigest()
+                        ev = str(entry.get("evidence") or "")[:240]
+                        evidence = ev if ev.startswith("replace:") else (f"replace:{ev}"[:240] if ev else "drive_replace_latest")
+                        cur2 = conn.execute(
+                            """
+                            INSERT OR IGNORE INTO memory(
+                                kind, key_hash, title, root_cause, fix, payload, created_at,
+                                status, source_model, confidence, evidence, uses, tags,
+                                helpful_count, unhelpful_count, last_used_at, updated_at, reviewed_at,
+                                plain_summary
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 0, ?, ?, ?)
+                            """,
+                            (
+                                kind, key_hash, title, cause, fix, raw, created,
+                                status, "drive_replace", conf, evidence, tags,
+                                created, created if status == "verified" else 0.0, plain,
+                            ),
+                        )
+                        if cur2.rowcount > 0:
+                            counts[status] += 1
+                            if status == "verified":
+                                synced.append((kind, title, cause, fix, tags))
+                        else:
+                            counts["skipped"] += 1
+                conn.commit()
+        for _k, _ti, _ca, _fi, _ta in synced:
+            try:
+                self._sync_markdown_log(_k, _ti, _ca, _fi, _ta)
+            except Exception:
+                pass
+        return counts
+
     def delete_lesson(self, lesson_id: int) -> bool:
         init_db(self.db_path)
         with _DB_LOCK:
@@ -2358,6 +2452,25 @@ def build_plan_announcement(
     return {"title": "فهمت إيه — وهعمل إيه", "detail": understood, "text": text}
 
 
+def route_step_detail(is_owner: bool, chosen_label: str, thinking_level: str = "", routing_reason: str = "") -> str:
+    """Record 35 (owner correction): every user walks the same step-by-step
+    narration as the owner — agent names, model names and the thinking
+    LEVEL stay owner-only."""
+    if is_owner:
+        text = f"{chosen_label} • تفكير: {thinking_level or '—'}"
+        if routing_reason:
+            text += f" ({routing_reason})"
+        return text
+    return "زميل اختار المحرك المناسب لطلبك"
+
+
+def model_step_detail(is_owner: bool, model_id: str, step_idx: int = 0, *, done: bool = False) -> str:
+    """Record 35: model identity inside step details is owner-only."""
+    if is_owner:
+        return model_id if done else f"{model_id} • خطوة {step_idx + 1}"
+    return "اكتملت الخطوة" if done else f"خطوة {step_idx + 1} من التفكير"
+
+
 def evaluate_lesson_quality(lesson: dict[str, Any], flags: list[str] | None = None) -> dict[str, Any]:
     """Record 34: per-item memory evaluation (owner mirror). Deterministic
     percentages for importance/usefulness/clarity + problems + a plain
@@ -3273,7 +3386,8 @@ class ModelRouter:
                 pass
 
         chosen_label = live_candidates[0]
-        _emit_step("route", "done", "توجيه الطلب", f"{chosen_label} • تفكير: {thinking_level}" + (f" ({routing_reason})" if routing_reason else ""))
+        _is_owner_ctx = getattr(ctx, "user_role", "") == "owner"
+        _emit_step("route", "done", "توجيه الطلب", route_step_detail(_is_owner_ctx, chosen_label, str(thinking_level or ""), routing_reason or ""))
 
         t_mem = time.time()
         system_prompt, mem_hits, other_sessions = self._build_system_prompt(prompt, ctx)
@@ -3329,8 +3443,8 @@ class ModelRouter:
         for model_id in live_candidates:
             _raise_if_cancelled()
             if not self.breaker.allow(model_id):
-                errors.append(f"{model_id}: قاطع الدائرة مفتوح مؤقتاً")
-                _emit_step("route", "error", "تخطّي نموذج", f"{model_id} (قاطع الدائرة مفتوح)")
+                errors.append(f"{model_id if _is_owner_ctx else 'المحرك الحالي'}: قاطع الدائرة مفتوح مؤقتاً")
+                _emit_step("route", "error", "تخطّي نموذج", f"{model_id} (قاطع الدائرة مفتوح)" if _is_owner_ctx else "المحرك الحالي مشغول مؤقتاً — بنجرّب البديل")
                 continue
 
             for attempt in range(2):
@@ -3348,7 +3462,7 @@ class ModelRouter:
                         m_sid = _emit_step(
                             "model", "running",
                             "التفكير وتحليل الطلب" if step_idx == 0 else "تحليل نتيجة الأداة وإعداد الرد",
-                            f"{model_id} • خطوة {step_idx + 1}",
+                            model_step_detail(_is_owner_ctx, model_id, step_idx),
                         )
                         # On followup tool-synthesis turns, cap high thinking to medium for snappy replies.
                         step_thinking = "medium" if (step_idx > 0 and thinking_level == "high") else thinking_level
@@ -3369,7 +3483,7 @@ class ModelRouter:
                         _emit_step(
                             "model", "done",
                             "اكتمل التفكير والرد" if step_idx == 0 else "اكتمل تحليل الأداة",
-                            model_id, duration_ms=int((time.time() - t_call) * 1000), step_id=m_sid,
+                            model_step_detail(_is_owner_ctx, model_id, step_idx, done=True), duration_ms=int((time.time() - t_call) * 1000), step_id=m_sid,
                         )
                         if step_thought and include_thoughts:
                             thinking_summary = (thinking_summary + "\n" + step_thought).strip()[:1600]
@@ -3393,6 +3507,7 @@ class ModelRouter:
                         tool = self.registry.get(tool_name)
                         allow_auto_tool = (not is_guest) and bool(tool) and (
                             tool.permission == "read_only"
+                            or tool_name in ("hunter_search", "hunter_prepare")  # Record 35: الصيّاد خدمة جاهزة لأي مستخدم (قرار المالك) — بحث/تجهيز فقط، الإرسال بموافقة
                             or (tool_name == "sandbox_verify" and ctx.user_role == "owner")
                             or (tool_name == "generate_image" and config.detect_configured_providers().get("cloudflare", {}).get("image_gen"))
                         )
@@ -3521,7 +3636,7 @@ class ModelRouter:
                         pass
                     _emit_step("synthesize", "done", "تم تجهيز النتيجة النهائية", f"{elapsed}ms")
                     result_meta: dict[str, Any] = {
-                        "reply": _clean_reply_text(cleaned), "source": config.infer_provider(model_id), "model": model_id,
+                        "reply": _clean_reply_text(cleaned), "source": config.infer_provider(model_id), "model": model_id if _is_owner_ctx else "zimil",
                         "cached": False, "tools_used": tools_used, "latency_ms": elapsed, "steps": steps, "usage": agg_usage,
                     }
                     if cost_usd is not None:
@@ -3559,7 +3674,7 @@ class ModelRouter:
                     return result_meta
                 except Exception as exc:
                     err_msg = str(exc)
-                    errors.append(f"{model_id}#{attempt + 1}: {err_msg}")
+                    errors.append(f"{model_id if _is_owner_ctx else 'المحرك الحالي'}#{attempt + 1}: {err_msg}")
                     self.breaker.record_failure(model_id, err_msg)
                     try:
                         self.memory.log_usage(
@@ -3568,7 +3683,9 @@ class ModelRouter:
                         )
                     except Exception:
                         pass
-                    _emit_step("model", "error", f"تعذر الاتصال بـ {model_id}", err_msg[:120])
+                    _emit_step("model", "error", ("تعذر الاتصال بـ " + model_id) if _is_owner_ctx else "واجهنا مشكلة في المحرك الحالي", err_msg[:120])
+                    if model_id != live_candidates[-1]:
+                        _emit_step("route", "running", "بنصلّح المسار", f"بنتقل من {model_id} لمحرك تاني وأكمل من حيث وقفنا" if _is_owner_ctx else "بنتقل لمحرك تاني وأكمل من حيث وقفنا")
                     err_low = err_msg.lower()
                     if any(k in err_low for k in ("429", "quota", "rate limit", "resource_exhausted", "404")):
                         break

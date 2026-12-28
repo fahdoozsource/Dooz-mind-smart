@@ -53,6 +53,64 @@ def suggest_category(text: str) -> str:
     return "عام"
 
 
+def evaluate_rule_quality(rule: dict[str, Any]) -> dict[str, Any]:
+    """Record 35 (owner rule audit): deterministic per-rule evaluation —
+    importance/usefulness/clarity/confidence percentages + problems +
+    recommendation. Never auto-acts; the owner decides."""
+    body = str(rule.get("body") or "")
+    title = str(rule.get("title") or "")
+    category = str(rule.get("category") or "")
+    audience = str(rule.get("audience") or "")
+    applies = str(rule.get("applies_to") or "")
+    strict_hits = sum(body.count(w) for w in ("ممنوع", "صارمة", "أبداً", "لازم", "دايماً", "إلا"))
+    clarity = 30
+    if len(body) >= 160:
+        clarity += 30
+    elif len(body) >= 80:
+        clarity += 20
+    elif len(body) >= 40:
+        clarity += 10
+    if title:
+        clarity += 15
+    if category:
+        clarity += 10
+    if applies and applies != "all":
+        clarity += 5
+    clarity = int(max(0, min(100, clarity)))
+    importance = int(max(0, min(100, 35 + min(35, strict_hits * 6) + (15 if audience == "owner" else 8) + (10 if "صارمة" in title else 0))))
+    usefulness = int(max(0, min(100, round(clarity * 0.6 + importance * 0.4))))
+    confidence = 55
+    if title and category and audience:
+        confidence += 25
+    if len(body) >= 120:
+        confidence += 15
+    confidence = int(max(0, min(100, confidence)))
+    problems: list[str] = []
+    if not title:
+        problems.append("من غير عنوان واضح — الفحص والتعديل أصعب.")
+    if len(body) < 60:
+        problems.append("النص قصير أوي — تفاصيله ناقصة وممكن تُفهم غلط.")
+    if not category:
+        problems.append("من غير تصنيف — مش هتظهر في مكانها المنظم.")
+    if not audience:
+        problems.append("الجمهور مش محدد (للمالك بس ولا للجميع؟) — لازم يتحسم من المالك.")
+    if strict_hits == 0:
+        problems.append("مفيش صياغة حازمة (ممنوع/لازم/أبداً) — قوتها الإلزامية أقل.")
+    if problems:
+        recommendation = "راجع المشكلات دي وعدّل القاعدة من مكتب القواعد، وبعدين دوس «🔁 خلّي زميل يحفظها تاني»."
+    else:
+        recommendation = "قاعدة سليمة ومتوازنة — يُحتفظ بها كما هي."
+    return {
+        "role": f"قاعدة — {category or 'بدون تصنيف'}",
+        "importance_pct": importance,
+        "usefulness_pct": usefulness,
+        "clarity_pct": clarity,
+        "confidence_pct": confidence,
+        "problems": problems,
+        "recommendation": recommendation,
+    }
+
+
 def _connect(db_path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(str(db_path), timeout=10.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -315,6 +373,18 @@ class RulesStore:
                 "جودة الكود",
                 "owner",
             ),
+            (
+                "قاعدة صارمة: مفيش حاجة عن جسر التطوير أو نموذج خارجي جوّه المشروع أو زميل",
+                "ممنوع منعاً باتاً حفظ أو عرض أي شيء يخص جسر التواصل الخارجي بين النماذج "
+                "أو أي نموذج خارجي شغال على المشروع — لا في الكود ولا في الواجهة ولا في "
+                "الذاكرة المعروضة ولا في أي سطح من أسطح زميل. المشروع يبقى نضيف تماماً. "
+                "أي حفظ خارجي (برومبتات، ملاحظات تطوير، أي حاجة من برّه) يكون على Drive "
+                "المربوط للمالك فقط. وعند الشك في أي إضافة جديدة: زميل يسأل المالك الأول "
+                "— دي للجميع ولا للمالك بس؟ — ولو المالك حدد خلاص، ولو ما حددش يسأل. "
+                "قاعدة صارمة جداً من المالك.",
+                "الخصوصية",
+                "owner",
+            ),
         ]
         # Record 32g: refine built-in seeds in place ONLY when the stored body
         # is exactly the previously shipped text — an owner-edited built-in
@@ -520,15 +590,23 @@ class OwnerNotifyStore:
                     conn.execute("ALTER TABLE owner_notifications ADD COLUMN action_url TEXT NOT NULL DEFAULT ''")
                 except Exception:
                     pass
+                try:
+                    conn.execute("ALTER TABLE owner_notifications ADD COLUMN action_url_2 TEXT NOT NULL DEFAULT ''")
+                except Exception:
+                    pass
+                try:
+                    conn.execute("ALTER TABLE owner_notifications ADD COLUMN action_label_2 TEXT NOT NULL DEFAULT ''")
+                except Exception:
+                    pass
                 conn.commit()
 
-    def create(self, *, title: str = "", body: str = "", kind: str = "ask", chat_id: str = "", action_url: str = "") -> dict[str, Any]:
+    def create(self, *, title: str = "", body: str = "", kind: str = "ask", chat_id: str = "", action_url: str = "", action_url_2: str = "", action_label_2: str = "") -> dict[str, Any]:
         now = time.time()
         with _LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 cur = conn.execute(
-                    "INSERT INTO owner_notifications (title, body, kind, chat_id, status, created_at, action_url) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
-                    (str(title or "")[:160], str(body or "")[:3000], str(kind or "ask")[:40], str(chat_id or "")[:80], now, str(action_url or "")[:300]),
+                    "INSERT INTO owner_notifications (title, body, kind, chat_id, status, created_at, action_url, action_url_2, action_label_2) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
+                    (str(title or "")[:160], str(body or "")[:3000], str(kind or "ask")[:40], str(chat_id or "")[:80], now, str(action_url or "")[:300], str(action_url_2 or "")[:300], str(action_label_2 or "")[:80]),
                 )
                 conn.commit()
                 nid = int(cur.lastrowid or 0)

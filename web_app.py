@@ -94,7 +94,7 @@ from zimil.voice.owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
 from zimil.voice.owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
 from zimil.voice.owner_biometrics import FaceProfileStore
 from zimil.voice.voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
-from zimil.web.rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
+from zimil.web.rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, evaluate_rule_quality, suggest_category
 from zimil.ops.task_state import CheckpointStore
 from zimil.web.digest_reports import DigestStore, ProjectDigestScheduler, digest_lesson_payload
 from zimil.studio.tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, catalog_install_fields, install_proposal
@@ -369,6 +369,10 @@ def _seed_master_knowledge(memory) -> int:
          "Record 34: زميل يعلن خطته قبل الشغل ويقبل التصحيح أثناءه، والذاكرة منظمة بأقسام مع فحص وتقييم بالنسبة المئوية لكل درس، وبصمة صوت 120 دقيقة بإشعار تفعيل وتحديث أسبوعي وتنظيف، والصيّاد يقيّم العميل المحتمل بروابط تواصل ودولة محددة، وزر مالك فقط لآخر نسخة Drive، وقاعدة مراجعة شاملة بعد أي تعديل ذاتي حتى صفر أخطاء",
          "نمط «فكّر واعلن ونفّذ»: زميل يبدأ كل طلب بإعلان بسيط (فهمت إيه/هعمل إيه بالترتيب) ثم يشتغل خطوة خطوة ويعلن كل خطوة، ويقبل الإيقاف والتصحيح النصي/الصوتي أثناء الشغل فيعيد التحليل ويصحّح خطته. للمستخدم يظهر زميل وحده؛ وللمالك وحده تظهر تفاصيل التنفيذ (الوكيل المسؤول والنموذج ومستوى التفكير) في خطوة الخطة والخطوات. الذاكرة مرآة منظمة بأقسام حسب النوع، وكل درس له زر «فحص وتقييم» من المِستر يرجع: دوره ونوعه، أهميته %، فايدته %، وضوحه %، ثقته %، مشكلاته وحلوله، وتوصية واضحة (يُحتفظ/يُراجَع/يُعدَّل). بصمة الصوت: التعلّم بيجمع دقائق حقيقية محلّلة (عينات >=1.2 ثانية، من غير حفظ صوت خام)، والجاهزية = 120 دقيقة + كل الدرجات الخمس. عند الاكتمال يوصل إشعار بزر «فعّل بصمة صوتك» يودّي لقسم البصمة في تبويب السرعة والاستهلاك، وهناك الأدوات ظاهرة لكن مقفلة لحد الاعتماد. كل أسبوع: تنظيف تلقائي (يمسح القصير والمكرر ويحتفظ بالأوضح، ومن غير ما ينزل تحت 120 دقيقة بعد الاكتمال) ثم إشعار «تم تحديث بصمة صوتك». أي أكاونت (مالك أو مستخدم) نفس التجربة على حسابه. الصيّاد: يقيّم كل مرشح (طبيعة شغله + عميل محتمل ولا لأ بنسبة + قابلية وصول + مخاطر + الخطوة الجاية)، وكل وسيلة تواصل رابط بضغطة (تليفون/واتساب/إيميل/سوشيال/موقع/خريطة)، والبحث يقدر يتحدد في دولة بعينها أو عالمياً، وكل مسودة لوحدها في بلوك كود بزرار نسخ مستقل. زر للمالك فقط «تنزيل آخر نسخة احتياطية من Drive» في مركز زميل وبطاقة النسخ الاحتياطي: يجيب أحدث نسخة من Drive المربوط ويستعيدها لقائمة الانتظار بأمان. قاعدة صارمة جديدة: بعد أي تعديل ذاتي مراجعة شاملة (أسماء وأوصاف كل زر وصفحة وخدمة مطابقة لآخر التحديثات + كود واختبارات ولينت وشجرة ورقم إصدار) وإصلاح أي خطأ فوراً وإعادة المراجعة لحد ما كل فحوص GitHub تبقى خضراء — صفر أخطاء في التسليم. كل دفعة انجازاتها تُحفظ هنا فوراً. الإصدار لسه 2.7.4 لحين موافقة المالك على النشر.",
          "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث الخطوات المرئية للكل وحماية النموذج للمالك وقواعد مقيّمة وزرّا Drive (Record 35)",
+         "Record 35: تصحيحات المالك على الدفعة 34 — كل مستخدم يرى التفكير والخطوات زي المالك، والداخليات (وكيل/نموذج/مستوى تفكير) للمالك فقط، والذاكرة والقواعد قديم وجديد منفصلين مع فحص لكل قاعدة وإعادة حفظ، وDrive بزرّين (حفظ الحالي واستبدال بآخر نسخة)، والصيّاد خدمة لأي مستخدم، وممنوع أي حاجة عن جسر التطوير أو نموذج خارجي جوّه المشروع أو زميل",
+         "نمط الشرح الموحّد: المالك والمستخدم الاتنين بيشوفوا إعلان الخطة والتفكير والخطوات خطوة خطوة أثناء الشغل — بما فيها المشكلة اللي بتقابل زميل وهو بيصلحها إزاي (سطر «بنصلّح المسار»). الفرق الوحيد: اسم الوكيل والنموذج ومستوى التفكير يظهروا للمالك بس؛ المستخدم بيشوف «زميل» شغال بهدوء. أي جديد من غير ما المالك يحدد جمهوره: زميل يسأله الأول (للمالك فقط أم للجميع؟) — ولو حدد خلاص. الذاكرة: قديم وجديد في مكانين منفصلين بأقسام وعدّادات، تعديل وحذف وإضافة من نفس المكان. القواعد: نفس الفصل قديم/جديد، وزر «فحص وتقييم» لكل قاعدة (أهمية/فايدة/وضوح/ثقة % + مشكلات + توصية) وزر «خلّي زميل يحفظها تاني» يعيد تثبيتها في الذاكرة الموثقة. بصمة الصوت للمالك بإشعار فيه زرّان: تفعيل في مكان المحادثة الصوتية المباشرة، وتفعيل بصمة وضع المالك من أي جهاز (الكاميرا). Drive بزرّين للمالك فقط من أي مكان: «احفظ نسخة السيرفر الحالي على Drive» و«استبدال بآخر نسخة من Drive» (استبدال كامل للذاكرة مع لقطة أمان تلقائية من النسخة الحالية قبل الاستبدال، ينفع قديم→جديد وجديد→قديم). الصيّاد خدمة جاهزة لأي مستخدم أو المالك: يقول بيبيع/بيعرض إيه + الدولة، والصيّاد يبحث ويقيّم ويجهّز المسودات — والإرسال بموافقة صريحة وروابط ضغطة واحدة. قاعدة صارمة جديدة رقم 16: ممنوع أي ذكر لجسر التطوير الخارجي أو النماذج العاملة على المشروع جوّه المشروع أو زميل؛ الحفظ الخارجي على Drive المربوط للمالك فقط. الإصدار لسه 2.7.4 لحين موافقة المالك على الدمج والنشر.",
+         "master-knowledge,owner-strict"),
     ]
     saved = 0
     for kind, title, root, fix, tags in seeds:
@@ -509,6 +513,8 @@ def _zimil_voiceprint_maybe_notify(app_state: Any, uid: str, *, refreshed: bool 
             app_state.notify.create(
                 title=title, body=body, kind="voiceprint",
                 chat_id="owner-digest", action_url="#voiceprint-settings",
+                action_url_2="#owner-device-card",
+                action_label_2="🎙️ بصمة وضع المالك (من أي جهاز)",
             )
         else:
             from datetime import date as _date
@@ -3468,6 +3474,22 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
                 return
 
+            if path == "/api/backups/drive/replace-latest":
+                # Record 35 (owner two-button rule): pull the newest Drive
+                # copy and FULLY replace ZiMiL's memory with it (safety
+                # snapshot of the current copy is taken first). Owner only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    res = backup.drive_replace_latest(app_state.memory)
+                    self._send_json({**res, "stats": app_state.memory.stats()})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
             if path == "/api/tools/toggle":
                 if not is_owner:
                     self._send_json({"error": "تفعيل أو تعطيل الأدوات متاح للمالك فقط."}, 403)
@@ -4018,6 +4040,33 @@ def make_handler(app_state: DoozAppState):
                     elif _act == "delete":
                         _r = app_state.rules.delete(int(body.get("id") or 0))
                         self._send_json({"ok": bool(_r)})
+                    elif _act == "audit":
+                        _rule = app_state.rules.get(int(body.get("id") or 0))
+                        if not _rule:
+                            self._send_json({"ok": False, "error": "القاعدة مش موجودة."}, 404)
+                        else:
+                            self._send_json({"ok": True, "rule": _rule, "evaluation": evaluate_rule_quality(_rule)})
+                    elif _act == "reaffirm":
+                        # Record 35: «خلّي زميل يحفظها تاني» — re-teach the rule into
+                        # verified memory so it is re-memorized with its evaluation.
+                        _rule = app_state.rules.get(int(body.get("id") or 0))
+                        if not _rule:
+                            self._send_json({"ok": False, "error": "القاعدة مش موجودة."}, 404)
+                        else:
+                            _ev = evaluate_rule_quality(_rule)
+                            app_state.memory.save_lesson(
+                                kind="rule",
+                                title=f"قاعدة مُعاد تأكيدها: {str(_rule.get('title') or '')[:90]}",
+                                root_cause="أعاد المالك تأكيد القاعدة من مكتب القواعد — زميل يعيد حفظها وتثبيتها في ذاكرته الموثقة.",
+                                fix=str(_rule.get("body") or "")[:800],
+                                status="verified",
+                                source_model="owner_reaffirm",
+                                confidence=max(0.5, min(1.0, float(_ev.get("confidence_pct") or 70) / 100.0)),
+                                evidence=f"rule:{_rule.get('id')}",
+                                tags=f"rule-reaffirm,{_rule.get('category') or ''}",
+                                plain_summary=str(_rule.get("body") or "")[:300],
+                            )
+                            self._send_json({"ok": True, "evaluation": _ev})
                     elif _act == "suggest":
                         self._send_json({"ok": True, "category": suggest_category(str(body.get("body") or ""))})
                     else:
