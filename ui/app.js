@@ -3803,6 +3803,58 @@ ${url}`;
         }
       };
 
+      // Record 37: dedicated TTS save — explicit 💾 button + auto-save on
+      // any change; the choice persists server-side and never drifts alone.
+      const TTS_STYLE_BADGES = {
+        msa_modern: 'فصحى افتراضياً',
+        msa_calm: 'فصحى هادئة',
+        egyptian_soft: 'مصرية هادئة',
+        egyptian_authentic: 'مصرية أصيلة 🇪🇬',
+        zimil_voice: 'صوت زميلي المميز 🎙️',
+      };
+      const ttsSaveStatus = (txt, ok) => {
+        const st = el('tts-save-status');
+        if (st) st.textContent = txt;
+        const badge = el('tts-status-badge');
+        if (badge && ok) badge.textContent = TTS_STYLE_BADGES[el('set-tts-style').value] || badge.textContent;
+      };
+      let _ttsSaveTimer = null;
+      const saveTtsNow = async (announce) => {
+        const payload = {
+          tts_model: el('set-tts-model').value,
+          tts_voice: el('set-tts-voice').value,
+          tts_style: el('set-tts-style').value,
+        };
+        try {
+          const res = await apiFetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) throw new Error('bad');
+          state.ttsModel = payload.tts_model;
+          state.ttsVoice = payload.tts_voice;
+          state.ttsStyle = payload.tts_style;
+          ttsSaveStatus('✅ اتحفظ على سيرفر زميل — اختيار الصوت ثابت ومش هيتغير وحده أبداً.', true);
+          if (announce) toast('🔊 تم حفظ إعدادات الصوت على السيرفر');
+          return true;
+        } catch (e) {
+          ttsSaveStatus('⚠️ تعذّر الحفظ الآن — جرّب الزر تاني (الاختيار الحالي شغال لحد ما يتحفظ).', false);
+          if (announce) toast('تعذر حفظ الصوت — حاول تاني');
+          return false;
+        }
+      };
+      const ttsSaveBtn = el('tts-save-btn');
+      if (ttsSaveBtn) ttsSaveBtn.onclick = () => saveTtsNow(true);
+      ['set-tts-model', 'set-tts-voice', 'set-tts-style'].forEach((id) => {
+        const sel = el(id);
+        if (sel) sel.addEventListener('change', () => {
+          ttsSaveStatus('⏳ جاري الحفظ التلقائي على السيرفر…', false);
+          clearTimeout(_ttsSaveTimer);
+          _ttsSaveTimer = setTimeout(() => saveTtsNow(false), 700);
+        });
+      });
+
       el('btn-export-chat').onclick = () => {
         if (!state.activeId) return;
         window.location.href = '/api/chats/export?id=' + encodeURIComponent(state.activeId);

@@ -31,13 +31,13 @@ class TestVersionRule(unittest.TestCase):
     def test_version_unified_everywhere(self) -> None:
         bump = _load_bump()
         spots = bump.collect_versions()
-        self.assertEqual(spots["config"], "2.7.4")
+        self.assertEqual(spots["config"], "2.7.5")
         for name, val in spots.items():
-            self.assertEqual(val, "2.7.4", f"version drift at {name}: {val}")
+            self.assertEqual(val, "2.7.5", f"version drift at {name}: {val}")
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.7.4", sw)
+        self.assertIn("zimil-v2.7.5", sw)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("?v=2.7.4", idx)
+        self.assertIn("?v=2.7.5", idx)
         self.assertNotIn("?v=2.6.0", idx)
         self.assertNotIn("?v=2.6.11", idx)
 
@@ -53,7 +53,7 @@ class TestNewStrictRules(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_with_new_rules(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 17)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 19)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)  # idempotent
         titles = " || ".join(str(r.get("title") or "") for r in self.rules.list_rules())
         self.assertIn("فحص التعريفات المكررة", titles)

@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.7.4" />
+  <link rel="stylesheet" href="/app.css?v=2.7.5" />
 </head>
 <body class="arena-clean">
     <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
@@ -25,7 +25,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.7.4</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.7.5</span></span>
           </div>
         </div>
       </div>
@@ -555,11 +555,17 @@
             <select class="field-select" id="set-tts-style">
               <option value="msa_modern">فصحى حديثة واضحة</option>
               <option value="msa_calm">فصحى هادئة ومهنية</option>
-              <option value="egyptian_soft">مصرية هادئة (تجريبي)</option>
+              <option value="egyptian_soft">مصرية هادئة</option>
+              <option value="egyptian_authentic">🇪🇬 مصرية أصيلة (لهجة القاهرة)</option>
+              <option value="zimil_voice">🎙️ صوت زميلي المميز (مصرية خاصة بزميلي)</option>
             </select>
           </label>
         </div>
-        <button class="btn-secondary" id="test-tts-btn" data-idle-label="تجربة الصوت الآن" type="button">تجربة الصوت الآن</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button class="btn-primary" id="tts-save-btn" type="button" style="padding:6px 14px;">💾 حفظ الصوت على السيرفر</button>
+          <button class="btn-secondary" id="test-tts-btn" data-idle-label="تجربة الصوت الآن" type="button">تجربة الصوت الآن</button>
+        </div>
+        <div class="small-muted" id="tts-save-status" style="margin-top:6px;">اختيار الصوت بيتحفظ على سيرفر زميل ومش هيتغير وحده أبداً — احفظه بالزر ده أو أي تغيير بيتحفظ تلقائياً.</div>
       </div>
 
       <div class="card">
@@ -770,21 +776,21 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/app.js?v=2.7.4"></script>
+  <script src="/app.js?v=2.7.5"></script>
 
   <!-- ZiMiL v2.0.0 Hub Modal -->
   <div class="modal" id="modal-zimil-hub">
-    <div class="modal-card" style="max-width:600px;">
+    <div class="modal-card" style="width:min(96vw,760px);max-width:96vw;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.7.4</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.7.5</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
-          <a href="#" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط" onclick="window.zimilDriveLatest&&window.zimilDriveLatest();return false;">📥 آخر نسخة Drive</a>
+          <a href="#" id="btn-drive-latest" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط">📥 آخر نسخة Drive</a>
           <a href="/analyze-me" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;">🧠 حلّلني</a>
           <a href="/logic-lab" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#2563eb);">🧠 المنطق والأدوات</a>
           <a href="/coaches" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#247fa5);">🤝 الكوتش والعقل</a>
-          <a href="#" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#b45309,#92400e);" title="معرفة موثقة من الكتب في 24 مجالاً بخمس مراجعات" onclick="var p=document.getElementById('prompt');if(p){p.value='/books';p.focus();}window.scrollTo(0,0);return false;">📚 الأرشيفنجي: عقل الكتب</a>
-          <a href="#" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#be185d,#9d174d);" title="يبحث عن عملاء محتاجين خدمتك ويجهز مسودات بموافقتك" onclick="var p=document.getElementById('prompt');if(p){p.value='شغّل الصيّاد: دور على عملاء محتاجين خدمتي — خدمتي هي: ';p.focus();}window.scrollTo(0,0);return false;">🎯 الصيّاد: إيجاد عملاء</a>
+          <a href="#" id="btn-archivist-open" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#b45309,#92400e);" title="معرفة موثقة من الكتب في 24 مجالاً بخمس مراجعات">📚 الأرشيفنجي: عقل الكتب</a>
+          <a href="#" id="btn-hunter-open" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#be185d,#9d174d);" title="يبحث عن عملاء محتاجين خدمتك ويجهز مسودات بموافقتك">🎯 الصيّاد: إيجاد عملاء</a>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
@@ -799,6 +805,7 @@
         <button class="zimil-tab" data-ztab="memory" type="button">🧠 الذاكرة</button>
         <button class="zimil-tab" data-ztab="radar" type="button">أجدد نماذج الذكاء الاصطناعي</button>
         <button class="zimil-tab" data-ztab="bench" type="button">سرعة زميل والاستهلاك</button>
+        <button class="zimil-tab zimil-owner-only" data-ztab="keys" type="button">🔑 مفاتيح المزودين</button>
         <button class="zimil-tab" data-ztab="connect" type="button">حساباتي</button>
         <button class="zimil-tab" data-ztab="plugin" type="button">فحص أداة قبل تثبيتها</button>
       </div>
@@ -856,8 +863,8 @@
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
 
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.7.4"></script>
-  <script src="/zimil-avatar.js?v=2.7.4"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.7.5"></script>
+  <script src="/zimil-avatar.js?v=2.7.5"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -876,5 +883,8 @@
     </div>
   </div>
   <div id="zimil-offline-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#7a3b06;color:#fff;text-align:center;padding:8px 12px;font-size:0.9rem;">⚠️ السيرفر فاصل دلوقتي — رسايلك بتتحفظ وبتتنفذ أول ما يرجع. الواجهة والدروس المحفوظة لسه شغالة.</div>
+</body>
+</html>
+ing:8px 12px;font-size:0.9rem;">⚠️ السيرفر فاصل دلوقتي — رسايلك بتتحفظ وبتتنفذ أول ما يرجع. الواجهة والدروس المحفوظة لسه شغالة.</div>
 </body>
 </html>

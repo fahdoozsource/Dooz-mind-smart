@@ -2251,3 +2251,44 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
   color: #fcd34d; border-radius: 12px; padding: 8px 12px; font-size: .8rem; font-weight: 700;
 }
 body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,.15); }
+
+/* Record 37: cohesive responsive sizing — phone/desktop/Android, no overflow.
+   Long URLs/text always wrap inside cards; hub modal fits any screen;
+   tab labels may wrap instead of forcing horizontal scroll. */
+.zimil-decision-item,
+.zimil-agent-card,
+.card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.zimil-decision-item *,
+.zimil-agent-card * {
+  min-width: 0;
+}
+.wrap-any {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wrap-any a {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+#modal-zimil-hub .modal-card {
+  width: min(96vw, 760px);
+  max-width: 96vw;
+  box-sizing: border-box;
+}
+#zimil-hub-tabs .zimil-tab {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+#zimil-hub-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  #modal-zimil-hub .modal-card { width: 96vw; max-width: 96vw; padding: 10px; }
+  #zimil-hub-tabs .zimil-tab { font-size: 0.74rem; padding: 6px 7px; }
+  .zimil-decision-item { padding: 8px; }
+}

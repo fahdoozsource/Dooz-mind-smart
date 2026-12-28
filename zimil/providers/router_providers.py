@@ -15,7 +15,7 @@ import urllib.request
 from typing import Any
 
 from zimil.core import config
-from zimil.core.router_text_utils import _TOOL_TAG_RE, _USAGE_TLS
+from zimil.core.router_text_utils import _TOOL_OPEN_RE, _TOOL_TAG_RE, _USAGE_TLS, _scan_brace_json  # noqa: F401  (_TOOL_TAG_RE re-exported for the legacy top-level shim)
 
 # Record 33: multi-account key pools. The owner may configure several API
 # keys (several free accounts) per provider — GEMINI_API_KEY, GEMINI_API_KEY_2
@@ -24,7 +24,25 @@ from zimil.core.router_text_utils import _TOOL_TAG_RE, _USAGE_TLS
 # and the next key takes over automatically — no restart, no manual switch.
 _KEY_COOLDOWN: dict[str, float] = {}
 _KEY_CURSOR: dict[str, int] = {}
+_KEY_LAST_ERROR: dict[str, str] = {}
 _KEY_QUOTA_WORDS = ("429", "quota", "resource_exhausted", "resource exhausted", "rate limit", "rate_limit", "401", "403", "unauthorized", "overloaded", "busy", "daily limit", "exceeded")
+# Record 37: transient provider faults (Gemini 503 high-demand / 504
+# deadline, Cohere connection reset Errno 104, generic timeouts) are retried
+# quickly on the SAME key, then on the next pool key — the user should
+# barely notice them; they are never silently submitted as final errors.
+_TRANSIENT_WORDS = (
+    "503", "504", "502", "deadline_exceeded", "deadline exceeded", "unavailable",
+    "connection reset", "errno 104", "econnreset", "connection aborted",
+    "temporarily unavailable", "high demand", "timed out", "timeout", "try again",
+)
+_PROVIDER_ENV_BASES = {
+    "gemini": "GEMINI_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+}
 
 
 def _env_keys(base: str) -> list[str]:
@@ -61,8 +79,58 @@ def _is_quota_error(exc: BaseException) -> bool:
     return any(w in msg for w in _KEY_QUOTA_WORDS)
 
 
+def _is_transient_text(text: str) -> bool:
+    """Record 37: True for momentary provider faults worth a quick retry
+    (503/504 high demand, deadline exceeded, connection reset, timeouts)."""
+    low = str(text or "").lower()
+    return any(w in low for w in _TRANSIENT_WORDS)
+
+
+def _mask_key(key: str) -> str:
+    k = str(key or "")
+    if len(k) > 10:
+        return k[:4] + "•••" + k[-4:]
+    return "•••" + k[-2:] if k else ""
+
+
+def key_pool_status() -> dict[str, Any]:
+    """Record 37 (key organizer): live status of every provider key pool —
+    which keys exist (masked), which are live, which are cooling down after
+    quota exhaustion, and the last error each key produced. Keys themselves
+    are NEVER returned."""
+    now = time.time()
+    providers: dict[str, Any] = {}
+    for provider, env_base in _PROVIDER_ENV_BASES.items():
+        keys = _env_keys(env_base)
+        rows = []
+        for k in keys:
+            until = float(_KEY_COOLDOWN.get(f"{provider}:{k}", 0) or 0)
+            rows.append(
+                {
+                    "masked": _mask_key(k),
+                    "state": "cooldown" if until > now else "live",
+                    "cooldown_left_seconds": max(0, int(until - now)) if until > now else 0,
+                    "last_error": _KEY_LAST_ERROR.get(f"{provider}:{k}", "")[:160],
+                }
+            )
+        providers[provider] = {
+            "env_base": env_base,
+            "configured": bool(keys),
+            "key_count": len(keys),
+            "live_count": sum(1 for r in rows if r["state"] == "live"),
+            "cursor": int(_KEY_CURSOR.get(provider, 0)),
+            "keys": rows,
+        }
+    return {"ok": True, "providers": providers}
+
+
 def _pool_call(provider: str, env_base: str, call: Any, *, max_tries: int = 4) -> Any:
-    """Run call(api_key) over the provider's key pool with quota failover."""
+    """Run call(api_key) over the provider's key pool with quota failover.
+
+    Record 37: quota errors cool the key and move to the next pool key;
+    transient faults (503/504/reset/timeout) get ONE quick same-key retry
+    after a short pause, then a short cooldown and the next key — fast and
+    quiet, so the user rarely sees anything at all."""
     keys = _env_keys(env_base)
     if not keys:
         raise RuntimeError(f"مفتاح {env_base} غير مضبوط.")
@@ -72,9 +140,23 @@ def _pool_call(provider: str, env_base: str, call: Any, *, max_tries: int = 4) -
             return call(api_key)
         except Exception as exc:
             last_exc = exc
-            if len(keys) > 1 and _is_quota_error(exc):
+            _KEY_LAST_ERROR[f"{provider}:{api_key}"] = str(exc)[:200]
+            multi = len(keys) > 1
+            if multi and _is_quota_error(exc):
                 _cool_key(provider, api_key)
                 continue
+            if _is_transient_text(str(exc)):
+                # One quick same-key retry, then next key with a short cool.
+                try:
+                    time.sleep(0.5)
+                    return call(api_key)
+                except Exception as exc2:
+                    last_exc = exc2
+                    _KEY_LAST_ERROR[f"{provider}:{api_key}"] = str(exc2)[:200]
+                    if multi:
+                        _cool_key(provider, api_key, seconds=120)
+                        continue
+                    raise
             raise
     if last_exc is not None:
         raise last_exc
@@ -500,15 +582,30 @@ def _synthesize_tts_gemini_with_key(
 
 
 def _extract_tool_call(text: str) -> dict[str, Any] | None:
-    match = _TOOL_TAG_RE.search(text or "")
-    if not match:
+    """Record 37: brace-balanced, spelling-tolerant tool-call extraction.
+
+    Handles <<TOOL>>{...}<</TOOL>>, TOOL>>{...}, <TOOL>{...}, a missing
+    closing tag, nested braces inside args, and minor JSON blemishes
+    (trailing commas). Returns None when no parseable call exists."""
+    s = text or ""
+    m = _TOOL_OPEN_RE.search(s)
+    if not m:
         return None
-    try:
-        parsed = json.loads(match.group(1))
+    end = _scan_brace_json(s, m.end())
+    if end == -1:
+        return None
+    brace_at = s.find("{", m.end())
+    if brace_at == -1 or brace_at >= end:
+        return None
+    raw = s[brace_at:end]
+    for candidate in (raw, re.sub(r",(\s*[}\]])", r"\1", raw)):
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
         if isinstance(parsed, dict) and parsed.get("name"):
-            return {"name": str(parsed["name"]), "args": dict(parsed.get("args") or {})}
-    except json.JSONDecodeError:
-        return None
+            args = parsed.get("args") or parsed.get("arguments") or {}
+            return {"name": str(parsed["name"]), "args": dict(args) if isinstance(args, dict) else {}}
     return None
 
 

@@ -87,7 +87,7 @@ class TestSeedLessons(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         memory = MemoryStore(db_path=root / "mem.sqlite3", md_log_path=root / "d.md")
-        self.assertEqual(seed_owner_lessons(memory), 3)
+        self.assertEqual(seed_owner_lessons(memory), 5)  # 37: +egyptian lexicon +cyber lessons
         self.assertEqual(seed_owner_lessons(memory), 0)
         hits = memory.search_lessons("التوثيق الفوري", limit=3)
         self.assertGreaterEqual(len(hits), 1)
