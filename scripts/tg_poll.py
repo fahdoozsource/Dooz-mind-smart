@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from tg_setup import _load_env, _print_bot_banner, _tg_call  # noqa: E402
-from telegram_bot import BOT_COMMANDS  # noqa: E402
+from zimil.web.telegram_bot import BOT_COMMANDS  # noqa: E402
 
 
 def _forward_local(update: dict, secret: str, port: int = 8080) -> None:

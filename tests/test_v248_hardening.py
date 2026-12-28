@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.7.1")
+        self.assertEqual(config.APP_VERSION, "2.7.2")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.7.1")
+        self.assertEqual(pkg["version"], "2.7.2")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
         self.assertIn("zimil-v2.7.2", sw)
-        self.assertIn("(v2.7.1)", sw)
+        self.assertIn("(v2.7.2)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.7.1", idx)
+        self.assertIn("v2.7.2", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -342,10 +342,10 @@ class TestV248HandoffGenerated(unittest.TestCase):
         self.assertIn("icon-192.png", md)
         # FILE_NOTES section + builder lock note.
         self.assertIn("FILE_NOTES", md)
-        self.assertIn("builder_studio.py", md)
+        self.assertIn("zimil/studio/builder_studio.py", md)
         notes = dict(FILE_NOTES)
-        self.assertIn("مقفول تماماً", notes["builder_studio.py"])
-        self.assertIn("رد يا زميل", notes["wake_intent.py"])
+        self.assertIn("مقفول تماماً", notes["zimil/studio/builder_studio.py"])
+        self.assertIn("رد يا زميل", notes["zimil/voice/wake_intent.py"])
         # Env names + CLI additions.
         self.assertIn("TELEGRAM_WEBHOOK_SECRET", md)
         self.assertIn("PUBLIC_BASE_URL", md)
@@ -439,9 +439,9 @@ class TestV248DeferredFixes(unittest.TestCase):
         self.assertNotIn("يا زميلي", wake["description"])
 
     def test_voice_log_uses_tafreeq_not_tanseeff(self) -> None:
-        self.assertNotIn("تنصيف", Path("telegram_bot.py").read_text(encoding="utf-8"))
+        self.assertNotIn("تنصيف", Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8"))
         self.assertNotIn("تنصيف", Path("scripts/gen_handoff.py").read_text(encoding="utf-8"))
-        self.assertIn("تفريغ الصوت", Path("telegram_bot.py").read_text(encoding="utf-8"))
+        self.assertIn("تفريغ الصوت", Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8"))
 
 
 class TestV249VoiceWakeOwner(unittest.TestCase):
@@ -467,7 +467,7 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
         self.assertIn("send_telegram_voice_bytes(", src)
         self.assertIn('prefs_tg["voice_reply"]', src)
         self.assertIn('"voice_sent": sent_voice_tg', src)
-        tb = Path("telegram_bot.py").read_text(encoding="utf-8")
+        tb = Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8")
         self.assertIn('mime_type: str = "audio/mpeg"', tb)
 
     def test_owner_directive_markers(self) -> None:

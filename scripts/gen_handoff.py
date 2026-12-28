@@ -41,7 +41,7 @@ def _env_key_names() -> list[str]:
 
 def _api_routes() -> list[str]:
     routes: set[str] = set()
-    for fname in ("v260_routes.py", "v250_routes.py", "web_routes_hub.py", "web_app.py"):
+    for fname in ("zimil/web/v260_routes.py", "zimil/web/v250_routes.py", "zimil/web/web_routes_hub.py", "web_app.py"):
         p = ROOT / fname
         if not p.is_file():
             continue
@@ -71,7 +71,7 @@ def _tools_count() -> str:
 
 def _app_version() -> str:
     try:
-        import config
+        from zimil.core import config
 
         return str(config.APP_VERSION)
     except Exception:
@@ -79,9 +79,9 @@ def _app_version() -> str:
 
 
 FILE_NOTES = [
-    ("builder_studio.py", "🔒 مقفول تماماً — ممنوع تعديله أو حذفه! ذكّر المالك بمراجعته وإبداء رأيه فيه قبل أي قرار يخصه."),
-    ("wake_intent.py", "منطق كشف عبارة النداء الصوتي «رد يا زميل» — أي تعديل هنا يمر بمراجعة صوتية كاملة."),
-    ("trend_radar.py", "رصد الترندات وما يبحث عنه الناس وتحليل نية البحث (مصادر حية + وضع أوفلاين آمن)."),
+    ("zimil/studio/builder_studio.py", "🔒 مقفول تماماً — ممنوع تعديله أو حذفه! ذكّر المالك بمراجعته وإبداء رأيه فيه قبل أي قرار يخصه."),
+    ("zimil/voice/wake_intent.py", "منطق كشف عبارة النداء الصوتي «رد يا زميل» — أي تعديل هنا يمر بمراجعة صوتية كاملة."),
+    ("zimil/studio/trend_radar.py", "رصد الترندات وما يبحث عنه الناس وتحليل نية البحث (مصادر حية + وضع أوفلاين آمن)."),
     ("HANDOFF_PROMPT.md", "🔒 مولّد بالكامل عبر gen_handoff.py — ممنوع التعديل اليدوي أبداً (سبب تعارض git pull)."),
     ("HANDOFF.md", "أرشيف تاريخي — المرجع الحي هو HANDOFF_PROMPT.md."),
     ("scripts/zimil_tree.py", "خريطة ملفات المشروع — كل ملف جديد يُسجَّل هنا ويبقى `[OTHER]` صفراً."),
@@ -135,7 +135,7 @@ def build_handoff_markdown() -> str:
         "أسلوب الصديق: ترحيب مرة واحدة (reset/) + شرح الخطوات (عمل إيه ← لقيت إيه) في كل رد.",
         "التنظيف الدوري مرتين: مراجعة الحصص (quota guard) + حفظ ملخص في `offline_vault.py`.",
         "Termux CLI: `~/zimil` — أوامر مدمجة بـ `&&` (وإلا فشل فعلي) — **حزمة `sqlite3` وليس `sqlite`**، وشرح الأخطاء في (1) السبب (2) الحل (3) النتيجة.",
-        "**مقفول تماماً:** ممنوع تعديل أو حذف `builder_studio.py` — ذكّر المالك بمراجعته وإبداء رأيه فيها قبل أي قرار يخصه.",
+        "**مقفول تماماً:** ممنوع تعديل أو حذف `zimil/studio/builder_studio.py` — ذكّر المالك بمراجعته وإبداء رأيه فيها قبل أي قرار يخصه.",
         "**تحديث إلزامي لهذا الملف بعد كل تعديل (حتى حرف واحد!)** عبر `scripts/gen_handoff.py` — هذا الملف يُولَّد آلياً ولا يُعدَّل يدوياً أبداً.",
         "بناء أدوات الصيانة الاستباقية بموافقة صريحة وخطوات Termux:\n   - **الأدوات الثقيلة تُثبّت من داخل زميل بلمسة موافقة واحدة** (كتالوج دورة الحياة) وتعمل مدمجة داخل الكود حيث أمكن — وأمر Termux اليدوي لأي أداة يُعرض فقط عندما يتعذر تضمينها أو تثبيتها من الداخل.",
         "**المنعيات:** Oracle Cloud, PyTorch, Playwright, ollama, Render, Koyeb, `HF_TOKEN`, `remotion-dev/remotion` — ممنوعة؛ البديل المحلي الوحيد `pip install rank-bm25`.",

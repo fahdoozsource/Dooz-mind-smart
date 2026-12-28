@@ -26,8 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import config  # noqa: E402
-from backup import _drive_get_access_token, drive_status  # noqa: E402
+from zimil.core import config  # noqa: E402
+from zimil.ops.backup import _drive_get_access_token, drive_status  # noqa: E402
 
 _SKIP_DIRS = {".git", "__pycache__", ".ruff_cache", "node_modules", ".venv", "venv",
               "data", "dist", "build", "out", "target", ".cache", ".pytest_cache"}

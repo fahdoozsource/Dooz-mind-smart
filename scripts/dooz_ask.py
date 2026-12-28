@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 try:
-    import config
+    from zimil.core import config
     config.load_env()
 except Exception:
     pass
