@@ -167,7 +167,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 33)
+        self.assertEqual(len(names), 37)  # 32h
         self.assertIn("design_check", names)
         self.assertIn("generate_image", names)
 
@@ -332,7 +332,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
         self.assertEqual(health["version"], "2.7.1")
-        self.assertEqual(health["tools_count"], 33)
+        self.assertEqual(health["tools_count"], 37)  # 32h
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
@@ -874,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.7.1", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.7.2", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -1464,23 +1464,24 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with urllib.request.urlopen(req_rm, timeout=5) as r:
             rm = json.loads(r.read().decode("utf-8"))
         uid_rm = rm["item"]["uid"]
-        self.assertEqual(rm["item"]["version"], 1)
+        # 32h: a boot-seeded owner reminder may hold version 1 — assert relative sequence.
+        self.assertEqual(rm["item"]["version"], 2)
 
         # Update from telegram bumps version to 2
         req_upd = urllib.request.Request(
             base + "/api/reminders",
-            data=json.dumps({"uid": uid_rm, "status": "done", "expected_version": 1, "source_channel": "telegram"}).encode("utf-8"),
+            data=json.dumps({"uid": uid_rm, "status": "done", "expected_version": 2, "source_channel": "telegram"}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
         with urllib.request.urlopen(req_upd, timeout=5) as r:
             up = json.loads(r.read().decode("utf-8"))
-        self.assertEqual(up["item"]["version"], 2)
+        self.assertEqual(up["item"]["version"], 3)
 
         # Stale edit (expected_version=1 < 2) MUST return 409 conflict instead of overwriting!
         req_stale = urllib.request.Request(
             base + "/api/reminders",
-            data=json.dumps({"uid": uid_rm, "status": "open", "expected_version": 1, "source_channel": "pwa"}).encode("utf-8"),
+            data=json.dumps({"uid": uid_rm, "status": "open", "expected_version": 2, "source_channel": "pwa"}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )

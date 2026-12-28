@@ -14,6 +14,7 @@ next-run timestamp). Kill switch: ZIMIL_DIGEST=0.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -286,6 +287,15 @@ def digest_fallback_body(facts: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def digest_voice_text(title: str, body: str) -> str:
+    """Record 32h: a short spoken version of the digest for the owner's
+    Telegram voice note — plain sentences, no markup, hard-capped length."""
+    clean = re.sub(r"\s+", " ", str(body or "")).strip()
+    clean = re.sub(r"[#*`_>\[\](){}]", "", clean)
+    spoken = f"تقرير زميل الدوري جاهز. {clean}"[:700]
+    return spoken
+
+
 def digest_lesson_payload(row: dict[str, Any]) -> dict[str, str]:
     """Record 32f: when the owner hides a reviewed digest, ZiMiL archives it
     as a dated lesson (date + time + short name) in its memory."""
@@ -347,6 +357,7 @@ class ProjectDigestScheduler:
         generate_fn: Callable[[list, str, Any], dict[str, Any]],
         ctx_factory: Callable[[], Any],
         telegram_fn: Callable[[str], Any] | None = None,
+        voice_fn: Callable[[str], Any] | None = None,
         tick_seconds: int = 60,
     ) -> None:
         self.store = store
@@ -358,6 +369,7 @@ class ProjectDigestScheduler:
         self.generate_fn = generate_fn
         self.ctx_factory = ctx_factory
         self.telegram_fn = telegram_fn
+        self.voice_fn = voice_fn
         self.tick_seconds = max(15, int(tick_seconds or 60))
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -431,6 +443,12 @@ class ProjectDigestScheduler:
                     "افتح زميل: مركز التحكم ← تقرير المشروع. "
                     "راجعته؟ اخفِه من هناك، أو ناقش أي مشكلة مع زميل من نفس التقرير."
                 )
+        except Exception:
+            pass
+        # Record 32h: a spoken voice note of the digest on the same owner chat.
+        try:
+            if self.voice_fn is not None:
+                self.voice_fn(digest_voice_text(title, body))
         except Exception:
             pass
         return row

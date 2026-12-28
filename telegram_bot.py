@@ -205,6 +205,16 @@ def convert_audio_to_wav16(audio_bytes: bytes, ext: str = ".ogg") -> bytes | Non
 
 def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, str]:
     _log = logging.getLogger(__name__)
+    # Record 32h: local on-device Arabic STT FIRST (airplane mode + privacy —
+    # the owner's voice never leaves the phone when a Vosk model is installed).
+    try:
+        from offline_stt import offline_transcribe
+
+        _txt, _how = offline_transcribe(audio_bytes, ext)
+        if _txt:
+            return _txt, _how
+    except Exception:
+        pass
     groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
     if groq_key:
         try:
