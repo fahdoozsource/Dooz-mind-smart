@@ -178,7 +178,7 @@ def handler(args, ctx):
         sample_tree = {
             "truncated": False,
             "tree": [
-                {"path": "config.py", "type": "blob", "size": 500},
+                {"path": "zimil/core/config.py", "type": "blob", "size": 500},
                 {"path": ".env", "type": "blob", "size": 40},
                 {"path": "node_modules/pkg/index.js", "type": "blob", "size": 100},
                 {"path": "tools", "type": "tree", "size": 0},
@@ -188,7 +188,7 @@ def handler(args, ctx):
             tree_res = self.registry.execute("github_repo_tree", {"repo": "exampleowner/Dooz-mind-smart", "branch": "main"}, ctx)
             self.assertTrue(tree_res["ok"])
             paths = [e["path"] for e in tree_res["entries"]]
-            self.assertIn("config.py", paths)
+            self.assertIn("zimil/core/config.py", paths)
             self.assertIn("tools", paths)
             self.assertNotIn(".env", paths)
             self.assertNotIn("node_modules/pkg/index.js", paths)

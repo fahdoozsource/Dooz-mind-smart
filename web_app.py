@@ -15,11 +15,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-import backup
-import config
-from auth import OWNER_SESSION_TTL_SECONDS, SESSION_COOKIE_NAME, AuthStore
-from web_routes_hub import handle_hub_delete, handle_hub_get, handle_hub_post
-from router_memory import (
+from zimil.ops import backup
+from zimil.core import config
+from zimil.ops.auth import OWNER_SESSION_TTL_SECONDS, SESSION_COOKIE_NAME, AuthStore
+from zimil.web.web_routes_hub import handle_hub_delete, handle_hub_get, handle_hub_post
+from zimil.memory.router_memory import (
     ChatStore,
     GenerationStopped,
     MemoryStore,
@@ -30,7 +30,7 @@ from router_memory import (
     synthesize_tts_gemini,
 )
 from tools import ToolContext, build_default_registry
-from zimil_suite import (
+from zimil.brain.zimil_suite import (
     HR_COACHING_TOOLS,
     PRACTICE_PLATFORMS,
     VOICE_PRESET_CATALOG,
@@ -70,18 +70,18 @@ from zimil_suite import (
     send_telegram_digest,
     set_relation_context,
 )
-from privacy_packs import (
+from zimil.core.privacy_packs import (
     build_workspace_snapshot_zip,
     compute_cost_tracker,
     get_live_file_activity,
 )
-from analyze_me import (
+from zimil.knowledge.analyze_me import (
     format_style_directive,
 )
-from shared_brain import (
+from zimil.brain.shared_brain import (
     format_shared_brain_hint,
 )
-from phone_actions import (
+from zimil.ops.phone_actions import (
     add_note,
     add_task,
     delete_note,
@@ -90,14 +90,14 @@ from phone_actions import (
     list_tasks,
     toggle_task,
 )
-from owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
-from owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
-from owner_biometrics import FaceProfileStore
-from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
-from rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
-from task_state import CheckpointStore
-from digest_reports import DigestStore, ProjectDigestScheduler, digest_lesson_payload
-from tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, catalog_install_fields, install_proposal
+from zimil.voice.owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
+from zimil.voice.owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
+from zimil.voice.owner_biometrics import FaceProfileStore
+from zimil.voice.voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
+from zimil.web.rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
+from zimil.ops.task_state import CheckpointStore
+from zimil.web.digest_reports import DigestStore, ProjectDigestScheduler, digest_lesson_payload
+from zimil.studio.tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, catalog_install_fields, install_proposal
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
@@ -195,7 +195,7 @@ def _verify_owner_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tu
             return "unavailable", 0.0
         import base64 as _b64
 
-        from telegram_bot import convert_audio_to_wav16
+        from zimil.web.telegram_bot import convert_audio_to_wav16
 
         raw = _b64.b64decode(str(audio_b64))
         wav = convert_audio_to_wav16(raw, ".ogg")
@@ -295,7 +295,7 @@ def _zimil_owner_telegram_voice(text: str) -> None:
     try:
         import os as _os_local
 
-        from telegram_bot import send_telegram_voice_bytes
+        from zimil.web.telegram_bot import send_telegram_voice_bytes
 
         tok = (_os_local.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
         chat = (_os_local.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
@@ -314,7 +314,7 @@ def _seed_private_repo_reminder(db_path) -> None:
     try:
         from datetime import date, timedelta
 
-        from sync_reminders import create_reminder, sync_reminders_since
+        from zimil.memory.sync_reminders import create_reminder, sync_reminders_since
 
         payload = sync_reminders_since(db_path, "owner", 0, include_deleted=True) or {}
         items = payload.get("items") or payload.get("reminders") or []
@@ -341,7 +341,7 @@ def _zimil_owner_telegram_ping(text: str) -> None:
     try:
         import os as _os_local
 
-        from telegram_bot import send_telegram_reply
+        from zimil.web.telegram_bot import send_telegram_reply
 
         tok = (_os_local.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
         chat = (_os_local.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
@@ -493,7 +493,7 @@ class DoozAppState:
             import os as _os_env
 
             if _os_env.environ.get("ZIMIL_THINK_LOOP", "1") != "0":
-                from think_loop import ProactiveThinker
+                from zimil.brain.think_loop import ProactiveThinker
 
                 self.thinker = ProactiveThinker(
                     db_path=self.memory.db_path,
@@ -1479,7 +1479,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/agents":
-                from agents import AGENT_ROSTER
+                from zimil.brain.agents import AGENT_ROSTER
                 counts = app_state.suite.agent_memory_counts()
                 enriched = [{**a, "memory_count": counts.get(a["id"], 0)} for a in AGENT_ROSTER]
                 self._send_json({"ok": True, "agents": enriched, "total": len(enriched), "votes": app_state.suite.list_peer_votes(10)})
@@ -1742,7 +1742,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/time":
-                from providers_extra import get_synced_time_info
+                from zimil.providers.providers_extra import get_synced_time_info
                 force = (query.get("force") or ["0"])[0] == "1"
                 self._send_json({"ok": True, **get_synced_time_info(force=force)})
                 return
@@ -1755,7 +1755,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/skills":
-                from providers_extra import list_installed_skills
+                from zimil.providers.providers_extra import list_installed_skills
                 self._send_json({
                     "ok": True,
                     "installed": list_installed_skills(config.SKILLS_DIR),
@@ -1869,7 +1869,7 @@ def make_handler(app_state: DoozAppState):
                 try:
                     import base64 as _b64
 
-                    from offline_stt import offline_status, offline_transcribe
+                    from zimil.voice.offline_stt import offline_status, offline_transcribe
 
                     _raw = _b64.b64decode(str(body.get("audio_b64") or ""), validate=False)
                     _ext = str(body.get("ext") or ".webm")
@@ -1925,14 +1925,14 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/telegram/webhook":
                 # Public sandboxed Telegram Bot webhook (text + FREE voice note transcription, read-only, zero tools)
                 import os as _os
-                from telegram_bot import (
+                from zimil.web.telegram_bot import (
                     extract_telegram_input,
                     get_chat_prefs,
                     handle_bot_command,
                     send_telegram_reply,
                     send_telegram_voice_bytes,
                 )
-                from provider_health import record_provider_call
+                from zimil.providers.provider_health import record_provider_call
                 expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
                 got_sec = str(self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
                 _wg_ok, _wg_err = _telegram_webhook_gate(expected_sec, got_sec, str(self.client_address[0] or ""))
@@ -1958,11 +1958,11 @@ def make_handler(app_state: DoozAppState):
                 # (when enrolled); typed text keeps the owner-chat rule. A
                 # proven stranger is refused out loud, never executed.
                 if parsed_tg.get("input_type") == "voice":
-                    from unified_commands import detect_guest_dictation as _detect_gdict
-                    from unified_commands import detect_guest_mode_phrase as _detect_gphrase
+                    from zimil.web.unified_commands import detect_guest_dictation as _detect_gdict
+                    from zimil.web.unified_commands import detect_guest_mode_phrase as _detect_gphrase
 
                     if _detect_gdict(txt_tg) or _detect_gphrase(txt_tg):
-                        from privacy_shield import is_owner_telegram as _is_owner_tg_early
+                        from zimil.core.privacy_shield import is_owner_telegram as _is_owner_tg_early
 
                         _v_dec, _v_score = _verify_owner_voice_b64(
                             app_state, self._canonical_owner_id(), str(parsed_tg.get("audio_b64") or "")
@@ -1978,7 +1978,7 @@ def make_handler(app_state: DoozAppState):
                             send_telegram_reply(tok_tg, chat_id_tg, _refuse2)
                             self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "unverified", "reply": _refuse2})
                             return
-                        from unified_commands import handle_unified_command as _huc_guest
+                        from zimil.web.unified_commands import handle_unified_command as _huc_guest
 
                         _gres = _huc_guest(
                             txt_tg,
@@ -2011,7 +2011,7 @@ def make_handler(app_state: DoozAppState):
                 # any text is answered freely; a voice note wakes ZiMiL ONLY on the
                 # 2 strict phrases («رد يا زميل» / «بقول لك يا زميل»), otherwise silent.
                 if parsed_tg.get("input_type") == "voice":
-                    from wake_intent import evaluate_wake_intent
+                    from zimil.voice.wake_intent import evaluate_wake_intent
                     wv_tg = evaluate_wake_intent(txt_tg)
                     if not wv_tg.get("should_reply"):
                         self._send_json({"ok": True, "ignored": True, "input_type": "voice", "wake": "silenced"})
@@ -2022,10 +2022,10 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "reply": ack_tg, "wake": "ack"})
                         return
                     txt_tg = str(wv_tg.get("command_tail") or txt_tg)[:600]
-                from privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
-                from greeting_engine import format_turn_reply
-                from quota_guard import record_and_check_quota
-                from conversation_memory import (
+                from zimil.core.privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
+                from zimil.voice.greeting_engine import format_turn_reply
+                from zimil.ops.quota_guard import record_and_check_quota
+                from zimil.memory.conversation_memory import (
                     consume_pending_confirmation,
                     get_history,
                     maybe_set_pending_action,
@@ -2037,8 +2037,8 @@ def make_handler(app_state: DoozAppState):
                 # conversation — long before the voice lock becomes a primary factor.
                 if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
                     try:
-                        from telegram_bot import convert_audio_to_wav16
-                        from voice_guard import classify_voice_state
+                        from zimil.web.telegram_bot import convert_audio_to_wav16
+                        from zimil.voice.voice_guard import classify_voice_state
 
                         _raw = base64.b64decode(str(parsed_tg["audio_b64"]))
                         _wav = convert_audio_to_wav16(_raw, ".ogg")
@@ -2117,7 +2117,7 @@ def make_handler(app_state: DoozAppState):
                 if parsed_tg.get("input_type") == "voice":
                     reply_tg = f"🎙️ سمعتك: «{txt_tg[:140]}»\n\n{reply_tg}"[:3800]
                 try:
-                    from offline_vault import record_vault_entry
+                    from zimil.memory.offline_vault import record_vault_entry
                     record_vault_entry("telegram_" + parsed_tg.get("input_type", "text"), txt_tg, reply_tg, source=src_tg, vault_path=app_state.memory.db_path.parent / "learning_vault.jsonl")
                 except Exception:
                     pass
@@ -2175,9 +2175,9 @@ def make_handler(app_state: DoozAppState):
                         return
                     bucket.append(now_ts)
                     _GUEST_RATE_BUCKETS[client_ip] = bucket
-                from privacy_shield import enforce_public_privacy, guard_identity_reply
-                from greeting_engine import format_turn_reply
-                from quota_guard import record_and_check_quota
+                from zimil.core.privacy_shield import enforce_public_privacy, guard_identity_reply
+                from zimil.voice.greeting_engine import format_turn_reply
+                from zimil.ops.quota_guard import record_and_check_quota
                 guarded_g = guard_identity_reply(msg, client_ip, app_state.memory.db_path, is_owner=False)
                 if guarded_g is not None:
                     self._send_json({"ok": True, "reply": guarded_g, "source": "privacy-shield", "latency_ms": 0})
@@ -3366,7 +3366,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "فحص الرادار متاح للمالك فقط."}, 403)
                     return
-                from providers_extra import scan_free_models_radar
+                from zimil.providers.providers_extra import scan_free_models_radar
                 known = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
                 scan = scan_free_models_radar(existing_ids=known)
                 cands = []
@@ -3429,7 +3429,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "اختبار النماذج متاح للمالك فقط."}, 403)
                     return
-                from providers_extra import ping_model_quick
+                from zimil.providers.providers_extra import ping_model_quick
                 mid = str(body.get("id") or "").strip()
                 if not mid:
                     self._send_json({"ok": False, "error": "اختر نموذجاً أولاً."}, 400)
@@ -4021,7 +4021,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "تثبيت الأدوات من الكتالوج للمالك فقط."}, 403)
                     return
                 try:
-                    from tool_catalog import build_catalog as _bc
+                    from zimil.studio.tool_catalog import build_catalog as _bc
 
                     _tid = str(body.get("tool_id") or body.get("id") or "").strip()
                     _cat = _bc(app_state.registry.list_tools())
@@ -4070,7 +4070,7 @@ def make_handler(app_state: DoozAppState):
                         _cap = 4_000_000 if str(_m.get("kind")) == "video" else 2_000_000
                         if str(_m.get("kind")) in ("image", "video") and len(_vision_parts) < 2 and _media_path.stat().st_size <= _cap:
                             try:
-                                from providers_extra import analyze_media_gemini
+                                from zimil.providers.providers_extra import analyze_media_gemini
 
                                 _ans = analyze_media_gemini(
                                     "ده مرفق في شكوى مستخدم على رد ذكاء اصطناعي. صِف بدقة بالعربية: إيه اللي ظاهر، وفين الغلط أو المشكلة بالظبط؟",
@@ -4128,7 +4128,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "كتالوج الأدوات الكامل متاح للمالك فقط."}, 403)
                     return
                 try:
-                    from tool_catalog import build_catalog
+                    from zimil.studio.tool_catalog import build_catalog
 
                     self._send_json({"ok": True, "catalog": build_catalog(app_state.registry.list_tools())})
                 except Exception as exc:
@@ -4255,7 +4255,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تثبيت المهارات متاح للمالك فقط."}, 403)
                     return
-                from providers_extra import inspect_and_install_github_skill, list_installed_skills
+                from zimil.providers.providers_extra import inspect_and_install_github_skill, list_installed_skills
                 repo_str = str(body.get("repo") or "").strip()
                 res_sk = inspect_and_install_github_skill(repo_str, skills_dir=config.SKILLS_DIR)
                 self._send_json({**res_sk, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if res_sk.get("ok") else 400)
@@ -4265,7 +4265,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "إدارة المهارات متاحة للمالك فقط."}, 403)
                     return
-                from providers_extra import list_installed_skills, set_skill_enabled
+                from zimil.providers.providers_extra import list_installed_skills, set_skill_enabled
                 ok_t = set_skill_enabled(str(body.get("id") or ""), bool(body.get("enabled", True)), skills_dir=config.SKILLS_DIR)
                 self._send_json({"ok": ok_t, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if ok_t else 404)
                 return
@@ -4274,13 +4274,13 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "حذف المهارات متاح للمالك فقط."}, 403)
                     return
-                from providers_extra import delete_installed_skill, list_installed_skills
+                from zimil.providers.providers_extra import delete_installed_skill, list_installed_skills
                 ok_d = delete_installed_skill(str(body.get("id") or ""), skills_dir=config.SKILLS_DIR)
                 self._send_json({"ok": ok_d, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if ok_d else 404)
                 return
 
             if path == "/api/image/generate":
-                from providers_extra import generate_image_cloudflare
+                from zimil.providers.providers_extra import generate_image_cloudflare
                 prompt_img = str(body.get("prompt") or "").strip()
                 if not prompt_img:
                     self._send_json({"ok": False, "error": "اكتب وصف الصورة المطلوبة أولاً."}, 400)
@@ -4318,7 +4318,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/media/analyze":
-                from providers_extra import analyze_media_gemini
+                from zimil.providers.providers_extra import analyze_media_gemini
                 prompt_m = str(body.get("prompt") or "حلّل هذا المرفق بدقة وبالعربية.").strip()
                 youtube_url = str(body.get("youtube_url") or "").strip()
                 mime_type = str(body.get("mime_type") or "").strip()

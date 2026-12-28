@@ -42,9 +42,9 @@ def _read(path: Path) -> str:
 
 
 def current_version(root: Path = ROOT) -> str:
-    m = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', _read(root / "config.py"))
+    m = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', _read(root / "zimil" / "core" / "config.py"))
     if not m:
-        raise SystemExit("APP_VERSION not found in config.py")
+        raise SystemExit("APP_VERSION not found in zimil/core/config.py")
     return m.group(1)
 
 
@@ -81,7 +81,7 @@ def bump(root: Path, new_version: str) -> list[str]:
     v = new_version
     changed: list[str] = []
     jobs: list[tuple[Path, list[tuple[str, str]]]] = [
-        (root / "config.py", [(r'(APP_VERSION\s*=\s*")[^"]+"', r"\g<1>" + v + '"')]),
+        (root / "zimil" / "core" / "config.py", [(r'(APP_VERSION\s*=\s*")[^"]+"', r"\g<1>" + v + '"')]),
         (
             root / "ui" / "sw.js",
             [

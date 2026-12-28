@@ -31,13 +31,13 @@ class TestVersionRule(unittest.TestCase):
     def test_version_unified_everywhere(self) -> None:
         bump = _load_bump()
         spots = bump.collect_versions()
-        self.assertEqual(spots["config"], "2.7.1")
+        self.assertEqual(spots["config"], "2.7.2")
         for name, val in spots.items():
-            self.assertEqual(val, "2.7.1", f"version drift at {name}: {val}")
+            self.assertEqual(val, "2.7.2", f"version drift at {name}: {val}")
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
         self.assertIn("zimil-v2.7.2", sw)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("?v=2.7.1", idx)
+        self.assertIn("?v=2.7.2", idx)
         self.assertNotIn("?v=2.6.0", idx)
         self.assertNotIn("?v=2.6.11", idx)
 
@@ -180,7 +180,7 @@ class TestBubbleAndDigestWiring(unittest.TestCase):
         self.assertIn("ZimilBubbleService", wf)
         self.assertIn("SYSTEM_ALERT_WINDOW", wf)
         self.assertIn("ZimilBubbleAlias", wf)
-        dg = Path("digest_reports.py").read_text(encoding="utf-8")
+        dg = Path("zimil/web/digest_reports.py").read_text(encoding="utf-8")
         self.assertIn("telegram_fn", dg)
         self.assertIn("def digest_lesson_payload", dg)
 

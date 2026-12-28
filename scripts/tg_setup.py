@@ -182,7 +182,7 @@ def main() -> int:
     (ROOT / "data" / ".last_tunnel_url").write_text(base_url.rstrip("/") + "\n", encoding="utf-8")
 
     # Register slash commands menu automatically
-    from telegram_bot import BOT_COMMANDS
+    from zimil.web.telegram_bot import BOT_COMMANDS
     _tg_call(token, "setMyCommands", {"commands": BOT_COMMANDS})
 
     if not quiet:

@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-import config
+from zimil.core import config
 from tools.registry import ToolContext, ToolDefinition, ToolRegistry
 
 _ALLOWED_BIN_OPS: dict[type[ast.operator], Any] = {
@@ -801,7 +801,7 @@ def _tool_owner_notify(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]
 
 
 def _tool_web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    from providers_extra import safe_web_search
+    from zimil.providers.providers_extra import safe_web_search
 
     return safe_web_search(str(args.get("query") or ""), max_results=5)
 
@@ -1619,7 +1619,7 @@ def _tool_research_books(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     corroborate across independent sources, detect conflicts, run the five
     verification passes; verified consensus is saved as knowledge (owner
     only), everything else is queued as candidate lessons for review."""
-    import book_brain
+    from zimil.knowledge import book_brain
 
     query = str(args.get("query") or args.get("topic") or "").strip()
     if len(query) < 3:
@@ -1650,7 +1650,7 @@ def _tool_research_books(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
 def _tool_knowledge_coverage(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Record 32h: which knowledge fields already have verified book-brain
     knowledge, and which fields still need research (none may be forgotten)."""
-    import book_brain
+    from zimil.knowledge import book_brain
 
     if ctx.memory_api is None:
         return {"ok": False, "error": "الذاكرة غير متاحة في هذا السياق."}
@@ -1661,7 +1661,7 @@ def _tool_knowledge_coverage(args: dict[str, Any], ctx: ToolContext) -> dict[str
 
 def _tool_offline_stt_status(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Record 32h: is on-device (airplane-mode) Arabic dictation ready?"""
-    from offline_stt import offline_status
+    from zimil.voice.offline_stt import offline_status
 
     st = offline_status()
     return {
@@ -1680,7 +1680,7 @@ def _tool_offline_stt_status(args: dict[str, Any], ctx: ToolContext) -> dict[str
 def _tool_hunter_draft(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Record 32h «الصيّاد»: prepare ONE personalised outreach draft and save
     it as a candidate for the owner's approval. NEVER sends anything."""
-    from hunter import hunter_draft
+    from zimil.ops.hunter import hunter_draft
 
     target = {
         "name": args.get("target_name") or args.get("company") or "",
@@ -2180,7 +2180,7 @@ def _tool_lecture_to_questions(args: dict[str, Any], _ctx: ToolContext) -> dict[
 
 
 def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
-    from providers_extra import generate_image_cloudflare
+    from zimil.providers.providers_extra import generate_image_cloudflare
 
     prompt_img = str(args.get("prompt") or "").strip()
     if not prompt_img:
@@ -2199,7 +2199,7 @@ def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
         return {"ok": False, "error": str(exc)}
 
 def _tool_generate_video(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
-    from zimil_suite import generate_video_storyboard
+    from zimil.brain.zimil_suite import generate_video_storyboard
 
     prompt_v = str(args.get("prompt") or "").strip()
     dur = int(args.get("duration_sec") or 5)

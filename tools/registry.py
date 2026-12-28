@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-import config
+from zimil.core import config
 
 VALID_PERMISSIONS = ("read_only", "workspace_write", "shell_confirm")
 
