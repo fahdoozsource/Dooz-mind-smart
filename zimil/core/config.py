@@ -22,7 +22,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.7.7"
+APP_VERSION = "2.7.8"
 
 # Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
 BRAND_THEME = {
@@ -678,8 +678,15 @@ AGENT_MODEL_PREFERENCES: dict[str, str] = {
 
 
 def agent_model_preference(agent_id: str) -> str:
-    """Record 36: the preferred model for one agent office (env override
-    ZIMIL_AGENT_MODELS JSON wins over the built-in specialty defaults)."""
+    """Record 36/40: the preferred model for one agent office.
+
+    Plain meaning for the owner: each office (agent) has a favorite AI
+    model. The environment variable ZIMIL_AGENT_MODELS is a JSON override,
+    e.g. ZIMIL_AGENT_MODELS='{"engineer":"deepseek-chat"}' means "let the
+    Engineer office always use deepseek-chat instead of its default".
+    Record 40: partner offices («...2» / «X المساعد») inherit their base
+    office's model when they have no entry of their own, so a partner
+    always works with a sensible model too."""
     aid = str(agent_id or "").strip().lower()
     if not aid:
         return ""
@@ -693,7 +700,15 @@ def agent_model_preference(agent_id: str) -> str:
                     return hit
         except Exception:
             pass
-    return str(AGENT_MODEL_PREFERENCES.get(aid) or "").strip()
+    hit = str(AGENT_MODEL_PREFERENCES.get(aid) or "").strip()
+    if hit:
+        return hit
+    # Record 40: partner offices inherit the base office's model.
+    if aid.endswith("2"):
+        base_hit = str(AGENT_MODEL_PREFERENCES.get(aid[:-1]) or "").strip()
+        if base_hit:
+            return base_hit
+    return ""
 
 
 def build_available_models(custom_models: list[dict[str, str]] | None = None) -> list[dict[str, str]]:

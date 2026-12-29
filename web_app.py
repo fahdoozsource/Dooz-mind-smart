@@ -402,6 +402,29 @@ def _seed_master_knowledge(memory) -> int:
     return saved
 
 
+def _zimil_owner_digest_voice(text: str) -> None:
+    """Record 32h/40: spoken digest voice note.
+
+    Telegram: env-gated voice message to the owner chat (as before).
+    Browser/app: a bell notification carrying the spoken text appears in
+    the owner room and the UI reads it aloud with the device voice, so the
+    periodic report is heard on every surface, not only Telegram."""
+    _spoken = str(text or "").strip()
+    if _spoken:
+        try:
+            _state = globals().get("app_state")
+            if _state is not None:
+                _state.notify.create(
+                    title="🗞️ تقرير المشروع الدوري (صوتي)",
+                    body=_spoken,
+                    kind="digest-voice",
+                    chat_id="owner-digest",
+                )
+        except Exception:
+            pass
+    _zimil_owner_telegram_voice(_spoken)
+
+
 def _zimil_owner_telegram_voice(text: str) -> None:
     """Record 32h: spoken digest voice note to the owner chat (env-gated)."""
     try:
@@ -1034,7 +1057,7 @@ class DoozAppState:
                     assistant_name=self.auth.assistant_name("owner"),
                 ),
                 telegram_fn=lambda _txt: _zimil_owner_telegram_ping(_txt),
-                voice_fn=lambda _txt: _zimil_owner_telegram_voice(_txt),
+                voice_fn=lambda _txt: _zimil_owner_digest_voice(_txt),
                 daily_fn=lambda: _zimil_daily_jobs(self),
             )
             if _os_env.environ.get("ZIMIL_DIGEST", "1") != "0":
@@ -1454,7 +1477,7 @@ def make_handler(app_state: DoozAppState):
                 return False
             p = path or ""
             if (
-                p in ("/api/auth/status", "/api/auth/logout", "/api/auth/guest", "/api/health", "/health/mind", "/api/auth/login", "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-code", "/api/auth/password-reset", "/api/auth/password-reset/confirm")
+                p in ("/api/auth/status", "/api/auth/logout", "/api/auth/guest", "/api/health", "/health/mind", "/health/ping", "/api/auth/login", "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-code", "/api/auth/password-reset", "/api/auth/password-reset/confirm")
                 or p.startswith("/api/auth/biometric/")
             ):
                 return False
@@ -1787,11 +1810,20 @@ def make_handler(app_state: DoozAppState):
                         "download_url": "/api/app/download",
                         "update_url": (
                             (os.environ.get("ZIMIL_APP_DOWNLOAD_URL") or os.environ.get("ZIMIL_APK_URL") or "").strip()
-                            or "https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest/download/ZiMiL.apk"
+                            or f"https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest/download/ZiMiL-v{config.APP_VERSION}.apk"
                         ),
+                        "update_url_fallback": "https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest/download/ZiMiL.apk",
                         "note": "الرابط ده بيودّي دايماً لأحدث نسخة منشورة — يتحدث ذاتياً مع كل إصدار (قاعدة صارمة 20).",
                     }
                 )
+                return
+
+            if path == "/health/ping":
+                # Record 40: ultra-light liveness probe for the UI poll.
+                # /health/mind does stats/provider scans and can take
+                # seconds on a busy phone; a slow probe must never make a
+                # working server look dead (false "server off" banner).
+                self._send_json({"status": "ok", "version": config.APP_VERSION})
                 return
 
             if path == "/health/mind":
@@ -2102,9 +2134,18 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/agents":
-                from zimil.brain.agents import AGENT_ROSTER
+                from zimil.brain.agents import AGENT_ROSTER, PARTNER_ROSTER
                 counts = app_state.suite.agent_memory_counts()
-                enriched = [{**a, "memory_count": counts.get(a["id"], 0)} for a in AGENT_ROSTER]
+                # Record 40: partners are listed right after their office
+                # («مساعد» = same-specialty partner, alternating under load).
+                roster40 = []
+                _partner_by_base = {a["id"][:-1]: a for a in PARTNER_ROSTER}
+                for _a in AGENT_ROSTER:
+                    roster40.append(_a)
+                    _pw = _partner_by_base.get(_a["id"])
+                    if _pw:
+                        roster40.append({**_pw, "partner_of": _a["id"]})
+                enriched = [{**a, "memory_count": counts.get(a["id"], 0)} for a in roster40]
                 self._send_json({"ok": True, "agents": enriched, "total": len(enriched), "votes": app_state.suite.list_peer_votes(10)})
                 return
 
@@ -5659,6 +5700,7 @@ def create_server(
 ) -> tuple[ThreadingHTTPServer, DoozAppState]:
     """Instantiate a configured ThreadingHTTPServer ready for run or testing."""
     app_state = DoozAppState(data_dir=data_dir, load_env=load_env)
+    globals()["app_state"] = app_state  # Record 40: module-level helpers (digest voice) resolve state from here
     bind_host = host if host is not None else config.get_host()
     bind_port = port if port is not None else config.get_port()
     server = ThreadingHTTPServer((bind_host, bind_port), make_handler(app_state))

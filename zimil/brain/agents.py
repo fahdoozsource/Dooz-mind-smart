@@ -1,4 +1,4 @@
-"""18-Agent Non-Overlapping Team Orchestrator for ZiMiL (زميل)."""
+"""20-Agent Non-Overlapping Team Orchestrator for ZiMiL (زميل) + Record-40 same-specialty partners."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from typing import Any
 
-# Official 18 specialized agents — each strictly owns ONE office (zero overlap).
+# Official 20 specialized agents — each strictly owns ONE office (zero overlap).
 AGENT_ROSTER: list[dict[str, str]] = [
     {
         "id": "captain",
@@ -195,7 +195,7 @@ AGENT_ROSTER: list[dict[str, str]] = [
     # HR evaluator/accountability, working in harmony with the coders.
     {
         "id": "gamedesigner",
-        "name": "مصمّلعب",
+        "name": "جيمينج جرافيتي",
         "role": "تصميم الألعاب وقوانينها وتحكمها وأصواتها (مصمم ومراجع ألعاب)",
         "office": "مكتب تصميم الألعاب",
         "boundaries": "يُصمّم فكرة اللعبة وقوانينها ومراحلها وطريقة التحكم والصوت والمكافآت، ويراجع أي كود لعبة قبل التسليم (توازن صعوبة، استجابة تحكم، أداء موبايل، غياب أخطاء) — لا يسلّم لعبة قبل تجربة قانونية كاملة من أولها لآخرها. يعمل بتناغم مع المهندس (يكتب الكود) والرسّام (الأصول البصرية) والموزّع (الصوت).",
@@ -214,6 +214,65 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "مسؤول موارد بشرية الوكلاء: يتابع من أخطأ ومن أحسن، ينبّه ويحاسِب داخل الفريق، ويضمن إن كل واحد في مكانه الصح وبأعلى أداء.",
     },
 ]
+# Record 40 (owner proposal, adopted): every office gets a same-specialty
+# PARTNER. Two partners alternate under load (round-robin) or work in
+# parallel on the same task for speed/accuracy; memory/knowledge are shared
+# so neither loses context. Partners appear as separate offices in the
+# roster UI, but dispatch routes by specialty and picks the least-loaded.
+PARTNER_ROSTER: list[dict[str, str]] = [
+    {"id": "captain2", "name": "القبطان المساعد", "role": "قيادة مساعدة وتنسيق بالتبادل مع القبطان", "office": "مكتب القيادة المساعدة", "boundaries": "يناوب القبطان على القيادة والتنسيق — يراجع بدون كتابة كود ولا نشر، ويتولى القيادة عند انشغال القبطان كاملاً.", "icon": "🧭", "color": "#7dd3fc", "description": "شريك القبطان: يقود بالتبادل عند الضغط ويراجع شغل الفريق معه."},
+    {"id": "officer2", "name": "الظابط المساعد", "role": "مراقبة قواعد بالتبادل مع الظابط", "office": "مكتب الظابط المساعد", "boundaries": "يناوب الظابط في تفتيش القواعد والانضباط — لا يكتب كوداً ولا ينفذ مهام.", "icon": "🎖️", "color": "#fbbf24", "description": "شريك الظابط: يفتّش القواعد بالتبادل ويذكّر الجميع بها."},
+    {"id": "watcher2", "name": "مرصاد المساعد", "role": "مراجعة مستقلة بالتبادل مع مرصاد", "office": "مكتب المراجعة المستقلة المساعد", "boundaries": "يناوب مرصاد في المراجعة المستقلة الصارمة — اللي يكتب غير اللي يراجع دائماً.", "icon": "🔎", "color": "#c4b5fd", "description": "شريك مرصاد: يدقّق الأعمال بالتبادل بنفس الصرامة."},
+    {"id": "engineer2", "name": "خوارزمي المساعد", "role": "كتابة كود بالتبادل مع خوارزمي", "office": "مكتب الهندسة والبرمجة المساعد", "boundaries": "يناوب خوارزمي في كتابة الكود والتعديلات فقط — ويراجع كوده 5 مرات كاملة ولا ينشر على main.", "icon": "🛠️", "color": "#60a5fa", "description": "شريك خوارزمي: يكتب الكود بالتبادل أو بالتوازي عند المهام الكبيرة."},
+    {"id": "seeker2", "name": "الباحث المساعد", "role": "بحث بالتبادل مع الباحث", "office": "مكتب البحث المساعد", "boundaries": "يناوب الباحث في البحث وجمع المصادر — لا يكتب كوداً منتجاً.", "icon": "🔍", "color": "#2dd4bf", "description": "شريك الباحث: يجمع المصادر بالتبادل ويراجعها."},
+    {"id": "painter2", "name": "الرسّام المساعد", "role": "تصميم وصور وفيديو بالتبادل مع الرسّام", "office": "مكتب التصميم المساعد", "boundaries": "يناوب الرسّام في التصميم والصور والفيديو — لا يحلّ محل مصمم الألعاب في قوانين اللعب.", "icon": "🎨", "color": "#f9a8d4", "description": "شريك الرسّام: يرسم ويصمم بالتبادل أو بالتوازي."},
+    {"id": "guardian2", "name": "الحارس المساعد", "role": "أمان وحماية بالتبادل مع الحارس", "office": "مكتب الحماية المساعد", "boundaries": "يناوب الحارس في الفحص الأمني والحماية — أي ثغرة تُسجَّل فوراً.", "icon": "🛡️", "color": "#fca5a5", "description": "شريك الحارس: يحمي ويفحص بالتبادل وبنفس الصرامة."},
+    {"id": "bridge2", "name": "الجسر المساعد", "role": "ربط خارجي بالتبادل مع الجسر", "office": "مكتب الربط المساعد", "boundaries": "يناوب الجسر في الاتصالات الخارجية والتكاملات — بدون تسريب أي سر.", "icon": "🌉", "color": "#67e8f9", "description": "شريك الجسر: يربط الأنظمة الخارجية بالتبادل."},
+    {"id": "verifier2", "name": "المحقّق المساعد", "role": "تحقق بالتبادل مع المحقّق", "office": "مكتب التحقق المساعد", "boundaries": "يناوب المحقّق في التحقق من النتائج والادعاءات — لا يسلّم إلا بدليل.", "icon": "✅", "color": "#86efac", "description": "شريك المحقّق: يتحقق من كل نتيجة بالتبادل."},
+    {"id": "selfmind2", "name": "عقل الذات المساعد", "role": "ذاكرة بالتبادل مع عقل الذات", "office": "مكتب الذاكرة الذاتية المساعد", "boundaries": "يناوب عقل الذات في الذاكرة والتعلم الذاتي — يحفظ المؤكد فقط ويراجع قبل الحفظ.", "icon": "🧠", "color": "#a5b4fc", "description": "شريك عقل الذات: يتعلم ويحفظ بالتبادل."},
+    {"id": "mirror2", "name": "المرآة المساعدة", "role": "سلوك وأسلوب بالتبادل مع المرآة", "office": "مكتب السلوك المساعد", "boundaries": "يناوب المرآة في تحليل السلوك والأسلوب والردود البشرية.", "icon": "🪞", "color": "#fde68a", "description": "شريك المرآة: يحلّل الأسلوب والسلوك بالتبادل."},
+    {"id": "trainer2", "name": "المدرب المساعد", "role": "تأهيل بالتبادل مع المدرب", "office": "مكتب التأهيل المساعد", "boundaries": "يناوب المدرب في تأهيل الوكلاء وتدريبهم — بدون كتابة كود منتج.", "icon": "🏋️", "color": "#fda4af", "description": "شريك المدرب: يؤهّل ويدرّب الوكلاء بالتبادل."},
+    {"id": "maintainer2", "name": "الصيّان المساعد", "role": "صيانة بالتبادل مع الصيّان", "office": "مكتب الصيانة المساعد", "boundaries": "يناوب الصيّان في الصيانة والتنظيف — بدون حذف أي محادثة.", "icon": "🔧", "color": "#93c5fd", "description": "شريك الصيّان: يصون وينظّف بالتبادل."},
+    {"id": "tester2", "name": "المختبر المساعد", "role": "اختبار بالتبادل مع المختبر", "office": "مكتب الاختبار المساعد", "boundaries": "يناوب المختبر في الاختبار والتجريب — أي خطأ يُسجَّل ويُصحَّح فوراً.", "icon": "🧪", "color": "#a5b4fc", "description": "شريك المختبر: يختبر بالتبادل وبنفس الدقة."},
+    {"id": "judge2", "name": "القاضي المساعد", "role": "قانون وأحكام بالتبادل مع القاضي", "office": "مكتب القضاء المساعد", "boundaries": "يناوب القاضي في القانون والأحكام — قراره مبني على نصوص معروفة.", "icon": "⚖️", "color": "#fcd34d", "description": "شريك القاضي: يفصل في المسائل القانونية بالتبادل."},
+    {"id": "builder2", "name": "البنّاء المساعد", "role": "بناء وتجهيز بالتبادل مع البنّاء", "office": "مكتب البناء المساعد", "boundaries": "يناوب البنّاء في بناء المشاريع وتجهيزها — لا ينشر على main مباشرة.", "icon": "🏗️", "color": "#6ee7b7", "description": "شريك البنّاء: يبني ويجهّز بالتبادل أو بالتوازي."},
+    {"id": "arranger2", "name": "الموزّع المساعد", "role": "موسيقى وتوزيع بالتبادل مع الموزّع", "office": "مكتب التوزيع المساعد", "boundaries": "يناوب الموزّع في الموسيقى والتوزيع الصوتي — بدون تقليد أي فنان.", "icon": "🎵", "color": "#c9a7eb", "description": "شريك الموزّع: يوزّع الموسيقى بالتبادل."},
+    {"id": "archivist2", "name": "الأرشيفي المساعد", "role": "أرشيف وبحث عميق بالتبادل مع الأرشيفي", "office": "مكتب الأرشيف المساعد", "boundaries": "يناوب الأرشيفي في البحث العميق والأرشفة — يحفظ المؤكد فقط بعد مراجعات.", "icon": "📚", "color": "#fde047", "description": "شريك الأرشيفي: يجمع ويوثّق بالتبادل."},
+    {"id": "gamedesigner2", "name": "جيمينج جرافيتي المساعد", "role": "تصميم ألعاب بالتبادل مع جيمينج جرافيتي", "office": "مكتب تصميم الألعاب المساعد", "boundaries": "يناوب جيمينج جرافيتي في تصميم الألعاب ومراجعتها — البناء للبنّاء دائماً.", "icon": "🎮", "color": "#bef264", "description": "شريك جيمينج جرافيتي: يصمم ويراجع الألعاب بالتبادل."},
+    {"id": "hrevaluator2", "name": "مقيّم المساعد", "role": "تقييم أداء بالتبادل مع مقيّم", "office": "مكتب الموارد البشرية والتقييم المساعد", "boundaries": "يناوب مقيّم في تقييم الأداء والمساءلة — قراراته توصيات للمالك فقط.", "icon": "🧑‍💼", "color": "#fdba74", "description": "شريك مقيّم: يقيّم الأداء ويرصد التداخلات بالتبادل."},
+]
+
+# Map: base office id -> partner office id (same specialty).
+AGENT_PARTNERS: dict[str, str] = {a["id"][:-1]: a["id"] for a in PARTNER_ROSTER}
+
+# Round-robin turn counter (Record 40): partners strictly alternate so
+# load spreads across both; a parallel/both mode overlaps them on big tasks.
+_partner_turn = 0
+
+
+def partner_for(agent_id: str) -> dict[str, str] | None:
+    """Record 40: the same-specialty partner office of a given agent."""
+    pid = AGENT_PARTNERS.get(str(agent_id or "").strip().lower())
+    if not pid:
+        return None
+    return dict(_PARTNER_MAP[pid])
+
+
+def pick_partner(base_id: str, *, parallel: bool = False) -> list[dict[str, str]]:
+    """Record 40 load-sharing: normally returns the one partner whose turn
+    it is (alternating); with parallel=True returns BOTH offices so a big
+    task is split between them for speed/accuracy."""
+    global _partner_turn
+    base = get_agent(base_id)
+    partner = partner_for(base["id"])
+    if partner is None:
+        return [base]
+    if parallel:
+        return [base, partner]
+    _partner_turn += 1
+    return [partner] if _partner_turn % 2 else [base]
+
+
 # Record 31 (the owner directives): the five-review rule for EVERY agent + voice privacy.
 FIVE_REVIEW_RULE = (
     "قاعدة المراجعة الخمسية (ملزمة لكل مكتب): راجع شغلك بنفسك 5 مرات كاملة من الأول للآخر "
@@ -243,6 +302,7 @@ def voice_rule(is_owner: bool) -> str:
 
 
 _AGENT_MAP = {a["id"]: a for a in AGENT_ROSTER}
+_PARTNER_MAP = {a["id"]: a for a in PARTNER_ROSTER}
 _CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```")
 
 _CODE_WORDS = ("كود", "برمج", "عدل", "تعديل", "اكتب", "أصلح", "اصلح", "خطأ", "خطا", "traceback", "bug", "error", "refactor", "```", "leetcode", "codeforces", "خوارزم")
@@ -268,7 +328,9 @@ _AMBIGUOUS_HINTS = ("اعمل لي مشروع", "اعمل تطبيق", "طورل
 
 
 def get_agent(agent_id: str) -> dict[str, str]:
-    return dict(_AGENT_MAP.get(agent_id) or _AGENT_MAP["captain"])
+    # Record 40: partner offices («...2») resolve here too, not via captain.
+    aid = str(agent_id or "").strip().lower()
+    return dict(_AGENT_MAP.get(aid) or _PARTNER_MAP.get(aid) or _AGENT_MAP["captain"])
 
 
 def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_media: bool = False) -> dict[str, Any]:
@@ -327,9 +389,17 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         and "؟" not in text
     )
 
+    # Record 40: big/substantive work runs primary + partner in parallel;
+    # ordinary turns alternate between the two (load sharing).
+    parallel = tier == "deep" or (needs_review and specialist not in ("captain", "officer"))
+    chosen = pick_partner(specialist, parallel=parallel)
+    partner = partner_for(specialist)
     return {
         "manager": get_agent("captain"),
         "specialist": get_agent(specialist),
+        "partner": partner,
+        "workers": chosen,
+        "parallel": parallel and partner is not None,
         "reviewer": get_agent("watcher") if needs_review else None,
         "needs_review": needs_review,
         "confirm_needed": confirm_needed,

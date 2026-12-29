@@ -1588,7 +1588,7 @@
       }
       function zimilHealthFailed() {
         zimilHealthFailures = Math.min(zimilHealthFailures + 1, 99);
-        if (zimilHealthFailures >= 2) {
+        if (zimilHealthFailures >= 4) {
           el('mode-label').textContent = 'غير متصل';
           zimilShowOfflineBanner(true);
         }
@@ -1617,6 +1617,33 @@
       window.addEventListener('online', () => { zimilHealthFailures = 0; loadHealth(); zimilSyncPack(); setTimeout(() => { if (zimilOutboxRead().length) zimilFlushOutbox(); }, 800); });
       setInterval(() => { if (navigator.onLine && !state.sending && zimilOutboxRead().length) zimilFlushOutbox(); }, 30000);
       setInterval(() => { if (document.visibilityState !== 'hidden') loadHealth(); }, 15000);
+      // Record 40 ROOT FIX — false "server off" banner: the full health
+      // payload (/health/mind) scans providers and can take seconds on a
+      // busy phone, so a slow-but-working server used to look dead. Now:
+      // (1) a dedicated ultra-light /health/ping drives the online/offline
+      // state, (2) a 4s ping timeout, (3) the banner needs FOUR straight
+      // failures (~60s of real silence) before it can ever appear, and
+      // (4) any success hides it immediately.
+      async function zimilPing() {
+        if (zimilHealthInFlight) return;
+        zimilHealthInFlight = true;
+        const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), 4000) : null;
+        try {
+          const opts = { cache: 'no-store' };
+          if (ctl) opts.signal = ctl.signal;
+          const res = await fetch('/health/ping', opts);
+          if (res.ok) { zimilHealthOk(); return; }
+          zimilHealthFailed();
+        } catch (_) { zimilHealthFailed(); }
+        finally {
+          if (timer) clearTimeout(timer);
+          zimilHealthInFlight = false;
+        }
+      }
+      setInterval(() => {
+        if (document.visibilityState !== 'hidden' && navigator.onLine) zimilPing();
+      }, 15000);
       setInterval(zimilSyncPack, 5 * 60 * 1000);
       zimilSyncPack();
 
@@ -2010,7 +2037,46 @@
         } catch (err) {}
       }
 
+      function renderProjectPicker() {
+        // Record 40: «اختيار المشروع» — projects derived from the chats'
+        // GitHub repos («عام» = no repo). Picking one filters the list and
+        // switches to that project's most recent chat in one tap.
+        const host = el('chat-project-picker');
+        if (!host) return;
+        const names = [...new Set((state.chats || []).map((c) => c.github_repo || 'عام'))].sort();
+        if (!host.dataset.built || host.dataset.count !== String(names.length)) {
+          host.innerHTML = '';
+          host.dataset.built = '1';
+          host.dataset.count = String(names.length);
+          for (const name of names) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'proj-chip';
+            b.textContent = '🗂️ ' + name;
+            b.dataset.project = name;
+            b.onclick = () => {
+              const first = (state.chats || []).find((c) => (c.github_repo || 'عام') === name);
+              if (first) {
+                apiFetch('/api/chats/switch', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: first.id }),
+                }).then(async () => { await loadChats(true); });
+              }
+              host.querySelectorAll('.proj-chip').forEach((x) => x.classList.toggle('active', x === b));
+            };
+            host.appendChild(b);
+          }
+        } else {
+          host.querySelectorAll('.proj-chip').forEach((x) => {
+            const act = (state.chats || []).find((c) => c.id === state.activeId);
+            x.classList.toggle('active', !!act && (act.github_repo || 'عام') === x.dataset.project);
+          });
+        }
+      }
+
       function renderChatsList() {
+        renderProjectPicker();
         const list = el('chats-list');
         const q = (el('chat-search').value || '').trim().toLowerCase();
         list.innerHTML = '';
@@ -2054,6 +2120,14 @@
             repoPill.textContent = '📁 ' + c.github_repo;
             metaWrap.appendChild(repoPill);
           }
+          // Record 40: project picker groups inside the chat list — every
+          // chat belongs to a project (its GitHub repo, or «عام») and the
+          // header shows the current project so switching is one tap.
+          const projName = c.github_repo || 'عام';
+          const projPill = document.createElement('span');
+          projPill.className = 'chat-card-meta-pill project';
+          projPill.textContent = '🗂️ ' + projName;
+          metaWrap.appendChild(projPill);
           const actions = document.createElement('div');
           actions.style.cssText = 'display:flex;gap:5px;flex-shrink:0;';
 

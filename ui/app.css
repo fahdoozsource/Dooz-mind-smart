@@ -2313,6 +2313,35 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
   transition: none;
 }
 
+/* ===== Record 40: orb avatar + project picker + sky-light ===== */
+/* Floating orb: small, transparent, never blocks the chat. Name above,
+   five workflow pills orbiting the ball — active step grows + glows. */
+#nv-orb{position:fixed;left:10px;top:calc(64px + env(safe-area-inset-top,0px));width:118px;height:128px;z-index:880;margin:0;padding:0;background:transparent;border:0;pointer-events:none}
+#nv-orb .nv-name{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-weight:800;font-size:15px;letter-spacing:.04em;color:var(--n-ink,#eaf4ff);text-shadow:0 1px 8px rgba(0,0,0,.45);white-space:nowrap;pointer-events:none}
+#nv-orb svg{position:absolute;inset:14px 0 0;width:100%;height:100px;cursor:pointer;pointer-events:auto;touch-action:manipulation;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
+#nv-orb.ball-big svg{transform:scale(1.18)}
+#nv-orb .nv-step{position:absolute;font-size:10.5px;font-weight:700;line-height:1;padding:4px 8px;border-radius:999px;color:#fff;opacity:.55;transition:all .35s cubic-bezier(.34,1.56,.64,1);pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap}
+#nv-orb .nv-step.s1{background:#0ea5e9;left:-6px;top:6px}
+#nv-orb .nv-step.s2{background:#8b5cf6;left:-14px;top:52px}
+#nv-orb .nv-step.s3{background:#f59e0b;left:-10px;top:96px}
+#nv-orb .nv-step.s4{background:#10b981;right:-14px;top:96px}
+#nv-orb .nv-step.s5{background:#ec4899;right:-6px;top:6px}
+#nv-orb .nv-step.on{opacity:1;transform:scale(1.35);box-shadow:0 0 0 2px rgba(255,255,255,.85),0 0 16px currentColor}
+#nv-orb .nv-step.done{opacity:.9}
+/* project chips in the chat list (Record 40) */
+.proj-chip{padding:6px 12px;border-radius:999px;border:1px solid var(--n-line,#d5e5f5);background:var(--n-card,#fff);color:var(--n-ink,#0d1b2e);font-size:.8rem;font-weight:700;cursor:pointer;min-height:34px}
+.proj-chip.active{background:var(--n-glow,#0284c7);color:#fff;border-color:transparent}
+.chat-card-meta-pill.project{background:rgba(14,165,233,.16);color:#0369a1;border:1px solid rgba(14,165,233,.35)}
+body.z-dark .chat-card-meta-pill.project{color:#7dd3fc}
+/* light mode = calm sky blue everywhere (Record 40) */
+body.z-light{--n-bg:#e8f3fc;--n-card:#f4faff;--n-line:#bcd9f2;--n-ink:#0b2f4a;--n-glow:#0284c7}
+body.z-light .card,body.z-light .modal .card,body.z-light #app button:not(.btn-primary):not(.btn-danger){border-color:var(--n-line)}
+body.z-light input,body.z-light textarea,body.z-light select{background:#fff;border-color:var(--n-line)}
+body.z-light ::selection{background:#bae6fd}
+/* readable chat on small screens: the composer never covers the last reply */
+#chat-box{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+@media(max-width:640px){#nv-orb{transform:scale(.82);transform-origin:top left}}
+
 /* NOVA-START */
 /* ===== ZiMiL Nova design layer (Record 38) ===== */
 body.z-dark{--n-bg:#070d1a;--n-card:#0f1a2e;--n-line:#22365a;--n-ink:#eaf4ff;--n-glow:#38bdf8}
@@ -2365,7 +2394,12 @@ body{--nv-btn:44px;--nv-char:170px}
 @keyframes nvk{50%{transform:rotate(-24deg)}}
 @keyframes nvw{50%{transform:rotate(-45deg)}}
 @keyframes nvn{50%{transform:rotate(3deg)}}
-@media(prefers-reduced-motion:reduce){#nv-hero *{animation:none!important}}
+@media(prefers-reduced-motion:reduce){#nv-hero *,#nv-orb *{animation:none!important}}
+/* Record 40: orb character keeps the Nova animations (float/blink/parts) */
+#nv-orb g,#nv-orb .p{transform-box:fill-box;transform-origin:center;transition:transform .25s}
+#nv-orb .all{animation:nvf 4s ease-in-out infinite}
+#nv-orb .aL,#nv-orb .aR,#nv-orb .lL,#nv-orb .lR{transform-origin:50% 0}
+#nv-orb .eye{animation:nvb 4.5s infinite}
 /* ✦ hub panel */
 #nv-fab{flex:0 0 auto;width:var(--nv-btn);height:var(--nv-btn);border:0;border-radius:14px;background:var(--n-glow);color:#fff;font-size:20px;cursor:pointer}
 #nv-hub{position:fixed;z-index:41;inset:auto 8px 8px 8px;max-height:75vh;overflow:auto;padding:14px;background:var(--n-card);color:var(--n-ink);border:1px solid var(--n-line);border-radius:24px;box-shadow:0 20px 60px -20px #000;direction:rtl}

@@ -472,7 +472,9 @@
           try {
             const d = await (await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) })).json();
             if (!d || !d.ok) return;
-            const items = (d.items || []).filter((x) => x.status === 'pending' && x.kind === 'urgent_voice');
+            const items = (d.items || []).filter((x) => x.status === 'pending' && (x.kind === 'urgent_voice' || x.kind === 'digest-voice'));
+            // Record 40: the periodic project report is now SPOKEN on
+            // every surface (browser/app), not only Telegram.
             if (!items.length) { hideUrgent(); return; }
             let spoken = {};
             try { spoken = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (_) {}
@@ -482,7 +484,7 @@
                 spoken[String(item.id)] = Date.now();
                 try { localStorage.setItem(KEY, JSON.stringify(spoken)); } catch (_) {}
                 showUrgent(item);
-                speakUrgent((item.title || 'تنبيه عاجل') + '. ' + (item.body || ''));
+                speakUrgent((item.title || 'تنبيه') + '. ' + (item.body || ''));
                 break;
               }
             }
@@ -2510,8 +2512,8 @@
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'zimil-down-btn';
-            btn.title = 'الإبلاغ عن خطأ أو عدم دقة في هذا الرد';
-            btn.textContent = '👎 خطأ';
+            btn.title = 'زر الإبلاغ عن خطأ: دوس هنا لو الرد فيه غلط أو عدم دقة — ملاحظتك بتتسجل فورًا وزميل بيصلّح السبب ويتعلم منه (بروتوكول تصحيح الأخطاء)';
+            btn.textContent = '👎 بلّغ عن خطأ';
             btn.onclick = async () => {
               const snippet = bText.slice(0, 180);
               const r = await fetch('/api/feedback/message', {
@@ -2580,6 +2582,18 @@
         #zimil-live-overlay.zlive-min>*{display:none!important;}
         #zimil-live-overlay.zlive-min>.zlive-orbwrap{display:flex!important;}
         #zimil-live-overlay.zlive-min video{display:none!important;}
+        /* Record 40 — Gemini-style live-voice look: one glowing orb, big
+           earth-friendly controls, quiet header, works in dark + light. */
+        #zimil-live-overlay{z-index:10001}
+        #zimil-live-overlay .zlive-orb{border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.16),0 0 42px 6px rgba(56,189,248,.4);animation:zliveGlow 2.4s ease-in-out infinite}
+        @keyframes zliveGlow{50%{box-shadow:0 0 0 10px rgba(56,189,248,.24),0 0 64px 10px rgba(56,189,248,.55)}}
+        #zimil-live-overlay .zlive-orbwrap{position:relative}
+        #zimil-live-overlay button{min-height:46px;border-radius:999px}
+        body.z-light #zimil-live-overlay{background:linear-gradient(180deg,#dbeeff,#f0f8ff)!important;color:#0b2f4a}
+        body.z-light #zimil-live-overlay .zlive-status{color:#17557e}
+        body.z-light #zimil-live-overlay #zlive-transcript{color:#0b2f4a}
+        body.z-light #zimil-live-overlay #zlive-control-gate{background:#e0f2fe!important;color:#0b3b5e!important;border-color:#7dd3fc!important}
+        body.z-light #zimil-live-overlay .small-muted{color:#3d6f95}
         #zimil-live-overlay.zlive-min .zlive-orb{width:66px;height:66px;cursor:pointer;}
       `;
       document.head.appendChild(modeStyle);
