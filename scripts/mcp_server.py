@@ -18,11 +18,11 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import config  # noqa: E402
-from goal_hub import create_goal_plan, list_hub_packs  # noqa: E402
-from phone_actions import list_notes  # noqa: E402
-from router_memory import MemoryStore  # noqa: E402
-from zimil_suite import list_playbooks  # noqa: E402
+from zimil.core import config  # noqa: E402
+from zimil.brain.goal_hub import create_goal_plan, list_hub_packs  # noqa: E402
+from zimil.ops.phone_actions import list_notes  # noqa: E402
+from zimil.memory.router_memory import MemoryStore  # noqa: E402
+from zimil.brain.zimil_suite import list_playbooks  # noqa: E402
 
 MCP_TOOLS: list[dict[str, Any]] = [
     {

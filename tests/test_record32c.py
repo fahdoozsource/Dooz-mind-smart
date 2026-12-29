@@ -1,4 +1,4 @@
-"""Record 32c (Fahd strict directives): stop/resume checkpoints, ZiMiL's
+"""Record 32c (the owner strict directives): stop/resume checkpoints, ZiMiL's
 autonomous thinking loop with owner bell pings, and the strict
 immediate-documentation seed lessons. Fast sqlite/unit level only."""
 
@@ -87,7 +87,7 @@ class TestSeedLessons(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         memory = MemoryStore(db_path=root / "mem.sqlite3", md_log_path=root / "d.md")
-        self.assertEqual(seed_owner_lessons(memory), 3)
+        self.assertEqual(seed_owner_lessons(memory), 5)  # 37: +egyptian lexicon +cyber lessons
         self.assertEqual(seed_owner_lessons(memory), 0)
         hits = memory.search_lessons("التوثيق الفوري", limit=3)
         self.assertGreaterEqual(len(hits), 1)
@@ -132,7 +132,7 @@ class TestProactiveThinker(unittest.TestCase):
         self.assertTrue(first["thought"])
         self.assertIn("owner_notify", self.prompts[0])
         self.assertEqual(self.notify.pending_count(), 1)
-        # pending notification gate: stay quiet while Fahd hasn't seen it
+        # pending notification gate: stay quiet while the owner hasn't seen it
         self.assertFalse(self.thinker.run_once()["thought"])
         # signature gate: nothing new since the last thought
         pending = self.notify.list_items(pending_only=True)[0]

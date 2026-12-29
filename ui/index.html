@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.6.0" />
+  <link rel="stylesheet" href="/app.css?v=2.7.7" />
 </head>
 <body class="arena-clean">
     <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
@@ -25,7 +25,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.6.0</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.7.7</span></span>
           </div>
         </div>
       </div>
@@ -106,16 +106,19 @@
         <select id="zmode-select" class="arena-pill-select" title="وضع المحادثة">
           <option value="chat">💬 شات عادي</option>
           <option value="agent">🤖 وكيل مهام</option>
-          <option value="builder">🏗️ بنّاء (مواقع/تطبيقات/ألعاب)</option>
-          <option value="music">🎵 أغاني وموسيقى (موزّع)</option>
+          <option value="builder">🏗️ بناء مواقع وتطبيقات وألعاب</option>
+          <option value="music">🎵 أغاني وموسيقى</option>
           <option value="research">🔍 بحث عميق</option>
           <option value="practice">🎯 تدريب وتعلّم</option>
           <option value="media">🎬 صور وفيديو</option>
         </select>
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
-        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="تعالي ندردش — محادثة صوتية مباشرة مع زميل ترد عليك بصوته">📞 تعالي ندردش</button>
-        <button type="button" class="arena-live-btn" id="btn-wake-word" title="تشغيل/إيقاف الاستماع الدائم: لما يشتغل قول «رد يا زميل» أو «بقولك يا زميل» بصوتك فتفتح المحادثة من غير زرار (Chrome/Edge)">👂 استماع دائم «رد يا زميل»</button>
+        <!-- Record 39 (owner order): NO call button summons ZiMiL any more.
+             «كلمني» only arms the wake-word listener once (browser mic
+             permission); after that, saying «رد يا زميل» or «بقولك يا زميل»
+             from anywhere opens the live chat hands-free. -->
+        <button type="button" class="arena-live-btn" id="btn-wake-word" title="النداء الصوتي فقط: دوس مرة واحدة لتفعيل الاستيقاظ بالصوت، وبعدين قول «رد يا زميل» أو «بقولك يا زميل» من بعيد فتفتح المحادثة الحية من غير أي زرار">🎙️ كلمني</button>
         <button type="button" class="arena-live-btn" id="btn-tools-visible" title="كل الأدوات في مكان واحد">🧰 الأدوات</button>
         <button type="button" class="arena-live-btn zimil-owner-only" id="btn-owner-bell" title="تنبيهات زميل ليك — لما يفكّر في حاجة وعايز يكلمك فيها">🔔<span id="zbell-badge" class="zbell-badge" style="display:none;"></span></button>
       </div>
@@ -123,7 +126,7 @@
       <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
       <div id="zimil-music-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.95);border:1px solid rgba(244,63,94,0.4);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:0.82rem;color:#fda4af;">🎵 استوديو موزّع للأغاني والموسيقى (كلمات ← موافقتك ← إنتاج!)</strong>
+          <strong style="font-size:0.82rem;color:#fda4af;">🎵 استوديو الأغاني والموسيقى (كلمات ← موافقتك ← إنتاج!)</strong>
           <button type="button" id="zmu-close-panel" class="mini-btn">✕</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -186,7 +189,7 @@
         <input id="zpr-url" class="field-input" type="url" dir="ltr" placeholder="https://codeforces.com/... (اختياري)" style="padding:6px 9px;font-size:0.75rem;">
         <textarea id="zpr-notes" class="field-input" rows="2" placeholder="نص المسألة أو ملاحظتك / سبب الخطأ..." style="padding:6px 9px;font-size:0.76rem;resize:none;"></textarea>
         <div style="display:flex;gap:6px;">
-          <button type="button" id="zpr-send-solve" class="btn-primary" style="flex:1;padding:6px 10px;font-size:0.78rem;">حل واختبر + احفظ</button>
+          <button type="button" id="zpr-send-solve" class="btn-primary" style="flex:1;padding:6px 10px;font-size:0.78rem;">حل التحدي واختبره ثم احفظ النتيجة</button>
           <button type="button" id="zpr-save-only" class="btn-secondary" style="padding:6px 10px;font-size:0.76rem;">حفظ النتيجة فقط</button>
         </div>
       </div>
@@ -284,7 +287,7 @@
 
       <div class="card" id="gh-repos-card">
         <div class="card-row">
-          <strong style="font-size:0.86rem;">مستودع هذه الجلسة فقط</strong>
+          <strong style="font-size:0.86rem;">مستودع GitHub لهذه الجلسة فقط</strong>
           <span class="badge" id="gh-session-badge">غير مرتبط</span>
         </div>
         <p class="small-muted" id="gh-session-hint">اختيار مشروع بالأسفل يربطه بهذه الصفحة فقط ولا يؤثر على المحادثات الأخرى.</p>
@@ -307,7 +310,7 @@
         <div class="code-head">
           <span id="gh-file-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
           <div style="display:flex;gap:4px;">
-            <button class="copy-btn" id="gh-file-ask-btn" type="button">للشات</button>
+            <button class="copy-btn" id="gh-file-ask-btn" type="button">اسأل زميل عن الملف</button>
             <button class="copy-btn" id="gh-file-copy-btn" type="button">نسخ</button>
           </div>
         </div>
@@ -332,17 +335,17 @@
         <div style="display:flex;gap:6px;">
           <button class="btn-primary" id="gh-link-btn" type="button" style="flex:1;">ربط</button>
           <button class="btn-secondary" id="gh-browse-btn" type="button" style="flex:1;">استعراض</button>
-          <button class="btn-danger" id="gh-unlink-btn" type="button">فك</button>
+          <button class="btn-danger" id="gh-unlink-btn" type="button">فك الارتباط</button>
         </div>
         <div class="small-muted" id="gh-status-note">يعمل مباشرة مع المستودعات العامة، ومع الخاصة عند إضافة GITHUB_TOKEN في .env.</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn-secondary" id="quick-health" type="button">فحص الصحة</button>
+        <button class="btn-secondary" id="quick-health" type="button">فحص حالة الخادم</button>
         <button class="btn-secondary" id="quick-git" type="button">حالة Git</button>
         <button class="btn-secondary" id="quick-files" type="button">ملفات المشروع</button>
       </div>
       <div id="tools-output" class="code-card" style="display:none;margin:0;">
-        <div class="code-head"><span>مخرج الأداة</span><button class="copy-btn" id="tools-output-copy" type="button">نسخ</button></div>
+        <div class="code-head"><span>نتيجة الأداة</span><button class="copy-btn" id="tools-output-copy" type="button">نسخ</button></div>
         <pre id="tools-output-pre"></pre>
       </div>
       <button class="tools-catalog-launch" id="btn-open-tools-catalog" type="button">
@@ -391,7 +394,7 @@
             <option value="bug">خطأ وإصلاح</option>
             <option value="github">GitHub</option>
             <option value="architecture">معمارية</option>
-            <option value="prompt">برومبت</option>
+            <option value="prompt">توجيه جاهز</option>
             <option value="security">أمان</option>
             <option value="tool">أداة</option>
           </select>
@@ -416,7 +419,7 @@
           <option value="bug">خطأ وإصلاح</option>
           <option value="github">GitHub</option>
           <option value="architecture">معمارية</option>
-          <option value="prompt">برومبت</option>
+          <option value="prompt">توجيه جاهز</option>
           <option value="security">أمان</option>
           <option value="tool">أداة</option>
         </select>
@@ -430,7 +433,7 @@
       <div class="card" id="zimil-quick-lesson-card" style="margin-top:6px;">
         <div class="card-row">
           <strong style="font-size:0.84rem;">إضافة درس سريعة (خانة واحدة)</strong>
-          <span class="badge">ذات نفسي</span>
+          <span class="badge">التعلّم الذاتي</span>
         </div>
         <textarea class="field-textarea" id="quick-lesson-input" style="min-height:56px;" placeholder="مثال: لما التيرمكس يعلق الحل: نقفل السيرفر بـ dooz stop ونشغله تاني"></textarea>
         <button class="btn-secondary" id="quick-lesson-parse-btn" type="button">تحليل ومعاينة الدرس</button>
@@ -438,7 +441,7 @@
       </div>
       <div class="card" id="zimil-decisions-card" style="margin-top:6px;">
         <div class="card-row">
-          <strong style="font-size:0.84rem;">سجل القرارات (تراجع 5د • عرض 24س)</strong>
+          <strong style="font-size:0.84rem;">سجل القرارات (تراجع خلال ٥ دقائق • يظهر لمدة ٢٤ ساعة)</strong>
           <button class="mini-btn" id="decisions-refresh-btn" type="button">تحديث</button>
         </div>
         <div id="zimil-decisions-list" style="display:flex;flex-direction:column;gap:6px;"></div>
@@ -450,7 +453,8 @@
         </div>
         <div style="display:flex;gap:6px;">
           <button class="btn-secondary" id="bak-local-btn" type="button" style="flex:1;">حفظ نسخة على الجهاز</button>
-          <button class="btn-primary" id="bak-drive-btn" type="button" style="flex:1;">رفع لـ Google Drive</button>
+          <button class="btn-primary" id="bak-drive-btn" type="button" style="flex:1;">💾 احفظ نسخة السيرفر الحالي على Drive</button>
+          <button class="btn-secondary" id="bak-drive-latest-btn" type="button" style="flex:1;">📥 اسحب نسخة من Drive (كل النسخ المرقّمة)</button>
         </div>
         <div id="bak-local-list" style="display:flex;flex-direction:column;gap:4px;"></div>
         <div id="bak-drive-list" style="display:flex;flex-direction:column;gap:4px;"></div>
@@ -492,7 +496,7 @@
   <div class="modal" id="modal-settings">
     <div class="modal-card">
       <div class="card-row">
-        <h2 style="font-size:1.02rem;color:var(--accent);">إعدادات ZiMiL (زميل) v2.0</h2>
+        <h2 style="font-size:1.02rem;color:var(--accent);">إعدادات زميل (ZiMiL)</h2>
         <button class="icon-btn" type="button" data-close="modal-settings">✕</button>
       </div>
 
@@ -522,7 +526,7 @@
       </div>
 
       <div class="toggle-row">
-        <span>اعتماد تلقائي للدروس المؤكّدة 100% فقط (المِستر)</span>
+        <span>اعتماد تلقائي للدروس المؤكّدة 100% فقط (تدقيق علمي صارم)</span>
         <input type="checkbox" id="set-auto-approve-audit" style="width:18px;height:18px;">
       </div>
 
@@ -554,11 +558,17 @@
             <select class="field-select" id="set-tts-style">
               <option value="msa_modern">فصحى حديثة واضحة</option>
               <option value="msa_calm">فصحى هادئة ومهنية</option>
-              <option value="egyptian_soft">مصرية هادئة (تجريبي)</option>
+              <option value="egyptian_soft">مصرية هادئة</option>
+              <option value="egyptian_authentic">🇪🇬 مصرية أصيلة (لهجة القاهرة)</option>
+              <option value="zimil_voice">🎙️ صوت زميلي المميز (مصرية خاصة بزميلي)</option>
             </select>
           </label>
         </div>
-        <button class="btn-secondary" id="test-tts-btn" data-idle-label="تجربة الصوت الآن" type="button">تجربة الصوت الآن</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button class="btn-primary" id="tts-save-btn" type="button" style="padding:6px 14px;">💾 حفظ الصوت على السيرفر</button>
+          <button class="btn-secondary" id="test-tts-btn" data-idle-label="تجربة الصوت الآن" type="button">تجربة الصوت الآن</button>
+        </div>
+        <div class="small-muted" id="tts-save-status" style="margin-top:6px;">اختيار الصوت بيتحفظ على سيرفر زميل ومش هيتغير وحده أبداً — احفظه بالزر ده أو أي تغيير بيتحفظ تلقائياً.</div>
       </div>
 
       <div class="card">
@@ -566,7 +576,7 @@
         <input class="field-input" id="custom-model-id" type="text" placeholder="اسم النموذج" dir="ltr">
         <div style="display:flex;gap:8px;">
           <select class="field-select" id="custom-model-provider">
-            <option value="">اكتشاف تلقائي للمزود</option>
+            <option value="">اكتشاف تلقائي لمزود الذكاء الاصطناعي</option>
             <option value="gemini">Google Gemini</option>
             <option value="openai">OpenAI / Compatible</option>
             <option value="groq">Groq</option>
@@ -617,7 +627,7 @@
             <span class="badge" id="owner-device-status">…</span>
           </div>
           <label class="field-label">
-            كلمة التعرف (للجهاز الجديد — 4 أحرف على الأقل)
+            كلمة التعرف (للجهاز الجديد — 6 أحرف على الأقل)
             <input class="field-input" id="owner-phrase-input" type="text" placeholder="كلمة سر صغيرة يتفكر بها زميل" dir="auto">
           </label>
           <label class="field-label">
@@ -653,7 +663,7 @@
         </div>
 
         <div style="display:flex;gap:6px;">
-          <button class="btn-secondary" id="open-login-btn" type="button" style="flex:1;">تبديل / دخول</button>
+          <button class="btn-secondary" id="open-login-btn" type="button" style="flex:1;">تبديل الحساب أو الدخول</button>
           <button class="btn-danger" id="logout-btn" type="button" style="display:none;">خروج</button>
           <button class="btn-secondary" id="zimil-name-upgrade" type="button" style="display:none;margin-top:6px;">تغيير اسم المساعد لـ ZiMiLK DoOoZ (نهائي)</button>
         </div>
@@ -678,7 +688,7 @@
       <input class="field-input" id="auth-user-input" type="text" placeholder="اسم المستخدم أو الإيميل" dir="ltr" autocomplete="username">
       <input class="field-input" id="auth-pass-input" type="password" placeholder="كلمة المرور" dir="ltr" autocomplete="current-password">
       <details class="auth-adv-details" id="auth-token-details" style="display:none;">
-        <summary>دخول متقدم برمز API (اختياري)</summary>
+        <summary>دخول المالك برمز سري إضافي (اختياري)</summary>
         <input class="field-input" id="auth-token-input" type="password" placeholder="رمز DOOZ_ACCESS_TOKEN إن كان مفعّلاً في .env" dir="ltr" style="width:100%;margin-bottom:5px;">
         <p class="small-muted">لا تحتاج هذا الحقل عند الدخول باسم المستخدم وكلمة المرور. يُستخدم فقط إذا فعّلت المتغير <span class="inline-code">DOOZ_ACCESS_TOKEN</span> داخل ملف <span class="inline-code">.env</span>.</p>
       </details>
@@ -769,32 +779,43 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/app.js?v=2.6.0"></script>
+  <script src="/app.js?v=2.7.7"></script>
 
   <!-- ZiMiL v2.0.0 Hub Modal -->
   <div class="modal" id="modal-zimil-hub">
-    <div class="modal-card" style="max-width:600px;">
+    <div class="modal-card" style="width:min(96vw,760px);max-width:96vw;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.6.0</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.7.7</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
+          <a href="#" id="btn-drive-latest" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط">📥 آخر نسخة Drive</a>
           <a href="/analyze-me" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;">🧠 حلّلني</a>
           <a href="/logic-lab" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#2563eb);">🧠 المنطق والأدوات</a>
           <a href="/coaches" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#247fa5);">🤝 الكوتش والعقل</a>
+          <a href="#" id="btn-archivist-open" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#b45309,#92400e);" title="معرفة موثقة من الكتب في 24 مجالاً بخمس مراجعات">📚 الأرشيفنجي: عقل الكتب</a>
+          <a href="#" id="btn-hunter-open" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#be185d,#9d174d);" title="يبحث عن عملاء محتاجين خدمتك ويجهز مسودات بموافقتك">🎯 الصيّاد: إيجاد عملاء</a>
         <button class="icon-btn" type="button" data-close="modal-zimil-hub">✕</button>
       </div>
       <div class="zimil-tab-bar" id="zimil-hub-tabs">
-        <button class="zimil-tab active" data-ztab="agents" type="button">الوكلاء (17)</button>
+        <button class="zimil-tab active" data-ztab="agents" type="button">قدرات زميل</button>
         <button class="zimil-tab" data-ztab="skills" type="button">المهارات</button>
         <button class="zimil-tab" data-ztab="audit" type="button">مراجعة دورية</button>
         <button class="zimil-tab" data-ztab="reminders" type="button">تنبيهات ذكية</button>
         <button class="zimil-tab" data-ztab="profile" type="button">أسلوبي التلقائي</button>
         <button class="zimil-tab zimil-owner-only" data-ztab="ownerchat" type="button">💬 أنا وزميلي</button>
         <button class="zimil-tab zimil-owner-only" data-ztab="rules" type="button">📜 القواعد</button>
-        <button class="zimil-tab" data-ztab="radar" type="button">رادار النماذج</button>
-        <button class="zimil-tab" data-ztab="bench" type="button">أداء المشروع</button>
+        <button class="zimil-tab zimil-owner-only" data-ztab="digest" type="button">🗞️ تقرير المشروع</button>
+        <button class="zimil-tab" data-ztab="memory" type="button">🧠 الذاكرة</button>
+        <button class="zimil-tab" data-ztab="radar" type="button">أجدد نماذج الذكاء الاصطناعي</button>
+        <button class="zimil-tab" data-ztab="bench" type="button">سرعة زميل والاستهلاك</button>
+        <button class="zimil-tab zimil-owner-only" data-ztab="keys" type="button">🔑 مفاتيح المزودين</button>
+        <button class="zimil-tab zimil-owner-only" data-ztab="faults" type="button">🛠️ الأعطال</button>
         <button class="zimil-tab" data-ztab="connect" type="button">حساباتي</button>
-        <button class="zimil-tab" data-ztab="plugin" type="button">فحص إضافة</button>
+        <button class="zimil-tab" data-ztab="plugin" type="button">فحص أداة قبل تثبيتها</button>
+      </div>
+      <div class="zimil-owner-only" style="margin:8px 2px 0;padding:9px 11px;border:1px solid rgba(51,158,201,.45);border-radius:12px;background:rgba(8,19,29,.7);font-size:.82rem;line-height:1.7;">
+        🫧 <strong>الكرة العائمة لزميل:</strong> افتح أيقونة «كرة زميل العائمة» من درج تطبيقات موبايلك — هتظهر كرة منزلقة تحركها في أي مكان، ودوس عليها تفتح اختيارات سريعة: محادثة صوتية حية، كاميرا وفيديو، شاشة مباشرة لزميل، وإيقاف الشغل. أول مرة أندرويد هيطلب إذن «العرض فوق التطبيقات» — فعّله وارجع دوس الأيقونة تاني. (لازم سيرفر زميل يكون شغال على جهازك.)
+        <div style="margin-top:6px;">👂 <strong>النداء الصوتي:</strong> دوس الزر ده مرة واحدة عشان تفعّل الميكروفون، وبعدين من لوحة الكرة شغّل «الاستماع لندائي» — بعدها قول <strong>«رد يا زميل»</strong> أو <strong>«بقولك يا زميل»</strong> من غير ما تلمس حاجة (حتى والموبايل بعيد عنك) وهتلاقي زميل بيردّ عليك والكرة بتفتح المحادثة الحية.<br><button class="btn-primary" id="zimil-wake-enable" type="button" style="padding:4px 12px;font-size:.78rem;margin-top:4px;">👂 تفعيل ميكروفون النداء</button></div>
       </div>
       <div id="zimil-hub-body" style="max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
     </div>
@@ -804,7 +825,7 @@
   <div class="modal" id="modal-media">
     <div class="modal-card">
       <div class="card-row">
-        <h2 style="font-size:1rem;color:var(--accent);">رسّام • تحليل صورة / فيديو / YouTube</h2>
+        <h2 style="font-size:1rem;color:var(--accent);">تحليل صورة / فيديو / YouTube</h2>
         <button class="icon-btn" type="button" data-close="modal-media">✕</button>
       </div>
       <label class="field-label">ارفع صورة أو فيديو قصير أو ملف (PDF / DOCX / TXT حتى 20MB)
@@ -813,7 +834,7 @@
       <label class="field-label">أو رابط YouTube عام
         <input class="field-input" id="media-yt-input" type="url" placeholder="https://www.youtube.com/watch?v=..." dir="ltr">
       </label>
-      <label class="field-label">ماذا تريد من رسّام؟
+      <label class="field-label">ماذا تريد تحليله؟
         <input class="field-input" id="media-prompt-input" type="text" value="حلّل هذا المحتوى بدقة واختصار وبالعربية.">
       </label>
       <div style="display:flex;flex-direction:column;gap:6px;">
@@ -831,7 +852,7 @@
   <div class="modal" id="modal-image-gen">
     <div class="modal-card">
       <div class="card-row">
-        <h2 style="font-size:1rem;color:var(--accent);">رسّام • توليد صورة مجانية (FLUX.1)</h2>
+        <h2 style="font-size:1rem;color:var(--accent);">توليد صورة مجانية (FLUX.1)</h2>
         <button class="icon-btn" type="button" data-close="modal-image-gen">✕</button>
       </div>
       <p class="small-muted">يستخدم Cloudflare Workers AI المجاني (يتطلب CLOUDFLARE_ACCOUNT_ID و CLOUDFLARE_API_TOKEN في .env).</p>
@@ -846,8 +867,8 @@
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
 
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.6.0"></script>
-  <script src="/zimil-avatar.js?v=2.6.0"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.7.7"></script>
+  <script src="/zimil-avatar.js?v=2.7.7"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -866,5 +887,8 @@
     </div>
   </div>
   <div id="zimil-offline-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#7a3b06;color:#fff;text-align:center;padding:8px 12px;font-size:0.9rem;">⚠️ السيرفر فاصل دلوقتي — رسايلك بتتحفظ وبتتنفذ أول ما يرجع. الواجهة والدروس المحفوظة لسه شغالة.</div>
+</body>
+</html>
+ing:8px 12px;font-size:0.9rem;">⚠️ السيرفر فاصل دلوقتي — رسايلك بتتحفظ وبتتنفذ أول ما يرجع. الواجهة والدروس المحفوظة لسه شغالة.</div>
 </body>
 </html>

@@ -1,0 +1,544 @@
+"""Local JSON snapshot backups and optional Google Drive API v3 backup/restore."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import secrets
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from zimil.core import config
+from zimil.memory.router_memory import MemoryStore, atomic_write_text
+
+_BACKUP_FILENAME_RE = re.compile(r"^dooz-memory-[A-Za-z0-9_-]{4,64}\.json$")
+_DRIVE_FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+# Record 36: every Drive backup carries an update number + date/time in its
+# name (dooz-memory-v007-20261224-093015.json); pre-36 names without the
+# number still parse (version=None).
+_DRIVE_VERSION_RE = re.compile(r"^dooz-memory-(?:v(\d+)-)?(\d{8})-(\d{6})(?:-[A-Za-z0-9_-]+)?\.json$")
+_DRIVE_META_NAME = "drive_meta.json"
+HEALTH_MAX_AGE_SECONDS = 48 * 3600  # Record 36: sync must succeed at least every 2 days
+_MAX_LOCAL_BACKUPS = 30
+
+
+def _stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+
+
+def parse_drive_version(name: str) -> dict[str, Any]:
+    """Record 36: parse the update number + date/time stamped into a Drive
+    backup filename. Unversioned legacy names parse with version=None."""
+    m = _DRIVE_VERSION_RE.match(str(name or ""))
+    if not m:
+        return {"version": None, "stamp": "", "date_text": "", "time_text": ""}
+    ver, ymd, hms = m.group(1), m.group(2), m.group(3)
+    return {
+        "version": int(ver) if ver else None,
+        "stamp": f"{ymd}-{hms}",
+        "date_text": f"{ymd[0:4]}-{ymd[4:6]}-{ymd[6:8]}",
+        "time_text": f"{hms[0:2]}:{hms[2:4]}:{hms[4:6]}",
+    }
+
+
+def format_drive_version_name(version: int, when: datetime | None = None) -> str:
+    dt = when or datetime.now(timezone.utc)
+    return f"dooz-memory-v{max(1, int(version)):03d}-{dt.strftime('%Y%m%d-%H%M%S')}.json"
+
+
+def _drive_meta_path(backups_dir: Path | None = None) -> Path:
+    return (backups_dir or config.get_backups_dir()) / _DRIVE_META_NAME
+
+
+def read_drive_meta(backups_dir: Path | None = None) -> dict[str, Any]:
+    try:
+        raw = json.loads(_drive_meta_path(backups_dir).read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def record_drive_upload(info: dict[str, Any], backups_dir: Path | None = None) -> None:
+    """Record 36: remember the last successful Drive upload (the health
+    check reads this; failures to write meta never break an upload)."""
+    try:
+        parsed = parse_drive_version(str(info.get("name") or ""))
+        meta = {
+            "last_upload_at": float(info.get("uploaded_at") or time.time()),
+            "last_name": str(info.get("name") or ""),
+            "last_version": info.get("version", parsed.get("version")),
+        }
+        target_dir = backups_dir or config.get_backups_dir()
+        target_dir.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(_drive_meta_path(backups_dir), json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+    except Exception:
+        pass
+
+
+def next_drive_version(existing_names: Any, backups_dir: Path | None = None) -> int:
+    """Record 36: the next update number = max seen on Drive/meta + 1."""
+    top = 0
+    for name in existing_names or []:
+        v = parse_drive_version(str(name)).get("version")
+        if isinstance(v, int) and v > top:
+            top = v
+    meta_v = read_drive_meta(backups_dir).get("last_version")
+    if isinstance(meta_v, int) and meta_v > top:
+        top = meta_v
+    return top + 1
+
+
+def drive_health_status(backups_dir: Path | None = None, now: float | None = None) -> dict[str, Any]:
+    """Record 36: is the Drive sync still healthy (upload within 48h)?"""
+    meta = read_drive_meta(backups_dir)
+    last = meta.get("last_upload_at")
+    last_ts = float(last) if isinstance(last, (int, float)) and last > 0 else None
+    current = float(time.time() if now is None else now)
+    age_hours = round((current - last_ts) / 3600.0, 1) if last_ts else None
+    return {
+        "last_upload_at": last_ts,
+        "last_name": str(meta.get("last_name") or ""),
+        "last_version": meta.get("last_version"),
+        "age_hours": age_hours,
+        "due": last_ts is None or (age_hours is not None and age_hours * 3600 >= HEALTH_MAX_AGE_SECONDS),
+    }
+
+
+def create_local_backup(memory: MemoryStore, backups_dir: Path | None = None) -> dict[str, Any]:
+    """Save a timestamped JSON memory snapshot inside data/backups/."""
+    target_dir = backups_dir or config.get_backups_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    payload = memory.export_memory()
+    filename = f"dooz-memory-{_stamp()}-{secrets.token_hex(2)}.json"
+    path = target_dir / filename
+    raw = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    atomic_write_text(path, raw)
+
+    # Prune oldest snapshots beyond _MAX_LOCAL_BACKUPS.
+    files = sorted(
+        (p for p in target_dir.iterdir() if p.is_file() and _BACKUP_FILENAME_RE.match(p.name)),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for old in files[_MAX_LOCAL_BACKUPS:]:
+        try:
+            old.unlink()
+        except OSError as exc:
+            logging.getLogger(__name__).warning("النسخ الاحتياطي: تعذّر حذف نسخة قديمة (%s)", type(exc).__name__)
+
+    return {
+        "filename": filename,
+        "size": path.stat().st_size,
+        "created_at": path.stat().st_mtime,
+        "verified_count": len(payload.get("verified") or []),
+        "candidate_count": len(payload.get("candidates") or []),
+    }
+
+
+def list_local_backups(backups_dir: Path | None = None) -> list[dict[str, Any]]:
+    """List local JSON memory snapshots newest-first."""
+    target_dir = backups_dir or config.get_backups_dir()
+    if not target_dir.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    for p in sorted(target_dir.iterdir(), key=lambda f: f.stat().st_mtime if f.exists() else 0, reverse=True):
+        if not p.is_file() or not _BACKUP_FILENAME_RE.match(p.name):
+            continue
+        verified_count = None
+        candidate_count = None
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                verified_count = len(data.get("verified") or [])
+                candidate_count = len(data.get("candidates") or [])
+        except (OSError, json.JSONDecodeError) as exc:
+            logging.getLogger(__name__).warning("النسخ الاحتياطي: قراءة بيانات نسخة فشلت (%s)", type(exc).__name__)
+        st = p.stat()
+        out.append(
+            {
+                "filename": p.name,
+                "size": st.st_size,
+                "created_at": st.st_mtime,
+                "verified_count": verified_count,
+                "candidate_count": candidate_count,
+            }
+        )
+    return out
+
+
+def read_local_backup_bytes(filename: str, backups_dir: Path | None = None) -> bytes:
+    """Safely read a validated local backup file (blocks path traversal)."""
+    clean = (filename or "").strip()
+    if not _BACKUP_FILENAME_RE.match(clean):
+        raise ValueError("اسم ملف النسخة الاحتياطية غير صالح.")
+    target_dir = (backups_dir or config.get_backups_dir()).resolve()
+    target = (target_dir / clean).resolve()
+    if target.parent != target_dir or not target.exists() or not target.is_file():
+        raise FileNotFoundError("النسخة الاحتياطية غير موجودة.")
+    return target.read_bytes()
+
+
+def restore_local_backup(memory: MemoryStore, filename: str, backups_dir: Path | None = None) -> dict[str, Any]:
+    """Restore a local snapshot strictly into the candidate review queue."""
+    raw = read_local_backup_bytes(filename, backups_dir=backups_dir)
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("ملف النسخة الاحتياطية تالف.") from exc
+    result = memory.import_memory(payload, max_items=200)
+    return {"filename": filename, **result}
+
+
+def drive_status() -> dict[str, Any]:
+    """Report Google Drive backup readiness without revealing secrets."""
+    cfg = config.get_google_drive_config()
+    has_refresh = bool(cfg["client_id"] and cfg["client_secret"] and cfg["refresh_token"])
+    has_access = bool(cfg["access_token"])
+    mode = "refresh_token" if has_refresh else ("access_token" if has_access else "none")
+    return {
+        "configured": has_refresh or has_access,
+        "auth_mode": mode,
+        "folder_id_set": bool(cfg["folder_id"]),
+    }
+
+
+def _drive_get_access_token(timeout: int = 15) -> str:
+    cfg = config.get_google_drive_config()
+    if cfg["client_id"] and cfg["client_secret"] and cfg["refresh_token"]:
+        form = urllib.parse.urlencode(
+            {
+                "client_id": cfg["client_id"],
+                "client_secret": cfg["client_secret"],
+                "refresh_token": cfg["refresh_token"],
+                "grant_type": "refresh_token",
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://oauth2.googleapis.com/token",
+            data=form,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            err_text = exc.read().decode("utf-8", errors="replace")[:240]
+            raise RuntimeError(f"فشل تجديد توكن Google Drive: HTTP {exc.code} {err_text}") from exc
+        token = str(data.get("access_token") or "").strip()
+        if not token:
+            raise RuntimeError("لم يُرجع Google OAuth رمز وصول صالحاً.")
+        return token
+    if cfg["access_token"]:
+        return cfg["access_token"]
+    raise ValueError(
+        "Google Drive غير مضبوط بعد. أضف GOOGLE_DRIVE_REFRESH_TOKEN مع CLIENT_ID وCLIENT_SECRET (أو GOOGLE_DRIVE_ACCESS_TOKEN) في ملف .env."
+    )
+
+
+def drive_upload_backup(memory: MemoryStore, timeout: int = 25) -> dict[str, Any]:
+    """Upload a JSON memory backup snapshot to Google Drive API v3."""
+    token = _drive_get_access_token(timeout=timeout)
+    cfg = config.get_google_drive_config()
+    payload = memory.export_memory()
+    # Record 36: numbered + dated filename. Listing Drive first lets the
+    # number keep climbing across devices; any failure falls back to the
+    # locally recorded meta counter.
+    existing_names: list[str] = []
+    try:
+        existing_names = [str(x.get("name") or "") for x in drive_list_backups(limit=50, timeout=timeout)]
+    except Exception:
+        existing_names = []
+    version = next_drive_version(existing_names)
+    filename = format_drive_version_name(version)
+    content_bytes = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+
+    meta: dict[str, Any] = {"name": filename, "mimeType": "application/json"}
+    if cfg["folder_id"]:
+        meta["parents"] = [cfg["folder_id"]]
+
+    boundary = f"dooz_{secrets.token_hex(12)}"
+    body = (
+        f"--{boundary}\r\n"
+        "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+        f"{json.dumps(meta, ensure_ascii=False)}\r\n"
+        f"--{boundary}\r\n"
+        "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+    ).encode("utf-8") + content_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime,size",
+        data=body,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": f"multipart/related; boundary={boundary}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            created = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read().decode("utf-8", errors="replace")[:240]
+        raise RuntimeError(f"فشل رفع النسخة إلى Google Drive: HTTP {exc.code} {err_text}") from exc
+    result = {
+        "ok": True,
+        "file_id": created.get("id") or "",
+        "name": created.get("name") or filename,
+        "version": version,
+        "modified_time": created.get("modifiedTime") or "",
+        "size": int(created.get("size") or len(content_bytes)),
+        "verified_count": len(payload.get("verified") or []),
+        "candidate_count": len(payload.get("candidates") or []),
+        "uploaded_at": time.time(),
+    }
+    record_drive_upload(result)
+    return result
+
+
+def drive_list_backups(limit: int = 15, timeout: int = 20) -> list[dict[str, Any]]:
+    """List recent Dooz memory backups stored on Google Drive."""
+    token = _drive_get_access_token(timeout=timeout)
+    cfg = config.get_google_drive_config()
+    clauses = ["name contains 'dooz-memory-'", "mimeType = 'application/json'", "trashed = false"]
+    if cfg["folder_id"]:
+        safe_folder = cfg["folder_id"].replace("'", "")
+        clauses.append(f"'{safe_folder}' in parents")
+    params = urllib.parse.urlencode(
+        {
+            "q": " and ".join(clauses),
+            "pageSize": str(max(1, min(50, int(limit)))),
+            "orderBy": "modifiedTime desc",
+            "fields": "files(id,name,modifiedTime,size)",
+        }
+    )
+    req = urllib.request.Request(
+        f"https://www.googleapis.com/drive/v3/files?{params}",
+        headers={"Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read().decode("utf-8", errors="replace")[:240]
+        raise RuntimeError(f"فشل قراءة نسخ Google Drive: HTTP {exc.code} {err_text}") from exc
+    out: list[dict[str, Any]] = []
+    for idx, f in enumerate(data.get("files") or []):
+        # Record 36: expose the update number + date/time; the API returns
+        # newest first, so index 0 is the latest version.
+        parsed = parse_drive_version(str(f.get("name") or ""))
+        out.append(
+            {
+                "id": f.get("id") or "",
+                "name": f.get("name") or "",
+                "version": parsed.get("version"),
+                "date_text": parsed.get("date_text") or "",
+                "time_text": parsed.get("time_text") or "",
+                "is_latest": idx == 0,
+                "modified_time": f.get("modifiedTime") or "",
+                "size": int(f.get("size") or 0),
+            }
+        )
+    return out
+
+
+def _drive_download_payload(file_id: str, timeout: int = 25) -> tuple[str, Any]:
+    """Record 35: shared Drive download+parse for restore/replace paths."""
+    clean_id = (file_id or "").strip()
+    if not _DRIVE_FILE_ID_RE.match(clean_id):
+        raise ValueError("معرّف ملف Google Drive غير صالح.")
+    token = _drive_get_access_token(timeout=timeout)
+    req = urllib.request.Request(
+        f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(clean_id, safe='')}?alt=media",
+        headers={"Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read().decode("utf-8", errors="replace")[:240]
+        raise RuntimeError(f"فشل تحميل النسخة من Google Drive: HTTP {exc.code} {err_text}") from exc
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("ملف النسخة الاحتياطية على Google Drive ليس JSON صالحاً.") from exc
+    return clean_id, payload
+
+
+def drive_restore_backup(memory: MemoryStore, file_id: str, timeout: int = 25) -> dict[str, Any]:
+    """Download a backup JSON from Google Drive and import strictly into candidate queue."""
+    clean_id, payload = _drive_download_payload(file_id, timeout=timeout)
+    result = memory.import_memory(payload, max_items=200)
+    return {"file_id": clean_id, **result}
+
+
+def drive_replace_latest(memory: MemoryStore, timeout: int = 30) -> dict[str, Any]:
+    """Record 35 (owner two-button rule): pull the NEWEST Drive backup and
+    FULLY replace ZiMiL's memory with it (old<->new both ways). A local
+    safety snapshot of the current copy is taken first so the owner can
+    always roll back. Owner-only is enforced by the route."""
+    items = drive_list_backups(limit=1, timeout=timeout)
+    if not items:
+        raise ValueError("مفيش أي نسخة على Drive لسه — ارفع نسخة السيرفر الحالي الأول.")
+    latest = items[0]
+    safety = create_local_backup(memory)
+    clean_id, payload = _drive_download_payload(str(latest.get("id") or ""), timeout=timeout)
+    counts = memory.replace_memory(payload)
+    return {
+        "ok": True,
+        "file_id": clean_id,
+        "name": latest.get("name") or "",
+        "modified_time": latest.get("modified_time") or "",
+        "safety_file": safety.get("filename") or "",
+        "replaced": counts,
+    }
+
+
+def drive_replace_version(memory: MemoryStore, file_id: str, timeout: int = 30) -> dict[str, Any]:
+    """Record 36 (owner Drive versions): FULLY replace memory with one
+    specific numbered Drive version. Memory lives server-side, so a pull
+    from any device changes the server copy — safety therefore comes
+    first: a local snapshot always, plus (when the chosen version is NOT
+    the newest) the current server copy is uploaded to Drive as a brand
+    new numbered version before replacing, so the owner can test an old
+    copy and roll straight back to the newest afterwards."""
+    clean = (file_id or "").strip()
+    if not _DRIVE_FILE_ID_RE.match(clean):
+        raise ValueError("معرّف نسخة Drive غير صالح.")
+    items = drive_list_backups(limit=50, timeout=timeout)
+    chosen = next((x for x in items if str(x.get("id") or "") == clean), None)
+    if chosen is None:
+        raise ValueError("النسخة المطلوبة مش موجودة في قائمة Drive الحالية — حدّث القائمة وجرّب تاني.")
+    newest_id = str((items[0] if items else {}).get("id") or "")
+    parsed = parse_drive_version(str(chosen.get("name") or ""))
+    safety = create_local_backup(memory)
+    safety_upload: dict[str, Any] = {}
+    if clean != newest_id:
+        try:
+            safety_upload = drive_upload_backup(memory, timeout=timeout)
+        except Exception:
+            safety_upload = {}
+    _cid, payload = _drive_download_payload(clean, timeout=timeout)
+    counts = memory.replace_memory(payload)
+    return {
+        "ok": True,
+        "file_id": clean,
+        "name": chosen.get("name") or "",
+        "version": parsed.get("version"),
+        "modified_time": chosen.get("modified_time") or "",
+        "safety_file": safety.get("filename") or "",
+        "safety_upload_name": safety_upload.get("name") or "",
+        "safety_upload_version": safety_upload.get("version"),
+        "replaced": counts,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Record 38 (owner rule #17 replacement): isolated memory BRANCHES.
+# Pulling a Drive version must NOT touch the live server memory (the newest
+# copy stays byte-identical). The pulled payload is materialised into its
+# own MemoryStore database under data/memory_branches/<branch_id>/; the
+# server swaps its active memory to that store while the branch is open.
+# "Back to latest" swaps the main store back and DELETES the branch
+# directory entirely — as if the branch never existed.
+# ---------------------------------------------------------------------------
+_BRANCH_ID_RE = re.compile(r"^branch-\d{8}-\d{6}-[a-f0-9]{6}$")
+
+
+def memory_branches_dir(base_dir: Path | None = None) -> Path:
+    root = Path(base_dir).resolve() if base_dir is not None else config.DATA_DIR
+    return root / "memory_branches"
+
+
+def branch_dir_path(branch_id: str, base_dir: Path | None = None) -> Path:
+    clean = str(branch_id or "").strip()
+    if not _BRANCH_ID_RE.match(clean):
+        raise ValueError("معرّف فرع الذاكرة غير صالح.")
+    target = (memory_branches_dir(base_dir) / clean).resolve()
+    if target.parent != memory_branches_dir(base_dir).resolve():
+        raise ValueError("معرّف فرع الذاكرة غير صالح.")
+    return target
+
+
+def create_memory_branch(
+    payload: Any,
+    *,
+    name: str = "",
+    file_id: str = "",
+    version: Any = None,
+    base_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Materialise a downloaded Drive payload into an isolated branch store."""
+    branch_id = f"branch-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+    bdir = memory_branches_dir(base_dir) / branch_id
+    bdir.mkdir(parents=True, exist_ok=True)
+    db_path = bdir / "memory.sqlite3"
+    store = MemoryStore(db_path=db_path, md_log_path=bdir / "decisions_log.md")
+    counts = store.replace_memory(payload)
+    meta = {
+        "branch_id": branch_id,
+        "name": str(name or "")[:160],
+        "file_id": str(file_id or "")[:128],
+        "version": version,
+        "created_at": time.time(),
+        "counts": counts,
+    }
+    atomic_write_text(bdir / "meta.json", json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+    return {"ok": True, "branch_id": branch_id, "db_path": str(db_path), "dir": str(bdir), "meta": meta, "counts": counts}
+
+
+def list_memory_branches(base_dir: Path | None = None) -> list[dict[str, Any]]:
+    root = memory_branches_dir(base_dir)
+    out: list[dict[str, Any]] = []
+    if not root.exists():
+        return out
+    for d in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True):
+        if not d.is_dir() or not _BRANCH_ID_RE.match(d.name):
+            continue
+        meta: dict[str, Any] = {}
+        try:
+            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+        except Exception:
+            meta = {}
+        out.append({"branch_id": d.name, "dir": str(d), "db_path": str(d / "memory.sqlite3"), **(meta if isinstance(meta, dict) else {})})
+    return out
+
+
+def delete_memory_branch(branch_id: str, base_dir: Path | None = None) -> bool:
+    """Permanently erase a branch (files + meta) — as if it never existed."""
+    import shutil
+
+    target = branch_dir_path(branch_id, base_dir)
+    if not target.exists():
+        return False
+    shutil.rmtree(target, ignore_errors=True)
+    return not target.exists()
+
+
+def drive_open_branch(file_id: str, timeout: int = 30, base_dir: Path | None = None) -> dict[str, Any]:
+    """Record 38: download one Drive version into an ISOLATED branch store.
+    The live server memory is not modified in any way."""
+    clean = (file_id or "").strip()
+    if not _DRIVE_FILE_ID_RE.match(clean):
+        raise ValueError("معرّف نسخة Drive غير صالح.")
+    items = drive_list_backups(limit=50, timeout=timeout)
+    chosen = next((x for x in items if str(x.get("id") or "") == clean), None)
+    if chosen is None:
+        raise ValueError("النسخة المطلوبة مش موجودة في قائمة Drive الحالية — حدّث القائمة وجرّب تاني.")
+    _cid, payload = _drive_download_payload(clean, timeout=timeout)
+    created = create_memory_branch(
+        payload,
+        name=str(chosen.get("name") or ""),
+        file_id=clean,
+        version=chosen.get("version"),
+        base_dir=base_dir,
+    )
+    return {**created, "name": created["meta"]["name"], "version": created["meta"]["version"]}

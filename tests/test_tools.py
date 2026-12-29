@@ -87,18 +87,18 @@ def handler(args, ctx):
         self.assertFalse(is_dangerous_command("ls -la"))
 
     def test_github_ref_parsing_and_validation(self) -> None:
-        r1 = parse_github_ref("https://github.com/fahdoozsource/dooz-fix-phone")
-        self.assertEqual(r1["full_name"], "fahdoozsource/dooz-fix-phone")
+        r1 = parse_github_ref("https://github.com/exampleowner/dooz-fix-phone")
+        self.assertEqual(r1["full_name"], "exampleowner/dooz-fix-phone")
         self.assertEqual(r1["path"], "")
 
-        r2 = parse_github_ref("https://github.com/fahdoozsource/Dooz-mind-smart/blob/main/config.py")
-        self.assertEqual(r2["full_name"], "fahdoozsource/Dooz-mind-smart")
+        r2 = parse_github_ref("https://github.com/exampleowner/Dooz-mind-smart/blob/main/config.py")
+        self.assertEqual(r2["full_name"], "exampleowner/Dooz-mind-smart")
         self.assertEqual(r2["kind"], "blob")
         self.assertEqual(r2["branch"], "main")
         self.assertEqual(r2["path"], "config.py")
 
-        r3 = parse_github_ref("fahdoozsource/Dooz-mind-smart")
-        self.assertEqual(r3["full_name"], "fahdoozsource/Dooz-mind-smart")
+        r3 = parse_github_ref("exampleowner/Dooz-mind-smart")
+        self.assertEqual(r3["full_name"], "exampleowner/Dooz-mind-smart")
 
         with self.assertRaises(ValueError):
             parse_github_ref("not-a-repo")
@@ -109,7 +109,7 @@ def handler(args, ctx):
         ctx = ToolContext(source="web", allow_write=False)
         res_secret = self.registry.execute(
             "github_read_file",
-            {"repo": "fahdoozsource/Dooz-mind-smart", "path": ".env"},
+            {"repo": "exampleowner/Dooz-mind-smart", "path": ".env"},
             ctx,
         )
         self.assertFalse(res_secret["ok"])
@@ -120,7 +120,7 @@ def handler(args, ctx):
             {"name": "src", "path": "src", "type": "dir", "size": 0},
         ]
         with mock.patch("tools.builtin._github_api_get", return_value=sample_list):
-            res_list = self.registry.execute("github_list_repo", {"repo": "fahdoozsource/dooz-fix-phone"}, ctx)
+            res_list = self.registry.execute("github_list_repo", {"repo": "exampleowner/dooz-fix-phone"}, ctx)
             self.assertTrue(res_list["ok"])
             names = [e["name"] for e in res_list["entries"]]
             self.assertIn("src", names)
@@ -134,7 +134,7 @@ def handler(args, ctx):
         ):
             res_file = self.registry.execute(
                 "github_read_file",
-                {"repo": "https://github.com/fahdoozsource/dooz-fix-phone/blob/main/README.md"},
+                {"repo": "https://github.com/exampleowner/dooz-fix-phone/blob/main/README.md"},
                 ctx,
             )
             self.assertTrue(res_file["ok"])
@@ -142,53 +142,53 @@ def handler(args, ctx):
             # Alias `file_path` accepted
             res_alias = self.registry.execute(
                 "github_read_file",
-                {"repo": "fahdoozsource/Dooz-mind-smart", "file_path": "README.md"},
+                {"repo": "exampleowner/Dooz-mind-smart", "file_path": "README.md"},
                 ctx,
             )
             self.assertTrue(res_alias["ok"])
             # Missing path returns actionable JSON example
             res_missing = self.registry.execute(
                 "github_read_file",
-                {"repo": "fahdoozsource/Dooz-mind-smart"},
+                {"repo": "exampleowner/Dooz-mind-smart"},
                 ctx,
             )
             self.assertFalse(res_missing["ok"])
             self.assertIn("README.md", res_missing["error"])
 
     def test_clean_text_for_tts_strips_markdown_and_code(self) -> None:
-        sample = "## عنوان\nمرحباً **فهد**!\n```python\nprint('x')\n```\nرابط: https://github.com/a/b\n---\n> ملاحظة"
+        sample = "## عنوان\nمرحباً **المالك**!\n```python\nprint('x')\n```\nرابط: https://github.com/a/b\n---\n> ملاحظة"
         cleaned = clean_text_for_tts(sample)
         self.assertNotIn("```", cleaned)
         self.assertNotIn("print", cleaned)
         self.assertNotIn("https://", cleaned)
         self.assertNotIn("**", cleaned)
-        self.assertIn("مرحباً فهد!", cleaned)
+        self.assertIn("مرحباً المالك!", cleaned)
         self.assertIn("ملاحظة", cleaned)
 
     def test_github_account_repos_and_tree_mocked(self) -> None:
         ctx = ToolContext(source="web", allow_write=False)
         sample_repos = [
-            {"name": "Dooz-mind-smart", "full_name": "fahdoozsource/Dooz-mind-smart", "private": False, "language": "Python", "default_branch": "main"}
+            {"name": "Dooz-mind-smart", "full_name": "exampleowner/Dooz-mind-smart", "private": False, "language": "Python", "default_branch": "main"}
         ]
         with mock.patch("tools.builtin._github_api_get", return_value=sample_repos):
-            res = self.registry.execute("github_list_account_repos", {"username": "fahdoozsource"}, ctx)
+            res = self.registry.execute("github_list_account_repos", {"username": "exampleowner"}, ctx)
             self.assertTrue(res["ok"])
-            self.assertEqual(res["repos"][0]["full_name"], "fahdoozsource/Dooz-mind-smart")
+            self.assertEqual(res["repos"][0]["full_name"], "exampleowner/Dooz-mind-smart")
 
         sample_tree = {
             "truncated": False,
             "tree": [
-                {"path": "config.py", "type": "blob", "size": 500},
+                {"path": "zimil/core/config.py", "type": "blob", "size": 500},
                 {"path": ".env", "type": "blob", "size": 40},
                 {"path": "node_modules/pkg/index.js", "type": "blob", "size": 100},
                 {"path": "tools", "type": "tree", "size": 0},
             ],
         }
         with mock.patch("tools.builtin._github_api_get", return_value=sample_tree):
-            tree_res = self.registry.execute("github_repo_tree", {"repo": "fahdoozsource/Dooz-mind-smart", "branch": "main"}, ctx)
+            tree_res = self.registry.execute("github_repo_tree", {"repo": "exampleowner/Dooz-mind-smart", "branch": "main"}, ctx)
             self.assertTrue(tree_res["ok"])
             paths = [e["path"] for e in tree_res["entries"]]
-            self.assertIn("config.py", paths)
+            self.assertIn("zimil/core/config.py", paths)
             self.assertIn("tools", paths)
             self.assertNotIn(".env", paths)
             self.assertNotIn("node_modules/pkg/index.js", paths)
@@ -200,10 +200,10 @@ def handler(args, ctx):
             env_path = Path(tmp) / ".env"
             env_path.write_text("GEMINI_API_KEY=keep-me\nGITHUB_USERNAME=olduser\n", encoding="utf-8")
             with mock.patch.dict("os.environ", {}, clear=False):
-                config.save_env_key("GITHUB_USERNAME", "fahdoozsource", env_path=env_path)
+                config.save_env_key("GITHUB_USERNAME", "exampleowner", env_path=env_path)
                 content = env_path.read_text(encoding="utf-8")
                 self.assertIn("GEMINI_API_KEY=keep-me", content)
-                self.assertIn("GITHUB_USERNAME=fahdoozsource", content)
+                self.assertIn("GITHUB_USERNAME=exampleowner", content)
                 self.assertNotIn("olduser", content)
                 with self.assertRaises(ValueError):
                     config.save_env_key("GEMINI_API_KEY", "nope", env_path=env_path)

@@ -1,6 +1,12 @@
     (function () {
       const zEl = (id) => document.getElementById(id);
       const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      // Record 37: URLs saved percent-encoded look broken/overflow cards —
+      // decode for DISPLAY (href keeps the original) and wrap anywhere.
+      const decodeSafe = (u) => {
+        const s = String(u || '');
+        try { return decodeURIComponent(s); } catch (e) { try { return decodeURI(s); } catch (e2) { return s; } }
+      };
       let toastTimer = null;
       let currentUndoId = null;
 
@@ -45,13 +51,60 @@
         if (ov) ov.classList.add('open');
         if (m) m.classList.add('open');
       }
+      // Record 39 TRIAL (owner-approved, reversible via ZIMIL_FADE_SHEET=false):
+      // sheets slide/fade out gradually instead of vanishing instantly.
+      window.ZIMIL_FADE_SHEET = window.ZIMIL_FADE_SHEET !== false;
       function closeZModal(id) {
         const m = zEl(id);
-        if (m) m.classList.remove('open');
-        const anyOpen = document.querySelector('.modal.open, .drawer.open');
-        const ov = zEl('overlay');
-        if (!anyOpen && ov) ov.classList.remove('open');
+        const fade = () => {
+          if (m) m.classList.remove('open');
+          const anyOpen = document.querySelector('.modal.open, .drawer.open');
+          const ov = zEl('overlay');
+          if (!anyOpen && ov) ov.classList.remove('open');
+        };
+        const card = m ? m.querySelector('.modal-card') : null;
+        if (window.ZIMIL_FADE_SHEET && card && m.classList.contains('open')) {
+          card.classList.remove('zimil-dragging');
+          card.style.transform = '';
+          card.classList.add('zimil-fading');
+          setTimeout(() => { card.classList.remove('zimil-fading'); fade(); }, 300);
+        } else {
+          fade();
+        }
       }
+      // Drag-down-to-dismiss on the hub tabs bar (touch): sheet follows the
+      // finger, past ~90px it fades away, otherwise it springs back.
+      (function () {
+        const tabs = document.getElementById('zimil-hub-tabs');
+        const modal = document.getElementById('modal-zimil-hub');
+        if (!tabs || !modal) return;
+        const card = modal.querySelector('.modal-card');
+        if (!card) return;
+        let startY = null; let dy = 0;
+        tabs.addEventListener('touchstart', (e) => {
+          if (!window.ZIMIL_FADE_SHEET) return;
+          startY = e.touches[0].clientY; dy = 0;
+          card.classList.add('zimil-dragging');
+        }, { passive: true });
+        tabs.addEventListener('touchmove', (e) => {
+          if (startY === null || !window.ZIMIL_FADE_SHEET) return;
+          dy = Math.max(0, e.touches[0].clientY - startY);
+          card.style.transform = 'translateY(' + dy + 'px)';
+          card.style.opacity = String(Math.max(0.35, 1 - dy / 260));
+        }, { passive: true });
+        const endDrag = () => {
+          if (startY === null) return;
+          const shouldClose = dy > 90;
+          startY = null;
+          card.classList.remove('zimil-dragging');
+          card.style.transform = '';
+          card.style.opacity = '';
+          if (shouldClose && window.ZIMIL_FADE_SHEET) closeZModal('modal-zimil-hub');
+          dy = 0;
+        };
+        tabs.addEventListener('touchend', endDrag, { passive: true });
+        tabs.addEventListener('touchcancel', endDrag, { passive: true });
+      })();
       document.querySelectorAll('[data-close="modal-zimil-hub"], [data-close="modal-media"], [data-close="modal-image-gen"]').forEach((btn) => {
         btn.addEventListener('click', () => closeZModal(btn.getAttribute('data-close')));
       });
@@ -87,7 +140,7 @@
         };
       }
 
-      // Quiet auto-hiding digest banner (ذات نفسي / المِستر)
+      // Quiet auto-hiding digest banner (self-learning)
       let _digestHideTimer = null;
       let _digestDismissedKey = '';
       async function loadDigest() {
@@ -107,7 +160,7 @@
             const parts = [];
             if (d.candidate_count > 0) parts.push(`${d.candidate_count} درس للمراجعة (افتح الذاكرة)`);
             if (d.pending_models_count > 0) parts.push(`${d.pending_models_count} نموذج مجاني جديد بالرادار`);
-            t.textContent = `ذات نفسي: ${parts.join(' • ')}`;
+            t.textContent = `تعلّم ذاتي: ${parts.join(' • ')}`;
             b.dataset.digestKey = key;
             b.classList.add('show');
             if (_digestHideTimer) clearTimeout(_digestHideTimer);
@@ -226,8 +279,222 @@
       const memBtn = zEl('btn-memory');
       if (memBtn) memBtn.addEventListener('click', () => setTimeout(loadDecisions, 220));
 
+      // Record 35 (owner two-button rule): pull the newest Drive copy and
+      // FULLY replace ZiMiL's memory with it — old<->new both ways. A local
+      // safety snapshot of the current copy is saved first (server-side).
+      // Owner-only, from any surface the owner opens.
+      window.zimilDriveLatest = async () => {
+        // Record 36: the pull button opens the full numbered Drive version
+        // list (update number + date + time per version). Pulling one row
+        // FULLY replaces the SERVER memory with that version: a local
+        // safety snapshot is always taken first, and for non-latest
+        // versions the current copy is also uploaded as a NEW numbered
+        // version before replacing — testing an old copy never loses the
+        // newest one. Owner-only (enforced server-side).
+        try {
+          const _old36 = document.getElementById('zimil-drive-versions');
+          if (_old36) { _old36.remove(); return; }
+          const panel = document.createElement('div');
+          panel.id = 'zimil-drive-versions';
+          panel.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;max-height:62vh;overflow:auto;z-index:9999;background:#0f172a;border:1px solid #334155;border-radius:14px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:8px;';
+          panel.innerHTML = '<div class="small-muted">📥 بنجيب كل نسخ Drive المرقّمة…</div>';
+          document.body.appendChild(panel);
+          const rr = await fetch('/api/backups/drive/list');
+          const rd = await rr.json().catch(() => ({}));
+          const items = (rd && rd.items) || [];
+          if (!items.length) {
+            panel.innerHTML = '<div class="small-muted">مفيش أي نسخة على Drive لسه — ارفع نسخة السيرفر الحالي الأول من زرار «احفظ نسخة السيرفر الحالي على Drive».</div><button class="mini-btn" type="button" id="zdrive-close36">✕ قفل</button>';
+          } else {
+            panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong>📥 اسحب نسخة من Drive — اختار رقم التحديث</strong><button class="mini-btn" type="button" id="zdrive-close36">✕ قفل</button></div>'
+              + '<div class="small-muted">السحب آمن: النسخة بتتفتح في فرع معزول — والأحدث العايشة على السيرفر لا تُمسّ أبداً. ولما تخلص دوس «↩️ ارجع للأحدث» في الشريط اللي فوق فالفرع يتمسح نهائياً.</div>'
+              + items.map((x) => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid rgba(52,211,153,.25);border-radius:10px;">'
+                + '<span><strong>' + (x.version ? ('v' + String(x.version).padStart(3, '0')) : '—') + '</strong> • ' + esc(x.date_text || '') + ' ' + esc(x.time_text || '') + (x.is_latest ? ' <span class="badge ok">الأحدث</span>' : '') + '<br><span class="small-muted" dir="ltr">' + esc(x.name || '') + '</span></span>'
+                + '<button class="btn-primary" type="button" data-zdrivever="' + esc(x.id || '') + '" data-zdrivelatest="' + (x.is_latest ? '1' : '0') + '" style="padding:4px 10px;white-space:nowrap;">📥 اسحب دي</button></div>').join('');
+          }
+          const _close36 = panel.querySelector('#zdrive-close36');
+          if (_close36) _close36.onclick = () => panel.remove();
+          panel.querySelectorAll('[data-zdrivever]').forEach((b) => {
+            b.onclick = async () => {
+              // Record 38 (owner rule #17 replacement): pulling a version
+              // opens it as an ISOLATED branch — the newest server memory is
+              // never touched. «ارجع للأحدث» erases the branch completely.
+              const _msg = 'سحب آمن بفرع معزول: النسخة الأحدث على السيرفر هتفضل زي ما هي بالحرف، والنسخة اللي اخترتها هتتفتح في فرع/نسخة منفصلة تجرّب عليها براحتك.\nلو دوست «ارجع للأحدث» الفرع هيتمسح نهائياً وكأن لم يكن، والشغل يرجع للأحدث كما كان.\n\nأكمل؟';
+              if (!window.confirm(_msg)) return;
+              zToast('📥 بنسحب النسخة المختارة من Drive لفرع معزول…');
+              const r2 = await fetch('/api/backups/drive/open-version', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: b.dataset.zdrivever }) });
+              const d2 = await r2.json().catch(() => ({}));
+              if (r2.ok && d2.ok !== false) {
+                const rep = d2.counts || {};
+                zToast('✅ اتفتحت في فرع معزول (' + ((d2.branch || {}).name || '') + ') — موثّق: ' + (rep.verified || 0) + ' • مرشّح: ' + (rep.candidate || 0) + ' — الأحدث على السيرفر لم يتغير.');
+                panel.remove();
+                if (window.zimilShowBranchBanner) window.zimilShowBranchBanner(d2.branch || {});
+                setTimeout(() => location.reload(), 900);
+              } else {
+                zToast(d2.error || 'تعذر السحب من Drive — الزر ده للمالك فقط');
+              }
+            };
+          });
+        } catch (e) {
+          zToast('تعذر فتح قائمة نسخ Drive — جرّب تاني');
+        }
+      };
+
+      // Record 38: isolated-branch banner — visible in EVERY version/surface
+      // while a pulled Drive copy is open, with the way back to latest.
+      window.zimilShowBranchBanner = (branch) => {
+        let banner = document.getElementById('zimil-branch-banner');
+        if (!banner) {
+          banner = document.createElement('div');
+          banner.id = 'zimil-branch-banner';
+          banner.style.cssText = 'position:fixed;top:10px;left:12px;right:12px;z-index:10000;background:linear-gradient(90deg,#7c2d12,#9a3412);color:#ffedd5;border:1px solid #fdba74;border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;box-shadow:0 14px 40px rgba(0,0,0,.5);';
+          document.body.appendChild(banner);
+        }
+        const ver = branch && branch.version ? 'v' + String(branch.version).padStart(3, '0') : '';
+        banner.innerHTML = '<span style="font-weight:700;">🌿 أنت دلوقتي على فرع نسخة قديمة ' + (ver ? esc(ver) + ' ' : '') + '(' + esc((branch && branch.name) || '') + ') — الأحدث الأصلية على السيرفر سليمة ومتلمستش.</span>'
+          + '<button type="button" id="zimil-branch-close" class="btn-primary" style="padding:6px 12px;white-space:nowrap;">↩️ ارجع للأحدث (يمسح الفرع)</button>';
+        const cb = banner.querySelector('#zimil-branch-close');
+        if (cb) cb.onclick = async () => {
+          if (!window.confirm('هترجع للأحدث وفرع النسخة القديمة هيتمسح نهائياً بكل حاجة فيه من السيرفر — وكأنه مكنش موجود. أكمل؟')) return;
+          try {
+            const r = await (await fetch('/api/backups/drive/branch/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+            if (r && r.ok) { zToast('✅ رجعت للأحدث — الفرع اتمسح نهائياً.'); setTimeout(() => location.reload(), 700); }
+            else zToast((r && r.error) || 'تعذر الرجوع للأحدث');
+          } catch (e) { zToast('تعذر الرجوع للأحدث — جرّب تاني'); }
+        };
+      };
+      // Show the banner on load when a branch is still open (any device).
+      (async () => {
+        try {
+          const h = await (await fetch('/api/backups/drive/branches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+          if (h && h.active_branch) window.zimilShowBranchBanner(h.active_branch);
+        } catch (_) {}
+      })();
+
+      // Record 38: Drive-health top banner — drops from the top like a phone
+      // notification, repeats every 30 minutes while ignored, and vanishes
+      // forever once acted on (upload/cancel) or once sync is healthy again.
+      (function () {
+        const KEY = 'zimil_drive_health_banner';
+        const REPEAT_MS = 30 * 60 * 1000;
+        const hideBanner = () => { const b = document.getElementById('zimil-drive-health-banner'); if (b) b.remove(); };
+        const showBanner = (item) => {
+          hideBanner();
+          const b = document.createElement('div');
+          b.id = 'zimil-drive-health-banner';
+          b.setAttribute('role', 'alert');
+          b.style.cssText = 'position:fixed;top:10px;left:12px;right:12px;z-index:10001;background:linear-gradient(90deg,#082f49,#0c4a6e);color:#e0f2fe;border:1px solid #38bdf8;border-radius:16px;padding:12px 14px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
+          b.innerHTML = '<span style="flex:1;min-width:200px;"><strong>📡 ' + esc(item.title || 'مزامنة Drive محتاجة نسخة جديدة') + '</strong><br><span class="small-muted" style="color:#bae6fd;">' + esc(item.body || '') + '</span></span>'
+            + '<button type="button" id="zdh-upload" class="btn-primary" style="padding:7px 12px;white-space:nowrap;">📤 اعمل نسخة Drive دلوقتي</button>'
+            + '<button type="button" id="zdh-dismiss" class="btn-secondary" style="padding:7px 12px;white-space:nowrap;">إلغاء</button>';
+          document.body.appendChild(b);
+          try { localStorage.setItem(KEY, JSON.stringify({ id: item.id, at: Date.now() })); } catch (_) {}
+          const done = async (act) => {
+            hideBanner();
+            try {
+              if (act === 'upload') {
+                zToast('📤 بنرفع نسخة Drive جديدة دلوقتي…');
+                const r = await (await fetch('/api/backups/drive/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json().catch(() => ({}));
+                if (r && (r.ok || r.file_id)) zToast('✅ اترفعت نسخة Drive جديدة: ' + (r.name || '') + (r.version ? ' (v' + String(r.version).padStart(3, '0') + ')' : ''));
+                else zToast((r && r.error) || 'تعذر الرفع — جرّب من قسم النسخ الاحتياطي');
+              }
+              await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(item.id) }) }).catch(() => {});
+            } catch (_) {}
+            try { localStorage.removeItem(KEY); } catch (_) {}
+          };
+          const up = b.querySelector('#zdh-upload'); if (up) up.onclick = () => done('upload');
+          const dis = b.querySelector('#zdh-dismiss'); if (dis) dis.onclick = () => done('dismiss');
+          setTimeout(hideBanner, 25000);
+          try {
+            if ('Notification' in window && Notification.permission === 'granted') {
+              new Notification(item.title || '📡 مزامنة Drive', { body: item.body || '', icon: '/icon-192.png' });
+            }
+          } catch (_) {}
+        };
+        const poll = async () => {
+          try {
+            const d = await (await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) })).json();
+            if (!d || !d.ok) return;
+            const item = (d.items || []).find((x) => x.status === 'pending' && x.kind === 'drive_health');
+            if (!item) { hideBanner(); try { localStorage.removeItem(KEY); } catch (_) {} return; }
+            let last = null;
+            try { last = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) {}
+            const fresh = !last || last.id !== item.id || (Date.now() - Number(last.at || 0) >= REPEAT_MS);
+            if (fresh && !document.getElementById('zimil-drive-health-banner')) showBanner(item);
+          } catch (_) {}
+        };
+        poll();
+        setInterval(poll, 60000);
+      })();
+
+      // Record 39: URGENT voice alerts — ZiMiL proactively SPEAKS critical
+      // problems to the owner (kind='urgent_voice'), repeats every 10
+      // minutes while unopened, and never again once seen/resolved. One of
+      // only two repeating alerts (the other is Drive health @30min).
+      (function () {
+        const KEY = 'zimil_urgent_voice_spoken';
+        const REPEAT_MS = 10 * 60 * 1000;
+        const hideUrgent = () => { const b = document.getElementById('zimil-urgent-voice-banner'); if (b) b.remove(); };
+        const speakUrgent = (text) => {
+          try {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const clean = String(text || '').replace(/<[^>]*>/g, ' ').slice(0, 320);
+            if (!clean.trim()) return;
+            const u = new SpeechSynthesisUtterance(clean);
+            u.lang = 'ar-EG';
+            u.rate = 1.0;
+            const v = window.speechSynthesis.getVoices().find((x) => /^ar/i.test(x.lang || ''));
+            if (v) u.voice = v;
+            window.speechSynthesis.speak(u);
+          } catch (_) {}
+        };
+        const showUrgent = (item) => {
+          hideUrgent();
+          const b = document.createElement('div');
+          b.id = 'zimil-urgent-voice-banner';
+          b.setAttribute('role', 'alert');
+          b.style.cssText = 'position:fixed;top:10px;left:12px;right:12px;z-index:10002;background:linear-gradient(90deg,#450a0a,#7f1d1d);color:#fee2e2;border:1px solid #f87171;border-radius:16px;padding:12px 14px;box-shadow:0 18px 50px rgba(0,0,0,.6);display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
+          b.innerHTML = '<span style="flex:1;min-width:200px;"><strong>🚨 ' + esc(item.title || 'تنبيه عاجل من زميل') + '</strong><br><span class="small-muted" style="color:#fecaca;">' + esc(item.body || '') + '</span></span>'
+            + '<button type="button" id="zuv-open" class="btn-primary" style="padding:7px 12px;white-space:nowrap;">👀 شوفتو — افتح الحل</button>'
+            + '<button type="button" id="zuv-repeat" class="btn-secondary" style="padding:7px 12px;white-space:nowrap;">🔊 عيده صوت</button>';
+          document.body.appendChild(b);
+          const done = async () => {
+            hideUrgent();
+            try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (_) {}
+            try {
+              await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(item.id) }) }).catch(() => {});
+            } catch (_) {}
+          };
+          const op = b.querySelector('#zuv-open'); if (op) op.onclick = done;
+          const rp = b.querySelector('#zuv-repeat'); if (rp) rp.onclick = () => speakUrgent((item.title || '') + ' ' + (item.body || ''));
+        };
+        const pollUrgent = async () => {
+          try {
+            const d = await (await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) })).json();
+            if (!d || !d.ok) return;
+            const items = (d.items || []).filter((x) => x.status === 'pending' && x.kind === 'urgent_voice');
+            if (!items.length) { hideUrgent(); return; }
+            let spoken = {};
+            try { spoken = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (_) {}
+            for (const item of items) {
+              const lastAt = Number(spoken[String(item.id)] || 0);
+              if (!lastAt || Date.now() - lastAt >= REPEAT_MS) {
+                spoken[String(item.id)] = Date.now();
+                try { localStorage.setItem(KEY, JSON.stringify(spoken)); } catch (_) {}
+                showUrgent(item);
+                speakUrgent((item.title || 'تنبيه عاجل') + '. ' + (item.body || ''));
+                break;
+              }
+            }
+          } catch (_) {}
+        };
+        pollUrgent();
+        setInterval(pollUrgent, 60000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) pollUrgent(); });
+      })();
+
       // Zimil Hub Modal (6 tabs)
-      async function renderHubTab(tab) {
+      async function _renderHubTabInner(tab) {
         const body = zEl('zimil-hub-body');
         if (!body) return;
         document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => t.classList.toggle('active', t.dataset.ztab === tab));
@@ -265,11 +532,11 @@
           body.innerHTML = `
             <div class="zimil-decision-item" style="background:rgba(15,23,42,0.72);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span class="small-muted"><strong>غربال (فحص النماذج والدروس):</strong> كل <strong>${Math.round(hrs/24)} أيام (${hrs} ساعة)</strong> — بموافقتك فقط!</span>
+                <span class="small-muted"><strong>الفحص الدوري للنماذج والدروس:</strong> كل <strong>${Math.round(hrs/24)} أيام (${hrs} ساعة)</strong> — بموافقتك فقط!</span>
                 <button class="btn-primary" id="zaud-run" type="button" style="padding:5px 10px;">🔍 فحص الآن</button>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
-                <span class="small-muted"><strong>غربال (تنظيف وصيانة شاملة):</strong> كل <strong>${Math.round(cleanHrs/24)} أيام (${cleanHrs} ساعة)</strong> — كاش + ترتيب وسوم + VACUUM (ممنوع مسح محادثاتك!).</span>
+                <span class="small-muted"><strong>التنظيف والصيانة الشاملة:</strong> كل <strong>${Math.round(cleanHrs/24)} أيام (${cleanHrs} ساعة)</strong> — كاش + ترتيب وسوم + VACUUM (ممنوع مسح محادثاتك!).</span>
                 <button class="btn-secondary" id="zaud-clean" type="button" style="padding:5px 10px;">🧹 تنظيف شامل الآن</button>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
@@ -280,6 +547,18 @@
                 <span class="small-muted"><strong>🌊 رادار تحديث الذاكرة (Live Drift Guard):</strong> يكتشف أي درس تقني قديم (نماذج/أسعار/API مر عليها >14 يوم) لتحديثه فوراً.</span>
                 <button class="btn-secondary" id="zaud-drift" type="button" style="padding:5px 10px;">🌊 افحص التحديثات</button>
               </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>🔬 فحص زميل نفسه بالكامل:</strong> مسح ملف بملف وسطر بسطر — أخطاء صياغة، تعريفات مكررة، كود ميت محتمل، بنود TODO. قراءة فقط: التنظيف والحذف بقرارك أنت.</span>
+                <button class="btn-secondary" id="zaud-inspect" type="button" style="padding:5px 10px;">🔬 افحص الكود كله</button>
+                <button class="btn-primary" id="zaud-cleanup" type="button" style="padding:5px 10px;">🧹 نظّف ورتّب بأمان</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <span class="small-muted"><strong>🛡️ الفحص الأمني:</strong> أسرار مكشوفة + حماية .env + ثغرات المكتبات المعروفة + نقاط حساسة. الآمن يُصلح تلقائياً، والباقي تقرير عربي كامل (الضرر + الإصلاح + أدوات دفاع). يشتغل تلقائياً كمان مرتين يومياً.</span>
+                <button class="btn-primary" id="zaud-security" type="button" style="padding:5px 10px;">🛡️ افحص الأمان</button>
+              </div>
+              <div id="zaud-inspect-out" class="small-muted" style="margin-top:6px;display:none;"></div>
+              <div id="zaud-cleanup-out" class="small-muted" style="margin-top:6px;display:none;"></div>
+              <div id="zaud-security-out" class="small-muted" style="margin-top:6px;display:none;"></div>
               <div id="zaud-graph-out" class="small-muted" style="margin-top:6px;display:none;"></div>
               <div id="zaud-drift-out" class="small-muted" style="margin-top:6px;display:none;"></div>
             </div>
@@ -333,6 +612,59 @@
                 (dr.items || []).slice(0, 5).map((x) => `<div>• <strong>${esc(x.title)}</strong> (${x.age_days} يوم) — ${esc(x.reason)}</div>`).join('')
               : '❌ تعذر الفحص';
           };
+          if (zEl('zaud-inspect')) zEl('zaud-inspect').onclick = async () => {
+            const out = zEl('zaud-inspect-out');
+            if (out) { out.style.display = 'block'; out.textContent = 'جاري فحص كود زميل نفسه سطراً بسطر…'; }
+            try {
+              const r = await (await fetch('/api/self-inspect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+              if (!out) return;
+              if (!r.ok) { out.textContent = '❌ ' + (r.error || 'تعذر الفحص'); return; }
+              out.innerHTML = `<div class="zimil-decision-item" style="margin-top:6px;">
+                <strong>🔬 نتيجة الفحص الشامل</strong> <span class="badge">${esc(r.verdict || '')}</span>
+                <div class="small-muted" style="margin-top:6px;">ملفات مفحوصة: <strong>${r.files_scanned}</strong> (بايثون: ${r.python_files}) • أسطر بايثون: <strong>${r.total_lines_python}</strong> • TODO/FIXME: <strong>${r.todo_count}</strong></div>
+                ${(r.syntax_errors || []).length ? `<div style="margin-top:6px;color:#fca5a5;">❌ أخطاء صياغة (${r.syntax_errors.length}):<br/>${r.syntax_errors.map((e) => `• ${esc(e.path)}:${e.line} — ${esc(e.error)}`).join('<br/>')}</div>` : '<div class="small-muted" style="margin-top:6px;">✅ لا أخطاء صياغة إطلاقاً.</div>'}
+                ${(r.duplicate_definitions || []).length ? `<div style="margin-top:6px;color:#fcd34d;">⚠️ تعريفات مكررة (الأول ميت بصمت):<br/>${r.duplicate_definitions.map((d) => `• ${esc(d.name)} في ${esc(d.path)} (سطران ${(d.lines || []).join('، ')})`).join('<br/>')}</div>` : ''}
+                ${(r.dead_code_candidates || []).length ? `<details style="margin-top:6px;"><summary style="cursor:pointer;">🧹 كود ميت محتمل (مش مستخدم في أي مكان) — ${r.dead_code_candidates.length}</summary><div class="small-muted" style="margin-top:4px;">${r.dead_code_candidates.map((d) => `• <code dir="ltr">${esc(d.name)}</code> — ${esc(d.defined_in)}`).join('<br/>')}<br/>ملحوظة: ترشيح احتمالي للمراجعة فقط — لا يُحذف شيء إلا بقرارك.</div></details>` : ''}
+                ${(r.largest_files || []).length ? `<details style="margin-top:6px;"><summary style="cursor:pointer;">📏 أكبر الملفات (للترتيب لاحقاً)</summary><div class="small-muted" style="margin-top:4px;">${r.largest_files.map((f) => `• ${esc(f.path)} — ${f.lines} سطر`).join('<br/>')}</div></details>` : ''}
+                ${(r.workflow_steps || []).length ? `<details style="margin-top:6px;"><summary style="cursor:pointer;">👣 خطوات عمل الفحص نفسه (إيه اللي حصل بالظبط)</summary><div class="small-muted" style="margin-top:4px;">${r.workflow_steps.map((s, i) => `${i + 1}. ${esc(s)}`).join('<br/>')}</div></details>` : ''}
+              </div>`;
+            } catch (e) { if (out) out.textContent = '❌ تعذر الفحص — جرّب تاني.'; }
+          };
+          if (zEl('zaud-cleanup')) zEl('zaud-cleanup').onclick = async () => {
+            const out = zEl('zaud-cleanup-out');
+            if (out) { out.style.display = 'block'; out.textContent = 'جاري تنظيف الكاش القابل لإعادة التوليد فقط (الكود لا يُمسّ)…'; }
+            try {
+              const r = await (await fetch('/api/self-inspect/cleanup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apply: true }) })).json();
+              if (!out) return;
+              if (!r.ok) { out.textContent = '❌ ' + (r.error || 'تعذر التنظيف'); return; }
+              out.innerHTML = `<div class="zimil-decision-item" style="margin-top:6px;">
+                <strong>🧹 نتيجة التنظيف والترتيب</strong> <span class="badge">${esc(r.verdict || '')}</span>
+                <div class="small-muted" style="margin-top:6px;">عناصر متشالة: <strong>${r.removed_count}</strong> • بايتات متحررة: <strong>${r.bytes_found}</strong> • ملفات مصدر متلمسة: <strong>0</strong></div>
+                ${(r.steps || []).length ? `<details style="margin-top:6px;" open><summary style="cursor:pointer;">👣 خطوات التنظيف بالتفصيل — ${r.steps.length} عنصر</summary><div class="small-muted" style="margin-top:4px;">${r.steps.map((s) => `• ${esc(s.path)} — ${s.bytes} بايت ${s.done ? '✅ اتشال' : ''}`).join('<br/>')}</div></details>` : ''}
+                <div class="small-muted" style="margin-top:6px;">${esc(r.note || '')}</div>
+              </div>`;
+            } catch (e) { if (out) out.textContent = '❌ تعذر التنظيف — جرّب تاني.'; }
+          };
+          if (zEl('zaud-security')) zEl('zaud-security').onclick = async () => {
+            const out = zEl('zaud-security-out');
+            if (out) { out.style.display = 'block'; out.textContent = 'جاري الفحص الأمني الشامل…'; }
+            try {
+              const r = await (await fetch('/api/security/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auto_fix: true }) })).json();
+              if (!out) return;
+              if (!r.ok) { out.textContent = '❌ ' + (r.error || 'تعذر الفحص الأمني'); return; }
+              const sevBadge = (s) => s === 'critical' ? '<span class="badge danger">حرج</span>' : (s === 'warning' ? '<span class="badge">تحذير</span>' : '<span class="badge ok">ملاحظة</span>');
+              out.innerHTML = `<div class="zimil-decision-item" style="margin-top:6px;">
+                <strong>🛡️ نتيجة الفحص الأمني</strong> <span class="badge">${esc(r.verdict || '')}</span>
+                ${(r.auto_fixed || []).length ? `<div class="small-muted" style="margin-top:6px;color:#6ee7b7;">🔧 أُصلح تلقائياً (آمن فقط): ${r.auto_fixed.map((x) => esc(x)).join('، ')}</div>` : ''}
+                <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                ${(r.findings || []).map((f) => `<div class="zimil-decision-item" style="padding:7px;">${sevBadge(f.severity)} <strong>${esc(f.title)}</strong>${f.auto_fixed ? ' <span class="badge ok">أُصلح ✓</span>' : ''}
+                  <div class="small-muted">${esc(f.detail)}</div>
+                  <div class="small-muted" style="color:#7dd3fc;">الإصلاح: ${esc(f.fix)}</div></div>`).join('')}
+                </div>
+                ${(r.recommendations || []).length ? `<details style="margin-top:8px;"><summary style="cursor:pointer;">🧭 اقتراحات دفاع إضافية</summary><div class="small-muted" style="margin-top:4px;">${r.recommendations.map((x) => `• ${esc(x)}`).join('<br/>')}</div></details>` : ''}
+              </div>`;
+            } catch (e) { if (out) out.textContent = '❌ تعذر الفحص الأمني — جرّب تاني.'; }
+          };
           body.querySelectorAll('[data-zares]').forEach((b) => {
             b.onclick = async () => {
               const rr = await (await fetch('/api/audit/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.dataset.zaid), action: b.dataset.zares }) })).json();
@@ -376,7 +708,7 @@
           const instRepos = new Set(installed.map((s) => s.repo));
           const pendingCurated = curated.filter((c) => !instRepos.has(c.repo));
           body.innerHTML = `
-            <div class="small-muted">مهارات <strong>SKILL.md</strong> الجاهزة: إرشادات Markdown <strong>فقط</strong> بدون تشغيل كود — ويفحصها <strong>حارس</strong> قبل الحفظ. أي مهارة تثبّتها تختفي فوراً من قائمة الاقتراحات وتتنقل لقسم «مثبّتة».</div>
+            <div class="small-muted">مهارات <strong>SKILL.md</strong> الجاهزة: إرشادات Markdown <strong>فقط</strong> بدون تشغيل كود — ويفحصها فحص أمني صارم قبل الحفظ. أي مهارة تثبّتها تختفي فوراً من قائمة الاقتراحات وتتنقل لقسم «مثبّتة».</div>
             <div style="display:flex;gap:6px;">
               <input class="field-input" id="zsk-repo" type="text" placeholder="owner/repo أو رابط GitHub" dir="ltr" style="flex:1;">
               <button class="btn-primary" id="zsk-install" type="button">تثبيت آمن</button>
@@ -411,7 +743,7 @@
             </details>`;
           const doInstall = async (repoStr) => {
             if (!repoStr) return;
-            zToast('جاري الفحص والتثبيت عبر حارس...');
+            zToast('جاري الفحص الأمني والتثبيت...');
             const r = await (await fetch('/api/skills/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: repoStr }) })).json();
             zToast(r.ok ? 'تم تثبيت المهارة بأمان!' : (r.error || 'تعذر التثبيت'));
             renderHubTab('skills');
@@ -436,7 +768,7 @@
           const d = await (await fetch('/api/reminders')).json();
           const items = d.items || [];
           body.innerHTML = `
-            <div class="small-muted">تنبيهات استباقية حقيقية يتابعها <strong>حارس</strong> لحماية السرعة والأمان والذاكرة:</div>
+            <div class="small-muted">تنبيهات استباقية حقيقية يتابعها فحص أمني مستمر لحماية السرعة والأمان والذاكرة:</div>
             ${items.length ? items.map((r) => `
               <div class="reminder-card ${esc(r.level || 'info')}">
                 <strong>${r.level === 'warn' ? '⚠️ ' : '💡 '}${esc(r.title)}</strong>
@@ -622,7 +954,7 @@
               <div class="small-muted" style="margin-top:6px;">هنا كلامك مع زميل لوحدكم: ابعت نص أو صورة أو سكرين شوت أو فيديو أو فويس نوت. زميل هيقولك «فهمت إيه وهنعمل إيه» ويستنى موافقتك، وبعدها ينفّذ في مكانه الصح مع أوامر Termux وروابط GitHub لو احتاج. لو قال غلط، صحّحه وهيعيد الفهم.</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
                 <button class="btn-primary" id="zowner-open" type="button" style="padding:6px 14px;">💬 افتح الغرفة الخاصة</button>
-                <button class="mini-btn" id="zowner-rules-go" type="button">📜 قواعد المالك (الظابط)</button>
+                <button class="mini-btn" id="zowner-rules-go" type="button">📜 قواعد المالك</button>
               </div>
               <div class="small-muted" style="margin-top:6px;">💡 كمان: أي غلط من زميل في أي شات تقدر تصحّحه فوراً من زر «✏️ إصلاح من المالك» تحت الرد — بيتحفظ كدرس ثابت.</div>
             </div>
@@ -637,6 +969,53 @@
           };
           const _rg = zEl('zowner-rules-go');
           if (_rg) _rg.onclick = () => renderHubTab('rules');
+          // Record 39: ephemeral sandbox credentials — the ONLY place a
+          // secret may be typed. It is injected into one sandbox run and
+          // wiped completely afterwards; never visible in lists/responses.
+          (function () {
+            const listEl = zEl('znot-list');
+            if (!listEl || !listEl.parentElement) return;
+            const card = document.createElement('div');
+            card.className = 'zimil-decision-item';
+            card.style.cssText = 'margin-top:10px;border-color:rgba(248,113,113,0.45);background:rgba(30,10,10,0.55);';
+            card.innerHTML = '<strong style="color:#fca5a5;">🔑 أسرار مؤقتة لصناديق الرمل</strong>'
+              + '<div class="small-muted" style="margin-top:4px;">لما زميل يحتاج كلمة سر/كود لمهمة في المعمل، الطلب بيظهر هنا. اكتب السر هنا بس (مش في الشات أبداً) — بيُستخدم مرة واحدة في المعمل ثم يُمحى كاملاً تلقائياً.</div>'
+              + '<div id="zcred-list" style="margin-top:6px;"><span class="small-muted">بنجيب الطلبات…</span></div>';
+            listEl.parentElement.insertBefore(card, listEl);
+            const renderCreds = async () => {
+              const box = zEl('zcred-list');
+              if (!box) return;
+              try {
+                const r = await (await fetch('/api/owner/sandbox-credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) })).json();
+                if (!r || !r.ok) { box.innerHTML = '<span class="small-muted">تعذر جلب الطلبات.</span>'; return; }
+                const pend = (r.requests || []).filter((x) => x.status === 'pending' || x.status === 'ready');
+                box.innerHTML = pend.length ? pend.map((x) => '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;"><span style="flex:1;min-width:180px;">' + esc(x.purpose || 'طلب سر') + ' <span class="badge">' + esc(x.profile || '') + '</span> <span class="badge">' + esc(x.status) + '</span></span>'
+                  + '<input type="password" autocomplete="off" id="zcred-in-' + esc(x.request_id) + '" placeholder="السر هنا فقط" style="padding:6px 10px;border-radius:10px;background:#0f172a;color:#e2e8f0;border:1px solid #475569;min-width:170px;" />'
+                  + '<button type="button" class="mini-btn" data-zcredset="' + esc(x.request_id) + '" style="color:#fca5a5;">🔑 ابعت وامسح بعد الاستخدام</button>'
+                  + '<button type="button" class="mini-btn" data-zcredwipe="' + esc(x.request_id) + '">🗑️ امسح الطلب</button></div>').join('')
+                  : '<span class="small-muted">مفيش طلبات أسرار دلوقتي. لما وكيل في المعمل يحتاج سراً هيظهر هنا فوراً.</span>';
+                box.querySelectorAll('[data-zcredset]').forEach((b) => {
+                  b.onclick = async () => {
+                    const inp = zEl('zcred-in-' + b.dataset.zcredset);
+                    const secret = inp ? inp.value : '';
+                    if (!secret) { zToast('اكتب السر الأول في الخانة'); return; }
+                    const rr = await (await fetch('/api/owner/sandbox-credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'set', request_id: b.dataset.zcredset, secret }) })).json().catch(() => ({}));
+                    if (inp) inp.value = '';
+                    zToast(rr.ok ? '✅ اتبعتلو السر المؤقت — هيُستخدم مرة في المعمل ويُمحى كاملاً' : (rr.error || rr.message || 'تعذر الإرسال'));
+                    renderCreds();
+                  };
+                });
+                box.querySelectorAll('[data-zcredwipe]').forEach((b) => {
+                  b.onclick = async () => {
+                    await fetch('/api/owner/sandbox-credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'wipe', request_id: b.dataset.zcredwipe }) }).catch(() => {});
+                    zToast('🗑️ اتمسح الطلب والسر (لو كان موجود)');
+                    renderCreds();
+                  };
+                });
+              } catch (_) { box.innerHTML = '<span class="small-muted">تعذر جلب الطلبات.</span>'; }
+            };
+            renderCreds();
+          })();
           // Record 32b: pending proactive notifications from ZiMiL.
           try {
             const _nr = await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) });
@@ -644,7 +1023,41 @@
             const _box = zEl('znot-list');
             if (_box && _nd.ok) {
               const _items = (_nd.items || []).filter((x) => x.status === 'pending');
-              _box.innerHTML = _items.length ? _items.map((x) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><strong>🔔 ${esc(x.title || 'زميل عايز يكلمك')}</strong><button class="mini-btn" data-znotopen="${x.id}" type="button">💬 ادخل ورد عليه</button></div><div class="small-muted" style="margin-top:2px;">${esc(x.body || '')}</div></div>`).join('') : '<div class="small-muted">مفيش تنبيهات دلوقتي. لما زميل يفكّر في حاجة وعايز يسألك عنها هتظهر هنا وتوصلك بجرس 🔔.</div>';
+              _box.innerHTML = _items.length ? _items.map((x) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><strong>🔔 ${esc(x.title || 'زميل عايز يكلمك')}</strong><span style="white-space:nowrap;">${x.action_url ? `<button class="mini-btn" data-znotvoice="${x.id}" type="button" style="color:#6ee7b7;">🎙️ فعّل بصمة صوتك</button> ` : ''}${x.action_url_2 ? `<button class="mini-btn" data-znotvoice2="${x.id}" type="button" style="color:#6ee7b7;">${esc(x.action_label_2 || '🎙️ بصمة وضع المالك')}</button> ` : ''}${x.kind === 'drive_health' && x.action_url_2 ? `<button class="mini-btn" data-znotdrive="${x.id}" type="button" style="color:#7dd3fc;">${esc(x.action_label_2 || '📤 اعمل نسخة Drive دلوقتي')}</button> ` : ''}<button class="mini-btn" data-znotopen="${x.id}" type="button">💬 ادخل ورد عليه</button></span></div><div class="small-muted" style="margin-top:2px;">${esc(x.body || '')}</div></div>`).join('') : '<div class="small-muted">مفيش تنبيهات دلوقتي. لما زميل يفكّر في حاجة وعايز يسألك عنها هتظهر هنا وتوصلك بجرس 🔔.</div>';
+              _box.querySelectorAll('[data-znotvoice]').forEach((b) => {
+                b.onclick = async () => {
+                  await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotvoice) }) }).catch(() => {});
+                  renderHubTab('bench');
+                  zToast('🎙️ هنا بصمة صوتك — فعّلها من قسم البصمة وخلاص، الإشعار اختفى تلقائياً');
+                };
+              });
+              // Record 35: owner-mode voiceprint activation (any device/phone
+              // with a camera) — second button on the owner notification.
+              _box.querySelectorAll('[data-znotvoice2]').forEach((b) => {
+                b.onclick = async () => {
+                  await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotvoice2) }) }).catch(() => {});
+                  const _cl2 = document.querySelector('[data-close="modal-zimil-hub"]');
+                  if (_cl2) _cl2.click();
+                  setTimeout(() => {
+                    const _c2 = document.getElementById('owner-device-card');
+                    if (_c2) { _c2.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+                  }, 300);
+                  zToast('🎙️ هنا تفعيل بصمة وضع المالك — بالكاميرا والصوت من أي جهاز، والإشعار اختفى تلقائياً');
+                };
+              });
+              _box.querySelectorAll('[data-znotdrive]').forEach((b) => {
+                b.onclick = async () => {
+                  zToast('📤 بنرفع نسخة Drive جديدة دلوقتي…');
+                  try {
+                    const _rd36 = await fetch('/api/backups/drive/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                    const _dd36 = await _rd36.json().catch(() => ({}));
+                    if ((_rd36.ok && _dd36.ok !== false) || _dd36.file_id) {
+                      await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotdrive) }) }).catch(() => {});
+                      zToast('✅ اترفعت نسخة Drive جديدة: ' + (_dd36.name || '') + (_dd36.version ? ' (v' + String(_dd36.version).padStart(3, '0') + ')' : ''));
+                    } else { zToast(_dd36.error || 'تعذر رفع نسخة Drive — جرّب من زرار الحفظ في النسخ الاحتياطي'); }
+                  } catch (e) { zToast('تعذر رفع نسخة Drive — جرّب تاني'); }
+                };
+              });
               _box.querySelectorAll('[data-znotopen]').forEach((b) => {
                 b.onclick = async () => {
                   await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotopen) }) }).catch(() => {});
@@ -658,8 +1071,171 @@
           } catch (_) {}
           return;
         }
+        if (tab === 'digest') {
+          // Record 32e: periodic project digest reports — owner reviews, hides,
+          // edits the schedule, or discusses any problem with ZiMiL in his room.
+          const _dpost = async (payload) => {
+            const rr = await fetch('/api/digest-reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            return rr.json();
+          };
+          const render = async () => {
+            const d = await _dpost({ action: 'list' });
+            if (!d.ok) { body.innerHTML = '<div class="small-muted">🗞️ تقارير المشروع للمالك فقط.</div>'; return; }
+            const sch = d.schedule || {};
+            const fmt = (ts) => { try { return new Date(Number(ts) * 1000).toLocaleString('ar-EG'); } catch (e) { return '—'; } };
+            let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(245,158,11,0.4);">
+              <strong style="color:#fcd34d;">🗞️ تقرير المشروع الدوري — كل ${esc(String(sch.interval_days || 3))} أيام الساعة ${esc(String(sch.hour ?? 2))}:${esc(String(sch.minute ?? 0).padStart(2, '0'))}</strong>
+              <div class="small-muted" style="margin-top:4px;">التقرير القادم: <strong>${fmt(sch.next_due)}</strong> — بيجمع كل اللي اتحفظ في ذاكرة زميل واتعمل في المشروع من آخر تقرير. راجعته وخلاص؟ دوس «إخفاء». فيه أي حاجة غلط؟ دوس «ناقش مع زميل» وهيفتحلك غرفة «أنا وزميلي» تكتبله فيها المشكلة عادي ونصلّحها سوا.</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;">
+                <label>كل <input id="zd-interval" type="number" min="1" max="30" value="${esc(String(sch.interval_days || 3))}" style="width:56px;"> أيام</label>
+                <label>الساعة <input id="zd-hour" type="number" min="0" max="23" value="${esc(String(sch.hour ?? 2))}" style="width:56px;"></label>
+                <label>الدقائق <input id="zd-minute" type="number" min="0" max="59" value="${esc(String(sch.minute ?? 0))}" style="width:56px;"></label>
+                <button class="mini-btn" id="zd-save" type="button">💾 حفظ الجدولة</button>
+                <button class="mini-btn" id="zd-now" type="button">🗞️ ولّد تقرير دلوقتي</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+                <label>أو حدّد التاريخ والساعة بالظبط للتقرير الجاي: <input id="zd-when" type="datetime-local"></label>
+              </div>
+            </div>`;
+            const reps = d.reports || [];
+            if (!reps.length) {
+              html += '<div class="small-muted" style="margin-top:10px;">لسه مفيش تقارير. أول تقرير هيتولّد في ميعاده — أو دوس «ولّد تقرير دلوقتي».</div>';
+            } else {
+              html += reps.map((r) => {
+                const hidden = r.status === 'hidden';
+                return `<div class="zimil-decision-item" style="padding:8px 10px;${hidden ? 'opacity:.55;' : ''}">
+                  <div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;">
+                    <strong>🗞️ ${esc(r.title || 'تقرير المشروع')}</strong>
+                    <span>${hidden ? '' : `<button class="mini-btn" data-zdhide="${r.id}" type="button">👁️ إخفاء — كله تمام</button>`}<button class="mini-btn" data-zddiscuss="${r.id}" type="button">💬 ناقش مع زميل</button></span>
+                  </div>
+                  <div class="small-muted" style="margin-top:2px;">${fmt(r.created_at)}${hidden ? ' — مخفي بعد المراجعة ✓' : ' — بانتظار مراجعتك'}</div>
+                  <div style="white-space:pre-wrap;margin-top:6px;font-size:.86rem;max-height:300px;overflow:auto;">${esc(r.body || '')}</div>
+                </div>`;
+              }).join('');
+            }
+            body.innerHTML = html;
+            const _sv = zEl('zd-save');
+            if (_sv) _sv.onclick = async () => {
+              const payload = { action: 'schedule', interval_days: Number((zEl('zd-interval') || {}).value || 3), hour: Number((zEl('zd-hour') || {}).value || 2), minute: Number((zEl('zd-minute') || {}).value || 0) };
+              const when = (zEl('zd-when') || {}).value || '';
+              if (when) payload.next_due = Math.floor(new Date(when).getTime() / 1000);
+              const rr = await _dpost(payload);
+              zToast(rr.ok ? '✅ اتحفظت جدولة التقرير' : (rr.error || 'تعذر الحفظ'));
+              if (rr.ok) render();
+            };
+            const _nw = zEl('zd-now');
+            if (_nw) _nw.onclick = async () => {
+              zToast('🗞️ بنولّد التقرير دلوقتي…');
+              const rr = await _dpost({ action: 'generate_now' });
+              zToast(rr.ok ? '✅ التقرير جاهز تحت' : (rr.error || 'تعذر التوليد دلوقتي'));
+              if (rr.ok) render();
+            };
+            body.querySelectorAll('[data-zdhide]').forEach((b) => {
+              b.onclick = async () => { await _dpost({ action: 'hide', id: Number(b.dataset.zdhide) }); render(); };
+            });
+            body.querySelectorAll('[data-zddiscuss]').forEach((b) => {
+              b.onclick = async () => {
+                const rep = reps.find((x) => String(x.id) === String(b.dataset.zddiscuss));
+                const _cl = document.querySelector('[data-close="modal-zimil-hub"]');
+                if (_cl) _cl.click();
+                if (window.zimilOpenOwnerChat) await window.zimilOpenOwnerChat();
+                const inp = document.getElementById('prompt');
+                if (inp && rep) {
+                  inp.value = 'راجع معايا ' + (rep.title || 'تقرير المشروع') + ' — فيه حاجة محتاجة إصلاح: ';
+                  inp.focus();
+                }
+                zToast('💬 اكتب المشكلة كاملة هنا وهصلّحها معاك');
+              };
+            });
+          };
+          render();
+          return;
+        }
+        if (tab === 'faults') {
+          // Record 38: the dedicated faults place — grouped by similar use;
+          // cause, solution, problem/benefit %, method + links; fixes are
+          // owner-approval-gated (ZiMiL proposes, the owner decides).
+          const _fpost = async (payload) => {
+            const rr = await fetch('/api/faults', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            return rr.json();
+          };
+          const _statusLbl = { open: '🟠 مفتوح', pending_approval: '🟡 بانتظار اعتمادك', approved: '🟢 معتمد — جاهز للإصلاح', fixed: '✅ اتصلح', dismissed: '⚪ متجاهل' };
+          const _pctBar = (lbl, v, col) => (v == null || v === '' ? '' : `<div style="display:flex;align-items:center;gap:6px;font-size:0.66rem;margin-top:2px;"><span style="min-width:86px;">${lbl}</span><span style="flex:1;height:6px;border-radius:3px;background:rgba(148,163,184,.25);overflow:hidden;"><span style="display:block;height:100%;width:${Math.max(0, Math.min(100, Number(v) || 0))}%;background:${col};"></span></span><strong>${v}%</strong></div>`);
+          const render = async () => {
+            const d = await _fpost({ action: 'list' });
+            if (!d.ok && !d.groups) { body.innerHTML = '<div class="small-muted">🛠️ مكان الأعطال للمالك فقط.</div>'; return; }
+            const groups = d.groups || {};
+            const card = (f) => `<div class="zimil-decision-item" style="padding:8px 10px;">
+              <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;">
+                <strong>${esc(f.title || '')}</strong>
+                <span class="badge ${f.status === 'fixed' ? 'ok' : (f.status === 'pending_approval' ? 'danger' : '')}">${esc(_statusLbl[f.status] || f.status || '')}</span>
+              </div>
+              <div class="small-muted">النوع: ${esc(f.kind || '')} • ${esc(f.at || '')}</div>
+              ${f.cause ? `<div style="font-size:0.74rem;margin-top:2px;">🔎 <strong>السبب:</strong> ${esc(f.cause)}</div>` : ''}
+              ${f.solution ? `<div style="font-size:0.74rem;margin-top:2px;">💡 <strong>الحل:</strong> ${esc(f.solution)}</div>` : ''}
+              ${_pctBar('حجم المشكلة', f.problem_pct, '#f87171')}
+              ${_pctBar('فايدة الإصلاح', f.benefit_pct, '#34d399')}
+              ${f.method ? `<div style="font-size:0.72rem;margin-top:2px;">🧭 <strong>الطريقة:</strong> ${esc(f.method)}</div>` : ''}
+              ${(f.links && f.links.length) ? '<div style="font-size:0.72rem;margin-top:2px;">🔗 ' + f.links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join('<br>🔗 ') + '</div>' : ''}
+              <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+                ${f.status === 'pending_approval' ? `<button class="btn-primary" type="button" style="padding:4px 10px;" data-fault-act="approve" data-fault-id="${f.id}">✅ اعتماد الإصلاح</button>` : ''}
+                ${f.status === 'approved' ? `<button class="btn-primary" type="button" style="padding:4px 10px;" data-fault-act="fixed" data-fault-id="${f.id}">🔧 تم الإصلاح</button>` : ''}
+                ${(f.status === 'open' || f.status === 'pending_approval' || f.status === 'approved') ? `<button class="btn-secondary" type="button" style="padding:4px 10px;" data-fault-act="dismiss" data-fault-id="${f.id}">تجاهل</button>` : ''}
+              </div>
+            </div>`;
+            let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(248,113,113,0.4);">
+              <strong style="color:#fca5a5;">🛠️ مكان الأعطال — كل عطل موثّق بسبب وحل ونِسب وطريقة وروابط</strong>
+              <div class="small-muted" style="margin-top:4px;">الأعطال متجمّعة بالتشابه. زميل بيقترح الإصلاح، و<strong>أنت بس اللي بتعتمده</strong> — مفيش إصلاح ذاتي من غير موافقتك الصريحة على العطل ده بالذات.</div>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zfault-title" type="text" placeholder="عنوان العطل… مثال: أداة الصور بتفشل عند الحجم الكبير">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  <select class="field-input" id="zfault-kind" style="min-width:130px;"><option value="model">🧠 نموذج</option><option value="tool" selected>🔧 أداة</option><option value="skill">🎯 مهارة</option><option value="system">⚙️ نظام</option></select>
+                  <input class="field-input" id="zfault-problem" type="number" min="0" max="100" placeholder="المشكلة %" style="max-width:110px;">
+                  <input class="field-input" id="zfault-benefit" type="number" min="0" max="100" placeholder="الفايدة %" style="max-width:110px;">
+                </div>
+                <textarea class="field-input" id="zfault-cause" rows="2" placeholder="السبب… ايه اللي بيحصل بالظبط؟"></textarea>
+                <textarea class="field-input" id="zfault-solution" rows="2" placeholder="الحل المقترح… (هيتحفظ وينتظر اعتمادك قبل أي تنفيذ)"></textarea>
+                <input class="field-input" id="zfault-method" type="text" placeholder="الطريقة… خطوات الإصلاح">
+                <input class="field-input" id="zfault-links" type="text" placeholder="روابط داعمة (افصل بمسافة)">
+                <button class="btn-primary" id="zfault-add" type="button" style="padding:6px 14px;align-self:flex-start;">+ سجّل العطل</button>
+              </div>
+            </div>`;
+            const gnames = Object.keys(groups);
+            if (!gnames.length) html += '<div class="small-muted" style="margin-top:8px;">✅ لسه مفيش أعطال مسجلة.</div>';
+            for (const g of gnames) {
+              html += `<div class="zimil-menu-group-title" style="margin-top:12px;">🗂️ ${esc(g)} (${groups[g].length})</div>` + groups[g].map(card).join('');
+            }
+            body.innerHTML = html;
+            body.querySelectorAll('[data-fault-act]').forEach((b) => {
+              b.onclick = async () => {
+                const rr = await _fpost({ action: b.dataset.faultAct, fault_id: b.dataset.faultId });
+                zToast(rr.ok ? '✅ اتحدّث العطل' : (rr.error || 'تعذر التحديث'));
+                if (rr.ok) render();
+              };
+            });
+            const _add = zEl('zfault-add');
+            if (_add) _add.onclick = async () => {
+              const rr = await _fpost({
+                action: 'add',
+                title: (zEl('zfault-title') || {}).value || '',
+                kind: (zEl('zfault-kind') || {}).value || 'system',
+                cause: (zEl('zfault-cause') || {}).value || '',
+                solution: (zEl('zfault-solution') || {}).value || '',
+                method: (zEl('zfault-method') || {}).value || '',
+                problem_pct: (zEl('zfault-problem') || {}).value || null,
+                benefit_pct: (zEl('zfault-benefit') || {}).value || null,
+                links: String((zEl('zfault-links') || {}).value || '').split(/\s+/).filter(Boolean),
+              });
+              zToast(rr.ok ? '🛠️ اتسجل العطل' : (rr.error || 'تعذر التسجيل'));
+              if (rr.ok) render();
+            };
+          };
+          await render();
+          return;
+        }
+
         if (tab === 'rules') {
-          // Record 32: rules office — owner enforces via الظابط; users never see this.
+          // Record 32: rules office — every rule is reviewed before it is saved; users never see this.
           const _rpost = async (payload) => {
             const rr = await fetch('/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             return rr.json();
@@ -669,10 +1245,13 @@
             if (!d.ok) { body.innerHTML = '<div class="small-muted">📜 مكان القواعد للمالك فقط.</div>'; return; }
             const cats = d.categories || [];
             const grouped = d.grouped || {};
+            const _ruleById = {};
+            for (const _items2 of Object.values(grouped)) for (const _r2 of _items2) _ruleById[_r2.id] = _r2;
+            let _editingRuleId = null;
             const catOpts = cats.map((c) => `<option value="${esc(c.id)}">${esc(c.icon)} ${esc(c.label_ar)}</option>`).join('');
             let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(245,158,11,0.4);">
-              <strong style="color:#fcd34d;">📜 مكتب القواعد — الظابط 🎖️ بيراجع شغل الكل (وحتى شغل نفسه)</strong>
-              <div class="small-muted" style="margin-top:4px;">القواعد دي بتتحقن في ذاكرة زميل مع كل رد، والظابط بيذكّر الكل بيها قبل التنفيذ. اكتب القاعدة بالعامية المصرية زي ما بتتكلم، ولو ما حددتش وكيل زميل هيستنتج مين تخصّه ويقولك. للتعليم خطوة خطوة افتح غرفة «أنا وزميلي» واكتب «قاعدة جديدة: …» — هيقولك فهم إيه وتستنى موافقتك قبل الحفظ.</div>
+              <strong style="color:#fcd34d;">📜 مكتب القواعد — مراجعة صارمة قبل أي حفظ 🎖️</strong>
+              <div class="small-muted" style="margin-top:4px;">القواعد دي بتتحقن في ذاكرة زميل مع كل رد، وبتتراجع كل قاعدة قبل حفظها وبتتفعل على الكل. اكتب القاعدة بالعامية المصرية زي ما بتتكلم، ولو ما حددتش مين تخصّه زميل هيستنتج ويقولك. للتعليم خطوة خطوة افتح غرفة «أنا وزميلي» واكتب «قاعدة جديدة: …» — هيقولك فهم إيه وتستنى موافقتك قبل الحفظ.</div>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                 <textarea class="field-input" id="zrule-body" rows="2" placeholder="القاعدة بالعامية المصرية… مثال: ممنوع حذف أي محادثة من غير إذني"></textarea>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -684,18 +1263,68 @@
                 </div>
               </div>
             </div>`;
+            // Record 35 (owner correction): rules old/new in separate
+            // places + a فحص وتقييم button per rule + «خلّي زميل يحفظها تاني».
+            const _nowR = Date.now() / 1000;
+            const _isNewRule = (r) => r.source !== 'owner-default' && Number(r.created_at) > 0 && (_nowR - Number(r.created_at) < 7 * 86400);
+            const _ruleRow = (r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span> <span class="badge ${r.audience === 'all' ? 'ok' : ''}">${r.audience === 'all' ? '👥 للمالك والمستخدمين' : '👑 للمالك بس'}</span> <span class="badge ${Number(r.attest_done || 0) ? 'ok' : ''}" title="التأكيد السباعي: سبع موافقات متتالية من غير تعديل تثبّت العنصر">${Number(r.attest_done || 0) ? '✅ مثبّتة 7/7' : '🔏 تأكيد ' + Number(r.attest_count || 0) + '/7'}</span></span><span style="white-space:nowrap;"><button class="mini-btn" data-zruleaudit="${r.id}" type="button" style="color:#6ee7b7;">🔍 فحص وتقييم</button> <button class="mini-btn" data-zrulereaffirm="${r.id}" type="button">🔁 نعم — احفظها تاني</button> <button class="mini-btn" data-zruleedit="${r.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></span></div><div id="zrule-audit-${r.id}"></div></div>`;
             for (const c of cats) {
               const items = grouped[c.id] || [];
               html += `<div class="zimil-menu-group-title" style="margin-top:10px;">${esc(c.icon)} ${esc(c.label_ar)} (${items.length})</div>`;
-              html += items.length ? items.map((r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span> <span class="badge ${r.audience === 'all' ? 'ok' : ''}">${r.audience === 'all' ? '👥 للمالك والمستخدمين' : '👑 للمالك بس'}</span></span><button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></div></div>`).join('') : '<div class="small-muted">لسه مفيش قواعد هنا.</div>';
+              const _newR = items.filter(_isNewRule);
+              const _oldR = items.filter((r) => !_isNewRule(r));
+              if (_newR.length) html += `<div class="small-muted" style="margin:4px 0 2px;font-weight:700;color:#6ee7b7;">🆕 جديد (${_newR.length})</div>` + _newR.map(_ruleRow).join('');
+              if (_oldR.length) html += `<div class="small-muted" style="margin:4px 0 2px;font-weight:700;color:#fcd34d;">📚 قديم (${_oldR.length})</div>` + _oldR.map(_ruleRow).join('');
+              if (!items.length) html += '<div class="small-muted">لسه مفيش قواعد هنا.</div>';
             }
             html += `<div class="zimil-menu-group-title" style="margin-top:14px;">🚩 شكاوى المستخدمين على ردود زميل</div><div id="zrep-list"><div class="small-muted">بنجيب الشكاوى…</div></div>`;
             body.innerHTML = html;
+            body.querySelectorAll('[data-zruleedit]').forEach((b) => {
+              b.onclick = () => {
+                const r = _ruleById[Number(b.dataset.zruleedit)];
+                if (!r) return;
+                _editingRuleId = r.id;
+                if (zEl('zrule-body')) zEl('zrule-body').value = r.body || '';
+                if (zEl('zrule-cat')) zEl('zrule-cat').value = r.category || '';
+                if (zEl('zrule-aud')) zEl('zrule-aud').value = r.audience || 'owner';
+                if (zEl('zrule-applies')) zEl('zrule-applies').value = r.applies_to || 'all';
+                const _ad2 = zEl('zrule-add');
+                if (_ad2) _ad2.textContent = '💾 حفظ التعديل';
+                if (zEl('zrule-body')) zEl('zrule-body').focus();
+                zToast('✏️ عدّل نص القاعدة وبعدين دوس «حفظ التعديل»');
+              };
+            });
             body.querySelectorAll('[data-zruledel]').forEach((b) => {
               b.onclick = async () => {
                 const rr = await _rpost({ action: 'delete', id: Number(b.dataset.zruledel) });
                 zToast(rr.ok ? '🗑️ اتحذفت القاعدة' : (rr.error || 'تعذر الحذف'));
                 if (rr.ok) render();
+              };
+            });
+            body.querySelectorAll('[data-zruleaudit]').forEach((b) => {
+              b.onclick = async () => {
+                const _panel = zEl('zrule-audit-' + b.dataset.zruleaudit);
+                if (!_panel) return;
+                _panel.innerHTML = '<div class="small-muted">🔍 زميل بيفحص القاعدة وبيقيّمها…</div>';
+                const rr = await _rpost({ action: 'audit', id: Number(b.dataset.zruleaudit) });
+                if (!rr.ok) { _panel.innerHTML = '<div class="small-muted">' + esc(rr.error || 'تعذر الفحص') + '</div>'; return; }
+                const ev = rr.evaluation || {};
+                _panel.innerHTML = `<div class="small-muted" style="margin-top:4px;border-top:1px dashed rgba(255,255,255,.15);padding-top:4px;">
+                  <strong style="color:#6ee7b7;">🔍 فحص القاعدة:</strong> ${esc(ev.role || '')} • الأهمية <strong>${ev.importance_pct ?? '—'}%</strong> • الفايدة <strong>${ev.usefulness_pct ?? '—'}%</strong> • الوضوح <strong>${ev.clarity_pct ?? '—'}%</strong> • الثقة <strong>${ev.confidence_pct ?? '—'}%</strong>
+                  ${(ev.problems || []).length ? '<div>⚠️ ' + (ev.problems.map((x) => esc(x)).join('<br>⚠️ ')) + '</div>' : ''}
+                  <div>💡 ${esc(ev.recommendation || '')}</div>
+                  ${(() => { const fr = ev.five_rounds; if (!fr || !fr.rounds) return ''; let s = '<div style="margin-top:6px;border-top:1px dashed rgba(255,255,255,.15);padding-top:6px;"><strong style="color:#7dd3fc;">⭐ المراجعة الخماسية الصارمة:</strong> الدقة <strong>' + (fr.accuracy_pct ?? '—') + '%</strong> • الثقة <strong>' + (fr.confidence_pct ?? '—') + '%</strong> • الفايدة <strong>' + (fr.benefit_pct ?? '—') + '%</strong> • الخطر <strong>' + (fr.risk_pct ?? '—') + '%</strong> • القرار <strong>' + esc(fr.verdict || '') + '</strong><br>' + fr.rounds.map((r) => esc(r.name) + ': <strong>' + r.score_pct + '%</strong>').join(' • '); if ((fr.problems || []).length) s += '<br>⚠️ ' + fr.problems.map((x) => esc(x)).join('<br>⚠️ '); if ((fr.solutions || []).length) s += '<br>💡 ' + fr.solutions.map((x) => esc(x)).join('<br>💡 '); if ((fr.conflicts || []).length) s += '<br>🚨 تعارضات: ' + fr.conflicts.map((x) => esc(x)).join('<br>🚨 '); return s + '</div>'; })()}
+                  </div>`;
+              };
+            });
+            body.querySelectorAll('[data-zrulereaffirm]').forEach((b) => {
+              b.onclick = async () => {
+                const rr = await _rpost({ action: 'reaffirm', id: Number(b.dataset.zrulereaffirm) });
+                const _ev = (rr && rr.evaluation) || {};
+                if (rr.ok && Number(_ev.attest_done || 0)) zToast('✅ القاعدة اتثبّتت 7/7 — خلاص مش هتتنبّه تاني (المراجعة الصامتة مكملة)');
+                else if (rr.ok) zToast('🔏 تأكيد ' + Number(_ev.attest_count || 0) + '/7 — زميل حفظها تاني في ذاكرته الموثقة');
+                else zToast((rr && rr.error) || 'تعذر إعادة الحفظ');
+                renderHubTab('rules');
               };
             });
             const _sg = zEl('zrule-suggest');
@@ -706,9 +1335,12 @@
             };
             const _ad = zEl('zrule-add');
             if (_ad) _ad.onclick = async () => {
-              const rr = await _rpost({ action: 'create', body: (zEl('zrule-body') || {}).value || '', category: (zEl('zrule-cat') || {}).value || '', applies_to: (zEl('zrule-applies') || {}).value || 'all', audience: (zEl('zrule-aud') || {}).value || 'owner' });
-              zToast(rr.ok ? '✅ اتحفظت القاعدة — الظابط هيطبقها على الكل' : (rr.error || 'تعذر الحفظ'));
-              if (rr.ok) render();
+              const _payload = { body: (zEl('zrule-body') || {}).value || '', category: (zEl('zrule-cat') || {}).value || '', applies_to: (zEl('zrule-applies') || {}).value || 'all', audience: (zEl('zrule-aud') || {}).value || 'owner' };
+              if (_editingRuleId) _payload.action = 'update', _payload.id = _editingRuleId;
+              else _payload.action = 'create';
+              const rr = await _rpost(_payload);
+              zToast(rr.ok ? (_editingRuleId ? '✅ اتعدّلت القاعدة' : '✅ اتحفظت القاعدة وهتتطبق على الكل') : (rr.error || 'تعذر الحفظ'));
+              if (rr.ok) { _editingRuleId = null; render(); }
             };
             // reports list
             try {
@@ -725,6 +1357,125 @@
             } catch (_) {}
           };
           await render();
+          return;
+        }
+        if (tab === 'memory') {
+          // Record 32g: memory mirror — view (and for the owner: edit/delete)
+          // everything ZiMiL saved. Non-owners only see verified lessons.
+          const _mpost = async (url, payload) => {
+            const rr = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            return rr.json();
+          };
+          let _editingLessonId = null;
+          const render = async (q) => {
+            const url = '/api/memory?limit=40' + (q ? '&q=' + encodeURIComponent(q) : '');
+            const d = await (await fetch(url)).json();
+            const items = d.items || [];
+            const owner = !!d.is_owner;
+            let html = `<div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(251,191,36,0.4);">
+              <strong style="color:#fcd34d;">🧠 مرآة الذاكرة — كل اللي زميل حافظه</strong>
+              <div class="small-muted" style="margin-top:4px;">${owner ? 'أنت المالك: تقدر تعدّل أو تحذف أي درس محفوظ من هنا مباشرة.' : 'بتشوف الدروس المعتمدة فقط. التعديل والحذف للمالك.'}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <input class="field-input" id="zmem-q" type="text" placeholder="دوّر في الذاكرة…" value="${esc(q || '')}" style="max-width:230px;">
+                <button class="mini-btn" id="zmem-search" type="button">🔍 بحث</button>
+              </div>
+              ${owner ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                <input class="field-input" id="zmem-title" type="text" placeholder="عنوان الدرس">
+                <textarea class="field-input" id="zmem-fix" rows="2" placeholder="الحل / الخلاصة"></textarea>
+                <input class="field-input" id="zmem-tags" type="text" placeholder="وسوم (مفصولة بفاصلة)">
+                <button class="btn-primary" id="zmem-save" type="button" style="align-self:flex-start;padding:4px 12px;font-size:.78rem;">💾 حفظ التعديل</button>
+              </div>` : ''}
+            </div>`;
+            // Record 34: organized sections by kind + per-item agent review.
+            // Record 35 (owner correction): OLD vs NEW in separate places —
+            // new = candidates awaiting his decision or saved in the last
+            // 7 days; old = the established verified archive. Kind sections
+            // with counts stay inside each place.
+            const _kindAr = { lesson: 'دروس', bug: 'أخطاء وإصلاح', knowledge: 'معرفة موثقة', skill: 'مهارات ووصفات', architecture: 'معمارية', prompt: 'توجيهات جاهزة', security: 'أمان', tool: 'أدوات', github: 'GitHub' };
+            const _kindOrder = ['lesson', 'bug', 'knowledge', 'skill', 'architecture', 'prompt', 'security', 'tool', 'github'];
+            const _nowSecs = Date.now() / 1000;
+            const _isNewLesson = (it) => it.status === 'candidate' || (Number(it.created_at) > 0 && (_nowSecs - Number(it.created_at) < 7 * 86400));
+            const _lessonRow = (it) => `<div class="zimil-decision-item" style="padding:7px 10px;">
+              <div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;">
+                <span><strong>${esc(it.title || '')}</strong> <span class="badge ${it.status === 'verified' ? 'ok' : ''}">${esc(it.status || '')}</span></span>
+                ${owner ? `<span style="white-space:nowrap;"><button class="mini-btn" data-zmemedit="${it.id}" type="button">✏️ تعديل</button> ${it.status === 'candidate' ? `<button class="mini-btn" data-zmemverify="${it.id}" type="button" style="color:#6ee7b7;">✅ اعتماد كموثوق</button> ` : ''}<button class="mini-btn" data-zmemaudit="${it.id}" type="button" style="color:#6ee7b7;">🔍 فحص وتقييم</button> <button class="mini-btn" data-zmemdel="${it.id}" type="button">🗑️ حذف</button></span>` : ''}
+              </div>
+              <div class="small-muted" style="margin-top:2px;">${esc(it.fix || '')}</div>
+              ${it.root_cause ? `<div class="small-muted">السبب: ${esc(it.root_cause)}</div>` : ''}
+              <div id="zmem-audit-${it.id}"></div>
+            </div>`;
+            const _renderBucket = (label, bucketItems) => {
+              if (!bucketItems.length) return '';
+              const _sorted = [...bucketItems].sort((a, b2) => (((_kindOrder.indexOf(a.kind) + 99) % 99) - ((_kindOrder.indexOf(b2.kind) + 99) % 99)) || (Number(b2.created_at || 0) - Number(a.created_at || 0)));
+              let _lk = '__none__';
+              return `<div class="zimil-menu-group-title" style="margin-top:12px;">${label} (${bucketItems.length})</div>` + _sorted.map((it) => {
+                const _kh = it.kind !== _lk ? ((_lk = it.kind), `<div class="small-muted" style="margin:10px 0 2px;font-weight:700;color:#fcd34d;">📂 ${esc(_kindAr[it.kind] || it.kind || 'دروس')} (${bucketItems.filter((x) => x.kind === it.kind).length})</div>`) : '';
+                return _kh + _lessonRow(it);
+              }).join('');
+            };
+            html += items.length ? (_renderBucket('🆕 جديد — لسه واصل أو بانتظار قرارك', items.filter(_isNewLesson)) + _renderBucket('📚 قديم — الأرشيف الموثّق', items.filter((it) => !_isNewLesson(it)))) : '<div class="small-muted">لسه مفيش دروس مطابقة.</div>';
+            body.innerHTML = html;
+            const _sq = zEl('zmem-search');
+            if (_sq) _sq.onclick = () => render((zEl('zmem-q') || {}).value || '');
+            if (owner) {
+              const _sv = zEl('zmem-save');
+              if (_sv) _sv.onclick = async () => {
+                if (!_editingLessonId) { zToast('دوس «تعديل» على درس الأول'); return; }
+                const rr = await _mpost('/api/memory/edit', { id: _editingLessonId, title: (zEl('zmem-title') || {}).value || '', fix: (zEl('zmem-fix') || {}).value || '', tags: (zEl('zmem-tags') || {}).value || '' });
+                zToast(rr.ok ? '✅ اتعدّل الدرس' : (rr.error || 'تعذر التعديل'));
+                if (rr.ok) { _editingLessonId = null; render((zEl('zmem-q') || {}).value || ''); }
+              };
+              const _byId = {};
+              items.forEach((it) => { _byId[it.id] = it; });
+              body.querySelectorAll('[data-zmemedit]').forEach((b) => {
+                b.onclick = () => {
+                  const it = _byId[Number(b.dataset.zmemedit)];
+                  if (!it) return;
+                  _editingLessonId = it.id;
+                  if (zEl('zmem-title')) zEl('zmem-title').value = it.title || '';
+                  if (zEl('zmem-fix')) zEl('zmem-fix').value = it.fix || '';
+                  if (zEl('zmem-tags')) zEl('zmem-tags').value = it.tags || '';
+                  zToast('✏️ عدّل الدرس وبعدين دوس «حفظ التعديل»');
+                };
+              });
+              body.querySelectorAll('[data-zmemdel]').forEach((b) => {
+                b.onclick = async () => {
+                  if (!window.confirm('تحذف الدرس ده نهائياً من ذاكرة زميل؟')) return;
+                  const rr = await _mpost('/api/memory/delete', { id: Number(b.dataset.zmemdel) });
+                  zToast(rr.ok ? '🗑️ اتحذف الدرس' : (rr.error || 'تعذر الحذف'));
+                  if (rr.ok) render((zEl('zmem-q') || {}).value || '');
+                };
+              });
+              body.querySelectorAll('[data-zmemverify]').forEach((b) => {
+                b.onclick = async () => {
+                  if (!window.confirm('اعتماد الدرس ده كموثوق رسمياً في ذاكرة زميل للكل؟')) return;
+                  const rr = await _mpost('/api/memory/verify', { id: Number(b.dataset.zmemverify) });
+                  zToast(rr.ok ? '✅ الدرس بقى موثّق رسمياً' : (rr.error || 'تعذر الاعتماد'));
+                  if (rr.ok) render((zEl('zmem-q') || {}).value || '');
+                };
+              });
+              body.querySelectorAll('[data-zmemaudit]').forEach((b) => {
+                b.onclick = async () => {
+                  const box = zEl('zmem-audit-' + b.dataset.zmemaudit);
+                  if (box) box.innerHTML = '<div class="small-muted" style="margin-top:4px;">🔍 الوكلاء بيفحصوا الدرس دلوقتي…</div>';
+                  const rr = await _mpost('/api/memory/audit', { id: Number(b.dataset.zmemaudit), allow_web: false });
+                  if (!box) return;
+                  if (!rr.ok) { box.innerHTML = `<div class="small-muted" style="margin-top:4px;">تعذر الفحص: ${esc(rr.error || 'خطأ')}</div>`; return; }
+                  const ev = rr.evaluation || {};
+                  const probs = (ev.problems && ev.problems.length ? ev.problems : (rr.flags || []));
+                  box.innerHTML = `<div class="small-muted" style="margin-top:6px;padding:7px 9px;border-radius:9px;background:rgba(15,23,42,.85);border:1px solid rgba(52,211,153,.35);">
+                    <strong style="color:#6ee7b7;">🔍 نتيجة فحص الوكلاء (${rr.rounds} جولات)</strong> — الحكم: <strong>${esc(rr.verdict || '')}</strong> • الثقة: <strong>${rr.confidence}%</strong><br>
+                    📂 الدور: ${esc(ev.role || '')} • الأهمية: <strong>${ev.importance_pct ?? '—'}%</strong> • الفايدة: <strong>${ev.usefulness_pct ?? '—'}%</strong> • الوضوح: <strong>${ev.clarity_pct ?? '—'}%</strong><br>
+                    ${probs.length ? '⚠️ المشكلات: ' + probs.map((p) => esc(p)).join('؛ ') + '<br>' : ''}
+                    ✅ التوصية: ${esc(ev.recommendation || '')}
+                    ${(() => { const fr = ev.five_rounds; if (!fr || !fr.rounds) return ''; let s = '<br><strong style="color:#7dd3fc;">⭐ المراجعة الخماسية الصارمة:</strong> الدقة <strong>' + (fr.accuracy_pct ?? '—') + '%</strong> • الثقة <strong>' + (fr.confidence_pct ?? '—') + '%</strong> • الفايدة <strong>' + (fr.benefit_pct ?? '—') + '%</strong> • الخطر <strong>' + (fr.risk_pct ?? '—') + '%</strong> • القرار <strong>' + esc(fr.verdict || '') + '</strong><br>' + fr.rounds.map((r) => esc(r.name) + ': <strong>' + r.score_pct + '%</strong>').join(' • '); if ((fr.problems || []).length) s += '<br>⚠️ ' + fr.problems.map((x) => esc(x)).join('<br>⚠️ '); if ((fr.solutions || []).length) s += '<br>💡 ' + fr.solutions.map((x) => esc(x)).join('<br>💡 '); if ((fr.conflicts || []).length) s += '<br>🚨 تعارضات: ' + fr.conflicts.map((x) => esc(x)).join('<br>🚨 '); return s; })()}
+                    ${rr.item && rr.item.plain_summary ? '<br>💬 ببساطة: ' + esc(rr.item.plain_summary) : ''}
+                  </div>`;
+                };
+              });
+            }
+          };
+          await render('');
           return;
         }
         if (tab === 'bench') {
@@ -767,7 +1518,7 @@
           const tplItems = tpls.items || [];
           const lfItems = lf.items || [];
           body.innerHTML = `
-            <div class="small-muted" style="margin-bottom:6px;">⚡ <strong>أداء المشروع كله في مكان واحد:</strong> تكلفة الاستهلاك وبنك الذكاء، أهدافك، تحكم الهاتف، ملفاتك وقوالبك، ومقارنة النماذج — مرتبة بمجموعات واضحة من غير زحمة.</div>
+            <div class="small-muted" style="margin-bottom:6px;">⚡ <strong>سرعة زميل واستهلاكه كله في مكان واحد:</strong> تكلفة الاستهلاك وبنك الذكاء، أهدافك، تحكم الهاتف، ملفاتك وقوالبك، ومقارنة النماذج — مرتبة بمجموعات واضحة من غير زحمة.</div>
             <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(52,211,153,0.38);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <strong style="color:#6ee7b7;">💰 مقياس التوفير وبنك ذكاء Zimil</strong>
@@ -777,7 +1528,7 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
                 <a href="/api/workspace/snapshot" class="mini-btn" style="text-decoration:none;color:#a7f3d0;" download>📦 نسخة المشروع ZIP</a>
                 <a href="/api/brain/pack/export" class="mini-btn" style="text-decoration:none;color:#fde68a;" download>🤝 تصدير حزمة معرفة (.json)</a>
-                <span class="badge ok">🛡️ حارس الخصوصية Live مفعّل</span>
+                <span class="badge ok">🛡️ حماية الخصوصية المباشرة مفعّلة</span>
               </div>
             </div>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.28);">
@@ -849,10 +1600,11 @@
               </div>
             </details>
             <details style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.28);">
-              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🎙️ بصمة الصوت وقفل «اسمع صوتي أنا بس» (${vpSamples.length} عينة)</summary>
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#fde68a;">🎙️ بصمة الصوت وقفل «اسمع صوتي أنا بس»${(typeof state !== 'undefined' && state.isOwner) ? ` (${vpSamples.length} عينة)` : ''}</summary>
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
-                <div class="small-muted">⏱️ البصمة بتتجمع <strong>تلقائياً</strong> من ملاحظاتك الصوتية ومحادثاتك الصوتية — النظام بيحلّل وبيصنّف كل عينة بنفسه في كل درجات الصوت (طبيعي / تعبان / مبسوط / هادي / عالي) من غير ما تختار أي درجة بنفسك. الهدف 120 دقيقة، والتقدّم الحالي: <strong>${vpSet.corpus_minutes ?? 0} دقيقة</strong>${vpSet.analysis_complete ? ' — التحليل اكتمل ✓' : ''}. <em>ملاحظة أمان: فلتر صوتي ذكي للخصوصية (وليس قفلاً بنكياً)، وتقييم النبرة غير طبي.</em></div>
-                ${vpSet.analysis_complete && !vpSet.approved ? '<button class="btn-primary" id="zvp-approve" type="button" style="padding:5px 10px;">✅ التحليل اكتمل — اعتمد بصمة صوتي واظهر الأدوات</button>' : ''}
+                ${(typeof state !== 'undefined' && state.isOwner) ? `<div class="small-muted">⏱️ البصمة بتتجمع <strong>تلقائياً</strong> من ملاحظاتك الصوتية ومحادثاتك الصوتية — النظام بيحلّل وبيصنّف كل عينة بنفسه في كل درجات الصوت (طبيعي / تعبان / مبسوط / هادي / عالي) من غير ما تختار أي درجة بنفسك. الهدف 120 دقيقة، والتقدّم الحالي: <strong>${vpSet.corpus_minutes ?? 0} دقيقة</strong>${vpSet.analysis_complete ? ' — التحليل اكتمل ✓' : ''}. <em>ملاحظة أمان: فلتر صوتي ذكي للخصوصية (وليس قفلاً بنكياً)، وتقييم النبرة غير طبي.</em></div>` : ''}
+                ${vp.voice_learning ? ((typeof state !== 'undefined' && state.isOwner) ? `<div class="small-muted" style="margin-top:4px;">🎙️ تقدّم تعلّم بصمة الصوت: <strong>${vp.voice_learning.minutes} من 120 دقيقة (${vp.voice_learning.percent}%)</strong> — درجات محفوظة: ${vp.voice_learning.covered_moods ? vp.voice_learning.covered_moods.length : 0}/5${vp.voice_learning.ready ? ' — <strong style="color:#6ee7b7;">جاهزة للتفعيل ✓</strong>' : ''}</div>` : `<div class="small-muted" style="margin-top:4px;">🎙️ بصمة صوتك بتتجهز: <strong>${vp.voice_learning.percent}%</strong>${vp.voice_learning.ready ? ' — جاهزة ✓' : ''}<div style="height:8px;border-radius:99px;background:rgba(148,163,184,.25);margin-top:6px;overflow:hidden;"><div style="height:100%;width:${vp.voice_learning.percent}%;background:linear-gradient(90deg,#38bdf8,#34d399);"></div></div></div>`) : ''}
+                ${(typeof state !== 'undefined' && state.isOwner) && vpSet.analysis_complete && !vpSet.approved ? '<button class="btn-primary" id="zvp-approve" type="button" style="padding:5px 10px;">✅ التحليل اكتمل — اعتمد بصمة صوتي واظهر الأدوات</button>' : ''}
                 <div id="zvp-controls" style="display:${vpReady ? 'flex' : 'none'};flex-direction:column;gap:6px;">
                   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                     <button class="btn-primary" id="zvp-enroll" type="button" style="padding:5px 10px;">🎙️ سجّل عينة صوت (3ث)</button>
@@ -865,13 +1617,13 @@
                 </div>
                 ${vpReady ? '<div class="small-muted">✅ البصمة جاهزة ومعتمدة — زميل بيتعرف على صوتك في المحادثات الصوتية.</div>' : '<div class="small-muted">🔒 أزرار البصمة مخفية لحد ما التحليل يخلص (120 دقيقة تجميع تلقائي) وتوافق بنفسك — التعلم شغال في الخلفية من غير ما تعمل حاجة.</div>'}
                 <div id="zvp-out" class="small-muted"></div>
-                ${vpSamples.map((s) => `<div class="small-muted" style="display:flex;justify-content:space-between;align-items:center;"><span>• ${esc(s.label)} — F0: ${s.features?.f0_hz || 0}Hz • RMS: ${s.features?.rms || 0}</span><button class="mini-btn" data-zvpdel="${s.id}" type="button">حذف</button></div>`).join('')}
+                ${(typeof state !== 'undefined' && state.isOwner) ? vpSamples.map((s) => `<div class="small-muted" style="display:flex;justify-content:space-between;align-items:center;"><span>• ${esc(s.label)} — F0: ${s.features?.f0_hz || 0}Hz • RMS: ${s.features?.rms || 0}</span><button class="mini-btn" data-zvpdel="${s.id}" type="button">حذف</button></div>`).join('') : ''}
               </div>
             </details>
             <details class="zimil-owner-only" style="padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.25);">
               <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:#6ee7b7;">🏆 لوحة جودة الفريق (Agent Leaderboard) • يحتاج تدريب HR: ${(lb.coaching_queue || []).length}</summary>
               <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">
-                ${(lb.coaching_queue || []).length ? `<div class="small-muted" style="color:#fde68a;">📌 يُحوّل إلى HR أفندي: ${esc((lb.coaching_queue || []).join('، '))}</div>` : ''}
+                ${(lb.coaching_queue || []).length ? `<div class="small-muted" style="color:#fde68a;">📌 يُحوَّل للتدريب والمتابعة: ${esc((lb.coaching_queue || []).join('، '))}</div>` : ''}
                 ${lbItems.map((a) => `<div class="small-muted" style="display:flex;justify-content:space-between;gap:6px;"><span><strong>${esc(a.name)}</strong> (${a.total} مهمة)</span><span class="badge ${a.needs_hr_coaching ? 'danger' : 'ok'}">${a.first_try_rate}%</span></div>`).join('')}
               </div>
             </details>
@@ -1164,7 +1916,7 @@
                   <div class="small-muted">${esc(x.purpose_ar || '')}</div>
                   <div class="small-muted">ليه؟ ${esc(x.why_ar || '')}</div>
                   <div class="small-muted">القوة التقديرية: <strong>${Number(x.strength_pct || 0)}%</strong> • النوع: ${x.kind === 'repo' ? 'داخل زميل (بتسافر مع dooz update)' : x.kind === 'pkg' ? 'حزمة جهاز (pkg)' : 'حزمة بايثون (pip)'} • الثقة: ${esc(x.trust_ar || '')}</div>
-                  ${x.source_url ? `<div class="small-muted">المصدر: <a href="${esc(x.source_url)}" target="_blank" rel="noopener" dir="ltr">${esc(x.source_url)}</a></div>` : ''}
+                  ${x.source_url ? `<div class="small-muted wrap-any">المصدر: <a href="${esc(x.source_url)}" target="_blank" rel="noopener" dir="ltr">${esc(decodeSafe(x.source_url))}</a></div>` : ''}
                   ${x.install_cmd ? `<div class="small-muted" dir="ltr" style="text-align:left;">${esc(x.install_cmd)}</div>` : ''}
                   ${x.result_ar ? `<div class="small-muted" style="color:${x.status === 'failed' ? '#fca5a5' : '#6ee7b7'};">${esc(x.result_ar)}</div>` : ''}
                   ${x.status === 'proposed' ? `<button class="btn-primary" data-zpropinst="${x.id}" type="button" style="padding:4px 12px;font-size:.72rem;margin-top:4px;">✅ موافق — ثبّتها دلوقتي</button>` : ''}
@@ -1283,7 +2035,7 @@
             const out = zEl('zar-out');
             if (out) out.textContent = 'جاري مقارنة الإجابات...';
             const r = await (await fetch('/api/arena/compare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: zEl('zar-q').value.trim() }) })).json();
-            if (out) out.textContent = r.ok ? `🏆 الفائز (مرصاد): ${r.winner}\n` + (r.candidates || []).map((c) => `• ${c.name} (${c.latency_ms}ms): ${c.reply.slice(0, 140)}`).join('\n') : (r.error || 'خطأ');
+            if (out) out.textContent = r.ok ? `🏆 الفائز بعد المراجعة: ${r.winner}\n` + (r.candidates || []).map((c) => `• ${c.name} (${c.latency_ms}ms): ${c.reply.slice(0, 140)}`).join('\n') : (r.error || 'خطأ');
           };
           if (zEl('ztg-prev')) zEl('ztg-prev').onclick = async () => {
             const r = await (await fetch('/api/digest/telegram/preview')).json();
@@ -1344,6 +2096,23 @@
           };
           return;
         }
+        if (tab === 'keys') {
+          const d = await (await fetch('/api/keys/status')).json();
+          const provs = d.providers || {};
+          const provName = { gemini: 'Gemini — بحث وصوت وصور', groq: 'Groq — سرعة فائقة', openrouter: 'OpenRouter — بوابة نماذج كتير', anthropic: 'Anthropic Claude', openai: 'OpenAI', deepseek: 'DeepSeek — كود قوي ورخيص' };
+          body.innerHTML = `<div class="small-muted" style="margin-bottom:6px;">🔑 منظم مفاتيح زميل: كل مزود يقدر يشتغل بمفاتيح متعددة — الأساسي ثم <b dir="ltr">_2</b> ثم <b dir="ltr">_3</b> (DeepSeek بثلاثة مفاتيح). لما حصة مفتاح تخلص زميل يبرّده تلقائياً وينقل على اللي بعده من غير ما تحس. المفاتيح نفسها لا تظهر هنا أبداً — مخفياً فقط.</div>
+            ${Object.keys(provName).map((p) => {
+              const s = provs[p] || {};
+              const rows = (s.keys || []).map((k) => `<span class="badge ${k.state === 'live' ? 'ok' : 'danger'}" title="${esc(k.last_error || 'سليم')}">${esc(k.masked)} ${k.state === 'live' ? '• حي' : `• مبرّد ${k.cooldown_left_seconds}ث`}</span>`).join(' ');
+              return `<div class="zimil-decision-item" style="margin-top:6px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(provName[p])}</strong><span class="badge ${s.configured ? 'ok' : ''}">${s.configured ? `${s.live_count}/${s.key_count} حي` : 'غير مضبوط'}</span></div>
+              <div class="small-muted wrap-any" dir="ltr" style="text-align:left;margin-top:4px;">${esc(s.env_base || '')}</div>
+              ${rows ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">${rows}</div>` : '<div class="small-muted" style="margin-top:4px;">أضف المفتاح في ملف البيئة .env ثم أعد تشغيل زميل.</div>'}</div>`;
+            }).join('')}
+            <div style="margin-top:8px;"><button class="btn-secondary" id="zkey-refresh" type="button">🔄 تحديث الحالة</button></div>`;
+          const rb = zEl('zkey-refresh');
+          if (rb) rb.onclick = () => renderHubTab('keys');
+          return;
+        }
         if (tab === 'plugin') {
           body.innerHTML = `
             <div class="small-muted">فاحص أمان الإضافات يفحص مستودع GitHub للقراءة فقط بحثاً عن أوامر خطرة قبل التفكير في تثبيته.</div>
@@ -1364,10 +2133,59 @@
         }
       }
 
+      // Record 37: hub tabs can never freeze dead again — every render is
+      // wrapped with a timeout + friendly error + retry button.
+      async function renderHubTab(tab) {
+        const body = zEl('zimil-hub-body');
+        document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => t.classList.toggle('active', t.dataset.ztab === tab));
+        const attempt = _renderHubTabInner(tab);
+        attempt.catch(() => {});
+        try {
+          await Promise.race([
+            attempt,
+            new Promise((_, rej) => setTimeout(() => rej(new Error('انتهت مهلة التحميل (25 ثانية)')), 25000)),
+          ]);
+        } catch (e) {
+          if (body) {
+            body.innerHTML = `<div class="zimil-decision-item" style="text-align:center;padding:14px;">
+              <div style="font-size:1rem;margin-bottom:6px;">⚠️ تعذّر تحميل هذا التبويب</div>
+              <div class="small-muted" style="margin-bottom:10px;">${esc(String((e && e.message) || e).slice(0, 140))}<br/>غالباً الشبكة بطيئة أو السيرفر مشغول لحظة — جرّب تاني وهتشتغل.</div>
+              <button class="btn-primary" id="z37-retry" type="button">🔄 إعادة المحاولة</button></div>`;
+            const rb = zEl('z37-retry');
+            if (rb) rb.onclick = () => renderHubTab(tab);
+          }
+        }
+      }
+
       const hubBtn = zEl('btn-zimil-hub');
       if (hubBtn) hubBtn.onclick = () => { openZModal('modal-zimil-hub'); renderHubTab('agents'); };
-      document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => {
-        t.onclick = () => renderHubTab(t.dataset.ztab);
+      // Record 37: delegated tab clicks — survive re-renders, never dead.
+      const hubTabsBar = document.getElementById('zimil-hub-tabs');
+      if (hubTabsBar) hubTabsBar.addEventListener('click', (ev) => {
+        const t = ev.target && ev.target.closest ? ev.target.closest('.zimil-tab[data-ztab]') : null;
+        if (t) renderHubTab(t.dataset.ztab);
+      });
+      // Record 37: top shortcut buttons via clean JS binding (no inline onclick).
+      const driveLatestBtn = document.getElementById('btn-drive-latest');
+      if (driveLatestBtn) driveLatestBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        if (window.zimilDriveLatest) {
+          try { window.zimilDriveLatest(); } catch (e) { zToast('تعذر فتح نسخ Drive — جرّب تاني'); }
+        }
+      });
+      const archivistBtn = document.getElementById('btn-archivist-open');
+      if (archivistBtn) archivistBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const p = document.getElementById('prompt');
+        if (p) { p.value = '/books'; p.focus(); }
+        window.scrollTo(0, 0);
+      });
+      const hunterBtn = document.getElementById('btn-hunter-open');
+      if (hunterBtn) hunterBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const p = document.getElementById('prompt');
+        if (p) { p.value = 'شغّل الصيّاد: دور على عملاء محتاجين خدمتي — خدمتي هي: '; p.focus(); }
+        window.scrollTo(0, 0);
       });
 
       // Media Analyze Modal
@@ -1507,12 +2325,12 @@
           </div>
           <div class="zimil-menu-group-title zimil-owner-only">الفريق والأدوات (للمالك فقط)</div>
           <div class="zimil-menu-grid zimil-owner-only">
-            <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>فريق الوكلاء (9)</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>القدرات الداخلية (9)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="skills">📦 <span>المهارات (Skills)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="reminders">🔔 <span>تنبيهات ذكية</span></button>
-            <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>رادار النماذج</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="radar">📡 <span>أجدد نماذج الذكاء الاصطناعي</span></button>
             <button class="zimil-menu-card-btn" type="button" data-proxy="btn-tools">🛠️ <span>الأدوات والإضافات</span></button>
-            <button class="zimil-menu-card-btn" type="button" data-zhub="plugin">🛡️ <span>فحص إضافة</span></button>
+            <button class="zimil-menu-card-btn" type="button" data-zhub="plugin">🛡️ <span>فحص أداة قبل تثبيتها</span></button>
           </div>
           <div class="zimil-menu-group-title zimil-owner-only">الحساب والربط (للمالك فقط)</div>
           <div class="zimil-menu-grid zimil-owner-only">
@@ -1692,7 +2510,7 @@
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'zimil-down-btn';
-            btn.title = 'إبلاغ مرصاد أن هذا الرد غير دقيق';
+            btn.title = 'الإبلاغ عن خطأ أو عدم دقة في هذا الرد';
             btn.textContent = '👎 خطأ';
             btn.onclick = async () => {
               const snippet = bText.slice(0, 180);
@@ -1704,7 +2522,7 @@
               if (r.ok) {
                 btn.textContent = 'تم الإرسال ✓';
                 btn.disabled = true;
-                zToast('تمام — مرصاد سجّل الملاحظة عشان يتجنبها المرات الجاية.');
+                zToast('تمام — سجّلنا ملاحظتك عشان نتجنبها المرات الجاية.');
               }
             };
             meta.appendChild(btn);
@@ -1748,10 +2566,21 @@
       modeStyle.textContent = `
         .zimil-mode-pill{cursor:pointer;white-space:nowrap;padding:4px 11px;border-radius:999px;font-size:.73rem;font-weight:700;background:rgba(15,23,42,.72);color:#cbd5e1;border:1px solid rgba(148,163,184,.25);transition:all .16s ease;}
         .zimil-mode-pill.active{background:linear-gradient(135deg,rgba(51,158,201,.28),rgba(51,158,201,.16));color:#f0f9ff;border-color:rgba(51,158,201,.6);}
-        #zimil-live-overlay{position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 35%,rgba(51,158,201,.22),rgba(2,6,23,.97) 70%);backdrop-filter:blur(18px);color:#f8fafc;padding:20px;text-align:center;}
+        #zimil-live-overlay{position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(900px 500px at 50% 0%,rgba(56,189,248,.25),transparent 60%),radial-gradient(700px 500px at 85% 100%,rgba(52,211,153,.18),transparent 60%),linear-gradient(180deg,#04101f,#020617);backdrop-filter:blur(18px);color:#f8fafc;padding:20px;text-align:center;overflow-y:auto;}
         #zimil-live-overlay.open{display:flex;}
-        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#339ec9,#247fa5 60%,#082f49);box-shadow:0 0 48px rgba(51,158,201,.55);transition:transform .2s ease;}
-        .zlive-orb.speaking{transform:scale(1.12);box-shadow:0 0 72px rgba(52,211,153,.75);background:radial-gradient(circle at 35% 35%,#34d399,#059669 60%,#064e3b);}
+        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#7dd3fc,#0284c7 55%,#082f49);box-shadow:0 0 54px rgba(56,189,248,.55),inset 0 -12px 30px rgba(0,0,0,.35);transition:transform .25s ease,box-shadow .25s ease;animation:zliveBreathe 4s ease-in-out infinite;}
+        .zlive-orb.speaking{transform:scale(1.14);box-shadow:0 0 84px rgba(52,211,153,.8),inset 0 -12px 30px rgba(0,0,0,.35);animation:zlivePulse .7s ease-in-out infinite;}
+        .zlive-orb.thinking{animation:zliveThink 1.6s ease-in-out infinite;}
+        @keyframes zliveBreathe{50%{transform:scale(1.04)}}
+        @keyframes zlivePulse{50%{transform:scale(1.2)}}
+        @keyframes zliveThink{50%{transform:scale(1.07) rotate(2deg)}}
+        /* Record 38: floating-bubble minimize — the conversation shrinks to
+           a 76px orb in the corner; tap it to come back. */
+        #zimil-live-overlay.zlive-min{inset:auto 12px calc(12px + env(safe-area-inset-bottom)) auto;width:78px;height:78px;border-radius:50%;padding:0;gap:0;background:transparent;backdrop-filter:none;overflow:visible;}
+        #zimil-live-overlay.zlive-min>*{display:none!important;}
+        #zimil-live-overlay.zlive-min>.zlive-orbwrap{display:flex!important;}
+        #zimil-live-overlay.zlive-min video{display:none!important;}
+        #zimil-live-overlay.zlive-min .zlive-orb{width:66px;height:66px;cursor:pointer;}
       `;
       document.head.appendChild(modeStyle);
 
@@ -1766,26 +2595,32 @@
       const liveOv = document.createElement('div');
       liveOv.id = 'zimil-live-overlay';
       liveOv.innerHTML = `
-        <div style="position:relative;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
-          <div class="zlive-orb" id="zlive-orb" style="width:92px;height:92px;"></div>
+        <div class="zlive-orbwrap" style="position:relative;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+          <div class="zlive-orb" id="zlive-orb" style="width:118px;height:118px;" title="دوسني عشان أرجعلك الشاشة الكاملة"></div>
           <video id="zlive-video" autoplay playsinline muted style="display:none;width:190px;height:130px;border-radius:16px;border:2px solid rgba(52,211,153,.65);background:#000;object-fit:cover;box-shadow:0 8px 28px rgba(0,0,0,.45);"></video>
         </div>
         <div class="zlive-eq" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-        <div style="font-size:1.18rem;font-weight:800;">🎙️ تعالي ندردش مع زميل</div>
-        <div class="small-muted" style="font-size:.78rem;margin-top:-8px;">صوت وصورة مباشر — زميل سامعك وشايفك وبيرد عليك فوراً بصوته</div>
+        <div style="font-size:1.35rem;font-weight:800;background:linear-gradient(90deg,#7dd3fc,#34d399);-webkit-background-clip:text;background-clip:text;color:transparent;">🎙️ دردشة صوتية مباشرة مع زميل</div>
+        <div class="small-muted" style="font-size:.8rem;margin-top:-8px;max-width:520px;">سامعك على طول من غير أي زرار — قاطعني في أي لحظة وهسمعك. الكاميرا والشاشة بيتشافوا مباشرة، و«🫧 فقاعة عائمة» بتصغّر الشاشة لكرة صغيرة تفضل معاك.</div>
+        <div id="zlive-control-gate" style="display:none;max-width:520px;font-size:.8rem;padding:9px 12px;border-radius:14px;background:rgba(124,45,18,.35);border:1px solid rgba(253,186,116,.6);color:#ffedd5;line-height:1.7;">
+          🎛️ <strong>التحكم الكامل في الهاتف</strong> (ضغط وكتابة وفتح تطبيقات بالأوامر الصوتية) بيشتغل <strong>جوه تطبيق ZiMiL بس</strong> لأسباب أذونات أندرويد — من المتصفح زميل يقدر يشوف الشاشة بس. نزّل التطبيق وفعّل خدمة التحكم منه:
+          <a href="/api/app/download" style="display:inline-block;margin-top:6px;padding:7px 14px;border-radius:999px;background:#0284c7;color:#fff;font-weight:800;text-decoration:none;">⬇️ نزّل تطبيق ZiMiL (أحدث نسخة)</a>
+        </div>
         <div id="zlive-live-badge" style="display:none;font-size:.74rem;padding:3px 10px;border-radius:999px;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.55);color:#6ee7b7;font-weight:700;">🟢 يرى الآن مباشرة مع الصوت</div>
         <img id="zlive-preview" alt="لقطة" style="display:none;max-width:140px;max-height:84px;border-radius:10px;border:1px solid rgba(51,158,201,.4);object-fit:cover;" />
         <div id="zlive-status" class="small-muted" style="max-width:340px;font-size:.82rem;">اتكلم براحتك — ولما تفتح الكاميرا فيديو أو الشاشة هتابع معاك كل حاجة بتحركها تلقائياً!</div>
         <div id="zlive-transcript" style="max-width:440px;min-height:42px;font-size:.86rem;color:#bae6fd;line-height:1.5;"></div>
         <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:center;">
           <button type="button" id="zlive-cam-btn" class="btn-secondary">🎥 كاميرا فيديو</button>
-          <button type="button" id="zlive-flip-btn" class="btn-secondary" style="display:none;">🔄 قلب</button>
+          <button type="button" id="zlive-flip-btn" class="btn-secondary" style="display:none;">🔄 تبديل الكاميرا (أمامية/خلفية)</button>
           <button type="button" id="zlive-screen-btn" class="btn-secondary">🖥️ شاشة مباشرة</button>
+          <button type="button" id="zlive-control-btn" class="btn-primary" style="display:none;">🎛️ تحكّم زميل في الهاتف</button>
           <button type="button" id="zlive-auto-btn" class="btn-secondary" style="display:none;">⏱ وصف تلقائي</button>
           <button type="button" id="zlive-vid-stop" class="btn-secondary" style="display:none;">⏹ إيقاف</button>
           <button type="button" id="zlive-resume" class="btn-secondary">🔄 استكمال</button>
           <button type="button" id="zlive-wake-btn" class="btn-secondary">👂 رد يا زميل</button>
           <button type="button" id="zlive-stop-talk" class="btn-secondary">✋ قاطع</button>
+          <button type="button" id="zlive-min-btn" class="btn-secondary">🫧 فقاعة عائمة</button>
           <button type="button" id="zlive-close" class="btn-danger">إنهاء</button>
         </div>
         <div id="zlive-fallback-row" style="display:none;gap:6px;max-width:340px;width:100%;">
@@ -1795,7 +2630,7 @@
       document.body.appendChild(liveOv);
 
       // Modes switcher (Arena-style compact dropdown `#zmode-select`!)
-      // Record 32b: owner bell — ZiMiL's proactive notifications to Fahd.
+      // Record 32b: owner bell — ZiMiL's proactive notifications to the owner.
       const _bell = zEl('btn-owner-bell');
       const _badge = zEl('zbell-badge');
       let _lastPending = 0;
@@ -1874,9 +2709,9 @@
         if (pr) pr.placeholder = m === 'agent'
           ? 'اكتب المهمة البرمجية أو البحثية العميقة للوكيل...'
           : (m === 'builder'
-            ? 'اوصف الموقع أو التطبيق أو برنامج الكمبيوتر أو اللعبة لبنّاء...'
+            ? 'اوصف الموقع أو التطبيق أو برنامج الكمبيوتر أو اللعبة لاستوديو البناء...'
             : (m === 'music'
-              ? 'اوصف فكرة الأغنية أو استخدم استوديو موزّع فوق...'
+              ? 'اوصف فكرة الأغنية أو استخدم استوديو الأغاني فوق...'
               : (m === 'research' ? 'اكتب موضوع البحث العميق (مصادر ومقارنات فقط)...' : 'اكتب رسالتك هنا...')));
       };
       if (modeSel) modeSel.onchange = () => applyZMode(modeSel.value);
@@ -1884,7 +2719,7 @@
       if (zEl('zm-close-panel')) zEl('zm-close-panel').onclick = () => applyZMode('chat');
       if (zEl('zmu-close-panel')) zEl('zmu-close-panel').onclick = () => applyZMode('chat');
 
-      // Music Studio 2-stage flow (`موزّع`: Draft & Approve -> Real WAV + Suno prompt!)
+      // Music Studio 2-stage flow (Draft & Approve -> Real WAV + Suno prompt!)
       let lastSongId = '';
       let lastSunoPrompt = '';
       if (zEl('zmu-draft-btn')) zEl('zmu-draft-btn').onclick = async () => {
@@ -1892,7 +2727,7 @@
         const out = zEl('zmu-out');
         if (!idea) { zToast('اكتب فكرة الأغنية الأول.'); return; }
         out.style.display = 'block';
-        out.textContent = 'موزّع بيكتب الكلمات وخطة التوزيع...';
+        out.textContent = 'استوديو الأغاني بيكتب الكلمات وخطة التوزيع...';
         try {
           const r = await (await fetch('/api/music/draft', {
             method: 'POST',
@@ -1935,7 +2770,7 @@
         if (window._zimilMode === 'research' && pr && pr.value.trim() && !pr.value.startsWith('[🔍')) {
           pr.value = '[🔍 بحث عميق: قدّم تقريراً بمصادر موثقة وجداول مقارنة مبسطة فقط — ممنوع تعديل أي كود!]\n' + pr.value;
         } else if (window._zimilMode === 'builder' && pr && pr.value.trim() && !pr.value.startsWith('[🏗️')) {
-          pr.value = '[🏗️ وضع البناء — بنّاء: ابنِ المشروع كاملاً بأحدث الأدوات المجانية الموثوقة بدون TODO، واذكر أي أداة ناقصة تحتاج موافقة المالك قبل التثبيت!]\n' + pr.value;
+          pr.value = '[🏗️ وضع البناء: ابنِ المشروع كاملاً بأحدث الأدوات المجانية الموثوقة بدون TODO، واذكر أي أداة ناقصة تحتاج موافقة المالك قبل التثبيت!]\n' + pr.value;
         }
       }, true);
 
@@ -2000,6 +2835,37 @@
             const pr = zEl('prompt');
             if (pr && txt) pr.value = (pr.value ? pr.value + ' ' : '') + txt;
           };
+          // Record 32h: browser speech needs the internet (airplane mode ->
+          // 'network' error). Fall back to recording a clip and transcribing
+          // it ON the phone server (Vosk Arabic, fully offline).
+          rec.onerror = async (ev) => {
+            const err = (ev && ev.error) || '';
+            if (err !== 'network') return;
+            try {
+              zToast('✈️ مفيش إنترنت — هسجّل وأفرّغ على الجهاز… اتكلم (٨ ثوانٍ)');
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              const mr = new MediaRecorder(stream);
+              const chunks = [];
+              mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+              const stopped = new Promise((r) => { mr.onstop = r; });
+              mr.start();
+              setTimeout(() => { try { mr.stop(); } catch (_) {} }, 8000);
+              await stopped;
+              stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+              const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+              const buf = new Uint8Array(await blob.arrayBuffer());
+              let bin = '';
+              for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+              const resp = await fetch('/api/stt/offline', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ audio_b64: btoa(bin), ext: (blob.type.includes('ogg') ? '.ogg' : '.webm') }),
+              });
+              const d = await resp.json().catch(() => ({}));
+              const pr = zEl('prompt');
+              if (d && d.text && pr) { pr.value = (pr.value ? pr.value + ' ' : '') + d.text; zToast('✔️ اتفرّغ على الجهاز'); }
+              else zToast('التفريغ المحلي مش جاهز بعد — ' + ((d && d.status && d.status.hint) || 'جرّب بعد توصيل الإنترنت'));
+            } catch (_) { zToast('تعذّر التسجيل المحلي.'); }
+          };
           rec.start();
           zToast('🎙️ اتكلم دلوقتي...');
         };
@@ -2022,7 +2888,14 @@
         const _lov = zEl('zimil-live-overlay');
         if (_lov) { _lov.classList.toggle('zl-speaking', mode === 'speaking'); _lov.classList.toggle('zl-thinking', mode === 'thinking'); _lov.classList.toggle('zl-listening', mode === 'listening'); }
       }
+      // Record 38: true barge-in state — while ZiMiL speaks, the mic stays
+      // hot; the owner's first words stop him instantly (echo of his own
+      // voice is recognized and ignored).
+      let liveSpeaking = false;
+      let liveSpokenText = '';
+      let pendingLiveTurn = '';
       function stopLiveSpeech() {
+        liveSpeaking = false;
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
         try { if (liveAudio) liveAudio.pause(); } catch (_) {}
         try { liveSpeechId++; } catch (_) {}
@@ -2031,12 +2904,21 @@
       let liveAudio = null;
       let liveSpeechId = 0;
       function liveSpeechDone() {
+        liveSpeaking = false;
         setLiveOrb('listening');
         if (liveActive) zEl('zlive-status').textContent = 'سامعك — اتكلم...';
       }
       function liveSpeechStarted() {
+        liveSpeaking = true;
         setLiveOrb('speaking');
-        zEl('zlive-status').textContent = 'بيتكلم — قاطعني في أي وقت!';
+        zEl('zlive-status').textContent = 'بيتكلم — قاطعني في أي وقت وهسمعك!';
+      }
+      function _isOwnEcho(heard) {
+        const h = String(heard || '').trim();
+        if (!h || !liveSpokenText) return false;
+        const norm = (s) => s.replace(/\s+/g, ' ').trim();
+        const hn = norm(h).slice(0, 24);
+        return hn.length >= 6 && norm(liveSpokenText).includes(hn);
       }
       // Browsers cut long utterances, so the fallback speaks sentence by sentence.
       function speakInSentences(text, id) {
@@ -2054,6 +2936,7 @@
       // Same server voice as the chat; the browser voice is only the fallback.
       async function speakLiveReply(replyTxt) {
         if (!liveActive) { liveSpeechDone(); return; }
+        liveSpokenText = String(replyTxt || '');
         const id = ++liveSpeechId;
         try {
           const res = await fetch('/api/tts', {
@@ -2073,8 +2956,11 @@
         }
       }
       async function sendLiveTurn(said) {
-        if (!said || liveBusy) return;
-        // Owner-mode switch inside the live voice conversation (Fahd record 12):
+        if (!said) return;
+        // Record 38: never drop the user's words — if a turn is still being
+        // produced, queue the latest one and run it right after.
+        if (liveBusy) { pendingLiveTurn = said; stopLiveSpeech(); return; }
+        // Owner-mode switch inside the live voice conversation (the owner record 12):
         // hear «وضع المالك», ask for the secret word (voice or typed), open the gate.
         const _saidNorm = String(said).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا');
         const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
@@ -2198,6 +3084,10 @@
           zEl('zlive-status').textContent = 'تعذر الاتصال (' + String(err.message || '').slice(0, 60) + ') — اضغط «استكمال من نفس المكان».';
         } finally {
           liveBusy = false;
+          if (pendingLiveTurn) {
+            const _p = pendingLiveTurn; pendingLiveTurn = '';
+            setTimeout(() => sendLiveTurn(_p), 60);
+          }
         }
       }
       function startLiveListen() {
@@ -2220,6 +3110,12 @@
             else interim += t;
           }
           if (interim.trim() || finalTxt.trim()) liveLastSpeech = Date.now();
+          // Record 38 barge-in: the moment the owner starts talking over
+          // ZiMiL's reply, ZiMiL stops and listens (his own echo is ignored).
+          if (liveSpeaking && interim.trim().length >= 2 && !_isOwnEcho(interim)) {
+            stopLiveSpeech();
+            try { zEl('zlive-status').textContent = 'سمعتك — وقّفت كلامي، كمّل أنا بسمعك…'; } catch (_) {}
+          }
           if (interim.trim()) {
             zEl('zlive-transcript').textContent = 'بيسمعك: ' + interim.trim();
           }
@@ -2272,7 +3168,7 @@
         liveKind = '';
         const vid = zEl('zlive-video');
         if (vid) { vid.srcObject = null; vid.style.display = 'none'; }
-        ['zlive-live-badge', 'zlive-flip-btn', 'zlive-auto-btn', 'zlive-vid-stop'].forEach((id) => {
+        ['zlive-live-badge', 'zlive-flip-btn', 'zlive-auto-btn', 'zlive-vid-stop', 'zlive-control-btn', 'zlive-control-gate'].forEach((id) => {
           const el = zEl(id); if (el) el.style.display = 'none';
         });
       }
@@ -2304,6 +3200,8 @@
             zEl('zlive-live-badge').style.display = 'inline-block';
           }
           if (zEl('zlive-flip-btn')) zEl('zlive-flip-btn').style.display = kind === 'camera' ? 'inline-block' : 'none';
+          // Record 38: the phone-control button appears WITH screen sharing.
+          if (zEl('zlive-control-btn')) zEl('zlive-control-btn').style.display = kind === 'screen' ? 'inline-block' : 'none';
           if (zEl('zlive-auto-btn')) zEl('zlive-auto-btn').style.display = 'inline-block';
           if (zEl('zlive-vid-stop')) zEl('zlive-vid-stop').style.display = 'inline-block';
           zEl('zlive-status').textContent = 'تحرك براحتك واسألني بصوتك «إيه ده؟» — هبعت الإطار الحي تلقائياً مع كل سؤال!';
@@ -2317,6 +3215,73 @@
       if (zEl('zlive-cam-btn')) zEl('zlive-cam-btn').onclick = () => startLiveVideo('camera');
       if (zEl('zlive-flip-btn')) zEl('zlive-flip-btn').onclick = () => { liveFacing = liveFacing === 'environment' ? 'user' : 'environment'; startLiveVideo('camera'); };
       if (zEl('zlive-screen-btn')) zEl('zlive-screen-btn').onclick = () => startLiveVideo('screen');
+      // Record 38: phone-control gate — full device control (tap/type/open
+      // apps by voice) runs ONLY inside the Android app (accessibility
+      // service); from the browser we show the honest gate + download button.
+      if (zEl('zlive-control-btn')) zEl('zlive-control-btn').onclick = () => {
+        const gate = zEl('zlive-control-gate');
+        const nativeCtl = (window.ZimilDevice && window.ZimilDevice.control) || null;
+        if (nativeCtl) {
+          try {
+            const r = nativeCtl('enable');
+            zEl('zlive-status').textContent = '🎛️ طلبت تفعيل خدمة التحكم في الهاتف من التطبيق… ' + (r && r.message ? r.message : '');
+            if (gate) gate.style.display = 'none';
+          } catch (e) {
+            if (gate) gate.style.display = 'block';
+          }
+          return;
+        }
+        if (gate) gate.style.display = 'block';
+        zEl('zlive-status').textContent = '🎛️ التحكم الكامل في الهاتف محتاج تطبيق ZiMiL — نزّله من الزر اللي ظهر فوق وفعّل خدمة التحكم منه.';
+      };
+      // Record 38: floating-bubble minimize (tap orb to expand again).
+      if (zEl('zlive-min-btn')) zEl('zlive-min-btn').onclick = () => {
+        if (liveOv) liveOv.classList.add('zlive-min');
+        zToast('🫧 زميل اتصغّر لفقاعة عائمة — دوس عليها عشان ترجع الشاشة الكاملة (المحادثة شغالة معاك).');
+      };
+      if (zEl('zlive-orb')) zEl('zlive-orb').onclick = () => {
+        if (liveOv && liveOv.classList.contains('zlive-min')) {
+          liveOv.classList.remove('zlive-min');
+          zToast('🎙️ رجعت الشاشة الكاملة — سامعك على طول.');
+        }
+      };
+      // Record 32f: floating-bubble bridge — the Android bubble queues an action
+      // on the local server (/api/bubble/action); the owner UI consumes it here
+      // and opens the matching live mode (voice / camera / screen).
+      window.zimilBubbleLive = (kind) => {
+        try {
+          liveOv.classList.remove('zlive-min'); liveOv.classList.add('open');
+          if (kind === 'camera') startLiveVideo('camera');
+          else if (kind === 'screen') startLiveVideo('screen');
+          else startLiveListen();
+        } catch (_) {}
+      };
+      const zimilConsumeBubble = async () => {
+        try {
+          if (document.body.classList.contains('is-regular-user')) return;
+          const rr = await fetch('/api/bubble/pending');
+          const dd = await rr.json();
+          if (dd && dd.ok && dd.action && window.zimilBubbleLive) window.zimilBubbleLive(dd.action);
+        } catch (_) {}
+      };
+      zimilConsumeBubble();
+      // Record 32g: one tap grants the microphone so the APK wake service
+      // («رد يا زميل») is allowed to listen; the toggle itself lives on the
+      // floating bubble panel.
+      const _wakeBtn = zEl('zimil-wake-enable');
+      if (_wakeBtn) {
+        _wakeBtn.onclick = async () => {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream.getTracks().forEach((tr) => tr.stop());
+            _wakeBtn.textContent = '✅ الميكروفون متفعل — شغّل «الاستماع لندائي» من الكرة';
+            zToast('🎙️ الميكروفون جاهز — افتح الكرة العائمة وشغّل الاستماع لندائي');
+          } catch (_) {
+            zToast('⚠️ الميكروفون محتاج إذنك من المتصفح الأول');
+          }
+        };
+      }
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) zimilConsumeBubble(); });
       if (zEl('zlive-vid-stop')) zEl('zlive-vid-stop').onclick = stopLiveVideo;
       if (zEl('zlive-auto-btn')) zEl('zlive-auto-btn').onclick = () => {
         if (liveAutoTimer) {
@@ -2333,7 +3298,7 @@
       };
       if (zEl('btn-vision-quick')) zEl('btn-vision-quick').onclick = async () => {
         liveActive = true;
-        liveOv.classList.add('open');
+        liveOv.classList.remove('zlive-min'); liveOv.classList.add('open');
         const ok = await startLiveVideo('camera');
         if (ok) startLiveListen();
       };
@@ -2345,7 +3310,7 @@
       };
 
       if (zEl('btn-live-voice-open')) zEl('btn-live-voice-open').onclick = () => {
-        liveActive = true; liveOv.classList.add('open');
+        liveActive = true; liveOv.classList.remove('zlive-min'); liveOv.classList.add('open');
         // Record 31: every open starts a FRESH clean live conversation.
         liveChatId = 'live-' + Date.now();
         try { localStorage.setItem('zimil_live_last_ctx', ''); } catch (_) {}
@@ -2364,7 +3329,11 @@
       function syncWakeBtns() {
         for (const id of ['btn-wake-word', 'zlive-wake-btn']) {
           const b = zEl(id);
-          if (b) b.textContent = wakeOn ? '👂 بسمعك… قول «رد يا زميل»' : '👂 شغّل الاستيقاظ «رد يا زميل»';
+          if (!b) continue;
+          // Record 39: the toolbar button is «كلمني» (arms wake listening
+          // once); summoning itself is voice-only — «رد يا زميل».
+          if (wakeOn) b.textContent = '👂 بسمعك… قول «رد يا زميل»';
+          else b.textContent = id === 'btn-wake-word' ? '🎙️ كلمني' : '👂 شغّل الاستيقاظ «رد يا زميل»';
         }
       }
       function stopWakeWord() {
@@ -2399,7 +3368,7 @@
         } finally { try { _actx.close(); } catch (_) {} }
       }
       async function wakeVoiceGate() {
-        // «بصوتي بس» (Fahd): after the wake phrase, record a short sample and
+        // «بصوتي بس» (the owner): after the wake phrase, record a short sample and
         // verify the enrolled voiceprint server-side before opening the live
         // session. No voiceprint enrolled (or any failure) -> text wake wins.
         let proceed = true;
@@ -2427,7 +3396,7 @@
         } catch (_) { proceed = true; }
         if (proceed) {
           liveActive = true;
-          liveOv.classList.add('open');
+          liveOv.classList.remove('zlive-min'); liveOv.classList.add('open');
           try { zEl('zlive-status').textContent = voiceNote; } catch (_) {}
           startLiveListen();
         } else {
@@ -2463,6 +3432,8 @@
           if (err === 'not-allowed' || err === 'service-not-allowed') {
             stopWakeWord();
             try { zEl('zlive-status').textContent = 'المايك/التعرف الصوتي مرفوض — اسمح للمتصفح بالميكروفون من إعدادات الجهاز.'; } catch (_) {}
+          } else if (err === 'network') {
+            try { zEl('zlive-status').textContent = 'وضع الطائرة: تعرّف المتصفح الصوتي محتاج إنترنت — استخدم زر المايك الرئيسي (بيسجل وبيفرّغ على الجهاز) أو خدمة النداء في التطبيق.'; } catch (_) {}
           }
         };
         try { wakeRec.start(); } catch (_) {}

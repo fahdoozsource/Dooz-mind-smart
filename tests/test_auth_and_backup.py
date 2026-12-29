@@ -51,7 +51,7 @@ class TestAuthAndBackup(unittest.TestCase):
 
     def test_owner_and_user_lifecycle(self) -> None:
         self.assertFalse(self.auth.has_owner())
-        owner = self.auth.setup_owner("Fahd", "owner-secret-1", "فهد")
+        owner = self.auth.setup_owner("owner", "owner-secret-1", "المالك")
         self.assertEqual(owner["role"], "owner")
         self.assertTrue(self.auth.has_owner())
 
@@ -74,16 +74,16 @@ class TestAuthAndBackup(unittest.TestCase):
         self.assertFalse(self.auth.delete_user(owner["id"]))
 
         # Owner credentials update requires valid current password and rotates sessions
-        old_tok, _ = self.auth.authenticate("fahd", "owner-secret-1") or ("", {})
+        old_tok, _ = self.auth.authenticate("owner", "owner-secret-1") or ("", {})
         with self.assertRaises(PermissionError):
-            self.auth.update_owner(owner["id"], "wrong-pass", new_username="fahd2")
+            self.auth.update_owner(owner["id"], "wrong-pass", new_username="owner2")
         with self.assertRaises(ValueError):
             self.auth.update_owner(owner["id"], "owner-secret-1", new_username="member1")
-        updated = self.auth.update_owner(owner["id"], "owner-secret-1", new_username="fahd_new", new_password="new-owner-password")
-        self.assertEqual(updated["username"], "fahd_new")
+        updated = self.auth.update_owner(owner["id"], "owner-secret-1", new_username="owner_new", new_password="new-owner-password")
+        self.assertEqual(updated["username"], "owner_new")
         self.assertIsNone(self.auth.get_session_user(old_tok))
-        self.assertIsNone(self.auth.authenticate("fahd", "owner-secret-1"))
-        self.assertIsNotNone(self.auth.authenticate("fahd_new", "new-owner-password"))
+        self.assertIsNone(self.auth.authenticate("owner", "owner-secret-1"))
+        self.assertIsNotNone(self.auth.authenticate("owner_new", "new-owner-password"))
 
         self.assertTrue(self.auth.delete_user(user["id"]))
 
@@ -121,13 +121,19 @@ class TestAuthAndBackup(unittest.TestCase):
             with mock.patch(
                 "backup.urllib.request.urlopen",
                 side_effect=[
+                    # Record 36: upload first lists Drive (to stamp the next
+                    # version number), which takes its own token+list calls.
                     _FakeHttpResp({"access_token": "acc_1"}),
-                    _FakeHttpResp({"id": "file_12345678", "name": "dooz-memory-test.json", "size": 321}),
+                    _FakeHttpResp({"access_token": "acc_1"}),
+                    _FakeHttpResp({"files": [{"id": "file_00000004", "name": "dooz-memory-v004-20261220-120000.json", "size": 111}]}),
+                    _FakeHttpResp({"id": "file_12345678", "name": "dooz-memory-v005-20261224-120000.json", "size": 321}),
                 ],
             ):
-                up = backup.drive_upload_backup(self.memory)
+                with mock.patch.object(backup.config, "get_backups_dir", return_value=Path(self.backups_dir)):
+                    up = backup.drive_upload_backup(self.memory)
                 self.assertTrue(up["ok"])
                 self.assertEqual(up["file_id"], "file_12345678")
+                self.assertEqual(up["version"], 5)
 
             with mock.patch(
                 "backup.urllib.request.urlopen",
@@ -169,7 +175,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             self.assertTrue(store.has_owner_passphrase())
             self.assertTrue(store.verify_owner_passphrase("salam2026"))
             self.assertFalse(store.verify_owner_passphrase("wrong-phrase"))
-            store.setup_owner("fahd", "pw-12345")
+            store.setup_owner("owner", "pw-12345")
             store.bind_owner_device("fp-phone")
             self.assertEqual(store.owner_device_fp(), "fp-phone")
             store.create_user("guest1", "pw-12345")
@@ -180,7 +186,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             self.assertFalse(store.has_owner_passphrase())
             usernames = [u["username"] for u in store.list_users()]
             self.assertIn("guest1", usernames)
-            store.setup_owner("fahd-new", "pw-67890")
+            store.setup_owner("owner-new", "pw-67890")
             self.assertTrue(store.has_owner())
             self.assertTrue(store.reset_owner_account()["ok"])
             self.assertFalse(store.has_owner())
@@ -218,7 +224,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
                     return e.code, json.loads(raw), []
 
             try:
-                st, body, cks = req("/api/auth/setup", {"username": "fahd", "password": "pw-12345"}, ua="PhoneUA-A")
+                st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
                 cookie = cks[0].split(";")[0] if cks else ""
                 self.assertTrue(cookie.startswith(SESSION_COOKIE_NAME + "="), cookie)
@@ -267,19 +273,19 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             self.assertIn("للمالك فقط", ref["reply"])
             warn = handle_unified_command("/ownerreset", db_path=db, channel="telegram", user_id="999", is_owner=True)
             self.assertIn("confirm", warn["reply"])
-            AuthStore(db).setup_owner("fahd", "pw-12345")
+            AuthStore(db).setup_owner("owner", "pw-12345")
             done = handle_unified_command(
                 "/ownerreset confirm", db_path=db, channel="telegram", user_id="999", is_owner=True
             )
             self.assertIn("تم مسح", done["reply"])
             self.assertFalse(AuthStore(db).has_owner())
             made = handle_unified_command(
-                "/ownercreate fahd2 pw-67890", db_path=db, channel="telegram", user_id="999", is_owner=True
+                "/ownercreate owner2 pw-67890", db_path=db, channel="telegram", user_id="999", is_owner=True
             )
             self.assertIn("تم إنشاء", made["reply"])
             store = AuthStore(db)
             self.assertTrue(store.has_owner())
-            self.assertEqual(store.get_owner()["username"], "fahd2")
+            self.assertEqual(store.get_owner()["username"], "owner2")
 
 
 class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
@@ -297,7 +303,7 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_email_login_and_duplicate_rules(self) -> None:
-        self.auth.setup_owner("fahd", "owner-secret-1")
+        self.auth.setup_owner("owner", "owner-secret-1")
         user = self.auth.create_user("member1", "member-pass-1", "عضو", email="Member1@Example.com")
         self.assertEqual(user["email"], "member1@example.com")
         # Login by username AND by email both work (new-phone restore identity).
@@ -325,7 +331,7 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
         import sqlite3
         import time as _time
 
-        owner = self.auth.setup_owner("fahd", "owner-secret-1")
+        owner = self.auth.setup_owner("owner", "owner-secret-1")
         stale = self.auth.create_user("olduser", "member-pass-1")
         fresh = self.auth.create_user("newuser", "member-pass-2")
         old_ts = _time.time() - (366 * 86400)
@@ -338,7 +344,7 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
         purged = self.auth.purge_stale_users()
         self.assertNotIn(fresh["id"], purged)
         self.assertNotIn(owner["id"], purged)
-        self.assertIsNotNone(self.auth.authenticate("fahd", "owner-secret-1"))
+        self.assertIsNotNone(self.auth.authenticate("owner", "owner-secret-1"))
         self.assertIsNotNone(self.auth.authenticate("newuser", "member-pass-2"))
 
     def test_store_purges_wipe_chats_and_profile(self) -> None:
@@ -393,7 +399,7 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
 
 
 class TestRecord18SelfRegistration(unittest.TestCase):
-    """Bridge record 18 (Fahd): a user opens his OWN account with email +
+    """Bridge record 18 (the owner): a user opens his OWN account with email +
     password, proves the inbox with a 6-digit code, logs in by that email on
     any device, and can reset a forgotten password by email code."""
 
@@ -506,12 +512,12 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertTrue(self.auth.user_by_email("resetme@example.com")["email_verified"])
 
     def test_http_register_without_smtp_stays_pending(self) -> None:
-        # Record 31 (Fahd): without SMTP no code can arrive, so the account
+        # Record 31 (the owner): without SMTP no code can arrive, so the account
         # stays PENDING — no session is ever issued before the emailed code.
         with tempfile.TemporaryDirectory() as td:
             server, thread, req = self._boot(td)
             try:
-                st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "owner-secret-1"})
+                st, body, _ = req("/api/auth/setup", {"username": "owner", "password": "owner-secret-1"})
                 self.assertEqual(st, 200, body)
                 st, body, cks = req("/api/auth/register", {"email": "newphone@example.com", "password": "member-pass-9", "accept_terms": True})
                 self.assertEqual(st, 503, body)
@@ -547,7 +553,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             with tempfile.TemporaryDirectory() as td:
                 server, thread, req = self._boot(td)
                 try:
-                    st, body, _ = req("/api/auth/setup", {"username": "fahd", "password": "owner-secret-1"})
+                    st, body, _ = req("/api/auth/setup", {"username": "owner", "password": "owner-secret-1"})
                     self.assertEqual(st, 200, body)
                     st, body, cks = req("/api/auth/register", {"email": "prove@example.com", "password": "member-pass-9", "accept_terms": True})
                     self.assertEqual(st, 200, body)

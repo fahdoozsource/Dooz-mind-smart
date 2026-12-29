@@ -1,4 +1,4 @@
-"""Record 31 (Fahd directives): owner reset CLI, email-code integrity,
+"""Record 31 (the owner directives): owner reset CLI, email-code integrity,
 voiceprint auto-classify + approval gate, agent secrecy, TTS default,
 tool lifecycle catalog. Fast sqlite/unit level only."""
 
@@ -33,10 +33,10 @@ def _seed_auth_db(path: Path) -> None:
         """
     )
     conn.execute(
-        "INSERT INTO auth_users VALUES ('u1','fahdooooz','fahdfarouk94@gmail.com','owner')"
+        "INSERT INTO auth_users VALUES ('u1','fahdooooz','owner@example.com','owner')"
     )
     conn.execute("INSERT INTO auth_sessions VALUES ('t1','u1')")
-    conn.execute("INSERT INTO auth_email_codes VALUES ('fahdfarouk94@gmail.com','h')")
+    conn.execute("INSERT INTO auth_email_codes VALUES ('owner@example.com','h')")
     conn.execute("INSERT INTO auth_login_failures VALUES ('u1', 3)")
     conn.execute("INSERT INTO owner_binding VALUES ('device','u1')")
     conn.execute("INSERT INTO face_profiles (user_id) VALUES ('u1')")
@@ -80,7 +80,7 @@ class TestOwnerResetCli(unittest.TestCase):
     def test_full_owner_wipe_clears_binding_and_biometrics(self):
         from scripts.owner_reset_cli import wipe_account
 
-        s = wipe_account(self.db, "fahdfarouk94@gmail.com", full_owner=True)
+        s = wipe_account(self.db, "owner@example.com", full_owner=True)
         self.assertTrue(s["account_deleted"])
         self.assertEqual(self._count("owner_binding"), 0)
         self.assertEqual(self._count("face_profiles"), 0)
@@ -103,11 +103,12 @@ class TestEmailCodeIntegrity(unittest.TestCase):
         self.assertIn("لن يتم أي تسجيل دخول قبل تأكيد الإيميل", src)
 
     def test_unverified_login_gate_and_owner_reset_email(self):
-        auth_src = Path("auth.py").read_text(encoding="utf-8")
+        auth_src = Path("zimil/ops/auth.py").read_text(encoding="utf-8")
         self.assertIn("EMAIL_UNVERIFIED", auth_src)
         web_src = Path("web_app.py").read_text(encoding="utf-8")
         self.assertIn("_owner_reset_email", web_src)
-        self.assertIn("fahdfarouk94@gmail.com", web_src)
+        self.assertIn("ZIMIL_OWNER_EMAIL", web_src)  # Record 32d: env-only, zero hardcoded personal email
+        self.assertNotIn("fahdfarouk94@gmail.com", web_src)
 
 
 class TestVoiceprintAutoGate(unittest.TestCase):

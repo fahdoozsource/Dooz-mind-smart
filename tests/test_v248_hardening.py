@@ -37,7 +37,7 @@ class TestV248StrictWake(unittest.TestCase):
         from wake_intent import evaluate_wake_intent
 
         for bad in (
-            "يا زميل رد",  # OLD phrase — now rejected per Fahd v2.4.8
+            "يا زميل رد",  # OLD phrase — now rejected per the owner v2.4.8
             "يا زميل رد افتح الكاميرا",
             "يا زميلي",
             "إيه يا زميلي عامل إيه",
@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.6.0")
+        self.assertEqual(config.APP_VERSION, "2.7.7")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.6.0")
+        self.assertEqual(pkg["version"], "2.7.7")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.6.9", sw)
-        self.assertIn("(v2.6.1)", sw)
+        self.assertIn("zimil-v2.7.7", sw)
+        self.assertIn("(v2.7.7)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.6.0", idx)
+        self.assertIn("v2.7.7", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -266,21 +266,28 @@ class TestV248VersionAndBrand(unittest.TestCase):
 
 class TestV248DocsUnified16(unittest.TestCase):
     def test_roster_is_16(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 17)
+        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
 
-    def test_readme_public_safe_and_16(self) -> None:
+    def test_readme_public_safe_and_current(self) -> None:
+        # Record 32d strict rules: the public description is rewritten in full
+        # with every change — features+benefits for users, ZERO internal
+        # structure names and ZERO personal name (owner directive).
         readme = Path("README.md").read_text(encoding="utf-8")
-        self.assertIn("17 متخصصاً", readme)
-        self.assertIn("موزّع", readme)
-        self.assertNotIn("15 متخصصاً", readme)
+        self.assertNotIn("17 متخصصاً", readme)
+        self.assertNotIn("فريق من 17", readme)
+        for banned in ("الظابط", "مرصاد", "القبطان", "خوارزمي", "ذات نفسي", "بنّاء", "موزّع", "المِستر", "فهد"):
+            self.assertNotIn(banned, readme)
+        self.assertIn("كلمة بكلمة", readme)
+        self.assertIn("كمّل", readme)
+        self.assertIn("يفكّر من نفسه", readme)
         # Public README: no internal file names or handoff doc mentions.
         self.assertNotIn("HANDOFF_PROMPT", readme)
         self.assertNotIn(".py", readme)
 
     def test_continuity_and_handoff_archive(self) -> None:
         cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
-        self.assertIn("17 وكيلاً", cont)
-        self.assertIn("v2.6.0", cont)
+        self.assertIn("17 عضواً", cont)
+        self.assertIn("v2.7.0", cont)
         self.assertIn("رد يا زميل", cont)
 
         hand = Path("HANDOFF.md").read_text(encoding="utf-8")
@@ -289,7 +296,8 @@ class TestV248DocsUnified16(unittest.TestCase):
 
     def test_system_directive_clean(self) -> None:
         directive = Path("system_directive.txt").read_text(encoding="utf-8")
-        self.assertIn("17 وكيلاً ذكياً", directive)
+        self.assertNotIn("وكيلاً ذكياً", directive)
+        self.assertIn("طبقات داخلية", directive)
         self.assertNotIn("15 وكيلاً", directive)
         self.assertNotIn("الـ 13", directive)
         self.assertNotIn("Remotion", directive)
@@ -334,10 +342,10 @@ class TestV248HandoffGenerated(unittest.TestCase):
         self.assertIn("icon-192.png", md)
         # FILE_NOTES section + builder lock note.
         self.assertIn("FILE_NOTES", md)
-        self.assertIn("builder_studio.py", md)
+        self.assertIn("zimil/studio/builder_studio.py", md)
         notes = dict(FILE_NOTES)
-        self.assertIn("مقفول تماماً", notes["builder_studio.py"])
-        self.assertIn("رد يا زميل", notes["wake_intent.py"])
+        self.assertIn("مقفول تماماً", notes["zimil/studio/builder_studio.py"])
+        self.assertIn("رد يا زميل", notes["zimil/voice/wake_intent.py"])
         # Env names + CLI additions.
         self.assertIn("TELEGRAM_WEBHOOK_SECRET", md)
         self.assertIn("PUBLIC_BASE_URL", md)
@@ -357,7 +365,7 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         self.assertIn("handoff)", dooz)
         # New theme command + fixed help text.
         self.assertIn("theme)", dooz)
-        self.assertIn("17-agent Ranks", dooz)
+        self.assertIn("18-agent Ranks", dooz)
         self.assertIn("رد يا زميل / بقول لك يا زميل only", dooz)
         self.assertNotIn("14-agent", dooz)
         self.assertNotIn("يا زميلي vs friend talk", dooz)
@@ -431,9 +439,9 @@ class TestV248DeferredFixes(unittest.TestCase):
         self.assertNotIn("يا زميلي", wake["description"])
 
     def test_voice_log_uses_tafreeq_not_tanseeff(self) -> None:
-        self.assertNotIn("تنصيف", Path("telegram_bot.py").read_text(encoding="utf-8"))
+        self.assertNotIn("تنصيف", Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8"))
         self.assertNotIn("تنصيف", Path("scripts/gen_handoff.py").read_text(encoding="utf-8"))
-        self.assertIn("تفريغ الصوت", Path("telegram_bot.py").read_text(encoding="utf-8"))
+        self.assertIn("تفريغ الصوت", Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8"))
 
 
 class TestV249VoiceWakeOwner(unittest.TestCase):
@@ -459,17 +467,17 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
         self.assertIn("send_telegram_voice_bytes(", src)
         self.assertIn('prefs_tg["voice_reply"]', src)
         self.assertIn('"voice_sent": sent_voice_tg', src)
-        tb = Path("telegram_bot.py").read_text(encoding="utf-8")
+        tb = Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8")
         self.assertIn('mime_type: str = "audio/mpeg"', tb)
 
     def test_owner_directive_markers(self) -> None:
         d = Path("system_directive.txt").read_text(encoding="utf-8")
-        self.assertIn("ملف المالك (فهد)", d)
+        self.assertIn("ملف المالك —", d)
         self.assertIn("البث أولًا بأول", d)
         self.assertIn("المراجعة الخُماسية", d)
         self.assertIn("زميل يتعلّم ويحفظ ذاكرته الخاصة", d)
         w = Path("DOOZ_WORKFLOW.md").read_text(encoding="utf-8")
-        self.assertIn("ملف المالك (فهد)", w)
+        self.assertIn("ملف المالك —", w)
         self.assertIn("بلا «تم» قبل تحقق", w)
 
 

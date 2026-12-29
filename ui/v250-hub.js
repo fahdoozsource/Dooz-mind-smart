@@ -1,4 +1,4 @@
-/* ZiMiL v2.6.0 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
+/* ZiMiL v2.7.7 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -380,7 +380,7 @@
     $('btn-ad-gen').onclick = async () => {
       const d = await api('/api/ads/generate', { method: 'POST', body: JSON.stringify({ product: $('ad-prod').value, platform: $('ad-plat').value, goal: $('ad-goal').value }) });
       if (!d.ok) { $('ad-out').textContent = d.error || ''; return; }
-      $('ad-out').innerHTML = `<div class="item" style="white-space:pre-wrap;"><div><strong>📣 ${esc(d.product)} (${esc(d.platform)} | ${esc(d.ratio)})</strong>\n\n<strong>الهوك:</strong> ${esc(d.hooks[0])}\n\n<strong>النص القصير:</strong>\n${esc(d.short_copy)}\n\n<strong>السياسات:</strong> ${esc(d.compliance.note)}\n\n<strong>برومت رسّام (FLUX.1):</strong>\n<code>${esc(d.image_prompt_for_rassam)}</code></div></div>`;
+      $('ad-out').innerHTML = `<div class="item" style="white-space:pre-wrap;"><div><strong>📣 ${esc(d.product)} (${esc(d.platform)} | ${esc(d.ratio)})</strong>\n\n<strong>الهوك:</strong> ${esc(d.hooks[0])}\n\n<strong>النص القصير:</strong>\n${esc(d.short_copy)}\n\n<strong>السياسات:</strong> ${esc(d.compliance.note)}\n\n<strong>برومبت توليد الصورة (FLUX.1):</strong>\n<code>${esc(d.image_prompt_for_rassam)}</code></div></div>`;
     };
   }
   if ($('btn-sc-test')) {
@@ -483,7 +483,7 @@
     if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
   }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.6.0');
+    const d = await api('/api/apk/latest?client_version=2.7.7');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;

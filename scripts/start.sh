@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p data
+# Record 38: an explicit manual start cancels any previous manual stop, so
+# the 60s watchdog protects the server again (dooz stop sets data/.stopped).
+rm -f data/.stopped
 
 PID_FILE=".server.pid"
 LOG_FILE="data/server.log"

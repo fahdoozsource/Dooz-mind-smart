@@ -1,5 +1,5 @@
-// ZiMiL Offline App Mode Service Worker (v2.6.1)
-const CACHE_NAME = 'zimil-v2.6.9';
+// ZiMiL Offline App Mode Service Worker (v2.7.7)
+const CACHE_NAME = 'zimil-v2.7.7';
 const SHELL_ASSETS = [
   '/',
   '/app.css',
@@ -57,6 +57,18 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('/')))
+      // Record 37: a navigation that fails must NEVER silently land on the
+      // cached home page (that made hub buttons like /logic-lab look dead).
+      // Serve the same-path cached page, or let the browser show its honest
+      // offline page. Assets match ignoring the ?v= cache-buster.
+      .catch(() => {
+        if (req.mode === 'navigate') {
+          return caches.match(req, { ignoreSearch: true }).then((hit) => {
+            if (hit) return hit;
+            throw new Error('offline-navigation');
+          });
+        }
+        return caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('/'));
+      })
   );
 });

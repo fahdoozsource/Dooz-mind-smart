@@ -6,6 +6,8 @@ import hashlib
 import hmac
 import base64
 import json
+import os
+import re
 import sys
 import time
 import threading
@@ -15,11 +17,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-import backup
-import config
-from auth import OWNER_SESSION_TTL_SECONDS, SESSION_COOKIE_NAME, AuthStore
-from web_routes_hub import handle_hub_delete, handle_hub_get, handle_hub_post
-from router_memory import (
+from zimil.ops import backup
+from zimil.core import config
+from zimil.ops.auth import OWNER_SESSION_TTL_SECONDS, SESSION_COOKIE_NAME, AuthStore
+from zimil.web.web_routes_hub import handle_hub_delete, handle_hub_get, handle_hub_post
+from zimil.memory.router_memory import (
     ChatStore,
     GenerationStopped,
     MemoryStore,
@@ -30,7 +32,7 @@ from router_memory import (
     synthesize_tts_gemini,
 )
 from tools import ToolContext, build_default_registry
-from zimil_suite import (
+from zimil.brain.zimil_suite import (
     HR_COACHING_TOOLS,
     PRACTICE_PLATFORMS,
     VOICE_PRESET_CATALOG,
@@ -70,81 +72,34 @@ from zimil_suite import (
     send_telegram_digest,
     set_relation_context,
 )
-from privacy_packs import (
+from zimil.core.privacy_packs import (
     build_workspace_snapshot_zip,
     compute_cost_tracker,
-    export_brain_pack,
     get_live_file_activity,
-    import_brain_pack,
 )
-from analyze_me import (
-    ANALYZER_SELF_UPGRADES,
-    delete_analysis_session,
-    export_starter_brain_bundle,
+from zimil.knowledge.analyze_me import (
     format_style_directive,
-    get_progress_timeline,
-    get_user_style_profile,
-    list_analysis_sessions,
-    set_agent_style_link,
-    start_analysis_session,
-    submit_analysis_answer,
 )
-from coaches_hub import (
-    create_partner_session,
-    delete_partner_session,
-    get_habit_dashboard,
-    join_partner_session,
-    list_interview_fields,
-    list_interview_sessions,
-    list_partner_sessions,
-    render_partner_qr_svg,
-    save_habit_profile,
-    set_partner_raw_consent,
-    start_interview_session,
-    submit_interview_answer,
-    submit_partner_answer,
-    toggle_habit_today,
-)
-from shared_brain import (
+from zimil.brain.shared_brain import (
     format_shared_brain_hint,
-    get_anonymous_analytics,
-    list_shared_entries,
-    merge_remote_starter_entries,
-    pull_remote_starter_bundle,
-    query_shared_brain,
-    record_topic_hit,
-    review_shared_entry,
-    submit_shared_entry,
-    vote_shared_entry,
 )
-from goal_hub import (
-    advance_goal_step,
-    create_goal_plan,
-    delete_goal_plan,
-    install_hub_pack,
-    list_goal_plans,
-    list_hub_packs,
-    vote_hub_pack,
-)
-from phone_actions import (
+from zimil.ops.phone_actions import (
     add_note,
     add_task,
     delete_note,
     delete_task,
-    execute_phone_intent,
     list_notes,
-    list_phone_permissions,
     list_tasks,
-    set_phone_permission,
     toggle_task,
 )
-from owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
-from owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
-from owner_biometrics import FaceProfileStore
-from voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
-from rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
-from task_state import CheckpointStore
-from tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, catalog_install_fields, install_proposal
+from zimil.voice.owner_biometrics import VALID_ACTIONS as _BIO_VALID_ACTIONS
+from zimil.voice.owner_biometrics import MAX_FAILURES as _BIO_MAX_FAILURES
+from zimil.voice.owner_biometrics import FaceProfileStore
+from zimil.voice.voice_guard import MOOD_LABELS_AR, VoiceProfileStore, extract_wav_features
+from zimil.web.rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, evaluate_rule_quality, suggest_category
+from zimil.ops.task_state import CheckpointStore
+from zimil.web.digest_reports import DigestStore, ProjectDigestScheduler, digest_lesson_payload
+from zimil.studio.tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, catalog_install_fields, install_proposal
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
@@ -152,7 +107,7 @@ _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
 
 def _smtp_configured() -> bool:
     """True when ZiMiL can actually send mail (DOOZ_SMTP_USER + password set
-    via `dooz key` on Fahd's Termux — for Gmail that password is an App
+    via `dooz key` on the owner's Termux — for Gmail that password is an App
     Password, NOT the account password)."""
     import os as _os
 
@@ -161,10 +116,10 @@ def _smtp_configured() -> bool:
 
 def _owner_reset_email() -> str:
     """Record 31: owner-account password reset codes go ONLY to the owner's
-    approved Gmail (Fahd directive), configurable via ZIMIL_OWNER_EMAIL."""
+    approved Gmail (the owner directive), configurable via ZIMIL_OWNER_EMAIL."""
     import os as _os
 
-    return ((_os.environ.get("ZIMIL_OWNER_EMAIL") or "").strip().lower() or "fahdfarouk94@gmail.com")
+    return ((_os.environ.get("ZIMIL_OWNER_EMAIL") or "").strip().lower())
 
 
 def _zimil_auto_voice_mood(mood_raw: object, feats: object) -> str:
@@ -222,8 +177,90 @@ def _zimil_send_smtp_email(to_addr: str, subject: str, body_text: str) -> bool:
         return False
 
 
+def _voice_feats_from_b64(audio_b64: str) -> dict[str, Any] | None:
+    """Record 33: decode a voice clip (ogg/m4a/webm) to features once.
+    Returns None when undecodable; {} when too short to judge."""
+    try:
+        import base64 as _b64
+
+        from zimil.web.telegram_bot import convert_audio_to_wav16
+
+        raw = _b64.b64decode(str(audio_b64 or ""))
+        if not raw:
+            return None
+        wav = b""
+        for _ext in (".ogg", ".m4a", ".webm", ".wav"):
+            wav = convert_audio_to_wav16(raw, _ext)
+            if wav:
+                break
+        if not wav:
+            return None
+        feats = extract_wav_features(wav)
+        if float(feats.get("duration_s") or 0.0) < 1.2:
+            return {}
+        return feats
+    except Exception:
+        return None
+
+
+def _enrolled_voice_user_ids(app_state: Any, owner_id: str) -> list[str]:
+    """Record 33: every account with an enrolled voiceprint (owner first)."""
+    ids: list[str] = []
+    try:
+        if app_state.voice.list_samples(owner_id):
+            ids.append(owner_id)
+    except Exception:
+        pass
+    try:
+        for user in app_state.auth.list_users() or []:
+            uid = str(user.get("id") or "")
+            if uid and uid != owner_id and uid not in ids:
+                try:
+                    if app_state.voice.list_samples(uid):
+                        ids.append(uid)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return ids
+
+
+def _verify_any_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tuple[str, float, str]:
+    """Record 33: wake-gate verification for the OWNER and every enrolled
+    user account. Noise, music, crowds and strangers match nobody (silent);
+    any enrolled voice proceeds. Returns (decision, score, matched_user_id)
+    with decision in owner|user|not_owner|unavailable."""
+    try:
+        if not audio_b64:
+            return "unavailable", 0.0, ""
+        candidates = _enrolled_voice_user_ids(app_state, owner_id)
+        if not candidates:
+            return "unavailable", 0.0, ""
+        feats = _voice_feats_from_b64(audio_b64)
+        if feats is None:
+            return "unavailable", 0.0, ""
+        if not feats:
+            return "not_owner", 0.0, ""
+        best_uid, best_score = "", -1.0
+        for uid in candidates:
+            try:
+                res = app_state.voice.verify(feats, uid)
+            except Exception:
+                continue
+            sc = float(res.get("score") or 0.0)
+            if res.get("speaker_is_owner") and sc > best_score:
+                best_uid, best_score = uid, sc
+            elif sc > best_score and not best_uid:
+                best_score = sc
+        if best_uid:
+            return ("owner" if best_uid == owner_id else "user"), best_score, best_uid
+        return "not_owner", max(best_score, 0.0), ""
+    except Exception:
+        return "unavailable", 0.0, ""
+
+
 def _verify_owner_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tuple[str, float]:
-    """Record 18 (Fahd): is this Telegram voice note REALLY the owner?
+    """Record 18 (the owner): is this Telegram voice note REALLY the owner?
 
     Returns (decision, score) with decision in:
     - "owner"       — enrolled voiceprint matched the speaker threshold;
@@ -242,7 +279,7 @@ def _verify_owner_voice_b64(app_state: Any, owner_id: str, audio_b64: str) -> tu
             return "unavailable", 0.0
         import base64 as _b64
 
-        from telegram_bot import convert_audio_to_wav16
+        from zimil.web.telegram_bot import convert_audio_to_wav16
 
         raw = _b64.b64decode(str(audio_b64))
         wav = convert_audio_to_wav16(raw, ".ogg")
@@ -277,7 +314,7 @@ def _guest_scope_for_path(path: str, method: str) -> str | None:
 
 
 def seed_owner_lessons(memory) -> int:
-    """Record 32c: persist Fahd's strict standing lessons into ZiMiL's memory
+    """Record 32c: persist the owner's strict standing lessons into ZiMiL's memory
     (idempotent — save_lesson dedups, so restarts never duplicate)."""
     seeds = [
         ("process", "التوثيق الفوري قاعدة صارمة", "طلب المالك الصريح المتكرر (Record 32b)",
@@ -286,6 +323,14 @@ def seed_owner_lessons(memory) -> int:
          "ZiMiL يقدر يُوقَف في نص أي رد أو مهمة (زر الإيقاف) فيحفظ نقطة تفتيش (checkpoint) بالخطوات المنجزة، ويُستأنف بالظبط من مكانها مع تطبيق أي تعديل جديد يبعته المستخدم؛ وانقطاع الاتصال يحفظ المهمة تلقائياً بنفس الطريقة.", "owner-strict,checkpoint"),
         ("process", "تفكير زميل المستقل والتنبيه", "طلب المالك (Record 32c)",
          "زميل يفكر من نفسه دورياً أثناء تشغيله على جهاز المالك من غير طلب محدد، ولو فكّر في حاجة تستاهل يبلّغ المالك بأداة owner_notify (جرس) فيدخل يرد عليه في الغرفة الخاصة طبيعي.", "owner-strict,proactive"),
+        ("knowledge", "قاموس اللهجة المصرية ونطقها — برنامج صوت زميلي المصري",
+         "طلب المالك (Record 37): زميل يتعلّم المصرية الأصيلة من الأفلام والمسلسلات والأغاني (قديمها وجديدها) وبصمات أصوات مستخدميه، ويتكلم بصوته الخاص الجديد — لا يقلّد أي شخص حقيقي أبداً",
+         "كلمات مصرية بنطقها ومعناها: إزيك=كيف حالك (تُنطق إزّيّك)، كده=هكذا، أوي/قوي=جداً، دلوقتي=الآن، عشان=لأن/من أجل، برضه=أيضاً، كمان=أيضاً، يلا=هيا بنا، معلش=لا بأس، ماشي=حسناً/تمام، طيب=حسناً، خلاص=انتهى/يكفي، أصلاً=في الأصل، شوية=قليلاً، حبة=قليل من الوقت/القدر، عايز/عاوز=أريد، هات=أعطِ، بص=انظر، استنى=انتظر، بسرعة=فوراً، حلو=جميل/جيد، وحش=سيئ، جدع=شهم وكفء، شاطر=ذكي ومهاري، لسه=ما زال. النطق المصري: الجيم تُنطق [g] كما في جمال وراجل وأجمل، والقاف تُنطق همزة في الكلام العامي (قال←أل، بقى، ليه) وتُحفظ قافاً في الفصحى الرسمية، والتاء المربوطة تُنطق تاء واضحة. هوية صوت زميل: مصري أصيل دافئ وواثق كصديق قاهري ذكي — يُحفظ الاختيار الدائم في بطاقة الصوت (أنماط zimil_voice وegyptian_authentic) ولا يتغير وحده أبداً، ولا يُغيَّر إلا بزر الحفظ الصريح أو بتغيير متعمَّد من المالك. المرحلة التالية بموافقة المالك وتوجيهه: بناء نموذج صوت مخصص بالكامل لزميل من بيانات مرخّصة — صوت أصلي جديد كلياً، لا تقليد لأي شخص حقيقي مهما كان قريباً أو مشهوراً.",
+         "owner-strict,egyptian-voice,dialect"),
+        ("security", "الأمن السيبراني: دفاع زميل عن نفسه وضوابط الهجوم",
+         "طلب المالك (Record 37): زميل يتقن الأمن السيبراني (دفاعي وهجومي) والبرمجة، ويدافع عن نفسه ذاتياً، وأي فعل هجومي يحتاج موافقته الصريحة كل مرة",
+         "منهج زميل الأمني: فحص تلقائي مرتين يومياً (كل 12 ساعة افتراضياً عبر ZIMIL_SECURITY_SCAN_HOURS، وإيقافه بـ ZIMIL_SECURITY_SCAN=0) + زر فحص يدوي في تبويب «مراجعة دورية» + أداتَا security_scan وself_inspect من المحادثة للمالك. الفحص يمسح: أسراراً مكشوفة مكتوبة في الكود، ملف .env إن تتبّعه Git أو غابت حمايته من .gitignore أو كان مقروءاً للغير، ثغرات المكتبات المعروفة عبر pip-audit (إن ثُبّت)، ونقاط تنفيذ حساسة (eval/exec/shell). الإصلاح التلقائي للآمن فقط: إضافة سطور حماية .env للتجاهل وضبط صلاحيات .env على 600 — والباقي تقرير عربي كامل للمالك: إيه اللي لقاه + الضرر المتوقع + الإصلاح المقترح + أدوات دفاع (pip-audit، bandit، gitleaks، Secret scanning في GitHub، تدوير مفاتيح كل 90 يوماً، مستودع خاص، تحقق ثنائي). قاعدة حديدية منفصلة في القواعد الصارمة: الدفاع والترميم ذاتيان فوراً، وأي فعل هجومي أو اختبار اختراق على هدف خارجي ممنوع تماماً من غير موافقة المالك الصريحة على الفعل بعينه قبل تنفيذه — كل فعل، كل مرة، من غير استثناء.",
+         "owner-strict,cybersecurity,self-defense"),
     ]
     saved = 0
     for kind, title, root, fix, tags in seeds:
@@ -295,6 +340,508 @@ def seed_owner_lessons(memory) -> int:
         except Exception:
             pass
     return saved
+
+
+def _seed_master_knowledge(memory) -> int:
+    """Record 32f owner strict rule: ZiMiL knows EVERYTHING — the full project
+    map, the problems we faced + their fixes, and the pending plan/suggestions
+    (idempotent via save_lesson dedup, like seed_owner_lessons)."""
+    seeds = [
+        ("knowledge", "زميل يعرف كل شيء — خريطة المشروع الكاملة",
+         "قاعدة المالك الصارمة (Record 32f): زميل يعرف كل حاجة — معلومات وقواعد وأوامر وتاريخنا كله، لا ينقصه شيء",
+         "المشروع ZiMiL (زميل): مساعد ذكاء عربي محلي أولاً. القنوات: ويب http://127.0.0.1:8080، تيليجرام، تطبيق APK، وTermux بأمرَي zimil وdooz. القدرات: ذاكرة محلية FTS5+BM25، 31 أداة داخلية، قواعد مالك دائمة تُراجَع قبل الحفظ وتُحقن في كل رد، تفكير استباقي ذاتي مع إشعار جرس، إيقاف/استئناف من نقطة تفتيش (صفر خطأ)، مزامنة صوت وكتابة كلمة بكلمة، فيديو حي (كاميرا وشاشة)، حسابات إيميل ذاتية، تقرير مشروع دوري كل 3 أيام 02:00، وكرة عائمة للوصول السريع. رقم الإصدار موحّد في كل مكان عبر config.APP_VERSION وسكرِبت bump_version. القواعد الثابتة: توثيق فوري، وصف عام يُعاد كتابته كاملاً مع كل تعديل، ممنوع ذكر اسم المالك أو البنية الداخلية على الأسطح العامة، أي قاعدة جديدة بموافقة المالك أولاً، مراجعة ثلاثية قبل وبعد أي تعديل، ترقيم تحديث موحّد في كل مكان.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "أخطاء واجهتنا وحلولها — سجل المشاكل الصعبة",
+         "Record 32f: توثيق المشاكل التي واجهتنا وحلولها حتى لا تتكرر أبداً",
+         "1) دالة do_POST ميتة مكررة (2589 سطراً) في web_app.py — التعريف الأول لا يتنفّذ في بايثون فكانت التعديلات تضيع بصمت؛ الحل: حُذفت، وفحص F811 في CI، وقاعدة فحص التعريفات المكررة قبل تعديل أي ملف كبير. 2) انحراف رقم الإصدار (2.6.0 في الكود مقابل 2.6.11 في الواجهة)؛ الحل: توحيد 2.7.0 في كل مكان + سكرِبت bump_version بقاعدة الترحيل عند 9 + اختبار مانع للانحراف. 3) قفل دخول المالك: بريد الاسترداد من البيئة ZIMIL_OWNER_EMAIL فقط، وrestart عبر dooz restart تُفعّله. 4) لخبطة تعديلات متراكمة: علاجها قاعدة المراجعة الثلاثية ملفاً ملفاً وسطراً سطراً قبل وبعد كل تعديل.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "خطة تطوير زميل والاقتراحات المعلقة",
+         "Record 32f: اقتراحات المالك والمساعد وحالتها حتى لا يضيع شيء منها",
+         "تم في 32f: توحيد الإصدار 2.7.0، أربع قواعد صارمة جديدة (فحص التكرار، مراجعة ثلاثية، ترقيم موحّد، زميل يعرف كل شيء)، أسماء إنجليزية جديدة للوكلاء، إشعار تيليجرام وجرس للتقرير الدوري، حفظ التقرير كدرس بالتاريخ والساعة عند إخفائه، كرة عائمة v1 (محادثة حية/كاميرا وفيديو/شاشة مباشرة/إيقاف). قادم بالترتيب: مهارات منتقاة بأسلوب ECC (مستندات أوفيس حقيقية، محاضرة تتحول أسئلة وتلخيصاً صوتياً، مرآة الذاكرة، لقطة بداية المهمة)، تنظيم ملفات المشروع في مجلدات موضوعية على مراحل آمنة، تقوية الكرة العائمة بعد تجربتها على موبايل المالك. وكيل «الصيّاد» المقترح (مسودات فقط + موافقة المالك على كل إرسال + فحص قانوني) بانتظار قرار المالك. ملحوظة: فيديوهات 13-15 من ملخص الدردشة التانية لم تصل بعد.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث خريطة المشروع وحالة التطوير (Record 32g)",
+         "Record 32g: تحديث خريطة المشروع بعد دفعة 32f — الإصدار 2.7.1 و33 أداة",
+         "الإصدار الحالي 2.7.1 موحّد في كل مكان عبر bump_version مع فحص CI. الأدوات: 33 أداة داخلية (أضيفت create_office_document لمستندات docx/xlsx/pptx حقيقية تحتاج مكتبات python-docx/openpyxl/python-pptx أو أمر تثبيتها، وlecture_to_questions لتحويل المحاضرات لأسئلة استذكار وملخص صوتي أُوفلاين). قواعد زميل الصارمة: 10 (المراجعة الثلاثية انقسمت: تعديل النفس للمالك فقط، وأي مهمة مطلوبة من مالك أو مستخدم تُراجَع ثلاث مرات قبل وبعد؛ وتقارير الشغل للمالك فقط ممنوع نشرها عاماً). النداء الصوتي: خدمة أندرويد دائمة تسمع «رد يا زميل» و«بقول لك يا زميل» فقط عبر فحص الخادم wake/check، وكلما سمعته ردّت وفتحت المحادثة الحية. مرآة الذاكرة: تبويب «الذاكرة» في مركز التحكم لعرض ما حفظه زميل وتعديله وحذفه (تعديل وحذف للمالك). لقطة بداية المهمة: كل مهمة جديدة تحفظ لقطة git (الرئيس الحالي والملفات المعدلة) لمراجعة ما تغيّر فيها. إشعارات المالك تصل على كل الأسطح: جرس الواجهة + تيليجرام (أمرا /digest و/notify للمالك فقط). خطاف تحقق بعد أي تعديل كود: فحص صياغة وتكرار تعريفات تلقائياً.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "مشكلة وحل: مشروع Capacitor بلا Kotlin — القوالب الأصلية Java",
+         "Record 32f/32g: بناء APK فشل أول مرة، وخدمتا أندرويد قديمتان كانتا لا تُبنيان أصلاً بصمت",
+         "السبب: المشروع الأندرويد المولّد بـCapacitor لا يحمل إضافة Kotlin، فملفات القوالب .kt كانت تُنسخ وتُتجاهل ولا تُترجم أبداً (خدمة النداء وسياج وضع الضيف نامتا مبكراً بنفس الطريقة رغم وجودهما في الـmanifest). الإصلاح: كل القوالب الأصلية في المشروع Java تُبنى أكيداً بـjavac (الكرة العائمة، خدمة النداء الصوتي، سياج وضع الضيف). درس الاختصار الثابت: الاشتباه به في فشل ربط موارد aapt2 فاستُبدل بأيقونة درج تطبيقات عبر activity-alias. القاعدة الدائمة: أي قالب أصلي جديد يكون Java ما لم تُفعَّل Kotlin صراحة في المشروع المولّد، وبناء APK الناجح وحده هو الدليل.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث عقل الكتب والنداء الموثّق (Record 32h)",
+         "Record 32h: عقل كتب موثّق في 21 مجالاً، وبصمة صوت على النداء، وتقرير دوري صوتي، وتذكير خصوصية دوري",
+         "أداة research_books تبحث في كتب وموسوعات موثوقة (ويكيبيديا عربي/إنجليزي، Open Library، Google Books) في 21 مجالاً: فيزياء، كيمياء، أحياء وطب، فلك وفضاء، رياضيات، أرض وبيئة، تاريخ وحضارات، دين (قرآن وحديث وفقه وسيرة بمصادر أصيلة)، تقنية، برمجة، أمن سيبراني، ذكاء اصطناعي، علم نفس، تعليم وتدريب، اقتصاد، أدب ولغات، فنون، فلسفة ومنطق، قانون ومجتمع، صحة ولياقة، هندسة وطاقة وزراعة. المنهج: مقارنة بين مصادر مستقلة، دمج المتعارض في صياغة واحدة بعد خمس مراجعات (ثقة المصدر، تأكيد مستقل، فحص تعارض، اتساق أرقام، بوابة مالك)؛ المؤكد يُحفظ موثّقاً في الذاكرة، وغير المؤكد والمتعارض ينتظر في قائمة مراجعة المالك. النداء الصوتي محمي ببصمة صوت المالك: بعد سماع العبارة تُقارن عينة صوت قصيرة بالبصمة المسجلة ولا يتابع إلا صوت المالك. التقرير الدوري يصل أيضاً كرسالة صوتية على تيليجرام. المستودع ما زال عاماً باتفاق مؤجل: تذكير دوري للمالك حتى يُجعل خاصاً بعد تجهيز توكن Termux. عدد الأدوات 37، والإصدار 2.7.2.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث الأرشيفنجي والصيّاد ومفاتيح المزودين (Record 33)",
+         "Record 33: الأرشيفنجي وكيل الكتب والأرشيف (24 مجالاً + دورة يومية)، والصيّاد اكتشاف عملاء حقيقيين، وبصمة صوت لكل الأكاونتات، ومفاتيح مزودين متعددة بتبديل تلقائي، وبوابة قرار المالك، وتذكير خصوصية يومي",
+         "الأرشيفنجي (كان عقل الكتب): وكيل متخصص في جمع وتحليل وفهم ودمج المعلومات من الكتب والوثائق والخرائط واللغات والبرديات والملفات في 24 مجالاً (أضيف: مخطوطات وبرديات ووثائق قديمة، لغات العالم واللسانيات، خرائط وأطالس). مصادر جديدة: ويكي مصدر للنصوص الأولية، الأرشيف المفتوح للمخطوطات والكتب القديمة، ويكاموس للغات. خمس مراجعات قانون لا يتغير، والمؤكد 100% فقط يُحفظ موثقاً. دورة يومية كل 24 ساعة تعمّر أضعف المجالات أولاً (تبديل تلقائي بين حسابات المزودين: GEMINI_API_KEY_2..9 أو مفصولة بفاصلة — عند نفاد حصة مفتاح يبدّل زميل على اللي بعده). الصيّاد يصطاد عملاء محتاجين خدمة المالك من خرائط OpenStreetMap وبحث الويب، يجمّع بياناتهم المنشورة، يكتشف إشارات احتياجهم، يكتب لكل واحد رسالة فريدة، وينتظر موافقة المالك قبل أي إرسال (إيميل/تيليجرام فعلي عند التهيئة، واتساب وسوشيال روابط بضغطة). النداء الصوتي يتحقق من بصمة أي أكاونت مسجل (مالك أو مستخدم) — الدوشة والمزيكا والأصوات الغريبة بتتسكت. الردود عند غياب النت أو سقوط المزودين بتطلع فوراً من الذاكرة الموثقة. قاعدة صارمة جديدة: أي جديد يسأل المالك أولاً (للمالك فقط أم للجميع؟) ويظهر في كل تقرير لحد الحسم، ويقدر يعدّل أو يمسح من الذاكرة. تذكير المستودع الخاص بقى يومي برابط سريع وشرح، ويختفي لما يشوفه ويرجع تاني يوم، ويقف لو GitHub أكد إنه بقى خاص (وجعله خاص لا يوقف عمل زميل على المشروع من Termux بالتوكن). كل أزرار وأسماء الواجهة اتراجعت وبقت واضحة ومبسطة بالعربي. عدد الأدوات 40، والوكلاء 18، والإصدار 2.7.4.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث إعلان الخطة والذاكرة المقيّمة وبصمة 120 دقيقة والصيّاد المحلّل (Record 34)",
+         "Record 34: زميل يعلن خطته قبل الشغل ويقبل التصحيح أثناءه، والذاكرة منظمة بأقسام مع فحص وتقييم بالنسبة المئوية لكل درس، وبصمة صوت 120 دقيقة بإشعار تفعيل وتحديث أسبوعي وتنظيف، والصيّاد يقيّم العميل المحتمل بروابط تواصل ودولة محددة، وزر مالك فقط لآخر نسخة Drive، وقاعدة مراجعة شاملة بعد أي تعديل ذاتي حتى صفر أخطاء",
+         "نمط «فكّر واعلن ونفّذ»: زميل يبدأ كل طلب بإعلان بسيط (فهمت إيه/هعمل إيه بالترتيب) ثم يشتغل خطوة خطوة ويعلن كل خطوة، ويقبل الإيقاف والتصحيح النصي/الصوتي أثناء الشغل فيعيد التحليل ويصحّح خطته. للمستخدم يظهر زميل وحده؛ وللمالك وحده تظهر تفاصيل التنفيذ (الوكيل المسؤول والنموذج ومستوى التفكير) في خطوة الخطة والخطوات. الذاكرة مرآة منظمة بأقسام حسب النوع، وكل درس له زر «فحص وتقييم» من المِستر يرجع: دوره ونوعه، أهميته %، فايدته %، وضوحه %، ثقته %، مشكلاته وحلوله، وتوصية واضحة (يُحتفظ/يُراجَع/يُعدَّل). بصمة الصوت: التعلّم بيجمع دقائق حقيقية محلّلة (عينات >=1.2 ثانية، من غير حفظ صوت خام)، والجاهزية = 120 دقيقة + كل الدرجات الخمس. عند الاكتمال يوصل إشعار بزر «فعّل بصمة صوتك» يودّي لقسم البصمة في تبويب السرعة والاستهلاك، وهناك الأدوات ظاهرة لكن مقفلة لحد الاعتماد. كل أسبوع: تنظيف تلقائي (يمسح القصير والمكرر ويحتفظ بالأوضح، ومن غير ما ينزل تحت 120 دقيقة بعد الاكتمال) ثم إشعار «تم تحديث بصمة صوتك». أي أكاونت (مالك أو مستخدم) نفس التجربة على حسابه. الصيّاد: يقيّم كل مرشح (طبيعة شغله + عميل محتمل ولا لأ بنسبة + قابلية وصول + مخاطر + الخطوة الجاية)، وكل وسيلة تواصل رابط بضغطة (تليفون/واتساب/إيميل/سوشيال/موقع/خريطة)، والبحث يقدر يتحدد في دولة بعينها أو عالمياً، وكل مسودة لوحدها في بلوك كود بزرار نسخ مستقل. زر للمالك فقط «تنزيل آخر نسخة احتياطية من Drive» في مركز زميل وبطاقة النسخ الاحتياطي: يجيب أحدث نسخة من Drive المربوط ويستعيدها لقائمة الانتظار بأمان. قاعدة صارمة جديدة: بعد أي تعديل ذاتي مراجعة شاملة (أسماء وأوصاف كل زر وصفحة وخدمة مطابقة لآخر التحديثات + كود واختبارات ولينت وشجرة ورقم إصدار) وإصلاح أي خطأ فوراً وإعادة المراجعة لحد ما كل فحوص GitHub تبقى خضراء — صفر أخطاء في التسليم. كل دفعة انجازاتها تُحفظ هنا فوراً. الإصدار لسه 2.7.4 لحين موافقة المالك على النشر.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث الخطوات المرئية للكل وحماية النموذج للمالك وقواعد مقيّمة وزرّا Drive (Record 35)",
+         "Record 35: تصحيحات المالك على الدفعة 34 — كل مستخدم يرى التفكير والخطوات زي المالك، والداخليات (وكيل/نموذج/مستوى تفكير) للمالك فقط، والذاكرة والقواعد قديم وجديد منفصلين مع فحص لكل قاعدة وإعادة حفظ، وDrive بزرّين (حفظ الحالي واستبدال بآخر نسخة)، والصيّاد خدمة لأي مستخدم، وممنوع أي حاجة عن جسر التطوير أو نموذج خارجي جوّه المشروع أو زميل",
+         "نمط الشرح الموحّد: المالك والمستخدم الاتنين بيشوفوا إعلان الخطة والتفكير والخطوات خطوة خطوة أثناء الشغل — بما فيها المشكلة اللي بتقابل زميل وهو بيصلحها إزاي (سطر «بنصلّح المسار»). الفرق الوحيد: اسم الوكيل والنموذج ومستوى التفكير يظهروا للمالك بس؛ المستخدم بيشوف «زميل» شغال بهدوء. أي جديد من غير ما المالك يحدد جمهوره: زميل يسأله الأول (للمالك فقط أم للجميع؟) — ولو حدد خلاص. الذاكرة: قديم وجديد في مكانين منفصلين بأقسام وعدّادات، تعديل وحذف وإضافة من نفس المكان. القواعد: نفس الفصل قديم/جديد، وزر «فحص وتقييم» لكل قاعدة (أهمية/فايدة/وضوح/ثقة % + مشكلات + توصية) وزر «خلّي زميل يحفظها تاني» يعيد تثبيتها في الذاكرة الموثقة. بصمة الصوت للمالك بإشعار فيه زرّان: تفعيل في مكان المحادثة الصوتية المباشرة، وتفعيل بصمة وضع المالك من أي جهاز (الكاميرا). Drive بزرّين للمالك فقط من أي مكان: «احفظ نسخة السيرفر الحالي على Drive» و«استبدال بآخر نسخة من Drive» (استبدال كامل للذاكرة مع لقطة أمان تلقائية من النسخة الحالية قبل الاستبدال، ينفع قديم→جديد وجديد→قديم). الصيّاد خدمة جاهزة لأي مستخدم أو المالك: يقول بيبيع/بيعرض إيه + الدولة، والصيّاد يبحث ويقيّم ويجهّز المسودات — والإرسال بموافقة صريحة وروابط ضغطة واحدة. قاعدة صارمة جديدة رقم 16: ممنوع أي ذكر لجسر التطوير الخارجي أو النماذج العاملة على المشروع جوّه المشروع أو زميل؛ الحفظ الخارجي على Drive المربوط للمالك فقط. الإصدار لسه 2.7.4 لحين موافقة المالك على الدمج والنشر.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث نسخ Drive المرقّمة ومراقبة المزامنة وإصلاح كلمة التعرف وموديلات الوكلاء المتخصصة (Record 36)",
+         "Record 36: كل نسخة Drive برقم تحديث وتاريخ ووقت في اسمها وزرار السحب يعرض كل النسخ، مراقبة مزامنة Drive كل يومين بإشعار فوري وزر نسخ فوري، إصلاح كلمة التعرف (توحيد قص المسافات والتطبيع القياسي بين التعيين والتحقق وحد أدنى ثابت)، كل وكيل بموديل متخصص في مهمته مع توزيع الحمل، حدود يومية لتوليد الصور والفيديو حماية للتوكن، ونسبة بصمة الصوت للمستخدم وحده من غير أي تفاصيل",
+         "نسخ Drive المرقّمة: كل رفع جديد اسمه يحمل رقم تحديث متزايد (v001، v002...) وتاريخ ووقت الرفع، والرقم بيتحسب من قائمة Drive نفسها فبيفضل متسلسل من أي جهاز. زرار السحب للمالك يعرض كل النسخ برقمها وتاريخها ووقتها وزر «اسحب دي» لكل واحدة؛ والسحب استبدال كامل لذاكرة السيرفر (الذاكرة عايشة على السيرفر فالسحب من أي جهاز بينعكس عليها) — قبله دايماً لقطة أمان محلية، ولو النسخة المسحوبة مش الأحدث بتترفع النسخة الحالية رقمياً جديداً على Drive الأول فتقدر تجرب القديمة وترجع للأحدث في أي وقت. مراقبة الصحة: كل يومين بتتأكد إن آخر رفع على Drive حصل في آخر 48 ساعة؛ لو وقفت يروح للمالك إشعار فوري بزرار «اعمل نسخة Drive دلوقتي» بدل انتظار التقرير الأسبوعي. كلمة التعرف: كانت بتتخزن بعد قص المسافات وبتتتحقق من غير قص فمسافة زايدة من كيبورد الموبايل قفلت المالك نهائياً — دلوقتي التعيين والتحقق بيمرّوا بنفس التطبيع (قص أطراف + توحيد قياسي لحروف العربية) وحد أدنى ثابت 6 أحرف. موديلات الوكلاء: كل وكيل متخصص له موديل مفضل في مهمته (كود/مراجعة/بحث/سرعة/عربي...) من مزود مضبوط فعلياً، ويُولَّى أولوية عند التوجيه مع بقاء سلسلة الاحتياطي؛ وده يقدر يشتغل بالتوازي لأن كل وكيل على موديله ومفتاحه. توليد الصور والفيديو بحدود يومية افتراضية (صور 40، فيديو 3) قابلة للتعديل من البيئة حماية لتوكن المزود. للمستخدم العادي نسبة بصمة صوته بس من غير دقايق ولا درجات؛ وتقرير جودة بصمات الصوت تفصيلياً للمالك وحده. التقييم على الدروس أرقام حقيقية محسوبة من الاستخدام والمراجعات الفعلية، والمالك يوافق أو يرفض أو يعدّل كل درس على حدة. الإصدار لسه 2.7.4 لحين موافقة المالك على الدمج والنشر.",
+         "master-knowledge,owner-strict"),
+        ("knowledge", "تحديث إصلاح الواجهة والأدوات والأمن والمفاتيح والصوت المصري (Record 37)",
+         "Record 37: شكاوى المالك من لقطات التطبيق — بطاقات أخطاء مزودين مخيفة (Gemini 504/503 وCohere انقطاع اتصال) أثناء التبديل التلقائي، تسريب نص استدعاء أداة خام (TOOL>>) في الرد المرئي، تبويبات مركز زميل وأزرار عليا غير مستجيبة على الموبايل، فيض بطاقات الذاكرة بروابط مشفرة، بطاقة صوت Gemini بلا زر حفظ فتضيع الاختيارات، وطلبات جديدة: وكيل فيديو يبحث ويشاهد ويقارن، زر فحص شامل للكود سطراً بسطر، زر فحص أمني + فحص تلقائي مرتين يومياً، منظم مفاتيح ولوحة حالتها، تحذير فوري عند إرسال مفتاح في الشات، وبرنامج الصوت المصري الخاص بزميل",
+         "أخطاء المزودين العابرة (503/504/انقطاع): إعادة محاولة سريعة على نفس المفتاح ثم المفتاح التالي في البول، ثم إعادة محاولة على نفس النموذج حتى 3 مرات بخطوات هادئة «المحرك مشغول لحظياً — إعادة محاولة سريعة» — كارت خطأ أحمر لا يظهر إلا لو مات آخر نموذج في السلسلة. تسريب الأدوات: الاستخراج صار متسامحاً مع كل الصيغ (TOOL>> و<TOOL> وغياب الإغلاق والـJSON المتداخل والمزروع بفواصل زائدة)، ولو بقيت صيغة مكسورة يُخفي زميل النص الخام وينبّه النموذج مرة واحدة، وتنظيف الرد النهائي يزيل أي بقايا أداة مهما كان شكلها فلا يصل للمستخدم أي نص خام أبداً. الواجهة: تبويبات ومرافق مركز زميل مربوطة بتركيب آمن مع معالجة أخطاء ومهلة وإعادة محاولة فلا تجمّد أبداً (السبب المرجح على الموبايل: كاش خدمة عامل قديم يرجّع الصفحة الرئيسية بدل صفحات الروابط — أُصلح احتياطي التنقل)، أزرار الأرشيفنجي والصيّاد وآخر نسخة Drive مربوطة بـJS نظيف بدل onclick الداخلي، مقاسات موحدة ولف نصوص طويلة وفك ترميز روابط المصادر في بطاقات الذاكرة على الموبايل والكمبيوتر. الصوت: زر حفظ صريح داخل بطاقة الصوت + حفظ تلقائي عند التغيير، يُحفظ النموذج والصوت والنمط في خادم زميل ولا يتغير أبداً وحده؛ وأُضيف نمطان مصريان (مصرية أصيلة وصوت زميل المميز) مع قاموس لهجة ونطق محفوظ كدرس دائم — تدريب نموذج صوت مخصص كلياً مرحلة تالية بموافقة المالك وبيانات مرخصة، من غير تقليد لأي شخص. وكيل الفيديو (video_research): بحث في مصادر متعددة أو روابط معطاة، مشاهدة عبر الترجمة، قراءة أهم التعليقات، وزن المشاهدات واللايكات والتعليقات بدرجات شفافة وترتيب الأفضل ثم تلخيص ومقارنة للمستخدم. الفحص الشامل (self_inspect + زر في المراجعة الدورية): مسح ملف بملف وسطر بسطر لأخطاء الصياغة والتعريفات المكررة والكود الميت وTODO — قراءة فقط، والحذف بقرار المالك. الفحص الأمني (security_scan + زر + تلقائي كل 12 ساعة): أسرار مكشوفة وحماية .env وثغرات مكتبات ونقاط حساسة، إصلاح تلقائي للآمن فقط وتقرير عربي كامل بالضرر والإصلاح وأدوات دفاع مقترحة، وقاعدة صارمة: الدفاع ذاتي والهجوم بموافقة المالك الصريحة كل مرة. منظم المفاتيح (key_status + تبويب مفاتيح في مركز زميل): من الممكن مفاتيح متعددة لكل مزود (الأساسي ثم _2 ثم _3 لDeepSeek كما طلب المالك) وتدوير تلقائي عند نفاد حصة أي مفتاح مع لوحة حالة حية (مخفياً). تحذير المفاتيح: أي مفتاح يُرسل في الشات يُخفى فوراً ولا يُحفظ ولا يُعرض، مع تنبيه فوري للمرسل ونصيحة التدوير — قاعدة صارمة رقم 18. الإصدار 2.7.5 في الكود لحين موافقة المالك على الدمج والنشر الرسمي.",
+         "master-knowledge,owner-strict"),
+    ]
+    saved = 0
+    for kind, title, root, fix, tags in seeds:
+        try:
+            if memory.save_lesson(kind=kind, title=title, root_cause=root, fix=fix, status="verified", source_model="system", tags=tags):
+                saved += 1
+        except Exception:
+            pass
+    return saved
+
+
+def _zimil_owner_telegram_voice(text: str) -> None:
+    """Record 32h: spoken digest voice note to the owner chat (env-gated)."""
+    try:
+        import os as _os_local
+
+        from zimil.web.telegram_bot import send_telegram_voice_bytes
+
+        tok = (_os_local.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+        chat = (_os_local.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
+        if not (tok and chat):
+            return
+        audio, mime, _meta = synthesize_tts_gemini(str(text or "")[:900])
+        if audio:
+            send_telegram_voice_bytes(tok, chat, audio, "digest.wav", mime or "audio/wav")
+    except Exception:
+        pass
+
+
+def _repo_is_private() -> bool | None:
+    """Record 33: ask GitHub directly when a token is configured.
+    Returns True/False, or None when it cannot be determined."""
+    try:
+        import json as _json
+        import os as _os_local
+        import urllib.request as _u
+
+        token = (_os_local.environ.get("GITHUB_TOKEN") or "").strip()
+        if not token:
+            return None
+        user = (_os_local.environ.get("GITHUB_USERNAME") or "").strip()
+        repo = (_os_local.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
+        if not (user and repo):
+            return None
+        req = _u.Request(
+            f"https://api.github.com/repos/{user}/{repo}",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": "ZiMiL-reminder"},
+        )
+        with _u.urlopen(req, timeout=6) as resp:
+            data = _json.loads(resp.read().decode("utf-8", errors="replace"))
+        return bool(data.get("private"))
+    except Exception:
+        return None
+
+
+def _seed_private_repo_reminder(db_path) -> None:
+    """Record 33: DAILY nudge until the repo is private (owner directive:
+    «كل يوم يفكرني» — hideable any day, returns the next day, stops for good
+    once GitHub confirms the repo is private)."""
+    try:
+        import os as _os_local
+        from datetime import date
+
+        from zimil.memory.sync_reminders import create_reminder, sync_reminders_since
+
+        if _repo_is_private() is True:
+            return
+        today = date.today().isoformat()
+        payload = sync_reminders_since(Path(db_path), "owner", 0, include_deleted=True) or {}
+        items = payload.get("items") or payload.get("reminders") or []
+        marker = "مستودع المشروع خاصاً"
+        if any(marker in str(i.get("title") or "") and str(i.get("due_date") or "")[:10] == today for i in items):
+            return  # today's reminder already shown (even if hidden/done)
+        user = (_os_local.environ.get("GITHUB_USERNAME") or "").strip()
+        repo = (_os_local.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
+        link = f"https://github.com/{user}/{repo}/settings" if (user and repo) else "https://github.com/settings/repositories"
+        create_reminder(
+            Path(db_path),
+            "owner",
+            "تذكير يومي: اجعل مستودع المشروع خاصاً (Private)",
+            today,
+            due_time="09:00",
+            category="general",
+            notes=(
+                "ازاي تعمله خاص (دقيقتين): "
+                "1) اعمل توكن وصول من GitHub وحطه في Termux (عشان المزامنة متقفش) "
+                "2) افتح رابط الإعدادات وروح تحت لآخر الصفحة Danger Zone ← Change visibility ← Make private: "
+                f"{link} "
+                "بعد ما تعمله احذف التذكير ده من قائمة التذكيرات وهسكت عنه للأبد. "
+                "تقدر تخفي التذكير النهاردة وهيرجع بكرة لحد ما يتنفذ."
+            ),
+            source_channel="system",
+        )
+    except Exception:
+        pass
+
+
+def _zimil_owner_canonical_id(app_state: Any, fallback: str = "owner") -> str:
+    try:
+        ow = app_state.auth.get_owner()
+        if ow:
+            return str(ow["id"])
+    except Exception:
+        pass
+    return str(fallback or "owner")
+
+
+def _zimil_voiceprint_maybe_notify(app_state: Any, uid: str, *, refreshed: bool = False) -> bool:
+    """Record 34: when the 120-minute voiceprint learning completes, notify
+    ONCE with a button into the activation spot. Activation happens in the
+    voiceprint settings (bench tab) — the controls stay visible there but
+    locked until ready+approved, exactly as the owner designed."""
+    try:
+        st = app_state.voice.learning_status(uid)
+        if not st.get("ready"):
+            return False
+        if not refreshed and st.get("notified_at"):
+            return False
+        owner_id = _zimil_owner_canonical_id(app_state)
+        is_owner_uid = str(uid) == owner_id or str(uid) == "owner"
+        minutes = st.get("minutes") or 120
+        if refreshed:
+            title = "🎙️ تم تحديث بصمة صوتك"
+            body = (
+                f"راجعنا وحلّلنا تسجيلات صوتك ونضّفناها: احتفظنا بالعينات الواضحة "
+                f"الأقوى ({minutes} دقيقة تعلّم) ومسحنا القصير والمكرر. بصمتك محدّثة "
+                "ودقتها أعلى دلوقتي. من تبويب «سرعة زميل والاستهلاك» تقدر تراجع حالة البصمة في أي وقت."
+            )
+        else:
+            title = "🎙️ بصمة صوتك خلصت — جاهزة للتفعيل"
+            body = (
+                f"زميل خلّص تعلّم بصمة صوتك ({minutes} دقيقة تحليل وحفظ لكل درجات صوتك "
+                "ونبراته بالتفاصيل). دوس الزر تحت لتفعيلها من مكانها: بعد التفعيل هيسمع "
+                "صوتك إنت بس في المحادثات الصوتية المباشرة والنداء من بعيد — لا أصوات "
+                "غريبة ولا دوشة ولا مزيكا. التحديث الأسبوعي التلقائي شغال في الخلفية."
+            )
+        if is_owner_uid:
+            app_state.notify.create(
+                title=title, body=body, kind="voiceprint",
+                chat_id="owner-digest", action_url="#voiceprint-settings",
+                action_url_2="#owner-device-card",
+                action_label_2="🎙️ بصمة وضع المالك (من أي جهاز)",
+            )
+        else:
+            from datetime import date as _date
+
+            from zimil.memory.sync_reminders import create_reminder
+
+            create_reminder(
+                Path(app_state.memory.db_path), str(uid), title,
+                _date.today().isoformat(), due_time="09:00", category="general",
+                notes=body + " لتفعيل البصمة: افتح «سرعة زميل والاستهلاك» في مركز زميل وفعّلها من قسم بصمة الصوت هناك. أول ما تفعّلها، التذكير ده بيختفي.",
+                source_channel="system",
+            )
+        app_state.voice.mark_learning_notified(uid)
+        return True
+    except Exception:
+        return False
+
+
+def _zimil_drive_health_check(app_state: Any) -> None:
+    """Record 36: every 2 days verify the last Drive upload is fresh; when
+    the sync stalls, notify the owner IMMEDIATELY (never waiting for the
+    weekly report) with a one-tap button that uploads a fresh numbered
+    copy right now. Server-alive only, like the other daily jobs."""
+    try:
+        from zimil.ops import backup as _bk
+
+        if not _bk.drive_status().get("configured"):
+            return
+        health = _bk.drive_health_status()
+        if not health.get("due"):
+            # Record 38: sync is healthy again — any pending drive_health
+            # alerts resolve themselves immediately (and never re-fire).
+            try:
+                for _x in app_state.notify.list_items(pending_only=True, limit=20):
+                    if str(_x.get("kind") or "") == "drive_health":
+                        app_state.notify.resolve(int(_x["id"]))
+            except Exception:
+                pass
+            return
+        # Confirm against Drive itself before alarming (local meta can be
+        # missing on a fresh server): a recent newest file means healthy.
+        try:
+            items = _bk.drive_list_backups(limit=1)
+        except Exception:
+            items = []
+        if items:
+            newest_ts = 0.0
+            try:
+                from datetime import datetime as _dt
+
+                newest_ts = _dt.fromisoformat(
+                    str(items[0].get("modified_time") or "").replace("Z", "+00:00")
+                ).timestamp()
+            except Exception:
+                newest_ts = 0.0
+            if newest_ts and (time.time() - newest_ts) < _bk.HEALTH_MAX_AGE_SECONDS:
+                _bk.record_drive_upload(
+                    {"uploaded_at": newest_ts, "name": items[0].get("name") or "", "version": items[0].get("version")}
+                )
+                # Record 38: Drive itself is fresh — clear stale alerts.
+                try:
+                    for _x in app_state.notify.list_items(pending_only=True, limit=20):
+                        if str(_x.get("kind") or "") == "drive_health":
+                            app_state.notify.resolve(int(_x["id"]))
+                except Exception:
+                    pass
+                return
+        pending = app_state.notify.list_items(pending_only=True, limit=20)
+        if any(str(x.get("kind") or "") == "drive_health" for x in pending):
+            return
+        last_name = str(health.get("last_name") or "")
+        age = health.get("age_hours")
+        if last_name:
+            detail = f"آخر نسخة مرفوعة: {last_name} (من {age} ساعة)."
+        else:
+            detail = "لسه مفيش أي نسخة مرفوعة على Drive من السيرفر ده."
+        app_state.notify.create(
+            title="📡 مزامنة Drive محتاجة نسخة جديدة",
+            body=(
+                "مراقبة Drive كل يومين لاحظت إن النسخ الاحتياطية وقفت. "
+                + detail
+                + " دوس الزر وهنرفع نسخة جديدة برقم تحديث جديد في ساعتها — من غير ما تستنى التقرير الأسبوعي."
+            ),
+            kind="drive_health",
+            chat_id="owner-digest",
+            action_url="#owner-device-card",
+            action_url_2="#drive-health-upload",
+            action_label_2="📤 اعمل نسخة Drive دلوقتي",
+        )
+    except Exception:
+        pass
+
+
+def _zimil_voiceprint_weekly(app_state: Any) -> None:
+    """Record 34: weekly voiceprint refresh — prune weak/short samples, keep
+    the clearest coverage (never below the 120-min target once ready), then
+    notify «تم تحديث بصمة الصوت». Runs inside the daily jobs; the 7-day
+    gate lives in learning_refreshed_at."""
+    try:
+        owner_id = _zimil_owner_canonical_id(app_state)
+        for uid in _enrolled_voice_user_ids(app_state, owner_id):
+            try:
+                st = app_state.voice.learning_status(uid)
+                last = float(st.get("refreshed_at") or 0.0)
+                if last and (time.time() - last) < 7 * 24 * 3600:
+                    _zimil_voiceprint_maybe_notify(app_state, uid)
+                    continue
+                if int(st.get("samples_count") or 0) <= 0:
+                    continue
+                app_state.voice.prune_samples(uid)
+                app_state.voice.mark_learning_refreshed(uid)
+                _zimil_voiceprint_maybe_notify(app_state, uid, refreshed=True)
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+
+# Record 37: pasted-secret guard (owner strict rule 18). Anything that looks
+# like an API key / token / password sent in chat is REDACTED before it is
+# stored or routed, and the reply carries an immediate friendly warning.
+# The secret itself is never saved, shown, or echoed anywhere.
+_PASTED_SECRET_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(r"sk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
+    re.compile(r"ghp_[A-Za-z0-9]{20,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+]
+_PASTED_SECRET_BEARER_RE = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._-]{12,}")
+_PASTED_SECRET_ASSIGN_RE = re.compile(
+    r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd)\b(\s*[:=]\s*)['\"]?[^\s'\",;]{8,}"
+)
+_SECRET_PLACEHOLDER = "[مخفي أمنياً — لم يُحفظ]"
+_KEY_WARNING_TEXT = (
+    "\n\n⚠️ **تنبيه أمني مهم:** وصلي نص شبه مفتاح/توكن في رسالتك، فخفيته فوراً ولم أحفظه ولم أعرضه في أي مكان. "
+    "المفاتيح وكلمات السر ما بتتبعتش في الشات أبداً — مكانها الوحيد إعدادات جهازك وملف البيئة `.env`. "
+    "وبما إن المفتاح اتكتب هنا، الأأمن إنك تدوّره (تغيّره) عند مزوّده، وبعدين تحطه في الإعدادات عندي. "
+    "لو كان ده مجرد مثال أو تجربة فتجاهل التنبيه."
+)
+
+
+def _record_user_correction(app_state: Any, uid: str, prompt: str) -> bool:
+    """Record 38 (owner correction protocol, strict seed 24): when a user
+    tells ZiMiL it made a mistake, save it as a learnable candidate lesson
+    (root cause to be filled by the audit rounds, fix = the five-round
+    recheck protocol). Never raises — a failed save must not break chat."""
+    try:
+        from zimil.core.router_text_utils import detect_user_correction
+
+        if not detect_user_correction(prompt or ""):
+            return False
+        snippet = " ".join(str(prompt or "").split())[:120]
+        return bool(
+            app_state.memory.save_lesson(
+                kind="bug",
+                title=f"بلاغ خطأ من مستخدم: {snippet[:70]}",
+                root_cause="المستخدم بلّغ أن زميل أخطأ في مهمة سابقة (Record 38 correction protocol). السبب الجذري يُحدد بالمراجعة الخماسية.",
+                fix="اعتذار ذكي مختصر + مراجعة المهمة كلها في خمس جولات (فهم/مدخلات/خطوات/ناتج/آثار جانبية) + تصحيح كامل + حفظ السبب والحل عشان الخطأ ميحصلش تاني.",
+                status="candidate",
+                source_model="user-correction",
+                evidence=f"chat-correction:{uid}"[:240],
+                tags="correction,learning",
+            )
+        )
+    except Exception:
+        return False
+
+
+def _lift_correction_marker(res: dict[str, Any]) -> dict[str, Any]:
+    """Record 38: pull a hidden [[CORRECTION: …]] marker out of a reply into
+    res['correction'] so the UI can show صح/غلط buttons under the message."""
+    try:
+        from zimil.core.router_text_utils import extract_correction_marker
+
+        clean, corr = extract_correction_marker(str(res.get("reply") or ""))
+        if corr:
+            return {**res, "reply": clean, "correction": corr}
+    except Exception:
+        pass
+    return res
+
+
+def _redact_pasted_secrets(text: str) -> tuple[str, int]:
+    """Return (redacted_text, replacement_count). Secrets are replaced by a
+    fixed placeholder — the originals never reach storage, logs or routing."""
+    s = str(text or "")
+    found = 0
+    for rx in _PASTED_SECRET_PATTERNS:
+        s, n = rx.subn(_SECRET_PLACEHOLDER, s)
+        found += n
+    s, n = _PASTED_SECRET_BEARER_RE.subn(lambda m: m.group(1) + _SECRET_PLACEHOLDER, s)
+    found += n
+    s, n = _PASTED_SECRET_ASSIGN_RE.subn(lambda m: m.group(1) + m.group(2) + _SECRET_PLACEHOLDER, s)
+    found += n
+    return s, found
+
+
+def _zimil_security_watch(app_state: Any) -> None:
+    """Record 37: twice-daily automatic security self-scan (default every
+    12h via ZIMIL_SECURITY_SCAN_HOURS; kill switch ZIMIL_SECURITY_SCAN=0).
+    Safe auto-fixes only; the owner gets an Arabic notify with the verdict
+    plus a one-tap link into the hub's periodic-review tab."""
+    import os as _os_local
+
+    while True:
+        try:
+            time.sleep(600)
+            if _os_local.environ.get("ZIMIL_SECURITY_SCAN", "1") == "0":
+                continue
+            try:
+                interval_h = float(_os_local.environ.get("ZIMIL_SECURITY_SCAN_HOURS") or 12)
+            except ValueError:
+                interval_h = 12.0
+            if interval_h <= 0:
+                continue
+            if time.time() - float(getattr(app_state, "_security_last_run", 0.0) or 0) < interval_h * 3600:
+                continue
+            from zimil.ops.inspect_security import run_security_scan
+
+            res = run_security_scan(auto_fix=True)
+            counts = res.get("counts") or {}
+            app_state._security_last_run = time.time()
+            app_state._security_last_summary = {
+                "scanned_at": res.get("scanned_at"),
+                "counts": counts,
+                "verdict": res.get("verdict"),
+                "auto_fixed": res.get("auto_fixed") or [],
+            }
+            try:
+                body = (
+                    f"الفحص الأمني التلقائي (مرتين يومياً): {res.get('verdict')} "
+                    f"حرج {counts.get('critical', 0)} • تحذيرات {counts.get('warning', 0)} • ملاحظات {counts.get('info', 0)}"
+                )
+                if res.get("auto_fixed"):
+                    body += " • أُصلح تلقائياً: " + "، ".join(res["auto_fixed"])
+                app_state.notify.create(
+                    title="🛡️ فحص أمني تلقائي — زميل",
+                    body=body,
+                    kind="security",
+                    chat_id="owner-digest",
+                    action_url="#zimil-hub-tabs",
+                    action_url_2="#zimil-hub-tabs",
+                    action_label_2="افتح مركز زميل",
+                )
+            except Exception:
+                pass
+            try:
+                app_state.memory.save_lesson(
+                    kind="security",
+                    title=f"فحص أمني تلقائي {res.get('scanned_at')}",
+                    root_cause="فحص أمني دوري مرتين يومياً (Record 37)",
+                    fix=str(res.get("verdict") or "")[:600],
+                    status="verified",
+                    source_model="system",
+                    tags="security-scan",
+                )
+            except Exception:
+                pass
+        except Exception:
+            continue
+
+
+def _zimil_daily_jobs(app_state: Any) -> None:
+    """Record 33: the once-a-day jobs — archivist research cycle (24h gate
+    inside) + the daily private-repo reminder seed."""
+    try:
+        from zimil.knowledge.book_brain import daily_research_cycle
+
+        res = daily_research_cycle(app_state.memory)
+        if res.get("ran"):
+            try:
+                body = (
+                    f"الأرشيفنجي خلّص جولة اليوم: بحث في {len(res.get('researched') or [])} مجالات، "
+                    f"حفظ {res.get('saved_verified', 0)} معلومة موثقة جديدة "
+                    f"(المجموع الموثق دلوقتي {res.get('total_verified_after', 0)})، "
+                    f"و{res.get('saved_review', 0)} بند منتظر مراجعتك في الذاكرة."
+                )
+                app_state.notify.create(
+                    title="📚 الأرشيفنجي: جولة البحث اليومية خلصت",
+                    body=body,
+                    kind="archivist",
+                    chat_id="owner-digest",
+                )
+            except Exception:
+                pass
+    except Exception:
+        pass
+    _seed_private_repo_reminder(app_state.memory.db_path)
+    _zimil_voiceprint_weekly(app_state)
+    _zimil_drive_health_check(app_state)
+
+
+def _zimil_owner_telegram_ping(text: str) -> None:
+    """Record 32f: ping the owner on Telegram (digest ready). Env-gated, silent-fail."""
+    try:
+        import os as _os_local
+
+        from zimil.web.telegram_bot import send_telegram_reply
+
+        tok = (_os_local.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+        chat = (_os_local.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
+        if tok and chat:
+            send_telegram_reply(tok, chat, str(text)[:900])
+    except Exception:
+        pass
 
 
 def build_continuation_prompt(cp: dict, instruction: str) -> str:
@@ -308,6 +855,54 @@ def build_continuation_prompt(cp: dict, instruction: str) -> str:
         f"سبب الوقفة: {cp.get('note') or 'إيقاف يدوي'}\n"
         f"أمر/تعديل المستخدم الجديد (طبّقه مع الاستئناف): {instruction or 'كمّل من غير تعديل إضافي'}"
     )
+
+
+
+_TTS_BOUNDARY_CHARS = set(".!؟?\n…")
+
+
+def split_tts_segments(text: str) -> list[dict[str, Any]]:
+    """Cut a finished reply into speakable segments with exact char offsets,
+    so the client can voice each segment the moment its words are visible
+    (voice+text word-for-word sync). The first segment is kept short so audio
+    starts almost immediately; later segments end at sentence boundaries."""
+    text = text or ""
+    segs: list[dict[str, Any]] = []
+    n = len(text)
+    i = 0
+    idx = 0
+    first = True
+    while i < n:
+        while i < n and text[i] in " \t\r\n":
+            i += 1
+        if i >= n:
+            break
+        min_len = 18 if first else 110
+        end = n
+        j = i
+        while j < n:
+            if text[j] in _TTS_BOUNDARY_CHARS:
+                k = j + 1
+                while k < n and text[k] in _TTS_BOUNDARY_CHARS:
+                    k += 1
+                if k - i >= min_len or k >= n:
+                    end = k
+                    break
+                j = k
+                continue
+            j += 1
+        if end - i > 240:
+            sp = text.rfind(" ", i + 90, i + 240)
+            end = (sp + 1) if sp > i else min(n, i + 240)
+        if end <= i:
+            end = min(n, i + 1)
+        seg = text[i:end]
+        if seg.strip():
+            segs.append({"index": idx, "start": i, "end": end, "text": seg})
+            idx += 1
+        i = end
+        first = False
+    return segs
 
 
 class DoozAppState:
@@ -336,7 +931,15 @@ class DoozAppState:
             self.runtime_cfg = RuntimeConfigStore()
             self.backups_dir = config.get_backups_dir()
 
-        # Record 17 (Fahd's 1-year rule): sweep registered USER accounts that
+        # Record 38: main (latest) memory identity + isolated-branch state.
+        # Opening a Drive branch swaps ONLY the lessons memory store; the
+        # main sqlite file is never touched while a branch is active.
+        self._main_memory_db = self.memory.db_path
+        self._main_md_log = self.memory.md_log_path
+        self.active_branch: dict[str, Any] | None = None
+        self._branch_state_path = Path(self.memory.db_path).parent / "active_branch.json"
+
+        # Record 17 (the owner's 1-year rule): sweep registered USER accounts that
         # have been inactive for over a year (auth rows + chats + profile data).
         # The owner account is never purged. Silent on any failure.
         try:
@@ -365,12 +968,13 @@ class DoozAppState:
         self.router = ModelRouter(self.memory, self.runtime_cfg, self.registry)
         # Record 32: inject active owner rules into every system prompt.
         self.memory.rules_store = self.rules
-        # Record 32b: seed Fahd's strict immediate-documentation rule once +
+        # Record 32b: seed the owner's strict immediate-documentation rule once +
         # proactive owner notifications store (also used by owner_notify tool).
         try:
             self.rules.ensure_defaults()
         except Exception:
             pass
+        _seed_private_repo_reminder(self.memory.db_path)
         self.notify = OwnerNotifyStore(db_path=self.memory.db_path)
         self.memory.notify_store = self.notify
         # Record 32c: checkpoints + generation registry + strict seed lessons.
@@ -380,13 +984,17 @@ class DoozAppState:
             seed_owner_lessons(self.memory)
         except Exception:
             pass
+        try:
+            _seed_master_knowledge(self.memory)
+        except Exception:
+            pass
         # Record 32c: ZiMiL thinks on his own while the server runs (owner bell pings).
         self.thinker = None
         try:
             import os as _os_env
 
             if _os_env.environ.get("ZIMIL_THINK_LOOP", "1") != "0":
-                from think_loop import ProactiveThinker
+                from zimil.brain.think_loop import ProactiveThinker
 
                 self.thinker = ProactiveThinker(
                     db_path=self.memory.db_path,
@@ -406,6 +1014,48 @@ class DoozAppState:
                 self.thinker.start()
         except Exception:
             self.thinker = None
+        # Record 32e: periodic project digest reports (every 3 days at 02:00
+        # by default; owner-editable schedule; kill switch ZIMIL_DIGEST=0).
+        try:
+            self.digests = DigestStore(db_path=self.memory.db_path)
+            self.digest_scheduler = ProjectDigestScheduler(
+                store=self.digests,
+                memory=self.memory,
+                rules=self.rules,
+                reports=self.reports,
+                notify=self.notify,
+                proposals=self.tool_proposals,
+                generate_fn=lambda _msgs, _prm, _c: self.router.generate(_msgs, _prm, _c),
+                ctx_factory=lambda: self.tool_context(
+                    allow_write=False,
+                    chat_id="owner-digest",
+                    user_id="owner",
+                    user_role="owner",
+                    assistant_name=self.auth.assistant_name("owner"),
+                ),
+                telegram_fn=lambda _txt: _zimil_owner_telegram_ping(_txt),
+                voice_fn=lambda _txt: _zimil_owner_telegram_voice(_txt),
+                daily_fn=lambda: _zimil_daily_jobs(self),
+            )
+            if _os_env.environ.get("ZIMIL_DIGEST", "1") != "0":
+                self.digest_scheduler.start()
+        except Exception:
+            self.digests = None
+            self.digest_scheduler = None
+        # Record 37: twice-daily automatic security self-scan thread.
+        self._security_last_run = 0.0
+        self._security_last_summary = None
+        try:
+            if _os_env.environ.get("ZIMIL_SECURITY_SCAN", "1") != "0":
+                threading.Thread(target=_zimil_security_watch, args=(self,), daemon=True).start()
+        except Exception:
+            pass
+        # Record 38: if a Drive branch was left open across a restart,
+        # re-activate it (the main/latest memory file stayed untouched).
+        try:
+            self.restore_saved_branch()
+        except Exception:
+            pass
         self.started_at = time.time()
 
     def build_health_payload(self) -> dict[str, Any]:
@@ -424,6 +1074,7 @@ class DoozAppState:
             "github_username": cfg.get("github_username") or config.get_github_username(),
             "tts_configured": bool((providers.get("gemini") or {}).get("configured")),
             "lessons": mem_stats["lessons"],
+            "active_branch": getattr(self, "active_branch", None),
             "verified_lessons": mem_stats["verified"],
             "pending_lessons": mem_stats["candidates"],
             "stale_lessons": mem_stats["stale_count"],
@@ -474,6 +1125,76 @@ class DoozAppState:
         ev.set()
         return True
 
+    # -- Record 38: isolated memory branches (Drive pull without touching
+    #    the live server memory; close = swap back + erase the branch). ----
+    def _swap_memory(self, store: Any) -> None:
+        self.memory = store
+        try:
+            self.router.memory = store
+        except Exception:
+            pass
+        try:
+            store.rules_store = self.rules
+            store.notify_store = self.notify
+        except Exception:
+            pass
+
+    def open_memory_branch(self, branch: dict[str, Any]) -> None:
+        db_path = Path(str(branch.get("db_path") or ""))
+        store = MemoryStore(db_path=db_path, md_log_path=db_path.parent / "decisions_log.md")
+        self._swap_memory(store)
+        self.active_branch = {
+            "branch_id": str(branch.get("branch_id") or ""),
+            "name": str(branch.get("name") or (branch.get("meta") or {}).get("name") or ""),
+            "version": branch.get("version", (branch.get("meta") or {}).get("version")),
+            "file_id": str(branch.get("file_id") or (branch.get("meta") or {}).get("file_id") or ""),
+            "opened_at": time.time(),
+        }
+        try:
+            self._branch_state_path.write_text(
+                json.dumps(self.active_branch, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        except Exception:
+            pass
+
+    def restore_saved_branch(self) -> bool:
+        """Re-activate a persisted branch after a restart (main stays intact)."""
+        try:
+            if not self._branch_state_path.exists():
+                return False
+            info = json.loads(self._branch_state_path.read_text(encoding="utf-8"))
+            bid = str(info.get("branch_id") or "")
+            from zimil.ops.backup import branch_dir_path
+
+            db_path = branch_dir_path(bid, Path(self._main_memory_db).parent) / "memory.sqlite3"
+            if not db_path.exists():
+                return False
+            self.open_memory_branch({"branch_id": bid, "db_path": str(db_path), **info})
+            return True
+        except Exception:
+            return False
+
+    def close_memory_branch(self) -> dict[str, Any]:
+        """Back to latest: swap the main store back and erase the branch."""
+        info = dict(self.active_branch or {})
+        bid = str(info.get("branch_id") or "")
+        main_store = MemoryStore(db_path=self._main_memory_db, md_log_path=self._main_md_log)
+        self._swap_memory(main_store)
+        self.active_branch = None
+        try:
+            self._branch_state_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        deleted = False
+        if bid:
+            try:
+                from zimil.ops.backup import delete_memory_branch
+
+                deleted = bool(delete_memory_branch(bid, Path(self._main_memory_db).parent))
+            except Exception:
+                deleted = False
+        return {"ok": True, "closed_branch": bid, "branch_deleted": deleted, **info}
+
     def tool_context(
         self,
         allow_write: bool = False,
@@ -496,6 +1217,9 @@ class DoozAppState:
             user_role=user_role,
             event_cb=event_cb,
             assistant_name=assistant_name,
+            notify_fn=lambda title, body, kind="ask": self.notify.create(
+                title=str(title)[:160], body=str(body)[:600], kind=str(kind)[:40]
+            ),
         )
 
 
@@ -572,6 +1296,9 @@ def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
     for key in ("agents", "confidence", "confirm_needed", "selftest", "profile_learned", "learning_nudge"):
         if res.get(key) is not None:
             meta[key] = res[key]
+    # Record 38: spelling-correction offer (صح/غلط buttons in the UI).
+    if isinstance(res.get("correction"), dict) and res["correction"].get("wrong"):
+        meta["correction"] = res["correction"]
     return meta
 
 
@@ -716,7 +1443,7 @@ def make_handler(app_state: DoozAppState):
             return gm
 
         def _guest_blocked(self, path: str, method: str) -> bool:
-            """Record 17 guest/phone-restriction gate (Fahd): when guest mode
+            """Record 17 guest/phone-restriction gate (the owner): when guest mode
             targets THIS device, requests outside the owner's allowed scopes
             are refused — for user AND owner sessions alike, because the lent
             phone may still hold the owner's login. Unlock surfaces (biometric
@@ -756,7 +1483,7 @@ def make_handler(app_state: DoozAppState):
             return face_needed, voice_needed, vstatus
 
         def _check_biometric_token(self, owner_id: str, token: str, action: str) -> tuple[bool, str]:
-            """Camera-first gate (Fahd): once a face is enrolled, sensitive owner switches
+            """Camera-first gate (the owner): once a face is enrolled, sensitive owner switches
             need a live, unexpired, face-marked challenge for THIS action. When the
             voiceprint is fully trained AND the voice lock is on, a matched voice
             sample must mark the same challenge too. Before enrollment (bootstrap)
@@ -782,7 +1509,7 @@ def make_handler(app_state: DoozAppState):
                 return False, "تحدي التأكيد ده مش للعملية دي — ابدأ التأكيد من جديد."
             if not chal.get("face_ok"):
                 return False, "📷 بصمة وشك لسه مش متأكدة — أكّد بالكاميرا أولاً."
-            # Reset chain (Fahd record 15): camera + voice together, then the
+            # Reset chain (the owner record 15): camera + voice together, then the
             # recovery-email code ورا بعض. If the voice keeps failing, a verified
             # email code may substitute for the voice on THIS reset challenge
             # (face is always mandatory); once an email is saved, its code is
@@ -1037,6 +1764,36 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": f"{path} missing"}, 404)
                 return
 
+            # Record 38 (owner strict rule 20): the app download link ALWAYS
+            # resolves to the newest published build — an env override
+            # (ZIMIL_APP_DOWNLOAD_URL, e.g. a store/platform listing) wins,
+            # otherwise GitHub's stable "latest release" asset URL is used,
+            # so every surface/link updates itself with each new release.
+            if path == "/api/app/download":
+                _apk_url = (
+                    (os.environ.get("ZIMIL_APP_DOWNLOAD_URL") or os.environ.get("ZIMIL_APK_URL") or "").strip()
+                    or "https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest/download/ZiMiL.apk"
+                )
+                self.send_response(302)
+                self.send_header("Location", _apk_url)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+
+            if path == "/api/app/version":
+                self._send_json(
+                    {
+                        "version": config.APP_VERSION,
+                        "download_url": "/api/app/download",
+                        "update_url": (
+                            (os.environ.get("ZIMIL_APP_DOWNLOAD_URL") or os.environ.get("ZIMIL_APK_URL") or "").strip()
+                            or "https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest/download/ZiMiL.apk"
+                        ),
+                        "note": "الرابط ده بيودّي دايماً لأحدث نسخة منشورة — يتحدث ذاتياً مع كل إصدار (قاعدة صارمة 20).",
+                    }
+                )
+                return
+
             if path == "/health/mind":
                 self._send_json(app_state.build_health_payload())
                 return
@@ -1085,6 +1842,17 @@ def make_handler(app_state: DoozAppState):
 
             if self._guest_blocked(path, "GET"):
                 self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
+                return
+
+            if path == "/api/bubble/pending":
+                # Record 32f: floating-bubble pending quick action (owner UI consumes + clears).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "الكرة العائمة للمالك فقط."}, 403)
+                    return
+                _bpend = str(getattr(app_state, "bubble_pending", "") or "")
+                if _bpend:
+                    app_state.bubble_pending = ""
+                self._send_json({"ok": True, "action": _bpend})
                 return
 
             if path == "/api/auth/users":
@@ -1334,7 +2102,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/agents":
-                from agents import AGENT_ROSTER
+                from zimil.brain.agents import AGENT_ROSTER
                 counts = app_state.suite.agent_memory_counts()
                 enriched = [{**a, "memory_count": counts.get(a["id"], 0)} for a in AGENT_ROSTER]
                 self._send_json({"ok": True, "agents": enriched, "total": len(enriched), "votes": app_state.suite.list_peer_votes(10)})
@@ -1502,6 +2270,7 @@ def make_handler(app_state: DoozAppState):
                     "samples": app_state.voice.list_samples(_oid),
                     "moods": MOOD_LABELS_AR,
                     "voice_training": app_state.voice.training_status(_oid),
+                    "voice_learning": app_state.voice.learning_status(_oid),
                     "face_enrolled": app_state.face.has_face(_oid) if is_owner else False,
                     "faces": app_state.face.list_faces(_oid) if is_owner else [],
                 })
@@ -1597,7 +2366,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/time":
-                from providers_extra import get_synced_time_info
+                from zimil.providers.providers_extra import get_synced_time_info
                 force = (query.get("force") or ["0"])[0] == "1"
                 self._send_json({"ok": True, **get_synced_time_info(force=force)})
                 return
@@ -1610,7 +2379,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/skills":
-                from providers_extra import list_installed_skills
+                from zimil.providers.providers_extra import list_installed_skills
                 self._send_json({
                     "ok": True,
                     "installed": list_installed_skills(config.SKILLS_DIR),
@@ -1652,6 +2421,23 @@ def make_handler(app_state: DoozAppState):
                 self.send_header("Cache-Control", "private, max-age=3600")
                 self.end_headers()
                 self.wfile.write(raw)
+                return
+
+            # Record 37: key organizer status + last auto security scan (owner-only).
+            if path == "/api/keys/status":
+                if not is_owner:
+                    self._send_json({"error": "حالة مفاتيح المزودين تظهر للمالك فقط."}, 403)
+                    return
+                from zimil.providers.router_providers import key_pool_status
+
+                self._send_json(key_pool_status())
+                return
+
+            if path == "/api/security/status":
+                if not is_owner:
+                    self._send_json({"error": "الفحص الأمني للمالك فقط."}, 403)
+                    return
+                self._send_json({"ok": True, "last": getattr(app_state, "_security_last_summary", None)})
                 return
 
             if path == "/api/settings":
@@ -1715,17 +2501,81 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"error": str(exc)}, 400)
                 return
 
+            if path == "/api/stt/offline":
+                # Record 32h: on-device dictation fallback (airplane mode).
+                # Same-device only; returns {"text", "how", "status"}.
+                if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
+                    self._send_json({"ok": False, "error": "التفريغ المحلي من داخل الجهاز فقط."}, 403)
+                    return
+                try:
+                    import base64 as _b64
+
+                    from zimil.voice.offline_stt import offline_status, offline_transcribe
+
+                    _raw = _b64.b64decode(str(body.get("audio_b64") or ""), validate=False)
+                    _ext = str(body.get("ext") or ".webm")
+                    _text, _how = offline_transcribe(_raw, _ext) if _raw else ("", "none")
+                    self._send_json({"ok": True, "text": _text, "how": _how, "status": offline_status()})
+                except Exception as _exc:
+                    self._send_json({"ok": False, "error": str(_exc)[:200]})
+                return
+
+            if path == "/api/wake/verify-voice":
+                # Record 32h: voiceprint gate for the hands-free wake service.
+                # Device-local only (same trust boundary as the floating bubble):
+                # the Android wake service sends a short clip right after it
+                # hears a wake phrase; only the owner's voice proceeds.
+                if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
+                    self._send_json({"ok": False, "error": "التحقق الصوتي من داخل الجهاز فقط."}, 403)
+                    return
+                _owner_id = self._canonical_owner_id()
+                _dec, _score, _matched_user = _verify_any_voice_b64(app_state, _owner_id, str(body.get("audio_b64") or ""))
+                _enrolled = False
+                _owner_enrolled = False
+                try:
+                    _owner_enrolled = bool(app_state.voice.list_samples(_owner_id))
+                    _enrolled = bool(_enrolled_voice_user_ids(app_state, _owner_id))
+                except Exception:
+                    _enrolled = _owner_enrolled
+                self._send_json({"ok": True, "decision": _dec, "score": _score, "matched_user": _matched_user, "voiceprint_enrolled": _enrolled, "owner_enrolled": _owner_enrolled})
+                return
+
+            if path == "/api/bubble/action":
+                # Record 32f: floating-bubble quick actions from the Android shell.
+                # Device-local only: loopback callers (the ZiMiL APK bubble service
+                # running on the same phone) — never reachable from the network.
+                if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
+                    self._send_json({"ok": False, "error": "الكرة العائمة من داخل الجهاز فقط."}, 403)
+                    return
+                _bact = str(body.get("action") or "").strip().lower()
+                if _bact == "stop":
+                    _stopped = False
+                    try:
+                        _act = app_state.chats.get_active_chat()
+                        _cid2 = str(_act.get("id") or "")
+                        _stopped = bool(_cid2 and app_state.request_stop(_cid2))
+                    except Exception:
+                        _stopped = False
+                    self._send_json({"ok": True, "stopped": _stopped})
+                    return
+                if _bact in ("live", "camera", "screen"):
+                    app_state.bubble_pending = _bact
+                    self._send_json({"ok": True, "queued": _bact})
+                    return
+                self._send_json({"ok": False, "error": "إجراء غير معروف."}, 400)
+                return
+
             if path == "/api/telegram/webhook":
                 # Public sandboxed Telegram Bot webhook (text + FREE voice note transcription, read-only, zero tools)
                 import os as _os
-                from telegram_bot import (
+                from zimil.web.telegram_bot import (
                     extract_telegram_input,
                     get_chat_prefs,
                     handle_bot_command,
                     send_telegram_reply,
                     send_telegram_voice_bytes,
                 )
-                from provider_health import record_provider_call
+                from zimil.providers.provider_health import record_provider_call
                 expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
                 got_sec = str(self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
                 _wg_ok, _wg_err = _telegram_webhook_gate(expected_sec, got_sec, str(self.client_address[0] or ""))
@@ -1744,25 +2594,25 @@ def make_handler(app_state: DoozAppState):
                     return
                 txt_tg = str(parsed_tg["text"])
                 chat_id_tg = str(parsed_tg["chat_id"])
-                # Record 18 (Fahd): voice-dictated lent-phone mode — a voice
+                # Record 18 (the owner): voice-dictated lent-phone mode — a voice
                 # note from ANYWHERE («تلفوني هيكون مع صاحبي، خليه يقدر
                 # يستخدم كذا وكذا بس») wakes ZiMiL for THIS intent, but runs
                 # ONLY after the speaker is proven the owner by voiceprint
                 # (when enrolled); typed text keeps the owner-chat rule. A
                 # proven stranger is refused out loud, never executed.
                 if parsed_tg.get("input_type") == "voice":
-                    from unified_commands import detect_guest_dictation as _detect_gdict
-                    from unified_commands import detect_guest_mode_phrase as _detect_gphrase
+                    from zimil.web.unified_commands import detect_guest_dictation as _detect_gdict
+                    from zimil.web.unified_commands import detect_guest_mode_phrase as _detect_gphrase
 
                     if _detect_gdict(txt_tg) or _detect_gphrase(txt_tg):
-                        from privacy_shield import is_owner_telegram as _is_owner_tg_early
+                        from zimil.core.privacy_shield import is_owner_telegram as _is_owner_tg_early
 
                         _v_dec, _v_score = _verify_owner_voice_b64(
                             app_state, self._canonical_owner_id(), str(parsed_tg.get("audio_b64") or "")
                         )
                         _owner_chat_early = _is_owner_tg_early(chat_id_tg)
                         if _v_dec == "not_owner":
-                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت فهد: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
+                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت المالك: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
                             send_telegram_reply(tok_tg, chat_id_tg, _refuse)
                             self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "refused", "reply": _refuse})
                             return
@@ -1771,7 +2621,7 @@ def make_handler(app_state: DoozAppState):
                             send_telegram_reply(tok_tg, chat_id_tg, _refuse2)
                             self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "unverified", "reply": _refuse2})
                             return
-                        from unified_commands import handle_unified_command as _huc_guest
+                        from zimil.web.unified_commands import handle_unified_command as _huc_guest
 
                         _gres = _huc_guest(
                             txt_tg,
@@ -1800,11 +2650,11 @@ def make_handler(app_state: DoozAppState):
                         "reply": cmd_res["reply"],
                     })
                     return
-                # Fahd directive (bridge record 9): wake gating applies to VOICE ONLY —
+                # the owner directive (bridge record 9): wake gating applies to VOICE ONLY —
                 # any text is answered freely; a voice note wakes ZiMiL ONLY on the
                 # 2 strict phrases («رد يا زميل» / «بقول لك يا زميل»), otherwise silent.
                 if parsed_tg.get("input_type") == "voice":
-                    from wake_intent import evaluate_wake_intent
+                    from zimil.voice.wake_intent import evaluate_wake_intent
                     wv_tg = evaluate_wake_intent(txt_tg)
                     if not wv_tg.get("should_reply"):
                         self._send_json({"ok": True, "ignored": True, "input_type": "voice", "wake": "silenced"})
@@ -1815,23 +2665,23 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "reply": ack_tg, "wake": "ack"})
                         return
                     txt_tg = str(wv_tg.get("command_tail") or txt_tg)[:600]
-                from privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
-                from greeting_engine import format_turn_reply
-                from quota_guard import record_and_check_quota
-                from conversation_memory import (
+                from zimil.core.privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
+                from zimil.voice.greeting_engine import format_turn_reply
+                from zimil.ops.quota_guard import record_and_check_quota
+                from zimil.memory.conversation_memory import (
                     consume_pending_confirmation,
                     get_history,
                     maybe_set_pending_action,
                     save_turn,
                 )
                 tg_is_owner = is_owner_telegram(chat_id_tg)
-                # Passive voice learning (Fahd record 15): the owner's own voice
+                # Passive voice learning (the owner record 15): the owner's own voice
                 # notes quietly teach the voiceprint degree-by-degree from real
                 # conversation — long before the voice lock becomes a primary factor.
                 if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
                     try:
-                        from telegram_bot import convert_audio_to_wav16
-                        from voice_guard import classify_voice_state
+                        from zimil.web.telegram_bot import convert_audio_to_wav16
+                        from zimil.voice.voice_guard import classify_voice_state
 
                         _raw = base64.b64decode(str(parsed_tg["audio_b64"]))
                         _wav = convert_audio_to_wav16(_raw, ".ogg")
@@ -1910,7 +2760,7 @@ def make_handler(app_state: DoozAppState):
                 if parsed_tg.get("input_type") == "voice":
                     reply_tg = f"🎙️ سمعتك: «{txt_tg[:140]}»\n\n{reply_tg}"[:3800]
                 try:
-                    from offline_vault import record_vault_entry
+                    from zimil.memory.offline_vault import record_vault_entry
                     record_vault_entry("telegram_" + parsed_tg.get("input_type", "text"), txt_tg, reply_tg, source=src_tg, vault_path=app_state.memory.db_path.parent / "learning_vault.jsonl")
                 except Exception:
                     pass
@@ -1968,9 +2818,9 @@ def make_handler(app_state: DoozAppState):
                         return
                     bucket.append(now_ts)
                     _GUEST_RATE_BUCKETS[client_ip] = bucket
-                from privacy_shield import enforce_public_privacy, guard_identity_reply
-                from greeting_engine import format_turn_reply
-                from quota_guard import record_and_check_quota
+                from zimil.core.privacy_shield import enforce_public_privacy, guard_identity_reply
+                from zimil.voice.greeting_engine import format_turn_reply
+                from zimil.ops.quota_guard import record_and_check_quota
                 guarded_g = guard_identity_reply(msg, client_ip, app_state.memory.db_path, is_owner=False)
                 if guarded_g is not None:
                     self._send_json({"ok": True, "reply": guarded_g, "source": "privacy-shield", "latency_ms": 0})
@@ -1999,7 +2849,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/register":
-                # Record 18 (Fahd): the user registers HIMSELF with his own
+                # Record 18 (the owner): the user registers HIMSELF with his own
                 # email + password — the owner no longer creates accounts
                 # one by one. When SMTP is configured on the server, the
                 # inbox must be proven with the emailed code before any
@@ -2031,7 +2881,7 @@ def make_handler(app_state: DoozAppState):
                     except ValueError:
                         _mail_sent = False
                     if not _mail_sent:
-                        # Record 31 (Fahd): never silently strand the user at a
+                        # Record 31 (the owner): never silently strand the user at a
                         # code prompt for a code that never arrived. The
                         # account stays pending-unverified; resend works once
                         # SMTP is fixed via `dooz key`.
@@ -2039,7 +2889,7 @@ def make_handler(app_state: DoozAppState):
                         return
                     self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
                     return
-                # Record 31 (Fahd): NO silent unconfirmed accounts. Without
+                # Record 31 (the owner): NO silent unconfirmed accounts. Without
                 # SMTP no code can arrive, so the account stays pending and
                 # NO session is issued — it activates once SMTP is set via
                 # `dooz key` and the emailed code is verified (resend works
@@ -2157,7 +3007,6 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/auth/login":
                 # Support username/password accounts AND legacy DOOZ_ACCESS_TOKEN login.
-                import auth as _auth_mod
                 _client_ip = str(self.client_address[0] or "unknown")
                 if body.get("username") or body.get("password"):
                     _uname_key = "user:" + str(body.get("username") or "").strip().lower()
@@ -2242,8 +3091,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/owner/phrase":
-                # Owner recognition from a NEW device via the small secret phrase (Fahd directive).
-                import auth as _auth_mod
+                # Owner recognition from a NEW device via the small secret phrase (the owner directive).
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد."}, 409)
                     return
@@ -2266,7 +3114,7 @@ def make_handler(app_state: DoozAppState):
                 if not owner_row:
                     self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
                     return
-                # Camera-first (Fahd): once the owner's face is enrolled, the phrase
+                # Camera-first (the owner): once the owner's face is enrolled, the phrase
                 # alone no longer opens owner mode — a live camera-marked challenge is required.
                 _bio_tok = str(body.get("biometric_token") or "")
                 _bio_ok, _bio_err = self._check_biometric_token(str(owner_row["id"]), _bio_tok, "owner_on")
@@ -2385,7 +3233,7 @@ def make_handler(app_state: DoozAppState):
                     _vbefore = app_state.voice.training_status(_oid)
                     if _vbefore.get("ready") and _vset.get("lock_enabled"):
                         _vr = app_state.voice.verify(_feats, owner_id=_oid)
-                        # Fahd record 16: once the FACE has passed live, the gate
+                        # the owner record 16: once the FACE has passed live, the gate
                         # stays with him on voice (noise/other voices around him):
                         # he gets more voice retries to bring the mic closer and
                         # re-speak — the challenge TTL still bounds brute force.
@@ -2805,6 +3653,44 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": str(exc)}, 400)
                 return
 
+            if path == "/api/memory/edit":
+                # Record 32g: memory mirror — owner edits a saved lesson.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تعديل الذاكرة للمالك فقط."}, 403)
+                    return
+                try:
+                    _lid = int(body.get("id") or 0)
+                except (TypeError, ValueError):
+                    _lid = 0
+                if not _lid:
+                    self._send_json({"ok": False, "error": "رقم الدرس غير صالح."}, 400)
+                    return
+                _upd = app_state.memory.update_lesson(
+                    _lid,
+                    title=body.get("title"),
+                    root_cause=body.get("root_cause"),
+                    fix=body.get("fix"),
+                    tags=body.get("tags"),
+                )
+                self._send_json({"ok": bool(_upd), "lesson": _upd})
+                return
+
+            if path == "/api/memory/delete":
+                # Record 32g: memory mirror — owner deletes a saved lesson.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "حذف الذاكرة للمالك فقط."}, 403)
+                    return
+                try:
+                    _dlisted = int(body.get("id") or 0)
+                except (TypeError, ValueError):
+                    _dlisted = 0
+                if not _dlisted:
+                    self._send_json({"ok": False, "error": "رقم الدرس غير صالح."}, 400)
+                    return
+                _del = app_state.memory.delete_lesson(_dlisted)
+                self._send_json({"ok": bool(_del)})
+                return
+
             if path == "/api/memory/verify":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "اعتماد الدروس متاح للمالك فقط."}, 403)
@@ -2861,6 +3747,36 @@ def make_handler(app_state: DoozAppState):
                         "tags": app_state.memory.list_tags(),
                     }
                 )
+                return
+
+            # Record 38: user verdict (صح/غلط) on a suggested spelling
+            # correction. Confirmed corrections become candidate dialect
+            # lessons (owner-auditable); rejections are simply dropped.
+            if path == "/api/corrections/feedback":
+                wrong = " ".join(str(body.get("wrong") or "").split())[:80]
+                right = " ".join(str(body.get("right") or "").split())[:80]
+                confirmed = bool(body.get("confirmed"))
+                if not wrong or not right or wrong == right:
+                    self._send_json({"ok": False, "error": "بيانات التصحيح ناقصة."}, 400)
+                    return
+                saved = False
+                if confirmed:
+                    try:
+                        saved = bool(
+                            app_state.memory.save_lesson(
+                                kind="knowledge",
+                                title=f"تصحيح لغوي مؤكد: «{wrong}» ← «{right}»",
+                                root_cause=f"المستخدم أكّد أن قصده «{right}» من السياق، لا «{wrong}» (Record 38).",
+                                fix=f"افهم «{wrong}» في سياق مشابه على إنها «{right}» — مع الانتباه إن اللهجات المقصودة (عاوز/دلوقتي) ليست أخطاء.",
+                                status="candidate",
+                                source_model="user-correction-feedback",
+                                evidence=f"correction-feedback:{uid}"[:240],
+                                tags="dialect,spelling",
+                            )
+                        )
+                    except Exception:
+                        saved = False
+                self._send_json({"ok": True, "saved": saved})
                 return
 
             if path == "/api/memory/audit":
@@ -2939,6 +3855,16 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 404)
                 return
 
+            if path == "/api/backups/drive/list":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    self._send_json({"ok": True, "items": backup.drive_list_backups()})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
             if path == "/api/backups/drive/upload":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
@@ -2964,6 +3890,98 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 except Exception as exc:
                     self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            if path == "/api/backups/drive/replace-latest":
+                # Record 35 (owner two-button rule): pull the newest Drive
+                # copy and FULLY replace ZiMiL's memory with it (safety
+                # snapshot of the current copy is taken first). Owner only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                try:
+                    res = backup.drive_replace_latest(app_state.memory)
+                    self._send_json({**res, "stats": app_state.memory.stats()})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            if path == "/api/backups/drive/replace-version":
+                # Record 36 (owner Drive versions): pull ONE specific numbered
+                # Drive version and FULLY replace memory with it. Before
+                # replacing, the current server copy is kept as a local
+                # safety snapshot AND (for non-latest versions) uploaded to
+                # Drive as a new numbered version, so rolling back is one
+                # tap. Owner only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                fid = str(body.get("file_id") or "").strip()
+                try:
+                    res = backup.drive_replace_version(app_state.memory, fid)
+                    self._send_json({**res, "stats": app_state.memory.stats()})
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            # Record 38 (owner rule #17 replacement): open ONE Drive version
+            # as an ISOLATED memory branch. The live/latest server memory is
+            # never modified — closing the branch erases it completely.
+            if path == "/api/backups/drive/open-version":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                if getattr(app_state, "active_branch", None):
+                    self._send_json({"ok": False, "error": "فيه فرع مفتوح دلوقتي — ارجع للأحدث الأول (الفرع بيتمسح) وبعدين افتح غيره."}, 409)
+                    return
+                fid = str(body.get("file_id") or "").strip()
+                try:
+                    res = backup.drive_open_branch(fid, base_dir=Path(app_state._main_memory_db).parent)
+                    app_state.open_memory_branch(res)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "branch": app_state.active_branch,
+                            "counts": res.get("counts") or {},
+                            "stats": app_state.memory.stats(),
+                            "note": "النسخة الأحدث على السيرفر كما هي لم تتغير — أنت دلوقتي على الفرع المعزول. «ارجع للأحدث» هيمسح الفرع نهائياً.",
+                        }
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            if path == "/api/backups/drive/branch/close":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                if not getattr(app_state, "active_branch", None):
+                    self._send_json({"ok": False, "error": "مفيش فرع مفتوح — إحنا أصلاً على أحدث نسخة."}, 409)
+                    return
+                try:
+                    res = app_state.close_memory_branch()
+                    self._send_json({**res, "stats": app_state.memory.stats()})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            if path == "/api/backups/drive/branches":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                self._send_json(
+                    {
+                        "ok": True,
+                        "active_branch": getattr(app_state, "active_branch", None),
+                        "branches": backup.list_memory_branches(Path(app_state._main_memory_db).parent),
+                    }
+                )
                 return
 
             if path == "/api/tools/toggle":
@@ -3123,7 +4141,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "فحص الرادار متاح للمالك فقط."}, 403)
                     return
-                from providers_extra import scan_free_models_radar
+                from zimil.providers.providers_extra import scan_free_models_radar
                 known = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
                 scan = scan_free_models_radar(existing_ids=known)
                 cands = []
@@ -3186,7 +4204,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "اختبار النماذج متاح للمالك فقط."}, 403)
                     return
-                from providers_extra import ping_model_quick
+                from zimil.providers.providers_extra import ping_model_quick
                 mid = str(body.get("id") or "").strip()
                 if not mid:
                     self._send_json({"ok": False, "error": "اختر نموذجاً أولاً."}, 400)
@@ -3227,7 +4245,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 try:
                     rec = app_state.suite.add_agent_memory(
-                        agent_id=str(body.get("agent_id") or "bashmodeer"),
+                        agent_id=str(body.get("agent_id") or "captain"),
                         note=str(body.get("note") or ""),
                         kind=str(body.get("kind") or "lesson"),
                         correction=str(body.get("correction") or ""),
@@ -3246,10 +4264,10 @@ def make_handler(app_state: DoozAppState):
                 res_v = app_state.suite.cast_peer_vote(
                     proposal_id=str(body.get("proposal_id") or ""),
                     target_agent=str(body.get("target_agent") or ""),
-                    proposer_agent=str(body.get("proposer_agent") or "modakikko"),
+                    proposer_agent=str(body.get("proposer_agent") or "watcher"),
                     issue=str(body.get("issue") or ""),
                     proposed_fix=str(body.get("proposed_fix") or ""),
-                    voter_agent=str(body.get("voter_agent") or "bashmodeer"),
+                    voter_agent=str(body.get("voter_agent") or "captain"),
                     vote=str(body.get("vote") or "agree"),
                     evidence=str(body.get("evidence") or ""),
                 )
@@ -3398,7 +4416,8 @@ def make_handler(app_state: DoozAppState):
                         label=str(body.get("label") or ""),
                         owner_id=uid,
                     )
-                    self._send_json({"ok": True, "item": rec, "samples": app_state.voice.list_samples(uid)})
+                    _zimil_voiceprint_maybe_notify(app_state, uid)
+                    self._send_json({"ok": True, "item": rec, "samples": app_state.voice.list_samples(uid), "voice_learning": app_state.voice.learning_status(uid)})
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
@@ -3436,8 +4455,58 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "settings": app_state.voice.approve(owner_id=uid)})
                 return
 
+            if path == "/api/digest-reports":
+                # Record 32e: periodic project digest reports — owner only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تقارير المشروع للمالك فقط."}, 403)
+                    return
+                _act = str(body.get("action") or "list")
+                try:
+                    if _act == "list":
+                        _reps = app_state.digests.list_reports(limit=30) if app_state.digests else []
+                        _sched = app_state.digests.get_schedule() if app_state.digests else {}
+                        _pend = app_state.digests.pending_count() if app_state.digests else 0
+                        self._send_json({"ok": True, "reports": _reps, "schedule": _sched, "pending": _pend})
+                    elif _act == "hide":
+                        _row = app_state.digests.hide_report(int(body.get("id") or 0)) if app_state.digests else None
+                        # Record 32f: archiving — a reviewed report becomes a dated memory lesson.
+                        if _row and _row.get("id"):
+                            try:
+                                _lp = digest_lesson_payload(_row)
+                                app_state.memory.save_lesson(
+                                    kind=_lp["kind"],
+                                    title=_lp["title"],
+                                    root_cause=_lp["root_cause"],
+                                    fix=_lp["fix"],
+                                    status="verified",
+                                    source_model="system",
+                                    tags=_lp["tags"],
+                                    plain_summary=_lp["plain_summary"],
+                                )
+                            except Exception:
+                                pass
+                        self._send_json({"ok": bool(_row and _row.get("id")), "report": _row})
+                    elif _act == "schedule":
+                        _sch = app_state.digests.set_schedule(
+                            interval_days=body.get("interval_days"),
+                            hour=body.get("hour"),
+                            minute=body.get("minute"),
+                            next_due=body.get("next_due"),
+                        )
+                        self._send_json({"ok": True, "schedule": _sch})
+                    elif _act == "generate_now":
+                        _row2 = app_state.digest_scheduler.generate_now("manual") if app_state.digest_scheduler else None
+                        self._send_json({"ok": bool(_row2), "report": _row2})
+                    else:
+                        self._send_json({"ok": False, "error": "إجراء غير معروف."}, 400)
+                except ValueError as _ve:
+                    self._send_json({"ok": False, "error": str(_ve)}, 400)
+                except Exception as _ex:
+                    self._send_json({"ok": False, "error": f"تعذر تنفيذ طلب التقرير: {sanitize_output(str(_ex))[:160]}"}, 400)
+                return
+
             if path == "/api/rules":
-                # Record 32: owner standing rules (الظابط place) — owner only.
+                # Record 32: owner standing rules (rules office) — owner only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "مكان القواعد للمالك فقط."}, 403)
                     return
@@ -3465,6 +4534,39 @@ def make_handler(app_state: DoozAppState):
                     elif _act == "delete":
                         _r = app_state.rules.delete(int(body.get("id") or 0))
                         self._send_json({"ok": bool(_r)})
+                    elif _act == "audit":
+                        _rule = app_state.rules.get(int(body.get("id") or 0))
+                        if not _rule:
+                            self._send_json({"ok": False, "error": "القاعدة مش موجودة."}, 404)
+                        else:
+                            self._send_json({"ok": True, "rule": _rule, "evaluation": evaluate_rule_quality(_rule)})
+                    elif _act == "reaffirm":
+                        # Record 35: «خلّي زميل يحفظها تاني» — re-teach the rule into
+                        # verified memory so it is re-memorized with its evaluation.
+                        _rule = app_state.rules.get(int(body.get("id") or 0))
+                        if not _rule:
+                            self._send_json({"ok": False, "error": "القاعدة مش موجودة."}, 404)
+                        else:
+                            _ev = evaluate_rule_quality(_rule)
+                            # Record 39: advance the 7x attestation counter
+                            # (resets automatically on any content edit).
+                            _rule_after = app_state.rules.reaffirm(int(body.get("id") or 0)) or _rule
+                            _ev["attest_count"] = int(_rule_after.get("attest_count") or 0)
+                            _ev["attest_done"] = int(_rule_after.get("attest_done") or 0)
+                            _ev["attest_target"] = 7
+                            app_state.memory.save_lesson(
+                                kind="rule",
+                                title=f"قاعدة مُعاد تأكيدها: {str(_rule.get('title') or '')[:90]}",
+                                root_cause="أعاد المالك تأكيد القاعدة من مكتب القواعد — زميل يعيد حفظها وتثبيتها في ذاكرته الموثقة.",
+                                fix=str(_rule.get("body") or "")[:800],
+                                status="verified",
+                                source_model="owner_reaffirm",
+                                confidence=max(0.5, min(1.0, float(_ev.get("confidence_pct") or 70) / 100.0)),
+                                evidence=f"rule:{_rule.get('id')}",
+                                tags=f"rule-reaffirm,{_rule.get('category') or ''}",
+                                plain_summary=str(_rule.get("body") or "")[:300],
+                            )
+                            self._send_json({"ok": True, "evaluation": _ev})
                     elif _act == "suggest":
                         self._send_json({"ok": True, "category": suggest_category(str(body.get("body") or ""))})
                     else:
@@ -3648,6 +4750,34 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 500)
                 return
 
+            if path == "/api/owner/sandbox-credentials":
+                # Record 39: ephemeral sandbox credentials — owner only.
+                # Actions: list (no secrets ever) / set (supply secret for a
+                # pending request) / wipe (destroy without using).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "أسرار صناديق الرمل للمالك فقط."}, 403)
+                    return
+                from zimil.ops.sandbox_profiles import (
+                    list_profiles as _sb_profiles,
+                    public_requests as _sb_requests,
+                    set_credential as _sb_set,
+                    wipe_credential as _sb_wipe,
+                )
+
+                _act = str(body.get("action") or "list")
+                try:
+                    if _act == "set":
+                        _ok = _sb_set(str(body.get("request_id") or ""), str(body.get("secret") or ""))
+                        self._send_json({"ok": _ok, "message": "اتخزن مؤقتاً وهيُستخدم مرة واحدة في المعمل ثم يُمحى كاملاً." if _ok else "الطلب مش موجود أو حالته مش pending."})
+                    elif _act == "wipe":
+                        _ok = _sb_wipe(str(body.get("request_id") or ""))
+                        self._send_json({"ok": _ok})
+                    else:
+                        self._send_json({"ok": True, "requests": _sb_requests(), "profiles": _sb_profiles()})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 500)
+                return
+
             if path == "/api/chat/stop":
                 # Record 32c: stop the running generation in this chat (handler checkpoints it).
                 _cid = str(body.get("chat_id") or "").strip()
@@ -3728,7 +4858,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "تثبيت الأدوات من الكتالوج للمالك فقط."}, 403)
                     return
                 try:
-                    from tool_catalog import build_catalog as _bc
+                    from zimil.studio.tool_catalog import build_catalog as _bc
 
                     _tid = str(body.get("tool_id") or body.get("id") or "").strip()
                     _cat = _bc(app_state.registry.list_tools())
@@ -3777,7 +4907,7 @@ def make_handler(app_state: DoozAppState):
                         _cap = 4_000_000 if str(_m.get("kind")) == "video" else 2_000_000
                         if str(_m.get("kind")) in ("image", "video") and len(_vision_parts) < 2 and _media_path.stat().st_size <= _cap:
                             try:
-                                from providers_extra import analyze_media_gemini
+                                from zimil.providers.providers_extra import analyze_media_gemini
 
                                 _ans = analyze_media_gemini(
                                     "ده مرفق في شكوى مستخدم على رد ذكاء اصطناعي. صِف بدقة بالعربية: إيه اللي ظاهر، وفين الغلط أو المشكلة بالظبط؟",
@@ -3835,7 +4965,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "كتالوج الأدوات الكامل متاح للمالك فقط."}, 403)
                     return
                 try:
-                    from tool_catalog import build_catalog
+                    from zimil.studio.tool_catalog import build_catalog
 
                     self._send_json({"ok": True, "catalog": build_catalog(app_state.registry.list_tools())})
                 except Exception as exc:
@@ -3848,7 +4978,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 res_a = record_agent_attempt(
                     app_state.memory.db_path,
-                    str(body.get("agent_id") or "bashmodeer"),
+                    str(body.get("agent_id") or "captain"),
                     bool(body.get("ok_first_try", True)),
                     int(body.get("attempts") or 1),
                     str(body.get("task_kind") or "general"),
@@ -3962,7 +5092,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تثبيت المهارات متاح للمالك فقط."}, 403)
                     return
-                from providers_extra import inspect_and_install_github_skill, list_installed_skills
+                from zimil.providers.providers_extra import inspect_and_install_github_skill, list_installed_skills
                 repo_str = str(body.get("repo") or "").strip()
                 res_sk = inspect_and_install_github_skill(repo_str, skills_dir=config.SKILLS_DIR)
                 self._send_json({**res_sk, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if res_sk.get("ok") else 400)
@@ -3972,7 +5102,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "إدارة المهارات متاحة للمالك فقط."}, 403)
                     return
-                from providers_extra import list_installed_skills, set_skill_enabled
+                from zimil.providers.providers_extra import list_installed_skills, set_skill_enabled
                 ok_t = set_skill_enabled(str(body.get("id") or ""), bool(body.get("enabled", True)), skills_dir=config.SKILLS_DIR)
                 self._send_json({"ok": ok_t, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if ok_t else 404)
                 return
@@ -3981,13 +5111,13 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "حذف المهارات متاح للمالك فقط."}, 403)
                     return
-                from providers_extra import delete_installed_skill, list_installed_skills
+                from zimil.providers.providers_extra import delete_installed_skill, list_installed_skills
                 ok_d = delete_installed_skill(str(body.get("id") or ""), skills_dir=config.SKILLS_DIR)
                 self._send_json({"ok": ok_d, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if ok_d else 404)
                 return
 
             if path == "/api/image/generate":
-                from providers_extra import generate_image_cloudflare
+                from zimil.providers.providers_extra import generate_image_cloudflare
                 prompt_img = str(body.get("prompt") or "").strip()
                 if not prompt_img:
                     self._send_json({"ok": False, "error": "اكتب وصف الصورة المطلوبة أولاً."}, 400)
@@ -4025,7 +5155,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/media/analyze":
-                from providers_extra import analyze_media_gemini
+                from zimil.providers.providers_extra import analyze_media_gemini
                 prompt_m = str(body.get("prompt") or "حلّل هذا المرفق بدقة وبالعربية.").strip()
                 youtube_url = str(body.get("youtube_url") or "").strip()
                 mime_type = str(body.get("mime_type") or "").strip()
@@ -4128,12 +5258,95 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": str(exc)}, 400)
                 return
 
+            # Record 37: owner's full self-inspection + security scan buttons.
+            if path == "/api/self-inspect":
+                if not is_owner:
+                    self._send_json({"error": "فحص كود زميل نفسه متاح للمالك فقط."}, 403)
+                    return
+                from zimil.ops.inspect_security import run_self_inspect
+
+                self._send_json(run_self_inspect())
+                return
+
+            # Record 38: safe cleanup after inspection (regenerable caches
+            # only; source files are never touched automatically).
+            if path == "/api/faults":
+                # Record 38 faults place (owner-only): grouped by similar
+                # use; a fix proceeds ONLY after the owner's approval here.
+                if not is_owner:
+                    self._send_json({"error": "مكان الأعطال متاح للمالك فقط."}, 403)
+                    return
+                from zimil.ops import faults as _faults
+
+                _faction = str(body.get("action") or "list")
+                if _faction == "list":
+                    self._send_json(_faults.grouped_faults(status=str(body.get("status") or "") or None))
+                elif _faction == "add":
+                    self._send_json({"ok": True, "fault": _faults.add_fault(
+                        kind=str(body.get("kind") or "system"),
+                        title=str(body.get("title") or ""),
+                        cause=str(body.get("cause") or ""),
+                        solution=str(body.get("solution") or ""),
+                        problem_pct=body.get("problem_pct"),
+                        benefit_pct=body.get("benefit_pct"),
+                        method=str(body.get("method") or ""),
+                        links=body.get("links"),
+                        group=str(body.get("group") or ""),
+                    )})
+                elif _faction == "propose":
+                    _rec = _faults.propose_fix(str(body.get("fault_id") or ""), str(body.get("solution") or ""), str(body.get("method") or ""), body.get("links"))
+                    self._send_json({"ok": _rec is not None, "fault": _rec}, 200 if _rec else 404)
+                elif _faction == "approve":
+                    _rec = _faults.approve_fault(str(body.get("fault_id") or ""))
+                    self._send_json({"ok": _rec is not None, "fault": _rec}, 200 if _rec else 409)
+                elif _faction == "fixed":
+                    _rec = _faults.mark_fixed(str(body.get("fault_id") or ""))
+                    self._send_json({"ok": _rec is not None, "fault": _rec}, 200 if _rec else 409)
+                elif _faction == "dismiss":
+                    _rec = _faults.dismiss_fault(str(body.get("fault_id") or ""))
+                    self._send_json({"ok": _rec is not None, "fault": _rec}, 200 if _rec else 404)
+                else:
+                    self._send_json({"error": f"action غير معروف: {_faction}"}, 400)
+                return
+
+            if path == "/api/self-inspect/cleanup":
+                if not is_owner:
+                    self._send_json({"error": "تنظيف زميل نفسه متاح للمالك فقط."}, 403)
+                    return
+                from zimil.ops.inspect_security import run_cleanup
+
+                self._send_json(run_cleanup(apply=bool(body.get("apply", True))))
+                return
+
+            if path == "/api/security/scan":
+                if not is_owner:
+                    self._send_json({"error": "الفحص الأمني متاح للمالك فقط."}, 403)
+                    return
+                from zimil.ops.inspect_security import run_security_scan
+
+                _scan_res = run_security_scan(auto_fix=bool(body.get("auto_fix", True)))
+                app_state._security_last_run = time.time()
+                app_state._security_last_summary = {
+                    "scanned_at": _scan_res.get("scanned_at"),
+                    "counts": _scan_res.get("counts"),
+                    "verdict": _scan_res.get("verdict"),
+                    "auto_fixed": _scan_res.get("auto_fixed") or [],
+                }
+                self._send_json(_scan_res)
+                return
+
             if path in ("/chat", "/chat/stream"):
                 # Record 32: owner-private chat («أنا وزميلي» / rules) is owner-only.
                 if str(body.get("chat_id") or "").startswith("owner-") and not is_owner:
                     self._send_json({"error": "شاشة «أنا وزميلي» وقواعد المالك خاصة بالمالك فقط."}, 403)
                     return
                 prompt = str(body.get("prompt") or "").strip()
+                # Record 37 (owner rule 18): hide any pasted key/token BEFORE
+                # storage/routing; the reply carries an immediate warning.
+                prompt, _secrets_found = _redact_pasted_secrets(prompt)
+                # Record 38: a user correction is a learnable lesson — record
+                # it (candidate, owner-auditable) before routing the reply.
+                _record_user_correction(app_state, uid, prompt)
                 if not prompt:
                     self._send_json({"error": "الرسالة فارغة."}, 400)
                     return
@@ -4198,6 +5411,9 @@ def make_handler(app_state: DoozAppState):
                         pass
                     try:
                         res = app_state.router.generate(window, prompt, ctx)
+                        if _secrets_found:
+                            res = {**res, "reply": (res.get("reply") or "") + _KEY_WARNING_TEXT}
+                        res = _lift_correction_marker(res)
                         meta = _meta_from_result(res)
                         app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
                         app_state.checkpoints.clear(chat_id)
@@ -4260,17 +5476,35 @@ def make_handler(app_state: DoozAppState):
                 try:
                     _emit("status", {"message": "جاري التحليل والتنفيذ..."})
                     res = app_state.router.generate(window, prompt, ctx, event_cb=_emit2)
+                    if _secrets_found:
+                        res = {**res, "reply": (res.get("reply") or "") + _KEY_WARNING_TEXT}
+                    res = _lift_correction_marker(res)
                     meta = _meta_from_result(res)
-                    # Record 32c: persist the finished reply BEFORE streaming chunks,
-                    # so a net cut mid-stream can never lose a completed answer.
+                    # Record 32c/32d: persist BEFORE streaming so a net cut never
+                    # loses a finished answer; emit voice segments in sync with
+                    # the visible text when the client asked for voice.
                     app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
                     app_state.checkpoints.clear(chat_id)
                     updated_repo, _ = app_state.chats.get_chat_repo(chat_id, uid, urole)
                     if res.get("thinking"):
-                        _emit("thinking", {"text": res["thinking"]})
+                        if not _emit("thinking", {"text": res["thinking"]}):
+                            return
+                    _voice_on = bool(body.get("voice")) if isinstance(body, dict) else False
+                    _segs = split_tts_segments(res["reply"]) if _voice_on else []
+                    _seg_i = 0
+                    _pos = 0
                     for piece in app_state.router.stream_chunks(res):
                         if not _emit("delta", {"text": piece}):
-                            break
+                            return
+                        _pos += len(piece)
+                        while _seg_i < len(_segs) and _segs[_seg_i]["end"] <= _pos:
+                            if not _emit("tts_segment", _segs[_seg_i]):
+                                return
+                            _seg_i += 1
+                    while _seg_i < len(_segs):
+                        if not _emit("tts_segment", _segs[_seg_i]):
+                            return
+                        _seg_i += 1
                     _emit("done", {"reply": res["reply"], "meta": meta, "active_id": chat_id, "github_repo": updated_repo})
                 except GenerationStopped:
                     app_state.checkpoints.save(chat_id=chat_id, user_id=uid, prompt=_cp_base_prompt, steps=_steps_acc2, note="أوقفها المستخدم", status="paused")
@@ -4284,2572 +5518,6 @@ def make_handler(app_state: DoozAppState):
                     _emit("stopped", {"reply": _ptext, "steps": _steps_acc2})
                 finally:
                     app_state._end_gen(chat_id, _gen_ev)
-                return
-
-            self._send_json({"error": f"المسار غير موجود: {path}"}, 404)
-
-        def do_POST(self) -> None:
-            path, query = self._parsed_url()
-            if self._cross_origin_blocked():
-                return
-
-            try:
-                body = self._read_json()
-            except OverflowError as exc:
-                self.close_connection = True
-                self._send_json({"error": str(exc)}, 413)
-                return
-            except ValueError as exc:
-                self.close_connection = True
-                self._send_json({"error": str(exc)}, 400)
-                return
-
-            if path == "/api/telegram/webhook":
-                # Public sandboxed Telegram Bot webhook (text + FREE voice note transcription, read-only, zero tools)
-                import os as _os
-                from telegram_bot import (
-                    extract_telegram_input,
-                    get_chat_prefs,
-                    handle_bot_command,
-                    send_telegram_reply,
-                    send_telegram_voice_bytes,
-                )
-                from provider_health import record_provider_call
-                expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
-                got_sec = str(self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
-                _wg_ok, _wg_err = _telegram_webhook_gate(expected_sec, got_sec, str(self.client_address[0] or ""))
-                if not _wg_ok:
-                    self._send_json({"ok": False, "error": _wg_err}, 403)
-                    return
-                msg_obj = body.get("message") or body.get("edited_message") or {}
-                tok_tg = (_os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
-                parsed_tg = extract_telegram_input(msg_obj, tok_tg)
-                if not parsed_tg.get("ok"):
-                    chat_err = str(parsed_tg.get("chat_id") or "")
-                    err_reply = str(parsed_tg.get("error_reply") or "")
-                    if tok_tg and chat_err and err_reply:
-                        send_telegram_reply(tok_tg, chat_err, err_reply)
-                    self._send_json({"ok": True, "ignored": bool(parsed_tg.get("ignored")), "input_type": parsed_tg.get("input_type", "unknown")})
-                    return
-                txt_tg = str(parsed_tg["text"])
-                chat_id_tg = str(parsed_tg["chat_id"])
-                # Record 18 (Fahd): voice-dictated lent-phone mode — a voice
-                # note from ANYWHERE («تلفوني هيكون مع صاحبي، خليه يقدر
-                # يستخدم كذا وكذا بس») wakes ZiMiL for THIS intent, but runs
-                # ONLY after the speaker is proven the owner by voiceprint
-                # (when enrolled); typed text keeps the owner-chat rule. A
-                # proven stranger is refused out loud, never executed.
-                if parsed_tg.get("input_type") == "voice":
-                    from unified_commands import detect_guest_dictation as _detect_gdict
-                    from unified_commands import detect_guest_mode_phrase as _detect_gphrase
-
-                    if _detect_gdict(txt_tg) or _detect_gphrase(txt_tg):
-                        from privacy_shield import is_owner_telegram as _is_owner_tg_early
-
-                        _v_dec, _v_score = _verify_owner_voice_b64(
-                            app_state, self._canonical_owner_id(), str(parsed_tg.get("audio_b64") or "")
-                        )
-                        _owner_chat_early = _is_owner_tg_early(chat_id_tg)
-                        if _v_dec == "not_owner":
-                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت فهد: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
-                            send_telegram_reply(tok_tg, chat_id_tg, _refuse)
-                            self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "refused", "reply": _refuse})
-                            return
-                        if _v_dec == "unavailable" and not _owner_chat_early:
-                            _refuse2 = "⛔ ما قدرتش أتأكد إن الصوت صوت المالك (بصمة الصوت لسه مش مفعّلة أو الصوت قصير/مش مفهوم) — فعّل «بصمة الوجه + الصوت» في ZiMiL الأول وبعدين ابعت تاني، أو اكتب الأمر من شات المالك."
-                            send_telegram_reply(tok_tg, chat_id_tg, _refuse2)
-                            self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "unverified", "reply": _refuse2})
-                            return
-                        from unified_commands import handle_unified_command as _huc_guest
-
-                        _gres = _huc_guest(
-                            txt_tg,
-                            db_path=app_state.memory.db_path,
-                            channel="telegram",
-                            user_id=chat_id_tg,
-                            is_owner=(_v_dec == "owner") or _owner_chat_early,
-                            voice_verified=True if _v_dec == "owner" else None,
-                        )
-                        _greply = str((_gres or {}).get("reply") or "تم.")
-                        if _v_dec == "owner":
-                            _greply = "🎙️ تم التحقق بالصوت: الصوت صوت المالك ✅\n" + _greply
-                        elif _v_dec == "unavailable":
-                            _greply = "⚠️ ملحوظة: بصمة الصوت لسه مش مفعّلة على السيرفر — نفّذت بناءً على شات المالك. فعّل بصمة صوتك في ZiMiL لتأكيد إضافي بالصوت قبل أي تنفيذ عن بُعد.\n" + _greply
-                        send_telegram_reply(tok_tg, chat_id_tg, _greply)
-                        self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": _v_dec, "reply": _greply})
-                        return
-                cmd_res = handle_bot_command(txt_tg, chat_id_tg, app_state.memory.db_path)
-                if cmd_res is not None:
-                    send_telegram_reply(tok_tg, chat_id_tg, cmd_res["reply"])
-                    self._send_json({
-                        "ok": True,
-                        "chat_id": chat_id_tg,
-                        "input_type": "command",
-                        "command": cmd_res["command"],
-                        "reply": cmd_res["reply"],
-                    })
-                    return
-                # Fahd directive (bridge record 9): wake gating applies to VOICE ONLY —
-                # any text is answered freely; a voice note wakes ZiMiL ONLY on the
-                # 2 strict phrases («رد يا زميل» / «بقول لك يا زميل»), otherwise silent.
-                if parsed_tg.get("input_type") == "voice":
-                    from wake_intent import evaluate_wake_intent
-                    wv_tg = evaluate_wake_intent(txt_tg)
-                    if not wv_tg.get("should_reply"):
-                        self._send_json({"ok": True, "ignored": True, "input_type": "voice", "wake": "silenced"})
-                        return
-                    if wv_tg.get("mode") == "ack":
-                        ack_tg = str(wv_tg.get("ack_reply") or "سامعك، أمرك.")
-                        send_telegram_reply(tok_tg, chat_id_tg, ack_tg)
-                        self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "reply": ack_tg, "wake": "ack"})
-                        return
-                    txt_tg = str(wv_tg.get("command_tail") or txt_tg)[:600]
-                from privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
-                from greeting_engine import format_turn_reply
-                from quota_guard import record_and_check_quota
-                from conversation_memory import (
-                    consume_pending_confirmation,
-                    get_history,
-                    maybe_set_pending_action,
-                    save_turn,
-                )
-                tg_is_owner = is_owner_telegram(chat_id_tg)
-                # Passive voice learning (Fahd record 15): the owner's own voice
-                # notes quietly teach the voiceprint degree-by-degree from real
-                # conversation — long before the voice lock becomes a primary factor.
-                if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
-                    try:
-                        from telegram_bot import convert_audio_to_wav16
-                        from voice_guard import classify_voice_state
-
-                        _raw = base64.b64decode(str(parsed_tg["audio_b64"]))
-                        _wav = convert_audio_to_wav16(_raw, ".ogg")
-                        if _wav:
-                            _feats = extract_wav_features(_wav)
-                            if float(_feats.get("duration_s") or 0.0) >= 1.2:
-                                _mood = str((classify_voice_state(_feats) or {}).get("state") or "normal")
-                                if _mood not in ("normal", "tired", "happy", "calm", "loud"):
-                                    _mood = "normal"
-                                app_state.voice.enroll(
-                                    _feats, mood=_mood, label="محادثة صوتية",
-                                    owner_id=self._canonical_owner_id(),
-                                )
-                    except Exception:
-                        pass
-                # Handle yes/start/cancel confirmations against the previous turn (e.g. "افتح كاميرا" -> "ابدا")
-                conf_tg = consume_pending_confirmation(app_state.memory.db_path, chat_id_tg, txt_tg)
-                if conf_tg is not None:
-                    rep_cf = enforce_public_privacy(conf_tg["reply"], is_owner=tg_is_owner)
-                    save_turn(app_state.memory.db_path, chat_id_tg, "user", txt_tg)
-                    save_turn(app_state.memory.db_path, chat_id_tg, "assistant", rep_cf)
-                    send_telegram_reply(tok_tg, chat_id_tg, rep_cf)
-                    self._send_json({
-                        "ok": True,
-                        "chat_id": chat_id_tg,
-                        "input_type": parsed_tg.get("input_type", "text"),
-                        "reply": rep_cf,
-                        "source": "pending-confirm",
-                    })
-                    return
-                guarded_tg = guard_identity_reply(txt_tg, chat_id_tg, app_state.memory.db_path, is_owner=tg_is_owner)
-                if guarded_tg is not None:
-                    send_telegram_reply(tok_tg, chat_id_tg, guarded_tg)
-                    self._send_json({
-                        "ok": True,
-                        "chat_id": chat_id_tg,
-                        "input_type": parsed_tg.get("input_type", "text"),
-                        "reply": guarded_tg,
-                        "source": "privacy-shield",
-                    })
-                    return
-                now_ts = time.time()
-                bkey = f"tg:{chat_id_tg}"
-                with _GUEST_RATE_LOCK:
-                    bucket = [t for t in _GUEST_RATE_BUCKETS.get(bkey, []) if now_ts - t < 60.0]
-                    if len(bucket) >= 12:
-                        self._send_json({"ok": True, "rate_limited": True})
-                        return
-                    bucket.append(now_ts)
-                    _GUEST_RATE_BUCKETS[bkey] = bucket
-                q_info = record_and_check_quota(app_state.memory.db_path, bkey, "messages")
-                turn_idx = max(0, q_info["used"] - 1)
-                t0_tg = time.time()
-                tg_ctx = ToolContext(
-                    source="web" if tg_is_owner else "guest",
-                    allow_write=False,
-                    memory_api=app_state.memory if tg_is_owner else None,
-                    chats_api=None,
-                    session_repo="",
-                    user_id="owner" if tg_is_owner else bkey,
-                    user_role="owner" if tg_is_owner else "user",
-                    assistant_name=app_state.auth.assistant_name("owner") if tg_is_owner else "",
-                )
-                tg_msgs = get_history(app_state.memory.db_path, chat_id_tg, limit=8) + [{"role": "user", "content": txt_tg}]
-                res_tg = app_state.router.generate(tg_msgs, txt_tg, tg_ctx, allow_cache=True)
-                ms_tg = int((time.time() - t0_tg) * 1000)
-                src_tg = str(res_tg.get("source") or res_tg.get("model") or "local").split(":")[0]
-                record_provider_call(app_state.memory.db_path, src_tg, ok=True, latency_ms=ms_tg)
-                reply_tg = format_turn_reply(txt_tg, str(res_tg.get("reply") or ""), turn_index=turn_idx, seed=bkey)
-                reply_tg = enforce_public_privacy(reply_tg, is_owner=tg_is_owner)[:3800]
-                save_turn(app_state.memory.db_path, chat_id_tg, "user", txt_tg)
-                save_turn(app_state.memory.db_path, chat_id_tg, "assistant", reply_tg)
-                maybe_set_pending_action(app_state.memory.db_path, chat_id_tg, txt_tg, reply_tg)
-                if q_info["warning"]:
-                    reply_tg = (reply_tg + "\n\n" + q_info["warning"])[:3800]
-                if parsed_tg.get("input_type") == "voice":
-                    reply_tg = f"🎙️ سمعتك: «{txt_tg[:140]}»\n\n{reply_tg}"[:3800]
-                try:
-                    from offline_vault import record_vault_entry
-                    record_vault_entry("telegram_" + parsed_tg.get("input_type", "text"), txt_tg, reply_tg, source=src_tg, vault_path=app_state.memory.db_path.parent / "learning_vault.jsonl")
-                except Exception:
-                    pass
-                prefs_tg = get_chat_prefs(app_state.memory.db_path, chat_id_tg)
-                sent_voice_tg = False
-                if tg_is_owner and prefs_tg["voice_reply"] and reply_tg and len(reply_tg) <= 600:
-                    try:
-                        cfg_tts = app_state.runtime_cfg.get()
-                        audio_tg, mime_tg, _meta_tg = synthesize_tts_gemini(
-                            text=reply_tg,
-                            model_id=str(cfg_tts.get("tts_model") or "").strip() or None,
-                            voice=str(cfg_tts.get("tts_voice") or "").strip() or None,
-                            style_key=str(cfg_tts.get("tts_style") or "msa_modern").strip(),
-                        )
-                        if audio_tg:
-                            sent_voice_tg = send_telegram_voice_bytes(
-                                tok_tg, chat_id_tg, audio_tg,
-                                filename="zimil_reply.wav", mime_type=mime_tg,
-                            )
-                    except Exception:
-                        sent_voice_tg = False
-                if not sent_voice_tg:
-                    send_telegram_reply(tok_tg, chat_id_tg, reply_tg)
-                self._send_json({
-                    "ok": True,
-                    "chat_id": chat_id_tg,
-                    "input_type": parsed_tg.get("input_type", "text"),
-                    "stt": parsed_tg.get("stt", "none"),
-                    "voice_reply_pref": prefs_tg["voice_reply"],
-                    "voice_sent": sent_voice_tg,
-                    "reply": reply_tg,
-                    "source": str(res_tg.get("source") or res_tg.get("model") or "local"),
-                })
-                return
-
-            if path == "/api/guest/chat":
-                # Sandboxed read-only Guest Widget API (for external sites like Dooz Fix Phone on Cloudflare).
-                # Publicly callable (no owner cookie needed), ZERO tools, zero file/repo/env access,
-                # strict per-IP rate limit (default 12 rpm) & 600-char prompt cap.
-                msg = str(body.get("message") or "").strip()
-                if not msg:
-                    self._send_json({"ok": False, "error": "اكتب سؤالك أولاً."}, 400)
-                    return
-                if len(msg) > 600:
-                    self._send_json({"ok": False, "error": "الرسالة طويلة جداً للضيف (الحد 600 حرف)."}, 400)
-                    return
-                client_ip = self._trusted_client_ip() or "anon"
-                import os as _os
-                rpm = max(3, min(60, int(_os.environ.get("DOOZ_GUEST_RPM") or "12")))
-                now_ts = time.time()
-                with _GUEST_RATE_LOCK:
-                    bucket = [t for t in _GUEST_RATE_BUCKETS.get(client_ip, []) if now_ts - t < 60.0]
-                    if len(bucket) >= rpm:
-                        self._send_json({"ok": False, "error": "تجاوزت الحد المؤقت للزوار — انتظر دقيقة وجرب تاني."}, 429)
-                        return
-                    bucket.append(now_ts)
-                    _GUEST_RATE_BUCKETS[client_ip] = bucket
-                from privacy_shield import enforce_public_privacy, guard_identity_reply
-                from greeting_engine import format_turn_reply
-                from quota_guard import record_and_check_quota
-                guarded_g = guard_identity_reply(msg, client_ip, app_state.memory.db_path, is_owner=False)
-                if guarded_g is not None:
-                    self._send_json({"ok": True, "reply": guarded_g, "source": "privacy-shield", "latency_ms": 0})
-                    return
-                qg = record_and_check_quota(app_state.memory.db_path, f"guest:{client_ip}", "messages")
-                guest_ctx = ToolContext(
-                    source="guest",
-                    allow_write=False,
-                    memory_api=None,
-                    chats_api=None,
-                    session_repo="",
-                    user_id="guest-widget",
-                    user_role="user",
-                )
-                res_g = app_state.router.generate([{"role": "user", "content": msg}], msg, guest_ctx, allow_cache=True)
-                g_reply = format_turn_reply(msg, str(res_g.get("reply") or ""), turn_index=max(0, qg["used"] - 1), seed=client_ip)
-                g_reply = enforce_public_privacy(g_reply, is_owner=False)
-                if qg["warning"]:
-                    g_reply += "\n\n" + qg["warning"]
-                self._send_json({
-                    "ok": True,
-                    "reply": g_reply,
-                    "source": str(res_g.get("source") or res_g.get("model") or "guest"),
-                    "latency_ms": int(res_g.get("latency_ms") or 0),
-                })
-                return
-
-            if path == "/api/auth/register":
-                # Record 18 (Fahd): the user registers HIMSELF with his own
-                # email + password — the owner no longer creates accounts
-                # one by one. When SMTP is configured on the server, the
-                # inbox must be proven with the emailed code before any
-                # session exists (Record 31: also without SMTP — the account
-                # stays pending, no session, until SMTP is set + verified).
-                if not app_state.auth.has_owner():
-                    self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
-                    return
-                if body.get("accept_terms") is not True:
-                    self._send_json({"ok": False, "error": "لازم توافق على شروط الاستخدام علشان تكمل التسجيل."}, 400)
-                    return
-                try:
-                    _reg_user = app_state.auth.create_self_user(
-                        str(body.get("email") or ""), str(body.get("password") or "")
-                    )
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                if _smtp_configured():
-                    _mail_sent = False
-                    try:
-                        _reg_code = app_state.auth.issue_email_code(_reg_user["email"], "register")
-                        _mail_sent = _zimil_send_smtp_email(
-                            _reg_user["email"],
-                            "ZiMiL — كود تأكيد حسابك",
-                            f"كود تأكيد حسابك في ZiMiL هو: {_reg_code}\n"
-                            "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
-                        )
-                    except ValueError:
-                        _mail_sent = False
-                    if not _mail_sent:
-                        # Record 31 (Fahd): never silently strand the user at a
-                        # code prompt for a code that never arrived. The
-                        # account stays pending-unverified; resend works once
-                        # SMTP is fixed via `dooz key`.
-                        self._send_json({"ok": False, "error": "الحساب اتعمل لكن تعذّر إرسال كود التأكيد إلى إيميلك — تأكد من ضبط SMTP على السيرفر بأمر (dooz key) في Termux ثم اطلب كوداً جديداً من زر «إعادة إرسال الكود». لن يتم أي تسجيل دخول قبل تأكيد الإيميل بالكود.", "mail_sent": False, "email": _reg_user["email"]}, 503)
-                        return
-                    self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
-                    return
-                # Record 31 (Fahd): NO silent unconfirmed accounts. Without
-                # SMTP no code can arrive, so the account stays pending and
-                # NO session is issued — it activates once SMTP is set via
-                # `dooz key` and the emailed code is verified (resend works
-                # then). Login is gated for unverified emails in auth.py.
-                self._send_json({"ok": False, "error": "الحساب اتعمل لكن سيرفر الإيميل (SMTP) مش مضبوط على السيرفر بعد، فمفيش كود تأكيد هيوصلك دلوقتي. من فضلك كلّم الإدارة تضبط SMTP بأمر (dooz key) في Termux، وبعدين اطلب كود جديد من زر «ابعت تاني» — الحساب هيتفعّل فوراً أول ما تكتب الكود. لن يتم أي تسجيل دخول قبل تأكيد الإيميل.", "mail_sent": False, "email": _reg_user["email"]}, 503)
-                return
-
-            if path == "/api/auth/verify-email":
-                _ver_email = str(body.get("email") or "")
-                if app_state.auth.verify_email_code(_ver_email, str(body.get("code") or ""), "register"):
-                    _ver_user = app_state.auth.confirm_user_email(_ver_email)
-                    if not _ver_user:
-                        self._send_json({"ok": False, "error": "الحساب مش موجود."}, 404)
-                        return
-                    _ver_token = app_state.auth.create_session_for_user(_ver_user["id"])
-                    self._send_json(
-                        {"ok": True, "user": {"id": _ver_user["id"], "username": _ver_user["username"], "display_name": _ver_user["display_name"], "role": _ver_user["role"], "email": _ver_user["email"], "email_verified": True}, "message": "✅ إيميلك اتأكد — أهلاً بيك في ZiMiL."},
-                        extra_cookies=[self._session_cookie_header(_ver_token)],
-                    )
-                    return
-                self._send_json({"ok": False, "error": "الكود غلط أو انتهى (10 دقائق/3 محاولات) — اطلب كود جديد."}, 400)
-                return
-
-            if path in ("/api/auth/resend-code", "/api/auth/password-reset"):
-                # Record 18: code delivery for register/reset — always a
-                # generic {"ok": true} so nobody can probe which emails exist.
-                _rc_purpose = "reset" if path == "/api/auth/password-reset" else "register"
-                _rc_email = str(body.get("email") or "")
-                if _rc_purpose == "reset":
-                    _rc_user = app_state.auth.user_by_email(_rc_email)
-                    _rc_role = ""
-                    if _rc_user:
-                        try:
-                            _rc_role = str(_rc_user.get("role") or "")  # type: ignore[attr-defined]
-                        except Exception:
-                            try:
-                                _rc_role = str(_rc_user["role"] or "")  # type: ignore[index]
-                            except Exception:
-                                _rc_role = ""
-                    if _rc_role == "owner" and _rc_email.strip().lower() != _owner_reset_email():
-                        self._send_json({"ok": False, "error": "استرداد كلمة مرور حساب المالك يتم فقط عبر إيميل المالك المعتمد المعرّف على السيرفر."}, 403)
-                        return
-                if not _smtp_configured():
-                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
-                    return
-                if app_state.auth.user_by_email(_rc_email):
-                    try:
-                        _rc_code = app_state.auth.issue_email_code(_rc_email, _rc_purpose)
-                        if _rc_purpose == "reset":
-                            _zimil_send_smtp_email(
-                                _rc_email.strip().lower(),
-                                "ZiMiL — كود استرداد كلمة المرور",
-                                f"كود استرداد كلمة مرور حسابك في ZiMiL هو: {_rc_code}\n"
-                                "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش الاسترداد، تجاهل الرسالة وغيّر كلمة مرور بريدك لو حد غيرك طلبه.",
-                            )
-                        else:
-                            _zimil_send_smtp_email(
-                                _rc_email.strip().lower(),
-                                "ZiMiL — كود تأكيد حسابك",
-                                f"كود تأكيد حسابك في ZiMiL هو: {_rc_code}\n"
-                                "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
-                            )
-                    except ValueError:
-                        pass  # resend cooldown — stay generic
-                    except Exception:
-                        pass
-                self._send_json({"ok": True})
-                return
-
-            if path == "/api/auth/password-reset/confirm":
-                _rp_email = str(body.get("email") or "")
-                try:
-                    _rp_ok = app_state.auth.reset_user_password_by_code(
-                        _rp_email, str(body.get("code") or ""), str(body.get("password") or "")
-                    )
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                if not _rp_ok:
-                    self._send_json({"ok": False, "error": "الكود غلط أو انتهى — اطلب كود استرداد جديد."}, 400)
-                    return
-                _rp_user = app_state.auth.user_by_email(_rp_email)
-                _rp_payload = {"ok": True, "message": "✅ كلمة المرور اتغيّرت — أهلاً بيك من جديد."}
-                if _rp_user:
-                    _rp_token = app_state.auth.create_session_for_user(_rp_user["id"])
-                    self._send_json(_rp_payload, extra_cookies=[self._session_cookie_header(_rp_token)])
-                    return
-                self._send_json(_rp_payload)
-                return
-
-            if path == "/api/auth/setup":
-                if app_state.auth.has_owner():
-                    self._send_json({"ok": False, "error": "تم إعداد حساب المالك بالفعل."}, 409)
-                    return
-                if not self._is_local_or_authed():
-                    self._send_json({"ok": False, "error": "إعداد حساب المالك لأول مرة مسموح من الجهاز المحلي فقط."}, 403)
-                    return
-                try:
-                    owner = app_state.auth.setup_owner(
-                        str(body.get("username") or ""),
-                        str(body.get("password") or ""),
-                        str(body.get("display_name") or ""),
-                    )
-                    token = app_state.auth.create_session_for_user(owner["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS)
-                    app_state.auth.bind_owner_device(self._owner_device_fp())
-                    self._send_json(
-                        {"ok": True, "user": owner, "is_owner": True},
-                        extra_cookies=[self._session_cookie_header(token)],
-                    )
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                except PermissionError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 409)
-                return
-
-            if path == "/api/auth/login":
-                # Support username/password accounts AND legacy DOOZ_ACCESS_TOKEN login.
-                import auth as _auth_mod
-                _client_ip = str(self.client_address[0] or "unknown")
-                if body.get("username") or body.get("password"):
-                    _uname_key = "user:" + str(body.get("username") or "").strip().lower()
-                    _ip_key = "ipuser:" + _client_ip
-                    if app_state.auth.login_locked(_uname_key) or app_state.auth.login_locked(_ip_key, max_failures=15):
-                        self._send_json(
-                            {"ok": False, "error": "تم إيقاف تسجيل الدخول مؤقتاً بعد محاولات فاشلة متتالية — حاول بعد دقائق قليلة."},
-                            429,
-                        )
-                        return
-                    try:
-                        res = app_state.auth.authenticate(
-                            str(body.get("username") or ""),
-                            str(body.get("password") or ""),
-                        )
-                    except ValueError:
-                        # Record 31: correct password but the inbox was never
-                        # verified — guide to code confirmation, no lockout hit.
-                        self._send_json({"ok": False, "needs_verification": True, "email": str(body.get("username") or "").strip().lower(), "error": "الحساب لسه مش متفعل — أكّد إيميلك بكود التأكيد الأول (خانة «إنشاء حساب جديد» ← اكتب الكود)، أو اطلب كود جديد من «ابعت تاني» بعد ضبط SMTP."})
-                        return
-                    if not res:
-                        app_state.auth.record_login_failure(_uname_key)
-                        app_state.auth.record_login_failure(_ip_key)
-                        self._send_json({"ok": False, "error": "بيانات الدخول غير صحيحة."}, 401)
-                        return
-                    app_state.auth.record_login_success(_uname_key)
-                    app_state.auth.record_login_success(_ip_key)
-                    token, user = res
-                    if user.get("role") == "user" and not user.get("email_verified") and _smtp_configured():
-                        # Record 18: account created by email but not yet proven
-                        # — no session until the emailed code is confirmed.
-                        self._send_json({"ok": False, "needs_verification": True, "email": user.get("email") or "", "error": "أكّد إيميلك بالكود اللي وصلّك على بريدك الأول (خانة «حساب جديد بالإيميل» ← تأكيد الكود)، أو اطلب كود جديد."})
-                        return
-                    if user.get("role") == "owner":
-                        app_state.auth.bind_owner_device(self._owner_device_fp())
-                    self._send_json(
-                        {"ok": True, "user": user, "is_owner": user["role"] == "owner"},
-                        extra_cookies=[self._session_cookie_header(token)],
-                    )
-                    return
-
-                required = config.get_access_token()
-                if not required:
-                    if app_state.auth.has_owner():
-                        self._send_json({"ok": False, "error": "أدخل اسم المستخدم وكلمة المرور."}, 400)
-                        return
-                    self._send_json({"ok": True, "auth_enabled": False})
-                    return
-                _token_key = "ip:" + _client_ip
-                if app_state.auth.login_locked(_token_key):
-                    self._send_json(
-                        {"ok": False, "error": "تم إيقاف تسجيل الدخول مؤقتاً بعد محاولات فاشلة متتالية — حاول بعد دقائق قليلة."},
-                        429,
-                    )
-                    return
-                provided = str(body.get("token") or "").strip()
-                if not provided or not hmac.compare_digest(provided, required):
-                    app_state.auth.record_login_failure(_token_key)
-                    self._send_json({"ok": False, "error": "رمز الدخول غير صحيح."}, 401)
-                    return
-                app_state.auth.record_login_success(_token_key)
-                proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
-                secure_flag = "; Secure" if proto == "https" else ""
-                self._send_json(
-                    {"ok": True, "auth_enabled": True, "is_owner": True},
-                    extra_cookies=[f"dooz_token={provided}; HttpOnly; SameSite=Lax; Path=/{secure_flag}"],
-                )
-                return
-
-            if path == "/api/auth/logout":
-                tok = (self.headers.get("X-Dooz-Session") or "").strip() or self._cookie_value(SESSION_COOKIE_NAME)
-                if tok:
-                    app_state.auth.revoke_session(tok)
-                self._send_json(
-                    {"ok": True},
-                    extra_cookies=[
-                        self._session_cookie_header("", clear=True),
-                        "dooz_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
-                        + ("; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""),
-                    ],
-                )
-                return
-
-            if path == "/api/auth/owner/phrase":
-                # Owner recognition from a NEW device via the small secret phrase (Fahd directive).
-                import auth as _auth_mod
-                if not app_state.auth.has_owner():
-                    self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد."}, 409)
-                    return
-                if not app_state.auth.has_owner_passphrase():
-                    self._send_json(
-                        {"ok": False, "error": "لم يتم تعيين كلمة التعرف بعد — سجّل دخولك الأول من جهازك ثم اعمل «تعيين كلمة التعرف»."},
-                        409,
-                    )
-                    return
-                _pk = "phrase:owner"
-                if app_state.auth.login_locked(_pk):
-                    self._send_json({"ok": False, "error": "تم إيقاف التعرف مؤقتاً بعد محاولات فاشلة — حاول بعد دقائق قليلة."}, 429)
-                    return
-                if not app_state.auth.verify_owner_passphrase(str(body.get("phrase") or "")):
-                    app_state.auth.record_login_failure(_pk)
-                    self._send_json({"ok": False, "error": "كلمة التعرف غير صحيحة."}, 401)
-                    return
-                app_state.auth.record_login_success(_pk)
-                owner_row = app_state.auth.get_owner()
-                if not owner_row:
-                    self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
-                    return
-                # Camera-first (Fahd): once the owner's face is enrolled, the phrase
-                # alone no longer opens owner mode — a live camera-marked challenge is required.
-                _bio_tok = str(body.get("biometric_token") or "")
-                _bio_ok, _bio_err = self._check_biometric_token(str(owner_row["id"]), _bio_tok, "owner_on")
-                if not _bio_ok:
-                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
-                    return
-                self._consume_biometric(_bio_tok)
-                token = app_state.auth.create_session_for_user(owner_row["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS)
-                app_state.auth.bind_owner_device(self._owner_device_fp())
-                self._send_json(
-                    {"ok": True, "is_owner": True, "user": owner_row},
-                    extra_cookies=[self._session_cookie_header(token)],
-                )
-                return
-
-            # ---- Owner biometrics: camera-first challenges + voice training (server-only data) ----
-            if path == "/api/auth/biometric/challenge":
-                _action = str(body.get("action") or "owner_on")
-                if _action not in _BIO_VALID_ACTIONS:
-                    self._send_json({"ok": False, "error": "إجراء غير معروف للتأكيد البيومتري."}, 400)
-                    return
-                if app_state.auth.has_owner():
-                    _oid = self._canonical_owner_id()
-                else:
-                    _a0 = self._resolve_actor()
-                    if not (_a0.get("is_owner") and _a0.get("auth_mode") == "local_open"):
-                        self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد — فعّل حساب المالك أولاً من الجهاز المحلي."}, 409)
-                        return
-                    _oid = "owner"
-                _wait = app_state.auth.bio_cooldown_until(self._bio_cooldown_key()) - time.time()
-                if _wait > 0:
-                    self._send_json({"ok": False, "error": f"⛔ استنى {int(_wait) + 1} ثانية وبعدين جرّب تاني.", "locked": True}, 429)
-                    return
-                _chal = app_state.face.create_challenge(_oid, _action, channel="web")
-                _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
-                self._send_json({
-                    "ok": True,
-                    "token": _chal["token"],
-                    "action": _action,
-                    "expires_in": _chal["expires_in"],
-                    "face_enrolled": _face_needed,
-                    "voice_needed": _voice_needed,
-                    "voice_training": _vstatus,
-                })
-                return
-
-            if path == "/api/auth/biometric/face/enroll":
-                _a0 = self._resolve_actor()
-                if not _a0.get("authenticated") or not _a0.get("is_owner"):
-                    self._send_json({"ok": False, "error": "تسجيل بصمة الوجه متاح للمالك بعد تسجيل الدخول فقط."}, 403)
-                    return
-                _oid = self._canonical_owner_id(_a0.get("user_id") or "")
-                try:
-                    _rec = app_state.face.enroll_face(_oid, body.get("frames") or [], str(body.get("label") or ""), embedding=body.get("embedding"))
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                self._send_json({"ok": True, **_rec, "face_enrolled": True})
-                return
-
-            if path == "/api/auth/biometric/face/verify":
-                _tok = str(body.get("token") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed"):
-                    self._send_json({"ok": False, "error": "تحدي التأكيد خلص أو غلط — ابدأ التأكيد من جديد (3 دقائق).", "camera_required": True}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                try:
-                    _vres = app_state.face.verify_face(_oid, body.get("frames") or [], embedding=body.get("embedding"))
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                _attempts_left = _BIO_MAX_FAILURES
-                _locked = False
-                if _vres.get("matched"):
-                    app_state.face.mark_face(_tok, float(_vres.get("score") or 0.0))
-                elif _vres.get("enrolled"):
-                    _fails = app_state.face.bump_failure(_tok, "face")
-                    _attempts_left = max(0, _BIO_MAX_FAILURES - _fails)
-                    _locked = _fails >= _BIO_MAX_FAILURES
-                    if _locked:
-                        app_state.face.consume(_tok)
-                        app_state.auth.set_bio_cooldown(self._bio_cooldown_key(), 60)
-                _face_needed, _voice_needed, _vstatus = self._biometric_requirements(_oid)
-                self._send_json({
-                    **_vres,
-                    "face_ok": bool(_vres.get("matched")),
-                    "attempts_left": _attempts_left,
-                    "locked": _locked,
-                    "lock_message": "⛔ محاولات غلط كتير — اتقفل التحدي ده، ابدأ من جديد." if _locked else None,
-                    "action": _chal.get("action"),
-                    "voice_needed": _voice_needed,
-                    "voice_ready": bool(_vstatus.get("ready")),
-                    "voice_training": _vstatus,
-                })
-                return
-
-            if path == "/api/auth/biometric/voice/verify":
-                _tok = str(body.get("token") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed"):
-                    self._send_json({"ok": False, "error": "تحدي التأكيد خلص أو غلط — ابدأ التأكيد من جديد (3 دقائق).", "camera_required": True}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                if app_state.face.has_face(_oid) and not _chal.get("face_ok"):
-                    self._send_json({"ok": False, "error": "📷 أكّد بالكاميرا أولاً — وبعدها نحفظ صوتك.", "camera_required": True}, 403)
-                    return
-                try:
-                    _feats = body.get("features")
-                    if not _feats and body.get("wav_b64"):
-                        _feats = extract_wav_features(base64.b64decode(str(body["wav_b64"]), validate=True))
-                    if not isinstance(_feats, dict):
-                        self._send_json({"ok": False, "error": "أرسل wav_b64 (مقطع صوتي قصير)."}, 400)
-                        return
-                    _vset = app_state.voice.get_settings(_oid)
-                    _vbefore = app_state.voice.training_status(_oid)
-                    if _vbefore.get("ready") and _vset.get("lock_enabled"):
-                        _vr = app_state.voice.verify(_feats, owner_id=_oid)
-                        # Fahd record 16: once the FACE has passed live, the gate
-                        # stays with him on voice (noise/other voices around him):
-                        # he gets more voice retries to bring the mic closer and
-                        # re-speak — the challenge TTL still bounds brute force.
-                        _voice_cap = 6 if _chal.get("face_ok") else _BIO_MAX_FAILURES
-                        _attempts_left = _voice_cap
-                        _locked = False
-                        if _vr.get("speaker_is_owner"):
-                            app_state.face.mark_voice(_tok, float(_vr.get("score") or 0.0))
-                        else:
-                            _fails = app_state.face.bump_failure(_tok, "voice")
-                            _attempts_left = max(0, _voice_cap - _fails)
-                            _locked = _fails >= _voice_cap
-                            if _locked:
-                                app_state.face.consume(_tok)
-                                app_state.auth.set_bio_cooldown(self._bio_cooldown_key(), 60)
-                        self._send_json({
-                            "ok": True, "mode": "verify", **_vr,
-                            "face_ok": bool(_chal.get("face_ok")),
-                            "voice_ok": bool(_vr.get("speaker_is_owner")),
-                            "attempts_left": _attempts_left,
-                            "locked": _locked,
-                            "lock_message": "⛔ جرّبت كتير والصوت لسه مش متأكد — اتقفل التحدي ده، ابدأ من جديد (في مكان أهدى أو المايك أقرب)." if _locked else None,
-                            "voice_training": _vbefore,
-                        })
-                        return
-                    if float(_feats.get("duration_s") or 0.0) < 1.2:
-                        self._send_json({"ok": False, "error": "المقطع قصير زيادة — اتكلم ثانيتين على الأقل عشان بصمة صوتك تتقاس صح."}, 400)
-                        return
-                    _mood = str(body.get("mood") or "")
-                    if _mood not in ("normal", "tired", "happy", "calm", "loud"):
-                        _mood = (_vbefore.get("missing_moods") or ["normal"])[0]
-                    _rec = app_state.voice.enroll(_feats, mood=_mood, owner_id=_oid)
-                    _vafter = app_state.voice.training_status(_oid)
-                    self._send_json({
-                        "ok": True, "mode": "enroll", "item": _rec,
-                        "face_ok": bool(_chal.get("face_ok")),
-                        "voice_ok": bool(_chal.get("voice_ok")),
-                        "voice_training": _vafter,
-                        "message": _vafter.get("message"),
-                    })
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/auth/biometric/email/start":
-                _tok = str(body.get("token") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed") or str(_chal.get("action")) != "owner_reset":
-                    self._send_json({"ok": False, "error": "ابدأ إعادة التعيين الأول (وضع المالك ← نسيت كل حاجة) وبعدين اطلب كود الإيميل."}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                _stored_email = app_state.auth.recovery_email()
-                if not _stored_email:
-                    self._send_json({"ok": False, "error": "لسه مفيش إيميل استرداد محفوظ — احفظه من الإعدادات: «بصمة الوجه + الصوت» وبكلمة مرورك.", "camera_required": True}, 409)
-                    return
-                import os as _os
-
-                _smtp_user = (_os.environ.get("DOOZ_SMTP_USER") or "").strip()
-                _smtp_pass = (_os.environ.get("DOOZ_SMTP_PASS") or "").strip()
-                if not _smtp_user or not _smtp_pass:
-                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password).", "camera_required": True}, 503)
-                    return
-                if time.time() - app_state.face.last_email_code_at(_oid) < 60:
-                    self._send_json({"ok": False, "error": "استنى دقيقة قبل طلب كود جديد."}, 429)
-                    return
-                _code = app_state.face.create_email_code(_oid, _stored_email)
-                def _deliver_recovery() -> None:
-                    _zimil_send_smtp_email(
-                        _stored_email,
-                        "ZiMiL — كود إعادة تعيين حساب المالك",
-                        f"كود إعادة تعيين حساب المالك في ZiMiL هو: {_code}\n"
-                        "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتوش، تجاهل الرسالة (وغيّر كلمة مرور جيميلك لو حد غيرك طلبه).",
-                    )
-
-                threading.Thread(target=_deliver_recovery, daemon=True).start()
-                _mail_masked = (_stored_email[0] + "***@" + _stored_email.split("@", 1)[-1]) if "@" in _stored_email else "إيميلك"
-                self._send_json({"ok": True, "message": f"📧 الكود اتبعت على {_mail_masked} — صالح 10 دقائق."})
-                return
-
-            if path == "/api/auth/biometric/email/verify":
-                _tok = str(body.get("token") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed") or str(_chal.get("action")) != "owner_reset":
-                    self._send_json({"ok": False, "error": "ابدأ إعادة التعيين الأول وبعدين أكّد كود الإيميل."}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                if app_state.face.verify_email_code(_oid, str(body.get("code") or "")):
-                    app_state.face.mark_email(_tok)
-                    self._send_json({"ok": True, "email_ok": True, "message": "✅ الإيميل اتأكد — دوس «إعادة تعيين» وهيتنفّذ."})
-                    return
-                self._send_json({"ok": False, "error": "الكود غلط أو خلص — اكتب أحدث كود من إيميلك (3 محاولات كحد أقصى وبعدها الكود بيتلغي)."})
-                return
-
-            if path == "/api/auth/owner/reset":
-                _tok = str(body.get("token") or body.get("code") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed"):
-                    self._send_json({"ok": False, "error": "التحدي خلص أو غلط — ابدأ من تيليجرام بـ /ownerreset تاني.", "camera_required": True}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                _face_needed, _voice_needed, _vst = self._biometric_requirements(_oid)
-                _ok_bio, _err_bio = self._check_biometric_token(_oid, _tok, "owner_reset")
-                _telegram_bootstrap = (not _face_needed) and str(_chal.get("channel")) == "telegram"
-                if not _ok_bio or (not _face_needed and not _chal.get("email_ok") and not _telegram_bootstrap):
-                    # Channels that may wipe the account: face+voice challenge,
-                    # a verified recovery-email code, or (pre-enrollment only) a
-                    # code issued inside the OWNER's Telegram chat. Never an
-                    # anonymous web hit.
-                    self._send_json({
-                        "ok": False,
-                        "error": _err_bio or "لإعادة التعيين: أكّد بالكاميرا (+الصوت) أو بكود إيميل الاسترداد — أو ابدأ من تيليجرام بـ /ownerreset confirm.",
-                        "camera_required": True,
-                    }, 403)
-                    return
-                _res = app_state.auth.reset_owner_account()
-                if not _res.get("ok"):
-                    self._send_json({"ok": False, "error": str(_res.get("error") or "تعذر المسح.")}, 409)
-                    return
-                self._send_json({"ok": True, "message": "✅ تم مسح حساب المالك وكل بصماته من السيرفر. أنشئ حساباً جديداً من تيليجرام بـ /ownercreate أو من الجهاز المحلي."})
-                return
-
-            actor = self._resolve_actor()
-            if not actor["authenticated"]:
-                self._send_json({"error": "مطلوب تسجيل الدخول أولاً.", "auth_mode": actor["auth_mode"], "device_challenge": bool(actor.get("device_challenge"))}, 401)
-                return
-
-            uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
-
-            if self._guest_blocked(path, "POST"):
-                self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
-                return
-
-            if path == "/api/auth/assistant-name":
-                try:
-                    app_state.auth.set_assistant_name(uid or "", str(body.get("name") or ""))
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                self._send_json({"ok": True})
-                return
-
-            if path == "/api/auth/guest":
-                # Record 17: owner toggles the lent-phone restriction. Enabling
-                # targets THIS device fingerprint; lifting it needs the live
-                # biometric gate (action guest_toggle) like other sensitive
-                # switches. Telegram (owner chat) toggles via unified phrases.
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "وضع الضيف يتحكم فيه المالك فقط."}, 403)
-                    return
-                _gtok = str(body.get("biometric_token") or "")
-                _gok, _gerr = self._check_biometric_token(self._canonical_owner_id(uid), _gtok, "guest_toggle")
-                if not _gok:
-                    self._send_json({"ok": False, "error": _gerr, "camera_required": True}, 403)
-                    return
-                _genabled = bool(body.get("enabled"))
-                _gallowed = body.get("allowed") if isinstance(body.get("allowed"), list) else None
-                _gm2 = app_state.auth.set_guest_mode(_genabled, _gallowed, self._owner_device_fp() if _genabled else "")
-                self._consume_biometric(_gtok)
-                self._send_json({"ok": True, "guest_mode": _gm2})
-                return
-
-            if path == "/api/auth/me/email":
-                # Record 17: a regular user attaches the email that restores
-                # his account data on a new phone (password-checked).
-                if urole != "user" or is_owner:
-                    self._send_json({"ok": False, "error": "إيميل الاسترجاع للمستخدمين العاديين — المالك بيحفظ إيميل الاسترداد من خانته الخاصة."}, 403)
-                    return
-                try:
-                    _mer = app_state.auth.set_user_email_checked(
-                        uid, str(body.get("password") or ""), str(body.get("email") or "")
-                    )
-                except PermissionError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 403)
-                    return
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                self._send_json({"ok": True, **_mer})
-                return
-
-            if path == "/api/auth/owner/passphrase":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تعيين كلمة التعرف متاح للمالك فقط."}, 403)
-                    return
-                _bio_tok = str(body.get("biometric_token") or "")
-                _bio_ok, _bio_err = self._check_biometric_token(self._canonical_owner_id(uid), _bio_tok, "passphrase_set")
-                if not _bio_ok:
-                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
-                    return
-                try:
-                    app_state.auth.set_owner_passphrase_checked(
-                        uid, str(body.get("password") or ""), str(body.get("phrase") or "")
-                    )
-                except PermissionError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 403)
-                    return
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                app_state.auth.bind_owner_device(self._owner_device_fp())
-                self._consume_biometric(_bio_tok)
-                self._send_json({"ok": True, "message": "تم تعيين كلمة التعرف وربط هذا الجهاز."})
-                return
-
-            if path == "/api/auth/owner/email":
-                if not is_owner or uid == "owner" or not app_state.auth.has_owner():
-                    self._send_json({"ok": False, "error": "حفظ إيميل الاسترداد متاح لحساب المالك المسجل فقط."}, 403)
-                    return
-                try:
-                    _saved = app_state.auth.set_recovery_email_checked(
-                        uid, str(body.get("password") or ""), str(body.get("email") or "")
-                    )
-                except PermissionError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 403)
-                    return
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                self._send_json({"ok": True, "message": "اتحفظ إيميل الاسترداد على السيرفر ✓ — هيتبعت عليه كود عند إعادة التعيين فقط."})
-                return
-
-            if path == "/api/auth/owner/unbind":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "فك الارتباط متاح للمالك فقط."}, 403)
-                    return
-                app_state.auth.unbind_owner_device()
-                self._send_json({"ok": True, "message": "تم فك ارتباط الجهاز — يُطلب التعرف من أي جهاز عند الدخول القادم."})
-                return
-
-            if path == "/api/auth/owner/update":
-                if not is_owner or not app_state.auth.has_owner():
-                    self._send_json({"ok": False, "error": "تعديل بيانات المالك متاح لحساب المالك فقط."}, 403)
-                    return
-                if uid == "owner":
-                    self._send_json({"ok": False, "error": "سجّل دخولك بحساب المالك أولاً."}, 401)
-                    return
-                _bio_tok = str(body.get("biometric_token") or "")
-                _bio_ok, _bio_err = self._check_biometric_token(self._canonical_owner_id(uid), _bio_tok, "owner_update")
-                if not _bio_ok:
-                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
-                    return
-                try:
-                    updated = app_state.auth.update_owner(
-                        owner_id=uid,
-                        current_password=str(body.get("current_password") or ""),
-                        new_username=str(body.get("new_username") or ""),
-                        new_password=str(body.get("new_password") or ""),
-                        new_display_name=str(body.get("new_display_name") or ""),
-                    )
-                    self._consume_biometric(_bio_tok)
-                    fresh_token = app_state.auth.create_session_for_user(updated["id"])
-                    self._send_json(
-                        {"ok": True, "user": updated, "is_owner": True},
-                        extra_cookies=[self._session_cookie_header(fresh_token)],
-                    )
-                except PermissionError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 403)
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/auth/users":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إضافة المستخدمين متاحة للمالك فقط."}, 403)
-                    return
-                try:
-                    created = app_state.auth.create_user(
-                        str(body.get("username") or ""),
-                        str(body.get("password") or ""),
-                        str(body.get("display_name") or ""),
-                        role="user",
-                        email=str(body.get("email") or ""),
-                    )
-                    self._send_json({"ok": True, "created": created, "users": app_state.auth.list_users()})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/reset":
-                payload = app_state.chats.clear_active_chat(uid, urole)
-                self._send_json({"ok": True, **payload})
-                return
-
-            if path == "/api/chats/new":
-                try:
-                    title = body.get("title")
-                    repo = str(body.get("github_repo") or body.get("repo") or "").strip()
-                    branch = str(body.get("github_branch") or body.get("branch") or "").strip()
-                    _cid = str(body.get("chat_id") or "").strip()
-                    if _cid and not (is_owner and _cid.startswith("owner-")):
-                        _cid = ""
-                    self._send_json(
-                        app_state.chats.create_chat(
-                            str(title) if title else None,
-                            github_repo=repo,
-                            github_branch=branch,
-                            user_id=uid,
-                            user_role=urole,
-                            chat_id=_cid,
-                        )
-                    )
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/chats/switch":
-                cid = str(body.get("id") or "").strip()
-                self._send_json(app_state.chats.switch_chat(cid, uid, urole))
-                return
-
-            if path == "/api/chats/repo":
-                try:
-                    cid = str(body.get("id") or "").strip() or None
-                    raw_repo = str(body.get("repo") or "").strip()
-                    branch = str(body.get("branch") or "").strip()
-                    updated = app_state.chats.set_chat_repo(raw_repo, branch=branch, chat_id=cid, user_id=uid, user_role=urole)
-                    self._send_json({"ok": True, **updated, **app_state.chats.summary_payload(uid, urole)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/chats/rename":
-                try:
-                    cid = str(body.get("id") or "").strip()
-                    title = str(body.get("title") or "").strip()
-                    self._send_json(app_state.chats.rename_chat(cid, title, uid, urole))
-                except ValueError as exc:
-                    self._send_json({"error": str(exc)}, 400)
-                return
-
-            if path == "/api/chats/delete":
-                cid = str(body.get("id") or "").strip()
-                self._send_json(app_state.chats.delete_chat(cid, uid, urole))
-                return
-
-            if path == "/api/models":
-                try:
-                    new_custom = str(body.get("add_model") or "").strip()
-                    if new_custom:
-                        if not is_owner:
-                            self._send_json({"error": "إضافة نماذج مخصصة متاح للمالك فقط."}, 403)
-                            return
-                        app_state.runtime_cfg.add_custom_model(
-                            new_custom, provider=body.get("provider"), label=body.get("label")
-                        )
-                    patch: dict[str, Any] = {}
-                    if "active_model" in body:
-                        active_id = str(body.get("active_model") or "").strip()
-                        if active_id:
-                            known_ids = {m["id"] for m in config.build_available_models(app_state.runtime_cfg.get().get("custom_models"))}
-                            if active_id not in known_ids:
-                                if not is_owner:
-                                    self._send_json({"error": "النموذج غير معروف."}, 400)
-                                    return
-                                app_state.runtime_cfg.add_custom_model(active_id)
-                            else:
-                                patch["active_model"] = active_id
-                    if "fallback_models" in body and is_owner:
-                        patch["fallback_models"] = body["fallback_models"]
-                    if "auto_failover" in body and is_owner:
-                        patch["auto_failover"] = body["auto_failover"]
-                    if patch:
-                        app_state.runtime_cfg.update(patch)
-                    cfg = app_state.runtime_cfg.get()
-                    models = config.build_available_models(cfg.get("custom_models"))
-                    providers = config.detect_configured_providers()
-                    has_live = config.has_live_provider()
-                    for m in models:
-                        m["configured"] = has_live if m["provider"] == "auto" else bool((providers.get(m["provider"]) or {}).get("configured"))
-                    self._send_json(
-                        {
-                            "ok": True,
-                            "active_model": cfg["active_model"],
-                            "fallback_models": cfg.get("fallback_models") or [],
-                            "auto_failover": bool(cfg.get("auto_failover", True)),
-                            "models": models,
-                        }
-                    )
-                except ValueError as exc:
-                    self._send_json({"error": str(exc)}, 400)
-                return
-
-            if path == "/api/memory":
-                try:
-                    kind = str(body.get("kind") or "lesson").strip()
-                    title = str(body.get("title") or "").strip()
-                    root_cause = str(body.get("root_cause") or "").strip()
-                    fix = str(body.get("fix") or "").strip()
-                    tags = body.get("tags") or ""
-                    raw_status = str(body.get("status") or ("verified" if is_owner else "candidate")).strip().lower()
-                    status_val = (raw_status if raw_status in ("verified", "candidate") else "verified") if is_owner else "candidate"
-                    source_model = str(body.get("source_model") or (actor["username"] or "user")).strip()
-                    evidence = str(body.get("evidence") or ("user_manual" if status_val == "verified" else "user_suggestion")).strip()
-                    conflicts = app_state.memory.detect_conflicts({"kind": kind, "title": title, "root_cause": root_cause, "fix": fix, "tags": tags})
-                    saved = app_state.memory.save_lesson(
-                        kind,
-                        title,
-                        root_cause,
-                        fix,
-                        status=status_val,
-                        source_model=source_model,
-                        confidence=1.0 if status_val == "verified" else 0.7,
-                        evidence=evidence,
-                        tags=tags,
-                    )
-                    self._send_json(
-                        {
-                            "ok": True,
-                            "saved": saved,
-                            "conflicts": conflicts,
-                            "items": app_state.memory.list_lessons(40, status=None if is_owner else "verified"),
-                            "stats": app_state.memory.stats(),
-                            "tags": app_state.memory.list_tags(status=None if is_owner else "verified"),
-                        }
-                    )
-                except ValueError as exc:
-                    self._send_json({"error": str(exc)}, 400)
-                return
-
-            if path == "/api/memory/verify":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "اعتماد الدروس متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    lesson_id = int(body.get("id"))
-                except (TypeError, ValueError):
-                    self._send_json({"ok": False, "error": "معرّف الدرس غير صالح."}, 400)
-                    return
-                merge_into_id = None
-                if body.get("merge_into_id") is not None:
-                    try:
-                        merge_into_id = int(body["merge_into_id"])
-                    except (TypeError, ValueError):
-                        self._send_json({"ok": False, "error": "معرّف الدمج غير صالح."}, 400)
-                        return
-                replace_id = None
-                if body.get("replace_id") is not None:
-                    try:
-                        replace_id = int(body["replace_id"])
-                    except (TypeError, ValueError):
-                        self._send_json({"ok": False, "error": "معرّف الاستبدال غير صالح."}, 400)
-                        return
-
-                conflicts = app_state.memory.detect_conflicts(lesson_id)
-                if body.get("require_clean") and not body.get("force") and merge_into_id is None and replace_id is None:
-                    if conflicts["status"] in ("conflict", "duplicate"):
-                        self._send_json({"ok": False, "needs_confirmation": True, "conflicts": conflicts}, 409)
-                        return
-
-                prev_row = app_state.memory.get_lesson(lesson_id)
-                prev_status = str((prev_row or {}).get("status") or "candidate")
-                updated = app_state.memory.verify_lesson(lesson_id, merge_into_id=merge_into_id, replace_id=replace_id)
-                if not updated:
-                    self._send_json({"ok": False, "error": "الدرس غير موجود."}, 404)
-                    return
-                decision_id = app_state.memory.record_decision(
-                    action="verify_lesson",
-                    title=str(updated.get("title") or f"درس #{lesson_id}"),
-                    summary="تم اعتماد الدرس في الذاكرة الدائمة (متاح التراجع خلال 5 دقائق)",
-                    lesson_id=lesson_id,
-                    prev_status=prev_status,
-                    new_status="verified",
-                    user_id=uid,
-                )
-                self._send_json(
-                    {
-                        "ok": True,
-                        "verified": updated,
-                        "decision_id": decision_id,
-                        "conflicts": conflicts,
-                        "items": app_state.memory.list_lessons(40),
-                        "stats": app_state.memory.stats(),
-                        "tags": app_state.memory.list_tags(),
-                    }
-                )
-                return
-
-            if path == "/api/memory/audit":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "فحص المِستر متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    lesson_id = int(body.get("id"))
-                except (TypeError, ValueError):
-                    self._send_json({"ok": False, "error": "معرّف الدرس غير صالح."}, 400)
-                    return
-                try:
-                    max_rounds = max(1, min(5, int(body.get("max_rounds") or 5)))
-                except (TypeError, ValueError):
-                    max_rounds = 5
-                allow_web = body.get("allow_web", True) is not False
-                res = app_state.router.audit_lesson(lesson_id, max_rounds=max_rounds, allow_web=allow_web)
-                if not res.get("ok"):
-                    self._send_json(res, 404)
-                    return
-                self._send_json({**res, "stats": app_state.memory.stats()})
-                return
-
-            if path == "/api/memory/feedback":
-                try:
-                    lesson_id = int(body.get("id"))
-                except (TypeError, ValueError):
-                    self._send_json({"ok": False, "error": "معرّف الدرس غير صالح."}, 400)
-                    return
-                vote = str(body.get("vote") or "").strip().lower()
-                if vote == "reviewed" and not is_owner:
-                    self._send_json({"ok": False, "error": "تأكيد صلاحية الدرس متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    updated = app_state.memory.record_feedback(lesson_id, vote)
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                if not updated:
-                    self._send_json({"ok": False, "error": "الدرس غير موجود."}, 404)
-                    return
-                self._send_json({"ok": True, "item": updated, "stats": app_state.memory.stats()})
-                return
-
-            if path == "/api/memory/import":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "استيراد الذاكرة متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    target_payload = body.get("data") if "data" in body else body
-                    result = app_state.memory.import_memory(target_payload)
-                    self._send_json({"ok": True, **result, "stats": app_state.memory.stats(), "tags": app_state.memory.list_tags()})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/backups/local":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
-                    return
-                created = backup.create_local_backup(app_state.memory, app_state.backups_dir)
-                self._send_json({"ok": True, "backup": created, "local": backup.list_local_backups(app_state.backups_dir)})
-                return
-
-            if path == "/api/backups/local/restore":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
-                    return
-                fname = str(body.get("filename") or "").strip()
-                try:
-                    res = backup.restore_local_backup(app_state.memory, fname, app_state.backups_dir)
-                    self._send_json({"ok": True, **res, "stats": app_state.memory.stats()})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                except FileNotFoundError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 404)
-                return
-
-            if path == "/api/backups/drive/upload":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    res = backup.drive_upload_backup(app_state.memory)
-                    self._send_json(res)
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
-                return
-
-            if path == "/api/backups/drive/restore":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
-                    return
-                fid = str(body.get("file_id") or "").strip()
-                try:
-                    res = backup.drive_restore_backup(app_state.memory, fid)
-                    self._send_json({"ok": True, **res, "stats": app_state.memory.stats()})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
-                return
-
-            if path == "/api/tools/toggle":
-                if not is_owner:
-                    self._send_json({"error": "تفعيل أو تعطيل الأدوات متاح للمالك فقط."}, 403)
-                    return
-                name = str(body.get("name") or "").strip()
-                enabled = bool(body.get("enabled", True))
-                if not app_state.registry.set_enabled(name, enabled):
-                    self._send_json({"error": f"الأداة غير موجودة: {name}"}, 404)
-                    return
-                disabled = [t["name"] for t in app_state.registry.list_tools() if not t["enabled"]]
-                app_state.runtime_cfg.update({"disabled_tools": disabled})
-                self._send_json({"ok": True, "tools": app_state.registry.list_tools()})
-                return
-
-            if path == "/api/tools/run":
-                name = str(body.get("name") or "").strip()
-                args = body.get("args") if isinstance(body.get("args"), dict) else {}
-                tool = app_state.registry.get(name)
-                if not tool:
-                    self._send_json({"error": f"الأداة غير موجودة: {name}"}, 404)
-                    return
-                active = app_state.chats.get_active_chat(uid, urole)
-                allow_write = tool.permission == "workspace_write" and is_owner
-                res = app_state.registry.execute(
-                    name,
-                    args,
-                    app_state.tool_context(
-                        allow_write=allow_write,
-                        chat_id=active["id"],
-                        session_repo=active.get("github_repo") or "",
-                        user_id=uid,
-                        user_role=urole,
-                        assistant_name=app_state.auth.assistant_name(uid),
-                    ),
-                )
-                self._send_json(res, status=200 if res.get("ok") else 400)
-                return
-
-            if path == "/api/github/link":
-                # Binds ONLY to the active session/page — never leaks across sessions!
-                try:
-                    raw_repo = str(body.get("repo") or "").strip()
-                    branch = str(body.get("branch") or "").strip()
-                    cid = str(body.get("chat_id") or "").strip() or None
-                    updated = app_state.chats.set_chat_repo(raw_repo, branch=branch, chat_id=cid, user_id=uid, user_role=urole)
-                    self._send_json({"ok": True, **updated})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/github/connect":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "ربط حساب GitHub مسموح للمالك فقط."}, 403)
-                    return
-                try:
-                    if "github_username" in body:
-                        uname = str(body.get("github_username") or "").strip().lstrip("@")
-                        app_state.runtime_cfg.update({"github_username": uname})
-                        config.save_env_key("GITHUB_USERNAME", uname)
-                    if body.get("clear_token"):
-                        config.save_env_key("GITHUB_TOKEN", "")
-                    elif "github_token" in body and str(body.get("github_token") or "").strip():
-                        tok = str(body.get("github_token") or "").strip()
-                        if len(tok) < 10 or any(ch.isspace() for ch in tok):
-                            raise ValueError("صيغة رمز GitHub غير صالحة.")
-                        config.save_env_key("GITHUB_TOKEN", tok)
-                    cfg = app_state.runtime_cfg.get()
-                    self._send_json(
-                        {
-                            "ok": True,
-                            "github_username": cfg.get("github_username") or config.get_github_username(),
-                            "token_configured": bool(config.get_github_token()),
-                        }
-                    )
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/tts":
-                text = str(body.get("text") or "").strip()
-                if not text:
-                    self._send_json({"ok": False, "error": "النص فارغ."}, 400)
-                    return
-                cfg = app_state.runtime_cfg.get()
-                tts_model = str(body.get("model") or cfg.get("tts_model") or config.DEFAULT_TTS_MODELS[0]["id"]).strip()
-                tts_voice = str(body.get("voice") or cfg.get("tts_voice") or config.DEFAULT_TTS_VOICES[0]["id"]).strip()
-                tts_style = str(body.get("style") or cfg.get("tts_style") or "msa_modern").strip()
-                try:
-                    audio_bytes, mime, meta = synthesize_tts_gemini(text=text, model_id=tts_model, voice=tts_voice, style_key=tts_style)
-                    self._send_bytes(
-                        audio_bytes,
-                        mime,
-                        extra_headers={
-                            "X-Dooz-TTS-Model": meta["model"],
-                            "X-Dooz-TTS-Voice": meta["voice"],
-                            "X-Dooz-TTS-Style": meta["style"],
-                        },
-                    )
-                except ValueError as exc:
-                    self._send_json({"ok": False, "fallback": True, "error": str(exc)}, 400)
-                except Exception as exc:
-                    self._send_json({"ok": False, "fallback": True, "error": str(exc)}, 503)
-                return
-
-            if path == "/api/decisions/undo":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "التراجع متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    did = int(body.get("id"))
-                except (TypeError, ValueError):
-                    self._send_json({"ok": False, "error": "معرّف القرار غير صالح."}, 400)
-                    return
-                res_u = app_state.memory.undo_decision(did)
-                self._send_json({**res_u, "decisions": app_state.memory.list_decision_log(40), "items": app_state.memory.list_lessons(40), "stats": app_state.memory.stats()}, status=200 if res_u.get("ok") else 400)
-                return
-
-            if path == "/api/memory/parse":
-                parsed = app_state.memory.parse_natural_lesson(str(body.get("text") or ""))
-                self._send_json(parsed, status=200 if parsed.get("ok") else 400)
-                return
-
-            if path == "/api/feedback/message":
-                vote = str(body.get("vote") or "").strip().lower()
-                if vote == "down":
-                    app_state.memory.record_mistake_pattern(
-                        uid,
-                        str(body.get("prompt") or ""),
-                        str(body.get("note") or "قيّم المستخدم هذا الرد بأنه غير دقيق أو غير مناسب (👎)"),
-                        str(body.get("model") or ""),
-                    )
-                self._send_json({"ok": True, "vote": vote})
-                return
-
-            if path == "/api/profile":
-                if not app_state.memory.upsert_profile_fact(
-                    uid,
-                    str(body.get("category") or "preference"),
-                    str(body.get("key") or "note"),
-                    str(body.get("value") or ""),
-                    source="manual",
-                    confidence=1.0,
-                ):
-                    self._send_json({"ok": False, "error": "بيانات الملاحظة غير مكتملة."}, 400)
-                    return
-                self._send_json({"ok": True, "items": app_state.memory.get_user_profile(uid)})
-                return
-
-            if path == "/api/profile/clear":
-                cleared = app_state.memory.clear_user_profile(uid)
-                self._send_json({"ok": True, "cleared": cleared, "items": []})
-                return
-
-            if path == "/api/models/radar/scan":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "فحص الرادار متاح للمالك فقط."}, 403)
-                    return
-                from providers_extra import scan_free_models_radar
-                known = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
-                scan = scan_free_models_radar(existing_ids=known)
-                cands = []
-                for it in scan.get("candidates") or []:
-                    cands.append({
-                        "id": it.get("id"),
-                        "provider": it.get("provider"),
-                        "label": it.get("label"),
-                        "tier": it.get("tier") or "balanced",
-                        "summary": it.get("summary") or it.get("install_hint") or "",
-                        "install_steps": it.get("install_steps") or it.get("install_hint") or "",
-                        "auto_addable": it.get("auto_addable", True),
-                    })
-                added = app_state.memory.save_discovered_models(cands)
-                self._send_json({
-                    "ok": True,
-                    "new_count": added,
-                    "scanned_sources": scan.get("sources_checked") or [],
-                    "errors": scan.get("errors") or [],
-                    "items": app_state.memory.list_discovered_models(),
-                })
-                return
-
-            if path == "/api/models/radar/resolve":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "قرار النماذج متاح للمالك فقط."}, 403)
-                    return
-                mid = str(body.get("id") or "").strip()
-                action = str(body.get("action") or "").strip().lower()
-                res_m = app_state.memory.resolve_discovered_model(mid, action)
-                cur_cfg = app_state.runtime_cfg.get()
-                fbs = list(cur_cfg.get("fallback_models") or [])
-                if res_m.get("ok") and action == "approve":
-                    if mid not in fbs:
-                        if len(fbs) >= config.MAX_FALLBACK_MODELS:
-                            self._send_json({"ok": False, "error": f"وصلت للحد الأقصى ({config.MAX_FALLBACK_MODELS} نموذج احتياطي). احذف واحداً أولاً من المضافة."}, 400)
-                            return
-                        fbs.append(mid)
-                        app_state.runtime_cfg.update({"fallback_models": fbs})
-                elif res_m.get("ok") and action in ("remove", "dismiss"):
-                    if mid in fbs:
-                        fbs = [x for x in fbs if x != mid]
-                        app_state.runtime_cfg.update({"fallback_models": fbs})
-                cur_fb = list(app_state.runtime_cfg.get().get("fallback_models") or [])
-                all_items = app_state.memory.list_discovered_models()
-                self._send_json({
-                    **res_m,
-                    "items": [m for m in all_items if m.get("status") == "pending"],
-                    "counts": {
-                        "pending": sum(1 for m in all_items if m.get("status") == "pending"),
-                        "approved": sum(1 for m in all_items if m.get("status") == "approved"),
-                        "dismissed": sum(1 for m in all_items if m.get("status") == "dismissed"),
-                    },
-                    "fallback_count": len(cur_fb),
-                    "fallback_max": config.MAX_FALLBACK_MODELS,
-                }, status=200 if res_m.get("ok") else 400)
-                return
-
-            if path == "/api/models/radar/ping":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "اختبار النماذج متاح للمالك فقط."}, 403)
-                    return
-                from providers_extra import ping_model_quick
-                mid = str(body.get("id") or "").strip()
-                if not mid:
-                    self._send_json({"ok": False, "error": "اختر نموذجاً أولاً."}, 400)
-                    return
-                self._send_json(ping_model_quick(mid))
-                return
-
-            if path == "/api/models/radar/benchmark":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "اختبار الجودة متاح للمالك فقط."}, 403)
-                    return
-                mid = str(body.get("id") or "").strip()
-                if not mid:
-                    self._send_json({"ok": False, "error": "اختر نموذجاً أولاً."}, 400)
-                    return
-                self._send_json(benchmark_model_quality(mid))
-                return
-
-            if path == "/api/practice/submit":
-                try:
-                    rec = app_state.suite.record_practice(
-                        platform=str(body.get("platform") or "codeforces"),
-                        problem_title=str(body.get("problem_title") or ""),
-                        verdict=str(body.get("verdict") or "pending"),
-                        problem_url=str(body.get("problem_url") or ""),
-                        notes=str(body.get("notes") or ""),
-                        solution_snippet=str(body.get("solution_snippet") or ""),
-                        memory_store=app_state.memory,
-                    )
-                    self._send_json({"ok": True, "item": rec, "items": app_state.suite.list_practice(25)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/agents/memories":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "ذاكرة الوكلاء متاحة للمالك فقط."}, 403)
-                    return
-                try:
-                    rec = app_state.suite.add_agent_memory(
-                        agent_id=str(body.get("agent_id") or "bashmodeer"),
-                        note=str(body.get("note") or ""),
-                        kind=str(body.get("kind") or "lesson"),
-                        correction=str(body.get("correction") or ""),
-                        rounds=int(body.get("rounds") or 1),
-                        source=str(body.get("source") or "self-review"),
-                    )
-                    self._send_json({"ok": True, "item": rec, "counts": app_state.suite.agent_memory_counts()})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/agents/votes":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "التصويت الداخلي متاح للمالك فقط."}, 403)
-                    return
-                res_v = app_state.suite.cast_peer_vote(
-                    proposal_id=str(body.get("proposal_id") or ""),
-                    target_agent=str(body.get("target_agent") or ""),
-                    proposer_agent=str(body.get("proposer_agent") or "modakikko"),
-                    issue=str(body.get("issue") or ""),
-                    proposed_fix=str(body.get("proposed_fix") or ""),
-                    voter_agent=str(body.get("voter_agent") or "bashmodeer"),
-                    vote=str(body.get("vote") or "agree"),
-                    evidence=str(body.get("evidence") or ""),
-                )
-                self._send_json({"ok": True, **res_v, "items": app_state.suite.list_peer_votes(30)})
-                return
-
-            if path == "/api/audit/run":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "المراجعة الدورية متاحة للمالك فقط."}, 403)
-                    return
-                cfg = app_state.runtime_cfg.get()
-                interval_h = int(body.get("interval_hours") or cfg.get("audit_interval_hours") or 72)
-                force = bool(body.get("force", True))
-                mh = {b["model_id"]: b for b in app_state.memory.provider_benchmark(14)}
-                res_a = app_state.suite.run_periodic_audit(
-                    memory_store=app_state.memory,
-                    model_health=mh,
-                    fallback_models=list(cfg.get("fallback_models") or []),
-                    interval_hours=interval_h,
-                    last_run_at=float(cfg.get("last_model_audit_at") or 0.0),
-                    force=force,
-                )
-                if not res_a.get("skipped"):
-                    app_state.runtime_cfg.update({"last_model_audit_at": res_a["ran_at"], "audit_interval_hours": interval_h})
-                self._send_json(res_a)
-                return
-
-            if path == "/api/audit/resolve":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "قرار المراجعة متاح للمالك فقط."}, 403)
-                    return
-                res_r = app_state.suite.resolve_finding(
-                    finding_id=int(body.get("id") or 0),
-                    action=str(body.get("action") or ""),
-                    memory_store=app_state.memory,
-                    runtime_cfg=app_state.runtime_cfg,
-                )
-                self._send_json({**res_r, "pending": app_state.suite.list_audit_findings("pending", 40)}, status=200 if res_r.get("ok") else 400)
-                return
-
-            if path == "/api/audit/cleanup":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "التنظيف الدوري متاح للمالك فقط."}, 403)
-                    return
-                cfg = app_state.runtime_cfg.get()
-                cleanup_h = int(body.get("interval_hours") or cfg.get("cleanup_interval_hours") or 240)
-                force = bool(body.get("force", True))
-                res_c = run_deep_maintenance(
-                    db_path=app_state.memory.db_path,
-                    data_dir=app_state.memory.db_path.parent,
-                    interval_hours=cleanup_h,
-                    last_cleanup_at=float(cfg.get("last_cleanup_at") or 0.0),
-                    force=force,
-                )
-                if not res_c.get("skipped"):
-                    app_state.runtime_cfg.update({"last_cleanup_at": res_c["ran_at"], "cleanup_interval_hours": cleanup_h})
-                self._send_json(res_c)
-                return
-
-            if path == "/api/playbooks":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "حفظ الوصفات متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    rec = save_playbook(
-                        db_path=app_state.memory.db_path,
-                        title=str(body.get("title") or ""),
-                        steps=str(body.get("steps") or ""),
-                        domain=str(body.get("domain") or "general"),
-                        triggers=str(body.get("triggers") or ""),
-                    )
-                    self._send_json({"ok": True, "item": rec, "items": list_playbooks(app_state.memory.db_path, 60)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/playbooks/use":
-                raw_id = body.get("id") or (query.get("id") or [""])[0]
-                if not str(raw_id).isdigit():
-                    self._send_json({"ok": False, "error": "معرّف الوصفة غير صالح."}, 400)
-                    return
-                rec = increment_playbook_use(app_state.memory.db_path, int(raw_id))
-                if not rec:
-                    self._send_json({"ok": False, "error": "الوصفة غير موجودة."}, 404)
-                    return
-                self._send_json({"ok": True, "item": rec})
-                return
-
-            if path == "/api/memory/graph/scan":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "فحص خريطة المعرفة متاح للمالك فقط."}, 403)
-                    return
-                self._send_json(scan_knowledge_graph(app_state.memory, app_state.memory.db_path))
-                return
-
-            if path == "/api/memory/graph/context":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تعديل سياق التعارض متاح للمالك فقط."}, 403)
-                    return
-                raw_rid = body.get("id")
-                if not str(raw_rid or "").isdigit():
-                    self._send_json({"ok": False, "error": "معرّف الرابط غير صالح."}, 400)
-                    return
-                updated = set_relation_context(app_state.memory.db_path, int(raw_rid), str(body.get("context_note") or ""))
-                self._send_json({"ok": bool(updated), "item": updated}, 200 if updated else 404)
-                return
-
-            if path == "/api/regression":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إضافة اختبارات عدم التكرار متاحة للمالك فقط."}, 403)
-                    return
-                try:
-                    item = save_regression_check(
-                        app_state.memory.db_path,
-                        str(body.get("title") or ""),
-                        str(body.get("query") or ""),
-                        str(body.get("must_contain") or ""),
-                        str(body.get("must_not_contain") or ""),
-                    )
-                    self._send_json({"ok": True, "item": item, "items": list_regression_checks(app_state.memory.db_path, 60)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/regression/run":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تشغيل اختبارات عدم التكرار متاح للمالك فقط."}, 403)
-                    return
-                self._send_json(run_regression_checks(app_state.memory.db_path, app_state.memory))
-                return
-
-            if path == "/api/voice/enroll":
-                if not uid or uid in ("guest", "guest-widget"):
-                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تسجّل بصمة صوتك على حسابك."}, 403)
-                    return
-                try:
-                    feats = body.get("features")
-                    if not feats and body.get("wav_b64"):
-                        feats = extract_wav_features(base64.b64decode(str(body["wav_b64"]), validate=True))
-                    if not isinstance(feats, dict):
-                        self._send_json({"ok": False, "error": "أرسل features أو wav_b64."}, 400)
-                        return
-                    rec = app_state.voice.enroll(
-                        feats,
-                        mood=_zimil_auto_voice_mood(body.get("mood"), feats),
-                        label=str(body.get("label") or ""),
-                        owner_id=uid,
-                    )
-                    self._send_json({"ok": True, "item": rec, "samples": app_state.voice.list_samples(uid)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/voice/verify":
-                try:
-                    feats = body.get("features")
-                    if not feats and body.get("wav_b64"):
-                        feats = extract_wav_features(base64.b64decode(str(body["wav_b64"]), validate=True))
-                    if not isinstance(feats, dict):
-                        self._send_json({"ok": False, "error": "أرسل features أو wav_b64."}, 400)
-                        return
-                    self._send_json(app_state.voice.verify(feats, owner_id=uid))
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/voice/lock":
-                if not uid or uid in ("guest", "guest-widget"):
-                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تفعّل قفل بصمة صوتك على حسابك."}, 403)
-                    return
-                thr = body.get("threshold")
-                st_v = app_state.voice.set_lock(
-                    enabled=bool(body.get("enabled", False)),
-                    threshold=float(thr) if thr is not None else None,
-                    owner_id=uid,
-                )
-                self._send_json({"ok": True, "settings": st_v})
-                return
-
-            if path == "/api/voice/approve":
-                if not uid or uid in ("guest", "guest-widget"):
-                    self._send_json({"ok": False, "error": "سجّل دخولك الأول لتفعيل بصمة صوتك."}, 403)
-                    return
-                self._send_json({"ok": True, "settings": app_state.voice.approve(owner_id=uid)})
-                return
-
-            if path == "/api/rules":
-                # Record 32: owner standing rules (الظابط place) — owner only.
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "مكان القواعد للمالك فقط."}, 403)
-                    return
-                _act = str(body.get("action") or "list")
-                try:
-                    if _act == "create":
-                        _r = app_state.rules.create(
-                            str(body.get("body") or ""),
-                            title=str(body.get("title") or ""),
-                            category=str(body.get("category") or ""),
-                            applies_to=str(body.get("applies_to") or "all"),
-                            audience=str(body.get("audience") or "owner"),
-                        )
-                        self._send_json({"ok": True, "rule": _r})
-                    elif _act == "update":
-                        _r = app_state.rules.update(
-                            int(body.get("id") or 0),
-                            title=body.get("title"),
-                            body=body.get("body"),
-                            category=body.get("category"),
-                            applies_to=body.get("applies_to"),
-                            audience=body.get("audience"),
-                        )
-                        self._send_json({"ok": bool(_r), "rule": _r})
-                    elif _act == "delete":
-                        _r = app_state.rules.delete(int(body.get("id") or 0))
-                        self._send_json({"ok": bool(_r)})
-                    elif _act == "suggest":
-                        self._send_json({"ok": True, "category": suggest_category(str(body.get("body") or ""))})
-                    else:
-                        self._send_json({"ok": True, "grouped": app_state.rules.list_grouped(), "categories": RULE_CATEGORIES})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/reports/create":
-                # Record 32: any logged-in user can flag a problem on a reply.
-                if not uid or uid in ("guest", "guest-widget"):
-                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تبعت بلاغ."}, 403)
-                    return
-                _media_in = body.get("media") or []
-                if not isinstance(_media_in, list):
-                    _media_in = []
-                _rep = app_state.reports.create(
-                    user_id=uid,
-                    username=str(body.get("username") or uid)[:60],
-                    chat_id=str(body.get("chat_id") or ""),
-                    reply_excerpt=str(body.get("reply_excerpt") or ""),
-                    note=str(body.get("note") or ""),
-                )
-                _exts = {
-                    "image": {".jpg", ".jpeg", ".png", ".webp", ".gif"},
-                    "video": {".mp4", ".webm", ".mov"},
-                    "audio": {".webm", ".ogg", ".mp4", ".mp3", ".wav", ".m4a"},
-                }
-                _saved = []
-                for _i, _m in enumerate(_media_in[:6]):
-                    if not isinstance(_m, dict):
-                        continue
-                    _kind = str(_m.get("kind") or "image")
-                    if _kind not in _exts:
-                        continue
-                    _oname = Path(str(_m.get("name") or f"file{_i}")).name
-                    _ext = Path(_oname).suffix.lower()
-                    if _ext not in _exts[_kind]:
-                        continue
-                    _b64 = str(_m.get("b64") or "")
-                    if _b64.startswith("data:") and "," in _b64:
-                        _b64 = _b64.split(",", 1)[1]
-                    try:
-                        _raw = base64.b64decode(_b64, validate=False)
-                    except Exception:
-                        continue
-                    if not _raw or len(_raw) > 25 * 1024 * 1024:
-                        continue
-                    _dest = app_state.reports.report_dir(_rep["id"]) / f"{_i}{_ext}"
-                    _dest.write_bytes(_raw)
-                    _saved.append({"kind": _kind, "name": _dest.name, "orig_name": _oname[:80], "size": len(_raw)})
-                if _saved:
-                    app_state.reports.set_media(_rep["id"], _saved)
-                self._send_json({"ok": True, "report": app_state.reports.get(_rep["id"])})
-                return
-
-            if path == "/api/reports/list":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "شكاوى المستخدمين للمالك فقط."}, 403)
-                    return
-                self._send_json({"ok": True, "reports": app_state.reports.list_reports(limit=100)})
-                return
-
-            if path == "/api/owner/corrections":
-                # Record 32: owner fixes ZimiL's mistake from anywhere — saved as a lesson.
-                # Record 32b: owner may attach screenshot/photo/video showing the error.
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تصحيح زميل متاح للمالك فقط."}, 403)
-                    return
-                _corr = str(body.get("correction") or "").strip()
-                _media_in = body.get("media") or []
-                if not isinstance(_media_in, list):
-                    _media_in = []
-                if len(_corr) < 3 and not _media_in:
-                    self._send_json({"ok": False, "error": "اكتب التصحيح الأول أو ارفق صورة/فيديو الغلط."}, 400)
-                    return
-                _saved_names = []
-                if _media_in:
-                    _cdir = Path(config.BASE_DIR) / "data" / "corrections" / str(int(time.time()))
-                    _cdir.mkdir(parents=True, exist_ok=True)
-                    _exts = {
-                        "image": {".jpg", ".jpeg", ".png", ".webp", ".gif"},
-                        "video": {".mp4", ".webm", ".mov"},
-                        "audio": {".webm", ".ogg", ".mp4", ".mp3", ".wav", ".m4a"},
-                    }
-                    for _i, _m in enumerate(_media_in[:6]):
-                        if not isinstance(_m, dict):
-                            continue
-                        _kind = str(_m.get("kind") or "image")
-                        if _kind not in _exts:
-                            continue
-                        _oname = Path(str(_m.get("name") or f"file{_i}")).name
-                        _ext = Path(_oname).suffix.lower()
-                        if _ext not in _exts[_kind]:
-                            continue
-                        _b64 = str(_m.get("b64") or "")
-                        if _b64.startswith("data:") and "," in _b64:
-                            _b64 = _b64.split(",", 1)[1]
-                        try:
-                            _raw = base64.b64decode(_b64, validate=False)
-                        except Exception:
-                            continue
-                        if not _raw or len(_raw) > 25 * 1024 * 1024:
-                            continue
-                        _dest = _cdir / f"{_i}{_ext}"
-                        _dest.write_bytes(_raw)
-                        _saved_names.append(f"{_dest.name} ({_oname[:40]})")
-                _fix = _corr[:2000]
-                if _saved_names:
-                    _fix = (_fix + "\n[مرفقات توضح الغلط محفوظة في: " + ", ".join(_saved_names) + "]").strip()
-                try:
-                    app_state.router.memory.save_lesson(
-                        kind="correction",
-                        title="تصحيح المالك على رد زميل",
-                        root_cause=f"رد سابق: {str(body.get('original') or '')[:300]}",
-                        fix=_fix or "انظر مرفقات الغلط المحفوظة.",
-                        status="verified",
-                        source_model="owner",
-                        tags="owner-correction",
-                    )
-                    self._send_json({"ok": True, "message": "✅ اتحفظ التصحيح كدرس — زميل هيتعلم منه"})
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 500)
-                return
-
-            if path == "/api/tools/proposals":
-                # Record 32: proposed tools with approval-gated self-install — owner only.
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "اقتراحات الأدوات للمالك فقط."}, 403)
-                    return
-                _act = str(body.get("action") or "list")
-                try:
-                    if _act == "create":
-                        _fields = {
-                            k: body.get(k)
-                            for k in ("name", "title_ar", "purpose_ar", "why_ar", "strength_pct", "kind", "source_url", "install_cmd", "probe", "trust_ar")
-                            if body.get(k) is not None
-                        }
-                        _p = app_state.tool_proposals.create(**_fields)
-                        self._send_json({"ok": True, "proposal": _p})
-                    elif _act == "install":
-                        _prop = app_state.tool_proposals.get(int(body.get("id") or 0))
-                        if not _prop:
-                            self._send_json({"ok": False, "error": "الاقتراح مش موجود."}, 404)
-                            return
-                        _updated = install_proposal(
-                            app_state.tool_proposals,
-                            _prop,
-                            tools_dir=Path(config.BASE_DIR) / "data" / "tools",
-                        )
-                        self._send_json({"ok": bool(_updated and _updated.get("status") == "installed"), "proposal": _updated})
-                    else:
-                        self._send_json({"ok": True, "proposals": app_state.tool_proposals.list_proposals(), "trusted_note": TRUSTED_SOURCES_NOTE})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 500)
-                return
-
-            if path == "/api/owner/notify":
-                # Record 32b: ZiMiL's proactive pings to the owner — owner only.
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تنبيهات زميل للمالك فقط."}, 403)
-                    return
-                _act = str(body.get("action") or "list")
-                try:
-                    if _act == "create":
-                        _n = app_state.notify.create(
-                            title=str(body.get("title") or ""),
-                            body=str(body.get("body") or ""),
-                            kind=str(body.get("kind") or "ask"),
-                            chat_id=str(body.get("chat_id") or ""),
-                        )
-                        self._send_json({"ok": True, "notification": _n, "pending": app_state.notify.pending_count()})
-                    elif _act == "resolve":
-                        _n = app_state.notify.resolve(int(body.get("id") or 0))
-                        self._send_json({"ok": bool(_n), "notification": _n, "pending": app_state.notify.pending_count()})
-                    else:
-                        self._send_json({"ok": True, "items": app_state.notify.list_items(limit=50), "pending": app_state.notify.pending_count()})
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 500)
-                return
-
-            if path == "/api/chat/stop":
-                # Record 32c: stop the running generation in this chat (handler checkpoints it).
-                _cid = str(body.get("chat_id") or "").strip()
-                if not _cid:
-                    _act = app_state.chats.get_active_chat(uid, urole)
-                    _cid = str(_act.get("id") or "")
-                _ok = app_state.request_stop(_cid)
-                self._send_json({"ok": _ok, "message": "⏹ اتوقف عند أقرب نقطة آمنة واتحفظ مكان المهمة — كمّل في أي وقت" if _ok else "مفيش توليد شغال في الشات ده دلوقتي."})
-                return
-
-            if path == "/api/chat/resume":
-                # Record 32c: resume a paused task from its checkpoint, folding in any new instruction.
-                _cid = str(body.get("chat_id") or "").strip()
-                if not _cid:
-                    _act = app_state.chats.get_active_chat(uid, urole)
-                    _cid = str(_act.get("id") or "")
-                _cp = app_state.checkpoints.get_active(_cid)
-                if not _cp:
-                    self._send_json({"ok": False, "error": "مفيش مهمة واقفة في الشات ده دلوقتي."}, 404)
-                    return
-                _instr = str(body.get("instruction") or "").strip()
-                _visible = "▶️ كمّل المهمة من مكان ما وقفت" + (f" — {_instr}" if _instr else "")
-                app_state.chats.append_message("user", _visible, chat_id=_cid, user_id=uid, user_role=urole)
-                _max_hist = int(app_state.runtime_cfg.get().get("max_history") or 20)
-                _win = app_state.chats.get_context_window(_max_hist, chat_id=_cid, user_id=uid, user_role=urole)
-                _win = [
-                    {"role": "user", "content": build_continuation_prompt(_cp, _instr or "كمّل")},
-                    {"role": "model", "content": "حاضر — هكمل المهمة من مكان ما وقفت بالظبط من غير ما أعيد اللي اتعمل."},
-                    *_win,
-                ]
-                try:
-                    _repo_now, _ = app_state.chats.get_chat_repo(_cid, uid, urole)
-                except Exception:
-                    _repo_now = ""
-                _steps_acc3: list[dict[str, Any]] = []
-
-                def _collect3(_ev2: str, _pl2: Any) -> None:
-                    if _ev2 == "step" and isinstance(_pl2, dict):
-                        _steps_acc3.append(_pl2)
-
-                _rctx = app_state.tool_context(
-                    allow_write=is_owner,
-                    chat_id=_cid,
-                    session_repo=str(_repo_now or ""),
-                    user_id=uid,
-                    user_role=urole,
-                    event_cb=_collect3,
-                    assistant_name=app_state.auth.assistant_name(uid),
-                )
-                _ev3 = app_state._begin_gen(_cid)
-                try:
-                    _rctx.cancel_event = _ev3
-                except Exception:
-                    pass
-                try:
-                    _res = app_state.router.generate(_win, _visible, _rctx)
-                    _meta = _meta_from_result(_res)
-                    app_state.chats.append_message("model", _res["reply"], meta=_meta, chat_id=_cid, user_id=uid, user_role=urole)
-                    app_state.checkpoints.clear(_cid)
-                    self._send_json({"ok": True, "reply": _res["reply"], "meta": _meta, "active_id": _cid})
-                except GenerationStopped:
-                    app_state.checkpoints.save(chat_id=_cid, user_id=uid, prompt=str(_cp.get("prompt") or _visible), steps=_steps_acc3, note="أوقفها المستخدم أثناء الاستئناف", status="paused")
-                    _pt = "⏸️ وقفت تاني أثناء الاستئناف واتحفظ مكانها — تقدر تكملها تاني في أي وقت."
-                    app_state.chats.append_message("model", _pt, meta={"stopped": True}, chat_id=_cid, user_id=uid, user_role=urole)
-                    self._send_json({"ok": False, "stopped": True, "reply": _pt, "active_id": _cid})
-                except Exception as exc:
-                    app_state.checkpoints.save(chat_id=_cid, user_id=uid, prompt=str(_cp.get("prompt") or _visible), steps=_steps_acc3, note=f"انقطع الاتصال أثناء الاستئناف: {str(exc)[:140]}", status="paused")
-                    _pt = "⏸️ حصل انقطاع أثناء الاستئناف فاتحفظ مكانها تاني — كمّل تاني في أي وقت."
-                    app_state.chats.append_message("model", _pt, meta={"stopped": True}, chat_id=_cid, user_id=uid, user_role=urole)
-                    self._send_json({"ok": False, "stopped": True, "reply": _pt, "active_id": _cid})
-                finally:
-                    app_state._end_gen(_cid, _ev3)
-                return
-
-            if path == "/api/tools/install_catalog":
-                # Record 32b: install a lifecycle-catalog tool from INSIDE ZiMiL — the tap IS the approval.
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تثبيت الأدوات من الكتالوج للمالك فقط."}, 403)
-                    return
-                try:
-                    from tool_catalog import build_catalog as _bc
-
-                    _tid = str(body.get("tool_id") or body.get("id") or "").strip()
-                    _cat = _bc(app_state.registry.list_tools())
-                    _entry = None
-                    for _e in (_cat.get("available") or []):
-                        if str(_e.get("id") or "") == _tid:
-                            _entry = _e
-                            break
-                    if not _entry:
-                        self._send_json({"ok": False, "error": "الأداة مش في قائمة المتاح للتثبيت (يمكن تكون مثبّتة خلاص)."}, 404)
-                        return
-                    _prop = app_state.tool_proposals.create(**catalog_install_fields(_entry))
-                    _updated = install_proposal(app_state.tool_proposals, _prop, tools_dir=Path(config.BASE_DIR) / "data" / "tools")
-                    self._send_json({
-                        "ok": bool(_updated and _updated.get("status") == "installed"),
-                        "proposal": _updated,
-                        "catalog": _bc(app_state.registry.list_tools()),
-                        "trusted_note": TRUSTED_SOURCES_NOTE,
-                    })
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 500)
-                return
-
-            if path == "/api/reports/review":
-                # Record 32b: ZiMiL himself reviews a user report WITH its media, then
-                # presents understanding + fix options and waits for «تمام اشتغل».
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "مراجعة الشكاوى للمالك فقط."}, 403)
-                    return
-                _rep = app_state.reports.get(int(body.get("id") or 0))
-                if not _rep:
-                    self._send_json({"ok": False, "error": "البلاغ مش موجود."}, 404)
-                    return
-                _rdir = app_state.reports.report_dir(int(_rep["id"]))
-                _inv: list[str] = []
-                _vision_parts: list[str] = []
-                _mimes = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
-                for _m in (_rep.get("media") or []):
-                    if not isinstance(_m, dict):
-                        continue
-                    _fname = Path(str(_m.get("name") or "")).name
-                    _shown = str(_m.get("orig_name") or _fname or "ملف")
-                    _media_path = _rdir / _fname
-                    if _fname and _media_path.is_file():
-                        _inv.append(f"{_m.get('kind')}: {_shown} ({_m.get('size')} بايت)")
-                        _cap = 4_000_000 if str(_m.get("kind")) == "video" else 2_000_000
-                        if str(_m.get("kind")) in ("image", "video") and len(_vision_parts) < 2 and _media_path.stat().st_size <= _cap:
-                            try:
-                                from providers_extra import analyze_media_gemini
-
-                                _ans = analyze_media_gemini(
-                                    "ده مرفق في شكوى مستخدم على رد ذكاء اصطناعي. صِف بدقة بالعربية: إيه اللي ظاهر، وفين الغلط أو المشكلة بالظبط؟",
-                                    media_b64=base64.b64encode(_media_path.read_bytes()).decode("ascii"),
-                                    mime_type=_mimes.get(_media_path.suffix.lower(), "image/jpeg"),
-                                )
-                                _txt = ""
-                                if isinstance(_ans, dict):
-                                    _txt = str(_ans.get("text") or _ans.get("answer") or _ans.get("reply") or "")
-                                    if not _txt and _ans.get("ok") is False:
-                                        _txt = ""
-                                if _txt.strip():
-                                    _vision_parts.append(f"[تحليل مرفق {_shown}]\n{_txt.strip()[:1500]}")
-                            except Exception:
-                                pass
-                    else:
-                        _inv.append(f"{_m.get('kind')}: {_shown} (الملف مش موجود على الجهاز)")
-                _rprompt = (
-                    "🚩 راجِع شكوى مستخدم على أحد ردودك — بالملفات والمرفقات — وبعدين اعرض فهمك وحلّك، واستنى «تمام اشتغل» من المالك قبل أي تعديل.\n"
-                    f"المستخدم: {str(_rep.get('username') or _rep.get('user_id') or 'مستخدم')} (بلاغ رقم {_rep['id']})\n"
-                    f"ملاحظة المستخدم: {str(_rep.get('note') or '—')}\n"
-                    f"مقتطف الرد اللي اعترض عليه: {str(_rep.get('reply_excerpt') or '—')[:600]}\n"
-                    f"المرفقات: {('; '.join(_inv) if _inv else 'مفيش مرفقات')}\n"
-                    + (("\n".join(_vision_parts) + "\n") if _vision_parts else "")
-                    + "راجِع كويس وقول بالترتيب: ١) فهمت إيه من الشكوى والمرفقات؟ ٢) المشكلة فين بالظبط وحصلت ليه؟ "
-                    "٣) هنعدّل إيه وفين بالظبط؟ ٤) لو فيه أكتر من حل اعرضهم، واقترح من عندك الحل الأضمن والأذكى لو فيه فكرة أحسن. "
-                    "٥) لو محتاجين أداة جديدة (من GitHub أو منصة موثوقة) قولّي اسمها ودرجة ثقتها وقوتها وطريقة تثبيتها — ومتثبّتش حاجة غير بعد موافقة المالك."
-                )
-                try:
-                    _thread = "owner-private-reports"
-                    _payload = app_state.chats.summary_payload(uid, urole)
-                    if _thread not in {c["id"] for c in (_payload.get("chats") or [])}:
-                        app_state.chats.create_chat("🚩 مراجعة الشكاوى", user_id=uid, user_role=urole, chat_id=_thread)
-                    app_state.chats.append_message("user", _rprompt, chat_id=_thread, user_id=uid, user_role=urole)
-                    _max_hist = int(app_state.runtime_cfg.get().get("max_history") or 20)
-                    _win = app_state.chats.get_context_window(_max_hist, chat_id=_thread, user_id=uid, user_role=urole)
-                    _rctx = app_state.tool_context(
-                        allow_write=True,
-                        chat_id=_thread,
-                        user_id=uid,
-                        user_role=urole,
-                        assistant_name=app_state.auth.assistant_name(uid),
-                    )
-                    _res = app_state.router.generate(_win, _rprompt, _rctx)
-                    _meta = _meta_from_result(_res)
-                    app_state.chats.append_message("model", _res["reply"], meta=_meta, chat_id=_thread, user_id=uid, user_role=urole)
-                    self._send_json({"ok": True, "reply": _res["reply"], "chat_id": _thread})
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 500)
-                return
-
-            if path == "/api/tools/catalog":
-                # Record 31: full tool lifecycle belongs to the owner's bridge.
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "كتالوج الأدوات الكامل متاح للمالك فقط."}, 403)
-                    return
-                try:
-                    from tool_catalog import build_catalog
-
-                    self._send_json({"ok": True, "catalog": build_catalog(app_state.registry.list_tools())})
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 500)
-                return
-
-            if path == "/api/agents/attempt":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تسجيل تقييم الوكلاء متاح للمالك فقط."}, 403)
-                    return
-                res_a = record_agent_attempt(
-                    app_state.memory.db_path,
-                    str(body.get("agent_id") or "bashmodeer"),
-                    bool(body.get("ok_first_try", True)),
-                    int(body.get("attempts") or 1),
-                    str(body.get("task_kind") or "general"),
-                )
-                self._send_json(res_a)
-                return
-
-            if path == "/api/drift/scan":
-                days = int(body.get("days") or 14)
-                self._send_json(check_memory_drift(app_state.memory, max_age_days=days))
-                return
-
-            if path == "/api/docs":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "فهرسة الملفات الشخصية متاحة للمالك فقط."}, 403)
-                    return
-                try:
-                    res_d = index_personal_doc(app_state.memory.db_path, str(body.get("doc_name") or ""), str(body.get("content") or ""))
-                    self._send_json({**res_d, "items": list_personal_docs(app_state.memory.db_path)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/docs/ask":
-                self._send_json(ask_personal_docs(app_state.memory.db_path, str(body.get("query") or "")))
-                return
-
-            if path == "/api/routines":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إضافة البروتوكولات متاحة للمالك فقط."}, 403)
-                    return
-                try:
-                    it = save_routine(app_state.memory.db_path, str(body.get("title") or ""), str(body.get("action_kind") or "health_full"), str(body.get("schedule_hint") or "أسبوعي"))
-                    self._send_json({"ok": True, "item": it, "items": list_routines(app_state.memory.db_path)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/routines/run":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تشغيل البروتوكولات متاح للمالك فقط."}, 403)
-                    return
-                raw_id = body.get("id")
-                if not str(raw_id or "").isdigit():
-                    self._send_json({"ok": False, "error": "معرّف غير صالح."}, 400)
-                    return
-                ran = run_routine(app_state.memory.db_path, app_state.memory, int(raw_id))
-                self._send_json(ran or {"ok": False, "error": "البروتوكول غير موجود."}, 200 if ran else 404)
-                return
-
-            if path == "/api/digest/telegram/send":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إرسال الملخص متاح للمالك فقط."}, 403)
-                    return
-                self._send_json(send_telegram_digest(app_state.memory, app_state.memory.db_path))
-                return
-
-            if path == "/api/arena/compare":
-                try:
-                    self._send_json(run_arena_compare(str(body.get("prompt") or ""), app_state.router, user_id=uid))
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if handle_hub_post(self, app_state, path, body, uid, is_owner):
-                return
-
-            if path == "/api/notes":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "الملاحظات متاحة للمالك فقط."}, 403)
-                    return
-                try:
-                    nitem = add_note(app_state.memory.db_path, uid, str(body.get("content") or ""), title=str(body.get("title") or ""))
-                    self._send_json({"ok": True, "item": nitem, "items": list_notes(app_state.memory.db_path, owner_id=uid)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/tasks":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "المهام متاحة للمالك فقط."}, 403)
-                    return
-                try:
-                    titem = add_task(app_state.memory.db_path, uid, str(body.get("title") or ""), due_hint=str(body.get("due_hint") or ""))
-                    self._send_json({"ok": True, "item": titem, "items": list_tasks(app_state.memory.db_path, owner_id=uid)})
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/tasks/toggle":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "المهام متاحة للمالك فقط."}, 403)
-                    return
-                raw_tid = str(body.get("id") or "")
-                if not raw_tid.isdigit():
-                    self._send_json({"ok": False, "error": "معرّف المهمة غير صالح."}, 400)
-                    return
-                done_val = body.get("done") if isinstance(body.get("done"), bool) else None
-                tupdated = toggle_task(app_state.memory.db_path, uid, int(raw_tid), done=done_val)
-                self._send_json({"ok": tupdated is not None, "item": tupdated, "items": list_tasks(app_state.memory.db_path, owner_id=uid)}, status=200 if tupdated else 404)
-                return
-
-            if path == "/api/media/video":
-                prompt_v = str(body.get("prompt") or "").strip()
-                dur_v = int(body.get("duration_sec") or 5)
-                res_vid = generate_video_storyboard(prompt_v, out_dir=app_state.videos_dir, duration_sec=dur_v)
-                self._send_json(res_vid, status=200 if res_vid.get("ok") else 400)
-                return
-
-            if path == "/api/skills/install":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تثبيت المهارات متاح للمالك فقط."}, 403)
-                    return
-                from providers_extra import inspect_and_install_github_skill, list_installed_skills
-                repo_str = str(body.get("repo") or "").strip()
-                res_sk = inspect_and_install_github_skill(repo_str, skills_dir=config.SKILLS_DIR)
-                self._send_json({**res_sk, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if res_sk.get("ok") else 400)
-                return
-
-            if path == "/api/skills/toggle":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إدارة المهارات متاحة للمالك فقط."}, 403)
-                    return
-                from providers_extra import list_installed_skills, set_skill_enabled
-                ok_t = set_skill_enabled(str(body.get("id") or ""), bool(body.get("enabled", True)), skills_dir=config.SKILLS_DIR)
-                self._send_json({"ok": ok_t, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if ok_t else 404)
-                return
-
-            if path == "/api/skills/delete":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "حذف المهارات متاح للمالك فقط."}, 403)
-                    return
-                from providers_extra import delete_installed_skill, list_installed_skills
-                ok_d = delete_installed_skill(str(body.get("id") or ""), skills_dir=config.SKILLS_DIR)
-                self._send_json({"ok": ok_d, "installed": list_installed_skills(config.SKILLS_DIR)}, status=200 if ok_d else 404)
-                return
-
-            if path == "/api/image/generate":
-                from providers_extra import generate_image_cloudflare
-                prompt_img = str(body.get("prompt") or "").strip()
-                if not prompt_img:
-                    self._send_json({"ok": False, "error": "اكتب وصف الصورة المطلوبة أولاً."}, 400)
-                    return
-                try:
-                    img_res = generate_image_cloudflare(prompt_img, out_dir=config.get_generated_dir())
-                    self._send_json(img_res)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 503)
-                return
-
-            if path == "/api/media/local":
-                from tools.builtin import extract_document_bytes, extract_youtube_transcript, ocr_image_bytes_local
-
-                mode = str(body.get("mode") or "").strip().lower()
-                youtube_url = str(body.get("youtube_url") or "").strip()
-                filename = str(body.get("filename") or "upload.txt").strip()
-                data_b64 = str(body.get("data_b64") or "").strip()
-                lang = str(body.get("lang") or "").strip()
-                try:
-                    if mode == "youtube" or (not data_b64 and youtube_url):
-                        self._send_json(extract_youtube_transcript(youtube_url, lang=lang or "ar,en"))
-                        return
-                    if not data_b64:
-                        self._send_json({"ok": False, "error": "ارفع صورة أو ملف PDF/DOCX/TXT أو الصق رابط YouTube."}, 400)
-                        return
-                    raw_bytes = base64.b64decode(data_b64, validate=True)
-                    ext = Path(filename).suffix.lower()
-                    if mode == "ocr" or (mode != "document" and ext in (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff")):
-                        self._send_json(ocr_image_bytes_local(raw_bytes, lang=lang))
-                        return
-                    self._send_json(extract_document_bytes(filename, raw_bytes))
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)[:220]}, 400)
-                return
-
-            if path == "/api/media/analyze":
-                from providers_extra import analyze_media_gemini
-                prompt_m = str(body.get("prompt") or "حلّل هذا المرفق بدقة وبالعربية.").strip()
-                youtube_url = str(body.get("youtube_url") or "").strip()
-                mime_type = str(body.get("mime_type") or "").strip()
-                data_b64 = str(body.get("data_b64") or "").strip()
-                try:
-                    if youtube_url:
-                        ans = analyze_media_gemini(prompt_m, youtube_url=youtube_url)
-                    elif data_b64 and mime_type:
-                        base64.b64decode(data_b64, validate=True)
-                        ans = analyze_media_gemini(prompt_m, media_b64=data_b64, mime_type=mime_type)
-                    else:
-                        self._send_json({"ok": False, "error": "أرفق صورة/فيديو قصير أو رابط YouTube عام."}, 400)
-                        return
-                    self._send_json(ans)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/user/connections":
-                svc = str(body.get("service") or "").strip().lower()
-                label = str(body.get("label") or "").strip()
-                secret = str(body.get("token") or "").strip()
-                meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
-                saved = app_state.memory.save_user_connection(uid, svc, label=label, secret_value=secret, meta=meta)
-                self._send_json({**saved, "items": app_state.memory.get_user_connections(uid)}, status=200 if saved.get("ok") else 400)
-                return
-
-            if path == "/api/github/pr":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "إنشاء Pull Request متاح للمالك فقط."}, 403)
-                    return
-                from tools.builtin import create_github_pr_safe
-                try:
-                    pr = create_github_pr_safe(
-                        str(body.get("repo") or ""),
-                        str(body.get("path") or ""),
-                        str(body.get("content") or ""),
-                        str(body.get("title") or ""),
-                        str(body.get("summary") or ""),
-                    )
-                    self._send_json(pr)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/tools/inspect":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "فحص الأدوات الخارجية متاح للمالك فقط."}, 403)
-                    return
-                from tools.builtin import inspect_github_plugin
-                try:
-                    report = inspect_github_plugin(str(body.get("repo") or ""))
-                    self._send_json(report)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                return
-
-            if path == "/api/settings":
-                try:
-                    if not is_owner and any(k in body for k in ("system_directive", "auto_failover", "active_model", "auto_approve_audited_lessons")):
-                        self._send_json({"error": "هذه الإعدادات متاحة للمالك فقط."}, 403)
-                        return
-                    patch = {}
-                    for field in (
-                        "thinking_level", "include_thoughts", "auto_failover", "auto_approve_audited_lessons", "max_history",
-                        "voice_enabled", "active_model", "tts_model", "tts_voice", "tts_style",
-                    ):
-                        if field in body:
-                            patch[field] = body[field]
-                    if "github_repo" in body:
-                        app_state.chats.set_chat_repo(str(body.get("github_repo") or ""), user_id=uid, user_role=urole)
-                    if patch:
-                        app_state.runtime_cfg.update(patch)
-                    if "system_directive" in body:
-                        if not is_owner:
-                            self._send_json({"error": "تعديل التوجيه الأساسي مسموح للمالك فقط."}, 403)
-                            return
-                        config.save_system_directive(str(body["system_directive"] or ""))
-                    cfg = app_state.runtime_cfg.get()
-                    active_repo, active_branch = app_state.chats.get_chat_repo(None, uid, urole)
-                    self._send_json(
-                        {
-                            "ok": True,
-                            "active_model": cfg["active_model"],
-                            "thinking_level": cfg["thinking_level"],
-                            "include_thoughts": bool(cfg.get("include_thoughts", True)),
-                            "auto_failover": bool(cfg.get("auto_failover", True)),
-                            "auto_approve_audited_lessons": bool(cfg.get("auto_approve_audited_lessons", False)),
-                            "max_history": int(cfg.get("max_history", 20)),
-                            "voice_enabled": bool(cfg.get("voice_enabled", False)),
-                            "tts_model": cfg.get("tts_model"),
-                            "tts_voice": cfg.get("tts_voice"),
-                            "tts_style": cfg.get("tts_style"),
-                            "github_repo": active_repo,
-                            "github_branch": active_branch,
-                            "system_directive": config.load_system_directive(),
-                        }
-                    )
-                except ValueError as exc:
-                    self._send_json({"error": str(exc)}, 400)
-                return
-
-            if path in ("/chat", "/chat/stream"):
-                # Record 32: owner-private chat («أنا وزميلي» / rules) is owner-only.
-                if str(body.get("chat_id") or "").startswith("owner-") and not is_owner:
-                    self._send_json({"error": "شاشة «أنا وزميلي» وقواعد المالك خاصة بالمالك فقط."}, 403)
-                    return
-                prompt = str(body.get("prompt") or "").strip()
-                if not prompt:
-                    self._send_json({"error": "الرسالة فارغة."}, 400)
-                    return
-                if len(prompt) > 20000:
-                    self._send_json({"error": "الرسالة أطول من الحد المسموح (20,000 حرف)."}, 400)
-                    return
-
-                active_chat = app_state.chats.get_active_chat(uid, urole)
-                chat_id = active_chat["id"]
-                session_repo = str(active_chat.get("github_repo") or "")
-
-                app_state.chats.append_message("user", prompt, chat_id=chat_id, user_id=uid, user_role=urole)
-                max_history = int(app_state.runtime_cfg.get().get("max_history") or 20)
-                window = app_state.chats.get_context_window(max_history, chat_id=chat_id, user_id=uid, user_role=urole)
-                _hints = [
-                    h for h in (
-                        format_style_directive(app_state.memory.db_path, uid),
-                        format_shared_brain_hint(app_state.memory.db_path, prompt),
-                    ) if h
-                ]
-                if _hints:
-                    window = [
-                        {"role": "user", "content": "\n\n".join(_hints)},
-                        {"role": "model", "content": "حاضر — هلتزم بأسلوبك وهستعين بالمعرفة العامة الموثّقة لو ناسبت السؤال."},
-                        *window,
-                    ]
-
-                # Record 32c: paused-task continuation — a new message while a task
-                # is paused folds into it: resume from the checkpoint WITH the new
-                # instruction applied (stop-then-redirect flow). Generation is
-                # registered so /api/chat/stop can halt it at the nearest safe point.
-                _cp_base_prompt = prompt
-                _cp_active = app_state.checkpoints.get_active(chat_id)
-                if _cp_active and str(_cp_active.get("status") or "") == "paused":
-                    _cp_base_prompt = str(_cp_active.get("prompt") or prompt)
-                    window = [
-                        {"role": "user", "content": build_continuation_prompt(_cp_active, prompt)},
-                        {"role": "model", "content": "حاضر — هكمل المهمة من مكان ما وقفت بالظبط وهطبق تعديلك الجديد معاها من غير ما أعيد اللي اتعمل."},
-                        *window,
-                    ]
-                _gen_ev = app_state._begin_gen(chat_id)
-
-                if path == "/chat":
-                    _steps_acc: list[dict[str, Any]] = []
-
-                    def _collect_step(_ev: str, _pl: Any) -> None:
-                        if _ev == "step" and isinstance(_pl, dict):
-                            _steps_acc.append(_pl)
-
-                    ctx = app_state.tool_context(
-                        allow_write=is_owner,
-                        chat_id=chat_id,
-                        session_repo=session_repo,
-                        user_id=uid,
-                        user_role=urole,
-                        event_cb=_collect_step,
-                        assistant_name=app_state.auth.assistant_name(uid),
-                    )
-                    try:
-                        ctx.cancel_event = _gen_ev
-                    except Exception:
-                        pass
-                    try:
-                        res = app_state.router.generate(window, prompt, ctx)
-                        meta = _meta_from_result(res)
-                        app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
-                        app_state.checkpoints.clear(chat_id)
-                        updated_repo, _ = app_state.chats.get_chat_repo(chat_id, uid, urole)
-                        self._send_json(
-                            {
-                                "reply": res["reply"],
-                                "meta": meta,
-                                "active_id": chat_id,
-                                "github_repo": updated_repo,
-                            }
-                        )
-                    except GenerationStopped:
-                        app_state.checkpoints.save(chat_id=chat_id, user_id=uid, prompt=_cp_base_prompt, steps=_steps_acc, note="أوقفها المستخدم", status="paused")
-                        _ptext = "⏸️ وقفت المهمة وحفظت مكانها بالظبط — ابعت «كمّل» أو أي تعديل جديد وهكمل من مكان ما وقفت من غير ما أعيد اللي اتعمل."
-                        app_state.chats.append_message("model", _ptext, meta={"stopped": True}, chat_id=chat_id, user_id=uid, user_role=urole)
-                        self._send_json({"reply": _ptext, "meta": {"stopped": True}, "active_id": chat_id, "stopped": True})
-                    except Exception as exc:
-                        app_state.checkpoints.save(chat_id=chat_id, user_id=uid, prompt=_cp_base_prompt, steps=_steps_acc, note=f"انقطع الاتصال أثناء التنفيذ: {str(exc)[:140]}", status="paused")
-                        _ptext = "⏸️ حصل انقطاع أثناء تنفيذ المهمة فحفظتها في مكانها بالظبط — لما ترجع ابعت «كمّل» وهكمل من نفس النقطة من غير مشاكل."
-                        app_state.chats.append_message("model", _ptext, meta={"stopped": True}, chat_id=chat_id, user_id=uid, user_role=urole)
-                        self._send_json({"reply": _ptext, "meta": {"stopped": True}, "active_id": chat_id, "stopped": True})
-                    finally:
-                        app_state._end_gen(chat_id, _gen_ev)
-                    return
-
-                # Server-Sent Events streaming endpoint (/chat/stream) with live step & thinking events
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                self.send_header("Connection", "close")
-                self.send_header("X-Accel-Buffering", "no")
-                self._cors_headers()
-                self._security_headers()
-                self.end_headers()
-
-                def _emit(event: str, payload: dict[str, Any]) -> bool:
-                    packet = f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
-                    return self._safe_write(packet.encode("utf-8"))
-
-                ctx = app_state.tool_context(
-                    allow_write=is_owner,
-                    chat_id=chat_id,
-                    session_repo=session_repo,
-                    user_id=uid,
-                    user_role=urole,
-                    event_cb=_emit,
-                    assistant_name=app_state.auth.assistant_name(uid),
-                )
-                try:
-                    _emit("status", {"message": "جاري التحليل والتنفيذ..."})
-                    res = app_state.router.generate(window, prompt, ctx, event_cb=_emit)
-                    if res.get("thinking"):
-                        if not _emit("thinking", {"text": res["thinking"]}):
-                            return
-                    for piece in app_state.router.stream_chunks(res):
-                        if not _emit("delta", {"text": piece}):
-                            return
-                    meta = _meta_from_result(res)
-                    app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
-                    updated_repo, _ = app_state.chats.get_chat_repo(chat_id, uid, urole)
-                    _emit("done", {"reply": res["reply"], "meta": meta, "active_id": chat_id, "github_repo": updated_repo})
-                except Exception as exc:
-                    _emit("error", {"error": f"خطأ أثناء المعالجة: {sanitize_output(str(exc))}"})
                 return
 
             self._send_json({"error": f"المسار غير موجود: {path}"}, 404)

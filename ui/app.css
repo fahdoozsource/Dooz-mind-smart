@@ -2076,7 +2076,7 @@ body.z-light #zimil-stage .zhc-sphere { box-shadow: inset 0 0 24px rgba(36,127,1
 @keyframes zf-orbit-r { from { rotate: 360deg; } to { rotate: 0deg; } }
 @keyframes zf-core { 0%,100% { scale: 1; opacity: .9; } 50% { scale: 1.12; opacity: 1; } }
 
-/* ===== Record 27 — one clean design language on every surface (Fahd) =====
+/* ===== Record 27 — one clean design language on every surface (the owner) =====
    Drawers, popups, hub panels, cards, fields and buttons now share the same
    radii, spacing and focus treatment as the main page (original work). */
 .card { border-radius: 18px; }
@@ -2099,7 +2099,7 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
 *::-webkit-scrollbar-track { background: transparent; }
 
-/* ===== Record 28 — Fahd screenshot review fixes (measurements) =====
+/* ===== Record 28 — the owner screenshot review fixes (measurements) =====
    Goal: nothing important clips off a phone screen, and the companion reads
    as one centered figure with its journey steps in a single row beneath it.
    This is an additive override layer only; older layers stay untouched so
@@ -2235,9 +2235,156 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 
 /* Record 32c: stop-generation button + paused-task resume banner */
 #btn-stop-gen { background: linear-gradient(135deg, #f43f5e, #be123c) !important; color: #fff !important; }
+/* Record 32d: karaoke highlight for the segment being spoken (voice+text sync) */
+.zimil-karaoke {
+  background: linear-gradient(180deg, #2b8ab5, #247fa5);
+  color: #fff;
+  border-radius: 5px;
+  padding: 0 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .zimil-paused-banner {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px;
   border: 1px dashed rgba(245,158,11,.55); background: rgba(245,158,11,.12);
   color: #fcd34d; border-radius: 12px; padding: 8px 12px; font-size: .8rem; font-weight: 700;
 }
 body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,.15); }
+
+/* Record 37: cohesive responsive sizing — phone/desktop/Android, no overflow.
+   Long URLs/text always wrap inside cards; hub modal fits any screen;
+   tab labels may wrap instead of forcing horizontal scroll. */
+.zimil-decision-item,
+.zimil-agent-card,
+.card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.zimil-decision-item *,
+.zimil-agent-card * {
+  min-width: 0;
+}
+.wrap-any {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wrap-any a {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+#modal-zimil-hub .modal-card {
+  width: min(96vw, 760px);
+  max-width: 96vw;
+  box-sizing: border-box;
+}
+#zimil-hub-tabs .zimil-tab {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+#zimil-hub-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  #modal-zimil-hub .modal-card { width: 96vw; max-width: 96vw; padding: 10px; }
+  #zimil-hub-tabs .zimil-tab { font-size: 0.74rem; padding: 6px 7px; }
+  .zimil-decision-item { padding: 8px; }
+}
+
+/* Record 39 TRIAL (owner-approved, reversible): Arena-style gradually
+   fading sliding sheets. When window.ZIMIL_FADE_SHEET === false the JS
+   closes sheets instantly (old behaviour) — no CSS needed then. */
+#modal-zimil-hub .modal-card,
+#modal-media .modal-card,
+#modal-image-gen .modal-card {
+  transition: opacity .32s ease, transform .32s ease;
+  will-change: transform, opacity;
+}
+#modal-zimil-hub .modal-card.zimil-fading,
+#modal-media .modal-card.zimil-fading,
+#modal-image-gen .modal-card.zimil-fading {
+  opacity: 0;
+  transform: translateY(30px) scale(.985);
+}
+#modal-zimil-hub .modal-card.zimil-dragging,
+#modal-media .modal-card.zimil-dragging {
+  transition: none;
+}
+
+/* NOVA-START */
+/* ===== ZiMiL Nova design layer (Record 38) ===== */
+body.z-dark{--n-bg:#070d1a;--n-card:#0f1a2e;--n-line:#22365a;--n-ink:#eaf4ff;--n-glow:#38bdf8}
+body,body.z-light{--n-bg:#f3f8fd;--n-card:#fff;--n-line:#d5e5f5;--n-ink:#0d1b2e;--n-glow:#0284c7}
+body{background:radial-gradient(900px 420px at 50% -10%,color-mix(in srgb,var(--n-glow) 18%,transparent),transparent),var(--n-bg)!important;color:var(--n-ink)}
+#app{background:transparent!important}
+.arena-header{background:color-mix(in srgb,var(--n-card) 82%,transparent)!important;backdrop-filter:blur(14px);border-bottom:1px solid var(--n-line)!important}
+#app button,.drawer button,.modal button{border-radius:12px;transition:transform .15s,box-shadow .15s}
+#app button:hover,.drawer button:hover,.modal button:hover{box-shadow:0 0 0 1px var(--n-glow),0 6px 18px -8px var(--n-glow)}
+#app button:active{transform:scale(.95)}
+:focus-visible{outline:2px solid var(--n-glow)!important;outline-offset:2px}
+.composer,#composer{background:var(--n-card)!important;border:1px solid var(--n-line)!important;border-radius:24px!important;box-shadow:0 18px 40px -22px var(--n-glow);width:min(100% - 16px,820px);margin-inline:auto}
+#prompt{background:transparent!important;color:var(--n-ink)!important;unicode-bidi:plaintext}
+#chat-box{width:min(100%,860px);margin-inline:auto}
+#chat-box p,#chat-box li{unicode-bidi:plaintext;line-height:1.85}
+#chat-box pre{direction:ltr;text-align:left;border-radius:14px;border:1px solid var(--n-line)}
+.drawer,.modal>*,#composer-action-sheet{border-color:var(--n-line)!important;border-radius:22px}
+input,select,textarea{border-radius:12px}
+#zimil-toast,#zimil-offline-banner,#zimil-digest-banner{border:1px solid var(--n-glow)!important;border-radius:16px!important;box-shadow:0 12px 30px -14px var(--n-glow)}
+/* sizes (owner-controllable from the ✦ panel) */
+body{--nv-btn:44px;--nv-char:170px}
+#app button{min-height:calc(var(--nv-btn) - 4px);min-width:calc(var(--nv-btn) - 4px)}
+.drawer button,.modal button,#nv-hub button{min-height:var(--nv-btn)}
+.modal>*:first-child{max-width:min(560px,calc(100vw - 24px));max-height:88dvh;overflow:auto;box-sizing:border-box}
+.drawer{max-width:min(380px,90vw);box-sizing:border-box}
+#zimil-toast,#zimil-offline-banner,#zimil-digest-banner{max-width:min(520px,calc(100vw - 24px));box-sizing:border-box}
+#app input,#app select,.modal input,.modal select,.modal textarea{min-height:var(--nv-btn);max-width:100%;box-sizing:border-box;font-size:16px}
+/* character: in the page flow inside the stage, never over the chat */
+#nv-hero{flex:0 0 auto;display:flex;justify-content:center;padding:6px;transition:.4s}
+#nv-hero svg{width:auto;height:var(--nv-char);overflow:visible;cursor:pointer;touch-action:manipulation}
+#nv-hero.small svg{height:calc(var(--nv-char)*.52)}
+@media(max-height:560px){#nv-hero svg,#nv-hero.small svg{height:64px}}
+#zimil-stage.nv-on .zhc-char{display:none}
+#nv-hero g,#nv-hero .p{transform-box:fill-box;transform-origin:center;transition:transform .25s}
+#nv-hero .all{animation:nvf 4s ease-in-out infinite}
+#nv-hero .aL,#nv-hero .aR,#nv-hero .lL,#nv-hero .lR{transform-origin:50% 0}
+#nv-hero .eye{animation:nvb 4.5s infinite}
+@keyframes nvf{50%{transform:translateY(-5px)}}
+@keyframes nvt{50%{transform:scale(1.15)}}
+@keyframes nvb{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}
+[data-s=listen] .head{transform:rotate(-7deg)}[data-s=listen] .ear{animation:nvt .8s infinite}
+[data-s=think] .aR,[data-r=nose] .aR{transform:rotate(-140deg)}[data-s=think] .brR{transform:translateY(-6px)}
+[data-s=write] .aL{animation:nvk .3s infinite}[data-s=write] .aR{animation:nvk .3s .15s infinite}
+[data-s=talk] .aR{animation:nvw 1.4s ease-in-out infinite}[data-s=talk] .head{animation:nvn 1.8s infinite}
+[data-s=happy] .aL{transform:rotate(130deg)}[data-s=happy] .aR{transform:rotate(-130deg)}[data-s=happy] .lR{transform:rotate(-20deg)}
+[data-s=sad] .head{transform:translateY(4px) rotate(5deg)}[data-s=sad] .brL{transform:rotate(-16deg)}[data-s=sad] .brR{transform:rotate(16deg)}
+[data-s=ask] .brL{transform:translateY(-7px)}[data-s=ask] .head{transform:rotate(9deg)}
+[data-r=hair] .hair{animation:nvt .25s 3}[data-r=ear] .head{transform:rotate(12deg)}[data-r=eye] .eye{transform:scaleY(.1)}
+[data-r=body] .all{animation:nvf .3s 2}[data-r=arm] .aL{animation:nvw .5s 2}[data-r=leg] .lL{transform:rotate(35deg)}
+@keyframes nvk{50%{transform:rotate(-24deg)}}
+@keyframes nvw{50%{transform:rotate(-45deg)}}
+@keyframes nvn{50%{transform:rotate(3deg)}}
+@media(prefers-reduced-motion:reduce){#nv-hero *{animation:none!important}}
+/* ✦ hub panel */
+#nv-fab{flex:0 0 auto;width:var(--nv-btn);height:var(--nv-btn);border:0;border-radius:14px;background:var(--n-glow);color:#fff;font-size:20px;cursor:pointer}
+#nv-hub{position:fixed;z-index:41;inset:auto 8px 8px 8px;max-height:75vh;overflow:auto;padding:14px;background:var(--n-card);color:var(--n-ink);border:1px solid var(--n-line);border-radius:24px;box-shadow:0 20px 60px -20px #000;direction:rtl}
+#nv-hub[hidden]{display:none}
+#nv-hub h4{margin:12px 4px 6px;font-size:13px;color:var(--n-glow)}
+#nv-hub div{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+#nv-hub button{font:inherit;font-size:13px;padding:12px 6px;background:transparent;color:inherit;border:1px solid var(--n-line);border-radius:14px;cursor:pointer}
+#nv-hub label{display:block;font-size:12px;margin:8px 4px}#nv-hub input{width:100%}
+@media(min-width:1100px){#nv-hub,#nv-hub[hidden]{display:block;inset:64px 10px 10px auto;width:240px;max-height:none}#app{padding-right:256px;box-sizing:border-box}#nv-fab{display:none}}
+/* Record 38 free chat (owner strict rule 23): replies, steps and model
+   switches flow freely on the screen — no boxes/borders around prose.
+   Code blocks keep their surface (copyable, LTR) by design. */
+#chat-box .msg-row{background:transparent!important;border:0!important;box-shadow:none!important}
+#chat-box .msg-bubble{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding:2px 0;max-width:100%}
+#chat-box .msg-meta{background:transparent!important;border:0!important;box-shadow:none!important}
+#chat-box .zimil-checkin,#chat-box .zimil-correction-bar{background:transparent!important;border:0!important;box-shadow:none!important}
+/* Record 38: correction verdict bar + branch/drive banners */
+.zimil-correction-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:.78rem;color:#fcd34d}
+.zimil-correction-bar button{border-radius:999px;padding:3px 12px;cursor:pointer;font-weight:700}
+.zcb-ok{background:rgba(52,211,153,.18);border:1px solid rgba(52,211,153,.6);color:#6ee7b7}
+.zcb-no{background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.5);color:#cbd5e1}
+/* NOVA-END */

@@ -1,0 +1,282 @@
+"""Record 39: local-first knowledge base with sources.
+
+ZiMiL stores precise, sourced knowledge inside the project (plants,
+animals, nature, seas/mountains, gemstones, metals/materials, human
+anatomy, cosmos, religions, languages, histories, sciences...) and
+retrieves it **locally and instantly** — no model key is called for
+information that is already stored. Live model keys (or web search) are
+only needed for topics not yet in the base; new findings should then be
+saved here, audited (five rounds), audience-tagged by the owner, and
+attested 7 times before they settle.
+
+Every entry carries a source label, an explicit audience (owner-only vs
+everyone — the owner is asked whenever a new item is added), and the
+seven-fold attestation counter (reset on any edit).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import re
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from zimil.core import config
+
+_LOCK = threading.Lock()
+_DIR = config.DATA_DIR / "knowledge"
+_STORE = _DIR / "entries.jsonl"
+ATTEST_TARGET = 7
+
+TOPICS = (
+    "كون وأرض",
+    "طبيعة ونبات وحيوان",
+    "جسم الإنسان",
+    "أحجار ومعادن ومواد",
+    "تاريخ إسلامي",
+    "تاريخ عام وجغرافيا",
+    "علوم وكيمياء",
+    "لغات",
+    "الأثير والفيزياء",
+    "أديان وثقافات",
+    "عام",
+)
+
+
+def _tokens(text: str) -> set[str]:
+    return {t for t in re.split(r"[^\w\u0600-\u06FF]+", (text or "").lower()) if len(t) >= 3}
+
+
+# Curated general-knowledge seed entries (well-established facts, each with
+# a source label). Kept conservative: disputed figures are phrased as
+# estimates and never presented as exact.
+SEED_ENTRIES: list[dict[str, str]] = [
+    {"topic": "الأثير والفيزياء", "title": "مادة الأثير تاريخياً (الأثير المضيء)", "body": "في فيزياء القرنين الثامن عشر والتاسع عشر اعتُقد أن الضوء ينتقل في وسط خفي يملأ الكون سمّي «الأثير المضيء» (luminiferous ether). تجربة ميكلسون–مورلي سنة 1887 بحثت عن انزياح متوقّع لحركة الأرض عبر هذا الوسط فلم ترصد شيئاً يُذكر، ثم جاءت النسبية الخاصة لأينشتاين سنة 1905 لتفسّر سرعة الضوء الثابتة من غير حاجة لأثير، فسقطت الفكرة من الفيزياء الحديثة.", "source": "Wikipedia — Luminiferous aether / Michelson–Morley experiment"},
+    {"topic": "الأثير والفيزياء", "title": "الفرق بين «الأثير» الفيزيائي و«الإيثر» الكيميائي", "body": "كلمة «إيثر» (ether) في الكيمياء تعني فئة مركبات عضوية صيغتها R-O-R، أشهرها ثنائي إيثيل الإيثر المذيب سريع التبخر، وهي لا علاقة لها بالأثير الفيزيائي القديم الناقل للضوء؛ تشابه اللفظ فقط منقول تاريخياً.", "source": "Wikipedia — Ether (chemistry)"},
+    {"topic": "كون وأرض", "title": "الجاذبية عند نيوتن", "body": "صاغ نيوتن قانون الجاذبية العام ونشره في كتابه «الأصول الرياضية للفلسفة الطبيعية» سنة 1687: كل كتلتين تتجاذبان بقوة تتناسب طردياً مع حاصل ضرب الكتلتين وعكسياً مع مربّع المسافة بينهما. فُسّرت لاحقاً بدقّة أعمق في النسبية العامة لأينشتاين (الأجسام تُحدّث انحناء الزمكان حولها).", "source": "Encyclopaedia Britannica — Newton's law of gravitation"},
+    {"topic": "كون وأرض", "title": "مراحل القمر والدورة القمرية", "body": "يمر القمر بأطوار (هلال، تربيع، أحدب، بدر...) نتيجة زاوية الشمس والأرض بالنسبة له، وتكتمل الدورة القمرية الواحدة في نحو 29.5 يوماً. لا يدور القمر حول نفسه دورة كاملة أمامنا؛ نصفه المواجه للأرض ثابت تقريباً بسبب التزامن المدّي.", "source": "NASA — Moon phases"},
+    {"topic": "كون وأرض", "title": "الشمس وحجمها في المجموعة", "body": "الشمس نجم من النوع القزم الأصفر، وتشكّل نحو 99.86% من كتلة المجموعة الشمسية كلها، أي أن كتلتها تفوق كتلة الكواكب مجتمعة بمئات المرات. عمرها التقديري نحو 4.6 مليار سنة.", "source": "NASA — Sun facts"},
+    {"topic": "كون وأرض", "title": "أبعاد الأرض وحركتها", "body": "قطر الأرض الاستوائي نحو 12,756 كم (متوسط القطر نحو 12,742 كم). تدور حول محورها مرة كل 24 ساعة تقريباً (اليوم الشمسي)، وحول الشمس مرة كل 365.25 يوماً تقريباً، وهو أساس سنة الكبس كل أربع سنوات.", "source": "NASA/USGS — Earth facts"},
+    {"topic": "تاريخ عام وجغرافيا", "title": "نهر النيل وطوله التقديري", "body": "النيل أطول أنهار أفريقيا، ويُقدَّر طوله بحوالي 6,650 كم من منابعه في وسط أفريقيا حتى مصبّه في البحر المتوسط، مع اختلاف القياسات الحديثة في مئات الكيلومترات بحسب نقطة البداية المعتمدة؛ لذا يُذكر الرقم دائماً كتقدير لا رقم قطعي.", "source": "Encyclopaedia Britannica — Nile River"},
+    {"topic": "تاريخ عام وجغرافيا", "title": "قمة إفرست والبحر الميت", "body": "قمة جبل إفرست (ساغارماثا) ارتفاعها عن سطح البحر نحو 8,849 متراً وفق القياس الرسمي المشترك سنة 2020 (8,848.86 م). في المقابل شاطئ البحر الميت أخفض يابسة مأهولة على سطح الأرض، على ارتفاع يقارب 430 متراً تحت سطح البحر، ويهبط مستواؤه باستمرار.", "source": "USGS / Britannica — Mount Everest; Dead Sea"},
+    {"topic": "طبيعة ونبات وحيوان", "title": "دورة الماء في الطبيعة", "body": "تدور مياه الأرض في دورة مغلقة تقريباً: تتبخر المياه من البحار والأنهار والتربة، ثم تتكثف بخاراً في السحب فتهطل مطراً أو ثلجاً، فتتجمع في الأنهار والبحيرات والمياه الجوفية وتبدأ الرحلة من جديد. كمية ماء الأرض الكلية ثابتة تقريباً منذ ملايين السنين.", "source": "USGS — The Water Cycle"},
+    {"topic": "طبيعة ونبات وحيوان", "title": "البناء الضوئي والكلوروفيل", "body": "النباتات الخضراء تصنع غذاءها بعملية البناء الضوئي: ثاني أكسيد الكربون + ماء + ضوء الشمس ← جلوكوز + أكسجين. المحفّز صبغة الكلوروفيل الخضراء في البلاستيدات الخضراء، وهي المسؤولة عن اللون الأخضر وامتصاص الضوء الأحمر والأزرق أساساً.", "source": "Wikipedia — Photosynthesis / Chlorophyll"},
+    {"topic": "طبيعة ونبات وحيوان", "title": "الحيتان ثدييات لا أسماك", "body": "الحيتان من الثدييات البحرية: تتنفس الهواء برئة وتخرج للنفَس إلى السطح، وتلد صغاراً أحياء ترضعهم، ولها شعر خفيف في بداية حياتها، رغم أنها تعيش في الماء وتشبه الأسماك شكلاً من الخارج.", "source": "NOAA Fisheries — Whales are mammals"},
+    {"topic": "طبيعة ونبات وحيوان", "title": "رقصة النحل وتوصيل المواقع", "body": "النحل يبلّغ زملاءه عن أماكن الزهور الغنية بالرحيق بـ«رقصة الاهتزاز» (waggle dance): زاوية الرقصة بالنسبة للشمس تدل على اتجاه الزهرة، ومدتها تدل على بعدها. وصفها كارل فون فريش وحصل بها على جائزة نوبل سنة 1973.", "source": "Wikipedia — Waggle dance"},
+    {"topic": "جسم الإنسان", "title": "عمل القلب وضخ الدم يومياً", "body": "قلب الإنسان عضلة بحجم قبضة اليد تقريباً، ينبض في الراحة نحو 60–100 مرة في الدقيقة، ويضخ ما يقارب 7,000 لتر من الدم يومياً (حاصل ضرب ~70 مل/نبضة × ~100,000 نبضة). يعمل صمّامه رباعي الحجرات على منع الرجوع العكسي للدم.", "source": "Cleveland Clinic — Heart facts"},
+    {"topic": "جسم الإنسان", "title": "الكبد أكبر عضو داخلي ووظائفه", "body": "الكبد أكبر عضو داخلي في الجسم (نحو 1.5 كجم عند البالغ)، ينقّي الدم من السموم، يخزّن الطاقة على هيئة جليكوجين، ينتج العصارة الصفراوية لهضم الدهون، ويصنع بروتينات البلازما. وهو العضو الوحيد تقريباً الذي يستطيع تجديد نفسه بعد أذى جزئي.", "source": "Mayo Clinic — Liver"},
+    {"topic": "جسم الإنسان", "title": "عدد خلايا الدماغ العصبية", "body": "يُقدَّر عدد الخلايا العصبية في الدماغ البشري بنحو 86 مليار خلية (تقدير الدراسة الشهيرة لأزهفيدو وفريقها 2009 بطريقة العدّ الكسري)، تتصل ببعضها بتريليونات من الوصلات المشبكية. الرقم تقريبي بحكم طبيعة القياس.", "source": "Azevedo et al. 2009 — Frontiers in Human Neuroscience"},
+    {"topic": "أحجار ومعادن ومواد", "title": "الماس وصلابته", "body": "الماس كربون نقي متبلور في تركيب مكعب كثيف، وهو أصلب المواد الطبيعية المعروفة على مقياس موه للصلابة (10/10)، ولا يخدشه إلا ماس آخر. صلابته العالية تأتي من روابطه التساهمية القوية في كل الاتجاهات.", "source": "Wikipedia — Diamond / Mohs scale"},
+    {"topic": "أحجار ومعادن ومواد", "title": "الزمرد ولونه الأخضر", "body": "الزمرد نوع من معدن البريل (سيليكات البريليوم والألومنيوم)، ويأخذ لونه الأخضر المميز أساساً من آثار الكروم والفاناديوم داخل بلّورته. غالباً ما يحمل شوائب داخلية طبيعية تُسمى «حديقة» الحجر.", "source": "GIA — Emerald"},
+    {"topic": "أحجار ومعادن ومواد", "title": "الذهب رمزه وخواصه", "body": "الذهب عنصر فلزي رمزه الكيميائي Au وعدده الذري 79. لا يصدأ ولا يتآكل في الهواء، وهو موصل ممتاز للكهرباء وقابل للطرق والسحب بدرجة عالية، ولذلك يُستخدم في الإلكترونيات والحلي والاحتياطيات النقدية.", "source": "Royal Society of Chemistry — Gold"},
+    {"topic": "أحجار ومعادن ومواد", "title": "النحاس وخواصه", "body": "النحاس فلز رمزه Cu وعدده الذري 29، موصليته الحرارية والكهربائية من الأعلى بين المعادن الشائعة، فيُستخدم في الأسلاك والمواتير والمبادلات الحرارية. سطحه يتأكسد مع الزمن مكوّناً طبقة خضراء (الزنجار) تحميه من التآكل العميق.", "source": "Royal Society of Chemistry — Copper"},
+    {"topic": "علوم وكيمياء", "title": "تركيب الماء وخواصه الشاذة", "body": "الماء مركب من ذرتي هيدروجين وذرة أكسجين (H2O)، يغطي نحو 71% من سطح الأرض، وأغلب مائه مالح في المحيطات. جليده أقل كثافة من سائله (على خلاف أغلب المواد)، ولذلك يطفو الجليد — خاصية حاسمة لحياة البحار المتجمدة.", "source": "USGS — Water properties"},
+    {"topic": "علوم وكيمياء", "title": "الزلازل وحدوثها عند حدود الصفائح", "body": "تحدث معظم الزلازل عند حدود الصفائح التكتونية حيث تتحرك الصخور بانزلاق فجائي بعد تراكم ضغط طويل، فتنطلق موجات زلزالية. تُقاس شدة اهتزازها التاريخي بمقياس ميركالي المعدّل، أما قوتها الكلية فبمقياس العزم الزلزالي (بديل ريختر الحديث).", "source": "USGS — Earthquake facts"},
+    {"topic": "تاريخ إسلامي", "title": "بداية الوحي والتقويم الهجري", "body": "وفق الرواية الإسلامية المشهورة نزل أول الوحي على النبي محمد ﷺ في غار حراء قرب مكة سنة 610م تقريباً، وهاجر إلى المدينة سنة 622م، ومنذ هجرته يُحسب التقويم الهجري (1هـ). تُروى الأحداث بالسند في كتب السيرة والحديث.", "source": "الموسوعة الإسلامية / كتب السيرة المشهورة"},
+    {"topic": "تاريخ عام وجغرافيا", "title": "الخوارزمي وأصل كلمة خوارزمية", "body": "محمد بن موسى الخوارزمي (نحو 780–850م) عالم رياضيات وفلك وفلكي مسلم في بيت الحكمة ببغداد؛ كتبه في الجبر والخوارزميات نُقلت إلى اللاتينية، ومن تحريف اسمه اللاتيني (Algoritmi) جاءت كلمة algorithm الحديثة لأي إجراء خطوة-بخطوة لحل مسألة.", "source": "Encyclopaedia Britannica — Muhammad ibn Musa al-Khwarizmi"},
+    {"topic": "تاريخ إسلامي", "title": "ابن سينا وكتاب القانون في الطب", "body": "ابن سينا (980–1037م) فيلسوف وطبيب موسوعي، أشهر مؤلفاته «القانون في الطب» الذي دُرّس في جامعات أوروبا قروناً، و«الشفاء» في الفلسفة والمنطق. دمج في القانون بين الطب اليوناني الهندي والفارسي التجريبي في عصره.", "source": "Encyclopaedia Britannica — Avicenna"},
+    {"topic": "لغات", "title": "بنية اللغة العربية وانتشارها", "body": "العربية لغة سامية تُبنى مفرداتها غالباً على جذور (أغلبها ثلاثية) تتشكل منها أوزان صرفية متعددة الدلالات. يتحدث بها كلغة أم أكثر من 300 مليون شخص، وهي لغة القرآن الرسمية واللغة الأدبية المشتركة في العالم العربي.", "source": "Encyclopaedia Britannica — Arabic language"},
+    {"topic": "أديان وثقافات", "title": "أديان العالم الكبرى من حيث الانتشار", "body": "أكثر أديان العالم عدداً: المسيحية (~31%) ثم الإسلام (~24%) ثم الهندوسية (~15%) ثم البوذية (~7%) وفق تقديرات مركز بيو البحثية الأخيرة؛ وتتنوع بقيتها بين عقائد إقليمية وفلسفية كثيرة. الأرقام تقديرات سكانية سنوية يتحدثها.", "source": "Pew Research Center — Global religious composition"},
+]
+
+
+def _store_path() -> Path:
+    _DIR.mkdir(parents=True, exist_ok=True)
+    return _STORE
+
+
+def _load() -> list[dict[str, Any]]:
+    path = _store_path()
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        with contextlib.suppress(Exception):
+            rows.append(json.loads(line))
+    return rows
+
+
+def _save(rows: list[dict[str, Any]]) -> None:
+    path = _store_path()
+    tmp = path.with_suffix(".tmp")
+    body = "\n".join(json.dumps(r, ensure_ascii=False) for r in rows)
+    tmp.write_text(body + ("\n" if body else ""), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _new_id() -> str:
+    return "kb-" + uuid.uuid4().hex[:10]
+
+
+def seed_if_empty() -> int:
+    """Populate the base with curated sourced entries (idempotent)."""
+    with _LOCK:
+        rows = _load()
+        if rows:
+            return 0
+        now = time.time()
+        for e in SEED_ENTRIES:
+            rows.append(
+                {
+                    "id": _new_id(),
+                    "topic": e["topic"],
+                    "title": e["title"],
+                    "body": e["body"],
+                    "source": e["source"],
+                    "audience": "all",
+                    "pending_audience": False,
+                    "attest_count": ATTEST_TARGET,
+                    "attest_done": 1,
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+        _save(rows)
+        return len(rows)
+
+
+def list_entries(*, topic: str | None = None, audience: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+    seed_if_empty()
+    rows = _load()
+    if topic:
+        rows = [r for r in rows if str(r.get("topic") or "") == topic]
+    if audience == "all":
+        rows = [r for r in rows if str(r.get("audience") or "owner") == "all"]
+    rows.sort(key=lambda r: float(r.get("created_at") or 0))
+    return rows[: max(1, min(500, int(limit)))]
+
+
+def lookup(query: str, *, audience: str | None = None, limit: int = 5) -> list[dict[str, Any]]:
+    """Instant local retrieval: token-overlap scoring over stored entries."""
+    seed_if_empty()
+    rows = _load()
+    if audience == "all":
+        rows = [r for r in rows if str(r.get("audience") or "owner") == "all"]
+    q_tokens = _tokens(query)
+    if not q_tokens:
+        return []
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for r in rows:
+        hay = f"{r.get('title') or ''} {r.get('body') or ''} {r.get('topic') or ''}".lower()
+        toks = _tokens(hay)
+        hits = len(q_tokens & toks)
+        if hits == 0:
+            continue
+        title_hits = len(q_tokens & _tokens(str(r.get("title") or "")))
+        score = hits + title_hits * 2
+        scored.append((score, r))
+    scored.sort(key=lambda p: p[0], reverse=True)
+    return [r for _, r in scored[: max(1, min(20, int(limit)))]]
+
+
+def add_entry(
+    *,
+    title: str,
+    body: str,
+    topic: str = "عام",
+    source: str = "",
+    audience: str | None = None,
+) -> dict[str, Any]:
+    """Add a new stored fact. Runs the five-round audit with the current base.
+
+    When the owner has not decided the audience yet, the entry is stored
+    owner-only with ``pending_audience=True`` and the caller must ask the
+    owner (ZiMiL asks by itself) before it opens to everyone.
+    """
+    from zimil.core.audit5 import five_round_audit
+
+    clean_topic = topic if topic in TOPICS else "عام"
+    audit = five_round_audit(
+        title=str(title or ""),
+        body=str(body or ""),
+        kind="knowledge",
+        existing=[{"title": r.get("title"), "body": r.get("body")} for r in _load()],
+        sources=str(source or ""),
+        audience=audience or "owner",
+    )
+    aud = str(audience or "").strip()
+    pending = aud not in ("owner", "all")
+    if pending:
+        aud = "owner"
+    now = time.time()
+    entry = {
+        "id": _new_id(),
+        "topic": clean_topic,
+        "title": str(title or "").strip()[:160],
+        "body": str(body or "").strip()[:4000],
+        "source": str(source or "").strip()[:300],
+        "audience": aud,
+        "pending_audience": pending,
+        "attest_count": 0,
+        "attest_done": 0,
+        "created_at": now,
+        "updated_at": now,
+        "audit": {
+            "accuracy_pct": audit.get("accuracy_pct"),
+            "verdict": audit.get("verdict"),
+            "merge_advice": audit.get("merge_advice"),
+        },
+    }
+    with _LOCK:
+        rows = _load()
+        rows.append(entry)
+        _save(rows)
+    entry["needs_owner_audience_decision"] = pending
+    return entry
+
+
+def set_audience(entry_id: str, audience: str) -> dict[str, Any] | None:
+    aud = str(audience or "").strip()
+    if aud not in ("owner", "all"):
+        raise ValueError("الجمهور لازم يكون 'owner' أو 'all'.")
+    with _LOCK:
+        rows = _load()
+        for r in rows:
+            if str(r.get("id") or "") == str(entry_id):
+                r["audience"] = aud
+                r["pending_audience"] = False
+                r["attest_count"] = 0
+                r["attest_done"] = 0
+                r["updated_at"] = time.time()
+                _save(rows)
+                return dict(r)
+    return None
+
+
+def attest(entry_id: str) -> dict[str, Any] | None:
+    """One owner attestation toward the 7x settle gate (no edit in between)."""
+    with _LOCK:
+        rows = _load()
+        for r in rows:
+            if str(r.get("id") or "") == str(entry_id):
+                r["attest_count"] = min(ATTEST_TARGET, int(r.get("attest_count") or 0) + 1)
+                if r["attest_count"] >= ATTEST_TARGET:
+                    r["attest_done"] = 1
+                r["updated_at"] = time.time()
+                _save(rows)
+                return dict(r)
+    return None
+
+
+def pending_audience_entries() -> list[dict[str, Any]]:
+    return [r for r in _load() if r.get("pending_audience")]
+
+
+__all__ = [
+    "TOPICS",
+    "ATTEST_TARGET",
+    "seed_if_empty",
+    "list_entries",
+    "lookup",
+    "add_entry",
+    "set_audience",
+    "attest",
+    "pending_audience_entries",
+]

@@ -247,7 +247,7 @@ class TestSecurityGate(_SecurityGateServerCase):
         )
         self.assertEqual(status, 200, text)
         self.assertTrue(json.loads(text)["settings"]["lock_enabled"])
-        # own voice matches; a stranger's voice is refused (Fahd: «لو حد غير المستخدم ميردش عليه»)
+        # own voice matches; a stranger's voice is refused (the owner: «لو حد غير المستخدم ميردش عليه»)
         status, text, _ = self._req(
             "/api/voice/verify", method="POST", body={"features": mine}, headers={"Cookie": cookie}
         )

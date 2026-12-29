@@ -113,7 +113,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.6.0")
+        self.assertEqual(health["version"], "2.7.7")
         self.assertIn("tools_count", health)
         self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)
@@ -242,12 +242,12 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(json.loads(gh_raw)["ok"])
 
-        status, link_raw, _ = self._req("/api/github/link", "POST", {"repo": "https://github.com/fahdoozsource/dooz-fix-phone"})
+        status, link_raw, _ = self._req("/api/github/link", "POST", {"repo": "https://github.com/exampleowner/dooz-fix-phone"})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(link_raw)["github_repo"], "fahdoozsource/dooz-fix-phone")
+        self.assertEqual(json.loads(link_raw)["github_repo"], "exampleowner/dooz-fix-phone")
 
         status, gh2_raw, _ = self._req("/api/github/status")
-        self.assertEqual(json.loads(gh2_raw)["linked_repo"], "fahdoozsource/dooz-fix-phone")
+        self.assertEqual(json.loads(gh2_raw)["linked_repo"], "exampleowner/dooz-fix-phone")
 
         status, bad_link, _ = self._req("/api/github/link", "POST", {"repo": "invalid"})
         self.assertEqual(status, 400)
@@ -256,7 +256,7 @@ class TestWebAppServer(unittest.TestCase):
     def test_tts_route_fallback_and_wav_output(self) -> None:
         # Without GEMINI_API_KEY, returns 503 with fallback flag cleanly.
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": ""}, clear=False):
-            status, raw, _ = self._req("/api/tts", "POST", {"text": "مرحباً فهد"})
+            status, raw, _ = self._req("/api/tts", "POST", {"text": "مرحباً المالك"})
             self.assertEqual(status, 503)
             self.assertTrue(json.loads(raw)["fallback"])
 
@@ -321,7 +321,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         stats = json.loads(add_raw)["stats"]
         self.assertEqual(stats["candidates"], 1)
-        self.assertEqual(stats["verified"], 3)  # Record 32c: 3 seeded owner lessons
+        self.assertEqual(stats["verified"], 16)  # 37: +2 owner lessons +1 master lesson
 
         status, cand_raw, _ = self._req("/api/memory?status=candidate")
         cand_items = json.loads(cand_raw)["items"]
@@ -329,7 +329,7 @@ class TestWebAppServer(unittest.TestCase):
         cid = cand_items[0]["id"]
 
         status, ver_raw, _ = self._req("/api/memory?status=verified")
-        self.assertEqual(len(json.loads(ver_raw)["items"]), 3)  # Record 32c seeds
+        self.assertEqual(len(json.loads(ver_raw)["items"]), 16)  # 37 seeds
 
         status, bad_v, _ = self._req("/api/memory/verify", "POST", {"id": "abc"})
         self.assertEqual(status, 400)
@@ -340,14 +340,14 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         ok_data = json.loads(ok_v)
         self.assertTrue(ok_data["ok"])
-        self.assertEqual(ok_data["stats"]["verified"], 4)  # 3 seeds + this one
+        self.assertEqual(ok_data["stats"]["verified"], 17)  # 37: 16 seeds + this one
         self.assertEqual(ok_data["stats"]["candidates"], 0)
 
         status, exp_raw, exp_hdrs = self._req("/api/memory/export")
         self.assertEqual(status, 200)
         self.assertIn("dooz-memory.json", exp_hdrs.get("Content-Disposition", ""))
         exported = json.loads(exp_raw)
-        self.assertEqual(len(exported["verified"]), 4)  # 3 seeds + verified candidate
+        self.assertEqual(len(exported["verified"]), 17)  # 37: 16 seeds + verified candidate
 
         # Toggle include_thoughts in /api/settings
         status, s_raw, _ = self._req("/api/settings", "POST", {"include_thoughts": False})
@@ -424,7 +424,7 @@ class TestWebAppServer(unittest.TestCase):
         imp_data = json.loads(imp_raw)
         self.assertEqual(imp_data["imported"], 1)
         self.assertEqual(imp_data["stats"]["candidates"], 1)
-        self.assertEqual(imp_data["stats"]["verified"], 4)  # 3 seeds + import stays candidate... verified seeds only
+        self.assertEqual(imp_data["stats"]["verified"], 17)  # 37: 16 seeds + 1 verified earlier in this test; import adds none
 
         # Bad import payload returns 400
         status, bad_imp, _ = self._req("/api/memory/import", "POST", {"items": []})
@@ -458,9 +458,9 @@ class TestWebAppServer(unittest.TestCase):
 
     def test_v15_per_session_repo_cross_session_and_live_steps(self) -> None:
         # Link repo A on session 1
-        status, link1, _ = self._req("/api/github/link", "POST", {"repo": "fahdoozsource/Dooz-mind-smart"})
+        status, link1, _ = self._req("/api/github/link", "POST", {"repo": "exampleowner/Dooz-mind-smart"})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(link1)["github_repo"], "fahdoozsource/Dooz-mind-smart")
+        self.assertEqual(json.loads(link1)["github_repo"], "exampleowner/Dooz-mind-smart")
         self._req("/chat", "POST", {"prompt": "احكيلي عن مشروع الذاكرة"})
 
         # Open session 2 -> MUST start empty with NO inherited repo!
@@ -471,13 +471,13 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(new_data["active_chat"]["messages"], [])
 
         # Link repo B on session 2 -> session 1 stays untouched
-        status, link2, _ = self._req("/api/chats/repo", "POST", {"repo": "fahdoozsource/dooz-fix-phone"})
+        status, link2, _ = self._req("/api/chats/repo", "POST", {"repo": "exampleowner/dooz-fix-phone"})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(link2)["github_repo"], "fahdoozsource/dooz-fix-phone")
+        self.assertEqual(json.loads(link2)["github_repo"], "exampleowner/dooz-fix-phone")
         chats = json.loads(self._req("/api/chats")[1])["chats"]
         repos_by_title = {c["title"]: c["github_repo"] for c in chats}
-        self.assertEqual(repos_by_title["مشروع تاني"], "fahdoozsource/dooz-fix-phone")
-        self.assertIn("fahdoozsource/Dooz-mind-smart", repos_by_title.values())
+        self.assertEqual(repos_by_title["مشروع تاني"], "exampleowner/dooz-fix-phone")
+        self.assertIn("exampleowner/Dooz-mind-smart", repos_by_title.values())
 
         # Cross-session lookup in session 2 finds session 1
         status, sse_raw, _ = self._req("/chat/stream", "POST", {"prompt": "إيه اللي كان في الجلسة السابقة عن الذاكرة"})
@@ -534,7 +534,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 400)
 
         # Owner vs User auth setup & strict isolation
-        status, setup_raw, setup_hdrs = self._req("/api/auth/setup", "POST", {"username": "fahd", "password": "owner-password-1"})
+        status, setup_raw, setup_hdrs = self._req("/api/auth/setup", "POST", {"username": "owner", "password": "owner-password-1"})
         self.assertEqual(status, 200)
         owner_cookie = (setup_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
         self.assertIn("dooz_session=", owner_cookie)
@@ -583,7 +583,7 @@ class TestWebAppServer(unittest.TestCase):
             self._req(
                 "/api/auth/owner/update",
                 "POST",
-                {"current_password": "wrong-password", "new_username": "fahd_v2"},
+                {"current_password": "wrong-password", "new_username": "owner_v2"},
                 headers={"Cookie": owner_cookie},
             )[0],
             403,
@@ -591,11 +591,11 @@ class TestWebAppServer(unittest.TestCase):
         upd_status, upd_raw, upd_hdrs = self._req(
             "/api/auth/owner/update",
             "POST",
-            {"current_password": "owner-password-1", "new_username": "fahd_v2", "new_password": "owner-password-2"},
+            {"current_password": "owner-password-1", "new_username": "owner_v2", "new_password": "owner-password-2"},
             headers={"Cookie": owner_cookie},
         )
         self.assertEqual(upd_status, 200)
-        self.assertEqual(json.loads(upd_raw)["user"]["username"], "fahd_v2")
+        self.assertEqual(json.loads(upd_raw)["user"]["username"], "owner_v2")
         owner_cookie = (upd_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
 
         # Owner deletes regular user

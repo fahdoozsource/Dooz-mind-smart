@@ -66,13 +66,15 @@ jobs:
             npx cap add android
           fi
           npx cap copy android
-          # Record 18 (Fahd): real native layer — lent-phone accessibility
+          # Record 18 (the owner): real native layer — lent-phone accessibility
           # fence + wake service sources, their accessibility config, and the
           # CAMERA / RECORD_AUDIO permissions the owner gate needs in the APK.
           mkdir -p android/app/src/main/java/ai/zimil/app android/app/src/main/res/xml
-          cp ZimilAccessibilityService.template.kt android/app/src/main/java/ai/zimil/app/ZimilAccessibilityService.kt
-          cp ZimilWakeService.template.kt android/app/src/main/java/ai/zimil/app/ZimilWakeService.kt
+          cp ZimilAccessibilityService.template.java android/app/src/main/java/ai/zimil/app/ZimilAccessibilityService.java
+          cp ZimilWakeService.template.java android/app/src/main/java/ai/zimil/app/ZimilWakeService.java
           cp zimil_accessibility_service.xml android/app/src/main/res/xml/zimil_accessibility_service.xml
+          cp ZimilBubbleService.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleService.java
+          cp ZimilBubbleShortcutActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleShortcutActivity.java
           python3 - <<'PY'
           import pathlib
           mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
@@ -86,6 +88,7 @@ jobs:
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_MICROPHONE",
               "android.permission.POST_NOTIFICATIONS",
+              "android.permission.SYSTEM_ALERT_WINDOW",
           ]
           block = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms)
           block += '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
@@ -110,6 +113,26 @@ jobs:
               android:name=".ZimilWakeService"
               android:exported="false"
               android:foregroundServiceType="microphone" />
+          <service
+              android:name=".ZimilBubbleService"
+              android:exported="false" />
+          <activity
+              android:name=".ZimilBubbleShortcutActivity"
+              android:exported="true"
+              android:excludeFromRecents="true"
+              android:launchMode="singleInstance"
+              android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+          <activity-alias
+              android:name=".ZimilBubbleAlias"
+              android:label="كرة زميل العائمة"
+              android:icon="@mipmap/ic_launcher"
+              android:targetActivity=".ZimilBubbleShortcutActivity"
+              android:exported="true">
+              <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+              </intent-filter>
+          </activity-alias>
           '''
           assert "</application>" in s, "application close tag not found"
           s = s.replace("</application>", services + "</application>", 1)
@@ -119,7 +142,19 @@ jobs:
           python3 ../scripts/generate_android_icons.py
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon > ../gradle-build.log 2>&1 || true
+          tail -60 ../gradle-build.log
+          python3 - <<'PYEOF'
+          import pathlib
+          log = pathlib.Path("../gradle-build.log").read_text(encoding="utf-8", errors="replace")
+          if "BUILD SUCCESSFUL" not in log:
+              hits = [ln.strip() for ln in log.splitlines() if ("error:" in ln or ".java:" in ln or "FAILED" in ln or "What went wrong" in ln)]
+              for ln in hits[:30]:
+                  clean = ln.replace("%", "%25").replace("\r", "%0D")[:300]
+                  print(f"::error::{clean}")
+              raise SystemExit(1)
+          print("[OK] gradle BUILD SUCCESSFUL")
+          PYEOF
           cp app/build/outputs/apk/debug/app-debug.apk ../ZiMiL.apk
           ls -lh ../ZiMiL.apk
 
@@ -132,7 +167,7 @@ jobs:
         working-directory: android/android
         run: |
           if [ -z "$ZIMIL_KEYSTORE_B64" ]; then
-            echo "[INFO] No ZIMIL_KEYSTORE_B64 secret — keeping the debug-signed APK. Fahd: create a keystore once (keytool) and add the three ZIMIL_KEY_* secrets to enable real signing."
+            echo "[INFO] No ZIMIL_KEYSTORE_B64 secret — keeping the debug-signed APK. the owner: create a keystore once (keytool) and add the three ZIMIL_KEY_* secrets to enable real signing."
             exit 0
           fi
           echo "$ZIMIL_KEYSTORE_B64" | base64 -d > release.keystore
@@ -186,6 +221,15 @@ jobs:
           name: ZiMiL-apk
           path: android/ZiMiL.apk
           retention-days: 30
+
+      - name: Upload gradle build log (diagnostics)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: android/gradle-build.log
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/')

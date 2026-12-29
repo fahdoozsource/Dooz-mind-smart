@@ -168,12 +168,12 @@ class TestMemoryAndChats(unittest.TestCase):
     def test_classify_prompt_tiers(self) -> None:
         self.assertEqual(classify_prompt("مرحبا كيف حالك")["tier"], "fast")
         self.assertEqual(classify_prompt("اشرح الفرق بين الخوارزميات")["tier"], "balanced")
-        self.assertEqual(classify_prompt("راجع https://github.com/fahdoozsource/Dooz-mind-smart")["tier"], "deep")
+        self.assertEqual(classify_prompt("راجع https://github.com/exampleowner/Dooz-mind-smart")["tier"], "deep")
         self.assertEqual(classify_prompt("ا" * 520)["tier"], "deep")
         self.assertEqual(classify_prompt("```python\nprint(1)\n```")["thinking_level"], "medium")
         self.assertEqual(classify_prompt("فكر بعمق وحلل برهان كامل")["thinking_level"], "high")
         # v1.5.1 regressions from Termux screenshots:
-        repo_route = classify_prompt("ابحث كدة وقولي المفيد والمشروع شغال ازاي", session_repo="fahdoozsource/Zimil")
+        repo_route = classify_prompt("ابحث كدة وقولي المفيد والمشروع شغال ازاي", session_repo="exampleowner/Zimil")
         self.assertEqual(repo_route["tier"], "deep")
         self.assertEqual(repo_route["thinking_level"], "medium")
         cap_route = classify_prompt("عندك وصول دلوقتي ل اي ملفات في جيتهب أو وصول ل جيتهب ؟")
@@ -182,16 +182,16 @@ class TestMemoryAndChats(unittest.TestCase):
 
     def test_v151_tool_loop_guard_and_empty_recovery(self) -> None:
         self.cfg.update({"active_model": "auto"})
-        ctx = ToolContext(source="web", allow_write=True, memory_api=self.memory, session_repo="fahdoozsource/Zimil")
+        ctx = ToolContext(source="web", allow_write=True, memory_api=self.memory, session_repo="exampleowner/Zimil")
         calls = {"n": 0}
 
         def fake_invoke(*_args, **_kwargs):
             calls["n"] += 1
             if calls["n"] == 1:
-                return '<<TOOL>>{"name":"github_read_file","args":{"repo":"fahdoozsource/Zimil"}}<</TOOL>>', ""
+                return '<<TOOL>>{"name":"github_read_file","args":{"repo":"exampleowner/Zimil"}}<</TOOL>>', ""
             if calls["n"] == 2:
                 # Duplicate call should be blocked by loop guard without re-executing the tool!
-                return '<<TOOL>>{"name":"github_read_file","args":{"repo":"fahdoozsource/Zimil"}}<</TOOL>>', ""
+                return '<<TOOL>>{"name":"github_read_file","args":{"repo":"exampleowner/Zimil"}}<</TOOL>>', ""
             if calls["n"] == 3:
                 # Empty intermediate text should be nudged cleanly instead of restarting loop.
                 return "", "thought only"
@@ -431,7 +431,7 @@ class TestMemoryAndChats(unittest.TestCase):
 
     def test_v15_sessions_conflicts_feedback_usage_and_steps(self) -> None:
         # Per-session repo isolation & cross-session search
-        self.chats.set_chat_repo("fahdoozsource/Dooz-mind-smart", chat_id=self.chats.summary_payload()["active_id"])
+        self.chats.set_chat_repo("exampleowner/Dooz-mind-smart", chat_id=self.chats.summary_payload()["active_id"])
         self.chats.append_message("user", "مراجعة ملف الذاكرة")
         created = self.chats.create_chat("مشروع ثان")
         s2_id = created["active_id"]
@@ -439,7 +439,7 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertIn("Dooz-mind-smart", self.chats.other_sessions_context(exclude_chat_id=s2_id))
         hits = self.chats.search_other_sessions("الذاكرة", exclude_chat_id=s2_id)
         self.assertEqual(len(hits), 1)
-        self.assertEqual(hits[0]["github_repo"], "fahdoozsource/Dooz-mind-smart")
+        self.assertEqual(hits[0]["github_repo"], "exampleowner/Dooz-mind-smart")
 
         # Conflict / duplicate / clean detection
         self.memory.save_lesson("security", "منع رفع ملف البيئة", "تسريب مفاتيح", "لا ترفع ملف .env إلى Git")

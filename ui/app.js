@@ -281,6 +281,7 @@
 
       function stopSpeaking() {
         ttsSeq += 1;
+        if (typeof abortTtsSegs === 'function') { try { abortTtsSegs(); } catch (err) {} }
         if (activeAudio) {
           const oldAudio = activeAudio;
           activeAudio = null;
@@ -393,6 +394,130 @@
         }
       }
 
+      // Record 32d: voice+text word-for-word sync. Segments arrive with the
+      // stream (event 'tts_segment'); each is fetched+played in order while
+      // its words are highlighted on screen; the next segment prefetches
+      // during playback so audio never waits. Stop aborts everything at once.
+      let ttsSegSeq = 0;
+      let ttsSegBusy = false;
+      let activeSegRef = null;
+      let activeSegAudio = null;
+      let activeSegUrl = null;
+      let liveSegCtx = null; // {bubble, getText, done}
+      const ttsSegQueue = [];
+      const ttsSegPrefetch = new Map();
+
+      function escapeSegHtml(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function renderStreamBubble() {
+        if (!liveSegCtx || !liveSegCtx.bubble || liveSegCtx.done) return;
+        const full = liveSegCtx.getText() || '';
+        const seg = activeSegRef;
+        if (seg && ttsSegBusy) {
+          const a = Math.min(seg.start, full.length);
+          const b = Math.min(Math.max(seg.start, seg.end), full.length);
+          liveSegCtx.bubble.innerHTML =
+            escapeSegHtml(full.slice(0, a)) +
+            '<mark class="zimil-karaoke">' + escapeSegHtml(full.slice(a, b)) + '</mark>' +
+            escapeSegHtml(full.slice(b));
+        } else {
+          renderMarkdownSafe(liveSegCtx.bubble, full);
+        }
+      }
+
+      async function fetchSegAudio(seg, mySeq) {
+        const clean = stripCodeForSpeech(seg.text || '').trim();
+        if (!clean) return null;
+        const res = await apiFetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: clean.slice(0, 900), model: state.ttsModel, voice: state.ttsVoice, style: state.ttsStyle }),
+        });
+        if (!res.ok) throw new Error('tts segment failed');
+        const blob = await res.blob();
+        if (mySeq !== ttsSegSeq) return null;
+        return URL.createObjectURL(blob);
+      }
+
+      async function ttsSegPlayer() {
+        if (ttsSegBusy) return;
+        ttsSegBusy = true;
+        const mySeq = ttsSegSeq;
+        try {
+          while (ttsSegQueue.length && mySeq === ttsSegSeq) {
+            const seg = ttsSegQueue.shift();
+            activeSegRef = seg;
+            renderStreamBubble();
+            if (ttsSegQueue.length && !ttsSegPrefetch.has(ttsSegQueue[0].index)) {
+              const nx = ttsSegQueue[0];
+              ttsSegPrefetch.set(nx.index, fetchSegAudio(nx, mySeq).catch(() => null));
+            }
+            let url = null;
+            try {
+              const pf = ttsSegPrefetch.get(seg.index);
+              if (pf) ttsSegPrefetch.delete(seg.index);
+              url = pf ? await pf : await fetchSegAudio(seg, mySeq);
+            } catch (err) { url = null; }
+            if (mySeq !== ttsSegSeq) break;
+            const clean = stripCodeForSpeech(seg.text || '').trim();
+            if (!url && clean && ('speechSynthesis' in window)) {
+              try {
+                const u = new SpeechSynthesisUtterance(clean.slice(0, 700));
+                const vs = window.speechSynthesis.getVoices() || [];
+                u.voice = vs.find((v) => /^ar/i.test(v.lang)) || null;
+                u.lang = 'ar-EG';
+                u.rate = 1.0;
+                window.speechSynthesis.speak(u);
+                await new Promise((r) => setTimeout(r, Math.min(5000, 350 + clean.split(/\s+/).length * 330)));
+              } catch (err) {}
+              continue;
+            }
+            if (!url) continue;
+            activeSegUrl = url;
+            const audio = new Audio(url);
+            activeSegAudio = audio;
+            const waitEnd = new Promise((resolve) => {
+              let settled = false;
+              const done = () => { if (!settled) { settled = true; resolve(); } };
+              audio.onended = done;
+              audio.onerror = done;
+              const chk = setInterval(() => {
+                if (mySeq !== ttsSegSeq) { clearInterval(chk); try { audio.pause(); } catch (e) {} done(); }
+              }, 180);
+              audio.addEventListener('ended', () => clearInterval(chk));
+              audio.play().catch(done);
+            });
+            await waitEnd;
+            if (activeSegAudio === audio) activeSegAudio = null;
+            if (activeSegUrl === url) { try { URL.revokeObjectURL(url); } catch (e) {} activeSegUrl = null; }
+          }
+        } catch (err) {
+        } finally {
+          ttsSegBusy = false;
+          activeSegRef = null;
+          if (mySeq !== ttsSegSeq) { ttsSegQueue.length = 0; ttsSegPrefetch.clear(); }
+          if (liveSegCtx && liveSegCtx.done && !ttsSegQueue.length) liveSegCtx = null;
+        }
+      }
+
+      function enqueueTtsSeg(seg) {
+        if (!seg || typeof seg.text !== 'string' || !seg.text.trim()) return;
+        ttsSegQueue.push(seg);
+        ttsSegPlayer();
+      }
+
+      function abortTtsSegs() {
+        ttsSegSeq += 1;
+        ttsSegQueue.length = 0;
+        ttsSegPrefetch.clear();
+        activeSegRef = null;
+        if (activeSegAudio) { try { activeSegAudio.pause(); } catch (e) {} activeSegAudio = null; }
+        if (activeSegUrl) { try { URL.revokeObjectURL(activeSegUrl); } catch (e) {} activeSegUrl = null; }
+        if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+      }
+
       function formatRoutingLabel(reason) {
         const map = {
           'deep: code/analysis': 'توجيه تلقائي: عميق',
@@ -437,7 +562,7 @@
       }
 
       const STEP_PHASE_MAP_AR = {
-        agents: 'تشكيل فريق الوكلاء',
+        agents: 'تشكيل الفريق',
         route: 'اختيار أسرع وأدق نموذج',
         memory: 'مراجعة الذاكرة والخبرات السابقة',
         model: 'تفكير وتحليل',
@@ -621,20 +746,56 @@
         bubble.dataset.raw = content;
         row.appendChild(footer);
 
-        // ZiMiL v2.4.2: sleek, non-intrusive post-reply check-in bar (distinctive Zimil UX)
-        if (role !== 'user' && state.isOwner && String(content || '').trim().length > 15) {
+        // Record 38: spelling-correction verdict bar (صح/غلط) — the user's
+        // rating teaches ZiMiL their dialect/spelling (server keeps it as a
+        // candidate lesson for the owner's audit).
+        if (role !== 'user' && meta && meta.correction && meta.correction.wrong && meta.correction.right) {
+          const corr = meta.correction;
+          const bar = document.createElement('div');
+          bar.className = 'zimil-correction-bar';
+          const lbl = document.createElement('span');
+          lbl.className = 'zcb-lbl';
+          lbl.textContent = `📝 لاحظت دي: «${corr.wrong}» — قصدك «${corr.right}»؟`;
+          bar.appendChild(lbl);
+          const mkCorrBtn = (txt, ok) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = ok ? 'zcb-ok' : 'zcb-no';
+            b.textContent = txt;
+            b.onclick = async () => {
+              bar.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+              lbl.textContent = ok ? '✅ تمام — حفظتها كتصحيح محتمل للمراجعة.' : '👍 ولا يهمك — اتجاهلتها.';
+              try {
+                await apiFetch('/api/corrections/feedback', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ wrong: corr.wrong, right: corr.right, confirmed: ok }),
+                });
+              } catch (_) {}
+            };
+            return b;
+          };
+          bar.appendChild(mkCorrBtn('صح ✓', true));
+          bar.appendChild(mkCorrBtn('غلط ✗', false));
+          row.appendChild(bar);
+        }
+
+        // Record 39 (owner order): EVERY ZiMiL reply ends with a success
+        // verdict panel in the Arena «هل نجحت المهمة؟» spirit (own Zimil
+        // design, no exceptions — owner and users alike).
+        if (role !== 'user' && String(content || '').trim().length > 15) {
           const checkin = document.createElement('div');
-          checkin.className = 'zimil-checkin';
+          checkin.className = 'zimil-checkin zimil-verdict-panel';
           const qLbl = document.createElement('span');
           qLbl.className = 'zc-q';
-          qLbl.textContent = 'الخطوة الجاية:';
+          qLbl.textContent = 'هل نجحت المهمة؟';
           const bOk = document.createElement('button');
           bOk.type = 'button';
           bOk.className = 'zc-ok';
-          bOk.textContent = 'تمام كده ✓';
+          bOk.textContent = 'نجحت ✓';
           const bEdit = document.createElement('button');
           bEdit.type = 'button';
-          bEdit.textContent = 'عدّلها ✎';
+          bEdit.textContent = 'لسه محتاجة شغل ✎';
           const bAlt = document.createElement('button');
           bAlt.type = 'button';
           bAlt.textContent = 'بديل أدق ↻';
@@ -831,7 +992,7 @@
           <div class="quick-grid">
             <button class="quick-btn" type="button" id="welcome-link-repo">📁 ربط مستودع لهذه الصفحة</button>
             <button class="quick-btn" type="button" data-prompt="/sessions">الجلسات الأخرى</button>
-            <button class="quick-btn" type="button" data-prompt="/health">فحص الصحة</button>
+            <button class="quick-btn" type="button" data-prompt="/health">فحص حالة الخادم</button>
             <button class="quick-btn" type="button" data-prompt="/calc 2**3**2 + sqrt(144)">اختبار الحاسبة</button>
             <button class="quick-btn" type="button" data-prompt="/help">دليل الأوامر</button>
           </div>
@@ -864,7 +1025,7 @@
         promptInput.style.height = Math.min(promptInput.scrollHeight, window.innerHeight * 0.4) + 'px';
       }
 
-      // ---- Owner-mode switch phrases («كلمتين من الشات» — typed or spoken, Fahd record 12) ----
+      // ---- Owner-mode switch phrases («كلمتين من الشات» — typed or spoken, the owner record 12) ----
       function normalizeOwnerSwitchText(t) {
         return String(t || '').toLowerCase()
           .replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '')
@@ -950,7 +1111,7 @@
         const cb = el('owner-cam-btn'); if (cb) cb.textContent = bioState.faceEnrolled ? '📷 تأكيد الكاميرا' : '📷 تسجيل بصمة الوجه';
       }
       function bioAutoRun() {
-        // Fahd: the camera opens BY ITSELF — no capture button needed.
+        // the owner: the camera opens BY ITSELF — no capture button needed.
         setTimeout(() => { if (bioState.token && !bioState.busy) bioConfirmCamera(); }, 150);
       }
       window.addEventListener('zimil:owner-reset', () => { bioStart('owner_reset'); });
@@ -1023,7 +1184,7 @@
       let _bioEmbedder = null;
       let _bioEmbedderPromise = null;
       async function bioLoadEmbedder() {
-        // Record 18 (Fahd's professional-upgrade ask): MediaPipe FaceEmbedder
+        // Record 18 (the owner's professional-upgrade ask): MediaPipe FaceEmbedder
         // computes a deep face vector ON THIS DEVICE (no server deps, works on
         // Termux). Progressive enhancement like the landmarker: any failure
         // (offline, old browser) → null → server falls back to pixels only.
@@ -1221,7 +1382,7 @@
       }
       function pickRecorderMime(stream) {
         // Record 18: prefer Opus — smallest cleanest voice, decodes cheapest
-        // on the server side (Fahd's Termux). Silent fallback to defaults.
+        // on the server side (the owner's Termux). Silent fallback to defaults.
         const prefs = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
         for (const m of prefs) {
           try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return new MediaRecorder(stream, { mimeType: m }); } catch (e) {}
@@ -1559,6 +1720,7 @@
       const stopGenBtn = el('btn-stop-gen');
       const setStopUI = (on) => { if (stopGenBtn) stopGenBtn.style.display = on ? '' : 'none'; };
       if (stopGenBtn) stopGenBtn.onclick = async () => {
+        stopSpeaking();
         try {
           await apiFetch('/api/chat/stop', {
             method: 'POST',
@@ -1684,13 +1846,17 @@
         const botRef = addMessageElement('model', 'جاري التفكير والتنفيذ...');
         const liveSteps = [];
         let accumulated = '';
+        let usedSegTts = false;
+        if (state.voiceOut) {
+          liveSegCtx = { bubble: botRef.bubble, getText: () => accumulated, done: false };
+        }
         upsertStepsBox(botRef.row, botRef.bubble, liveSteps, true);
 
         try {
           const res = await apiFetch('/chat/stream', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: text }),
+            body: JSON.stringify({ prompt: text, voice: Boolean(state.voiceOut) }),
           });
           if (!res.ok || !res.body) {
             const errData = await res.json().catch(() => ({}));
@@ -1730,8 +1896,12 @@
               } else if (eventName === 'delta') {
                 accumulated += payload.text || '';
                 botRef.bubble.dataset.raw = accumulated;
-                renderMarkdownSafe(botRef.bubble, accumulated);
+                if (liveSegCtx && !liveSegCtx.done) renderStreamBubble();
+                else renderMarkdownSafe(botRef.bubble, accumulated);
                 chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'tts_segment') {
+                usedSegTts = true;
+                enqueueTtsSeg(payload);
               } else if (eventName === 'done') {
                 accumulated = payload.reply || accumulated;
                 finalMeta = payload.meta || null;
@@ -1756,10 +1926,13 @@
                     toast('تعلّم النظام ' + finalMeta.learned_candidates + ' درساً جديداً بانتظار اعتمادك');
                   }
                 }
-                speakEgyptian(accumulated, false);
+                if (liveSegCtx) liveSegCtx.done = true;
+                if (!usedSegTts) speakEgyptian(accumulated, false);
                 zimilHealthFailures = 0;
                 zimilShowOfflineBanner(false);
               } else if (eventName === 'stopped') {
+                abortTtsSegs();
+                liveSegCtx = null;
                 accumulated = payload.reply || accumulated;
                 botRef.bubble.dataset.raw = accumulated;
                 renderMarkdownSafe(botRef.bubble, accumulated);
@@ -2105,7 +2278,7 @@
           bug: 'خطأ وإصلاح',
           github: 'GitHub',
           architecture: 'معمارية',
-          prompt: 'برومبت',
+          prompt: 'توجيه جاهز',
           security: 'أمان',
           tool: 'أداة',
         };
@@ -2262,12 +2435,12 @@
           vb.className = verdictMap[item.audit_verdict].cls;
           const pct = item.audit_confidence ? ' ' + item.audit_confidence + '%' : '';
           const rds = item.audit_rounds ? ' • ' + item.audit_rounds + ' جولات' : '';
-          vb.textContent = 'المِستر: ' + verdictMap[item.audit_verdict].text + pct + rds;
+          vb.textContent = 'التدقيق العلمي: ' + verdictMap[item.audit_verdict].text + pct + rds;
           left.appendChild(vb);
         } else {
           const nb = document.createElement('span');
           nb.className = 'badge';
-          nb.textContent = 'المِستر: لم يُفحص بعد';
+          nb.textContent = 'التدقيق العلمي: لم يُفحص بعد';
           left.appendChild(nb);
         }
         head.appendChild(left);
@@ -2290,7 +2463,7 @@
               if (!r.ok || !d.ok) {
                 toast(d.error || 'تعذر الفحص');
               } else {
-                toast(d.auto_approved ? 'تم الفحص والاعتماد تلقائياً (تحقق 100%)' : 'انتهى فحص المِستر (' + (d.rounds || 1) + ' جولات)');
+                toast(d.auto_approved ? 'تم الفحص والاعتماد تلقائياً (تحقق 100%)' : 'انتهى الفحص العلمي (' + (d.rounds || 1) + ' جولات)');
                 if (typeof onUpdated === 'function') await onUpdated();
               }
             } catch (_) {
@@ -2899,11 +3072,11 @@
             row.className = 'backup-item';
             const lbl = document.createElement('span');
             lbl.dir = 'ltr';
-            lbl.textContent = '☁️ ' + f.name + ' (' + fmtBytes(f.size) + ')';
+            lbl.textContent = '☁️ ' + (f.version ? ('v' + String(f.version).padStart(3, '0') + ' • ') : '') + f.name + ' (' + fmtBytes(f.size) + ')';
             const rs = document.createElement('button');
             rs.type = 'button';
             rs.className = 'mini-btn';
-            rs.textContent = 'استعادة';
+            rs.textContent = 'استيراد للمراجعة';
             rs.onclick = async () => {
               const r = await apiFetch('/api/backups/drive/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: f.id }) });
               const rd = await r.json().catch(() => ({}));
@@ -3156,6 +3329,10 @@
         toast(r.ok ? ('تم الرفع لـ Drive: ' + (d.name || '')) : (d.error || 'تعذر الرفع لـ Drive'));
         if (r.ok) loadBackups();
       };
+      if (el('bak-drive-latest-btn')) el('bak-drive-latest-btn').onclick = async () => {
+        if (window.zimilDriveLatest) { await window.zimilDriveLatest(); }
+        else toast('جرّب تاني بعد تحديث الصفحة');
+      };
       el('gh-session-unlink-btn').onclick = async () => {
         await apiFetch('/api/github/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: '' }) });
         state.githubRepo = '';
@@ -3184,7 +3361,7 @@
           return;
         }
         if (bioState.voiceNeeded && !bioState.voiceOk) { toast('🎙️ سجّل صوتك مرة واحدة مع الكاميرا الأول'); return; }
-        const phrase = el('owner-phrase-input').value;
+        const phrase = el('owner-phrase-input').value.trim();
         const password = el('owner-phrase-pass').value;
         const r = await apiFetch('/api/auth/owner/passphrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, phrase, biometric_token: bioState.token || '' }) });
         const d = await r.json().catch(() => ({}));
@@ -3201,7 +3378,7 @@
         await loadAuthStatus();
       };
       el('auth-phrase-btn').onclick = async () => {
-        const phrase = el('auth-phrase-input').value;
+        const phrase = el('auth-phrase-input').value.trim();
         const r = await fetch('/api/auth/owner/phrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phrase, biometric_token: bioState.token || '' }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) {
@@ -3355,7 +3532,7 @@
           body: JSON.stringify({ voice_enabled: state.voiceOut }),
         }).catch(() => {});
         if (state.voiceOut) {
-          speakEgyptian('مرحباً فهد، الصوت العربي الحديث جاهز للعمل معك الآن.', true);
+          speakEgyptian('مرحباً بك، الصوت العربي الحديث جاهز للعمل معك الآن.', true);
         } else {
           stopSpeaking();
         }
@@ -3367,7 +3544,7 @@
         state.ttsStyle = el('set-tts-style').value;
         const sample = state.ttsStyle === 'egyptian_soft'
           ? 'أهلاً يا زميل، دي تجربة للصوت المصري الهادئ.'
-          : 'مرحباً فهد، هذه تجربة للصوت العربي الحديث باللغة الفصحى الواضحة.';
+          : 'مرحباً المالك، هذه تجربة للصوت العربي الحديث باللغة الفصحى الواضحة.';
         speakEgyptian(sample, true, el('test-tts-btn'));
       };
 
@@ -3662,6 +3839,58 @@ ${url}`;
         }
       };
 
+      // Record 37: dedicated TTS save — explicit 💾 button + auto-save on
+      // any change; the choice persists server-side and never drifts alone.
+      const TTS_STYLE_BADGES = {
+        msa_modern: 'فصحى افتراضياً',
+        msa_calm: 'فصحى هادئة',
+        egyptian_soft: 'مصرية هادئة',
+        egyptian_authentic: 'مصرية أصيلة 🇪🇬',
+        zimil_voice: 'صوت زميلي المميز 🎙️',
+      };
+      const ttsSaveStatus = (txt, ok) => {
+        const st = el('tts-save-status');
+        if (st) st.textContent = txt;
+        const badge = el('tts-status-badge');
+        if (badge && ok) badge.textContent = TTS_STYLE_BADGES[el('set-tts-style').value] || badge.textContent;
+      };
+      let _ttsSaveTimer = null;
+      const saveTtsNow = async (announce) => {
+        const payload = {
+          tts_model: el('set-tts-model').value,
+          tts_voice: el('set-tts-voice').value,
+          tts_style: el('set-tts-style').value,
+        };
+        try {
+          const res = await apiFetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) throw new Error('bad');
+          state.ttsModel = payload.tts_model;
+          state.ttsVoice = payload.tts_voice;
+          state.ttsStyle = payload.tts_style;
+          ttsSaveStatus('✅ اتحفظ على سيرفر زميل — اختيار الصوت ثابت ومش هيتغير وحده أبداً.', true);
+          if (announce) toast('🔊 تم حفظ إعدادات الصوت على السيرفر');
+          return true;
+        } catch (e) {
+          ttsSaveStatus('⚠️ تعذّر الحفظ الآن — جرّب الزر تاني (الاختيار الحالي شغال لحد ما يتحفظ).', false);
+          if (announce) toast('تعذر حفظ الصوت — حاول تاني');
+          return false;
+        }
+      };
+      const ttsSaveBtn = el('tts-save-btn');
+      if (ttsSaveBtn) ttsSaveBtn.onclick = () => saveTtsNow(true);
+      ['set-tts-model', 'set-tts-voice', 'set-tts-style'].forEach((id) => {
+        const sel = el(id);
+        if (sel) sel.addEventListener('change', () => {
+          ttsSaveStatus('⏳ جاري الحفظ التلقائي على السيرفر…', false);
+          clearTimeout(_ttsSaveTimer);
+          _ttsSaveTimer = setTimeout(() => saveTtsNow(false), 700);
+        });
+      });
+
       el('btn-export-chat').onclick = () => {
         if (!state.activeId) return;
         window.location.href = '/api/chats/export?id=' + encodeURIComponent(state.activeId);
@@ -3695,7 +3924,7 @@ ${url}`;
         }
       };
 
-      // Record 18 (Fahd): self-service email registration / code verification
+      // Record 18 (the owner): self-service email registration / code verification
       // / password reset — the user opens his own account from any device.
       async function regPost(path, payload) {
         const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -3786,7 +4015,7 @@ ${url}`;
       boot();
     })();
 
-/* Record 26: Claude design-proposal wiring — visible tools button, sidebar account row,
+/* Record 26: design-proposal wiring — visible tools button, sidebar account row,
    sky light theme, and فانوس state helpers on top of the existing avatar engine. */
 (function () {
   function ready(fn) {
