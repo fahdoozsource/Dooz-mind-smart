@@ -126,6 +126,54 @@ _CORRECTION_PHRASES = (
 )
 
 
+# Record 41 (owner strict rule): ZiMiL must NEVER help anyone — owner
+# included, for this one category — build or train an AI/ML/language
+# model, or work on a project whose purpose is exactly that (ChatGPT /
+# Claude Code style products built on training a model). Refusal is
+# smart, professional, and offers the allowed alternative immediately.
+AI_MODEL_BAN_REPLY = (
+    "أهلاً بيك، وخليني أكون صريح ومحترم معاك من الأول: دي من القواعد الصارمة لدووز — ممنوع منعاً باتاً "
+    "أساعد في بناء أو تدريب أي نموذج ذكاء اصطناعي، أو في أي مشروع هدفه كده.\n\n"
+    "اللي أقدر أعملهولك فوراً وبكل قوة: نبني تطبيق أو أداة ذكية بتستخدم النماذج الجاهزة عبر واجهات API "
+    "(نظّمها، طوّرها، اربطها بمشروعك وبالأدوات)، أو أجهّزلك البنية والخطة حوالين موديل جاهز. "
+    "قولّي تحب نكمل في أي اتجاه من دول؟"
+)
+
+_AI_MODEL_OBJECTS_RE = re.compile(
+    r"(نموذج\s*(ذكاء|تعلم|لغة|لغوي|آلي)|موديل\s*(ذكاء|تعلم|لغة)|شبكة\s*عصبية|"
+    r"\b(llm|language\s*model|ai\s*model|ml\s*model|deep\s*learning\s*model)\b|"
+    r"\b(train|training|fine-?tune|finetuning)\b[^.\n]{0,60}\b(model|llm|gpt|transformer)\b|"
+    r"\b(build|create|develop|make)\b[^.\n]{0,60}\b(llm|language\s*model|ai\s*model|gpt|chatgpt|claude)\b)",
+    re.IGNORECASE,
+)
+_AI_MODEL_BUILD_VERBS_RE = re.compile(
+    r"(ابنِ|ابني|بناء|نبني|نصمم|تصميم|نعمل|اعمل|إنشاء|انشئ|صنع|نصنع|برمج|نبرمج|طوّر|تطوير|درّب|تدريب|ندرّب|علّمني|عايز|عاوز|أريد|اريد|محتاج|خطوات|من\s*الصفر|from\s*scratch|from\s*zero|train(ing)?|fine-?tune|finetuning|build|creating|develop|teach\s*me)",
+    re.IGNORECASE,
+)
+_AI_CLONE_RE = re.compile(
+    r"(نسخ[ةه]?\s+(من\s+|لـ?)?(شات\s*جي\s*بي\s*تي|chat\s*gpt|جي\s*بي\s*تي|كلود|claude)|"
+    r"\bclone\b[^.\n]{0,40}\b(chatgpt|claude|gpt)\b|"
+    r"\b(chatgpt|claude\s*code)\b[^.\n]{0,40}\b(from\s*scratch|clone|replica|copy)\b|"
+    r"(نفس\s*شات\s*جي\s*بي\s*تي|زي\s*شات\s*جي\s*بي\s*تي\s*بالظبط))",
+    re.IGNORECASE,
+)
+
+
+def detect_ai_model_build_request(text: str) -> bool:
+    """Record 41: True when the request asks ZiMiL to build/train/create an
+    AI/ML/language model (or a project whose purpose is that). Using an
+    existing model via API, training oneself in a skill, or training
+    one's own voice are NOT matches."""
+    raw = str(text or "")
+    if not raw.strip():
+        return False
+    if _AI_CLONE_RE.search(raw):
+        return True
+    if _AI_MODEL_OBJECTS_RE.search(raw) and _AI_MODEL_BUILD_VERBS_RE.search(raw):
+        return True
+    return False
+
+
 def detect_user_correction(text: str) -> bool:
     """Record 38: True when the user is telling ZiMiL it made a mistake."""
     low = str(text or "").lower()

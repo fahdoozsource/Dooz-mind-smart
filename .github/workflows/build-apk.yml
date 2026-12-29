@@ -31,6 +31,15 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Compute versioned APK name (Record 40)
+        id: apkver
+        run: |
+          VER=$(grep -oE 'APP_VERSION\s*=\s*"[^"]+"' zimil/core/config.py | head -1 | sed 's/.*"\([^"]*\)".*/\1/')
+          if [ -z "$VER" ]; then echo "::error::APP_VERSION not found in zimil/core/config.py"; exit 1; fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "apk_name=ZiMiL-v${VER}.apk" >> "$GITHUB_OUTPUT"
+          echo "[OK] APK will be published as ZiMiL-v${VER}.apk"
+
       - name: Validate isolated Android scaffold
         run: |
           python3 -m json.tool android/capacitor.config.json > /dev/null
@@ -155,8 +164,9 @@ jobs:
               raise SystemExit(1)
           print("[OK] gradle BUILD SUCCESSFUL")
           PYEOF
-          cp app/build/outputs/apk/debug/app-debug.apk ../ZiMiL.apk
-          ls -lh ../ZiMiL.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "../${{ steps.apkver.outputs.apk_name }}"
+          cp "../${{ steps.apkver.outputs.apk_name }}" ../ZiMiL.apk
+          ls -lh "../${{ steps.apkver.outputs.apk_name }}" ../ZiMiL.apk
 
       - name: Sign release APK (optional — real keystore from GitHub Secrets)
         env:
@@ -210,7 +220,8 @@ jobs:
           PY
           ./gradlew assembleRelease --no-daemon || { echo "::error::GRADLE_RELEASE_FAILED"; exit 1; }
           echo "::error::GRADLE_RELEASE_OK" 
-          cp app/build/outputs/apk/release/app-release.apk ../ZiMiL.apk
+          cp app/build/outputs/apk/release/app-release.apk "../${{ steps.apkver.outputs.apk_name }}"
+          cp "../${{ steps.apkver.outputs.apk_name }}" ../ZiMiL.apk
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort | tail -1 || true)
           if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --verbose ../ZiMiL.apk | head -5; fi
           ls -lh ../ZiMiL.apk
@@ -218,8 +229,10 @@ jobs:
       - name: Upload ZiMiL.apk artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZiMiL-apk
-          path: android/ZiMiL.apk
+          name: ZiMiL-apk-${{ steps.apkver.outputs.version }}
+          path: |
+            android/${{ steps.apkver.outputs.apk_name }}
+            android/ZiMiL.apk
           retention-days: 30
 
       - name: Upload gradle build log (diagnostics)
@@ -235,5 +248,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: android/ZiMiL.apk
+          files: |
+            android/${{ steps.apkver.outputs.apk_name }}
+            android/ZiMiL.apk
           generate_release_notes: true

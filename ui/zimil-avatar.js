@@ -53,6 +53,12 @@
     const chatBox = document.getElementById('chat-box');
     if (!chatBox || document.getElementById('zimil-stage')) return;
 
+    // Record 40: the big stage is NO LONGER created on page load — the chat
+    // gets the full height and the assistant lives in the small floating
+    // ball (see the NOVA-40 block below). The classic stage builder is kept
+    // intact below and can be re-enabled from the hub (classic toggle).
+    if (!window.__zimilWantClassicStage) return;
+
     const stage = document.createElement('section');
     stage.id = 'zimil-stage';
     stage.className = 'za-stage state-idle';
@@ -364,21 +370,48 @@
 ;(()=>{const init=()=>{const $=i=>document.getElementById(i),chat=$('chat-box');if(!chat||$('nv-hero'))return;
 const hero=document.createElement('div');hero.id='nv-hero';hero.dataset.s='idle';hero.setAttribute('aria-hidden','true');
 hero.innerHTML='<svg viewBox="0 0 200 270"><g class="all"><g class="lL" data-p="leg"><path d="M82 190v54" stroke="#1e3a8a" stroke-width="18" stroke-linecap="round"/><ellipse cx="78" cy="254" rx="18" ry="10" fill="#f59e0b"/></g><g class="lR" data-p="leg"><path d="M118 190v54" stroke="#1e3a8a" stroke-width="18" stroke-linecap="round"/><ellipse cx="122" cy="254" rx="18" ry="10" fill="#f59e0b"/></g><path data-p="body" d="M66 138q34-16 68 0l6 56q-40 18-80 0Z" fill="#0ea5e9"/><path d="M88 134l12 20 12-20" fill="#e0f2fe"/><g class="aL" data-p="arm"><path d="M70 142L46 188" stroke="#0284c7" stroke-width="15" stroke-linecap="round"/><circle cx="44" cy="193" r="10" fill="#e9b48c"/></g><g class="aR" data-p="arm"><path d="M130 142l24 46" stroke="#0284c7" stroke-width="15" stroke-linecap="round"/><circle cx="156" cy="193" r="10" fill="#e9b48c"/></g><g class="head"><circle class="p ear" data-p="ear" cx="48" cy="84" r="13" fill="#e9b48c"/><circle class="p ear" data-p="ear" cx="152" cy="84" r="13" fill="#e9b48c"/><ellipse cx="100" cy="80" rx="52" ry="56" fill="#f2c29b"/><path class="p hair" data-p="hair" d="M46 76C36 30 78 8 112 20q14-18 34-10-14 6-11 18 30 18 19 54-8-30-28-38-30 20-70 12-8 8-10 20Z" fill="#14213d"/><path class="p brL" d="M66 63q11-7 23-1" stroke="#14213d" stroke-width="5" fill="none" stroke-linecap="round"/><path class="p brR" d="M111 62q12-6 23 1" stroke="#14213d" stroke-width="5" fill="none" stroke-linecap="round"/><g class="eye" data-p="eye"><ellipse cx="78" cy="80" rx="12" ry="11" fill="#fff"/><g class="pu"><circle cx="78" cy="80" r="6.5" fill="#0369a1"/><circle cx="80" cy="77" r="2" fill="#fff"/></g></g><g class="eye" data-p="eye"><ellipse cx="122" cy="80" rx="12" ry="11" fill="#fff"/><g class="pu"><circle cx="122" cy="80" r="6.5" fill="#0369a1"/><circle cx="124" cy="77" r="2" fill="#fff"/></g></g><path class="p" data-p="nose" d="M100 88q-9 15 3 15" stroke="#c98d66" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse id="nv-m" data-p="mouth" cx="100" cy="116" rx="13" ry="2.5" fill="#7f1d2d"/></g></g></svg>';
-const stage=$('zimil-stage');
-if(stage){const wrap=stage.querySelector('.za-body-wrap');const side=stage.querySelector('.za-side-info');
-  if(wrap&&side){wrap.insertBefore(hero,side);stage.classList.add('nv-on');}
-  else chat.parentNode.insertBefore(hero,chat);}
-else chat.parentNode.insertBefore(hero,chat);
+/* Record 40 orb avatar: a small FLOATING transparent ball over the chat.
+   The five workflow steps orbit the ball as pills — فهم ① فكّر ② راجع ③
+   نفّذ ④ تم ✓ — each step has its own calm color; the ACTIVE step lights
+   up, grows and pulses; the assistant's name sits above the ball. */
+hero.id='nv-orb';
+hero.innerHTML='<div class="nv-name" id="nv-name-bar">ZiMiL</div>'+hero.innerHTML+
+  '<span class="nv-step s1" data-step="1">① فهم</span>'+
+  '<span class="nv-step s2" data-step="2">② فكّر</span>'+
+  '<span class="nv-step s3" data-step="3">③ بحث وتحليل</span>'+
+  '<span class="nv-step s4" data-step="4">④ راجع</span>'+
+  '<span class="nv-step s5" data-step="5">⑤ نفّذ</span>'+
+  '<span class="nv-step s6" data-step="6">✓ تمّت كل حاجة</span>';
+document.body.appendChild(hero);
+const orbitState=()=>{const st=hero.dataset.s;
+  // Record 41: six owner-named steps — فهم ① فكّر ② بحث وتحليل ③ راجع ④
+  // نفّذ ⑤ تمّت كل حاجة ✓. Nova signals first, classic stage states win.
+  let cur=st==='listen'?1:st==='think'?2:st==='ask'?3:st==='write'?4:(st==='talk'||st==='sad')?5:st==='happy'?6:0;
+  const _stg=$('zimil-stage');
+  if(_stg){const _sc=_stg.className;
+    if(/state-listening/.test(_sc))cur=1; else if(/state-thinking/.test(_sc))cur=2;
+    else if(/state-searching/.test(_sc))cur=3; else if(/state-reviewing/.test(_sc))cur=4;
+    else if(/state-(writing|speaking)/.test(_sc))cur=5; else if(/state-done/.test(_sc))cur=6;}
+  hero.querySelectorAll('.nv-step').forEach(el=>{const n=Number(el.dataset.step);
+    el.classList.toggle('on',cur>0&&n===cur);
+    el.classList.toggle('done',(cur>0&&n<cur)||cur===6&&n===6)});
+  const nm=$('nv-name-bar');
+  if(nm){const saved=(()=>{try{return localStorage.getItem('zimil_brand_alias')||''}catch(_){return ''}})();
+    const target=saved||'ZiMiL';
+    if(nm.textContent!==target)nm.textContent=target;}};
+setInterval(orbitState,400);
+hero.addEventListener('click',e=>{const fabBtn=$('nv-fab');if(fabBtn)fabBtn.click()});
 const G={'المحادثة':{'btn-new-chat':'محادثة جديدة','btn-chats':'السجل','btn-copy-all':'نسخ الكل'},
+'المشروع الحالي':{'chat-project-picker':'اختيار المشروع','btn-project-new':'مشروع جديد'},
 'الإبداع':{'btn-img-gen-open':'توليد صورة','btn-media-open':'الوسائط'},
-'الصوت والرؤية':{'btn-live-voice-open':'صوت مباشر','btn-wake-word':'كلمة الإيقاظ','btn-tts':'القراءة','btn-vision-quick':'الكاميرا'},
-'العقل والأدوات':{'btn-zimil-hub':'المركز','btn-tools':'الأدوات','btn-memory':'الذاكرة','btn-git':'البرمجة'},
+'الصوت والرؤية':{'btn-live-voice-open':'صوت مباشر','btn-wake-word':'كلمني (صوت مباشر)','btn-tts':'القراءة','btn-vision-quick':'الكاميرا'},
+'العقل والأدوات':{'btn-zimil-hub':'المركز','btn-tools':'الأدوات','btn-memory':'الذاكرة','btn-git':'البرمجة','btn-training-open':'تدريب ذاتي'},
 'النظام':{'btn-owner-bell':'الإشعارات','btn-usage':'الاستهلاك','btn-settings':'الإعدادات','btn-account':'الحساب','btn-theme-toggle':'فاتح/غامق'}};
 const hub=document.createElement('nav'),fab=document.createElement('button');hub.id='nv-hub';hub.hidden=true;hub.setAttribute('aria-label','لوحة زميل');
 fab.id='nv-fab';fab.type='button';fab.textContent='✦';fab.setAttribute('aria-label','لوحة زميل');
 const draw=()=>{hub.textContent='';for(const[t,items]of Object.entries(G)){const h=document.createElement('h4'),d=document.createElement('div');h.textContent=t;
 for(const[id,name]of Object.entries(items)){const src=$(id);if(!src||src.hidden||src.disabled||src.style.display==='none')continue;
-const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=e=>{e.stopPropagation();hub.hidden=true;src.click()};d.appendChild(b)}
+const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=e=>{e.stopPropagation();hub.hidden=true;if(src.tagName==='BUTTON'||src.tagName==='A')src.click();else{if(src.id==='chat-project-picker'){const cb=$('btn-chats');if(cb)cb.click();}setTimeout(()=>src.scrollIntoView({behavior:'smooth',block:'center'}),250)}};d.appendChild(b)}
 if(d.children.length)hub.append(h,d)}
 for(const[k,l,a,b,v]of[['--nv-btn','حجم الأزرار',40,56,44],['--nv-char','حجم الشخصية',90,240,170]]){const w=document.createElement('label'),r=document.createElement('input');w.textContent=l;r.type='range';r.min=a;r.max=b;r.value=localStorage.getItem('nv'+k)||v;r.oninput=()=>{document.body.style.setProperty(k,r.value+'px');localStorage.setItem('nv'+k,r.value)};r.oninput();w.appendChild(r);hub.appendChild(w)}};
 fab.onclick=e=>{e.stopPropagation();draw();hub.hidden=!hub.hidden};
@@ -397,7 +430,7 @@ new MutationObserver(()=>{writeUntil=Date.now()+900;const t=(chat.lastElementChi
 const look=(x,y)=>hero.querySelectorAll('.pu').forEach(p=>p.style.transform=`translate(${x}px,${y}px)`);
 addEventListener('pointermove',e=>{const r=svgEl.getBoundingClientRect(),dx=e.clientX-r.x-r.width/2,dy=e.clientY-r.y-r.height/3,d=Math.hypot(dx,dy)||1;look(4*dx/d,3*dy/d)},{passive:true});
 svgEl.addEventListener('click',e=>{const p=e.target.closest('[data-p]');if(!p)return;hero.dataset.r=p.dataset.p;setTimeout(()=>delete hero.dataset.r,900)});
-const state=()=>{const n=Date.now(),s=$('btn-stop-gen'),p=$('prompt');hero.dataset.s=n<talkUntil?'talk':s&&s.offsetParent?(n<writeUntil?'write':'think'):p&&p.value?'listen':n<moodUntil?mood:'idle';hero.classList.toggle('small',chat.children.length>1)};
+const state=()=>{const n=Date.now(),s=$('btn-stop-gen'),p=$('prompt');hero.dataset.s=n<talkUntil?'talk':s&&s.offsetParent?(n<writeUntil?'write':'think'):p&&p.value?'listen':n<moodUntil?mood:'idle';hero.classList.toggle('ball-big',hero.dataset.s==='think'||hero.dataset.s==='write'||hero.dataset.s==='talk');};
 setInterval(state,200)};
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init()})();
 /* NOVA-END */

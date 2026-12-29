@@ -819,13 +819,17 @@
               });
             } catch (_) {}
           };
+          // Record 41 (owner): once you press صح/غلط the panel's buttons
+          // disappear by themselves — the verdict is registered and done.
+          const hidePanel = () => {
+            checkin.style.transition = 'opacity .3s';
+            checkin.style.opacity = '0';
+            setTimeout(() => checkin.remove(), 320);
+          };
           bOk.onclick = async () => {
-            bOk.classList.add('picked');
-            bOk.textContent = 'اتحفظ رضاك ✓';
-            bEdit.style.display = 'none';
-            bAlt.style.display = 'none';
-            tweakBox.classList.remove('open');
             await logFb('approved', 'مناسب');
+            hidePanel();
+            toast('اتسجّل رضاك ✓');
           };
           bEdit.onclick = () => {
             tweakBox.classList.toggle('open');
@@ -835,6 +839,7 @@
             const note = tweakInp.value.trim();
             if (!note) return;
             await logFb('tweak', note.slice(0, 60));
+            hidePanel();
             promptInput.value = 'عدّل الرد السابق بهذا الشكل: ' + note;
             autoGrow();
             tweakBox.classList.remove('open');
@@ -842,6 +847,7 @@
           };
           bAlt.onclick = async () => {
             await logFb('alternative', 'بديل أدق');
+            hidePanel();
             promptInput.value = 'اعرض لي بديلاً أدق وأفضل مع ذكر ليه هو الأفضل.';
             autoGrow();
             sendMessage();
@@ -1009,16 +1015,62 @@
         chatBox.appendChild(card);
       }
 
+      // Record 43 (owner): the chat reloads from the server on every open;
+      // as the conversation grows, the newest slice renders full-size and
+      // older messages COMPRESS upward (smaller + clamped, tap to expand)
+      // — nothing is ever deleted. Scrolling to the top loads the next
+      // older chunk while keeping the reading position, until the very
+      // first message. Scroll back down and the newest are right there.
+      const _MSG_WINDOW = 25;
+      function _zCompressDom() {
+        const rows = chatBox.querySelectorAll('.msg-row');
+        rows.forEach((row, i) => {
+          if (i < rows.length - 8 && !row.dataset.zcompressed) {
+            row.dataset.zcompressed = '1';
+            row.classList.add('msg-compressed');
+            row.addEventListener('click', () => row.classList.toggle('msg-expanded'));
+          }
+        });
+      }
+      function _zLoadOlder() {
+        const total = state.activeMessages.length;
+        const shown = state._msgShown || 0;
+        if (!total || shown >= total) return;
+        const beforeH = chatBox.scrollHeight;
+        const beforeT = chatBox.scrollTop;
+        state._msgWindow = Math.min(total, shown + _MSG_WINDOW);
+        renderActiveMessages();
+        chatBox.scrollTop = beforeT + (chatBox.scrollHeight - beforeH);
+      }
       function renderActiveMessages() {
         if (!state.activeMessages.length) {
           renderWelcome();
           return;
         }
+        const msgs = state.activeMessages;
+        state._msgShown = Math.min(msgs.length, state._msgWindow || _MSG_WINDOW);
+        const start = msgs.length - state._msgShown;
         chatBox.innerHTML = '';
-        for (const msg of state.activeMessages) {
-          addMessageElement(msg.role, msg.content, msg.meta);
+        if (start > 0) {
+          const s = document.createElement('div');
+          s.className = 'msg-older-sentinel';
+          s.textContent = '⬆️ في ' + start + ' رسالة أقدم محفوظة على السيرفر — لفّ لفوق أو دوس هنا تنزّلهم (مفيش حاجة بتتمسح أبداً)';
+          s.onclick = () => _zLoadOlder();
+          chatBox.appendChild(s);
         }
+        for (let i = start; i < msgs.length; i++) {
+          addMessageElement(msgs[i].role, msgs[i].content, msgs[i].meta);
+        }
+        _zCompressDom();
       }
+      try {
+        if (chatBox && !chatBox.dataset.zscroll43) {
+          chatBox.dataset.zscroll43 = '1';
+          chatBox.addEventListener('scroll', () => {
+            if (chatBox.scrollTop < 60) _zLoadOlder();
+          }, { passive: true });
+        }
+      } catch (_) {}
 
       function autoGrow() {
         promptInput.style.height = 'auto';
@@ -1588,7 +1640,7 @@
       }
       function zimilHealthFailed() {
         zimilHealthFailures = Math.min(zimilHealthFailures + 1, 99);
-        if (zimilHealthFailures >= 2) {
+        if (zimilHealthFailures >= 4) {
           el('mode-label').textContent = 'غير متصل';
           zimilShowOfflineBanner(true);
         }
@@ -1617,6 +1669,33 @@
       window.addEventListener('online', () => { zimilHealthFailures = 0; loadHealth(); zimilSyncPack(); setTimeout(() => { if (zimilOutboxRead().length) zimilFlushOutbox(); }, 800); });
       setInterval(() => { if (navigator.onLine && !state.sending && zimilOutboxRead().length) zimilFlushOutbox(); }, 30000);
       setInterval(() => { if (document.visibilityState !== 'hidden') loadHealth(); }, 15000);
+      // Record 40 ROOT FIX — false "server off" banner: the full health
+      // payload (/health/mind) scans providers and can take seconds on a
+      // busy phone, so a slow-but-working server used to look dead. Now:
+      // (1) a dedicated ultra-light /health/ping drives the online/offline
+      // state, (2) a 4s ping timeout, (3) the banner needs FOUR straight
+      // failures (~60s of real silence) before it can ever appear, and
+      // (4) any success hides it immediately.
+      async function zimilPing() {
+        if (zimilHealthInFlight) return;
+        zimilHealthInFlight = true;
+        const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), 4000) : null;
+        try {
+          const opts = { cache: 'no-store' };
+          if (ctl) opts.signal = ctl.signal;
+          const res = await fetch('/health/ping', opts);
+          if (res.ok) { zimilHealthOk(); return; }
+          zimilHealthFailed();
+        } catch (_) { zimilHealthFailed(); }
+        finally {
+          if (timer) clearTimeout(timer);
+          zimilHealthInFlight = false;
+        }
+      }
+      setInterval(() => {
+        if (document.visibilityState !== 'hidden' && navigator.onLine) zimilPing();
+      }, 15000);
       setInterval(zimilSyncPack, 5 * 60 * 1000);
       zimilSyncPack();
 
@@ -2002,6 +2081,7 @@
           state.chats = data.chats || [];
           const act = data.active_chat || {};
           state.activeMessages = act.messages || [];
+          state._msgWindow = 25; state._msgShown = 0; // Record 43: fresh window per load
           state.githubRepo = act.github_repo || '';
           state.ghBrowseBranch = act.github_branch || '';
           updateGithubBadge();
@@ -2010,7 +2090,46 @@
         } catch (err) {}
       }
 
+      function renderProjectPicker() {
+        // Record 40: «اختيار المشروع» — projects derived from the chats'
+        // GitHub repos («عام» = no repo). Picking one filters the list and
+        // switches to that project's most recent chat in one tap.
+        const host = el('chat-project-picker');
+        if (!host) return;
+        const names = [...new Set((state.chats || []).map((c) => c.github_repo || 'عام'))].sort();
+        if (!host.dataset.built || host.dataset.count !== String(names.length)) {
+          host.innerHTML = '';
+          host.dataset.built = '1';
+          host.dataset.count = String(names.length);
+          for (const name of names) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'proj-chip';
+            b.textContent = '🗂️ ' + name;
+            b.dataset.project = name;
+            b.onclick = () => {
+              const first = (state.chats || []).find((c) => (c.github_repo || 'عام') === name);
+              if (first) {
+                apiFetch('/api/chats/switch', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: first.id }),
+                }).then(async () => { await loadChats(true); });
+              }
+              host.querySelectorAll('.proj-chip').forEach((x) => x.classList.toggle('active', x === b));
+            };
+            host.appendChild(b);
+          }
+        } else {
+          host.querySelectorAll('.proj-chip').forEach((x) => {
+            const act = (state.chats || []).find((c) => c.id === state.activeId);
+            x.classList.toggle('active', !!act && (act.github_repo || 'عام') === x.dataset.project);
+          });
+        }
+      }
+
       function renderChatsList() {
+        renderProjectPicker();
         const list = el('chats-list');
         const q = (el('chat-search').value || '').trim().toLowerCase();
         list.innerHTML = '';
@@ -2054,6 +2173,14 @@
             repoPill.textContent = '📁 ' + c.github_repo;
             metaWrap.appendChild(repoPill);
           }
+          // Record 40: project picker groups inside the chat list — every
+          // chat belongs to a project (its GitHub repo, or «عام») and the
+          // header shows the current project so switching is one tap.
+          const projName = c.github_repo || 'عام';
+          const projPill = document.createElement('span');
+          projPill.className = 'chat-card-meta-pill project';
+          projPill.textContent = '🗂️ ' + projName;
+          metaWrap.appendChild(projPill);
           const actions = document.createElement('div');
           actions.style.cssText = 'display:flex;gap:5px;flex-shrink:0;';
 

@@ -532,6 +532,27 @@ def _tool_memory_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     return {"ok": True, "query": query, "count": len(items), "items": items}
 
 
+def _tool_autonomous_training(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 41: ZiMiL trains/exams himself on trusted practice platforms.
+
+    Fetches a practice page (owner-given URL, or auto-searches a curated
+    trusted source for the skill), solves its questions, scores honestly
+    (page answer key or five-round self-check), and retries missed
+    questions in later rounds until the target (default 100%) or the round
+    budget ends. Returns the full report with the five-round audit.
+    """
+    from zimil.ops.training_lab import run_training
+
+    return run_training(
+        skill=str(args.get("skill") or "programming"),
+        url=(str(args.get("url") or "").strip() or None),
+        auto_search=bool(args.get("auto_search", True)),
+        target=float(args.get("target") or 100),
+        max_rounds=int(args.get("max_rounds") or 3),
+        limit=int(args.get("limit") or 10),
+    )
+
+
 def _tool_knowledge_lookup(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Record 39: instant local retrieval from the sourced knowledge base.
 
@@ -2552,6 +2573,16 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={"query": "السؤال أو الكلمات المفتاحية", "limit": "عدد النتائج (اختياري)"},
             handler=_tool_knowledge_lookup,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="autonomous_training",
+            description="تدريب وامتحانات ذاتية: زميل يروح بنفسه لمنصة تدريب موثوقة (أو رابط تبعته) ويحل أسئلتها في البرمجة/الأمن السيبراني/المعلومات العامة، يصحح لنفسه بمفتاح إجابات الصفحة أو فحص خماسي، ويعيد الجولات على اللي غلط فيه لحد ما يوصل 100% أو تخلص الجولات — ويرجع بتقرير كامل بدرجته ومستواه والفحص الخماسي. ممنوع نهائياً استخدامها لبناء أو تدريب نموذج ذكاء اصطناعي (قاعدة دووز).",
+            permission="read_only",
+            parameters={"skill": "المهارة: programming أو security أو general", "url": "رابط صفحة تدريب محددة (اختياري)", "auto_search": "البحث التلقائي عن منصة موثوقة (افتراضي true)", "target": "الدرجة المستهدفة 0-100 (افتراضي 100)", "max_rounds": "أقصى جولات (افتراضي 3)"},
+            handler=_tool_autonomous_training,
+            audience="owner",
         )
     )
     registry.register(
