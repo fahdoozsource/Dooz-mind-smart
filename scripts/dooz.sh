@@ -38,7 +38,15 @@ auto_update() {
   echo "[SYNC] Checking GitHub updates for branch: ${branch} ..."
   local before after pull_err
   before="$(git rev-parse HEAD 2>/dev/null || true)"
-  if pull_err="$(git pull --ff-only origin "$branch" 2>&1)"; then
+  # Record 40 FAST UPDATE (owner strict rule): update + restart must be quick.
+  # Hard timeouts so a dead/slow network can never hang the update for minutes:
+  # git aborts when slower than ~1.5KB/s for 6s, and `timeout` caps the pull.
+  export GIT_HTTP_LOW_SPEED_LIMIT=1500 GIT_HTTP_LOW_SPEED_TIME=6
+  local pull_cmd=(git pull -q --ff-only origin "$branch")
+  if command -v timeout >/dev/null 2>&1; then
+    pull_cmd=(timeout 30 git pull -q --ff-only origin "$branch")
+  fi
+  if pull_err="$("${pull_cmd[@]}" 2>&1)"; then
     after="$(git rev-parse HEAD 2>/dev/null || true)"
     if [ -n "$before" ] && [ "$before" != "$after" ]; then
       echo "[OK] Updated from GitHub (${after:0:7})."
@@ -48,12 +56,12 @@ auto_update() {
       echo "[OK] Already up to date (${after:0:7})."
     fi
   else
-    echo "[WARN] GitHub pull skipped: ${pull_err}"
-    echo "[INFO] Starting with local version."
+    echo "[WARN] GitHub pull skipped (network slow/unreachable — update continued locally, nothing hung)"
+    echo "[INFO] Starting with local version; retry 'dooz update' when the network is back."
   fi
-  if [ -f config.py ]; then
+  if [ -f web_app.py ]; then
     local ver
-    ver="$(python3 -c 'import config; print(config.APP_VERSION)' 2>/dev/null || true)"
+    ver="$(python3 -c 'from zimil.core import config; print(config.APP_VERSION)' 2>/dev/null || true)"
     [ -n "$ver" ] && printf "\033[38;5;74m[VER] Local ZiMiL: v%s\033[0m  \033[38;5;160m▬\033[37m▬\033[38;5;234m▬\033[0m\n" "$ver"
   fi
 }
@@ -106,7 +114,7 @@ case "$CMD" in
       python3 -m unittest discover -s tests -q
     else
       echo "[FAST] Running quick syntax check (use 'dooz test' or 'dooz update full' for all tests)..."
-      python3 -m py_compile *.py && bash -n scripts/*.sh
+      python3 -m compileall -q web_app.py zimil tools && bash -n scripts/*.sh
       echo "[OK] Quick check passed."
     fi
     bash scripts/stop.sh
@@ -117,9 +125,10 @@ case "$CMD" in
       echo $! > data/tg_poll.pid
       echo "[OK] Background tg-poll auto-synced & running (terminal stays FREE)."
     fi
-    # Record 25: refreshed Drive project backup (quietly skips when Drive
-    # keys are absent; never fails the update)
-    python3 scripts/drive_backup.py --quiet || true
+    # Record 25/40: refreshed Drive project backup in the BACKGROUND so the
+    # update returns fast (quietly skips when Drive keys are absent).
+    nohup python3 scripts/drive_backup.py --quiet >> data/drive_backup.log 2>&1 < /dev/null &
+    echo "[OK] Drive backup refreshing in background (update stays fast)."
     open_browser_hint
     ;;
   test)
