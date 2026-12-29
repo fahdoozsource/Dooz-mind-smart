@@ -84,25 +84,30 @@ class TestAiModelBan41(unittest.TestCase):
 
 
 class TestPrimaryAssistantSemantics41(unittest.TestCase):
-    def test_assistants_named_and_on_call_only(self):
+    def test_assistants_named_and_always_assisting(self):
+        # Record 42 (owner refinement): the assistant works in EVERY task
+        # as assistant under the primary's direction — the pair is always
+        # [primary, assistant] when the office has one.
         from zimil.brain.agents import PARTNER_ROSTER, get_agent, pick_partner
 
         self.assertEqual(len(PARTNER_ROSTER), 20)
         for partner in PARTNER_ROSTER:
             self.assertTrue(partner["name"].startswith("مساعد "), partner["name"])
-        self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer"])
+        self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer", "engineer2"])
         self.assertEqual(
             [w["id"] for w in pick_partner("engineer", need_helper=True)],
             ["engineer", "engineer2"],
         )
         self.assertEqual(get_agent("engineer2")["name"], "مساعد خوارزمي")
 
-    def test_assign_agents_assistant_active_only_when_called(self):
+    def test_assign_agents_assistant_active_in_every_task(self):
         from zimil.brain.agents import assign_agents
 
         fast = assign_agents("اكتب لي دالة بايثون صغيرة", tier="fast")
-        self.assertFalse(fast["assistant_active"])
-        self.assertEqual([w["id"] for w in fast["workers"]], [fast["specialist"]["id"]])
+        if fast.get("partner"):
+            self.assertTrue(fast["assistant_active"])
+            self.assertEqual(len(fast["workers"]), 2)
+            self.assertEqual(fast["workers"][1]["id"], fast["partner"]["id"])
         deep = assign_agents("اكتب لي دالة بايثون صغيرة", tier="deep")
         if deep.get("partner"):
             self.assertTrue(deep["assistant_active"])
@@ -261,7 +266,7 @@ class TestPlatformKey41(unittest.TestCase):
 
 class TestVersion41(unittest.TestCase):
     def test_version_279(self):
-        self.assertEqual(config.APP_VERSION, "2.7.9")
+        self.assertEqual(config.APP_VERSION, "2.7.10")
 
 
 if __name__ == "__main__":

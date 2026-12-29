@@ -22,10 +22,10 @@ def _read(rel: str) -> str:
 
 class TestVersionAndApk40(unittest.TestCase):
     def test_version_current_everywhere(self):
-        self.assertEqual(config.APP_VERSION, "2.7.9")
-        self.assertIn('"version": "2.7.9"', _read("android/package.json"))
-        self.assertIn("zimil-v2.7.9", _read("ui/sw.js"))
-        self.assertIn("?v=2.7.9", _read("ui/index.html"))
+        self.assertEqual(config.APP_VERSION, "2.7.10")
+        self.assertIn('"version": "2.7.10"', _read("android/package.json"))
+        self.assertIn("zimil-v2.7.10", _read("ui/sw.js"))
+        self.assertIn("?v=2.7.10", _read("ui/index.html"))
 
     def test_workflow_publishes_versioned_apk_name(self):
         yml = _read(".github/workflows/build-apk.yml")
@@ -168,12 +168,12 @@ class TestPartnerAgents40(unittest.TestCase):
             self.assertTrue(any(p["id"] == partner_id for p in PARTNER_ROSTER))
 
     def test_partners_are_on_call_assistants_record41(self):
-        # Record 41 correction: the primary works ALONE by default; the
-        # assistant («مساعد <الأساسي>») joins only when called (need_helper
-        # or parallel big-task mode).
+        # Record 42 (owner refinement): the assistant works in EVERY task
+        # as assistant under the primary's direction — the pair is always
+        # [primary, assistant] (need_helper/parallel remain accepted hints).
         from zimil.brain.agents import pick_partner
 
-        self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer"])
+        self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer", "engineer2"])
         self.assertEqual([w["id"] for w in pick_partner("engineer", need_helper=True)], ["engineer", "engineer2"])
         both = pick_partner("engineer", parallel=True)
         self.assertEqual([w["id"] for w in both], ["engineer", "engineer2"])

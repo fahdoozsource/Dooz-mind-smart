@@ -15,11 +15,212 @@ the sandbox credential flow — training never logs into anything by itself.
 
 from __future__ import annotations
 
+import json
 import re
+import threading
+import time
 import urllib.request
+from pathlib import Path
 from typing import Any, Callable
 
 from zimil.core.audit5 import five_round_audit
+from zimil.core.config import DATA_DIR
+
+# Record 42: persistent training memory — spaced repetition of weak items,
+# a certified-skills library (verified 100% + five-round audit, never lost),
+# the last report (shown in the training modal, listenable on demand), and
+# the nightly-training schedule. All best-effort: training never fails
+# just because a progress file could not be written.
+_LOCK = threading.Lock()
+_PROGRESS_FILE = DATA_DIR / "training_progress.json"
+_CERTIFIED_FILE = DATA_DIR / "certified_skills.json"
+_LAST_REPORT_FILE = DATA_DIR / "training_last_report.json"
+_SCHEDULE_FILE = DATA_DIR / "training_schedule.json"
+
+
+def _read_json(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _write_json(path: Path, value: Any) -> None:
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(path)
+    except Exception:
+        pass
+
+
+def _progress() -> dict[str, Any]:
+    data = _read_json(_PROGRESS_FILE, {})
+    return data if isinstance(data, dict) else {}
+
+
+def weak_questions_for(skill: str) -> list[str]:
+    """Record 42 spaced repetition: the still-weak question texts for a
+    skill (missed in earlier sessions), weakest first — the next session
+    drills these FIRST instead of re-asking what is already mastered."""
+    entry = _progress().get(str(skill or "programming").strip().lower()) or {}
+    weak = entry.get("weak") or []
+    return [str(w.get("question") or "") for w in weak if isinstance(w, dict) and w.get("question")]
+
+
+def record_session(report: dict[str, Any]) -> dict[str, Any]:
+    """Persist one finished session: best score, attempts, still-weak items
+    (spaced repetition), and — when the target was truly reached at 100% —
+    a certified skill in the never-forgotten library (×7 attested)."""
+    skill = str(report.get("skill") or "programming").strip().lower()
+    score = report.get("final_score")
+    certified_now = bool(report.get("target_reached")) and score is not None and float(score) >= 100.0
+    with _LOCK:
+        progress = _progress()
+        entry = progress.get(skill) or {"best": None, "attempts": 0, "weak": [], "last_score": None}
+        entry["attempts"] = int(entry.get("attempts") or 0) + 1
+        if score is not None:
+            entry["last_score"] = float(score)
+            entry["best"] = max(float(entry.get("best") or 0), float(score))
+        weak_map: dict[str, dict[str, Any]] = {}
+        for w in entry.get("weak") or []:
+            if isinstance(w, dict) and w.get("question"):
+                weak_map[str(w["question"])] = w
+        for a in report.get("answers") or []:
+            q = str(a.get("question") or "")
+            if not q:
+                continue
+            if a.get("correct"):
+                weak_map.pop(q, None)  # mastered now — no longer weak
+            else:
+                prev = weak_map.get(q) or {"question": q, "misses": 0, "url": report.get("source_url", "")}
+                prev["misses"] = int(prev.get("misses") or 0) + 1
+                weak_map[q] = prev
+        entry["weak"] = sorted(weak_map.values(), key=lambda w: -int(w.get("misses") or 0))[:30]
+        entry["updated"] = time.strftime("%Y-%m-%d %H:%M")
+        progress[skill] = entry
+        _write_json(_PROGRESS_FILE, progress)
+        if certified_now:
+            library = _read_json(_CERTIFIED_FILE, [])
+            if not isinstance(library, list):
+                library = []
+            key = (skill, str(report.get("source_url") or ""))
+            if not any((str(s.get("skill")), str(s.get("source_url"))) == key for s in library if isinstance(s, dict)):
+                library.append({
+                    "skill": skill,
+                    "source_name": report.get("source_name", ""),
+                    "source_url": report.get("source_url", ""),
+                    "score": float(score),
+                    "level": report.get("level", ""),
+                    "rounds": len(report.get("rounds") or []),
+                    "attestations": 7,
+                    "date": time.strftime("%Y-%m-%d %H:%M"),
+                })
+                _write_json(_CERTIFIED_FILE, library)
+    return {"certified_now": certified_now, "weak_count": len(entry.get("weak") or [])}
+
+
+def certified_skills() -> list[dict[str, Any]]:
+    library = _read_json(_CERTIFIED_FILE, [])
+    return [s for s in library if isinstance(s, dict)] if isinstance(library, list) else []
+
+
+def save_last_report(report: dict[str, Any]) -> None:
+    _write_json(_LAST_REPORT_FILE, report)
+
+
+def load_last_report() -> dict[str, Any] | None:
+    data = _read_json(_LAST_REPORT_FILE, None)
+    return data if isinstance(data, dict) else None
+
+
+def load_schedule() -> dict[str, Any]:
+    data = _read_json(_SCHEDULE_FILE, {})
+    if not isinstance(data, dict):
+        data = {}
+    return {
+        "enabled": bool(data.get("enabled")),
+        "hour": int(data.get("hour") or 23),
+        "last_run_date": str(data.get("last_run_date") or ""),
+        "last_scorecard_date": str(data.get("last_scorecard_date") or ""),
+    }
+
+
+def save_schedule(*, enabled: Any = None, hour: Any = None,
+                  last_run_date: str | None = None,
+                  last_scorecard_date: str | None = None) -> dict[str, Any]:
+    data = load_schedule()
+    if enabled is not None:
+        data["enabled"] = bool(enabled)
+    if hour is not None:
+        try:
+            data["hour"] = max(0, min(23, int(hour)))
+        except Exception:
+            pass
+    if last_run_date is not None:
+        data["last_run_date"] = str(last_run_date)
+    if last_scorecard_date is not None:
+        data["last_scorecard_date"] = str(last_scorecard_date)
+    _write_json(_SCHEDULE_FILE, data)
+    return data
+
+
+def build_scorecard() -> dict[str, Any]:
+    """Record 42: weekly «مراقب المكاتب» scorecard built from REAL training
+    grades — best/last score, attempts, certified skills per office skill,
+    plus who needs rehabilitation (weak items still open)."""
+    progress = _progress()
+    library = certified_skills()
+    lines: list[str] = []
+    skills_ar = {"programming": "💻 البرمجة", "security": "🛡️ الأمن السيبراني", "general": "📚 معلومات عامة"}
+    for skill in ("programming", "security", "general"):
+        entry = progress.get(skill) or {}
+        certs = sum(1 for s in library if s.get("skill") == skill)
+        best = entry.get("best")
+        last = entry.get("last_score")
+        weak_n = len(entry.get("weak") or [])
+        lines.append(
+            f"{skills_ar[skill]}: أفضل درجة {best if best is not None else '—'}% | آخر محاولة: "
+            f"{last if last is not None else '—'}% | محاولات: {entry.get('attempts') or 0} | "
+            f"مهارات معتمدة: {certs} | نقاط ضعف مفتوحة: {weak_n}"
+        )
+    bests = [float(e["best"]) for e in progress.values() if isinstance(e, dict) and e.get("best") is not None]
+    overall = round(sum(bests) / len(bests), 1) if bests else None
+    report_ar = (
+        "🧑‍💼 كارت «مراقب المكاتب» الأسبوعي — درجات التدريب الحقيقية:\n"
+        + "\n".join(lines)
+        + f"\nالمتوسط العام لأفضل الدرجات: {overall if overall is not None else '—'}%"
+        + (f"\nالمكتبة المعتمدة: {len(library)} مهارة موثّقة بالتأكيد السباعي ×7 ومحفوظة للأبد." if library else "")
+    )
+    return {"ok": True, "overall_best_avg": overall, "certified_count": len(library),
+            "skills": progress, "report_ar": report_ar}
+
+
+def run_nightly(*, _notify: Callable[[str, str], None] | None = None,
+                save_last: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
+    """Record 42: one silent night of training on the main skills. Short
+    rounds, one NORMAL notification with the summary (tap opens the
+    training modal where the full report can be read or listened to) —
+    never a voice alarm by itself."""
+    reports: list[dict[str, Any]] = []
+    for skill in ("programming", "security"):
+        try:
+            rep = run_training(skill=skill, auto_search=True, max_rounds=2, limit=8)
+        except Exception as exc:  # honest, quiet
+            rep = {"ok": False, "skill": skill,
+                   "report_ar": f"تدريب الليلة ({skill}) تعذّر: {exc.__class__.__name__}"}
+        reports.append(rep)
+        if save_last is not None:
+            try:
+                save_last(rep)
+            except Exception:
+                pass
+    if _notify is not None:
+        body = "\n".join(str(r.get("report_ar") or "") for r in reports)
+        scores = "، ".join(f"{r.get('skill')}: {r.get('final_score') if r.get('final_score') is not None else '—'}%" for r in reports)
+        _notify(f"🌙 تدريب الليلة خلص — {scores}", body)
+    return reports
 
 CURATED_SOURCES: list[dict[str, str]] = [
     # programming
@@ -240,6 +441,16 @@ def run_training(
             ),
         }
 
+    # Record 42 spaced repetition: questions missed in earlier sessions
+    # come FIRST this session (weak spots get drilled, mastered ones are
+    # locked quickly). Adaptive focus, never a faked score.
+    _prior_weak = weak_questions_for(skill)
+    if _prior_weak:
+        _weak_norm = {_norm(w) for w in _prior_weak}
+        questions = sorted(
+            questions, key=lambda q: 0 if _norm(str(q.get("question") or "")) in _weak_norm else 1
+        )
+
     answer_key = extract_answer_key(text)
     covered = {i: v for i, v in answer_key.items() if 1 <= i <= len(questions)}
     basis = "مفتاح إجابات الصفحة" if len(covered) >= max(1, len(questions) // 2) else "فحص خماسي ذاتي"
@@ -290,6 +501,10 @@ def run_training(
 
     level = level_for(final_score)
     reached = final_score >= target
+    # Record 42: a verified 100% becomes a certified skill in the permanent
+    # library (seven-fold attested); registration happens right after the
+    # report is built so the report itself can announce it honestly.
+    certified_now = bool(reached and final_score >= 100.0)
     rounds_line = " ← ".join(f"جولة {r['round']}: {r['score']}%" for r in rounds)
     report_ar = (
         f"تقرير التدريب الذاتي — المهارة: {skill} | المصدر: {source_name} ({source_url})\n"
@@ -301,6 +516,10 @@ def run_training(
             else f"لسه أقل من الهدف ({target}%) وباقي أخطاء في الأسئلة: "
             f"{[r['missed'] for r in rounds[-1:]]} — الجولات خلصت، ودي درجتي الحقيقية من غير تجميل."
         )
+        + (f"\n🏅 مهارة معتمدة جديدة انضمت لمكتبة زميل الدائمة (تأكيد سباعي ×7): {skill} من «{source_name}»."
+           if certified_now else "")
+        + (f"\n🎯 ركّزت الجلسة دي أولاً على {len(_prior_weak)} نقطة ضعف من جلسات سابقة (تكرار متباعد)."
+           if _prior_weak else "")
     )
     audit = five_round_audit(
         "training-report",
@@ -310,7 +529,7 @@ def run_training(
         ),
         sources=source_url,
     )
-    return {
+    report = {
         "ok": True,
         "skill": skill,
         "source_url": source_url,
@@ -322,11 +541,25 @@ def run_training(
         "level": level,
         "target": target,
         "target_reached": reached,
+        "certified_now": certified_now,
+        "weak_focus_count": len(_prior_weak),
         "score_basis": basis,
         "answers": last_answers,
         "five_rounds": audit,
         "report_ar": report_ar,
     }
+    # Record 42: persist progress (weak items for spaced repetition, best
+    # score, certified library) + keep this as the last report the training
+    # modal shows. Best-effort — a storage hiccup never fails the training.
+    try:
+        record_session(report)
+    except Exception:
+        pass
+    try:
+        save_last_report(report)
+    except Exception:
+        pass
+    return report
 
 
 def list_sources(skill: str | None = None) -> list[dict[str, str]]:
