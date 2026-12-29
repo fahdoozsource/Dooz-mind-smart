@@ -191,6 +191,28 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#fbbf24",
         "description": "أرشيفي خارق الذكاء والدقة: يبحث في كل مجالات العالم (علوم ودين وتاريخ وتقنية ونفس وبرمجة ولغات العالم قديمها وحديثها ورموزها وبردياتها وخرائطها) واحداً واحداً بلا نسيان، يوحد المعلومات المتعارضة بعد خمس مراجعات، ويحفظ المؤكد فقط — لتصبح أي معلومة يحتاجها أي وكيل جاهزة وموثقة في الذاكرة.",
     },
+    # Record 39 (owner): specialist team completion — game designer +
+    # HR evaluator/accountability, working in harmony with the coders.
+    {
+        "id": "gamedesigner",
+        "name": "مصمّلعب",
+        "role": "تصميم الألعاب وقوانينها وتحكمها وأصواتها (مصمم ومراجع ألعاب)",
+        "office": "مكتب تصميم الألعاب",
+        "boundaries": "يُصمّم فكرة اللعبة وقوانينها ومراحلها وطريقة التحكم والصوت والمكافآت، ويراجع أي كود لعبة قبل التسليم (توازن صعوبة، استجابة تحكم، أداء موبايل، غياب أخطاء) — لا يسلّم لعبة قبل تجربة قانونية كاملة من أولها لآخرها. يعمل بتناغم مع المهندس (يكتب الكود) والرسّام (الأصول البصرية) والموزّع (الصوت).",
+        "icon": "🎮",
+        "color": "#a3e635",
+        "description": "مصمم ألعاب متخصص: يبني قواعد اللعب والتحكم والمستويات والصوت، ويراجع تنفيذ غيره وينبّه للأخطاء فوراً قبل التسليم.",
+    },
+    {
+        "id": "hrevaluator",
+        "name": "مقيّم",
+        "role": "موارد بشرية الوكلاء — تقييم الأداء والمساءلة وتناسق الاختصاصات",
+        "office": "مكتب الموارد البشرية والتقييم",
+        "boundaries": "يقيّم أداء كل مكتب دورياً (دقة، سرعة، التزام بالقواعد، جودة مراجعاته لغيره)، يرصد تداخل الاختصاصات والأخطاء المتكررة، ويقترح تأهيلاً أو إعادة توزيع مهام — قراراته توصيات للمالك، والإقالة/التغيير الجذري بقرار المالك فقط. لا يكتب كوداً منتجاً.",
+        "icon": "🧑‍💼",
+        "color": "#fb923c",
+        "description": "مسؤول موارد بشرية الوكلاء: يتابع من أخطأ ومن أحسن، ينبّه ويحاسِب داخل الفريق، ويضمن إن كل واحد في مكانه الصح وبأعلى أداء.",
+    },
 ]
 # Record 31 (the owner directives): the five-review rule for EVERY agent + voice privacy.
 FIVE_REVIEW_RULE = (
@@ -228,6 +250,10 @@ _SEARCH_WORDS = ("ابحث", "بحث", "github", "جيتهب", "مستودع", "
 _MEDIA_WORDS = ("صورة", "صور", "ارسم", "ولد صورة", "ولّد صورة", "فيديو", "image", "draw", "generate image", "video", "youtube", "مونتاج", "توليد فيديو")
 _BEHAVIOR_WORDS = ("سلوك", "لغة جسد", "ملامح", "حركة عين", "نفسي", "شخصية", "حيوان", "قطة", "كلب", "مشاعر", "نبرة", "body language", "behavior", "emotion", "expression")
 _HR_WORDS = ("hr", "تقييم الوكلاء", "وكيل جديد", "تدريب وكيل", "تأهيل", "مهام الوكلاء", "تداخل الاختصاصات", "مكتب")
+_EVAL_WORDS = ("مقيّم", "تقييم أداء", "مساءلة", "حساب الوكلاء", "أداء الوكلاء", "موارد بشرية", "hrevaluator", "performance review")
+# Record 39: game-DESIGN words only — build requests («اعمل لعبة») still
+# route to builder; design/controls/balance/sound reviews go to gamedesigner.
+_GAME_WORDS = ("تصميم لعبة", "قوانين اللعبة", "تحكم اللعبة", "تحكم", "مرحلة لعب", "مستوى لعبة", "توازن اللعبة", "مصمم ألعاب", "game design", "game designer", "score", "نقاط اللعبة")
 _AUDIT_WORDS = ("نموذج ميت", "نماذج بايظة", "مراجعة دورية", "دروس مكررة", "مراجعة الذاكرة", "تنظيف", "غربال", "audit models", "dead model", "cleanup")
 _BENCH_WORDS = ("اختبار سرعة", "اختبار جودة", "benchmark", "قياس أداء", "مختبرجي", "فحص النموذج", "تقييم نموذج")
 _MEMORY_WORDS = ("ذاكرة", "تفتكر", "تعلم", "اتعلم", "درس", "تذكر", "memory", "lesson", "remember", "ذات نفسي")
@@ -250,7 +276,11 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
     text = (prompt or "").strip()
     low = text.lower()
 
-    if any(w in low for w in _HR_WORDS):
+    if any(w in low for w in _EVAL_WORDS):
+        specialist = "hrevaluator"
+    elif any(w in low for w in _GAME_WORDS):
+        specialist = "gamedesigner"
+    elif any(w in low for w in _HR_WORDS):
         specialist = "trainer"
     elif any(w in low for w in _AUDIT_WORDS):
         specialist = "maintainer"

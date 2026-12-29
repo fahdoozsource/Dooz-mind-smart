@@ -150,6 +150,8 @@ class RulesStore:
                         status TEXT NOT NULL DEFAULT 'active',
                         source TEXT NOT NULL DEFAULT 'owner',
                         audience TEXT NOT NULL DEFAULT 'owner',
+                        attest_count INTEGER NOT NULL DEFAULT 0,
+                        attest_done INTEGER NOT NULL DEFAULT 0,
                         created_at REAL NOT NULL,
                         updated_at REAL NOT NULL
                     )
@@ -158,6 +160,11 @@ class RulesStore:
                 _cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(owner_rules)").fetchall()}
                 if "audience" not in _cols:
                     conn.execute("ALTER TABLE owner_rules ADD COLUMN audience TEXT NOT NULL DEFAULT 'owner'")
+                # Record 39 seven-fold attestation columns.
+                if "attest_count" not in _cols:
+                    conn.execute("ALTER TABLE owner_rules ADD COLUMN attest_count INTEGER NOT NULL DEFAULT 0")
+                if "attest_done" not in _cols:
+                    conn.execute("ALTER TABLE owner_rules ADD COLUMN attest_done INTEGER NOT NULL DEFAULT 0")
                 conn.commit()
 
     def create(
@@ -221,6 +228,11 @@ class RulesStore:
             patch["audience"] = "owner"
         if "category" in patch and patch["category"] not in RULE_CATEGORIES:
             patch["category"] = suggest_category(str(patch.get("body") or ""))
+        # Record 39: any content/audience edit voids prior attestations —
+        # the owner must re-attest 7 times with no modification in between.
+        if {"title", "body", "category", "applies_to", "audience"} & set(patch):
+            patch["attest_count"] = 0
+            patch["attest_done"] = 0
         patch["updated_at"] = time.time()
         sets = ", ".join(f"{k} = ?" for k in patch)
         with _LOCK:
@@ -231,6 +243,33 @@ class RulesStore:
 
     def delete(self, rule_id: int) -> dict[str, Any] | None:
         return self.update(rule_id, status="deleted")
+
+    # Record 39: seven-fold attestation («نعم / احفظها تاني» ×7, no edit between).
+    ATTEST_TARGET = 7
+
+    def reaffirm(self, rule_id: int) -> dict[str, Any] | None:
+        """Advance the attestation counter by one (owner confirmation).
+
+        At 7 consecutive confirmations the rule is settled (attest_done=1):
+        review notifications stop for it (silent review continues). Any
+        content edit resets the counter via update().
+        """
+        now = time.time()
+        with _LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                cur = conn.execute(
+                    """
+                    UPDATE owner_rules SET
+                        attest_count = MIN(7, attest_count + 1),
+                        attest_done = CASE WHEN attest_count + 1 >= 7 THEN 1 ELSE attest_done END,
+                        updated_at = ?
+                    WHERE id = ? AND status != 'deleted'
+                    """,
+                    (now, int(rule_id)),
+                )
+                changed = cur.rowcount > 0
+                conn.commit()
+        return self.get(int(rule_id)) if changed else None
 
     def ensure_defaults(self) -> int:
         """Record 32b (the owner strict rule): seed the immediate-documentation rule once."""
@@ -479,6 +518,17 @@ class RulesStore:
                 "الذاكرة والتعلم",
                 "all",
             ),
+            (
+                "قاعدة صارمة: الخصوصية أولاً — مفيش معلومة حساسة تطلع برّه الجهاز، والجمهور والتأكيد السباعي",
+                "Record 39 (قاعدة صارمة من المالك): ممنوع منعاً باتاً وصول أي معلومة حساسة عن المالك أو المشروع أو مستخدم "
+                "(مفاتيح/كلمات سر/مسارات خاصة/بيانات شخصية/تفاصيل البنية) لأي موديل أو منصة أو أداة خارجية. "
+                "زميل عنده جدار حماية خصوصية يحجب الأسرار قبل أي إرسال خارجي وينبّه المالك فوراً عند أي خطر تسريب. "
+                "كل قاعدة ودرس ومعلومة ومهارة وأداة لها جمهور صريح (للمالك فقط أو للكل)، وأي حاجة جديدة زميل يسأل المالك عن جمهورها بنفسه. "
+                "التأكيد السباعي: 7 موافقات متتالية («نعم/احفظها تاني») بلا تعديل بينها تثبّت العنصر وتوقف تنبيهاته، وأي تعديل يصفّر العدّاد. "
+                "عند الحفظ المتشابه: المكمّل يُدمج في نسخة كاملة واحدة، والطريقتان الصح مختلفتان تُحفظان الاثنتان منظّمتين، والتعارض الحقيقي للمالك بعد الفحص الخماسي. قاعدة صارمة جداً من المالك.",
+                "الخصوصية",
+                "owner",
+            ),
         ]
         # Record 32g: refine built-in seeds in place ONLY when the stored body
         # is exactly the previously shipped text — an owner-edited built-in
@@ -557,7 +607,7 @@ class RulesStore:
                 seeded += 1
         return seeded
 
-    def active_prompt_block(self, *, max_chars: int = 4000, audience: str | None = None) -> str:
+    def active_prompt_block(self, *, max_chars: int = 12000, audience: str | None = None) -> str:  # 39: full rules fit (4000 silently truncated late categories)
         grouped = self.list_grouped()
         if audience == "all":
             # Regular users only ever receive rules marked for everyone —

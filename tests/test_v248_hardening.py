@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.7.6")
+        self.assertEqual(config.APP_VERSION, "2.7.7")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.7.6")
+        self.assertEqual(pkg["version"], "2.7.7")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.7.6", sw)
-        self.assertIn("(v2.7.6)", sw)
+        self.assertIn("zimil-v2.7.7", sw)
+        self.assertIn("(v2.7.7)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.7.6", idx)
+        self.assertIn("v2.7.7", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -266,7 +266,7 @@ class TestV248VersionAndBrand(unittest.TestCase):
 
 class TestV248DocsUnified16(unittest.TestCase):
     def test_roster_is_16(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 18)
+        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
 
     def test_readme_public_safe_and_current(self) -> None:
         # Record 32d strict rules: the public description is rewritten in full

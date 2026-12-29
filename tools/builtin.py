@@ -526,8 +526,46 @@ def _tool_memory_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     limit = max(1, min(15, int(args.get("limit") or 5)))
     if ctx.memory_api is None:
         return {"ok": False, "error": "واجهة الذاكرة غير متصلة."}
-    items = ctx.memory_api.search_lessons(query=query, limit=limit)
+    # Record 39: non-owner actors only ever search owner-approved public items.
+    _aud = None if str(getattr(ctx, "user_role", "") or "") == "owner" else "all"
+    items = ctx.memory_api.search_lessons(query=query, limit=limit, audience=_aud)
     return {"ok": True, "query": query, "count": len(items), "items": items}
+
+
+def _tool_knowledge_lookup(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 39: instant local retrieval from the sourced knowledge base.
+
+    Stored information is answered immediately from disk — no model key is
+    called. Only when nothing is stored should ZiMiL use live models/web,
+    and then save the verified result back into the base.
+    """
+    from zimil.ops.knowledge_base import lookup as _kb_lookup
+
+    query = str(args.get("query") or "").strip()
+    if not query:
+        return {"ok": False, "error": "اكتب سؤالك أو كلمته المفتاحية."}
+    limit = max(1, min(10, int(args.get("limit") or 5)))
+    audience = None if str(getattr(ctx, "user_role", "") or "") == "owner" else "all"
+    hits = _kb_lookup(query, audience=audience, limit=limit)
+    return {
+        "ok": True,
+        "source": "local-knowledge-base" if hits else "not-stored",
+        "count": len(hits),
+        "items": [
+            {
+                "title": h.get("title"),
+                "body": h.get("body"),
+                "topic": h.get("topic"),
+                "source": h.get("source"),
+            }
+            for h in hits
+        ],
+        "hint": (
+            "دي معلومة مخزّنة موثّقة المصدر — ردّ بها فوراً من غير أي موديل خارجي."
+            if hits
+            else "المعلومة مش مخزّنة بعد — ابحث بموديل/ويب وبعدين احفظ الناتج الموثّق في القاعدة."
+        ),
+    }
 
 
 def _tool_sessions_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -1895,8 +1933,12 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     if len(code) > 100_000 or len(test_code) > 60_000:
         return {"ok": False, "error": "حجم الكود أكبر من الحد المسموح للمعمل."}
 
-    runs_root = config.DATA_DIR / "sandbox_runs"
-    runs_root.mkdir(parents=True, exist_ok=True)
+    # Record 39: each run lives in its own sealed profile home
+    # (work/experiments/media/web) instead of one shared runs folder.
+    from zimil.ops.sandbox_profiles import consume_credential, ensure_profile
+
+    _profile = str(args.get("profile") or "work")
+    runs_root = ensure_profile(_profile) / "runs"
     run_dir = runs_root / f"run_{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1910,6 +1952,22 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
         if not any(s in k.upper() for s in ("API_KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "_KEY", "CREDENTIAL"))
     }
     _sandbox_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    # Record 39 ephemeral credential: if the owner supplied a secret for this
+    # profile/request, it is injected into THIS run only and wiped from the
+    # store the moment it is consumed — never echoed in results or logs.
+    _cred_used = ""
+    try:
+        _spent = consume_credential(
+            str(args.get("credential_request_id") or ""),
+            profile=_profile,
+        )
+        if _spent and _spent.get("secret"):
+            _env_name = "EPHEMERAL_" + str(_spent.get("purpose") or "TASK")[:40]
+            _sandbox_env[_env_name] = str(_spent["secret"])
+            _sandbox_env["EPHEMERAL_CREDENTIAL"] = str(_spent["secret"])
+            _cred_used = _env_name
+    except Exception:
+        _spent = None
 
     checks: list[dict[str, Any]] = []
     def _run_check(label: str, cmd: list[str], cwd: Path, *, timeout_sec: int = 20, blocking: bool = True) -> None:
@@ -1985,6 +2043,8 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     return {
         "ok": all_ok,
         "filename": clean_name,
+        "profile": _profile,
+        "credential_used": _cred_used or None,
         "checks_count": len(checks),
         "warnings_count": warnings_count,
         "checks": checks,
@@ -1992,6 +2052,91 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
             "نجحت جميع الفحوصات الأساسية." + (f" (ملاحظات إرشادية: {warnings_count})" if warnings_count else "")
             if all_ok
             else "توجد ملاحظات أو أخطاء أساسية يجب إصلاحها قبل التسليم."
+        ),
+    }
+
+
+def _tool_router_admin(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 39: router gateway probe/speed + ephemeral password ask.
+
+    The router password never travels through chat: `request_access` asks
+    the owner via the ephemeral channel; vendor admin actions are reported
+    honestly per what could be verified on the owner's unit.
+    """
+    from zimil.ops import router_admin as _ra
+
+    action = str(args.get("action") or "probe").strip().lower()
+    host = str(args.get("host") or _ra.DEFAULT_HOST)
+    if action == "probe":
+        return {"ok": True, "probe": _ra.probe_gateway(host)}
+    if action == "speed":
+        return {"ok": True, "speed": _ra.speed_sample(int(args.get("megabytes") or 5))}
+    if action == "request_access":
+        from zimil.ops.sandbox_profiles import request_credential
+
+        req = request_credential(f"router admin password ({host})", "work")
+        try:
+            if getattr(ctx, "notify_fn", None):
+                ctx.notify_fn(
+                    "📶 زميل محتاج كلمة سر الراوتر",
+                    f"بوابة {host}: ابعت كلمة السر من إعدادات صناديق الرمل، وتُمحى تلقائياً بعد الاستخدام.",
+                    "credential",
+                )
+        except Exception:
+            pass
+        return {
+            "ok": True,
+            "request_id": req.get("request_id"),
+            "message": "طلبت كلمة سر الراوتر من المالك عبر القناة الخاصة — مش من الشات أبداً.",
+        }
+    if action == "devices":
+        return {
+            "ok": False,
+            "error": "قائمة الأجهزة وفصل/تحديد جهاز تحتاج تسجيل دخول لوحة الراوتر، وصفحات الإدارة بتختلف حسب الموديل. استخدم request_access الأول، وقلّي موديل الراوتر بالظبط عشان أظبط صفحته.",
+            "probe": _ra.probe_gateway(host),
+        }
+    return {"ok": False, "error": "action غير معروفة (probe|speed|request_access|devices)."}
+
+
+def _tool_sandbox_profiles(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 39: list the sealed sandbox profile homes and their purposes."""
+    from zimil.ops.sandbox_profiles import list_profiles
+
+    return {"ok": True, "profiles": list_profiles()}
+
+
+def _tool_sandbox_credential_request(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 39: ask the owner for a credential the sandbox task needs.
+
+    The secret itself must NEVER come through chat/tool arguments — the
+    owner supplies it via his private endpoint; it is injected into one
+    sandbox run and wiped completely afterwards.
+    """
+    from zimil.ops.sandbox_profiles import request_credential
+
+    purpose = str(args.get("purpose") or "").strip()
+    if not purpose:
+        return {"ok": False, "error": "اكتب الغرض من السر (مثلاً: تسجيل دخول لوحة الراوتر) من غير السر نفسه."}
+    req = request_credential(purpose, str(args.get("profile") or "work"))
+    # Ping the owner immediately (top-drop notification channel).
+    try:
+        if getattr(ctx, "notify_fn", None):
+            ctx.notify_fn(
+                "🔑 زميل محتاج سر مؤقت",
+                f"المهمة: {purpose[:120]} — ابعته من إعدادات صناديق الرمل، وسيُمحى تلقائياً بعد الاستخدام مرة واحدة.",
+                "credential",
+            )
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "request_id": req.get("request_id"),
+        "profile": req.get("profile"),
+        "message": (
+            "طلبت من المالك السر المؤقت لهذه المهمة. المالك هيوصله تنبيه ويبعت السر "
+            "من قناته الخاصة، وهيتسحق تلقائياً بعد الاستخدام في المعمل. كمّل أي جزء "
+            "من المهمة لا يحتاج السر، واستخدم sandbox_verify مع credential_request_id "
+            "لما السر يجهز."
         ),
     }
 
@@ -2402,6 +2547,15 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     )
     registry.register(
         ToolDefinition(
+            name="knowledge_lookup",
+            description="استرجاع فوري من قاعدة المعرفة المخزّنة الموثّقة المصدر داخل الجهاز (علوم/طبيعة/تاريخ/أحجار/معادن/جسم الإنسان/الأثير...). استخدمها الأول قبل أي موديل خارجي: لو المعلومة مخزّنة بتترد فوراً من غير مفاتيح.",
+            permission="read_only",
+            parameters={"query": "السؤال أو الكلمات المفتاحية", "limit": "عدد النتائج (اختياري)"},
+            handler=_tool_knowledge_lookup,
+        )
+    )
+    registry.register(
+        ToolDefinition(
             name="file_list",
             description="استعراض ملفات المشروع الآمنة داخل المجلد الرئيسي فقط.",
             permission="read_only",
@@ -2561,10 +2715,41 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="sandbox_verify",
+            audience="owner",
             description="معمل الاختبار الذاتي المعزول (للمالك فقط): يفحص الكود بـ py_compile/ruff/mypy/pytest/node/shellcheck قبل تسليمه.",
             permission="workspace_write",
-            parameters={"filename": "اسم الملف مع الامتداد", "code": "الكود", "test_code": "كود اختبار اختياري"},
+            parameters={"filename": "اسم الملف مع الامتداد", "code": "الكود", "test_code": "كود اختبار اختياري", "profile": "work|experiments|media|web (اختياري)", "credential_request_id": "معرف طلب سر مؤقت من المالك (اختياري)"},
             handler=_tool_sandbox_verify,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="sandbox_profiles",
+            description="قائمة صناديق الرمل المعزولة (بيوت الوكلاء) وتخصص كل واحد: الشغل الحقيقي/التجارب/الوسائط/الويب.",
+            permission="read_only",
+            audience="owner",
+            parameters={},
+            handler=_tool_sandbox_profiles,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="sandbox_credential_request",
+            description="اطلب سراً مؤقتاً من المالك لمهمة داخل صندوق الرمل (كلمة مرور/كود دخول). السر نفسه لا يُكتب هنا أبداً — المالك يرسله من قناته الخاصة ويُستخدم مرة واحدة ثم يُمحى كاملاً.",
+            permission="read_only",
+            audience="owner",
+            parameters={"purpose": "الغرض من السر بصورة عامة (من غير السر نفسه)", "profile": "اسم صندوق الرمل (اختياري)"},
+            handler=_tool_sandbox_credential_request,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="router_admin",
+            description="إدارة الراوتر (للمالك فقط): فحص بوابة الراوتر (probe)، قياس سرعة التحميل (speed)، وطلب كلمة سر الراوتر من المالك بقناة آمنة مؤقتة (request_access). قائمة الأجهزة والفصل/التحديد بتتظبط على موديل الراوتر نفسه.",
+            permission="read_only",
+            audience="owner",
+            parameters={"action": "probe|speed|request_access|devices", "host": "عنوان البوابة (اختياري، الافتراضي 192.168.1.1)", "megabytes": "حجم عينة السرعة بالميجا (اختياري)"},
+            handler=_tool_router_admin,
         )
     )
     registry.register(
@@ -2705,6 +2890,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="self_inspect",
+            audience="owner",
             description="فحص شامل لكود زميل نفسه سطراً بسطر (للمالك فقط): أخطاء الصياغة، التعريفات المكررة، الكود الميت المحتمل، بنود TODO، وأكبر الملفات — قراءة فقط بلا حذف، والحذف بقرار المالك. المعاملات: لا شيء.",
             permission="read_only",
             parameters={},
@@ -2714,6 +2900,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="security_scan",
+            audience="owner",
             description="فحص أمني شامل (للمالك فقط): أسرار مكشوفة في الكود، حماية .env، ثغرات مكتبات معروفة (pip-audit إن توفر)، نقاط حساسة، مع تقرير عربي (الضرر + الإصلاح). الإصلاح التلقائي للآمن فقط (.gitignore/صلاحيات). المعاملات: auto_fix اختياري (افتراضي true).",
             permission="read_only",
             parameters={"auto_fix": "تطبيق الإصلاحات الآمنة تلقائياً (افتراضي true)"},
@@ -2723,6 +2910,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="key_status",
+            audience="owner",
             description="منظم المفاتيح (للمالك فقط): حالة كل مفاتيح مزودي الذكاء المضبوطة — عددها (مخفياً)، الحي منها مقابل المبرَّد بعد نفاد حصته، وآخر خطأ لكل مفتاح. المفاتيح نفسها لا تظهر أبداً. المعاملات: لا شيء.",
             permission="read_only",
             parameters={},
@@ -2750,6 +2938,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="voice_lab",
+            audience="owner",
             description="معمل الصوت المصري الخاص بزميل (للمالك فقط): status = جاهزية التشغيل المحلي (Piper + موديل) وخطة الطريق المجانية على الهاتف؛ prepare = تجهيز بيانات تدريب مرخّصة (wav + نص) في المانيفست؛ lexicon_add = إضافة كلمة مصرية (نطق + معنى) للمعجم. التدريب الكامل لبوابة مراجعة المالك ولا يقلّد أشخاصاً حقيقيين. المعاملات: action، pairs، word/pronunciation/meaning.",
             permission="workspace_write",
             parameters={"action": "status | prepare | lexicon_add", "pairs": "أزواج صوت/نص للتجهيز", "word": "الكلمة", "pronunciation": "النطق", "meaning": "المعنى"},
@@ -2768,6 +2957,7 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="faults_log",
+            audience="owner",
             description="مكان الأعطال المخصص (Record 38): list = كل أعطال النماذج/الأدوات/المهارات/النظام مجمّعة بالتشابه مع السبب والحل ونسبتي المشكلة والفائدة والطريقة والروابط؛ add = تسجيل عطل جديد؛ propose = زميل يقترح إصلاحاً (ينتظر اعتماد المالك)؛ approve/fixed/dismiss = للمالك فقط. الإصلاح الذاتي ممنوع قبل اعتماد المالك صراحةً. المعاملات: action، kind، title، cause، solution، problem_pct، benefit_pct، method، links، fault_id.",
             permission="workspace_write",
             parameters={"action": "list | add | propose | approve | fixed | dismiss", "kind": "model | tool | skill | system", "title": "عنوان العطل", "cause": "السبب", "solution": "الحل المقترح", "problem_pct": "نسبة المشكلة 0-100", "benefit_pct": "نسبة الفائدة 0-100", "method": "الطريقة", "links": "روابط داعمة", "fault_id": "معرّف العطل"},

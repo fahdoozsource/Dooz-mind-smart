@@ -26,6 +26,21 @@ from typing import Any
 from zimil.core import config
 from zimil.core.router_text_utils import atomic_write_json, atomic_write_text
 
+# Record 39 (owner voice policy, stated in the app terms): ZiMiL is being
+# given its OWN brand-new voice that resembles nobody. Training starts
+# from the owner's own voice (and any user may train with their own voice),
+# then blends licensed sample material (including Egyptian media the
+# owner explicitly allows learning from) into a distinct new voice.
+# Impersonating any real person's voice is forbidden; recordings are used
+# only so ZiMiL can reply correctly in its own voice.
+VOICE_POLICY = (
+    "سياسة صوت زميل: الهدف بناء صوت جديد خاص بزميل لا يشبه أي شخص. "
+    "التدريب يبدأ بصوت المالك نفسه (وكل مستخدم يقدر يدرّب بصوته هو)، "
+    "ثم تُخلط عيّنات مرخّصة (منها وسائط مصرية يسمح المالك بالتعلّم منها) "
+    "للوصول لصوت زميل الخاص المميز. ممنوع منعاً باتاً تقليد أو انتحال صوت "
+    "أي شخص حقيقي. تُستخدم التسجيلات فقط حتى يرد زميل بصوته الخاص بشكل صحيح."
+)
+
 
 def voice_lab_dir(base_dir: Path | None = None) -> Path:
     root = Path(base_dir).resolve() if base_dir is not None else config.DATA_DIR
@@ -113,6 +128,7 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
             else "التشغيل المحلي ناقصه خطوة أو اتنين (Piper و/أو ملف نموذج) — الخطوات بالأعلى."
         ),
         "note": "التدريب الكامل لصوت جديد خاص بيحتاج قرار المالك وبيانات مرخّصة وجهاز GPU — المعمل بيجهّز كل حاجة ومش بيقّلد أشخاص حقيقيين أبداً.",
+        "voice_policy": VOICE_POLICY,
     }
 
 

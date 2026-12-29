@@ -2293,6 +2293,26 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
   .zimil-decision-item { padding: 8px; }
 }
 
+/* Record 39 TRIAL (owner-approved, reversible): Arena-style gradually
+   fading sliding sheets. When window.ZIMIL_FADE_SHEET === false the JS
+   closes sheets instantly (old behaviour) — no CSS needed then. */
+#modal-zimil-hub .modal-card,
+#modal-media .modal-card,
+#modal-image-gen .modal-card {
+  transition: opacity .32s ease, transform .32s ease;
+  will-change: transform, opacity;
+}
+#modal-zimil-hub .modal-card.zimil-fading,
+#modal-media .modal-card.zimil-fading,
+#modal-image-gen .modal-card.zimil-fading {
+  opacity: 0;
+  transform: translateY(30px) scale(.985);
+}
+#modal-zimil-hub .modal-card.zimil-dragging,
+#modal-media .modal-card.zimil-dragging {
+  transition: none;
+}
+
 /* NOVA-START */
 /* ===== ZiMiL Nova design layer (Record 38) ===== */
 body.z-dark{--n-bg:#070d1a;--n-card:#0f1a2e;--n-line:#22365a;--n-ink:#eaf4ff;--n-glow:#38bdf8}

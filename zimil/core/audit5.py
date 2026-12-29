@@ -79,6 +79,9 @@ def five_round_audit(
     r2 = 85
     conflicts: list[str] = []
     my_tokens = _tokens(text)
+    _best_overlap = 0.0
+    _best_other: dict[str, Any] = {}
+    _similar_titles: list[str] = []
     for other in existing or []:
         if not isinstance(other, dict):
             continue
@@ -86,6 +89,11 @@ def five_round_audit(
         if not ot or not my_tokens:
             continue
         overlap = len(my_tokens & ot) / max(1, min(len(my_tokens), len(ot)))
+        if overlap > _best_overlap:
+            _best_overlap = overlap
+            _best_other = other
+        if overlap >= 0.5:
+            _similar_titles.append(str(other.get("title") or "")[:60])
         if overlap >= 0.72:
             conflicts.append(f"شبه مكرّر/متعارض مع: {str(other.get('title') or '')[:60]}")
             r2 -= 30
@@ -98,6 +106,34 @@ def five_round_audit(
         solutions.append("راجع المتعارض جنب بعض: وحّد الصياغة أو وضّح الفرق ومتى يُستخدم كل واحد.")
     else:
         r2 = min(100, r2 + 10)
+
+    # Record 39 merge intelligence (owner): a new item that resembles a
+    # stored one is classified so ZiMiL merges what completes, keeps every
+    # valid method for the same goal, and escalates only true conflicts.
+    _method_words = ("طريقة", "خطوات", "بديل", "أسلوب", "حل آخر", "أيضاً", "كمان", "second way", "alternative")
+    _other_text = f"{_best_other.get('title') or ''} {_best_other.get('body') or _best_other.get('fix') or ''}" if _best_other else ""
+    _both_methods = any(w in text for w in _method_words) and any(w in _other_text for w in _method_words)
+    if _best_overlap >= 0.72 and _both_methods:
+        _relation = "multi_method"
+        _advice = "نفس المعلومة/الهدف بطريقتين صح مختلفتين: احتفظ بالاثنين منظّمين «الطريقة 1» و«الطريقة 2» (كل واحدة بمتى تُستخدم)، ولا تحذف أيّاً منهما."
+    elif _best_overlap >= 0.72:
+        _relation = "complement"
+        _advice = "شبه مكرّر لكنه مكمّل: ادمجهما في نسخة واحدة كاملة منسّقة (العنوان الأوضح + كل التفاصيل من الاثنين) بدل نسختين ناقصتين."
+    elif _best_overlap >= 0.5:
+        _relation = "related"
+        _advice = "معلومة مرتبطة بما هو مخزّن: اربطها بمرجعها ووضّح الفرق ومتى يُستخدم كل واحد — لا تُدمج قسراً."
+    elif _best_overlap > 0.25:
+        _relation = "weak_overlap"
+        _advice = "تشابه ضعيف فقط: تُحفظ كمستقلة مع إشارة خفيفة للمرتبط إن لزم."
+    else:
+        _relation = "unrelated"
+        _advice = "جديدة تماماً بالنسبة للمخزّن: احفظها كما هي بعد اكتمال الجولات."
+    merge_advice = {
+        "relation": _relation,
+        "best_overlap_pct": _pct(_best_overlap * 100),
+        "similar": _similar_titles[:5],
+        "advice": _advice,
+    }
 
     # ---- Round 3: evidence & freshness ------------------------------------
     r3 = 45
@@ -190,6 +226,7 @@ def five_round_audit(
         "problems": problems,
         "solutions": solutions,
         "conflicts": conflicts,
+        "merge_advice": merge_advice,
         "recommendation": recommendation,
         "verdict": verdict,
     }
