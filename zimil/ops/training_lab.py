@@ -204,7 +204,8 @@ def run_nightly(*, _notify: Callable[[str, str], None] | None = None,
     training modal where the full report can be read or listened to) —
     never a voice alarm by itself."""
     reports: list[dict[str, Any]] = []
-    for skill in ("programming", "security"):
+    # Record 43: every field, hardest first — nightly now covers all three.
+    for skill in ("programming", "security", "general"):
         try:
             rep = run_training(skill=skill, auto_search=True, max_rounds=2, limit=8)
         except Exception as exc:  # honest, quiet
@@ -348,6 +349,52 @@ def offline_solve(question: str, choices: list[str], attempt: int = 0) -> str:
     return pick
 
 
+def difficulty_of(question: str, choices: list[str]) -> int:
+    """Record 43 (owner): honest difficulty estimate (0-100) so training
+    attacks the HARDEST questions first — the ones nobody solves easily,
+    including the near-impossible ones — before the easy ones, every field."""
+    q = str(question or "")
+    score = 20
+    if len(q) > 180:
+        score += 18
+    elif len(q) > 110:
+        score += 10
+    if re.search(r"\d", q):
+        score += 8
+    if re.search(r"[=+\-*/^<>]|\b(f\(|def |class |return )", q):
+        score += 12
+    if re.search(r"أثبت|برهن|اشتق|استنتج|علل|فسّر|لماذا يتعذر|prove|derive|impossible|hardest|tight bound", q, re.I):
+        score += 25
+    if len(choices) >= 4:
+        score += 10
+    if choices and max(len(str(c)) for c in choices) > 60:
+        score += 8
+    if q.count("?") > 1 or q.count("؟") > 1:
+        score += 6
+    return max(0, min(100, score))
+
+
+def save_sandbox_copy(skill: str, source_name: str, source_url: str, text: str) -> str:
+    """Record 43 (owner): copy the lesson/exam INTO ZiMiL's own sandbox
+    workspace FIRST — he trains and exams there, never on the platform
+    itself, so platforms never warn/block him and the material stays his
+    to revisit. Returns the saved filename ('' when it could not save)."""
+    try:
+        folder = DATA_DIR / "training_sandbox"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        safe = re.sub(r"[^A-Za-z0-9_-]+", "-", f"{skill}-{source_name}")[:40].strip("-") or "training"
+        path = folder / f"{safe}-{stamp}.txt"
+        header = (
+            f"# نسخة زميل في صندوقه الرملي — المصدر: {source_name} ({source_url})\n"
+            f"# اتنسخ {time.strftime('%Y-%m-%d %H:%M')} — الحل والتدريب بيحصل هنا محليًا مش على المنصة.\n\n"
+        )
+        path.write_text(header + str(text or "")[:400_000], encoding="utf-8")
+        return path.name
+    except Exception:
+        return ""
+
+
 def level_for(score: float) -> str:
     if score >= 100:
         return "محترف (100%)"
@@ -422,6 +469,10 @@ def run_training(
             ),
         }
 
+    # Record 43: the exam/lesson is copied into ZiMiL's sandbox FIRST and
+    # solved there locally — never taken on the platform itself.
+    sandbox_copy = save_sandbox_copy(skill, source_name, source_url, text)
+
     questions = extract_questions(text, limit=max(1, min(25, int(limit or 10))))
     if not questions:
         return {
@@ -441,15 +492,26 @@ def run_training(
             ),
         }
 
-    # Record 42 spaced repetition: questions missed in earlier sessions
-    # come FIRST this session (weak spots get drilled, mastered ones are
-    # locked quickly). Adaptive focus, never a faked score.
+    # Record 42 + 43 ordering: spaced-repetition weak items FIRST, then
+    # the HARDEST questions (owner: attack what nobody solves easily —
+    # even the near-impossible ones — before the easy ones, every field).
     _prior_weak = weak_questions_for(skill)
-    if _prior_weak:
-        _weak_norm = {_norm(w) for w in _prior_weak}
-        questions = sorted(
-            questions, key=lambda q: 0 if _norm(str(q.get("question") or "")) in _weak_norm else 1
-        )
+    _weak_norm = {_norm(w) for w in _prior_weak} if _prior_weak else set()
+    _difficulty = {
+        id(q): difficulty_of(str(q.get("question") or ""), [str(c) for c in (q.get("choices") or [])])
+        for q in questions
+    }
+    questions = sorted(
+        questions,
+        key=lambda q: (
+            0 if _norm(str(q.get("question") or "")) in _weak_norm else 1,
+            -_difficulty.get(id(q), 0),
+        ),
+    )
+    _hardest = [
+        {"question": str(q.get("question") or "")[:160], "difficulty": _difficulty.get(id(q), 0)}
+        for q in questions[:3]
+    ]
 
     answer_key = extract_answer_key(text)
     covered = {i: v for i, v in answer_key.items() if 1 <= i <= len(questions)}
@@ -499,6 +561,21 @@ def run_training(
         if score >= target:
             break
 
+    # Record 43 research-verification pass: for the still-missed (hardest)
+    # questions, re-scan the copied source itself for supporting material —
+    # honest evidence found is counted and reported, never faked into a
+    # correct answer; the misses stay weak for spaced repetition.
+    _missed_idx = rounds[-1]["missed"] if rounds else []
+    _research_found = 0
+    _text_lines = [_norm(l) for l in str(text).splitlines() if l.strip()]
+    for _mi in _missed_idx:
+        _q = questions[_mi - 1] if 1 <= _mi <= len(questions) else {}
+        _qtoks = {t for t in _norm(str(_q.get("question") or "")).split() if len(t) > 3}
+        if _qtoks and any(
+            len(_qtoks & set(_l.split())) >= max(2, int(len(_qtoks) * 0.6)) for _l in _text_lines
+        ):
+            _research_found += 1
+
     level = level_for(final_score)
     reached = final_score >= target
     # Record 42: a verified 100% becomes a certified skill in the permanent
@@ -520,6 +597,12 @@ def run_training(
            if certified_now else "")
         + (f"\n🎯 ركّزت الجلسة دي أولاً على {len(_prior_weak)} نقطة ضعف من جلسات سابقة (تكرار متباعد)."
            if _prior_weak else "")
+        + (f"\n🧪 الامتحان اتنسخ الأول في صندوق زميل الرملي ({sandbox_copy}) واتحل هناك محليًا — مش على المنصة نفسها."
+           if sandbox_copy else "")
+        + (f"\n🎯 بدأت بالأسئلة الأصعب قبل السهل (أصعب سؤال صعوبته {_hardest[0]['difficulty']}/100) — اللي ما حدش بيحلها بسهولة بتتقدملها الأول."
+           if _hardest and _hardest[0]["difficulty"] >= 50 else "")
+        + (f"\n🔎 راجعت المصدر المنسوخ على الأسئلة الصعبة الباقية: لقيت مادة داعمة لـ {_research_found} منها، وباقيها هتفضل في قائمة الضعف للجلسات الجاية لحد ما تتقن."
+           if _research_found else "")
     )
     audit = five_round_audit(
         "training-report",
@@ -542,6 +625,9 @@ def run_training(
         "target": target,
         "target_reached": reached,
         "certified_now": certified_now,
+        "sandbox_copy": sandbox_copy,
+        "hardest": _hardest,
+        "research_found": _research_found,
         "weak_focus_count": len(_prior_weak),
         "score_basis": basis,
         "answers": last_answers,

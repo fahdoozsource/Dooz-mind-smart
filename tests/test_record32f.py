@@ -25,19 +25,19 @@ class TestVersionRule(unittest.TestCase):
         self.assertEqual(bump.next_version("2.6.0"), "2.6.1")
         self.assertEqual(bump.next_version("2.6.11"), "2.7.0")  # 32f transition
         self.assertEqual(bump.next_version("2.7.0"), "2.7.1")
-        self.assertEqual(bump.next_version("2.7.10"), "2.8.0")
+        self.assertEqual(bump.next_version("2.7.9"), "2.8.0")
         self.assertEqual(bump.next_version("2.9.9"), "3.0.0")
 
     def test_version_unified_everywhere(self) -> None:
         bump = _load_bump()
         spots = bump.collect_versions()
-        self.assertEqual(spots["config"], "2.7.10")
+        self.assertEqual(spots["config"], "2.8.0")
         for name, val in spots.items():
-            self.assertEqual(val, "2.7.10", f"version drift at {name}: {val}")
+            self.assertEqual(val, "2.8.0", f"version drift at {name}: {val}")
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.7.10", sw)
+        self.assertIn("zimil-v2.8.0", sw)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("?v=2.7.10", idx)
+        self.assertIn("?v=2.8.0", idx)
         self.assertNotIn("?v=2.6.0", idx)
         self.assertNotIn("?v=2.6.11", idx)
 

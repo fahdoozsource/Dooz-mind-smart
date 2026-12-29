@@ -210,7 +210,7 @@ class TestTrainingMemory42(_TmpFilesCase):
         notes: list[tuple[str, str]] = []
         with mock.patch("zimil.ops.training_lab.fetch_page", return_value=_PAGE):
             reports = run_nightly(_notify=lambda t, b: notes.append((t, b)))
-        self.assertEqual(len(reports), 2)
+        self.assertEqual(len(reports), 3)  # Record 43: all three fields
         self.assertEqual(len(notes), 1)  # ONE quiet nightly notification
 
 

@@ -37,6 +37,16 @@ def next_version(current: str) -> str:
     return ".".join(str(p) for p in parts)
 
 
+def valid_version(v: str) -> bool:
+    """Owner strict numbering (Record 43 correction — the agent broke it
+    once by setting 2.7.10): exactly three SINGLE-digit parts, each 0-9.
+    The last digit increments by 1; a 9 carries left (2.7.9 -> 2.8.0).
+    Any two-digit part (e.g. 2.7.10) is INVALID and refused here so the
+    mistake can never ship again."""
+    parts = str(v).strip().split(".")
+    return len(parts) == 3 and all(p.isdigit() and len(p) == 1 for p in parts)
+
+
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
@@ -124,6 +134,9 @@ def main(argv: list[str]) -> int:
         bad = {k: val for k, val in spots.items() if val != truth}
         for k, val in spots.items():
             print(f"  {k}: {val or '(missing)'}")
+        if not valid_version(truth):
+            print(f"[FAIL] current version '{truth}' breaks the owner numbering rule (three single-digit parts, 9 carries left).")
+            return 1
         if bad:
             print(f"[FAIL] version drift vs config ({truth}): {bad}")
             return 1
@@ -135,6 +148,9 @@ def main(argv: list[str]) -> int:
         if i + 1 < len(argv):
             target = argv[i + 1]
     cur = current_version()
+    if target is not None and not valid_version(target):
+        print(f"[FAIL] invalid version '{target}' — owner rule: three single-digit parts (0-9 each); 2.7.9 -> 2.8.0, never 2.7.10.")
+        return 2
     new = target or next_version(cur)
     changed = bump(ROOT, new)
     print(f"[OK] ZiMiL version {cur} -> {new}")
