@@ -257,17 +257,17 @@ def partner_for(agent_id: str) -> dict[str, str] | None:
 def pick_partner(
     base_id: str, *, need_helper: bool = False, parallel: bool = False
 ) -> list[dict[str, str]]:
-    """Record 41 strict rule (owner correction): the PRIMARY works alone by
-    default. The assistant («مساعد <الأساسي>») is called in ONLY when the
-    primary asks for help (need_helper=True) or a big task runs both in
-    parallel (parallel=True). The primary always stays in charge."""
+    """Record 42 (owner refinement of the Record-41 rule): the assistant
+    («مساعد <الأساسي>») works in EVERY task — but always AS the assistant,
+    under the primary's direction. The primary stays in charge and moves
+    him (harmony, organization, accuracy). need_helper/parallel kept as
+    accepted hints; the pair is always [primary, assistant] when the
+    office has an assistant."""
     base = get_agent(base_id)
     partner = partner_for(base["id"])
     if partner is None:
         return [base]
-    if parallel or need_helper:
-        return [base, partner]
-    return [base]
+    return [base, partner]
 
 
 # Record 31 (the owner directives): the five-review rule for EVERY agent + voice privacy.
@@ -386,9 +386,9 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         and "؟" not in text
     )
 
-    # Record 41 strict rule: the primary works alone; the assistant is
-    # called in only when the task is explicitly big/deep (the primary
-    # requests speed) — he never starts on his own, not even for reviews.
+    # Record 42 (owner): the assistant works in every task AS assistant,
+    # moved/directed by the primary — harmony and zero-error aim. The
+    # «parallel» flag only marks deep tasks where both run simultaneously.
     parallel = tier == "deep"
     chosen = pick_partner(specialist, parallel=parallel)
     partner = partner_for(specialist)
@@ -396,7 +396,7 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         "manager": get_agent("captain"),
         "specialist": get_agent(specialist),
         "partner": partner,
-        "assistant_active": bool(parallel and partner is not None),
+        "assistant_active": partner is not None,
         "workers": chosen,
         "parallel": parallel and partner is not None,
         "reviewer": get_agent("watcher") if needs_review else None,

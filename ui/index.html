@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.7.9" />
+  <link rel="stylesheet" href="/app.css?v=2.7.10" />
 </head>
 <body class="arena-clean">
     <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
@@ -25,7 +25,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.7.9</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.7.10</span></span>
           </div>
         </div>
       </div>
@@ -51,6 +51,9 @@
       <button id="btn-tools" type="button"></button>
       <button id="btn-memory" type="button"></button>
       <button id="btn-training-open" type="button" title="تدريب ذاتي وامتحانات: زميل يروح يتدرب ويمتحن بنفسه ويرجعلك بتقرير ودرجة">🥋 تدريب</button>
+      <button id="btn-rules-open" type="button" title="قواعد زميل الصارمة: عدّل أو امسح أو حدّد جمهور أي قاعدة (المالك فقط / الجميع)">📜 القواعد</button>
+      <button id="btn-platform-keys-open" type="button" title="مفاتيح منصات زميل: اعمل مفتاح جديد عشوائي باسم من اختيارك واربطه بأي منصة تانية">🔑 المنصات</button>
+      <button id="btn-afar-wake" type="button" title="السماع من بعيد: زميل يسمع نداءك من السيرفر حتى والشاشة مقفولة (السيرفر لازم يكون شغال على نفس الجهاز)">📡 من بعيد</button>
       <button id="btn-usage" type="button"></button>
       <button id="btn-tts" type="button"></button>
       <button id="btn-git" type="button"></button>
@@ -781,13 +784,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/app.js?v=2.7.9"></script>
+  <script src="/app.js?v=2.7.10"></script>
 
   <!-- ZiMiL v2.0.0 Hub Modal -->
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="width:min(96vw,760px);max-width:96vw;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.7.9</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.7.10</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
           <a href="#" id="btn-drive-latest" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط">📥 آخر نسخة Drive</a>
@@ -869,8 +872,8 @@
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
 
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.7.9"></script>
-  <script src="/zimil-avatar.js?v=2.7.9"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.7.10"></script>
+  <script src="/zimil-avatar.js?v=2.7.10"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -906,7 +909,47 @@
       <input id="training-url" class="field-input" type="url" placeholder="https://…">
       <label style="display:flex;gap:8px;align-items:center;margin:10px 0;"><input type="checkbox" id="training-auto" checked> 🔍 ابحث بنفسك عن منصة تدريب موثوقة</label>
       <button id="btn-training-run" type="button" class="btn-primary" style="width:100%;">ابدأ التدريب والامتحان 🚀</button>
+      <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:12px;line-height:1.8;">
+        <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="training-nightly-on"> 🌙 <strong>التدريب الليلي الصامت</strong></label>
+        <div class="small-muted" style="line-height:1.7;">لما يشتغل، زميل يتدرب لوحده بالليل و<strong>يبعت إشعار عادي</strong> عند الانتهاء مع تقريره — دوسة على الإشعار تجيبك هنا، وتقدر تسمع التقرير صوت من الزرار تحت. من غير أي تنبيه صوتي تلقائي من نفسه.</div>
+      </div>
+      <div id="training-last-report" class="small-muted" style="margin-top:12px;line-height:1.8;white-space:pre-wrap;border:1px solid var(--border);border-radius:12px;padding:10px 12px;">آخر تقرير تدريب هيظهر هنا…</div>
+      <button id="btn-training-listen" type="button" class="btn-secondary" style="width:100%;margin-top:8px;">🔊 اسمع آخر تقرير بصوت زميل</button>
+      <div id="training-scorecard" class="small-muted" style="margin-top:12px;line-height:1.8;white-space:pre-wrap;border:1px solid var(--border);border-radius:12px;padding:10px 12px;">🧑‍💼 كارت «مراقب المكاتب» الأسبوعي هيظهر هنا…</div>
+      <div id="training-certified" class="small-muted" style="margin-top:12px;line-height:1.8;">🏅 المهارات المعتمدة: لسه مفيش.</div>
       <div id="training-result" class="small-muted" style="margin-top:12px;line-height:1.8;white-space:pre-wrap;">لسه ما بدأتش تدريب — اختار المهارة ودوس «ابدأ».</div>
+    </div>
+  </div>
+  <div class="modal" id="modal-rules">
+    <div class="modal-card" style="width:min(96vw,700px);max-width:96vw;">
+      <div class="card-row" style="align-items:center;">
+        <h2 style="font-size:1.02rem;color:var(--accent);">📜 قواعد زميل الصارمة</h2>
+        <button class="btn-secondary" data-close type="button">إغلاق ✕</button>
+      </div>
+      <p class="small-muted" style="margin:8px 0;line-height:1.7;">هنا تقدر تعدّل أي قاعدة أو تمسحها أو تحدّد جمهورها: <strong>للجميع</strong> ولا <strong>للمالك فقط</strong> — في أي وقت. التعديل والحذف للمالك فقط.</p>
+      <input id="rules-search" class="field-input" type="search" placeholder="🔍 دوّر في القواعد…">
+      <div id="rules-list" style="display:flex;flex-direction:column;gap:10px;max-height:54vh;overflow:auto;margin-top:10px;"></div>
+    </div>
+  </div>
+  <div class="modal" id="modal-platform-keys">
+    <div class="modal-card" style="width:min(96vw,640px);max-width:96vw;">
+      <div class="card-row" style="align-items:center;">
+        <h2 style="font-size:1.02rem;color:var(--accent);">🔑 مفاتيح منصات زميل</h2>
+        <button class="btn-secondary" data-close type="button">إغلاق ✕</button>
+      </div>
+      <p class="small-muted" style="margin:8px 0;line-height:1.7;">اعمل مفتاح جديد عشوائي كل مرة وسمّيه — بيظهر <strong>مرة واحدة بس</strong>، انسخه واربطه بأي منصة تانية (نفس صيغة OpenAI: عنوان زميل + المفتاح). أي حد يستخدم المفتاح ده بيشتغل بوضع <strong>المستخدم العادي</strong> بعيد عن أي حاجة تخص المالك، وبنفس شكل وتصميم زميل.</p>
+      <label style="display:block;margin:8px 0 4px;">اسم المفتاح</label>
+      <input id="pkey-name" class="field-input" type="text" placeholder="مثلاً: موقعي / تطبيق فلان / شات بوت مشروعي">
+      <button id="btn-pkey-generate" type="button" class="btn-primary" style="width:100%;margin-top:10px;">🎲 اعمل مفتاح جديد عشوائي</button>
+      <div id="pkey-once" style="display:none;margin-top:12px;border:1px solid var(--accent);border-radius:12px;padding:10px 12px;line-height:1.8;">
+        <strong>✅ المفتاح اتعمل — انسخه دلوقتي (مش هيظهر تاني):</strong>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+          <code id="pkey-plain" style="flex:1;word-break:break-all;background:rgba(56,189,248,.12);padding:8px;border-radius:8px;"></code>
+          <button id="btn-pkey-copy" type="button" class="btn-secondary">📋 نسخ</button>
+        </div>
+      </div>
+      <div id="pkey-list" style="display:flex;flex-direction:column;gap:8px;margin-top:12px;"></div>
+      <div id="pkey-env-note" class="small-muted" style="margin-top:10px;line-height:1.7;"></div>
     </div>
   </div>
 </body>

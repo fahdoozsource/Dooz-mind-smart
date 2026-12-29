@@ -411,11 +411,24 @@ def _zimil_platform_key_status(headers) -> str:
     import hmac as _hmac
 
     configured = (os.environ.get("ZIMIL_API_KEY") or "").strip()
-    if not configured:
-        return "not_configured"
     auth = str(headers.get("Authorization") or "")
     given = auth[7:].strip() if auth.lower().startswith("bearer ") else str(headers.get("X-API-Key") or "").strip()
-    return "ok" if given and _hmac.compare_digest(given, configured) else "bad"
+    # Record 42: owner-made NAMED keys (🔑 مفاتيح المنصات) work alongside the
+    # legacy env key — either one unlocks /v1 as a normal/public user.
+    try:
+        from zimil.ops import platform_keys as _pkeys
+
+        _named_any = _pkeys.has_any_key()
+    except Exception:
+        _pkeys = None  # type: ignore[assignment]
+        _named_any = False
+    if not configured and not _named_any:
+        return "not_configured"
+    if given and configured and _hmac.compare_digest(given, configured):
+        return "ok"
+    if given and _pkeys is not None and _pkeys.verify_key(given):
+        return "ok"
+    return "bad"
 
 
 def _zimil_owner_digest_voice(text: str) -> None:
@@ -773,6 +786,59 @@ def _redact_pasted_secrets(text: str) -> tuple[str, int]:
     return s, found
 
 
+def _zimil_nightly_training_watch(app_state: Any) -> None:
+    """Record 42: silent nightly self-training + weekly office scorecard.
+
+    Every minute it checks data/training_schedule.json; when nightly is on
+    and the hour has passed for today, ZiMiL trains himself (short rounds
+    on the main skills), saves the report + certified skills, and leaves a
+    NORMAL notification whose tap opens the training modal (the report is
+    listenable there on demand — never an automatic voice alarm). Weekly
+    (every 7 days) the «مراقب المكاتب» scorecard is built from real training
+    grades and sent the same quiet way."""
+    import datetime as _dt
+
+    from zimil.ops.training_lab import (
+        build_scorecard as _scorecard,
+        load_schedule as _load_sched,
+        run_nightly as _run_nightly,
+        save_last_report as _save_last,
+        save_schedule as _save_sched,
+    )
+
+    def _notify(title: str, body: str) -> None:
+        try:
+            app_state.notify.create(
+                title=title, body=str(body)[:1500], kind="training",
+                chat_id="owner-training", action_url="#modal-training",
+            )
+        except Exception:
+            pass
+
+    while True:
+        try:
+            time.sleep(60)
+            _now = _dt.datetime.now()
+            _sched = _load_sched()
+            if _sched.get("enabled") and not _sched.get("last_run_date"):
+                _save_sched(last_run_date=_sched.get("last_run_date", ""))
+            if _sched.get("enabled") and _sched.get("last_run_date") != _now.strftime("%Y-%m-%d") \
+                    and _now.hour >= int(_sched.get("hour") or 23):
+                _reports = _run_nightly(_notify=_notify, save_last=_save_last)
+                _save_sched(last_run_date=_now.strftime("%Y-%m-%d"))
+                _last_score_at = str(_sched.get("last_scorecard_date") or "")
+                try:
+                    _last_dt = _dt.date.fromisoformat(_last_score_at) if _last_score_at else None
+                except Exception:
+                    _last_dt = None
+                if _last_dt is None or (_now.date() - _last_dt).days >= 7:
+                    _card = _scorecard()
+                    _notify("🧑‍💼 كارت «مراقب المكاتب» الأسبوعي", str(_card.get("report_ar") or ""))
+                    _save_sched(last_scorecard_date=_now.strftime("%Y-%m-%d"))
+        except Exception:
+            pass
+
+
 def _zimil_security_watch(app_state: Any) -> None:
     """Record 37: twice-daily automatic security self-scan (default every
     12h via ZIMIL_SECURITY_SCAN_HOURS; kill switch ZIMIL_SECURITY_SCAN=0).
@@ -1087,6 +1153,14 @@ class DoozAppState:
         try:
             if _os_env.environ.get("ZIMIL_SECURITY_SCAN", "1") != "0":
                 threading.Thread(target=_zimil_security_watch, args=(self,), daemon=True).start()
+        except Exception:
+            pass
+        # Record 42: silent nightly training + weekly مراقب المكاتب scorecard
+        # thread (checks schedule every minute; quiet normal notifications
+        # only, never an auto voice alarm).
+        try:
+            if _os_env.environ.get("ZIMIL_NIGHTLY_TRAINING", "1") != "0":
+                threading.Thread(target=_zimil_nightly_training_watch, args=(self,), daemon=True).start()
         except Exception:
             pass
         # Record 38: if a Drive branch was left open across a restart,
@@ -2200,6 +2274,35 @@ def make_handler(app_state: DoozAppState):
 
                 _skill_q = (query.get("skill") or [""])[0].strip() or None
                 self._send_json({"ok": True, "sources": _list_training_sources(_skill_q)})
+                return
+
+            if path == "/api/training/status":
+                # Record 42: last training report + certified skills library +
+                # weekly «مراقب المكاتب» scorecard + nightly schedule — the
+                # training modal renders all of it (owner sees everything,
+                # others only the public-safe summary flags).
+                from zimil.ops.training_lab import (
+                    build_scorecard as _build_scorecard,
+                    certified_skills as _certified,
+                    load_last_report as _last_report,
+                    load_schedule as _sched_now,
+                )
+
+                self._send_json({
+                    "ok": True,
+                    "owner": bool(is_owner),
+                    "last_report": _last_report() if is_owner else None,
+                    "certified_skills": _certified(),
+                    "scorecard": _build_scorecard(),
+                    "schedule": _sched_now(),
+                })
+                return
+
+            if path == "/api/wake/afar/status":
+                # Record 42: honest capability report for السماع من بعيد.
+                from zimil.ops import afar_wake as _afar
+
+                self._send_json({"ok": True, "status": _afar.status()})
                 return
 
             if path == "/api/practice/history":
@@ -3529,6 +3632,53 @@ def make_handler(app_state: DoozAppState):
                 except Exception:
                     pass
                 self._send_json({"ok": bool(_trep.get("ok")), "report": _trep})
+                return
+
+            if path == "/api/platform-keys":
+                # Record 42: named ZiMiL platform keys — owner creates a fresh
+                # random key with a chosen name (shown once), lists masked
+                # keys, revokes any key. Keys only ever unlock /v1 as a
+                # normal/public user; owner powers stay owner-only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "مفاتيح المنصات للمالك فقط."}, 403)
+                    return
+                from zimil.ops import platform_keys as _pkeys
+
+                _act = str(body.get("action") or "list")
+                if _act == "generate":
+                    _rec, _plain = _pkeys.generate_key(str(body.get("name") or ""))
+                    self._send_json({"ok": True, "key": _plain, "record": _rec})
+                elif _act == "revoke":
+                    _revoked = _pkeys.revoke_key(str(body.get("id") or ""))
+                    self._send_json({"ok": bool(_revoked), "keys": _pkeys.list_keys()})
+                else:
+                    self._send_json({"ok": True, "keys": _pkeys.list_keys(),
+                                     "env_key_configured": bool((os.environ.get("ZIMIL_API_KEY") or "").strip())})
+                return
+
+            if path == "/api/training/nightly":
+                # Record 42: silent nightly training toggle (owner). When on,
+                # ZiMiL trains while the phone charges/quiet and leaves a
+                # NORMAL notification + report — never an auto voice alarm.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "إعداد التدريب الليلي للمالك فقط."}, 403)
+                    return
+                from zimil.ops.training_lab import save_schedule as _save_sched
+
+                _sched = _save_sched(enabled=body.get("enabled"), hour=body.get("hour"))
+                self._send_json({"ok": True, "schedule": _sched})
+                return
+
+            if path == "/api/wake/afar":
+                # Record 42: السماع من بعيد (owner toggle) — server-side ear
+                # through Termux mic recording. Body {enabled: bool}.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "السماع من بعيد لإعدادات المالك فقط."}, 403)
+                    return
+                from zimil.ops import afar_wake as _afar
+
+                _ok = _afar.set_enabled(bool(body.get("enabled")), app_state=app_state)
+                self._send_json({"ok": True, "status": _afar.status()})
                 return
 
             if path == "/api/auth/assistant-name":
