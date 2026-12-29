@@ -839,6 +839,25 @@ def _zimil_nightly_training_watch(app_state: Any) -> None:
             pass
 
 
+def _zimil_backup_watch(app_state: Any) -> None:
+    """Record 43 (owner strict rule): verify the project backup after
+    updates/edits — diagnose the real reason when it is missing/stale,
+    auto-fix (local snapshot + Drive upload), and tell the owner the
+    reason + the fix (notification + agreed voice note). Runs on startup
+    (delayed) and every 6 hours afterwards; silent when healthy so it
+    never spams, and recurrence-proof because the watch itself is the
+    prevention."""
+    from zimil.ops.backup_watch import verify_and_report as _verify_backup
+
+    time.sleep(180)
+    while True:
+        try:
+            _verify_backup(app_state, voice_fn=_zimil_owner_digest_voice)
+        except Exception:
+            pass
+        time.sleep(6 * 3600)
+
+
 def _zimil_security_watch(app_state: Any) -> None:
     """Record 37: twice-daily automatic security self-scan (default every
     12h via ZIMIL_SECURITY_SCAN_HOURS; kill switch ZIMIL_SECURITY_SCAN=0).
@@ -1161,6 +1180,15 @@ class DoozAppState:
         try:
             if _os_env.environ.get("ZIMIL_NIGHTLY_TRAINING", "1") != "0":
                 threading.Thread(target=_zimil_nightly_training_watch, args=(self,), daemon=True).start()
+        except Exception:
+            pass
+        # Record 43: backup verification watch (startup + every 6h) — after
+        # any update/edit ZiMiL confirms the project backup really landed;
+        # on failure he diagnoses the reason, auto-fixes, and tells the
+        # owner (notification + voice) with the prevention built in.
+        try:
+            if _os_env.environ.get("ZIMIL_BACKUP_WATCH", "1") != "0":
+                threading.Thread(target=_zimil_backup_watch, args=(self,), daemon=True).start()
         except Exception:
             pass
         # Record 38: if a Drive branch was left open across a restart,
@@ -3654,6 +3682,20 @@ def make_handler(app_state: DoozAppState):
                 else:
                     self._send_json({"ok": True, "keys": _pkeys.list_keys(),
                                      "env_key_configured": bool((os.environ.get("ZIMIL_API_KEY") or "").strip())})
+                return
+
+            if path == "/api/backup/verify":
+                # Record 43: owner runs the backup verification now — diagnose
+                # the real reason if the project backup is missing/stale,
+                # auto-fix (local + Drive), and report reason + fix +
+                # prevention (notification + agreed voice note on problems).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "التحقق من النسخ الاحتياطي للمالك فقط."}, 403)
+                    return
+                from zimil.ops.backup_watch import verify_and_report as _verify_backup_now
+
+                _brep = _verify_backup_now(app_state, voice_fn=_zimil_owner_digest_voice, force_report=True)
+                self._send_json({"ok": True, "report": _brep})
                 return
 
             if path == "/api/training/nightly":

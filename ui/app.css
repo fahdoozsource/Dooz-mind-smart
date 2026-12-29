@@ -2423,3 +2423,10 @@ body{--nv-btn:44px;--nv-char:170px}
 .zcb-ok{background:rgba(52,211,153,.18);border:1px solid rgba(52,211,153,.6);color:#6ee7b7}
 .zcb-no{background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.5);color:#cbd5e1}
 /* NOVA-END */
+/* Record 43: older chat messages compress upward (space-saving) — tap a
+   compressed message to expand it fully; nothing is ever deleted. */
+.msg-compressed .msg-bubble{font-size:.82em;padding:5px 10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}
+.msg-compressed.msg-expanded .msg-bubble{display:block;-webkit-line-clamp:unset;overflow:visible;}
+.msg-compressed .msg-meta{opacity:.65;font-size:.72em;}
+.msg-older-sentinel{text-align:center;margin:8px auto;padding:8px 14px;border:1px dashed rgba(56,189,248,.5);border-radius:999px;color:#7dd3fc;font-size:.8rem;cursor:pointer;max-width:92%;background:rgba(14,165,233,.07);}
+.msg-older-sentinel:active{transform:scale(.98);}

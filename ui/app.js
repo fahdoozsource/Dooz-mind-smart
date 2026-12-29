@@ -1015,16 +1015,62 @@
         chatBox.appendChild(card);
       }
 
+      // Record 43 (owner): the chat reloads from the server on every open;
+      // as the conversation grows, the newest slice renders full-size and
+      // older messages COMPRESS upward (smaller + clamped, tap to expand)
+      // — nothing is ever deleted. Scrolling to the top loads the next
+      // older chunk while keeping the reading position, until the very
+      // first message. Scroll back down and the newest are right there.
+      const _MSG_WINDOW = 25;
+      function _zCompressDom() {
+        const rows = chatBox.querySelectorAll('.msg-row');
+        rows.forEach((row, i) => {
+          if (i < rows.length - 8 && !row.dataset.zcompressed) {
+            row.dataset.zcompressed = '1';
+            row.classList.add('msg-compressed');
+            row.addEventListener('click', () => row.classList.toggle('msg-expanded'));
+          }
+        });
+      }
+      function _zLoadOlder() {
+        const total = state.activeMessages.length;
+        const shown = state._msgShown || 0;
+        if (!total || shown >= total) return;
+        const beforeH = chatBox.scrollHeight;
+        const beforeT = chatBox.scrollTop;
+        state._msgWindow = Math.min(total, shown + _MSG_WINDOW);
+        renderActiveMessages();
+        chatBox.scrollTop = beforeT + (chatBox.scrollHeight - beforeH);
+      }
       function renderActiveMessages() {
         if (!state.activeMessages.length) {
           renderWelcome();
           return;
         }
+        const msgs = state.activeMessages;
+        state._msgShown = Math.min(msgs.length, state._msgWindow || _MSG_WINDOW);
+        const start = msgs.length - state._msgShown;
         chatBox.innerHTML = '';
-        for (const msg of state.activeMessages) {
-          addMessageElement(msg.role, msg.content, msg.meta);
+        if (start > 0) {
+          const s = document.createElement('div');
+          s.className = 'msg-older-sentinel';
+          s.textContent = '⬆️ في ' + start + ' رسالة أقدم محفوظة على السيرفر — لفّ لفوق أو دوس هنا تنزّلهم (مفيش حاجة بتتمسح أبداً)';
+          s.onclick = () => _zLoadOlder();
+          chatBox.appendChild(s);
         }
+        for (let i = start; i < msgs.length; i++) {
+          addMessageElement(msgs[i].role, msgs[i].content, msgs[i].meta);
+        }
+        _zCompressDom();
       }
+      try {
+        if (chatBox && !chatBox.dataset.zscroll43) {
+          chatBox.dataset.zscroll43 = '1';
+          chatBox.addEventListener('scroll', () => {
+            if (chatBox.scrollTop < 60) _zLoadOlder();
+          }, { passive: true });
+        }
+      } catch (_) {}
 
       function autoGrow() {
         promptInput.style.height = 'auto';
@@ -2035,6 +2081,7 @@
           state.chats = data.chats || [];
           const act = data.active_chat || {};
           state.activeMessages = act.messages || [];
+          state._msgWindow = 25; state._msgShown = 0; // Record 43: fresh window per load
           state.githubRepo = act.github_repo || '';
           state.ghBrowseBranch = act.github_branch || '';
           updateGithubBadge();
