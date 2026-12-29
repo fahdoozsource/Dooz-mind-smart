@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.7.6" />
+  <link rel="stylesheet" href="/app.css?v=2.7.7" />
 </head>
 <body class="arena-clean">
     <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
@@ -25,7 +25,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.7.6</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.7.7</span></span>
           </div>
         </div>
       </div>
@@ -114,8 +114,11 @@
         </select>
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
-        <button type="button" class="arena-live-btn" id="btn-live-voice-open" title="تعالي ندردش — محادثة صوتية مباشرة مع زميل ترد عليك بصوته">📞 تعالي ندردش</button>
-        <button type="button" class="arena-live-btn" id="btn-wake-word" title="تشغيل/إيقاف الاستماع الدائم: لما يشتغل قول «رد يا زميل» أو «بقولك يا زميل» بصوتك فتفتح المحادثة من غير زرار (Chrome/Edge)">👂 استماع دائم «رد يا زميل»</button>
+        <!-- Record 39 (owner order): NO call button summons ZiMiL any more.
+             «كلمني» only arms the wake-word listener once (browser mic
+             permission); after that, saying «رد يا زميل» or «بقولك يا زميل»
+             from anywhere opens the live chat hands-free. -->
+        <button type="button" class="arena-live-btn" id="btn-wake-word" title="النداء الصوتي فقط: دوس مرة واحدة لتفعيل الاستيقاظ بالصوت، وبعدين قول «رد يا زميل» أو «بقولك يا زميل» من بعيد فتفتح المحادثة الحية من غير أي زرار">🎙️ كلمني</button>
         <button type="button" class="arena-live-btn" id="btn-tools-visible" title="كل الأدوات في مكان واحد">🧰 الأدوات</button>
         <button type="button" class="arena-live-btn zimil-owner-only" id="btn-owner-bell" title="تنبيهات زميل ليك — لما يفكّر في حاجة وعايز يكلمك فيها">🔔<span id="zbell-badge" class="zbell-badge" style="display:none;"></span></button>
       </div>
@@ -776,13 +779,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/app.js?v=2.7.6"></script>
+  <script src="/app.js?v=2.7.7"></script>
 
   <!-- ZiMiL v2.0.0 Hub Modal -->
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="width:min(96vw,760px);max-width:96vw;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.7.6</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.7.7</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
           <a href="#" id="btn-drive-latest" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط">📥 آخر نسخة Drive</a>
@@ -864,8 +867,8 @@
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
 
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.7.6"></script>
-  <script src="/zimil-avatar.js?v=2.7.6"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.7.7"></script>
+  <script src="/zimil-avatar.js?v=2.7.7"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

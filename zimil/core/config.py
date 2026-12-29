@@ -22,7 +22,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.7.6"
+APP_VERSION = "2.7.7"
 
 # Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
 BRAND_THEME = {
@@ -672,6 +672,8 @@ AGENT_MODEL_PREFERENCES: dict[str, str] = {
     "builder": "mistral/codestral-latest",
     "arranger": "gemini-3.5-flash-lite",
     "archivist": "cohere/command-a-03-2025",
+    "gamedesigner": "mistral/codestral-latest",
+    "hrevaluator": "deepseek-reasoner",
 }
 
 

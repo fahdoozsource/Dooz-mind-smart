@@ -118,7 +118,10 @@ _CORRECTION_PHRASES = (
     "انت غلطان", "انت غلطت", "غلطتي", "غلطت", "قلت حاجه غلط", "قلت شيء غلط",
     "قلت حاجة غلط", "ده غلط", "ده مش صح", "مش صح كده", "كده غلط", "فيه خطأ",
     "فيه غلط", "صحح نفسك", "صحح خطأك", "صحح الخطأ", "اخطأت", "أخطأت",
-    "انت اخطأت", "انت أخطأت", "you're wrong", "you are wrong", "that's wrong",
+    "انت اخطأت", "انت أخطأت", "عملت حاجة غلط", "انت غلط", "أنت غلط",
+    "لا مش صح", "مش كويس", "مش عاجبني", "مش مرضي من شغلك", "ردك مش حلو",
+    "مش مرضي",
+    "you're wrong", "you are wrong", "that's wrong",
     "that is wrong", "you made a mistake", "correct yourself", "wrong answer",
 )
 
@@ -346,7 +349,8 @@ _MEMORY_COLS = (
     "id, kind, title, root_cause, fix, created_at, status, source_model, "
     "confidence, evidence, uses, tags, helpful_count, unhelpful_count, "
     "last_used_at, updated_at, reviewed_at, plain_summary, audit_verdict, "
-    "audit_confidence, audit_reason, audit_rounds, audit_sources, audited_at"
+    "audit_confidence, audit_reason, audit_rounds, audit_sources, audited_at, "
+    "audience, attest_count, attest_done"
 )
 
 _NEG_CUES = (

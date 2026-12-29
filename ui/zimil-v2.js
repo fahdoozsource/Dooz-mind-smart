@@ -51,13 +51,60 @@
         if (ov) ov.classList.add('open');
         if (m) m.classList.add('open');
       }
+      // Record 39 TRIAL (owner-approved, reversible via ZIMIL_FADE_SHEET=false):
+      // sheets slide/fade out gradually instead of vanishing instantly.
+      window.ZIMIL_FADE_SHEET = window.ZIMIL_FADE_SHEET !== false;
       function closeZModal(id) {
         const m = zEl(id);
-        if (m) m.classList.remove('open');
-        const anyOpen = document.querySelector('.modal.open, .drawer.open');
-        const ov = zEl('overlay');
-        if (!anyOpen && ov) ov.classList.remove('open');
+        const fade = () => {
+          if (m) m.classList.remove('open');
+          const anyOpen = document.querySelector('.modal.open, .drawer.open');
+          const ov = zEl('overlay');
+          if (!anyOpen && ov) ov.classList.remove('open');
+        };
+        const card = m ? m.querySelector('.modal-card') : null;
+        if (window.ZIMIL_FADE_SHEET && card && m.classList.contains('open')) {
+          card.classList.remove('zimil-dragging');
+          card.style.transform = '';
+          card.classList.add('zimil-fading');
+          setTimeout(() => { card.classList.remove('zimil-fading'); fade(); }, 300);
+        } else {
+          fade();
+        }
       }
+      // Drag-down-to-dismiss on the hub tabs bar (touch): sheet follows the
+      // finger, past ~90px it fades away, otherwise it springs back.
+      (function () {
+        const tabs = document.getElementById('zimil-hub-tabs');
+        const modal = document.getElementById('modal-zimil-hub');
+        if (!tabs || !modal) return;
+        const card = modal.querySelector('.modal-card');
+        if (!card) return;
+        let startY = null; let dy = 0;
+        tabs.addEventListener('touchstart', (e) => {
+          if (!window.ZIMIL_FADE_SHEET) return;
+          startY = e.touches[0].clientY; dy = 0;
+          card.classList.add('zimil-dragging');
+        }, { passive: true });
+        tabs.addEventListener('touchmove', (e) => {
+          if (startY === null || !window.ZIMIL_FADE_SHEET) return;
+          dy = Math.max(0, e.touches[0].clientY - startY);
+          card.style.transform = 'translateY(' + dy + 'px)';
+          card.style.opacity = String(Math.max(0.35, 1 - dy / 260));
+        }, { passive: true });
+        const endDrag = () => {
+          if (startY === null) return;
+          const shouldClose = dy > 90;
+          startY = null;
+          card.classList.remove('zimil-dragging');
+          card.style.transform = '';
+          card.style.opacity = '';
+          if (shouldClose && window.ZIMIL_FADE_SHEET) closeZModal('modal-zimil-hub');
+          dy = 0;
+        };
+        tabs.addEventListener('touchend', endDrag, { passive: true });
+        tabs.addEventListener('touchcancel', endDrag, { passive: true });
+      })();
       document.querySelectorAll('[data-close="modal-zimil-hub"], [data-close="modal-media"], [data-close="modal-image-gen"]').forEach((btn) => {
         btn.addEventListener('click', () => closeZModal(btn.getAttribute('data-close')));
       });
@@ -377,6 +424,73 @@
         };
         poll();
         setInterval(poll, 60000);
+      })();
+
+      // Record 39: URGENT voice alerts — ZiMiL proactively SPEAKS critical
+      // problems to the owner (kind='urgent_voice'), repeats every 10
+      // minutes while unopened, and never again once seen/resolved. One of
+      // only two repeating alerts (the other is Drive health @30min).
+      (function () {
+        const KEY = 'zimil_urgent_voice_spoken';
+        const REPEAT_MS = 10 * 60 * 1000;
+        const hideUrgent = () => { const b = document.getElementById('zimil-urgent-voice-banner'); if (b) b.remove(); };
+        const speakUrgent = (text) => {
+          try {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const clean = String(text || '').replace(/<[^>]*>/g, ' ').slice(0, 320);
+            if (!clean.trim()) return;
+            const u = new SpeechSynthesisUtterance(clean);
+            u.lang = 'ar-EG';
+            u.rate = 1.0;
+            const v = window.speechSynthesis.getVoices().find((x) => /^ar/i.test(x.lang || ''));
+            if (v) u.voice = v;
+            window.speechSynthesis.speak(u);
+          } catch (_) {}
+        };
+        const showUrgent = (item) => {
+          hideUrgent();
+          const b = document.createElement('div');
+          b.id = 'zimil-urgent-voice-banner';
+          b.setAttribute('role', 'alert');
+          b.style.cssText = 'position:fixed;top:10px;left:12px;right:12px;z-index:10002;background:linear-gradient(90deg,#450a0a,#7f1d1d);color:#fee2e2;border:1px solid #f87171;border-radius:16px;padding:12px 14px;box-shadow:0 18px 50px rgba(0,0,0,.6);display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
+          b.innerHTML = '<span style="flex:1;min-width:200px;"><strong>🚨 ' + esc(item.title || 'تنبيه عاجل من زميل') + '</strong><br><span class="small-muted" style="color:#fecaca;">' + esc(item.body || '') + '</span></span>'
+            + '<button type="button" id="zuv-open" class="btn-primary" style="padding:7px 12px;white-space:nowrap;">👀 شوفتو — افتح الحل</button>'
+            + '<button type="button" id="zuv-repeat" class="btn-secondary" style="padding:7px 12px;white-space:nowrap;">🔊 عيده صوت</button>';
+          document.body.appendChild(b);
+          const done = async () => {
+            hideUrgent();
+            try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (_) {}
+            try {
+              await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(item.id) }) }).catch(() => {});
+            } catch (_) {}
+          };
+          const op = b.querySelector('#zuv-open'); if (op) op.onclick = done;
+          const rp = b.querySelector('#zuv-repeat'); if (rp) rp.onclick = () => speakUrgent((item.title || '') + ' ' + (item.body || ''));
+        };
+        const pollUrgent = async () => {
+          try {
+            const d = await (await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) })).json();
+            if (!d || !d.ok) return;
+            const items = (d.items || []).filter((x) => x.status === 'pending' && x.kind === 'urgent_voice');
+            if (!items.length) { hideUrgent(); return; }
+            let spoken = {};
+            try { spoken = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (_) {}
+            for (const item of items) {
+              const lastAt = Number(spoken[String(item.id)] || 0);
+              if (!lastAt || Date.now() - lastAt >= REPEAT_MS) {
+                spoken[String(item.id)] = Date.now();
+                try { localStorage.setItem(KEY, JSON.stringify(spoken)); } catch (_) {}
+                showUrgent(item);
+                speakUrgent((item.title || 'تنبيه عاجل') + '. ' + (item.body || ''));
+                break;
+              }
+            }
+          } catch (_) {}
+        };
+        pollUrgent();
+        setInterval(pollUrgent, 60000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) pollUrgent(); });
       })();
 
       // Zimil Hub Modal (6 tabs)
@@ -855,6 +969,53 @@
           };
           const _rg = zEl('zowner-rules-go');
           if (_rg) _rg.onclick = () => renderHubTab('rules');
+          // Record 39: ephemeral sandbox credentials — the ONLY place a
+          // secret may be typed. It is injected into one sandbox run and
+          // wiped completely afterwards; never visible in lists/responses.
+          (function () {
+            const listEl = zEl('znot-list');
+            if (!listEl || !listEl.parentElement) return;
+            const card = document.createElement('div');
+            card.className = 'zimil-decision-item';
+            card.style.cssText = 'margin-top:10px;border-color:rgba(248,113,113,0.45);background:rgba(30,10,10,0.55);';
+            card.innerHTML = '<strong style="color:#fca5a5;">🔑 أسرار مؤقتة لصناديق الرمل</strong>'
+              + '<div class="small-muted" style="margin-top:4px;">لما زميل يحتاج كلمة سر/كود لمهمة في المعمل، الطلب بيظهر هنا. اكتب السر هنا بس (مش في الشات أبداً) — بيُستخدم مرة واحدة في المعمل ثم يُمحى كاملاً تلقائياً.</div>'
+              + '<div id="zcred-list" style="margin-top:6px;"><span class="small-muted">بنجيب الطلبات…</span></div>';
+            listEl.parentElement.insertBefore(card, listEl);
+            const renderCreds = async () => {
+              const box = zEl('zcred-list');
+              if (!box) return;
+              try {
+                const r = await (await fetch('/api/owner/sandbox-credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) })).json();
+                if (!r || !r.ok) { box.innerHTML = '<span class="small-muted">تعذر جلب الطلبات.</span>'; return; }
+                const pend = (r.requests || []).filter((x) => x.status === 'pending' || x.status === 'ready');
+                box.innerHTML = pend.length ? pend.map((x) => '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;"><span style="flex:1;min-width:180px;">' + esc(x.purpose || 'طلب سر') + ' <span class="badge">' + esc(x.profile || '') + '</span> <span class="badge">' + esc(x.status) + '</span></span>'
+                  + '<input type="password" autocomplete="off" id="zcred-in-' + esc(x.request_id) + '" placeholder="السر هنا فقط" style="padding:6px 10px;border-radius:10px;background:#0f172a;color:#e2e8f0;border:1px solid #475569;min-width:170px;" />'
+                  + '<button type="button" class="mini-btn" data-zcredset="' + esc(x.request_id) + '" style="color:#fca5a5;">🔑 ابعت وامسح بعد الاستخدام</button>'
+                  + '<button type="button" class="mini-btn" data-zcredwipe="' + esc(x.request_id) + '">🗑️ امسح الطلب</button></div>').join('')
+                  : '<span class="small-muted">مفيش طلبات أسرار دلوقتي. لما وكيل في المعمل يحتاج سراً هيظهر هنا فوراً.</span>';
+                box.querySelectorAll('[data-zcredset]').forEach((b) => {
+                  b.onclick = async () => {
+                    const inp = zEl('zcred-in-' + b.dataset.zcredset);
+                    const secret = inp ? inp.value : '';
+                    if (!secret) { zToast('اكتب السر الأول في الخانة'); return; }
+                    const rr = await (await fetch('/api/owner/sandbox-credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'set', request_id: b.dataset.zcredset, secret }) })).json().catch(() => ({}));
+                    if (inp) inp.value = '';
+                    zToast(rr.ok ? '✅ اتبعتلو السر المؤقت — هيُستخدم مرة في المعمل ويُمحى كاملاً' : (rr.error || rr.message || 'تعذر الإرسال'));
+                    renderCreds();
+                  };
+                });
+                box.querySelectorAll('[data-zcredwipe]').forEach((b) => {
+                  b.onclick = async () => {
+                    await fetch('/api/owner/sandbox-credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'wipe', request_id: b.dataset.zcredwipe }) }).catch(() => {});
+                    zToast('🗑️ اتمسح الطلب والسر (لو كان موجود)');
+                    renderCreds();
+                  };
+                });
+              } catch (_) { box.innerHTML = '<span class="small-muted">تعذر جلب الطلبات.</span>'; }
+            };
+            renderCreds();
+          })();
           // Record 32b: pending proactive notifications from ZiMiL.
           try {
             const _nr = await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) });
@@ -1106,7 +1267,7 @@
             // places + a فحص وتقييم button per rule + «خلّي زميل يحفظها تاني».
             const _nowR = Date.now() / 1000;
             const _isNewRule = (r) => r.source !== 'owner-default' && Number(r.created_at) > 0 && (_nowR - Number(r.created_at) < 7 * 86400);
-            const _ruleRow = (r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span> <span class="badge ${r.audience === 'all' ? 'ok' : ''}">${r.audience === 'all' ? '👥 للمالك والمستخدمين' : '👑 للمالك بس'}</span></span><span style="white-space:nowrap;"><button class="mini-btn" data-zruleaudit="${r.id}" type="button" style="color:#6ee7b7;">🔍 فحص وتقييم</button> <button class="mini-btn" data-zrulereaffirm="${r.id}" type="button">🔁 خلّي زميل يحفظها تاني</button> <button class="mini-btn" data-zruleedit="${r.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></span></div><div id="zrule-audit-${r.id}"></div></div>`;
+            const _ruleRow = (r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span> <span class="badge ${r.audience === 'all' ? 'ok' : ''}">${r.audience === 'all' ? '👥 للمالك والمستخدمين' : '👑 للمالك بس'}</span> <span class="badge ${Number(r.attest_done || 0) ? 'ok' : ''}" title="التأكيد السباعي: سبع موافقات متتالية من غير تعديل تثبّت العنصر">${Number(r.attest_done || 0) ? '✅ مثبّتة 7/7' : '🔏 تأكيد ' + Number(r.attest_count || 0) + '/7'}</span></span><span style="white-space:nowrap;"><button class="mini-btn" data-zruleaudit="${r.id}" type="button" style="color:#6ee7b7;">🔍 فحص وتقييم</button> <button class="mini-btn" data-zrulereaffirm="${r.id}" type="button">🔁 نعم — احفظها تاني</button> <button class="mini-btn" data-zruleedit="${r.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></span></div><div id="zrule-audit-${r.id}"></div></div>`;
             for (const c of cats) {
               const items = grouped[c.id] || [];
               html += `<div class="zimil-menu-group-title" style="margin-top:10px;">${esc(c.icon)} ${esc(c.label_ar)} (${items.length})</div>`;
@@ -1159,7 +1320,11 @@
             body.querySelectorAll('[data-zrulereaffirm]').forEach((b) => {
               b.onclick = async () => {
                 const rr = await _rpost({ action: 'reaffirm', id: Number(b.dataset.zrulereaffirm) });
-                zToast(rr.ok ? '🔁 زميل حفظ القاعدة تاني وثبّتها في ذاكرته الموثقة' : (rr.error || 'تعذر إعادة الحفظ'));
+                const _ev = (rr && rr.evaluation) || {};
+                if (rr.ok && Number(_ev.attest_done || 0)) zToast('✅ القاعدة اتثبّتت 7/7 — خلاص مش هتتنبّه تاني (المراجعة الصامتة مكملة)');
+                else if (rr.ok) zToast('🔏 تأكيد ' + Number(_ev.attest_count || 0) + '/7 — زميل حفظها تاني في ذاكرته الموثقة');
+                else zToast((rr && rr.error) || 'تعذر إعادة الحفظ');
+                renderHubTab('rules');
               };
             });
             const _sg = zEl('zrule-suggest');
@@ -3164,7 +3329,11 @@
       function syncWakeBtns() {
         for (const id of ['btn-wake-word', 'zlive-wake-btn']) {
           const b = zEl(id);
-          if (b) b.textContent = wakeOn ? '👂 بسمعك… قول «رد يا زميل»' : '👂 شغّل الاستيقاظ «رد يا زميل»';
+          if (!b) continue;
+          // Record 39: the toolbar button is «كلمني» (arms wake listening
+          // once); summoning itself is voice-only — «رد يا زميل».
+          if (wakeOn) b.textContent = '👂 بسمعك… قول «رد يا زميل»';
+          else b.textContent = id === 'btn-wake-word' ? '🎙️ كلمني' : '👂 شغّل الاستيقاظ «رد يا زميل»';
         }
       }
       function stopWakeWord() {

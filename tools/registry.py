@@ -27,6 +27,9 @@ class ToolContext:
     user_role: str = "owner"
     event_cb: Callable[[str, dict[str, Any]], None] | None = None
     assistant_name: str = ""  # batch 4: per-account display name (prompt persona)
+    # Record 39: optional owner-notification hook (title, body, kind) so tools
+    # like sandbox_credential_request can ping the owner directly.
+    notify_fn: Callable[[str, str, str], Any] | None = None
 
 
 @dataclass
@@ -40,6 +43,10 @@ class ToolDefinition:
     parameters: dict[str, str] = field(default_factory=dict)
     origin: str = "builtin"  # "builtin" or "plugin:<filename>"
     enabled: bool = True
+    # Record 39 audience toggle: "all" (every user) or "owner" (owner-only).
+    # The owner flips this per tool; owner-only tools are blocked at execute()
+    # for any non-owner actor regardless of chat wording.
+    audience: str = "all"
 
     def to_public_dict(self) -> dict[str, Any]:
         return {
@@ -49,6 +56,7 @@ class ToolDefinition:
             "parameters": self.parameters,
             "origin": self.origin,
             "enabled": self.enabled,
+            "audience": self.audience,
         }
 
 
@@ -108,12 +116,45 @@ class ToolRegistry:
                 "tool": name,
                 "error": "هذه الأداة تتطلب صلاحية كتابة صريحة.",
             }
+        # Record 39 audience gate: owner-only tools never run for guest/user actors.
+        if getattr(tool, "audience", "all") == "owner" and str(getattr(context, "user_role", "") or "") != "owner":
+            return {
+                "ok": False,
+                "tool": name,
+                "error": "هذه الأداة للمالك فقط (مقفولة باختيار الجمهور).",
+            }
+        # Record 39 privacy firewall: secret-bearing arguments never reach
+        # a handler (they would echo back through the model planning the
+        # call). Sandbox credentials travel via the owner endpoint instead.
+        if name != "sandbox_verify":
+            try:
+                from zimil.core.privacy_firewall import args_contain_secret, record_findings
+
+                if args_contain_secret(args or {}):
+                    record_findings({"tool_arg_secret": 1}, context=f"tool:{name}")
+                    return {
+                        "ok": False,
+                        "tool": name,
+                        "error": "تم حجب التنفيذ: المعاملات تحتوي على سر ظاهر. الأسرار لا تمر من الشات أبداً — استخدم قناة الأسرار الخاصة بالمالك.",
+                    }
+            except Exception:
+                pass
         try:
             result = tool.handler(args or {}, context)
             if not isinstance(result, dict):
                 return {"ok": True, "tool": name, "result": result}
             result.setdefault("ok", True)
             result.setdefault("tool", name)
+            # Record 39: tool results headed back to a model pass the
+            # privacy firewall too (e.g. a file read that surfaces secrets
+            # or owner data must not echo them to any provider).
+            if getattr(context, "source", "web") != "test":
+                try:
+                    from zimil.core.privacy_firewall import scrub_deep
+
+                    result, _found = scrub_deep(result, context=f"tool-result:{name}")
+                except Exception:
+                    pass
             return result
         except Exception as exc:
             return {"ok": False, "tool": name, "error": str(exc)}

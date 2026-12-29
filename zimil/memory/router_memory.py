@@ -206,6 +206,11 @@ def init_db(db_path: Path | None = None) -> None:
                 ("audit_rounds", "INTEGER NOT NULL DEFAULT 0"),
                 ("audit_sources", "TEXT NOT NULL DEFAULT '[]'"),
                 ("audited_at", "REAL NOT NULL DEFAULT 0"),
+                # Record 39: audience toggle (owner-only vs everyone) and the
+                # seven-fold attestation counter (reset on any content edit).
+                ("audience", "TEXT NOT NULL DEFAULT 'owner'"),
+                ("attest_count", "INTEGER NOT NULL DEFAULT 0"),
+                ("attest_done", "INTEGER NOT NULL DEFAULT 0"),
             ]
             for col_name, col_def in migrations:
                 if col_name not in existing_cols:
@@ -375,8 +380,13 @@ class MemoryStore:
         evidence: str = "",
         tags: str | list[str] = "",
         plain_summary: str = "",
+        audience: str = "owner",
     ) -> bool:
-        """Persist a deduplicated lesson (exact + near-duplicate title guard). Verified lessons are mirrored to Markdown."""
+        """Persist a deduplicated lesson (exact + near-duplicate title guard). Verified lessons are mirrored to Markdown.
+
+        Record 39: `audience` is 'owner' (owner-only) or 'all' (every user);
+        new items start with attest_count=0 until the owner attests 7 times.
+        """
         import difflib
 
         init_db(self.db_path)
@@ -390,6 +400,7 @@ class MemoryStore:
         clean_conf = max(0.0, min(1.0, float(confidence)))
         clean_ev = (evidence or "").strip()[:240]
         clean_tags = normalize_tags(tags)
+        clean_audience = audience if str(audience or "").strip() in ("owner", "all") else "owner"
         if not clean_title or not clean_fix:
             raise ValueError("عنوان الدرس والحل مطلوبان.")
 
@@ -447,14 +458,15 @@ class MemoryStore:
                         kind, key_hash, title, root_cause, fix, payload, created_at,
                         status, source_model, confidence, evidence, uses, tags,
                         helpful_count, unhelpful_count, last_used_at, updated_at, reviewed_at,
-                        plain_summary
+                        plain_summary, audience, attest_count, attest_done
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 0, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 0, ?, ?, ?, ?, 0, 0)
                     """,
                     (
                         clean_kind, key_hash, clean_title, clean_cause, clean_fix, raw, now,
                         clean_status, clean_source, clean_conf, clean_ev, clean_tags,
                         now, now if clean_status == "verified" else 0.0, clean_plain,
+                        clean_audience,
                     ),
                 )
                 inserted = cur.rowcount > 0
@@ -638,7 +650,8 @@ class MemoryStore:
                         """
                         UPDATE memory
                         SET root_cause = ?, fix = ?, payload = ?, tags = ?, status = 'verified',
-                            confidence = 1.0, updated_at = ?, reviewed_at = ?
+                            confidence = 1.0, updated_at = ?, reviewed_at = ?,
+                            attest_count = 0, attest_done = 0
                         WHERE id = ?
                         """,
                         (merged_cause, merged_fix, raw, merged_tags, now, now, int(merge_into_id)),
@@ -688,8 +701,18 @@ class MemoryStore:
                         (int(lesson_id),),
                     )
                 else:
+                    # Record 39 seven-fold attestation: each owner «راجعتها/نعم،
+                    # احفظها تاني» with NO content edit in between advances the
+                    # counter; at 7 the item is settled (attest_done=1) and
+                    # review reminders stop (silent review continues). Any
+                    # content edit resets attest_count to 0 (see merge/edit paths).
                     cur = conn.execute(
-                        "UPDATE memory SET reviewed_at = ?, updated_at = ? WHERE id = ?",
+                        """
+                        UPDATE memory SET reviewed_at = ?, updated_at = ?,
+                            attest_count = MIN(7, attest_count + 1),
+                            attest_done = CASE WHEN attest_count + 1 >= 7 THEN 1 ELSE attest_done END
+                        WHERE id = ?
+                        """,
                         (now, now, int(lesson_id)),
                     )
                 if cur.rowcount == 0:
@@ -697,6 +720,33 @@ class MemoryStore:
                 conn.commit()
                 updated = conn.execute(f"SELECT {_MEMORY_COLS} FROM memory WHERE id = ?", (int(lesson_id),)).fetchone()
         return _enrich_lesson_row(dict(updated), now=now) if updated else None
+
+    def set_lesson_audience(self, lesson_id: int, audience: str) -> dict[str, Any] | None:
+        """Record 39 audience toggle: 'owner' (owner-only) or 'all' (every user).
+
+        Changing the audience changes who may see the item, so it also resets
+        the seven-fold attestation counter (the owner must re-attest).
+        """
+        aud = str(audience or "").strip()
+        if aud not in ("owner", "all"):
+            raise ValueError("الجمهور لازم يكون 'owner' أو 'all'.")
+        init_db(self.db_path)
+        now = time.time()
+        with _DB_LOCK:
+            with contextlib.closing(_connect_db(self.db_path)) as conn:
+                cur = conn.execute(
+                    "UPDATE memory SET audience = ?, attest_count = 0, attest_done = 0, updated_at = ? WHERE id = ?",
+                    (aud, now, int(lesson_id)),
+                )
+                if cur.rowcount == 0:
+                    return None
+                conn.commit()
+                updated = conn.execute(f"SELECT {_MEMORY_COLS} FROM memory WHERE id = ? ORDER BY id", (int(lesson_id),)).fetchone()
+        return _enrich_lesson_row(dict(updated), now=now) if updated else None
+
+    def attest_lesson(self, lesson_id: int) -> dict[str, Any] | None:
+        """One owner attestation («نعم / احفظها تاني») toward the 7× settle gate."""
+        return self.record_feedback(lesson_id, "reviewed")
 
     def _sync_markdown_log(self, kind: str, title: str, root_cause: str, fix: str, tags: str = "") -> None:
         header = "# سجل الدروس والقرارات — ZiMiL (زميل)\n\n"
@@ -773,9 +823,16 @@ class MemoryStore:
         kind: str | None = None,
         tag: str | None = None,
         count_use: bool = False,
+        audience: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Rank lessons using pure-Python Okapi BM25 + Arabic/English substring & stdlib fuzzy matching (zero numpy)."""
+        """Rank lessons using pure-Python Okapi BM25 + Arabic/English substring & stdlib fuzzy matching (zero numpy).
+
+        Record 39: audience='all' restricts results to items the owner opened
+        to every user; None (or 'owner') sees everything (owner/internal use).
+        """
         lessons = self.list_lessons(limit=200, status=status, kind=kind, tag=tag)
+        if audience == "all":
+            lessons = [it for it in lessons if str(it.get("audience") or "owner") == "all"]
         tokens = _tokenize_query(query)
         if not tokens:
             selected = lessons[: max(1, min(20, int(limit)))]
@@ -3039,6 +3096,11 @@ class ModelRouter:
             "متخمنش أبداً في اللهجات المقصودة (مثلاً: عاوز/دلوقتي/إزيك دي لهجة مصرية صح مش غلطات). "
             "الأرقام دايماً إنجليزية 123 مش ١٢٣ في كل رد."
         )
+        sections.append(
+            "قاعدة المعرفة المحلية أولاً (قاعدة المالك): عند سؤال معلومة دقيقة (علوم/طبيعة/تاريخ/أحجار ومعادن/جسم الإنسان/الأثير...) "
+            "استخدم أداة knowledge_lookup الأول — المعلومات المخزّنة الموثّقة المصدر بتترد فوراً من الجهاز من غير أي مفتاح موديل، "
+            "وده الأسرع والأدق. لو مش موجودة، ابحث بموديل حي/ويب وبعدين احفظ الناتج الموثّق (بمصدره) في قاعدة المعرفة أو الدروس."
+        )
         try:
             from zimil.providers.providers_extra import active_skills_prompt_snippet
 
@@ -3058,7 +3120,15 @@ class ModelRouter:
                 "هذه الجلسة غير مرتبطة حالياً بأي مستودع GitHub محدد. لا تفترض وجود مستودع من جلسة سابقة إلا إذا سأل المستخدم عنه صراحة."
             )
 
-        relevant = self.memory.search_lessons(query, limit=5, status="verified", count_use=True)
+        relevant = self.memory.search_lessons(
+            query,
+            limit=5,
+            status="verified",
+            count_use=True,
+            # Record 39: a present non-owner ctx only recalls owner-opened
+            # items; ctx=None is the trusted internal/no-identity path.
+            audience=("all" if ctx is not None and str(getattr(ctx, "user_role", "") or "") != "owner" else None),
+        )
         if relevant:
             lessons_text = "\n".join(
                 f"- [{item['kind']}] {item['title']} | الحل: {item['fix']}" for item in relevant
@@ -3219,6 +3289,10 @@ class ModelRouter:
             found = self.memory.search_lessons(prompt, limit=3, status="verified", count_use=False) or []
             for it in found:
                 if "owner-strict" in str(it.get("tags") or ""):
+                    continue
+                # Record 39: the offline vault (no requester identity here)
+                # only ever serves items the owner opened to everyone.
+                if str(it.get("audience") or "owner") != "all":
                     continue
                 if float(it.get("confidence") or 0.0) < 0.90:
                     continue

@@ -780,20 +780,22 @@
           row.appendChild(bar);
         }
 
-        // ZiMiL v2.4.2: sleek, non-intrusive post-reply check-in bar (distinctive Zimil UX)
-        if (role !== 'user' && state.isOwner && String(content || '').trim().length > 15) {
+        // Record 39 (owner order): EVERY ZiMiL reply ends with a success
+        // verdict panel in the Arena «هل نجحت المهمة؟» spirit (own Zimil
+        // design, no exceptions — owner and users alike).
+        if (role !== 'user' && String(content || '').trim().length > 15) {
           const checkin = document.createElement('div');
-          checkin.className = 'zimil-checkin';
+          checkin.className = 'zimil-checkin zimil-verdict-panel';
           const qLbl = document.createElement('span');
           qLbl.className = 'zc-q';
-          qLbl.textContent = 'الخطوة الجاية:';
+          qLbl.textContent = 'هل نجحت المهمة؟';
           const bOk = document.createElement('button');
           bOk.type = 'button';
           bOk.className = 'zc-ok';
-          bOk.textContent = 'تمام كده ✓';
+          bOk.textContent = 'نجحت ✓';
           const bEdit = document.createElement('button');
           bEdit.type = 'button';
-          bEdit.textContent = 'عدّلها ✎';
+          bEdit.textContent = 'لسه محتاجة شغل ✎';
           const bAlt = document.createElement('button');
           bAlt.type = 'button';
           bAlt.textContent = 'بديل أدق ↻';

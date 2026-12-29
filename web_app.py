@@ -1217,6 +1217,9 @@ class DoozAppState:
             user_role=user_role,
             event_cb=event_cb,
             assistant_name=assistant_name,
+            notify_fn=lambda title, body, kind="ask": self.notify.create(
+                title=str(title)[:160], body=str(body)[:600], kind=str(kind)[:40]
+            ),
         )
 
 
@@ -4545,6 +4548,12 @@ def make_handler(app_state: DoozAppState):
                             self._send_json({"ok": False, "error": "القاعدة مش موجودة."}, 404)
                         else:
                             _ev = evaluate_rule_quality(_rule)
+                            # Record 39: advance the 7x attestation counter
+                            # (resets automatically on any content edit).
+                            _rule_after = app_state.rules.reaffirm(int(body.get("id") or 0)) or _rule
+                            _ev["attest_count"] = int(_rule_after.get("attest_count") or 0)
+                            _ev["attest_done"] = int(_rule_after.get("attest_done") or 0)
+                            _ev["attest_target"] = 7
                             app_state.memory.save_lesson(
                                 kind="rule",
                                 title=f"قاعدة مُعاد تأكيدها: {str(_rule.get('title') or '')[:90]}",
@@ -4737,6 +4746,34 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": bool(_n), "notification": _n, "pending": app_state.notify.pending_count()})
                     else:
                         self._send_json({"ok": True, "items": app_state.notify.list_items(limit=50), "pending": app_state.notify.pending_count()})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 500)
+                return
+
+            if path == "/api/owner/sandbox-credentials":
+                # Record 39: ephemeral sandbox credentials — owner only.
+                # Actions: list (no secrets ever) / set (supply secret for a
+                # pending request) / wipe (destroy without using).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "أسرار صناديق الرمل للمالك فقط."}, 403)
+                    return
+                from zimil.ops.sandbox_profiles import (
+                    list_profiles as _sb_profiles,
+                    public_requests as _sb_requests,
+                    set_credential as _sb_set,
+                    wipe_credential as _sb_wipe,
+                )
+
+                _act = str(body.get("action") or "list")
+                try:
+                    if _act == "set":
+                        _ok = _sb_set(str(body.get("request_id") or ""), str(body.get("secret") or ""))
+                        self._send_json({"ok": _ok, "message": "اتخزن مؤقتاً وهيُستخدم مرة واحدة في المعمل ثم يُمحى كاملاً." if _ok else "الطلب مش موجود أو حالته مش pending."})
+                    elif _act == "wipe":
+                        _ok = _sb_wipe(str(body.get("request_id") or ""))
+                        self._send_json({"ok": _ok})
+                    else:
+                        self._send_json({"ok": True, "requests": _sb_requests(), "profiles": _sb_profiles()})
                 except Exception as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 500)
                 return

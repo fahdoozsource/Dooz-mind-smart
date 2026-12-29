@@ -263,6 +263,7 @@ def _call_gemini_with_key(
     timeout: int,
     include_thoughts: bool = True,
 ) -> tuple[str, str]:
+    messages, system_instruction = _privacy_scrub(messages, system_instruction)
     if not api_key:
         raise RuntimeError("مفتاح GEMINI_API_KEY غير مضبوط.")
 
@@ -372,6 +373,27 @@ def _call_gemini_with_key(
     return "".join(texts).strip(), "\n".join(thoughts).strip()[:1600]
 
 
+def _privacy_scrub(messages: list[dict[str, str]], system_instruction: str) -> tuple[list[dict[str, str]], str]:
+    """Record 39 privacy firewall: secrets/PII/internal identifiers never
+    leave the device toward any external provider (findings logged
+    content-free; the web layer turns new findings into an urgent alert)."""
+    try:
+        from zimil.core.privacy_firewall import record_findings, scrub_outbound
+
+        clean_system, found = scrub_outbound(system_instruction or "")
+        clean_messages: list[dict[str, str]] = []
+        for m in messages or []:
+            content, f2 = scrub_outbound(m.get("content") or "")
+            for k, v in f2.items():
+                found[k] = int(found.get(k, 0)) + int(v)
+            clean_messages.append({**m, "content": content})
+        if found:
+            record_findings(found, context="provider-payload")
+        return clean_messages, clean_system
+    except Exception:
+        return messages, system_instruction
+
+
 def _call_openai_compatible(
     provider: str,
     model_id: str,
@@ -379,6 +401,7 @@ def _call_openai_compatible(
     system_instruction: str,
     timeout: int,
 ) -> str:
+    messages, system_instruction = _privacy_scrub(messages, system_instruction)
     clean_model = model_id
     env_base = "OPENAI_API_KEY"
     if provider == "groq":
@@ -449,6 +472,7 @@ def _call_anthropic(
     system_instruction: str,
     timeout: int,
 ) -> str:
+    messages, system_instruction = _privacy_scrub(messages, system_instruction)
     clean_model = model_id.removeprefix("anthropic/")
     anth_messages = [
         {"role": "user" if m["role"] == "user" else "assistant", "content": m["content"]}
