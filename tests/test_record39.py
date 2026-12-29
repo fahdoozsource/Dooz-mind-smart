@@ -198,7 +198,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 27)
+        self.assertEqual(len(rules), 38)
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")
@@ -316,7 +316,7 @@ class TestWakeOnlyUi39(unittest.TestCase):
         self.assertIn("zimil-fading", css)
 
     def test_version_current(self):
-        self.assertEqual(config.APP_VERSION, "2.8.0")
+        self.assertEqual(config.APP_VERSION, "2.8.1")
 
 
 if __name__ == "__main__":

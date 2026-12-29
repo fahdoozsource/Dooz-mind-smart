@@ -3477,10 +3477,27 @@
             try { zEl('zlive-status').textContent = 'سمعتك — وقّفت كلامي، كمّل أنا بسمعك…'; } catch (_) {}
           }
           if (interim.trim()) {
+            // Record 44: speech after a wake-only call cancels the
+            // greeting timer — the owner is continuing his sentence.
+            if (typeof window._z44WakeSpeech === 'function') window._z44WakeSpeech();
             _zliveInterim(interim.trim());
           }
           if (finalTxt.trim()) {
-            sendLiveTurn(finalTxt.trim());
+            // Record 44 (owner flow): «بقولك يا زميل» ALONE then silence →
+            // ZiMiL waits, notices the silence and answers «تحت أمرك يا
+            // دووز…»; wake + a following command → the command is taken
+            // whole once he finishes speaking.
+            const _said44 = finalTxt.trim();
+            const _norm44 = _said44.replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[.,!?؟،:؛]/g, ' ');
+            const _wakeRe44 = /(رد|بقول\s*ل?ك)?\s*يا\s*زميل/;
+            const _wakeOnly44 = _wakeRe44.test(_norm44) && _norm44.replace(_wakeRe44, ' ').trim().length < 2;
+            if (_wakeOnly44 && typeof window._z44WakeOnly === 'function') {
+              window._z44WakeOnly(_said44);
+            } else if (typeof window._z44WakeCommand === 'function' && window._z44WakeCommand(_said44)) {
+              // consumed as the awaited command after a wake-only call
+            } else {
+              sendLiveTurn(_said44);
+            }
           }
         };
         liveRec.onerror = (ev) => {
@@ -3920,4 +3937,407 @@
         });
       }
       setInterval(upgradeNeedToolCards, 1800);
+
+      // =====================================================================
+      // Record 44 (owner directives): live company office, connections page
+      // (same design as owner's screenshot), reply styles + language switch,
+      // «بقولك يا زميل» wake-then-silence flow, and the daily exam candidates
+      // that wait for the owner's approval with a full explanation first.
+      // =====================================================================
+      const _z44 = {
+        company: null, selectedAgent: null, desks: [], canvasTimer: null,
+        i18n: null, prefs: { style: 'default', lang: 'ar-EG' }, styleData: null,
+        wakeTimer: null, wakePending: false,
+      };
+      function _z44t(key) {
+        const dict = (_z44.i18n || {})[key];
+        if (!dict) return key;
+        return dict[_z44.prefs.lang] || dict['ar-EG'] || key;
+      }
+      function _z44applyLang(lang) {
+        _z44.prefs.lang = (lang === 'en') ? 'en' : 'ar-EG';
+        try { document.documentElement.lang = _z44.prefs.lang; } catch (_) {}
+        try { document.documentElement.dir = (_z44.prefs.lang === 'en') ? 'ltr' : 'rtl'; } catch (_) {}
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const v = _z44t(el.getAttribute('data-i18n'));
+          if (v && v !== el.getAttribute('data-i18n')) el.textContent = v;
+        });
+        const sw = zEl('btn-lang-switch');
+        if (sw) sw.textContent = _z44t('lang_switch');
+      }
+      async function _z44loadStyle() {
+        try {
+          const d = await (await fetch('/api/reply-style')).json();
+          if (d && d.ok && d.style) {
+            _z44.styleData = d.style;
+            _z44.prefs = d.style.prefs || _z44.prefs;
+            _z44.i18n = d.style.i18n || null;
+            _z44applyLang(_z44.prefs.lang);
+            _z44renderStyleOptions();
+          }
+        } catch (_) {}
+      }
+      async function _z44saveStyle(patch) {
+        try {
+          const d = await (await fetch('/api/reply-style', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patch),
+          })).json();
+          if (d && d.ok) {
+            _z44.prefs = d.prefs || _z44.prefs;
+            if (d.style) { _z44.styleData = d.style; _z44.i18n = d.style.i18n || _z44.i18n; }
+            _z44applyLang(_z44.prefs.lang);
+            _z44renderStyleOptions();
+            zToast('🎨 اتحفظ اختيارك — زميل هيتكلم بيه على طول.');
+          }
+        } catch (_) { zToast('تعذّر حفظ الاختيار دلوقتي.'); }
+      }
+      function _z44renderStyleOptions() {
+        const box = zEl('style-options');
+        if (!box || !_z44.styleData) return;
+        const en = _z44.prefs.lang === 'en';
+        box.innerHTML = '';
+        (_z44.styleData.styles || []).forEach((s) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'style-opt' + (_z44.prefs.style === s.id ? ' sel' : '');
+          b.innerHTML = '<span>' + esc(en ? s.label_en : s.label_ar) + '</span>' +
+            (_z44.prefs.style === s.id ? '<span class="style-check">✓</span>' : '');
+          b.onclick = () => _z44saveStyle({ style: s.id });
+          box.appendChild(b);
+        });
+      }
+      // -- «بقولك يا زميل» then silence (live conversation) -------------------
+      window._z44WakeOnly = function (said) {
+        try { _zliveAppend('user', said); } catch (_) {}
+        _z44.wakePending = true;
+        if (_z44.wakeTimer) clearTimeout(_z44.wakeTimer);
+        try { zEl('zlive-status').textContent = '👂 سمعتك يا دووز.. هستنى تكمل كلامك.'; } catch (_) {}
+        _z44.wakeTimer = setTimeout(() => {
+          if (!_z44.wakePending) return;
+          _z44.wakePending = false;
+          const greet = 'تحت أمرك يا دووز! اؤمرني، عايزني أعملك إيه؟ أنا جاهز على طول.. شاور بس وأنا هتشقلبلك وأمشيلك على الحيطة!';
+          try { _zliveAppend('zimil', greet); } catch (_) {}
+          try { speakLiveReply(greet); } catch (_) {}
+          try { zEl('zlive-status').textContent = 'سامعك — اؤمرني…'; } catch (_) {}
+        }, 4000);
+      };
+      window._z44WakeSpeech = function () {
+        // owner kept talking: cancel only the greeting timer, keep pending
+        if (_z44.wakeTimer) { clearTimeout(_z44.wakeTimer); _z44.wakeTimer = null; }
+      };
+      window._z44WakeCommand = function (said) {
+        if (!_z44.wakePending) return false;
+        _z44.wakePending = false;
+        if (_z44.wakeTimer) { clearTimeout(_z44.wakeTimer); _z44.wakeTimer = null; }
+        try { sendLiveTurn(said); } catch (_) { return false; }
+        return true;
+      };
+      // -- training candidates: explain first, approve, then solve ----------
+      async function _z44refreshCandidates() {
+        const box = zEl('training-candidates');
+        if (!box) return;
+        try {
+          const d = await (await fetch('/api/training/candidates')).json();
+          const list = (d && d.candidates) || [];
+          if (!list.length) {
+            box.innerHTML = '<div class="small-muted">لسه مفيش امتحانات في خطة النهاردة.</div>';
+            return;
+          }
+          box.innerHTML = '';
+          list.forEach((c) => {
+            const card = document.createElement('div');
+            card.className = 'cand-card';
+            const stTxt = c.status === 'pending_approval' ? '⏳ مستني موافقتك'
+              : c.status === 'approved' ? '✅ وافقت — جاهز للحل'
+              : c.status === 'solved' ? ('🏁 اتحل — الدرجة ' + (c.result_score != null ? c.result_score + '%' : '—'))
+              : c.status === 'rejected' ? '⛔ اترفض منك'
+              : '⚠️ الحل ما كملش';
+            const acts = document.createElement('div');
+            acts.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;';
+            if (c.status === 'pending_approval' || c.status === 'approved') {
+              const okBtn = document.createElement('button');
+              okBtn.type = 'button'; okBtn.className = 'btn-primary';
+              okBtn.textContent = c.status === 'approved' ? '🥋 حلّه دلوقتي' : '✅ موافق — حلّه';
+              okBtn.onclick = async () => {
+                okBtn.disabled = true; okBtn.textContent = 'زميل بيحل في صندوقه… ⏳';
+                try {
+                  if (c.status !== 'approved') {
+                    await (await fetch('/api/training/candidates', {
+                      method: 'POST', headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'approve', id: c.id }),
+                    })).json();
+                  }
+                  const r = await (await fetch('/api/training/candidates', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'solve', id: c.id }),
+                  })).json();
+                  const rep = (r && r.report) || {};
+                  const out = zEl('training-result');
+                  if (out) out.textContent = rep.report_ar || 'الحل خلص.';
+                  zToast('🥋 ' + (c.name || 'الامتحان') + ': ' + (rep.final_score != null ? rep.final_score + '%' : '—'));
+                } catch (_) { zToast('تعذّر الحل دلوقتي — جرّب تاني.'); }
+                _z44refreshCandidates();
+                if (typeof window._zRefreshTrainingStatus === 'function') window._zRefreshTrainingStatus();
+              };
+              acts.appendChild(okBtn);
+            }
+            if (c.status === 'pending_approval') {
+              const noBtn = document.createElement('button');
+              noBtn.type = 'button'; noBtn.className = 'btn-secondary'; noBtn.textContent = '⛔ سيبه من غير حل';
+              noBtn.onclick = async () => {
+                try {
+                  await (await fetch('/api/training/candidates', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'reject', id: c.id }),
+                  })).json();
+                } catch (_) {}
+                _z44refreshCandidates();
+              };
+              acts.appendChild(noBtn);
+            }
+            card.innerHTML = '<strong>' + esc(c.name || c.id) + '</strong> ' +
+              '<span class="badge">' + esc(stTxt) + '</span>' +
+              '<div class="small-muted">' + esc(c.skill || '') + ' — ' + esc(c.note || '') + '</div>' +
+              '<details><summary style="cursor:pointer;">📋 التفاصيل قبل القرار (شرح كامل)</summary>' +
+              '<div class="small-muted" style="white-space:pre-wrap;line-height:1.7;">' + esc(c.explain_ar || '') + '</div></details>';
+            card.appendChild(acts);
+            box.appendChild(card);
+          });
+        } catch (_) { box.innerHTML = '<div class="small-muted">تعذّر تحميل امتحانات النهاردة دلوقتي.</div>'; }
+      }
+      // -- connections (owner screenshot design) ------------------------------
+      async function _z44refreshConnections() {
+        const box = zEl('connections-list');
+        if (!box) return;
+        try {
+          const d = await (await fetch('/api/connections/status')).json();
+          const list = (d && d.connections) || [];
+          box.innerHTML = '';
+          list.forEach((c) => {
+            const row = document.createElement('div');
+            row.className = 'conn-row';
+            const left = document.createElement('div');
+            left.className = 'conn-left';
+            left.innerHTML = '<span class="conn-icon">' + esc(c.icon || '🔗') + '</span>' +
+              '<span class="conn-name">' + esc(c.name) + '</span>' +
+              (c.is_new ? '<span class="conn-new">' + esc(_z44t('new_badge')) + '</span>' : '');
+            row.appendChild(left);
+            const right = document.createElement('div');
+            right.className = 'conn-right';
+            if (c.connected) {
+              const t1 = document.createElement('span');
+              t1.className = 'conn-state-txt'; t1.textContent = _z44t('disconnect');
+              const tg = document.createElement('button');
+              tg.type = 'button'; tg.className = 'conn-toggle on'; tg.setAttribute('aria-label', c.name);
+              tg.onclick = () => _z44connectIntent(c);
+              right.appendChild(t1); right.appendChild(tg);
+            } else {
+              const b = document.createElement('button');
+              b.type = 'button'; b.className = 'conn-connect'; b.textContent = _z44t('connect');
+              b.onclick = () => _z44connectIntent(c);
+              right.appendChild(b);
+            }
+            row.appendChild(right);
+            row.title = c.hint_ar || '';
+            box.appendChild(row);
+          });
+        } catch (_) { box.innerHTML = '<div class="small-muted">تعذّر تحميل الاتصالات دلوقتي.</div>'; }
+      }
+      async function _z44connectIntent(c) {
+        try {
+          const d = await (await fetch('/api/connections', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'connect_intent', service: c.id }),
+          })).json();
+          if (d && d.message_ar) zToast('🔗 ' + c.name + ': ' + d.message_ar);
+          if (d && d.action_url) {
+            const t = document.querySelector(d.action_url);
+            if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        } catch (_) { zToast('تعذّر فتح إعداد الربط دلوقتي.'); }
+      }
+      // -- live company office ------------------------------------------------
+      async function _z44refreshCompany() {
+        try {
+          const d = await (await fetch('/api/company/status')).json();
+          if (d && d.ok) {
+            _z44.company = d.company;
+            _z44renderCompanyChips();
+            const sum = zEl('company-summary');
+            if (sum && d.company) sum.textContent = '👥 الموظفون: ' + d.company.total + ' — بيشتغلوا دلوقتي: ' + d.company.working_now + ' — الباقي قاعدين على مكاتبهم جاهزين.';
+          }
+        } catch (_) {}
+      }
+      function _z44renderCompanyChips() {
+        const box = zEl('company-chips');
+        if (!box || !_z44.company) return;
+        box.innerHTML = '';
+        (_z44.company.employees || []).forEach((e) => {
+          const ch = document.createElement('button');
+          ch.type = 'button';
+          ch.className = 'company-chip' + (_z44.selectedAgent === e.id ? ' sel' : '');
+          ch.innerHTML = esc(e.icon || '🧑') + ' ' + esc(e.name) +
+            (e.working ? ' <span class="conn-dot work"></span>' : '');
+          ch.onclick = () => _z44selectAgent(e.id);
+          box.appendChild(ch);
+        });
+      }
+      function _z44selectAgent(id) {
+        _z44.selectedAgent = id;
+        const e = ((_z44.company || {}).employees || []).find((x) => x.id === id);
+        const box = zEl('company-detail');
+        _z44renderCompanyChips();
+        if (!e || !box) return;
+        const promos = (e.promotions || []).map((p) => '🏆 ' + esc(p.from || '') + ' ← ' + esc(p.to || '')).join('<br>') || 'لسه مفيش ترقيات مسجلة.';
+        const pens = (e.penalties || []).map((p) => '⚠️ ' + esc(p.note || '') + ' (' + esc(p.task || '') + ')').join('<br>') || 'مفيش عقوبات.';
+        box.innerHTML =
+          '<strong>' + esc(e.icon || '🧑') + ' ' + esc(e.name) + '</strong> — ' + esc(e.office || '') + '<br>' +
+          '🎯 التارجت: ' + esc(e.target_ar || '') + '<br>' +
+          '📌 شغله دلوقتي: <strong>' + esc(e.status_ar || '') + '</strong><br>' +
+          '📊 التقييم: ' + (e.score != null ? (e.score + '%') : 'لسه بيتقيّم — مفيش نتائج مسجلة') +
+          ' — المستوى: ' + esc(e.level || '') + '<br>' +
+          '✅ مهام ناجحة: ' + e.successes + ' — ❌ مهام فاشلة: ' + e.failures + '<br>' +
+          '🏅 الترقيات:<br>' + promos + '<br>🚨 العقوبات:<br>' + pens;
+      }
+      async function _z44recordResult(success) {
+        if (!_z44.selectedAgent) { zToast('اختار موظف الأول من مكتبه أو من قايمة الأسماء تحت.'); return; }
+        try {
+          const d = await (await fetch('/api/company/record', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              agent_id: _z44.selectedAgent, success: !!success,
+              task_title: success ? 'مهمة مسجلة من غرفة الشركة' : 'مهمة لم تكتمل — مسجلة من غرفة الشركة',
+            }),
+          })).json();
+          if (d && d.ok) {
+            _z44.company = d.company;
+            _z44selectAgent(_z44.selectedAgent);
+            const r = d.result || {};
+            zToast(success ? ('🏆 اتسجلت نجاح — التقييم: ' + (r.score != null ? r.score + '%' : '—') + ' (' + (r.level || '') + ')')
+                           : '⚠️ اتسجلت فشل وعقوبة على الموظف.');
+          }
+        } catch (_) { zToast('تعذّر التسجيل دلوقتي.'); }
+      }
+      function _z44drawOffice(t) {
+        const cv = zEl('company-canvas');
+        const modal = zEl('modal-company');
+        if (!cv || !modal || !modal.classList.contains('open')) return;
+        const ctx = cv.getContext('2d');
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        // floor + header
+        ctx.fillStyle = '#0d1b29'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#12263c'; ctx.fillRect(0, 0, W, 34);
+        ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 15px system-ui';
+        ctx.fillText('🏢 ZiMiL HQ — غرفة الشركة الحية', 14, 22);
+        ctx.fillStyle = '#123248';
+        for (let x = 0; x < W; x += 42) ctx.fillRect(x, 34, 1, H - 34);
+        const employees = ((_z44.company || {}).employees || []);
+        const cols = 5, rows = 4, gapX = 16, gapY = 14, mx = 14, my = 46;
+        const dw = (W - mx * 2 - gapX * (cols - 1)) / cols;
+        const dh = (H - my - 12 - gapY * (rows - 1)) / rows;
+        _z44.desks = [];
+        employees.slice(0, 20).forEach((e, i) => {
+          const col = i % cols, row = Math.floor(i / cols);
+          const x = mx + col * (dw + gapX), y = my + row * (dh + gapY);
+          _z44.desks.push({ x, y, w: dw, h: dh, id: e.id });
+          const sel = _z44.selectedAgent === e.id;
+          ctx.fillStyle = sel ? '#164e63' : '#10263d';
+          ctx.strokeStyle = sel ? '#22d3ee' : '#1e4b6e'; ctx.lineWidth = sel ? 2.5 : 1;
+          ctx.beginPath(); ctx.roundRect(x, y, dw, dh, 10); ctx.fill(); ctx.stroke();
+          // desk surface + monitor
+          ctx.fillStyle = '#2b4a67'; ctx.beginPath(); ctx.roundRect(x + 8, y + dh - 20, dw - 16, 10, 4); ctx.fill();
+          ctx.fillStyle = e.working ? '#67e8f9' : '#33546f';
+          ctx.fillRect(x + dw / 2 - 14, y + dh - 34, 28, 16);
+          ctx.fillStyle = 'rgba(255,255,255,.75)';
+          const flick = e.working ? (Math.sin(t / 300 + i) > 0 ? 1 : 0.35) : 0.25;
+          ctx.globalAlpha = flick; ctx.fillRect(x + dw / 2 - 11, y + dh - 31, 22, 3); ctx.globalAlpha = 1;
+          // employee body: bobbing figure sitting at the desk
+          const bob = e.working ? Math.sin(t / 420 + i * 1.7) * 1.6 : Math.sin(t / 900 + i) * 0.7;
+          const bx = x + dw / 2, by = y + 16 + bob;
+          ctx.fillStyle = e.color || '#38bdf8';
+          ctx.beginPath(); ctx.roundRect(bx - 9, by + 8, 18, 20, 7); ctx.fill();
+          ctx.fillStyle = '#f2c79b';
+          ctx.beginPath(); ctx.arc(bx, by + 4, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1f130d';
+          ctx.beginPath(); ctx.arc(bx, by + 1.5, 7.5, Math.PI, Math.PI * 2); ctx.fill();
+          if (e.working) { // typing arms
+            ctx.strokeStyle = e.color || '#38bdf8'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(bx - 8, by + 16); ctx.lineTo(bx - 3, by + 24 + Math.sin(t / 130 + i) * 2);
+            ctx.moveTo(bx + 8, by + 16); ctx.lineTo(bx + 3, by + 24 + Math.cos(t / 150 + i) * 2); ctx.stroke();
+          }
+          // status dot + name + level
+          ctx.fillStyle = e.working ? '#4ade80' : '#64748b';
+          ctx.beginPath(); ctx.arc(x + dw - 11, y + 11, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#e2f3ff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
+          ctx.fillText((e.icon || '') + ' ' + e.name, x + dw / 2, y + dh - 24);
+          ctx.fillStyle = '#8fb8d8'; ctx.font = '9px system-ui';
+          ctx.fillText(e.working ? 'بيشتغل…' : 'جاهز', x + dw / 2, y + 12);
+          ctx.textAlign = 'left';
+        });
+        // two walkers doing rounds between the aisles (live movement)
+        const workers = employees.filter((e) => e.working);
+        [[0.00016, 0], [0.00011, 2200]].forEach((cfg, wi) => {
+          const speed = cfg[0], off = cfg[1];
+          const wx = ((t * speed + off) % (W + 60)) - 30;
+          const wy = my + (wi === 0 ? dh + gapY / 2 + 24 : dh * 2 + gapY * 1.5 + 24) + Math.sin(t / 500 + wi * 2) * 3;
+          const walker = workers[wi % Math.max(1, workers.length)] || employees[0];
+          if (!walker) return;
+          ctx.fillStyle = walker.color || '#f59e0b';
+          ctx.beginPath(); ctx.roundRect(wx - 8, wy, 16, 22, 7); ctx.fill();
+          ctx.fillStyle = '#f2c79b';
+          ctx.beginPath(); ctx.arc(wx, wy - 4, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = walker.color || '#f59e0b'; ctx.lineWidth = 3;
+          const stride = Math.sin(t / 160 + wi) * 6;
+          ctx.beginPath(); ctx.moveTo(wx, wy + 22); ctx.lineTo(wx - 5 + stride, wy + 32);
+          ctx.moveTo(wx, wy + 22); ctx.lineTo(wx + 5 - stride, wy + 32); ctx.stroke();
+          ctx.fillStyle = '#e2f3ff'; ctx.font = '9px system-ui'; ctx.textAlign = 'center';
+          ctx.fillText(walker.name, wx, wy - 14); ctx.textAlign = 'left';
+        });
+      }
+      function _z44startCanvas() {
+        if (_z44.canvasTimer) return;
+        const loop = (t) => {
+          _z44drawOffice(t || 0);
+          _z44.canvasTimer = requestAnimationFrame(loop);
+        };
+        _z44.canvasTimer = requestAnimationFrame(loop);
+        setInterval(() => {
+          const m = zEl('modal-company');
+          if (m && m.classList.contains('open')) _z44refreshCompany();
+        }, 6000);
+      }
+      // -- wiring -------------------------------------------------------------
+      const _cOpen = zEl('btn-company-open');
+      if (_cOpen) _cOpen.onclick = () => { openZModal('modal-company'); _z44refreshCompany(); _z44startCanvas(); };
+      const _connOpen = zEl('btn-connections-open');
+      if (_connOpen) _connOpen.onclick = () => { openZModal('modal-connections'); _z44refreshConnections(); };
+      const _styleOpen = zEl('btn-style-open');
+      if (_styleOpen) _styleOpen.onclick = () => { openZModal('modal-style'); _z44loadStyle(); };
+      const _langBtn = zEl('btn-lang-switch');
+      if (_langBtn) _langBtn.onclick = () => _z44saveStyle({ lang: _z44.prefs.lang === 'en' ? 'ar-EG' : 'en' });
+      const _cRefresh = zEl('btn-company-refresh');
+      if (_cRefresh) _cRefresh.onclick = () => _z44refreshCompany();
+      const _cOk = zEl('btn-company-success');
+      if (_cOk) _cOk.onclick = () => _z44recordResult(true);
+      const _cFail = zEl('btn-company-fail');
+      if (_cFail) _cFail.onclick = () => _z44recordResult(false);
+      const _connRefresh = zEl('btn-connections-refresh');
+      if (_connRefresh) _connRefresh.onclick = () => _z44refreshConnections();
+      const _planBtn = zEl('btn-training-plan');
+      if (_planBtn) _planBtn.onclick = () => _z44refreshCandidates();
+      const _cv = zEl('company-canvas');
+      if (_cv) _cv.addEventListener('click', (ev) => {
+        const r = _cv.getBoundingClientRect();
+        const sx = _cv.width / Math.max(1, r.width), sy = _cv.height / Math.max(1, r.height);
+        const px = (ev.clientX - r.left) * sx, py = (ev.clientY - r.top) * sy;
+        const hit = _z44.desks.find((d) => px >= d.x && px <= d.x + d.w && py >= d.y && py <= d.y + d.h);
+        if (hit) _z44selectAgent(hit.id);
+      });
+      // when the training modal opens, also load today's candidates
+      const _tOpen44 = zEl('btn-training-open');
+      if (_tOpen44) _tOpen44.addEventListener('click', () => _z44refreshCandidates());
+      // apply the saved style/language on boot (default = untouched)
+      _z44loadStyle();
     })();

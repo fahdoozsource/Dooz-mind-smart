@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.8.0" />
+  <link rel="stylesheet" href="/app.css?v=2.8.1" />
 </head>
 <body class="arena-clean">
     <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
@@ -25,7 +25,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.8.0</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.8.1</span></span>
           </div>
         </div>
       </div>
@@ -50,10 +50,13 @@
       <button id="btn-zimil-hub" type="button"></button>
       <button id="btn-tools" type="button"></button>
       <button id="btn-memory" type="button"></button>
-      <button id="btn-training-open" type="button" title="تدريب ذاتي وامتحانات: زميل يروح يتدرب ويمتحن بنفسه ويرجعلك بتقرير ودرجة">🥋 تدريب</button>
-      <button id="btn-rules-open" type="button" title="قواعد زميل الصارمة: عدّل أو امسح أو حدّد جمهور أي قاعدة (المالك فقط / الجميع)">📜 القواعد</button>
-      <button id="btn-platform-keys-open" type="button" title="مفاتيح منصات زميل: اعمل مفتاح جديد عشوائي باسم من اختيارك واربطه بأي منصة تانية">🔑 المنصات</button>
-      <button id="btn-afar-wake" type="button" title="السماع من بعيد: زميل يسمع نداءك من السيرفر حتى والشاشة مقفولة (السيرفر لازم يكون شغال على نفس الجهاز)">📡 من بعيد</button>
+      <button id="btn-training-open" type="button" data-i18n="nav_training" title="تدريب ذاتي وامتحانات: زميل يروح يتدرب ويمتحن بنفسه ويرجعلك بتقرير ودرجة">🥋 تدريب</button>
+      <button id="btn-rules-open" type="button" data-i18n="nav_rules" title="قواعد زميل الصارمة: عدّل أو امسح أو حدّد جمهور أي قاعدة (المالك فقط / الجميع)">📜 القواعد</button>
+      <button id="btn-platform-keys-open" type="button" data-i18n="nav_platforms" title="مفاتيح منصات زميل: اعمل مفتاح جديد عشوائي باسم من اختيارك واربطه بأي منصة تانية">🔑 المنصات</button>
+      <button id="btn-afar-wake" type="button" data-i18n="nav_afar" title="السماع من بعيد: زميل يسمع نداءك من السيرفر حتى والشاشة مقفولة (السيرفر لازم يكون شغال على نفس الجهاز)">📡 من بعيد</button>
+      <button id="btn-company-open" type="button" data-i18n="nav_company" title="غرفة الشركة الحية: الوكلاء الموظفين على مكاتبهم مباشر — شغلهم وتارجتهم وتقييمهم">🏢 الشركة</button>
+      <button id="btn-connections-open" type="button" data-i18n="nav_connections" title="الاتصالات: التطبيقات المربوطة بزميل وحالة ربط كل واحد">🔗 الاتصالات</button>
+      <button id="btn-style-open" type="button" data-i18n="nav_style" title="طريقة كلام زميل ولغة التطبيق كلها: خمسة أساليب وزرار تبديل لغة">🎨 أسلوبي</button>
       <button id="btn-usage" type="button"></button>
       <button id="btn-tts" type="button"></button>
       <button id="btn-git" type="button"></button>
@@ -784,13 +787,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/app.js?v=2.8.0"></script>
+  <script src="/app.js?v=2.8.1"></script>
 
   <!-- ZiMiL v2.0.0 Hub Modal -->
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="width:min(96vw,760px);max-width:96vw;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.8.0</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.8.1</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
           <a href="#" id="btn-drive-latest" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط">📥 آخر نسخة Drive</a>
@@ -872,8 +875,8 @@
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
 
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.8.0"></script>
-  <script src="/zimil-avatar.js?v=2.8.0"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.8.1"></script>
+  <script src="/zimil-avatar.js?v=2.8.1"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -917,6 +920,12 @@
       <button id="btn-training-listen" type="button" class="btn-secondary" style="width:100%;margin-top:8px;">🔊 اسمع آخر تقرير بصوت زميل</button>
       <div id="training-scorecard" class="small-muted" style="margin-top:12px;line-height:1.8;white-space:pre-wrap;border:1px solid var(--border);border-radius:12px;padding:10px 12px;">🧑‍💼 كارت «مراقب المكاتب» الأسبوعي هيظهر هنا…</div>
       <div id="training-certified" class="small-muted" style="margin-top:12px;line-height:1.8;">🏅 المهارات المعتمدة: لسه مفيش.</div>
+      <div style="border:1px solid var(--accent);border-radius:12px;padding:10px 12px;margin-top:12px;">
+        <strong>🔍 امتحانات النهاردة اللي زميل لقاها بنفسه (حتى ١٠)</strong>
+        <div class="small-muted" style="line-height:1.7;margin-top:4px;">زميل بيشرحلك كل امتحان بالتفاصيل الأول، و<strong>بيستنى موافقتك</strong> — دوس «موافق — حلّه» فيبدأ فورًا في صندوقه الرملي بالأصعب أولاً. من غير موافقتك ما بيحلّش حاجة.</div>
+        <div id="training-candidates" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">جاري تحميل امتحانات النهاردة…</div>
+        <button id="btn-training-plan" type="button" class="btn-secondary" style="width:100%;margin-top:8px;">🔄 حدّث قائمة امتحانات النهاردة</button>
+      </div>
       <div id="training-result" class="small-muted" style="margin-top:12px;line-height:1.8;white-space:pre-wrap;">لسه ما بدأتش تدريب — اختار المهارة ودوس «ابدأ».</div>
     </div>
   </div>
@@ -950,6 +959,39 @@
       </div>
       <div id="pkey-list" style="display:flex;flex-direction:column;gap:8px;margin-top:12px;"></div>
       <div id="pkey-env-note" class="small-muted" style="margin-top:10px;line-height:1.7;"></div>
+    </div>
+  </div>
+  <div class="modal" id="modal-company">
+    <div class="modal-card" style="width:min(97vw,860px);max-width:97vw;">
+      <div class="card-row" style="align-items:center;">
+<h2 style="font-size:1.02rem;color:var(--accent);" data-i18n="company_title">🏢 شركة زميل — الموظفون على مكاتبهم مباشر</h2><button class="btn-secondary" data-close type="button" data-i18n="btn_close">إغلاق ✕</button>
+      </div>
+      <p class="small-muted" style="margin:8px 0;line-height:1.7;">زميل شركة كبيرة والوكلاء موظفوها: كل واحد قاعد على مكتبه، بيتحرك وبيشتغل، وليه <strong>تارجت</strong> وتقييم من نتائج حقيقية و<strong>ترقيات</strong> عند التفوق و<strong>عقوبات</strong> مسجلة عند الفشل. دوس على مكتب أي موظف عشان تشوف شغله ومهمته دلوقتي.</p>
+      <canvas id="company-canvas" width="820" height="470" style="width:100%;border:1px solid var(--border);border-radius:14px;background:#0b1622;" title="غرفة الشركة — دوس على مكتب موظف"></canvas>
+<div id="company-summary" class="small-muted" style="margin-top:8px;line-height:1.7;">جاري تحميل حالة الشركة…</div><div id="company-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>
+<div id="company-detail" style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px;line-height:1.8;">دوس على مكتب موظف فوق أو على اسمه عشان تشوف تفاصيله: تارجته، تقييمه، ترقياته وعقوباته وشغله الحالي.</div><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+        <button id="btn-company-success" type="button" class="btn-primary" style="flex:1;">🏆 سجّل نجاح مهمة للموظف المختار</button>
+        <button id="btn-company-fail" type="button" class="btn-secondary" style="flex:1;">⚠️ سجّل فشل مهمة (عقوبة)</button>
+<button id="btn-company-refresh" type="button" class="btn-secondary">🔄 حدّث</button></div></div>
+  </div>
+  <div class="modal" id="modal-connections">
+    <div class="modal-card" style="width:min(96vw,560px);max-width:96vw;">
+      <div class="card-row" style="align-items:center;">
+<h2 style="font-size:1.02rem;color:var(--accent);" data-i18n="connections_title">🔗 الاتصالات</h2><button class="btn-secondary" data-close type="button" data-i18n="btn_close">إغلاق ✕</button>
+      </div>
+      <div id="connections-list" style="display:flex;flex-direction:column;margin-top:10px;">جاري تحميل الاتصالات…</div>
+<div id="connections-note" class="small-muted" style="margin-top:10px;line-height:1.7;">الحالة هنا حقيقية من ضبط جهازك: المربوط بيبان مربوط، والمحتاج ربط بيقولك خطوة الإعداد بالظبط — مفيش ربط وهمي أبدًا.</div><button id="btn-connections-refresh" type="button" class="btn-secondary" style="width:100%;margin-top:8px;">🔄 حدّث الحالة</button>
+    </div>
+  </div>
+  <div class="modal" id="modal-style">
+    <div class="modal-card" style="width:min(96vw,560px);max-width:96vw;">
+      <div class="card-row" style="align-items:center;">
+<h2 style="font-size:1.02rem;color:var(--accent);" data-i18n="style_title">🎨 طريقة كلام زميل</h2><button class="btn-secondary" data-close type="button" data-i18n="btn_close">إغلاق ✕</button>
+      </div>
+      <p class="small-muted" style="margin:8px 0;line-height:1.7;">خمس طرق كلام مختلفة تمامًا في الفكر والتحليل والردود — اختار اللي يناسب طلبك، وزميل هيتعامل مع كل رد بالأسلوب المخصص له. وكل الاختيارات بتتغير مع لغة التطبيق كلها.</p>
+      <div id="style-options" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <button id="btn-lang-switch" type="button" class="btn-primary" style="width:100%;margin-top:12px;" data-i18n="lang_switch">🌐 بدّل اللغة: English</button>
+      <div id="style-note" class="small-muted" style="margin-top:10px;line-height:1.7;">الاختيار بيتحفظ ليك إنت بس على جهازك، وبيتطبق على ردود زميل ولغة الواجهة الرئيسية فورًا. الترجمة دقيقة ١٠٠٪: كل كلمة وحرف ومعنى في مكانها.</div>
     </div>
   </div>
 </body>

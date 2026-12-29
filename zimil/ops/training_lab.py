@@ -652,3 +652,173 @@ def list_sources(skill: str | None = None) -> list[dict[str, str]]:
     if not skill:
         return [dict(s) for s in CURATED_SOURCES]
     return [dict(s) for s in CURATED_SOURCES if s["skill"] == str(skill).strip().lower()]
+
+
+# ---------------------------------------------------------------------------
+# Record 44 (owner strict training flow): ZiMiL goes out HIMSELF every day,
+# finds exams/tests/questions (up to DAILY_CANDIDATE_CAP=10), and BEFORE
+# solving anything he (1) explains the exam to the owner IN FULL DETAIL,
+# and (2) WAITS for the owner's approval. Only on «موافق» does he solve —
+# immediately, in his sandbox, hardest first (Record 43). The nightly
+# program the owner already approved keeps its standing approval; NEW
+# sources outside it always go through this per-exam gate.
+# ---------------------------------------------------------------------------
+DAILY_CANDIDATE_CAP = 10
+_CANDIDATES_FILE = DATA_DIR / "training_candidates.json"
+
+
+def _candidates_path() -> Path:
+    return _CANDIDATES_FILE
+
+
+def _load_candidates() -> dict[str, Any]:
+    try:
+        data = json.loads(_candidates_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_candidates(data: dict[str, Any]) -> None:
+    try:
+        _write_json(_candidates_path(), data)
+    except Exception:
+        pass
+
+
+def explain_candidate(cand: dict[str, Any]) -> str:
+    """The full-detail explanation the owner gets BEFORE deciding."""
+    hardest = cand.get("hardest_sample") or ""
+    return "\n".join([
+        f"📋 الامتحان/المصدر: {cand.get('name') or cand.get('source_name') or '—'}",
+        f"🔗 الرابط: {cand.get('url') or ''}",
+        f"🎯 المجال: {cand.get('skill') or '—'} — {cand.get('note') or ''}",
+        f"❓ عدد الأسئلة الواضحة اللي لقيتها: {cand.get('question_count') if cand.get('question_count') is not None else 'مش معروف قبل الفتح'}",
+        (f"🧗 أصعب سؤال نموذجي (هنبدأ بيه): {hardest[:240]}" if hardest else
+         "🧗 الأصعب أولاً: لما أفتحه هبدأ بأصعب سؤال فيه قبل السهل."),
+        f"🔐 الوصول: {cand.get('access') or 'عام'}"
+        + (" — محتاج حساب، فالحل هيكون من النسخة المنسوخة محليًا من غير دخول." if (cand.get('access') or '') == 'account' else ""),
+        "⏳ مستني موافقتك: دوس «موافق — حلّه» وأنا أبدأ فورًا في صندوقي الرملي، "
+        "وبعد ما أخلص أفهملك النتيجة بالتفصيل.",
+    ])
+
+
+def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
+               budget: int = DAILY_CANDIDATE_CAP) -> dict[str, Any]:
+    """Build today's candidate list (≤10): every curated source becomes a
+    named candidate with an honest pre-open summary; each is explained
+    and parked as PENDING_APPROVAL — nothing is solved here yet."""
+    today = time.strftime("%Y-%m-%d")
+    store = _load_candidates()
+    days = store.get("days") or {}
+    if today in days and days[today].get("candidates"):
+        return {"ok": True, "date": today, "candidates": days[today]["candidates"],
+                "cap": DAILY_CANDIDATE_CAP}
+    fetch = fetch_fn or fetch_page
+    cands: list[dict[str, Any]] = []
+    for src in CURATED_SOURCES[:max(1, int(budget or DAILY_CANDIDATE_CAP))]:
+        cand = dict(src)
+        cand["id"] = f"{today}-{src['skill']}-{src['name']}"[:90]
+        cand["status"] = "pending_approval"
+        cand["question_count"] = None
+        cand["hardest_sample"] = ""
+        cand["fetched_ok"] = False
+        try:
+            text = fetch(src["url"])
+            qs = extract_questions(str(text or "")[:200_000], limit=10)
+            cand["fetched_ok"] = True
+            cand["question_count"] = len(qs)
+            if qs:
+                hardest = max(qs, key=lambda q: difficulty_of(q.get("question") or "", q.get("choices") or []))
+                cand["hardest_sample"] = str(hardest.get("question") or "")[:240]
+        except Exception:
+            pass  # honest: explanation will say it could not be opened yet
+        cand["explain_ar"] = explain_candidate(cand)
+        cands.append(cand)
+    # top up to the daily 10 with the weakest-skill repeat candidate
+    if len(cands) < DAILY_CANDIDATE_CAP and CURATED_SOURCES:
+        skills = ("programming", "security", "general")
+        scores = {}
+        for sk in skills:
+            w = weak_questions_for(sk)
+            scores[sk] = len(w)
+        weakest = max(skills, key=lambda s: scores[s])
+        src = next((s for s in CURATED_SOURCES if s["skill"] == weakest), CURATED_SOURCES[0])
+        extra = dict(src)
+        extra["id"] = f"{today}-{weakest}-weak-repeat"
+        extra["status"] = "pending_approval"
+        extra["note"] = f"جولة إعادة على أضعف نقطة ({weakest}) — تكرار متباعد ({scores[weakest]} سؤال ضعيف محفوظ)"
+        extra["question_count"] = None
+        extra["hardest_sample"] = ""
+        extra["fetched_ok"] = False
+        extra["explain_ar"] = explain_candidate(extra)
+        cands.append(extra)
+    cands = cands[:DAILY_CANDIDATE_CAP]
+    days[today] = {"candidates": cands}
+    store["days"] = days
+    _save_candidates(store)
+    return {"ok": True, "date": today, "candidates": cands, "cap": DAILY_CANDIDATE_CAP}
+
+
+def _find_candidate(cid: str) -> tuple[dict[str, Any] | None, str | None]:
+    store = _load_candidates()
+    days = store.get("days") or {}
+    for day, bundle in days.items():
+        for cand in (bundle or {}).get("candidates") or []:
+            if cand.get("id") == cid:
+                return cand, day
+    return None, None
+
+
+def approve_candidate(cid: str, *, approve: bool = True) -> dict[str, Any]:
+    cand, _day = _find_candidate(str(cid or ""))
+    if cand is None:
+        return {"ok": False, "error_ar": "الامتحان ده مش موجود في خطة النهاردة."}
+    cand["status"] = "approved" if approve else "rejected"
+    store = _load_candidates()
+    for bundle in (store.get("days") or {}).values():
+        for c in (bundle or {}).get("candidates") or []:
+            if c.get("id") == cand["id"]:
+                c["status"] = cand["status"]
+    _save_candidates(store)
+    if approve:
+        return {"ok": True, "candidate": cand,
+                "report_ar": f"✅ تمام يا دووز، موافقتك وصلت. هبدأ فورًا في «{cand.get('name')}» — الأول أشرحلك اللي هلاقيه، وبعدين أحل الأصعب الأول في صندوقي. خلصت هبعتلك التقرير كامل."}
+    return {"ok": True, "candidate": cand,
+            "report_ar": f"تمام، سيبت «{cand.get('name')}» من غير حل زي ما طلبت."}
+
+
+def solve_candidate(cid: str, *, solver: Callable[[str, list[str], int], str] | None = None,
+                    fetch_fn: Callable[[str], str] | None = None,
+                    max_rounds: int = 2) -> dict[str, Any]:
+    """Solve ONLY after the owner's approval (the Record-44 gate)."""
+    cand, _day = _find_candidate(str(cid or ""))
+    if cand is None:
+        return {"ok": False, "error_ar": "الامتحان ده مش موجود في خطة النهاردة."}
+    if cand.get("status") != "approved":
+        return {"ok": False, "stage": "needs_approval", "candidate": cand,
+                "error_ar": f"لسه مستني موافقتك على «{cand.get('name')}» قبل الحل.",
+                "explain_ar": cand.get("explain_ar") or explain_candidate(cand)}
+    rep = run_training(skill=str(cand.get("skill") or "general"),
+                       url=str(cand.get("url") or "") or None,
+                       auto_search=False, solver=solver, fetch_fn=fetch_fn,
+                       max_rounds=max_rounds, limit=10)
+    cand["status"] = "solved" if rep.get("ok") else "failed"
+    cand["result_score"] = rep.get("final_score")
+    store = _load_candidates()
+    for bundle in (store.get("days") or {}).values():
+        for c in (bundle or {}).get("candidates") or []:
+            if c.get("id") == cand["id"]:
+                c["status"] = cand["status"]
+                c["result_score"] = cand["result_score"]
+    _save_candidates(store)
+    try:
+        from zimil.ops.named_index import register as _idx_register
+
+        _idx_register("exam", str(cand.get("name") or cand["id"]),
+                      title_ar=str(cand.get("name") or cand["id"]),
+                      location=str(cand.get("url") or ""),
+                      summary_ar=f"تدريب بموافقة المالك — النتيجة: {cand['result_score']}")
+    except Exception:
+        pass
+    return {"ok": bool(rep.get("ok")), "report": rep, "candidate": cand}

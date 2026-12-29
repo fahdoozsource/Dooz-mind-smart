@@ -2430,3 +2430,28 @@ body{--nv-btn:44px;--nv-char:170px}
 .msg-compressed .msg-meta{opacity:.65;font-size:.72em;}
 .msg-older-sentinel{text-align:center;margin:8px auto;padding:8px 14px;border:1px dashed rgba(56,189,248,.5);border-radius:999px;color:#7dd3fc;font-size:.8rem;cursor:pointer;max-width:92%;background:rgba(14,165,233,.07);}
 .msg-older-sentinel:active{transform:scale(.98);}
+
+/* Record 44: connections page (owner screenshot design), style options,
+   company chips and training candidate cards. */
+.conn-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 6px;border-bottom:1px solid var(--border,rgba(148,197,255,.14));}
+.conn-left{display:flex;align-items:center;gap:12px;min-width:0;}
+.conn-icon{font-size:1.25rem;line-height:1;}
+.conn-name{font-size:1rem;font-weight:600;color:var(--text,#e8f4ff);}
+.conn-new{font-size:.62rem;font-weight:700;color:#0b1622;background:#38bdf8;border-radius:6px;padding:2px 7px;}
+.conn-right{display:flex;align-items:center;gap:10px;flex:none;}
+.conn-connect{background:none;border:none;color:#9db8ce;font-size:.92rem;font-weight:600;cursor:pointer;padding:6px 2px;}
+.conn-connect:active{color:#7dd3fc;}
+.conn-state-txt{color:#9db8ce;font-size:.85rem;}
+.conn-toggle{position:relative;width:46px;height:26px;border-radius:999px;border:1px solid rgba(148,197,255,.35);background:#24384d;cursor:pointer;padding:0;}
+.conn-toggle::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:20px;height:20px;border-radius:50%;background:#8fb8d8;transition:transform .18s ease,background .18s ease;}
+.conn-toggle.on{background:#155e3c;border-color:#22c55e;}
+.conn-toggle.on::after{transform:translateX(-20px);background:#4ade80;}
+[dir="ltr"] .conn-toggle.on::after{transform:translateX(20px);}
+.conn-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#64748b;vertical-align:middle;}
+.conn-dot.work{background:#4ade80;box-shadow:0 0 6px #4ade80aa;}
+.style-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:start;background:rgba(56,189,248,.06);border:1px solid var(--border,rgba(148,197,255,.18));border-radius:12px;padding:12px 14px;font-size:.95rem;font-weight:600;color:var(--text,#e8f4ff);cursor:pointer;}
+.style-opt.sel{border-color:#22c55e;background:rgba(34,197,94,.14);}
+.style-check{color:#4ade80;font-weight:800;}
+.company-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border,rgba(148,197,255,.2));background:rgba(56,189,248,.07);color:var(--text,#e8f4ff);border-radius:999px;padding:5px 11px;font-size:.78rem;cursor:pointer;}
+.company-chip.sel{border-color:#22d3ee;background:rgba(34,211,238,.18);}
+.cand-card{border:1px solid var(--border,rgba(148,197,255,.18));border-radius:12px;padding:10px 12px;line-height:1.7;}

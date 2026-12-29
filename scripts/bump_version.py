@@ -38,13 +38,18 @@ def next_version(current: str) -> str:
 
 
 def valid_version(v: str) -> bool:
-    """Owner strict numbering (Record 43 correction — the agent broke it
-    once by setting 2.7.10): exactly three SINGLE-digit parts, each 0-9.
-    The last digit increments by 1; a 9 carries left (2.7.9 -> 2.8.0).
-    Any two-digit part (e.g. 2.7.10) is INVALID and refused here so the
-    mistake can never ship again."""
+    """Owner strict numbering, RE-corrected in Record 44 per his exact
+    clarification (with circled screenshot): the FIRST number on the LEFT
+    is the ONLY part allowed to grow to two or three digits (10.0.0,
+    100.0.0...). The MIDDLE and LAST parts (the ones in the middle and on
+    the right) are single digits only — their maximum is 9, then they
+    carry left. So 2.7.10 and 2.10.3 are still INVALID and refused here,
+    but 10.2.3 is valid. (Record 43's guard was stricter than the rule on
+    the first part; this is the owner's exact rule.)"""
     parts = str(v).strip().split(".")
-    return len(parts) == 3 and all(p.isdigit() and len(p) == 1 for p in parts)
+    if len(parts) != 3 or not parts[0].isdigit() or not parts[0]:
+        return False
+    return all(p.isdigit() and len(p) == 1 for p in parts[1:])
 
 
 def _read(path: Path) -> str:
@@ -135,7 +140,7 @@ def main(argv: list[str]) -> int:
         for k, val in spots.items():
             print(f"  {k}: {val or '(missing)'}")
         if not valid_version(truth):
-            print(f"[FAIL] current version '{truth}' breaks the owner numbering rule (three single-digit parts, 9 carries left).")
+            print(f"[FAIL] current version '{truth}' breaks the owner numbering rule (only the FIRST (left) part may exceed one digit; middle+last are 0-9, 9 carries left).")
             return 1
         if bad:
             print(f"[FAIL] version drift vs config ({truth}): {bad}")
@@ -149,7 +154,7 @@ def main(argv: list[str]) -> int:
             target = argv[i + 1]
     cur = current_version()
     if target is not None and not valid_version(target):
-        print(f"[FAIL] invalid version '{target}' — owner rule: three single-digit parts (0-9 each); 2.7.9 -> 2.8.0, never 2.7.10.")
+        print(f"[FAIL] invalid version '{target}' — owner rule: only the FIRST (left) part may be multi-digit; middle+last single digit 0-9; 2.7.9 -> 2.8.0, never 2.7.10.")
         return 2
     new = target or next_version(cur)
     changed = bump(ROOT, new)

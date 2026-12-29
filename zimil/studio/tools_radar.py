@@ -238,6 +238,16 @@ TRUSTED_TOOLS_CATALOG: tuple[dict[str, str], ...] = (
         "free_alt": "تفريغ Groq Whisper السحابي المجاني.",
         "install_cmd": "# CI-only: enabled in build-apk.yml after owner approval",
     },
+    {
+        "id": "sculta-3d",
+        "name": "Sculta 3D (ورشة النمذجة ثلاثية الأبعاد)",
+        "source": "GitHub Verified (wrong-nebula/sculta) + npm sculta-3d",
+        "check_kind": "bin",
+        "check_target": "sculta",
+        "why": "محرك نمذجة ثلاثية الأبعاد خفيف مصمم للوكلاء الأذكياء: يبني مجسمات GLB/STL/STEP من سكربت نصي بسرعة وبلا GPU — بديل Blender الرأس-خفيف على الموبايل (Record 44).",
+        "free_alt": "النسخة الأصلية sculta-linux-aarch64 من GitHub Releases أو npx بلا تثبيت.",
+        "install_cmd": "npx -y sculta-3d --version",
+    },
 )
 
 
@@ -287,3 +297,103 @@ def scan_tools_radar() -> dict[str, Any]:
         "trust_note": "كل الأدوات هنا من مصادر رسمية موثوقة فقط (Termux Repo / PyPI / GitHub / F-Droid) ولا يُثبَّت شيء إلا بموافقة المالك الصريحة.",
         "tools": items,
     }
+
+
+# ---------------------------------------------------------------------------
+# Record 44 (owner directive): ANY tool can be asked for in plain words —
+# by its name, by the task it does, or by what it is for. ZiMiL identifies
+# it from the trusted catalog, asks the standing AUDIENCE question for
+# anything new («ليك إنت بس كمالك ولا لكل المستخدمين؟»), and once the
+# owner approves + answers, the tool is registered BY NAME as part of
+# ZiMiL (named index, audience recorded) with its exact install command.
+# Nothing installs silently: the command runs only with owner approval
+# (tools UI one-tap or the printed Termux command).
+# ---------------------------------------------------------------------------
+import json as _json
+import time as _time
+from pathlib import Path as _Path
+
+try:
+    from zimil.core.config import DATA_DIR as _DATA_DIR
+    _TOOL_REQUESTS_FILE = _DATA_DIR / "tool_requests.json"
+except Exception:
+    _TOOL_REQUESTS_FILE = _Path(__file__).resolve().parent.parent.parent / "data" / "tool_requests.json"
+
+
+def _load_requests() -> dict:
+    try:
+        data = _json.loads(_TOOL_REQUESTS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_requests(data: dict) -> None:
+    try:
+        _TOOL_REQUESTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _TOOL_REQUESTS_FILE.write_text(_json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def match_tool(query: str) -> dict[str, Any] | None:
+    """Find a catalog tool by name/id or by describing its TASK."""
+    q = str(query or "").strip().lower()
+    if not q:
+        return None
+    for e in TRUSTED_TOOLS_CATALOG:
+        if q == e["id"].lower() or q in e["name"].lower() or e["id"].lower() in q:
+            return dict(e)
+    for e in TRUSTED_TOOLS_CATALOG:
+        haystack = f"{e['name']} {e['id']} {e['why']}".lower()
+        words = [w for w in q.replace("-", " ").split() if len(w) > 2]
+        if words and sum(1 for w in words if w in haystack) >= max(1, len(words) // 2):
+            return dict(e)
+    return None
+
+
+def request_tool(query: str, *, audience: str | None = None) -> dict[str, Any]:
+    """Owner asks for a tool by name/task. Audience gate first (the
+    standing owner question), then exact command + named registration."""
+    entry = match_tool(query)
+    if entry is None:
+        return {"ok": False, "found": False,
+                "error_ar": (f"دوّرت على «{query}» في كتالوج الأدوات الموثوقة وملقيتش أداة مطابقة. "
+                             "قولي اسمها أو مهمتها بكلام تاني وأنا أدوّر تاني — ومفيش تثبيت من غير مصدر موثوق أبدًا.")}
+    aud = str(audience or "").strip().lower()
+    if aud not in ("owner", "all"):
+        data = _load_requests()
+        rid = f"tool-{int(_time.time())}-{entry['id']}"
+        data[rid] = {"id": rid, "tool_id": entry["id"], "query": str(query)[:160],
+                     "status": "awaiting_audience", "at": _time.time()}
+        _save_requests(data)
+        return {"ok": True, "found": True, "needs_audience": True, "request_id": rid,
+                "tool": entry,
+                "question_ar": (f"لقيت الأداة: {entry['name']} — {entry['why']}\n"
+                                "قبل ما أثبّتها: المهارة/الأداة دي ليك إنت بس يا دووز كمالك خاص، "
+                                "ولا لكل المستخدمين؟ رد «ليا بس» أو «للكل» وأنا أثبّتها على طول بموافقتك."),
+                "install_cmd": entry["install_cmd"]}
+    status = _is_installed(entry)
+    data = _load_requests()
+    for rec in data.values():
+        if rec.get("tool_id") == entry["id"] and rec.get("status") == "awaiting_audience":
+            rec["status"] = "approved"
+            rec["audience"] = aud
+    _save_requests(data)
+    try:
+        from zimil.ops.named_index import register as _idx_register
+
+        _idx_register("tool", entry["id"], title_ar=entry["name"],
+                      location=entry["install_cmd"],
+                      summary_ar=entry["why"], audience=aud)
+    except Exception:
+        pass
+    if status == "installed":
+        msg = f"✅ «{entry['name']}» مثبتة أصلًا على الجهاز — هي جزء مني خلاص، واتسجلت باسمها وجمهورها ({'المالك فقط' if aud == 'owner' else 'كل المستخدمين'})."
+    else:
+        msg = (f"تمام يا دووز، «{entry['name']}» ({'ليك بس' if aud == 'owner' else 'للكل'}) — "
+               f"أمر التثبيت الجاهز: {entry['install_cmd']} — شغّله من Termux أو من زرار التثبيت في الأدوات، "
+               "وأول ما يخلص هيبقى جزء مني ومسجل بالاسم ده.")
+    return {"ok": True, "found": True, "needs_audience": False, "tool": entry,
+            "status_now": status, "audience": aud, "install_cmd": entry["install_cmd"],
+            "report_ar": msg}
