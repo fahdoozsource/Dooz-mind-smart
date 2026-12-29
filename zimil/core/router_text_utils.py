@@ -95,6 +95,63 @@ def strip_tool_remnants(text: str) -> str:
 _LEARN_TAG_RE = re.compile(r"<<LEARN>>\s*(\{.*?\})\s*<</LEARN>>", re.DOTALL)
 _PROFILE_TAG_RE = re.compile(r"<<PROFILE>>\s*(\{.*?\})\s*<</PROFILE>>", re.DOTALL)
 
+# Record 38 (owner strict rule): numbers in Arabic/Egyptian replies are
+# ALWAYS Western digits (123) — never Arabic-Indic digits (١٢٣). This is a
+# hard output rule applied in sanitize_output to every visible reply.
+_ARABIC_DIGIT_TABLE = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_ARABIC_DIGIT_RE = re.compile(r"[٠-٩۰-۹]")
+
+
+def normalize_digits(text: str) -> str:
+    """Record 38: convert Arabic-Indic digits (٠١٢٣… and ۰۱۲۳…) to Western
+    digits (0123…) — the owner's strict output rule for Arabic chat."""
+    s = str(text or "")
+    if _ARABIC_DIGIT_RE.search(s):
+        s = s.translate(_ARABIC_DIGIT_TABLE)
+    return s
+
+
+# Record 38 (owner correction protocol): when the user tells ZiMiL it got
+# something wrong, the mistake is recorded as a learnable lesson (root
+# cause + fix) and the reply must re-check itself — detect the signal here.
+_CORRECTION_PHRASES = (
+    "انت غلطان", "انت غلطت", "غلطتي", "غلطت", "قلت حاجه غلط", "قلت شيء غلط",
+    "قلت حاجة غلط", "ده غلط", "ده مش صح", "مش صح كده", "كده غلط", "فيه خطأ",
+    "فيه غلط", "صحح نفسك", "صحح خطأك", "صحح الخطأ", "اخطأت", "أخطأت",
+    "انت اخطأت", "انت أخطأت", "you're wrong", "you are wrong", "that's wrong",
+    "that is wrong", "you made a mistake", "correct yourself", "wrong answer",
+)
+
+
+def detect_user_correction(text: str) -> bool:
+    """Record 38: True when the user is telling ZiMiL it made a mistake."""
+    low = str(text or "").lower()
+    if not low:
+        return False
+    return any(p in low for p in _CORRECTION_PHRASES)
+
+
+# Record 38: a spelling correction ZiMiL is confident about (inferred from
+# context) travels as a hidden marker; the server lifts it into reply
+# metadata and the UI renders صح/غلط buttons under the message so the user
+# confirms or rejects the guess (confirmed guesses become dialect lessons).
+_CORRECTION_MARKER_RE = re.compile(r"\[\[CORRECTION:\s*(.+?)\s*=>\s*(.+?)\s*\]\]", re.DOTALL)
+
+
+def extract_correction_marker(text: str) -> tuple[str, dict[str, str] | None]:
+    """Remove a [[CORRECTION: wrong => right]] marker from visible text and
+    return (clean_text, {"wrong":…, "right":…} | None)."""
+    s = str(text or "")
+    m = _CORRECTION_MARKER_RE.search(s)
+    if not m:
+        return s, None
+    wrong = " ".join(m.group(1).split()).strip()[:80]
+    right = " ".join(m.group(2).split()).strip()[:80]
+    clean = (s[: m.start()] + s[m.end() :]).strip()
+    if not wrong or not right or wrong == right:
+        return clean, None
+    return clean, {"wrong": wrong, "right": right}
+
 def _extract_learn_items(text: str) -> list[dict[str, Any]]:
     """Extract structured <<LEARN>> JSON blocks safely without trusting malformed JSON."""
     from zimil.memory.router_memory import normalize_tags
@@ -186,7 +243,9 @@ def atomic_write_json(path: Path, data: Any) -> None:
 
 def sanitize_output(text: str) -> str:
     """Clean stray control bytes and ensure balanced fenced code blocks."""
-    cleaned = (text or "").replace("\r\n", "\n").replace("\x00", "")
+    # Record 38: Western digits only (123), even in Arabic/Egyptian replies.
+    cleaned = normalize_digits(text or "")
+    cleaned = cleaned.replace("\r\n", "\n").replace("\x00", "")
     # Strip internal <<LEARN>> and <<PROFILE>> metadata tags before displaying to the user.
     cleaned = _LEARN_TAG_RE.sub("", cleaned)
     cleaned = _PROFILE_TAG_RE.sub("", cleaned)

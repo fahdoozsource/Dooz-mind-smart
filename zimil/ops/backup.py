@@ -439,3 +439,106 @@ def drive_replace_version(memory: MemoryStore, file_id: str, timeout: int = 30) 
         "safety_upload_version": safety_upload.get("version"),
         "replaced": counts,
     }
+
+
+# ---------------------------------------------------------------------------
+# Record 38 (owner rule #17 replacement): isolated memory BRANCHES.
+# Pulling a Drive version must NOT touch the live server memory (the newest
+# copy stays byte-identical). The pulled payload is materialised into its
+# own MemoryStore database under data/memory_branches/<branch_id>/; the
+# server swaps its active memory to that store while the branch is open.
+# "Back to latest" swaps the main store back and DELETES the branch
+# directory entirely — as if the branch never existed.
+# ---------------------------------------------------------------------------
+_BRANCH_ID_RE = re.compile(r"^branch-\d{8}-\d{6}-[a-f0-9]{6}$")
+
+
+def memory_branches_dir(base_dir: Path | None = None) -> Path:
+    root = Path(base_dir).resolve() if base_dir is not None else config.DATA_DIR
+    return root / "memory_branches"
+
+
+def branch_dir_path(branch_id: str, base_dir: Path | None = None) -> Path:
+    clean = str(branch_id or "").strip()
+    if not _BRANCH_ID_RE.match(clean):
+        raise ValueError("معرّف فرع الذاكرة غير صالح.")
+    target = (memory_branches_dir(base_dir) / clean).resolve()
+    if target.parent != memory_branches_dir(base_dir).resolve():
+        raise ValueError("معرّف فرع الذاكرة غير صالح.")
+    return target
+
+
+def create_memory_branch(
+    payload: Any,
+    *,
+    name: str = "",
+    file_id: str = "",
+    version: Any = None,
+    base_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Materialise a downloaded Drive payload into an isolated branch store."""
+    branch_id = f"branch-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+    bdir = memory_branches_dir(base_dir) / branch_id
+    bdir.mkdir(parents=True, exist_ok=True)
+    db_path = bdir / "memory.sqlite3"
+    store = MemoryStore(db_path=db_path, md_log_path=bdir / "decisions_log.md")
+    counts = store.replace_memory(payload)
+    meta = {
+        "branch_id": branch_id,
+        "name": str(name or "")[:160],
+        "file_id": str(file_id or "")[:128],
+        "version": version,
+        "created_at": time.time(),
+        "counts": counts,
+    }
+    atomic_write_text(bdir / "meta.json", json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+    return {"ok": True, "branch_id": branch_id, "db_path": str(db_path), "dir": str(bdir), "meta": meta, "counts": counts}
+
+
+def list_memory_branches(base_dir: Path | None = None) -> list[dict[str, Any]]:
+    root = memory_branches_dir(base_dir)
+    out: list[dict[str, Any]] = []
+    if not root.exists():
+        return out
+    for d in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True):
+        if not d.is_dir() or not _BRANCH_ID_RE.match(d.name):
+            continue
+        meta: dict[str, Any] = {}
+        try:
+            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+        except Exception:
+            meta = {}
+        out.append({"branch_id": d.name, "dir": str(d), "db_path": str(d / "memory.sqlite3"), **(meta if isinstance(meta, dict) else {})})
+    return out
+
+
+def delete_memory_branch(branch_id: str, base_dir: Path | None = None) -> bool:
+    """Permanently erase a branch (files + meta) — as if it never existed."""
+    import shutil
+
+    target = branch_dir_path(branch_id, base_dir)
+    if not target.exists():
+        return False
+    shutil.rmtree(target, ignore_errors=True)
+    return not target.exists()
+
+
+def drive_open_branch(file_id: str, timeout: int = 30, base_dir: Path | None = None) -> dict[str, Any]:
+    """Record 38: download one Drive version into an ISOLATED branch store.
+    The live server memory is not modified in any way."""
+    clean = (file_id or "").strip()
+    if not _DRIVE_FILE_ID_RE.match(clean):
+        raise ValueError("معرّف نسخة Drive غير صالح.")
+    items = drive_list_backups(limit=50, timeout=timeout)
+    chosen = next((x for x in items if str(x.get("id") or "") == clean), None)
+    if chosen is None:
+        raise ValueError("النسخة المطلوبة مش موجودة في قائمة Drive الحالية — حدّث القائمة وجرّب تاني.")
+    _cid, payload = _drive_download_payload(clean, timeout=timeout)
+    created = create_memory_branch(
+        payload,
+        name=str(chosen.get("name") or ""),
+        file_id=clean,
+        version=chosen.get("version"),
+        base_dir=base_dir,
+    )
+    return {**created, "name": created["meta"]["name"], "version": created["meta"]["version"]}

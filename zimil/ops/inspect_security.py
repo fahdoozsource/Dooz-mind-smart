@@ -150,7 +150,103 @@ def run_self_inspect(root: Path | None = None) -> dict[str, Any]:
         "todo_sample": todo_items[:20],
         "largest_files": file_stats[:10],
         "verdict": verdict,
+        "workflow_steps": [
+            f"جمعت كل ملفات المشروع: {len(py_files)} بايثون + {len(other_files)} واجهة/نص = {len(py_files) + len(other_files)} ملف.",
+            "فحصت صياغة كل ملف بايثون سطراً بسطر (تجميع في الذاكرة — لا كتابة ملفات).",
+            "دوّرت على تعريفات عليا مكررة (نفس الاسم معرّف أكثر من مرة في نفس الملف/المشروع).",
+            "رشّحت الكود الميت: أسماء معرّفة ومفيش أي مرجع تاني ليها في المشروع كله.",
+            "عدّيت TODO/FIXME/XXX/HACK وطلّعت أكبر الملفات بالأسطر.",
+            "الخطوة الجاية اختيارية من زر «🧹 نظّف ورتّب»: بيشيل الكاش بس (انظر run_cleanup).",
+            "بحث الفيديو (video_research) بيتم بنفس أدوات زميل وبيظهر في نفس المكان ده عند تنفيذ أي بحث فيديو من الشات — نتائجه جزء من تقرير العمل الموثّق هنا.",
+        ],
         "note": "التحليل قراءة فقط — لا يُحذف أو يُعدّل أي شيء تلقائياً؛ أي تنظيف بقرار المالك.",
+    }
+
+
+_CACHE_DIR_NAMES = {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
+
+
+def _dir_size(p: Path) -> int:
+    total = 0
+    try:
+        for f in p.rglob("*"):
+            try:
+                if f.is_file():
+                    total += f.stat().st_size
+            except OSError:
+                continue
+    except Exception:
+        return 0
+    return total
+
+
+def run_cleanup(root: Path | None = None, *, apply: bool = False) -> dict[str, Any]:
+    """Record 38 (owner: «زر تعديل وتنظيف وتنسيق وترتيب بعد الفحص»):
+    safe cleanup plan over regenerable caches ONLY (__pycache__, .pytest_cache,
+    .ruff_cache, .mypy_cache, stray .pyc files). Source files are NEVER
+    touched automatically — dead-code/duplicate fixes stay owner decisions
+    reported by run_self_inspect. With apply=False this is a dry-run plan;
+    with apply=True the listed cache items are actually removed."""
+    import shutil
+
+    root = Path(root) if root else repo_root()
+    steps: list[dict[str, Any]] = []
+    total_bytes = 0
+    removed = 0
+
+    def _consider(path: Path, kind: str, size: int) -> None:
+        nonlocal total_bytes, removed
+        rel = str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
+        total_bytes += size
+        done = False
+        if apply:
+            try:
+                if kind == "dir":
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
+                done = not path.exists()
+                if done:
+                    removed += 1
+            except Exception:
+                done = False
+        steps.append({"action": kind, "path": rel, "bytes": size, "done": done})
+
+    for p in sorted(root.rglob("*")):
+        if ".git" in p.parts:
+            continue
+        try:
+            if p.is_dir() and p.name in _CACHE_DIR_NAMES:
+                _consider(p, "dir", _dir_size(p))
+            elif p.is_file() and p.suffix in (".pyc", ".pyo") and "__pycache__" not in p.parts:
+                try:
+                    _consider(p, "file", p.stat().st_size)
+                except OSError:
+                    continue
+        except Exception:
+            continue
+
+    steps_sorted = sorted(steps, key=lambda s: -int(s.get("bytes") or 0))
+    return {
+        "ok": True,
+        "apply": bool(apply),
+        "scanned_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "root": str(root),
+        "items_found": len(steps_sorted),
+        "bytes_found": total_bytes,
+        "removed_count": removed,
+        "steps": steps_sorted[:60],
+        "workflow_steps": [
+            "دوّرت على الكاش القابل لإعادة التوليد بس: __pycache__ و.pytest_cache و.ruff_cache وملفات .pyc الشاردة.",
+            "مفيش أي ملف مصدر (كود/واجهة/بيانات) بيتلمس أبداً — الكود الميت والمكررات تقرير للمالك بس.",
+            ("اتشال فعلياً: " + str(removed) + " عنصر واتحرر " + str(total_bytes) + " بايت.") if apply else "دي خطة بس (معاينة) — دوس «نظّف فعلياً» للإزالة. الكاش بيتولّد لوحده تاني من غير أثر.",
+        ],
+        "verdict": (
+            f"🧹 اتنظّف {removed} عنصر كاش واتحرر {total_bytes} بايت — المشروع أخف، وصفر كود اتلمس."
+            if apply and removed
+            else (f"لقيت {len(steps_sorted)} عنصر كاش ({total_bytes} بايت) جاهز للتنضيف — دوس «🧹 نظّف فعلياً»." if steps_sorted else "المشروع نضيف أصلاً: مفيش كاش متراكم.")
+        ),
+        "note": "التنظيف التلقائي للكاش فقط. حذف كود ميت أو تعديل مكررات يفضل بقرار المالك من تقرير الفحص الشامل.",
     }
 
 

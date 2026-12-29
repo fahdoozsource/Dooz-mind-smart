@@ -1554,11 +1554,21 @@ def _tool_video_research(args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
 
 
 def _tool_self_inspect(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    """Record 37: owner's full code inspection button (read-only)."""
+    """Record 37: owner's full code inspection button (read-only).
+    Record 38: args {cleanup:true, apply:false} → safe cache-cleanup plan
+    (apply=true actually removes regenerable caches only); with cleanup the
+    result bundles the inspection + the cleanup steps in one report."""
     if ctx.user_role != "owner":
         return {"ok": False, "error": "فحص كود زميل نفسه سطراً بسطر متاح للمالك فقط."}
-    from zimil.ops.inspect_security import run_self_inspect
+    from zimil.ops.inspect_security import run_cleanup, run_self_inspect
 
+    if bool(args.get("cleanup")):
+        report = run_self_inspect()
+        report["cleanup"] = run_cleanup(apply=bool(args.get("apply")))
+        report["workflow_steps"] = list(report.get("workflow_steps") or []) + [
+            "وبعد الفحص: خطة التنظيف الآمن جاهزة تحت مفتاح cleanup (الكاش بس، من غير لمس الكود)."
+        ]
+        return report
     return run_self_inspect()
 
 
@@ -1578,6 +1588,291 @@ def _tool_key_status(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     from zimil.providers.router_providers import key_pool_status
 
     return key_pool_status()
+
+
+def _tool_puzzle_solver(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 38: decompose a hard puzzle into typed pieces (unknowns,
+    constraints, strategy) so the reasoning model solves it systematically;
+    optionally checks a candidate answer arithmetically."""
+    from zimil.core.puzzle import break_puzzle
+
+    text = str(args.get("puzzle") or args.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "اكتب نص اللغز/المشكلة المطلوب تفكيكها."}
+    cand = args.get("candidate")
+    return break_puzzle(text, candidate=str(cand) if cand is not None else None)
+
+
+def _tool_ai_pattern_check(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 38: analyze writing for machine fingerprints (rhythm, filler
+    phrases, structure) with a naturalness score + concrete fixes. Analysis
+    only — the rewrite happens with the same meaning in human style."""
+    from zimil.core.style_check import analyze_ai_patterns
+
+    text = str(args.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "ابعته النص المطلوب تحليله."}
+    return analyze_ai_patterns(text)
+
+
+def _tool_voice_lab(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 38: Egyptian own-voice lab (owner only). Actions:
+    status (readiness + free phone path), prepare (validated wav+text pairs
+    into the training manifest), lexicon_add (word → pronunciation/meaning).
+    Actual model training stays owner-gated (needs review + GPU + licensed
+    data; never clones real people)."""
+    if ctx.user_role != "owner":
+        return {"ok": False, "error": "معمل الصوت المصري (صوت زميل الخاص) متاح للمالك فقط."}
+    from zimil.ops.voice_lab import add_lexicon_entry, prepare_manifest, voice_lab_status
+
+    action = str(args.get("action") or "status").strip().lower()
+    if action == "prepare":
+        pairs = args.get("pairs") if isinstance(args.get("pairs"), list) else []
+        return prepare_manifest(pairs)
+    if action == "lexicon_add":
+        return add_lexicon_entry(
+            str(args.get("word") or ""),
+            str(args.get("pronunciation") or ""),
+            str(args.get("meaning") or ""),
+        )
+    return voice_lab_status()
+
+
+def _parse_mcp_response(raw: str) -> dict[str, Any] | None:
+    """Parse a Firecrawl MCP HTTP response (plain JSON or SSE `data:` lines)."""
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    try:
+        data = json.loads(s)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        pass
+    last: dict[str, Any] | None = None
+    for line in s.splitlines():
+        line = line.strip()
+        if line.startswith("data:"):
+            payload = line[5:].strip()
+            if payload and payload != "[DONE]":
+                try:
+                    parsed = json.loads(payload)
+                    if isinstance(parsed, dict):
+                        last = parsed
+                except Exception:
+                    continue
+    return last
+
+
+def _firecrawl_mcp_call(tool_name: str, arguments: dict[str, Any], timeout: int = 60) -> dict[str, Any]:
+    """Record 38: call a Firecrawl MCP tool over streamable HTTP JSON-RPC
+    (endpoint https://mcp.firecrawl.dev/<key>/v2/mcp). Tries pool keys in
+    order; raises RuntimeError with a clear Arabic message on failure."""
+    from zimil.providers.router_providers import _env_keys
+
+    keys = _env_keys("FIRECRAWL_API_KEY")
+    if not keys:
+        raise RuntimeError("مفتاح FIRECRAWL_API_KEY مش مضبوط — ضيفه (أو _2) عشان MCP يشتغل، وبدونه أداة firecrawl_scrape العادية شغالة بالجلب النظيف.")
+    last_exc: Exception | None = None
+    for api_key in keys[:3]:
+        try:
+            req = urllib.request.Request(
+                f"https://mcp.firecrawl.dev/{api_key}/v2/mcp",
+                data=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": tool_name, "arguments": arguments},
+                    }
+                ).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json, text/event-stream",
+                    "Authorization": f"Bearer {api_key}",
+                    "User-Agent": f"ZimilDooZ/{config.APP_VERSION}",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+            parsed = _parse_mcp_response(raw)
+            if not parsed:
+                raise RuntimeError("رد MCP غير مقروء.")
+            if parsed.get("error"):
+                err = parsed["error"]
+                msg = err.get("message") if isinstance(err, dict) else str(err)
+                raise RuntimeError(f"خطأ MCP: {msg}")
+            result = parsed.get("result") if isinstance(parsed.get("result"), dict) else {}
+            texts: list[str] = []
+            for item in result.get("content") or []:
+                if isinstance(item, dict) and item.get("type") == "text" and item.get("text"):
+                    texts.append(str(item["text"]))
+            return {"ok": True, "tool": tool_name, "text": "\n".join(texts)[:30000], "structured": result.get("structuredContent") or {}}
+        except Exception as exc:  # try next pool key
+            last_exc = exc
+            continue
+    raise RuntimeError(f"تعذر الاتصال بـ Firecrawl MCP: {last_exc}")
+
+
+def _tool_firecrawl_mcp(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 38: Firecrawl via MCP (search/scrape/map) when a key exists;
+    falls back to a clear error pointing at the REST scrape tool."""
+    action = str(args.get("action") or "search").strip().lower()
+    try:
+        if action == "scrape":
+            url = str(args.get("url") or "").strip()
+            if not url.lower().startswith(("http://", "https://")):
+                return {"ok": False, "error": "اكتب رابط صفحة يبدأ بـ http/https."}
+            return _firecrawl_mcp_call("firecrawl_scrape", {"url": url, "formats": ["markdown"]})
+        if action == "map":
+            url = str(args.get("url") or "").strip()
+            if not url.lower().startswith(("http://", "https://")):
+                return {"ok": False, "error": "اكتب رابط موقع يبدأ بـ http/https."}
+            return _firecrawl_mcp_call("firecrawl_map", {"url": url, "limit": int(args.get("limit") or 50)})
+        query = str(args.get("query") or "").strip()
+        if not query:
+            return {"ok": False, "error": "اكتب استعلام البحث."}
+        return _firecrawl_mcp_call("firecrawl_search", {"query": query, "limit": int(args.get("limit") or 5)})
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "fallback_hint": "أداة firecrawl_scrape العادية (REST) متاحة دايماً بديلاً."}
+
+
+def _tool_faults_log(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Record 38 faults place: list/add faults and drive the approval-gated
+    fix flow (propose -> owner approve -> fixed). Self-fix never happens
+    without the owner's explicit approval of that specific fault."""
+    from zimil.ops import faults as _faults
+
+    action = str(args.get("action") or "list").strip() or "list"
+    if action == "list":
+        status = str(args.get("status") or "").strip() or None
+        return {"ok": True, "faults": _faults.grouped_faults(status=status)}
+    if action == "add":
+        rec = _faults.add_fault(
+            kind=str(args.get("kind") or "system"),
+            title=str(args.get("title") or ""),
+            cause=str(args.get("cause") or ""),
+            solution=str(args.get("solution") or ""),
+            problem_pct=args.get("problem_pct"),
+            benefit_pct=args.get("benefit_pct"),
+            method=str(args.get("method") or ""),
+            links=args.get("links"),
+            group=str(args.get("group") or ""),
+        )
+        return {"ok": True, "fault": rec}
+    fid = str(args.get("fault_id") or args.get("id") or "").strip()
+    if not fid:
+        return {"ok": False, "error": "لازم fault_id للعطل المطلوب."}
+    if action == "propose":
+        rec = _faults.propose_fix(
+            fid,
+            str(args.get("solution") or ""),
+            str(args.get("method") or ""),
+            args.get("links"),
+        )
+        return {"ok": rec is not None, "fault": rec, "error": None if rec else "العطل غير موجود أو مقفول أصلاً."}
+    if action in ("approve", "fixed", "dismiss"):
+        if ctx.user_role != "owner":
+            return {"ok": False, "error": "اعتماد الإصلاح وإغلاق العطل قرار المالك فقط — زميل يقترح والمالك يقرر."}
+        fn = {"approve": _faults.approve_fault, "fixed": _faults.mark_fixed, "dismiss": _faults.dismiss_fault}[action]
+        rec = fn(fid)
+        return {
+            "ok": rec is not None,
+            "fault": rec,
+            "error": None if rec else "تعذر: العطل غير موجود أو حالته لا تسمح بهذه الخطوة (الإصلاح يتطلب اعتماد المالك أولاً).",
+        }
+    return {"ok": False, "error": f"action غير معروف: {action}"}
+
+
+def _tool_camera_motion_video(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 38 free on-device video path: real camera motion (zoom/pan)
+    from a still image via ffmpeg zoompan — runs free on the phone/Termux.
+    Honest scope: motion-from-still (documentary style); heavy text-to-video
+    diffusion models need a GPU and stay with providers."""
+    import shutil
+    import subprocess
+    import time as _time
+
+    image_rel = str(args.get("image_path") or "").strip()
+    if not image_rel:
+        return {"ok": False, "error": "لازم image_path (مسار صورة في المشروع) — ولّد صورة الأول أو اختار واحدة موجودة."}
+    try:
+        src = _resolve_sandbox_path(image_rel)
+    except PermissionError as exc:
+        return {"ok": False, "error": str(exc)}
+    if not src.is_file() or src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        return {"ok": False, "error": "الصورة غير موجودة أو امتدادها غير مدعوم (png/jpg/webp)."}
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"ok": False, "error": "ffmpeg غير مثبّت على الجهاز — ثبّته مجاناً: في Termux اكتب pkg install ffmpeg ثم جرّب تاني."}
+
+    motion = str(args.get("motion") or "zoom_in").strip().lower()
+    try:
+        dur = max(2, min(15, int(args.get("duration_sec") or 5)))
+    except (TypeError, ValueError):
+        dur = 5
+    try:
+        width = max(320, min(1920, int(args.get("width") or 1280)))
+        height = max(240, min(1080, int(args.get("height") or 720)))
+    except (TypeError, ValueError):
+        width, height = 1280, 720
+    fps = 25
+    frames = dur * fps
+    step = 0.5 / frames
+    center_x = "iw/2-(iw/zoom/2)"
+    center_y = "ih/2-(ih/zoom/2)"
+    exprs = {
+        "zoom_in": (f"min(zoom+{step:.6f},1.5)", center_x, center_y),
+        "zoom_out": (f"max(1.5-{step:.6f}*on,1.0)", center_x, center_y),
+        "pan_left": ("1.4", f"(iw-iw/zoom)*(1-on/{frames})", center_y),
+        "pan_right": ("1.4", f"(iw-iw/zoom)*on/{frames}", center_y),
+        "pan_up": ("1.4", center_x, f"(ih-ih/zoom)*(1-on/{frames})"),
+        "pan_down": ("1.4", center_x, f"(ih-ih/zoom)*on/{frames}"),
+    }
+    if motion not in exprs:
+        return {"ok": False, "error": f"حركة غير معروفة: {motion} — المتاح: {', '.join(exprs)}."}
+    z_expr, x_expr, y_expr = exprs[motion]
+    vf = (
+        "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,"
+        f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps}"
+    )
+    if bool(args.get("fade", True)):
+        vf += f",fade=t=in:st=0:d=0.5,fade=t=out:st={max(0.0, dur - 0.5)}:d=0.5"
+    out_dir = config.get_generated_videos_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"zimil_motion_{int(_time.time())}.mp4"
+    cmd = [
+        ffmpeg, "-y", "-i", str(src),
+        "-vf", vf, "-t", str(dur),
+        "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+        str(out_path),
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "انتهت مهلة إنشاء الفيديو (180 ثانية)."}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"تعذر تشغيل ffmpeg: {exc}"}
+    if proc.returncode != 0 or not out_path.is_file() or out_path.stat().st_size == 0:
+        tail = ((proc.stderr or "").strip().splitlines() or ["ffmpeg error"])[-1][:300]
+        return {"ok": False, "error": f"فشل إنشاء الفيديو: {tail}"}
+    result: dict[str, Any] = {
+        "ok": True,
+        "video_path": str(out_path),
+        "motion": motion,
+        "duration_sec": dur,
+        "size": f"{width}x{height}",
+        "bytes": out_path.stat().st_size,
+        "note": "فيديو بحركة كاميرا حقيقية من صورة ثابتة — مجاني بالكامل على الجهاز (ffmpeg).",
+    }
+    try:
+        result["recipe"] = _record_media_recipe(
+            "camera_motion_video", f"{motion} from {src.name}", "ffmpeg zoompan (on-device)",
+            {"duration_sec": dur, "width": width, "height": height, "source_image": src.name},
+        )
+    except Exception:
+        pass
+    return result
 
 
 def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -1605,10 +1900,21 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     run_dir = runs_root / f"run_{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True, exist_ok=True)
 
+    # Record 38 hardening: sandbox code never inherits provider keys or
+    # tokens — it runs in its own temp dir with a scrubbed environment.
+    import os as _os
+
+    _sandbox_env = {
+        k: v
+        for k, v in _os.environ.items()
+        if not any(s in k.upper() for s in ("API_KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "_KEY", "CREDENTIAL"))
+    }
+    _sandbox_env["PYTHONDONTWRITEBYTECODE"] = "1"
+
     checks: list[dict[str, Any]] = []
     def _run_check(label: str, cmd: list[str], cwd: Path, *, timeout_sec: int = 20, blocking: bool = True) -> None:
         try:
-            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_sec)
+            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_sec, env=_sandbox_env)
             out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()[:600]
             checks.append({"tool": label, "ok": proc.returncode == 0, "blocking": blocking, "output": out or "OK"})
         except subprocess.TimeoutExpired:
@@ -2423,6 +2729,60 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             handler=_tool_key_status,
         )
     )
+    registry.register(
+        ToolDefinition(
+            name="puzzle_solver",
+            description="مفكّك ألغاز: بيحوّل أي لغز/مشكلة صعبة لقطع مرتّبة (النوع، الأرقام، القيود الصريحة، المجهولات، استراتيجية حل خطوة خطوة) عشان الحل يتم بتحليل منظم مش تخمين. ولو بعت candidate (إجابة مرشحة) بيتحقق منها حسابياً بأمان. المعاملات: puzzle (نص اللغز)، candidate اختياري.",
+            permission="read_only",
+            parameters={"puzzle": "نص اللغز أو المشكلة", "candidate": "إجابة مرشحة للتحقق (اختياري)"},
+            handler=_tool_puzzle_solver,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="ai_pattern_check",
+            description="محلّل بصمات الكتابة الآلية: بيحلّل أي نص (ردود، مسودات، برومبتات، ترجمات) من ناحية إيقاع الجمل وعبارات الحشو والبنية، ويرجع درجة طبيعية من 100 + إشارات مكتشفة + إصلاحات عملية بالعربي. للتحليل فقط — إعادة الصياغة بنفس المعنى بأسلوب بشري. المعاملات: text.",
+            permission="read_only",
+            parameters={"text": "النص المطلوب تحليله"},
+            handler=_tool_ai_pattern_check,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="voice_lab",
+            description="معمل الصوت المصري الخاص بزميل (للمالك فقط): status = جاهزية التشغيل المحلي (Piper + موديل) وخطة الطريق المجانية على الهاتف؛ prepare = تجهيز بيانات تدريب مرخّصة (wav + نص) في المانيفست؛ lexicon_add = إضافة كلمة مصرية (نطق + معنى) للمعجم. التدريب الكامل لبوابة مراجعة المالك ولا يقلّد أشخاصاً حقيقيين. المعاملات: action، pairs، word/pronunciation/meaning.",
+            permission="workspace_write",
+            parameters={"action": "status | prepare | lexicon_add", "pairs": "أزواج صوت/نص للتجهيز", "word": "الكلمة", "pronunciation": "النطق", "meaning": "المعنى"},
+            handler=_tool_voice_lab,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="firecrawl_mcp",
+            description="Firecrawl عبر بروتوكول MCP (بحث/قراءة عميقة/خريطة موقع) بمفتاح FIRECRAWL_API_KEY وبمكتبة مفاتيح متناوبة. من غير مفتاح بيرجع خطأ واضحاً وبيقترح أداة firecrawl_scrape العادية. المعاملات: action (search|scrape|map)، query، url، limit.",
+            permission="read_only",
+            parameters={"action": "search | scrape | map", "query": "استعلام البحث", "url": "رابط الصفحة/الموقع", "limit": "الحد الأقصى للنتائج"},
+            handler=_tool_firecrawl_mcp,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="faults_log",
+            description="مكان الأعطال المخصص (Record 38): list = كل أعطال النماذج/الأدوات/المهارات/النظام مجمّعة بالتشابه مع السبب والحل ونسبتي المشكلة والفائدة والطريقة والروابط؛ add = تسجيل عطل جديد؛ propose = زميل يقترح إصلاحاً (ينتظر اعتماد المالك)؛ approve/fixed/dismiss = للمالك فقط. الإصلاح الذاتي ممنوع قبل اعتماد المالك صراحةً. المعاملات: action، kind، title، cause، solution، problem_pct، benefit_pct، method، links، fault_id.",
+            permission="workspace_write",
+            parameters={"action": "list | add | propose | approve | fixed | dismiss", "kind": "model | tool | skill | system", "title": "عنوان العطل", "cause": "السبب", "solution": "الحل المقترح", "problem_pct": "نسبة المشكلة 0-100", "benefit_pct": "نسبة الفائدة 0-100", "method": "الطريقة", "links": "روابط داعمة", "fault_id": "معرّف العطل"},
+            handler=_tool_faults_log,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="camera_motion_video",
+            description="فيديو مجاني على الجهاز بحركة كاميرا حقيقية (زوم/بان) من صورة ثابتة عبر ffmpeg — بلا أي تكلفة وبلا خدمات خارجية (Record 38). مش توليد مشاهد جديدة بالذكاء الاصطناعي، ده تحريك كاميرا احترافي على صورة. محتاج ffmpeg مثبّت (Termux: pkg install ffmpeg). المعاملات: image_path، motion (zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down)، duration_sec، width/height، fade.",
+            permission="workspace_write",
+            parameters={"image_path": "مسار الصورة داخل المشروع", "motion": "zoom_in | zoom_out | pan_left | pan_right | pan_up | pan_down", "duration_sec": "المدة بالثواني (2-15)", "width": "العرض", "height": "الارتفاع", "fade": " fading في البداية والنهاية"},
+            handler=_tool_camera_motion_video,
+        )
+    )
 
 
 def _tool_github_pr_checks(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
@@ -2660,42 +3020,67 @@ def _tool_firecrawl_scrape(args: dict[str, Any], _ctx: ToolContext) -> dict[str,
     url = str(args.get("url") or "").strip()
     if not url.lower().startswith(("http://", "https://")):
         return {"ok": False, "error": "اكتب رابط صفحة ويب يبدأ بـ http/https."}
-    api_key = (os.environ.get("FIRECRAWL_API_KEY") or "").strip()
-    if not api_key:
-        try:
-            from zimil.providers.router_providers import _env_keys
+    # Record 38: key harmony — try the whole FIRECRAWL_API_KEY pool
+    # (base, _2, _3…) in order before giving up to the free fallback.
+    try:
+        from zimil.providers.router_providers import _env_keys
 
-            pool = _env_keys("FIRECRAWL_API_KEY")
-            api_key = pool[0] if pool else ""
-        except Exception:
-            api_key = ""
-    if api_key:
-        try:
-            req = urllib.request.Request(
-                "https://api.firecrawl.dev/v1/scrape",
-                data=json.dumps({"url": url, "formats": ["markdown"]}).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {api_key}",
-                    "User-Agent": f"ZimilDooZ/{config.APP_VERSION}",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=90) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            inner = data.get("data") if isinstance(data.get("data"), dict) else {}
-            markdown = str(inner.get("markdown") or data.get("markdown") or "")
-            if not markdown:
-                raise RuntimeError("Firecrawl رجّع صفحة فاضية.")
-            return {"ok": True, "url": url, "source": "firecrawl", "markdown": markdown[:30000]}
-        except Exception as exc:
-            return {"ok": False, "error": f"تعذر القراءة عبر Firecrawl: {exc}"}
+        pool = _env_keys("FIRECRAWL_API_KEY")
+    except Exception:
+        pool = []
+    if pool:
+        last_exc: Exception | None = None
+        for api_key in pool[:3]:
+            try:
+                req = urllib.request.Request(
+                    "https://api.firecrawl.dev/v1/scrape",
+                    data=json.dumps({"url": url, "formats": ["markdown"]}).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {api_key}",
+                        "User-Agent": f"ZimilDooZ/{config.APP_VERSION}",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=90) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                inner = data.get("data") if isinstance(data.get("data"), dict) else {}
+                markdown = str(inner.get("markdown") or data.get("markdown") or "")
+                if not markdown:
+                    raise RuntimeError("Firecrawl رجّع صفحة فاضية.")
+                return {"ok": True, "url": url, "source": "firecrawl", "markdown": markdown[:30000]}
+            except Exception as exc:
+                last_exc = exc
+                continue
+        return {"ok": False, "error": f"تعذر القراءة عبر Firecrawl (كل المفاتيح جرّبت): {last_exc}"}
     fallback = _tool_fetch_webpage_clean({"url": url}, _ctx)
     if isinstance(fallback, dict):
         fallback = dict(fallback)
         fallback["source"] = "builtin-clean-fetch"
         fallback["note"] = "FIRECRAWL_API_KEY مش مضبوط — اتستخدم الجلب النظيف المدمج المجاني. ضيف المفتاح (باقة مجانية) عشان القراءة الأعمق."
     return fallback
+
+
+def _record_media_recipe(kind: str, prompt: str, model: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Record 38: every successful generation leaves a recipe (prompt +
+    provider/model + params + timestamp) in data/generation_recipes.jsonl
+    so ZiMiL can reproduce/replay the same creation later and learn what
+    worked — without needing the user's memory of the exact wording."""
+    recipe = {
+        "kind": kind,
+        "prompt": str(prompt or "")[:500],
+        "model": str(model or ""),
+        "extra": extra or {},
+        "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    try:
+        path = Path(config.DATA_DIR) / "generation_recipes.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(recipe, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+    return recipe
 
 
 def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
@@ -2711,12 +3096,18 @@ def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
     try:
         res_img = generate_image_cloudflare(prompt_img, out_dir=config.get_generated_dir())
         url = str(res_img.get("url") or "")
+        _model = res_img.get("model") or config.CLOUDFLARE_IMAGE_MODEL
+        _recipe = _record_media_recipe(
+            "image", prompt_img, str(_model),
+            {"filename": res_img.get("filename") or "", "url": url},
+        )
         return {
             "ok": True,
             "url": url,
             "filename": res_img.get("filename") or "",
-            "model": res_img.get("model") or config.CLOUDFLARE_IMAGE_MODEL,
+            "model": _model,
             "markdown": f"![صورة مولّدة]({url})",
+            "recipe": _recipe,
         }
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
@@ -2733,5 +3124,13 @@ def _tool_generate_video(args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
     if _vid_cap and _media_today_count(config.get_generated_videos_dir(), r"zimil_(\d{10})_") >= _vid_cap:
         return {"ok": False, "error": f"وصلنا حد توليد الفيديو اليوم ({_vid_cap} فيديو) حمايةً للتوكن — جرّب بكرة، أو زوّد الحد من ZIMIL_VIDEO_DAILY_CAP."}
     dur = int(args.get("duration_sec") or 5)
-    return generate_video_storyboard(prompt_v, out_dir=config.get_generated_videos_dir(), duration_sec=dur)
+    _vres = generate_video_storyboard(prompt_v, out_dir=config.get_generated_videos_dir(), duration_sec=dur)
+    # Record 38: record the generation recipe so the same creation can be
+    # replayed/refined later from ZiMiL's own log.
+    try:
+        if isinstance(_vres, dict) and _vres.get("ok", True):
+            _vres = {**_vres, "recipe": _record_media_recipe("video", prompt_v, str(_vres.get("model") or "storyboard"), {"duration_sec": dur})}
+    except Exception:
+        pass
+    return _vres
 

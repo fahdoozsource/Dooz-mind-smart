@@ -746,6 +746,40 @@
         bubble.dataset.raw = content;
         row.appendChild(footer);
 
+        // Record 38: spelling-correction verdict bar (صح/غلط) — the user's
+        // rating teaches ZiMiL their dialect/spelling (server keeps it as a
+        // candidate lesson for the owner's audit).
+        if (role !== 'user' && meta && meta.correction && meta.correction.wrong && meta.correction.right) {
+          const corr = meta.correction;
+          const bar = document.createElement('div');
+          bar.className = 'zimil-correction-bar';
+          const lbl = document.createElement('span');
+          lbl.className = 'zcb-lbl';
+          lbl.textContent = `📝 لاحظت دي: «${corr.wrong}» — قصدك «${corr.right}»؟`;
+          bar.appendChild(lbl);
+          const mkCorrBtn = (txt, ok) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = ok ? 'zcb-ok' : 'zcb-no';
+            b.textContent = txt;
+            b.onclick = async () => {
+              bar.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+              lbl.textContent = ok ? '✅ تمام — حفظتها كتصحيح محتمل للمراجعة.' : '👍 ولا يهمك — اتجاهلتها.';
+              try {
+                await apiFetch('/api/corrections/feedback', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ wrong: corr.wrong, right: corr.right, confirmed: ok }),
+                });
+              } catch (_) {}
+            };
+            return b;
+          };
+          bar.appendChild(mkCorrBtn('صح ✓', true));
+          bar.appendChild(mkCorrBtn('غلط ✗', false));
+          row.appendChild(bar);
+        }
+
         // ZiMiL v2.4.2: sleek, non-intrusive post-reply check-in bar (distinctive Zimil UX)
         if (role !== 'user' && state.isOwner && String(content || '').trim().length > 15) {
           const checkin = document.createElement('div');

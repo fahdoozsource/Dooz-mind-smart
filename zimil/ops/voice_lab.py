@@ -1,0 +1,172 @@
+"""Record 38: Egyptian own-voice lab (phase 2 preparation, owner-gated).
+
+The honest free-on-phone path, split into what CAN run on the phone now and
+what needs owner review + bigger compute:
+- NOW (phone): collect a licensed training manifest (wav + transcript
+  pairs), build the Egyptian lexicon (word → pronunciation → meaning, from
+  real usage), and run a LOCAL Piper voice offline once a model file exists
+  in data/voice_lab/models/ (inference is light and phone-friendly).
+- REVIEW-GATED (not executed here): training/fine-tuning a brand-new voice
+  model needs a GPU-class machine and licensed recordings (never cloned
+  from real people). This module prepares everything and reports readiness;
+  the actual training run stays an explicit owner decision.
+
+Nothing here downloads media or voices from the internet on its own.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import time
+import wave
+from pathlib import Path
+from typing import Any
+
+from zimil.core import config
+from zimil.core.router_text_utils import atomic_write_json, atomic_write_text
+
+
+def voice_lab_dir(base_dir: Path | None = None) -> Path:
+    root = Path(base_dir).resolve() if base_dir is not None else config.DATA_DIR
+    return root / "voice_lab"
+
+
+def _models_dir(base: Path) -> Path:
+    return voice_lab_dir(base) / "models"
+
+
+def _manifest_path(base: Path) -> Path:
+    return voice_lab_dir(base) / "manifest.jsonl"
+
+
+def _lexicon_path(base: Path) -> Path:
+    return voice_lab_dir(base) / "lexicon.json"
+
+
+def _wav_seconds(path: Path) -> float:
+    try:
+        with wave.open(str(path), "rb") as wf:
+            frames = wf.getnframes()
+            rate = wf.getframerate() or 0
+            return round(frames / rate, 2) if rate else 0.0
+    except Exception:
+        return 0.0
+
+
+def _read_manifest(base: Path) -> list[dict[str, Any]]:
+    p = _manifest_path(base)
+    if not p.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    for ln in p.read_text(encoding="utf-8", errors="replace").splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            out.append(json.loads(ln))
+        except Exception:
+            continue
+    return out
+
+
+def _read_lexicon(base: Path) -> dict[str, Any]:
+    p = _lexicon_path(base)
+    if not p.exists():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
+    """Readiness report: piper binary, local model files, dataset size,
+    lexicon size, and the free phone path + the review-gated training plan."""
+    base = Path(base_dir).resolve() if base_dir is not None else config.DATA_DIR
+    models = sorted(_models_dir(base).glob("*.onnx")) if _models_dir(base).exists() else []
+    manifest = _read_manifest(base)
+    total_seconds = round(sum(float(m.get("seconds") or 0) for m in manifest), 1)
+    lexicon = _read_lexicon(base)
+    piper = shutil.which("piper")
+    readiness = (30 if piper else 0) + (35 if models else 0) + (20 if len(manifest) >= 50 else 8 if manifest else 0) + (15 if lexicon else 0)
+    steps = [
+        "1) على الهاتف دلوقتي: ثبّت Piper (محرك نطق محلي خفيف): pkg install -y piper-tts أو pip install piper-tts.",
+        "2) نزّل نموذج صوت عربي من piper voices (ملف .onnx + .onnx.json) وحطه في data/voice_lab/models/ — التشغيل المحلي بيشتغل فوراً.",
+        "3) اجمع بيانات مرخّصة فقط (تسجيلاتك أنت أو Common Voice العربي بترخيصه) عبر أداة voice_lab action=prepare (ملفات wav + النص المنطوق).",
+        "4) ابنِ المعجم المصري (action=lexicon_add): الكلمة + النطق + المعنى — زميل بيستخدمه في النطق الصحيح ولمّا يسمع كلمات جديدة.",
+        "5) بعد الاكتمال (مراجعة المالك أولاً): تدريب/ضبط نموذج صوت خاص بيحتاج جهاز GPU — الانضباط: ممنوع تقليد أي شخص حقيقي، وبيانات مرخّصة بس.",
+    ]
+    return {
+        "ok": True,
+        "piper_installed": bool(piper),
+        "piper_path": piper or "",
+        "local_models": [str(m.name) for m in models],
+        "manifest_pairs": len(manifest),
+        "manifest_audio_seconds": total_seconds,
+        "lexicon_words": len(lexicon),
+        "readiness_pct": int(readiness),
+        "workflow_steps": steps,
+        "verdict": (
+            "✅ جاهز للنطق المحلي بصوت النموذج الموجود (Piper على الهاتف)." if (piper and models)
+            else "التشغيل المحلي ناقصه خطوة أو اتنين (Piper و/أو ملف نموذج) — الخطوات بالأعلى."
+        ),
+        "note": "التدريب الكامل لصوت جديد خاص بيحتاج قرار المالك وبيانات مرخّصة وجهاز GPU — المعمل بيجهّز كل حاجة ومش بيقّلد أشخاص حقيقيين أبداً.",
+    }
+
+
+def prepare_manifest(pairs: list[dict[str, Any]], base_dir: Path | None = None) -> dict[str, Any]:
+    """Append validated {audio, text} pairs (wav files inside the lab dir)
+    to the training manifest. Paths outside voice_lab/ are refused."""
+    base = Path(base_dir).resolve() if base_dir is not None else config.DATA_DIR
+    lab = voice_lab_dir(base)
+    lab.mkdir(parents=True, exist_ok=True)
+    existing = _read_manifest(base)
+    seen = {str(m.get("audio") or "") for m in existing}
+    added = 0
+    skipped: list[str] = []
+    new_lines: list[str] = []
+    for pair in pairs or []:
+        if not isinstance(pair, dict):
+            continue
+        audio_rel = str(pair.get("audio") or "").strip()
+        text = str(pair.get("text") or "").strip()
+        if not audio_rel or not text:
+            skipped.append("pair ناقص صوت/نص")
+            continue
+        target = (lab / audio_rel).resolve()
+        if lab.resolve() not in target.parents and target != lab.resolve():
+            skipped.append(f"خارج المعمل: {audio_rel}")
+            continue
+        if not target.exists() or target.suffix.lower() != ".wav":
+            skipped.append(f"مش موجود أو مش wav: {audio_rel}")
+            continue
+        if audio_rel in seen:
+            skipped.append(f"مكرر: {audio_rel}")
+            continue
+        seen.add(audio_rel)
+        new_lines.append(json.dumps({"audio": audio_rel, "text": text[:500], "seconds": _wav_seconds(target), "added_at": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False))
+        added += 1
+    if new_lines:
+        mp = _manifest_path(base)
+        prev = mp.read_text(encoding="utf-8") if mp.exists() else ""
+        atomic_write_text(mp, prev + "\n".join(new_lines) + "\n")
+    return {"ok": True, "added": added, "skipped": skipped, "manifest_pairs": len(_read_manifest(base))}
+
+
+def add_lexicon_entry(word: str, pronunciation: str, meaning: str, base_dir: Path | None = None) -> dict[str, Any]:
+    """Add/update one Egyptian lexicon entry (word → pronunciation/meaning)."""
+    base = Path(base_dir).resolve() if base_dir is not None else config.DATA_DIR
+    w = str(word or "").strip()[:80]
+    if not w:
+        return {"ok": False, "error": "الكلمة مطلوبة."}
+    lex = _read_lexicon(base)
+    lex[w] = {
+        "pronunciation": str(pronunciation or "").strip()[:160],
+        "meaning": str(meaning or "").strip()[:240],
+        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    voice_lab_dir(base).mkdir(parents=True, exist_ok=True)
+    atomic_write_json(_lexicon_path(base), lex)
+    return {"ok": True, "word": w, "lexicon_words": len(lex)}

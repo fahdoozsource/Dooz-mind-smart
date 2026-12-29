@@ -2530,6 +2530,20 @@ def evaluate_lesson_quality(lesson: dict[str, Any], flags: list[str] | None = No
         "skill": "مهارة/وصفة", "architecture": "معمارية", "prompt": "توجيه جاهز",
         "security": "أمان", "tool": "أداة", "github": "GitHub",
     }
+    # Record 38: five-round strict audit (owner rule) — every lesson, even a
+    # verified one, is re-audited on each review for conflicts/staleness.
+    try:
+        from zimil.core.audit5 import five_round_audit
+
+        audit5 = five_round_audit(
+            str(lesson.get("kind") or "lesson"),
+            str(lesson.get("title") or ""),
+            f"{cause}\n{fix}\n{plain}".strip(),
+            created_at=float(lesson.get("created_at") or 0) or None,
+            sources=str(lesson.get("evidence") or ""),
+        )
+    except Exception:
+        audit5 = None
     return {
         "role": kind_labels.get(str(lesson.get("kind") or ""), str(lesson.get("kind") or "درس")),
         "importance_pct": importance,
@@ -2538,6 +2552,7 @@ def evaluate_lesson_quality(lesson: dict[str, Any], flags: list[str] | None = No
         "confidence_pct": int(conf),
         "problems": problems,
         "recommendation": recommendation,
+        "five_rounds": audit5,
     }
 
 
@@ -3005,6 +3020,24 @@ class ModelRouter:
             "اشرح للمستخدم باختصار وبوضوح كل خطوة عملتها — إيه الخطوة، عملت فيها إيه، "
             "وإيه اللي لقيته أو عدّلته — ثم اختم بردّك النهائي. اختصر الشرح على الخطوات "
             "المهمة فعلاً ولا تكرر نفسك، وفي الأسئلة البسيطة رد مباشرة من غير شرح خطوات."
+        )
+        # Record 38 (owner correction protocol, strict seed 24): if the user
+        # says ZiMiL got something wrong — apologize intelligently, re-check
+        # the whole task in five quick rounds, fix, and learn the root cause.
+        # Spelling: only when clearly confident from context, leave ONE hidden
+        # marker [[CORRECTION: wrong => right]] at the very end; the server
+        # turns it into صح/غلط buttons under the message.
+        sections.append(
+            "بروتوكول التصحيح (قاعدة صارمة من المالك): لو المستخدم قالك إنك غلطت أو اتلغبطت في حاجة "
+            "(كتابة أو أمر أو صوت): اعتذر بذكاء وباختصار من غير تملّق، وبعدين راجع المهمة كلها من الأول "
+            "في خمس جولات سريعة (فهم صح؟ مدخلات ناقصة؟ خطوات فيها خطأ؟ ناتج ناقص؟ آثار جانبية؟)، "
+            "وارجع بالمهمة مصححة كاملة، ووضّح بإيجاز ليه الخطأ حصل وإيه اللي اتعمل عشان ميحصلش تاني — "
+            "واحفظ السبب والحل كدرس عبر أداة الحفظ لو الأدوات متاحة. "
+            "ولو لاحظت في كلام المستخدم غلطة إملائية واضحة ومتأكد من قصده من السياق والدردشة كلها، "
+            "اكتب في آخر ردك بسطر مستقل العلامة المخفية: [[CORRECTION: الكلمة الغلط => الكلمة الصح]] "
+            "(واحدة بس، وبدون أي شرح حوالينها) — والسيرفر هيعرضها للمستخدم كزري «صح/غلط». "
+            "متخمنش أبداً في اللهجات المقصودة (مثلاً: عاوز/دلوقتي/إزيك دي لهجة مصرية صح مش غلطات). "
+            "الأرقام دايماً إنجليزية 123 مش ١٢٣ في كل رد."
         )
         try:
             from zimil.providers.providers_extra import active_skills_prompt_snippet

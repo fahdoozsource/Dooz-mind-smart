@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import base64
 import json
+import os
 import re
 import sys
 import time
@@ -562,6 +563,14 @@ def _zimil_drive_health_check(app_state: Any) -> None:
             return
         health = _bk.drive_health_status()
         if not health.get("due"):
+            # Record 38: sync is healthy again — any pending drive_health
+            # alerts resolve themselves immediately (and never re-fire).
+            try:
+                for _x in app_state.notify.list_items(pending_only=True, limit=20):
+                    if str(_x.get("kind") or "") == "drive_health":
+                        app_state.notify.resolve(int(_x["id"]))
+            except Exception:
+                pass
             return
         # Confirm against Drive itself before alarming (local meta can be
         # missing on a fresh server): a recent newest file means healthy.
@@ -583,6 +592,13 @@ def _zimil_drive_health_check(app_state: Any) -> None:
                 _bk.record_drive_upload(
                     {"uploaded_at": newest_ts, "name": items[0].get("name") or "", "version": items[0].get("version")}
                 )
+                # Record 38: Drive itself is fresh — clear stale alerts.
+                try:
+                    for _x in app_state.notify.list_items(pending_only=True, limit=20):
+                        if str(_x.get("kind") or "") == "drive_health":
+                            app_state.notify.resolve(int(_x["id"]))
+                except Exception:
+                    pass
                 return
         pending = app_state.notify.list_items(pending_only=True, limit=20)
         if any(str(x.get("kind") or "") == "drive_health" for x in pending):
@@ -660,6 +676,47 @@ _KEY_WARNING_TEXT = (
     "وبما إن المفتاح اتكتب هنا، الأأمن إنك تدوّره (تغيّره) عند مزوّده، وبعدين تحطه في الإعدادات عندي. "
     "لو كان ده مجرد مثال أو تجربة فتجاهل التنبيه."
 )
+
+
+def _record_user_correction(app_state: Any, uid: str, prompt: str) -> bool:
+    """Record 38 (owner correction protocol, strict seed 24): when a user
+    tells ZiMiL it made a mistake, save it as a learnable candidate lesson
+    (root cause to be filled by the audit rounds, fix = the five-round
+    recheck protocol). Never raises — a failed save must not break chat."""
+    try:
+        from zimil.core.router_text_utils import detect_user_correction
+
+        if not detect_user_correction(prompt or ""):
+            return False
+        snippet = " ".join(str(prompt or "").split())[:120]
+        return bool(
+            app_state.memory.save_lesson(
+                kind="bug",
+                title=f"بلاغ خطأ من مستخدم: {snippet[:70]}",
+                root_cause="المستخدم بلّغ أن زميل أخطأ في مهمة سابقة (Record 38 correction protocol). السبب الجذري يُحدد بالمراجعة الخماسية.",
+                fix="اعتذار ذكي مختصر + مراجعة المهمة كلها في خمس جولات (فهم/مدخلات/خطوات/ناتج/آثار جانبية) + تصحيح كامل + حفظ السبب والحل عشان الخطأ ميحصلش تاني.",
+                status="candidate",
+                source_model="user-correction",
+                evidence=f"chat-correction:{uid}"[:240],
+                tags="correction,learning",
+            )
+        )
+    except Exception:
+        return False
+
+
+def _lift_correction_marker(res: dict[str, Any]) -> dict[str, Any]:
+    """Record 38: pull a hidden [[CORRECTION: …]] marker out of a reply into
+    res['correction'] so the UI can show صح/غلط buttons under the message."""
+    try:
+        from zimil.core.router_text_utils import extract_correction_marker
+
+        clean, corr = extract_correction_marker(str(res.get("reply") or ""))
+        if corr:
+            return {**res, "reply": clean, "correction": corr}
+    except Exception:
+        pass
+    return res
 
 
 def _redact_pasted_secrets(text: str) -> tuple[str, int]:
@@ -874,6 +931,14 @@ class DoozAppState:
             self.runtime_cfg = RuntimeConfigStore()
             self.backups_dir = config.get_backups_dir()
 
+        # Record 38: main (latest) memory identity + isolated-branch state.
+        # Opening a Drive branch swaps ONLY the lessons memory store; the
+        # main sqlite file is never touched while a branch is active.
+        self._main_memory_db = self.memory.db_path
+        self._main_md_log = self.memory.md_log_path
+        self.active_branch: dict[str, Any] | None = None
+        self._branch_state_path = Path(self.memory.db_path).parent / "active_branch.json"
+
         # Record 17 (the owner's 1-year rule): sweep registered USER accounts that
         # have been inactive for over a year (auth rows + chats + profile data).
         # The owner account is never purged. Silent on any failure.
@@ -985,6 +1050,12 @@ class DoozAppState:
                 threading.Thread(target=_zimil_security_watch, args=(self,), daemon=True).start()
         except Exception:
             pass
+        # Record 38: if a Drive branch was left open across a restart,
+        # re-activate it (the main/latest memory file stayed untouched).
+        try:
+            self.restore_saved_branch()
+        except Exception:
+            pass
         self.started_at = time.time()
 
     def build_health_payload(self) -> dict[str, Any]:
@@ -1003,6 +1074,7 @@ class DoozAppState:
             "github_username": cfg.get("github_username") or config.get_github_username(),
             "tts_configured": bool((providers.get("gemini") or {}).get("configured")),
             "lessons": mem_stats["lessons"],
+            "active_branch": getattr(self, "active_branch", None),
             "verified_lessons": mem_stats["verified"],
             "pending_lessons": mem_stats["candidates"],
             "stale_lessons": mem_stats["stale_count"],
@@ -1052,6 +1124,76 @@ class DoozAppState:
             return False
         ev.set()
         return True
+
+    # -- Record 38: isolated memory branches (Drive pull without touching
+    #    the live server memory; close = swap back + erase the branch). ----
+    def _swap_memory(self, store: Any) -> None:
+        self.memory = store
+        try:
+            self.router.memory = store
+        except Exception:
+            pass
+        try:
+            store.rules_store = self.rules
+            store.notify_store = self.notify
+        except Exception:
+            pass
+
+    def open_memory_branch(self, branch: dict[str, Any]) -> None:
+        db_path = Path(str(branch.get("db_path") or ""))
+        store = MemoryStore(db_path=db_path, md_log_path=db_path.parent / "decisions_log.md")
+        self._swap_memory(store)
+        self.active_branch = {
+            "branch_id": str(branch.get("branch_id") or ""),
+            "name": str(branch.get("name") or (branch.get("meta") or {}).get("name") or ""),
+            "version": branch.get("version", (branch.get("meta") or {}).get("version")),
+            "file_id": str(branch.get("file_id") or (branch.get("meta") or {}).get("file_id") or ""),
+            "opened_at": time.time(),
+        }
+        try:
+            self._branch_state_path.write_text(
+                json.dumps(self.active_branch, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        except Exception:
+            pass
+
+    def restore_saved_branch(self) -> bool:
+        """Re-activate a persisted branch after a restart (main stays intact)."""
+        try:
+            if not self._branch_state_path.exists():
+                return False
+            info = json.loads(self._branch_state_path.read_text(encoding="utf-8"))
+            bid = str(info.get("branch_id") or "")
+            from zimil.ops.backup import branch_dir_path
+
+            db_path = branch_dir_path(bid, Path(self._main_memory_db).parent) / "memory.sqlite3"
+            if not db_path.exists():
+                return False
+            self.open_memory_branch({"branch_id": bid, "db_path": str(db_path), **info})
+            return True
+        except Exception:
+            return False
+
+    def close_memory_branch(self) -> dict[str, Any]:
+        """Back to latest: swap the main store back and erase the branch."""
+        info = dict(self.active_branch or {})
+        bid = str(info.get("branch_id") or "")
+        main_store = MemoryStore(db_path=self._main_memory_db, md_log_path=self._main_md_log)
+        self._swap_memory(main_store)
+        self.active_branch = None
+        try:
+            self._branch_state_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        deleted = False
+        if bid:
+            try:
+                from zimil.ops.backup import delete_memory_branch
+
+                deleted = bool(delete_memory_branch(bid, Path(self._main_memory_db).parent))
+            except Exception:
+                deleted = False
+        return {"ok": True, "closed_branch": bid, "branch_deleted": deleted, **info}
 
     def tool_context(
         self,
@@ -1151,6 +1293,9 @@ def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
     for key in ("agents", "confidence", "confirm_needed", "selftest", "profile_learned", "learning_nudge"):
         if res.get(key) is not None:
             meta[key] = res[key]
+    # Record 38: spelling-correction offer (صح/غلط buttons in the UI).
+    if isinstance(res.get("correction"), dict) and res["correction"].get("wrong"):
+        meta["correction"] = res["correction"]
     return meta
 
 
@@ -1614,6 +1759,36 @@ def make_handler(app_state: DoozAppState):
                     self._send_bytes(asset_path.read_bytes(), ctype)
                 else:
                     self._send_json({"error": f"{path} missing"}, 404)
+                return
+
+            # Record 38 (owner strict rule 20): the app download link ALWAYS
+            # resolves to the newest published build — an env override
+            # (ZIMIL_APP_DOWNLOAD_URL, e.g. a store/platform listing) wins,
+            # otherwise GitHub's stable "latest release" asset URL is used,
+            # so every surface/link updates itself with each new release.
+            if path == "/api/app/download":
+                _apk_url = (
+                    (os.environ.get("ZIMIL_APP_DOWNLOAD_URL") or os.environ.get("ZIMIL_APK_URL") or "").strip()
+                    or "https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest/download/ZiMiL.apk"
+                )
+                self.send_response(302)
+                self.send_header("Location", _apk_url)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+
+            if path == "/api/app/version":
+                self._send_json(
+                    {
+                        "version": config.APP_VERSION,
+                        "download_url": "/api/app/download",
+                        "update_url": (
+                            (os.environ.get("ZIMIL_APP_DOWNLOAD_URL") or os.environ.get("ZIMIL_APK_URL") or "").strip()
+                            or "https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest/download/ZiMiL.apk"
+                        ),
+                        "note": "الرابط ده بيودّي دايماً لأحدث نسخة منشورة — يتحدث ذاتياً مع كل إصدار (قاعدة صارمة 20).",
+                    }
+                )
                 return
 
             if path == "/health/mind":
@@ -3571,6 +3746,36 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
+            # Record 38: user verdict (صح/غلط) on a suggested spelling
+            # correction. Confirmed corrections become candidate dialect
+            # lessons (owner-auditable); rejections are simply dropped.
+            if path == "/api/corrections/feedback":
+                wrong = " ".join(str(body.get("wrong") or "").split())[:80]
+                right = " ".join(str(body.get("right") or "").split())[:80]
+                confirmed = bool(body.get("confirmed"))
+                if not wrong or not right or wrong == right:
+                    self._send_json({"ok": False, "error": "بيانات التصحيح ناقصة."}, 400)
+                    return
+                saved = False
+                if confirmed:
+                    try:
+                        saved = bool(
+                            app_state.memory.save_lesson(
+                                kind="knowledge",
+                                title=f"تصحيح لغوي مؤكد: «{wrong}» ← «{right}»",
+                                root_cause=f"المستخدم أكّد أن قصده «{right}» من السياق، لا «{wrong}» (Record 38).",
+                                fix=f"افهم «{wrong}» في سياق مشابه على إنها «{right}» — مع الانتباه إن اللهجات المقصودة (عاوز/دلوقتي) ليست أخطاء.",
+                                status="candidate",
+                                source_model="user-correction-feedback",
+                                evidence=f"correction-feedback:{uid}"[:240],
+                                tags="dialect,spelling",
+                            )
+                        )
+                    except Exception:
+                        saved = False
+                self._send_json({"ok": True, "saved": saved})
+                return
+
             if path == "/api/memory/audit":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "فحص المِستر متاح للمالك فقط."}, 403)
@@ -3718,6 +3923,62 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 except Exception as exc:
                     self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            # Record 38 (owner rule #17 replacement): open ONE Drive version
+            # as an ISOLATED memory branch. The live/latest server memory is
+            # never modified — closing the branch erases it completely.
+            if path == "/api/backups/drive/open-version":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                if getattr(app_state, "active_branch", None):
+                    self._send_json({"ok": False, "error": "فيه فرع مفتوح دلوقتي — ارجع للأحدث الأول (الفرع بيتمسح) وبعدين افتح غيره."}, 409)
+                    return
+                fid = str(body.get("file_id") or "").strip()
+                try:
+                    res = backup.drive_open_branch(fid, base_dir=Path(app_state._main_memory_db).parent)
+                    app_state.open_memory_branch(res)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "branch": app_state.active_branch,
+                            "counts": res.get("counts") or {},
+                            "stats": app_state.memory.stats(),
+                            "note": "النسخة الأحدث على السيرفر كما هي لم تتغير — أنت دلوقتي على الفرع المعزول. «ارجع للأحدث» هيمسح الفرع نهائياً.",
+                        }
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            if path == "/api/backups/drive/branch/close":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                if not getattr(app_state, "active_branch", None):
+                    self._send_json({"ok": False, "error": "مفيش فرع مفتوح — إحنا أصلاً على أحدث نسخة."}, 409)
+                    return
+                try:
+                    res = app_state.close_memory_branch()
+                    self._send_json({**res, "stats": app_state.memory.stats()})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
+                return
+
+            if path == "/api/backups/drive/branches":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                self._send_json(
+                    {
+                        "ok": True,
+                        "active_branch": getattr(app_state, "active_branch", None),
+                        "branches": backup.list_memory_branches(Path(app_state._main_memory_db).parent),
+                    }
+                )
                 return
 
             if path == "/api/tools/toggle":
@@ -4970,6 +5231,56 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(run_self_inspect())
                 return
 
+            # Record 38: safe cleanup after inspection (regenerable caches
+            # only; source files are never touched automatically).
+            if path == "/api/faults":
+                # Record 38 faults place (owner-only): grouped by similar
+                # use; a fix proceeds ONLY after the owner's approval here.
+                if not is_owner:
+                    self._send_json({"error": "مكان الأعطال متاح للمالك فقط."}, 403)
+                    return
+                from zimil.ops import faults as _faults
+
+                _faction = str(body.get("action") or "list")
+                if _faction == "list":
+                    self._send_json(_faults.grouped_faults(status=str(body.get("status") or "") or None))
+                elif _faction == "add":
+                    self._send_json({"ok": True, "fault": _faults.add_fault(
+                        kind=str(body.get("kind") or "system"),
+                        title=str(body.get("title") or ""),
+                        cause=str(body.get("cause") or ""),
+                        solution=str(body.get("solution") or ""),
+                        problem_pct=body.get("problem_pct"),
+                        benefit_pct=body.get("benefit_pct"),
+                        method=str(body.get("method") or ""),
+                        links=body.get("links"),
+                        group=str(body.get("group") or ""),
+                    )})
+                elif _faction == "propose":
+                    _rec = _faults.propose_fix(str(body.get("fault_id") or ""), str(body.get("solution") or ""), str(body.get("method") or ""), body.get("links"))
+                    self._send_json({"ok": _rec is not None, "fault": _rec}, 200 if _rec else 404)
+                elif _faction == "approve":
+                    _rec = _faults.approve_fault(str(body.get("fault_id") or ""))
+                    self._send_json({"ok": _rec is not None, "fault": _rec}, 200 if _rec else 409)
+                elif _faction == "fixed":
+                    _rec = _faults.mark_fixed(str(body.get("fault_id") or ""))
+                    self._send_json({"ok": _rec is not None, "fault": _rec}, 200 if _rec else 409)
+                elif _faction == "dismiss":
+                    _rec = _faults.dismiss_fault(str(body.get("fault_id") or ""))
+                    self._send_json({"ok": _rec is not None, "fault": _rec}, 200 if _rec else 404)
+                else:
+                    self._send_json({"error": f"action غير معروف: {_faction}"}, 400)
+                return
+
+            if path == "/api/self-inspect/cleanup":
+                if not is_owner:
+                    self._send_json({"error": "تنظيف زميل نفسه متاح للمالك فقط."}, 403)
+                    return
+                from zimil.ops.inspect_security import run_cleanup
+
+                self._send_json(run_cleanup(apply=bool(body.get("apply", True))))
+                return
+
             if path == "/api/security/scan":
                 if not is_owner:
                     self._send_json({"error": "الفحص الأمني متاح للمالك فقط."}, 403)
@@ -4996,6 +5307,9 @@ def make_handler(app_state: DoozAppState):
                 # Record 37 (owner rule 18): hide any pasted key/token BEFORE
                 # storage/routing; the reply carries an immediate warning.
                 prompt, _secrets_found = _redact_pasted_secrets(prompt)
+                # Record 38: a user correction is a learnable lesson — record
+                # it (candidate, owner-auditable) before routing the reply.
+                _record_user_correction(app_state, uid, prompt)
                 if not prompt:
                     self._send_json({"error": "الرسالة فارغة."}, 400)
                     return
@@ -5062,6 +5376,7 @@ def make_handler(app_state: DoozAppState):
                         res = app_state.router.generate(window, prompt, ctx)
                         if _secrets_found:
                             res = {**res, "reply": (res.get("reply") or "") + _KEY_WARNING_TEXT}
+                        res = _lift_correction_marker(res)
                         meta = _meta_from_result(res)
                         app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
                         app_state.checkpoints.clear(chat_id)
@@ -5126,6 +5441,7 @@ def make_handler(app_state: DoozAppState):
                     res = app_state.router.generate(window, prompt, ctx, event_cb=_emit2)
                     if _secrets_found:
                         res = {**res, "reply": (res.get("reply") or "") + _KEY_WARNING_TEXT}
+                    res = _lift_correction_marker(res)
                     meta = _meta_from_result(res)
                     # Record 32c/32d: persist BEFORE streaming so a net cut never
                     # loses a finished answer; emit voice segments in sync with

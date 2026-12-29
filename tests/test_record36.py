@@ -231,7 +231,7 @@ class TestMediaCapsAndFirecrawl36(unittest.TestCase):
 
         reg = ToolRegistry(); register_builtin_tools(reg)
         names = [(x.get("name") if isinstance(x, dict) else x.name) for x in reg.list_tools()]
-        self.assertEqual(len(names), 46)
+        self.assertEqual(len(names), 52)
         self.assertIn("firecrawl_scrape", names)
 
 
@@ -241,16 +241,16 @@ class TestWiringAndSweep36(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 19)
+            self.assertEqual(rules.ensure_defaults(), 24)  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             titles = [r.get("title") or "" for r in rules.list_rules()]
-            self.assertTrue(any("سحب من Drive" in t for t in titles))
+            self.assertTrue(any("فرعاً معزولاً" in t for t in titles))  # 38: rule 17 replaced by branch model
 
     def test_backend_and_ui_wiring(self) -> None:
         web = Path("web_app.py").read_text(encoding="utf-8")
         for needle in ("/api/backups/drive/replace-version", "_zimil_drive_health_check", "drive_health"):
             self.assertIn(needle, web)
         v2 = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
-        for needle in ("data-zdrivever", "data-znotdrive", "data-zmemverify", "بصمة صوتك بتتجهز", "replace-version"):
+        for needle in ("data-zdrivever", "data-znotdrive", "data-zmemverify", "بصمة صوتك بتتجهز", "open-version"):  # 38: branch pull
             self.assertIn(needle, v2)
         self.assertIn("state.isOwner) ? vpSamples.map", v2)
         app = Path("ui/app.js").read_text(encoding="utf-8")
