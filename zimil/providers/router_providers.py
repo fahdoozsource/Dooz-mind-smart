@@ -42,6 +42,12 @@ _PROVIDER_ENV_BASES = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
+    # Record 38 (owner key audit): Mistral/Cohere/Cloudflare/Firecrawl pools
+    # join the organizer too (base + _2 + _3…, masked, never shown raw).
+    "mistral": "MISTRAL_API_KEY",
+    "cohere": "COHERE_API_KEY",
+    "cloudflare": "CLOUDFLARE_API_TOKEN",
+    "firecrawl": "FIRECRAWL_API_KEY",
 }
 
 

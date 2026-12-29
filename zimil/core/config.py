@@ -22,7 +22,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.7.5"
+APP_VERSION = "2.7.6"
 
 # Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
 BRAND_THEME = {
@@ -192,6 +192,24 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "label": "Nemotron 3 Ultra (:free)",
         "tier": "deep",
         "description": "نموذج عميق مجاني عبر OpenRouter (:free)",
+    },
+    # Record 38 (owner asked for the newest free coding minds): the strongest
+    # legitimate free coding models reachable with the existing OpenRouter
+    # key — Qwen3-Coder free + DeepSeek Reasoner free. (Claude models have no
+    # legitimate unlimited free tier; these are the free ceiling.)
+    {
+        "id": "qwen/qwen3-coder:free",
+        "provider": "openrouter",
+        "label": "Qwen3 Coder (:free)",
+        "tier": "deep",
+        "description": "أقوى موديل كود مجاني عبر OpenRouter (:free) — بديل قوي لأي نموذج كود مدفوع",
+    },
+    {
+        "id": "deepseek/deepseek-reasoner:free",
+        "provider": "openrouter",
+        "label": "DeepSeek Reasoner (:free)",
+        "tier": "deep",
+        "description": "استدلال عميق مجاني عبر OpenRouter (:free)",
     },
     # Record 36: direct DeepSeek + Mistral/Cohere strongholds + OpenRouter flagships
     {
@@ -424,10 +442,22 @@ def get_default_github_repo() -> str:
     return (os.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
 
 
+def _first_env_key(base: str) -> str:
+    """Record 38: first live key from a provider pool (base, _2, _3…)."""
+    for suffix in ("", "_2", "_3", "_4", "_5"):
+        raw = (os.environ.get(base + suffix) or "").strip()
+        for part in raw.split(","):
+            k = part.strip()
+            if k:
+                return k
+    return ""
+
+
 def get_cloudflare_config() -> dict[str, str]:
     return {
-        "account_id": (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip(),
-        "api_token": (os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip(),
+        "account_id": _first_env_key("CLOUDFLARE_ACCOUNT_ID") or (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip(),
+        # Record 38: Cloudflare token pool (CLOUDFLARE_API_TOKEN + _2…).
+        "api_token": _first_env_key("CLOUDFLARE_API_TOKEN"),
     }
 
 

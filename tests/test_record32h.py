@@ -220,7 +220,7 @@ class TestCommands32h(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 19)
+            self.assertEqual(rules.ensure_defaults(), 24)  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             seeded = rules.list_rules()
             books = [r for r in seeded if "عقل الكتب" in (r.get("title") or "")]
             self.assertEqual(len(books), 1)
@@ -237,7 +237,7 @@ class TestRegistryTools32h(unittest.TestCase):
         names = {t["name"] for t in build_default_registry().list_tools()}
         for tool in ("research_books", "knowledge_coverage", "offline_stt_status", "hunter_draft"):
             self.assertIn(tool, names)
-        self.assertEqual(len(names), 46)  # 36: +firecrawl_scrape
+        self.assertEqual(len(names), 52)  # 36: +firecrawl_scrape
 
 
 if __name__ == "__main__":

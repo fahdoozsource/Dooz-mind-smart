@@ -69,7 +69,7 @@ class TestRuleAudit35(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 19)
+            self.assertEqual(rules.ensure_defaults(), 24)  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("جسر التطوير" in t for t in titles))
 
@@ -160,7 +160,7 @@ class TestDriveAndPromptWiring35(unittest.TestCase):
         self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)  # 36: versions list button
         v2 = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
         for needle in ("data-znotvoice2", "data-zruleaudit", "data-zrulereaffirm",
-                       "قديم — الأرشيف الموثّق", "جديد — لسه واصل", "replace-version"):
+                       "قديم — الأرشيف الموثّق", "جديد — لسه واصل", "open-version"):  # 38: branch pull (backend replace route kept)
             self.assertIn(needle, v2)
 
     def test_prompt_lives_on_drive_not_repo(self) -> None:
