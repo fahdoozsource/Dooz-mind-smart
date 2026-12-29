@@ -402,6 +402,22 @@ def _seed_master_knowledge(memory) -> int:
     return saved
 
 
+def _zimil_platform_key_status(headers) -> str:
+    """Record 41: ZiMiL as its own platform. External platforms (chatbots,
+    automations, other apps) connect with ZiMiL's OWN platform key
+    (env ZIMIL_API_KEY) exactly like they connect to Gemini/OpenAI —
+    Authorization: Bearer <key> or X-API-Key. Returns ok/not_configured/bad.
+    The key value is never logged or echoed."""
+    import hmac as _hmac
+
+    configured = (os.environ.get("ZIMIL_API_KEY") or "").strip()
+    if not configured:
+        return "not_configured"
+    auth = str(headers.get("Authorization") or "")
+    given = auth[7:].strip() if auth.lower().startswith("bearer ") else str(headers.get("X-API-Key") or "").strip()
+    return "ok" if given and _hmac.compare_digest(given, configured) else "bad"
+
+
 def _zimil_owner_digest_voice(text: str) -> None:
     """Record 32h/40: spoken digest voice note.
 
@@ -1818,6 +1834,18 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
+            if path == "/v1/models":
+                # Record 41: platform model listing (ZiMiL's own key).
+                _pkey = _zimil_platform_key_status(self.headers)
+                if _pkey == "not_configured":
+                    self._send_json({"error": {"message": "ZiMiL platform key is not configured yet — set ZIMIL_API_KEY in .env (Record 41).", "type": "invalid_request_error", "code": "zimil_key_not_configured"}}, 503)
+                    return
+                if _pkey != "ok":
+                    self._send_json({"error": {"message": "Invalid platform key.", "type": "invalid_request_error", "code": "invalid_api_key"}}, 401)
+                    return
+                self._send_json({"object": "list", "data": [{"id": "zimil", "object": "model", "created": 0, "owned_by": "zimil"}]})
+                return
+
             if path == "/health/ping":
                 # Record 40: ultra-light liveness probe for the UI poll.
                 # /health/mind does stats/provider scans and can take
@@ -2136,8 +2164,8 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/agents":
                 from zimil.brain.agents import AGENT_ROSTER, PARTNER_ROSTER
                 counts = app_state.suite.agent_memory_counts()
-                # Record 40: partners are listed right after their office
-                # («مساعد» = same-specialty partner, alternating under load).
+                # Record 40/41: assistants are listed right after their primary
+                # («مساعد <الأساسي>» = same-specialty assistant, on call only).
                 roster40 = []
                 _partner_by_base = {a["id"][:-1]: a for a in PARTNER_ROSTER}
                 for _a in AGENT_ROSTER:
@@ -2163,6 +2191,15 @@ def make_handler(app_state: DoozAppState):
                 repo_q = (query.get("repo") or [""])[0].strip()
                 br_q = (query.get("branch") or [""])[0].strip()
                 self._send_json(get_github_diff_summary(repo_q, br_q))
+                return
+
+            if path == "/api/training/sources":
+                # Record 41: curated trusted practice platforms ZiMiL can
+                # train/exam himself on (honest access flags per source).
+                from zimil.ops.training_lab import list_sources as _list_training_sources
+
+                _skill_q = (query.get("skill") or [""])[0].strip() or None
+                self._send_json({"ok": True, "sources": _list_training_sources(_skill_q)})
                 return
 
             if path == "/api/practice/history":
@@ -2540,6 +2577,64 @@ def make_handler(app_state: DoozAppState):
             except ValueError as exc:
                 self.close_connection = True
                 self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/v1/chat/completions":
+                # Record 41: OpenAI-compatible platform endpoint — ZiMiL has
+                # its own platform key so external platforms can plug ZiMiL
+                # in like any model provider (base URL + key). Replies are
+                # public-safe (user audience) by design.
+                _pkey = _zimil_platform_key_status(self.headers)
+                if _pkey == "not_configured":
+                    self._send_json({"error": {"message": "ZiMiL platform key is not configured yet — set ZIMIL_API_KEY in .env (Record 41).", "type": "invalid_request_error", "code": "zimil_key_not_configured"}}, 503)
+                    return
+                if _pkey != "ok":
+                    self._send_json({"error": {"message": "Invalid platform key.", "type": "invalid_request_error", "code": "invalid_api_key"}}, 401)
+                    return
+                _msgs = body.get("messages") if isinstance(body.get("messages"), list) else []
+                _norm_msgs = []
+                _last_user = ""
+                for _m in _msgs:
+                    if not isinstance(_m, dict):
+                        continue
+                    _role = str(_m.get("role") or "user")
+                    _content = _m.get("content")
+                    if isinstance(_content, list):
+                        _content = " ".join(str(_part.get("text") or "") for _part in _content if isinstance(_part, dict))
+                    _content = str(_content or "")
+                    if _content.strip():
+                        _norm_msgs.append({"role": _role, "content": _content})
+                        if _role == "user":
+                            _last_user = _content
+                if not _last_user:
+                    self._send_json({"error": {"message": "messages must include a user message.", "type": "invalid_request_error", "code": "missing_user_message"}}, 400)
+                    return
+                _pctx = ToolContext(source="platform-api", allow_write=False, memory_api=None, chats_api=None, session_repo="", user_id="platform", user_role="user", assistant_name="ZiMiL")
+                _pres = app_state.router.generate(_norm_msgs, _last_user, _pctx, allow_cache=True)
+                from zimil.core.privacy_shield import enforce_public_privacy as _zimil_epp
+
+                _answer = _zimil_epp(str(_pres.get("reply") or ""), is_owner=False)
+                _cid = "chatcmpl-zimil-" + str(int(time.time()))
+                if bool(body.get("stream")):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    _words = _answer.split(" ")
+                    for _i in range(0, len(_words), 8):
+                        _chunk = {"id": _cid, "object": "chat.completion.chunk", "model": "zimil", "choices": [{"index": 0, "delta": {"content": (" " if _i else "") + " ".join(_words[_i:_i + 8])}}]}
+                        self.wfile.write(("data: " + json.dumps(_chunk, ensure_ascii=False) + "\n\n").encode("utf-8"))
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    return
+                self._send_json({
+                    "id": _cid,
+                    "object": "chat.completion",
+                    "created": int(time.time()),
+                    "model": "zimil",
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": _answer}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+                    "zimil": {"source": _pres.get("source"), "provider_model": _pres.get("model")},
+                })
                 return
 
             if path == "/api/stt/offline":
@@ -3405,6 +3500,35 @@ def make_handler(app_state: DoozAppState):
 
             if self._guest_blocked(path, "POST"):
                 self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
+                return
+
+            if path == "/api/training/run":
+                # Record 41: autonomous training/exams — ZiMiL trains himself
+                # on trusted practice platforms (or an owner-given page) and
+                # reports back with score, level, and the five-round audit.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "التدريب الذاتي للمالك فقط."}, 403)
+                    return
+                from zimil.ops.training_lab import run_training as _run_training
+
+                _trep = _run_training(
+                    skill=str(body.get("skill") or "programming"),
+                    url=(str(body.get("url") or "").strip() or None),
+                    auto_search=bool(body.get("auto_search", True)),
+                    target=float(body.get("target") or 100),
+                    max_rounds=int(body.get("max_rounds") or 3),
+                    limit=int(body.get("limit") or 10),
+                )
+                try:
+                    app_state.notify.create(
+                        title=f"🥋 تقرير تدريب ذاتي — {_trep.get('skill')}: {_trep.get('final_score') if _trep.get('final_score') is not None else '—'}%",
+                        body=str(_trep.get("report_ar") or "")[:1500],
+                        kind="training",
+                        chat_id="owner-training",
+                    )
+                except Exception:
+                    pass
+                self._send_json({"ok": bool(_trep.get("ok")), "report": _trep})
                 return
 
             if path == "/api/auth/assistant-name":

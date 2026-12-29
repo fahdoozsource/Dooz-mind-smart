@@ -2316,16 +2316,17 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
 /* ===== Record 40: orb avatar + project picker + sky-light ===== */
 /* Floating orb: small, transparent, never blocks the chat. Name above,
    five workflow pills orbiting the ball — active step grows + glows. */
-#nv-orb{position:fixed;left:10px;top:calc(64px + env(safe-area-inset-top,0px));width:118px;height:128px;z-index:880;margin:0;padding:0;background:transparent;border:0;pointer-events:none}
+#nv-orb{position:fixed;left:18px;top:calc(64px + env(safe-area-inset-top,0px));width:150px;height:132px;z-index:880;margin:0;padding:0;background:transparent;border:0;pointer-events:none}
 #nv-orb .nv-name{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-weight:800;font-size:15px;letter-spacing:.04em;color:var(--n-ink,#eaf4ff);text-shadow:0 1px 8px rgba(0,0,0,.45);white-space:nowrap;pointer-events:none}
 #nv-orb svg{position:absolute;inset:14px 0 0;width:100%;height:100px;cursor:pointer;pointer-events:auto;touch-action:manipulation;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
 #nv-orb.ball-big svg{transform:scale(1.18)}
-#nv-orb .nv-step{position:absolute;font-size:10.5px;font-weight:700;line-height:1;padding:4px 8px;border-radius:999px;color:#fff;opacity:.55;transition:all .35s cubic-bezier(.34,1.56,.64,1);pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap}
-#nv-orb .nv-step.s1{background:#0ea5e9;left:-6px;top:6px}
-#nv-orb .nv-step.s2{background:#8b5cf6;left:-14px;top:52px}
-#nv-orb .nv-step.s3{background:#f59e0b;left:-10px;top:96px}
-#nv-orb .nv-step.s4{background:#10b981;right:-14px;top:96px}
-#nv-orb .nv-step.s5{background:#ec4899;right:-6px;top:6px}
+#nv-orb .nv-step{position:absolute;font-size:11px;font-weight:700;line-height:1;padding:4px 7px;border-radius:999px;color:#fff;opacity:.55;transition:all .35s cubic-bezier(.34,1.56,.64,1);pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap}
+#nv-orb .nv-step.s1{background:#0ea5e9;left:-2px;top:0}
+#nv-orb .nv-step.s2{background:#8b5cf6;left:-16px;top:42px}
+#nv-orb .nv-step.s3{background:#14b8a6;left:-12px;top:88px}
+#nv-orb .nv-step.s4{background:#f59e0b;right:-12px;top:88px}
+#nv-orb .nv-step.s5{background:#10b981;right:-16px;top:42px}
+#nv-orb .nv-step.s6{background:#ec4899;right:-2px;top:0}
 #nv-orb .nv-step.on{opacity:1;transform:scale(1.35);box-shadow:0 0 0 2px rgba(255,255,255,.85),0 0 16px currentColor}
 #nv-orb .nv-step.done{opacity:.9}
 /* project chips in the chat list (Record 40) */

@@ -30,6 +30,8 @@ from zimil.core.router_text_utils import (
     _MATH_PROMPT_RE,
     _MEMORY_COLS,
     _normalize_compare_text,
+    AI_MODEL_BAN_REPLY,
+    detect_ai_model_build_request,
     _polarity_sign,
     _tokenize_query,
     _tokenize_terms,
@@ -3330,6 +3332,20 @@ class ModelRouter:
         _raise_if_cancelled()
         steps: list[dict[str, Any]] = []
         step_counter = 0
+
+        # Record 41 (owner strict rule): building/training AI models is
+        # forbidden for everyone, owner included in this category. Refuse
+        # smartly and immediately — before cache, tools, or any model call.
+        if detect_ai_model_build_request(prompt):
+            return {
+                "reply": sanitize_output(AI_MODEL_BAN_REPLY),
+                "source": "dooz-rule",
+                "model": "zimil-core",
+                "cached": False,
+                "tools_used": [],
+                "latency_ms": 0,
+                "steps": steps,
+            }
 
         def _emit_step(phase: str, status: str, title: str, detail: str = "", tool: str = "", duration_ms: int | None = None, step_id: str | None = None) -> str:
             _raise_if_cancelled()

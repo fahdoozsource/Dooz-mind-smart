@@ -378,15 +378,23 @@ hero.id='nv-orb';
 hero.innerHTML='<div class="nv-name" id="nv-name-bar">ZiMiL</div>'+hero.innerHTML+
   '<span class="nv-step s1" data-step="1">① فهم</span>'+
   '<span class="nv-step s2" data-step="2">② فكّر</span>'+
-  '<span class="nv-step s3" data-step="3">③ راجع</span>'+
-  '<span class="nv-step s4" data-step="4">④ نفّذ</span>'+
-  '<span class="nv-step s5" data-step="5">✓ تم</span>';
+  '<span class="nv-step s3" data-step="3">③ بحث وتحليل</span>'+
+  '<span class="nv-step s4" data-step="4">④ راجع</span>'+
+  '<span class="nv-step s5" data-step="5">⑤ نفّذ</span>'+
+  '<span class="nv-step s6" data-step="6">✓ تمّت كل حاجة</span>';
 document.body.appendChild(hero);
 const orbitState=()=>{const st=hero.dataset.s;
-  const cur=st==='listen'?1:st==='think'?2:st==='write'?3:(st==='talk'||st==='happy')?4:0;
+  // Record 41: six owner-named steps — فهم ① فكّر ② بحث وتحليل ③ راجع ④
+  // نفّذ ⑤ تمّت كل حاجة ✓. Nova signals first, classic stage states win.
+  let cur=st==='listen'?1:st==='think'?2:st==='ask'?3:st==='write'?4:(st==='talk'||st==='sad')?5:st==='happy'?6:0;
+  const _stg=$('zimil-stage');
+  if(_stg){const _sc=_stg.className;
+    if(/state-listening/.test(_sc))cur=1; else if(/state-thinking/.test(_sc))cur=2;
+    else if(/state-searching/.test(_sc))cur=3; else if(/state-reviewing/.test(_sc))cur=4;
+    else if(/state-(writing|speaking)/.test(_sc))cur=5; else if(/state-done/.test(_sc))cur=6;}
   hero.querySelectorAll('.nv-step').forEach(el=>{const n=Number(el.dataset.step);
     el.classList.toggle('on',cur>0&&n===cur);
-    el.classList.toggle('done',cur>0&&n<cur||st==='happy'&&n===5)});
+    el.classList.toggle('done',(cur>0&&n<cur)||cur===6&&n===6)});
   const nm=$('nv-name-bar');
   if(nm){const saved=(()=>{try{return localStorage.getItem('zimil_brand_alias')||''}catch(_){return ''}})();
     const target=saved||'ZiMiL';
@@ -396,8 +404,8 @@ hero.addEventListener('click',e=>{const fabBtn=$('nv-fab');if(fabBtn)fabBtn.clic
 const G={'المحادثة':{'btn-new-chat':'محادثة جديدة','btn-chats':'السجل','btn-copy-all':'نسخ الكل'},
 'المشروع الحالي':{'chat-project-picker':'اختيار المشروع','btn-project-new':'مشروع جديد'},
 'الإبداع':{'btn-img-gen-open':'توليد صورة','btn-media-open':'الوسائط'},
-'الصوت والرؤية':{'btn-live-voice-open':'صوت مباشر','btn-wake-word':'كلمة الإيقاظ','btn-tts':'القراءة','btn-vision-quick':'الكاميرا'},
-'العقل والأدوات':{'btn-zimil-hub':'المركز','btn-tools':'الأدوات','btn-memory':'الذاكرة','btn-git':'البرمجة'},
+'الصوت والرؤية':{'btn-live-voice-open':'صوت مباشر','btn-wake-word':'كلمني (صوت مباشر)','btn-tts':'القراءة','btn-vision-quick':'الكاميرا'},
+'العقل والأدوات':{'btn-zimil-hub':'المركز','btn-tools':'الأدوات','btn-memory':'الذاكرة','btn-git':'البرمجة','btn-training-open':'تدريب ذاتي'},
 'النظام':{'btn-owner-bell':'الإشعارات','btn-usage':'الاستهلاك','btn-settings':'الإعدادات','btn-account':'الحساب','btn-theme-toggle':'فاتح/غامق'}};
 const hub=document.createElement('nav'),fab=document.createElement('button');hub.id='nv-hub';hub.hidden=true;hub.setAttribute('aria-label','لوحة زميل');
 fab.id='nv-fab';fab.type='button';fab.textContent='✦';fab.setAttribute('aria-label','لوحة زميل');

@@ -71,9 +71,9 @@ class TestRegistryGates39(unittest.TestCase):
         register_builtin_tools(reg)
         return reg
 
-    def test_tools_56_and_new_present(self):
+    def test_tools_57_and_new_present(self):
         reg = self._registry()
-        self.assertEqual(len(reg._tools), 56)
+        self.assertEqual(len(reg._tools), 57)
         for name in ("knowledge_lookup", "router_admin", "sandbox_profiles", "sandbox_credential_request"):
             self.assertIn(name, reg._tools)
 
@@ -198,7 +198,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 25)
+        self.assertEqual(len(rules), 27)
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")
@@ -316,7 +316,7 @@ class TestWakeOnlyUi39(unittest.TestCase):
         self.assertIn("zimil-fading", css)
 
     def test_version_current(self):
-        self.assertEqual(config.APP_VERSION, "2.7.8")
+        self.assertEqual(config.APP_VERSION, "2.7.9")
 
 
 if __name__ == "__main__":

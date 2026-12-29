@@ -21,11 +21,11 @@ def _read(rel: str) -> str:
 
 
 class TestVersionAndApk40(unittest.TestCase):
-    def test_version_278_everywhere(self):
-        self.assertEqual(config.APP_VERSION, "2.7.8")
-        self.assertIn('"version": "2.7.8"', _read("android/package.json"))
-        self.assertIn("zimil-v2.7.8", _read("ui/sw.js"))
-        self.assertIn("?v=2.7.8", _read("ui/index.html"))
+    def test_version_current_everywhere(self):
+        self.assertEqual(config.APP_VERSION, "2.7.9")
+        self.assertIn('"version": "2.7.9"', _read("android/package.json"))
+        self.assertIn("zimil-v2.7.9", _read("ui/sw.js"))
+        self.assertIn("?v=2.7.9", _read("ui/index.html"))
 
     def test_workflow_publishes_versioned_apk_name(self):
         yml = _read(".github/workflows/build-apk.yml")
@@ -85,7 +85,7 @@ class TestOrbAvatarAndPicker40(unittest.TestCase):
     def test_orb_steps_name_and_brand_key(self):
         js = _read("ui/zimil-avatar.js")
         self.assertIn("hero.id='nv-orb'", js)
-        for label in ("① فهم", "② فكّر", "③ راجع", "④ نفّذ", "✓ تم"):
+        for label in ("① فهم", "② فكّر", "③ بحث وتحليل", "④ راجع", "⑤ نفّذ", "✓ تمّت كل حاجة"):
             self.assertIn(label, js)
         self.assertIn("nv-name-bar", js)
         self.assertIn("zimil_brand_alias", js)  # same key applyBrand uses
@@ -167,13 +167,14 @@ class TestPartnerAgents40(unittest.TestCase):
             partner_id = AGENT_PARTNERS[agent["id"]]
             self.assertTrue(any(p["id"] == partner_id for p in PARTNER_ROSTER))
 
-    def test_partners_alternate_and_parallel_gives_both(self):
+    def test_partners_are_on_call_assistants_record41(self):
+        # Record 41 correction: the primary works ALONE by default; the
+        # assistant («مساعد <الأساسي>») joins only when called (need_helper
+        # or parallel big-task mode).
         from zimil.brain.agents import pick_partner
 
-        seq = [pick_partner("engineer")[0]["id"] for _ in range(4)]
-        self.assertEqual(seq[0], seq[2])
-        self.assertEqual(seq[1], seq[3])
-        self.assertNotEqual(seq[0], seq[1])
+        self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer"])
+        self.assertEqual([w["id"] for w in pick_partner("engineer", need_helper=True)], ["engineer", "engineer2"])
         both = pick_partner("engineer", parallel=True)
         self.assertEqual([w["id"] for w in both], ["engineer", "engineer2"])
 
@@ -192,7 +193,7 @@ class TestPartnerAgents40(unittest.TestCase):
         agent = get_agent("gamedesigner")
         self.assertEqual(agent["name"], "جيمينج جرافيتي")
         self.assertEqual(agent["id"], "gamedesigner")  # keys/dispatch unchanged
-        self.assertEqual(get_agent("gamedesigner2")["name"], "جيمينج جرافيتي المساعد")
+        self.assertEqual(get_agent("gamedesigner2")["name"], "مساعد جيمينج جرافيتي")
 
     def test_partner_model_inheritance_and_override(self):
         base = config.agent_model_preference("engineer")
