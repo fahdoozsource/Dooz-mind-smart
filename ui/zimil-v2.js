@@ -2161,6 +2161,50 @@
 
       const hubBtn = zEl('btn-zimil-hub');
       if (hubBtn) hubBtn.onclick = () => { openZModal('modal-zimil-hub'); renderHubTab('agents'); };
+      // Record 41: autonomous training button — ZiMiL goes trains/exams
+      // himself on trusted platforms and reports score + level + 5-rounds.
+      const _trainBtn = zEl('btn-training-open');
+      if (_trainBtn) _trainBtn.onclick = () => openZModal('modal-training');
+      const _trainRun = zEl('btn-training-run');
+      if (_trainRun) _trainRun.onclick = async () => {
+        const out = zEl('training-result');
+        const btn = _trainRun;
+        const oldTxt = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'زميل بيتدرب ويمتحن… ⏳';
+        if (out) out.textContent = '🔍 بدوّر على منصة تدريب موثوقة وبجهّز الأسئلة…';
+        try {
+          const d = await (await fetch('/api/training/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              skill: (zEl('training-skill') && zEl('training-skill').value) || 'programming',
+              url: (zEl('training-url') && zEl('training-url').value) || '',
+              auto_search: !!(zEl('training-auto') && zEl('training-auto').checked),
+            }),
+          })).json();
+          const r = (d && d.report) || {};
+          if (!out) return;
+          if (!r.ok) { out.textContent = '⚠️ ' + (r.report_ar || (d && d.error) || 'التدريب ما كملش — جرّب رابط تاني.'); return; }
+          const fr = r.five_rounds || {};
+          const roundsTxt = (r.rounds || []).map((x) => 'جولة ' + x.round + ': ' + x.score + '%').join(' ← ');
+          let html = '<strong>🥋 نتيجة التدريب الذاتي</strong><br>المصدر: ' + esc(r.source_name || '') +
+            '<br>الدرجات: ' + esc(roundsTxt) +
+            '<br><strong>الدرجة النهائية: ' + esc(String(r.final_score)) + '% — المستوى: ' + esc(r.level || '') + '</strong>' +
+            '<br>طريقة التقييم: ' + esc(r.score_basis || '') +
+            '<br><br>' + esc(r.report_ar || '');
+          if (fr.rounds) {
+            html += '<br><br><strong>⭐ الفحص الخماسي الكامل:</strong> الدقة ' + esc(String(fr.accuracy_pct ?? '—')) + '% • الثقة ' + esc(String(fr.confidence_pct ?? '—')) + '% • الفايدة ' + esc(String(fr.benefit_pct ?? '—')) + '% • الخطر ' + esc(String(fr.risk_pct ?? '—')) + '% • القرار ' + esc(fr.verdict || '');
+            if ((fr.problems || []).length) html += '<br>⚠️ ' + fr.problems.map((x) => esc(x)).join('<br>⚠️ ');
+          }
+          out.innerHTML = html;
+        } catch (_) {
+          if (out) out.textContent = '⚠️ حصلت مشكلة أثناء التدريب — جرّب تاني.';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldTxt;
+        }
+      };
       // Record 37: delegated tab clicks — survive re-renders, never dead.
       const hubTabsBar = document.getElementById('zimil-hub-tabs');
       if (hubTabsBar) hubTabsBar.addEventListener('click', (ev) => {
@@ -2522,8 +2566,12 @@
                 body: JSON.stringify({ vote: 'down', prompt: snippet, note: 'المستخدم أشار أن هذا الرد غير دقيق أو يحتاج تحسيناً' }),
               });
               if (r.ok) {
-                btn.textContent = 'تم الإرسال ✓';
+                // Record 41 (owner): after pressing, the button disappears
+                // by itself — the note is registered, ZiMiL learns from it.
                 btn.disabled = true;
+                btn.style.transition = 'opacity .35s';
+                requestAnimationFrame(() => { btn.style.opacity = '0'; });
+                setTimeout(() => btn.remove(), 380);
                 zToast('تمام — سجّلنا ملاحظتك عشان نتجنبها المرات الجاية.');
               }
             };
@@ -2594,7 +2642,8 @@
         body.z-light #zimil-live-overlay #zlive-transcript{color:#0b2f4a}
         body.z-light #zimil-live-overlay #zlive-control-gate{background:#e0f2fe!important;color:#0b3b5e!important;border-color:#7dd3fc!important}
         body.z-light #zimil-live-overlay .small-muted{color:#3d6f95}
-        #zimil-live-overlay.zlive-min .zlive-orb{width:66px;height:66px;cursor:pointer;}
+        #zimil-live-overlay.zlive-min .zlive-orb{width:66px;height:66px;cursor:pointer;touch-action:none;}
+        #zimil-live-overlay.zlive-min .zlive-orbwrap{cursor:grab;}
       `;
       document.head.appendChild(modeStyle);
 
@@ -3250,15 +3299,47 @@
       };
       // Record 38: floating-bubble minimize (tap orb to expand again).
       if (zEl('zlive-min-btn')) zEl('zlive-min-btn').onclick = () => {
-        if (liveOv) liveOv.classList.add('zlive-min');
+        if (liveOv) {
+          liveOv.classList.add('zlive-min');
+          liveOv.style.left = ''; liveOv.style.top = ''; liveOv.style.right = ''; liveOv.style.bottom = '';
+        }
         zToast('🫧 زميل اتصغّر لفقاعة عائمة — دوس عليها عشان ترجع الشاشة الكاملة (المحادثة شغالة معاك).');
       };
       if (zEl('zlive-orb')) zEl('zlive-orb').onclick = () => {
+        const _orbEl = zEl('zlive-orb');
+        if (_orbEl && _orbEl.dataset.justDragged) return; // drag, not a tap
         if (liveOv && liveOv.classList.contains('zlive-min')) {
           liveOv.classList.remove('zlive-min');
-          zToast('🎙️ رجعت الشاشة الكاملة — سامعك على طول.');
+          liveOv.style.left = ''; liveOv.style.top = ''; liveOv.style.right = ''; liveOv.style.bottom = '';
+          zToast('🎙️ رجعت الشاشة الكاملة — سامعك على طول. هنا أزرار الشاشة والفيديو والعودة.');
         }
       };
+      // Record 41 (owner): the minimized live ball can be DRAGGED anywhere;
+      // a tap (no drag) expands back into the same live conversation.
+      if (liveOv && zEl('zlive-orb')) {
+        const _orb = zEl('zlive-orb');
+        let _drag = null, _moved = false;
+        _orb.addEventListener('pointerdown', (e) => {
+          if (!liveOv.classList.contains('zlive-min')) return;
+          _drag = { x: e.clientX, y: e.clientY, l: liveOv.offsetLeft, t: liveOv.offsetTop };
+          _moved = false;
+          try { _orb.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        _orb.addEventListener('pointermove', (e) => {
+          if (!_drag) return;
+          const dx = e.clientX - _drag.x, dy = e.clientY - _drag.y;
+          if (Math.hypot(dx, dy) > 7) _moved = true;
+          if (_moved) {
+            liveOv.style.right = 'auto'; liveOv.style.bottom = 'auto';
+            liveOv.style.left = Math.max(0, Math.min(innerWidth - 86, _drag.l + dx)) + 'px';
+            liveOv.style.top = Math.max(0, Math.min(innerHeight - 86, _drag.t + dy)) + 'px';
+          }
+        });
+        _orb.addEventListener('pointerup', () => {
+          if (_moved) { _orb.dataset.justDragged = '1'; setTimeout(() => { delete _orb.dataset.justDragged; }, 80); }
+          _drag = null; _moved = false;
+        });
+      }
       // Record 32f: floating-bubble bridge — the Android bubble queues an action
       // on the local server (/api/bubble/action); the owner UI consumes it here
       // and opens the matching live mode (voice / camera / screen).
@@ -3341,14 +3422,13 @@
       let wakeRec = null;
       let wakeOn = false;
       function syncWakeBtns() {
-        for (const id of ['btn-wake-word', 'zlive-wake-btn']) {
-          const b = zEl(id);
-          if (!b) continue;
-          // Record 39: the toolbar button is «كلمني» (arms wake listening
-          // once); summoning itself is voice-only — «رد يا زميل».
-          if (wakeOn) b.textContent = '👂 بسمعك… قول «رد يا زميل»';
-          else b.textContent = id === 'btn-wake-word' ? '🎙️ كلمني' : '👂 شغّل الاستيقاظ «رد يا زميل»';
-        }
+        // Record 41 (owner correction): summoning needs NO button at all —
+        // wake listening starts automatically (after the one-time browser
+        // mic grant; see auto-start below). The toolbar «كلمني» button now
+        // opens the live voice conversation directly. Only the in-session
+        // re-listen button label reflects wake state.
+        const b = zEl('zlive-wake-btn');
+        if (b) b.textContent = wakeOn ? '👂 بسمعك… قول «رد يا زميل»' : '👂 شغّل الاستيقاظ «رد يا زميل»';
       }
       function stopWakeWord() {
         wakeOn = false;
@@ -3453,19 +3533,25 @@
         try { wakeRec.start(); } catch (_) {}
         syncWakeBtns();
       }
-      for (const _wid of ['btn-wake-word', 'zlive-wake-btn']) {
-        if (zEl(_wid)) zEl(_wid).onclick = () => { if (wakeOn) stopWakeWord(); else startWakeWord(); };
-      }
-      // Hands-free means hands-free: if the owner left wake-word ON, resume
-      // listening automatically on load (and on first touch if the browser
-      // needed a gesture) — no button press to talk to ZiMiL.
+      if (zEl('zlive-wake-btn')) zEl('zlive-wake-btn').onclick = () => { if (wakeOn) stopWakeWord(); else startWakeWord(); };
+      // «كلمني» = open the live voice conversation right away (Record 41):
+      // press once → conversation opens → just speak; minimize → draggable
+      // ball → tap it to come back to the same conversation.
+      if (zEl('btn-wake-word')) zEl('btn-wake-word').onclick = () => {
+        const _lb = zEl('btn-live-voice-open');
+        if (_lb) _lb.click();
+      };
+      // Record 41 (owner order): hands-free means HANDS-FREE — wake
+      // listening starts automatically on page load, no button press ever
+      // needed to summon ZiMiL. Browsers may still ask for the one-time
+      // mic permission (or a first touch/keypress to unlock the mic);
+      // after that single grant, «رد يا زميل» / «بقولك يا زميل» just works.
       try {
-        if (localStorage.getItem('zimil_wake_on') === '1') {
-          const _autoWake = () => { if (!wakeOn) startWakeWord(); };
-          _autoWake();
-          window.addEventListener('pointerdown', _autoWake, { once: true });
-          window.addEventListener('keydown', _autoWake, { once: true });
-        }
+        const _autoWake = () => { if (!wakeOn) startWakeWord(); };
+        _autoWake();
+        window.addEventListener('pointerdown', _autoWake, { once: true });
+        window.addEventListener('keydown', _autoWake, { once: true });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) _autoWake(); });
       } catch (_) {}
       if (zEl('zlive-stop-talk')) zEl('zlive-stop-talk').onclick = stopLiveSpeech;
       if (zEl('zlive-resume')) zEl('zlive-resume').onclick = () => {

@@ -819,13 +819,17 @@
               });
             } catch (_) {}
           };
+          // Record 41 (owner): once you press صح/غلط the panel's buttons
+          // disappear by themselves — the verdict is registered and done.
+          const hidePanel = () => {
+            checkin.style.transition = 'opacity .3s';
+            checkin.style.opacity = '0';
+            setTimeout(() => checkin.remove(), 320);
+          };
           bOk.onclick = async () => {
-            bOk.classList.add('picked');
-            bOk.textContent = 'اتحفظ رضاك ✓';
-            bEdit.style.display = 'none';
-            bAlt.style.display = 'none';
-            tweakBox.classList.remove('open');
             await logFb('approved', 'مناسب');
+            hidePanel();
+            toast('اتسجّل رضاك ✓');
           };
           bEdit.onclick = () => {
             tweakBox.classList.toggle('open');
@@ -835,6 +839,7 @@
             const note = tweakInp.value.trim();
             if (!note) return;
             await logFb('tweak', note.slice(0, 60));
+            hidePanel();
             promptInput.value = 'عدّل الرد السابق بهذا الشكل: ' + note;
             autoGrow();
             tweakBox.classList.remove('open');
@@ -842,6 +847,7 @@
           };
           bAlt.onclick = async () => {
             await logFb('alternative', 'بديل أدق');
+            hidePanel();
             promptInput.value = 'اعرض لي بديلاً أدق وأفضل مع ذكر ليه هو الأفضل.';
             autoGrow();
             sendMessage();

@@ -237,7 +237,7 @@ class TestVideoAndTools37(unittest.TestCase):
         names = {str(t.get("name") or "") for t in reg.list_tools()}
         for expected in ("video_research", "self_inspect", "security_scan", "key_status"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 56)  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 57)  # 39: +sandbox_profiles/credential/knowledge/router
 
     def test_owner_gates(self) -> None:
         from tools.builtin import _tool_key_status, _tool_security_scan, _tool_self_inspect
