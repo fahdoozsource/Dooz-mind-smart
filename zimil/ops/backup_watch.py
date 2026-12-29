@@ -109,6 +109,47 @@ def attempt_fixes(memory: Any, *, backups_dir: Path | None = None) -> list[dict[
     return fixes
 
 
+def _backup_codes(*, backups_dir: Path | None = None) -> list[str]:
+    return [str(p.get("code")) for p in diagnose(backups_dir=backups_dir)["problems"]]
+
+
+def _ledger_revisit(backups_dir: Path | None = None) -> dict[str, Any] | None:
+    """Record 44: before anything else, RE-CHECK every backup problem we
+    solved before (by name, from the solved ledger) — a «solved» backup
+    fault that came back after a few tasks is flagged as a recurrence
+    with its old cause+fix at hand, never forgotten."""
+    try:
+        from zimil.ops.solved_ledger import revisit_all
+
+        return revisit_all({"backup": lambda: _backup_codes(backups_dir=backups_dir)})
+    except Exception:
+        return None
+
+
+def _ledger_record_solved(problems: list[dict[str, Any]], fixes: list[dict[str, Any]]) -> None:
+    """Remember each fixed backup fault BY NAME with cause+fix so every
+    later check revisits it (Record 44 solved-problems rule)."""
+    try:
+        from zimil.ops.solved_ledger import record_solved
+
+        fix_summary = "؛ ".join(str(f.get("detail_ar") or "") for f in fixes if f.get("ok")) or "أُعيد الفحص والإصلاح التلقائي."
+        for p in problems:
+            code = str(p.get("code") or "")
+            if not code:
+                continue
+            record_solved(
+                f"backup:{code}",
+                kind="problem",
+                cause_ar=str(p.get("reason_ar") or ""),
+                fix_ar=fix_summary,
+                check_id="backup",
+                problem_codes=[code],
+                location="zimil/ops/backup_watch.py (فحص النسخ الاحتياطي)",
+            )
+    except Exception:
+        pass
+
+
 def _report_text(problems: list[dict[str, Any]], fixes: list[dict[str, Any]], fixed_all: bool) -> str:
     lines = ["🛟 فحص النسخ الاحتياطي بعد التحديث/التعديل:"]
     for p in problems:
@@ -141,6 +182,9 @@ def verify_and_report(
     everything is healthy. Repeat-identical incidents are deduped for
     24h so the owner is never spammed."""
     mem = memory if memory is not None else getattr(app_state, "memory", None)
+    # Record 44: revisit previously solved backup faults first (recurrence
+    # after a few tasks/edits must be caught, never forgotten).
+    revisit_rep = _ledger_revisit(backups_dir)
     before = diagnose(backups_dir=backups_dir)
     fixes: list[dict[str, Any]] = []
     after = before
@@ -149,6 +193,8 @@ def verify_and_report(
         after = diagnose(backups_dir=backups_dir)
 
     fixed_all = not after["problems"]
+    if fixed_all and before["problems"]:
+        _ledger_record_solved(before["problems"], fixes)
     report_ar = _report_text(before["problems"], fixes, fixed_all) if before["problems"] else ""
 
     notified = False
@@ -190,6 +236,7 @@ def verify_and_report(
         "fixes": fixes,
         "fixed_all": fixed_all,
         "notified": notified,
+        "revisit": revisit_rep,
         "report_ar": report_ar or "✅ النسخ الاحتياطي سليم: نسخة محلية حديثة ورفع Drive في وقته.",
         "diagnosis": after,
     }

@@ -22,7 +22,11 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.8.1"
+# Record 44 (owner strict rule): the owner's name is «دووز / DooZ» —
+# ZiMiL knows him by this name everywhere (greetings, wake flow, reports).
+OWNER_NAME = "DooZ"
+OWNER_NAME_AR = "دووز"
 
 # Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
 BRAND_THEME = {

@@ -57,6 +57,91 @@ def match_wake(text: str) -> bool:
     return any(p in t for p in _WAKE_PHRASES)
 
 
+# Record 44 (owner strict flow): the wake call is a CONVERSATION opener.
+# «بقولك يا زميل» alone → ZiMiL listens and WAITS. If the owner then says
+# a command, he collects it until the owner falls silent, then answers.
+# If the owner says ONLY the wake call and stays silent, ZiMiL notices
+# the silence and answers like someone being called: «تحت أمرك يا دووز…»
+# in warm Egyptian dialect. This flow is for the owner AND all users
+# (audience=all, per the owner's standing question rule).
+WAKE_PHRASES_ORDERED = ("بقول لك يا زميل", "بقولك يا زميل", "رد يا زميل",
+                        "يا زميل رد", "يا زميل")
+OWNER_NAME_AR = "دووز"
+GREETING_AR = ("تحت أمرك يا دووز! اؤمرني، عايزني أعملك إيه؟ أنا جاهز على طول.. "
+               "شاور بس وأنا هتشقلبلك وأمشيلك على الحيطة!")
+
+
+def _wake_remainder(norm_text: str) -> tuple[str, str] | None:
+    """(phrase, remainder) if the text contains a wake call, else None."""
+    for phrase in WAKE_PHRASES_ORDERED:
+        idx = norm_text.find(phrase)
+        if idx >= 0:
+            rest = norm_text[idx + len(phrase):].strip(" ،.:-—")
+            return phrase, rest
+    return None
+
+
+class WakeFlow:
+    """Pure wake→listen→silence state machine (testable without audio).
+
+    idle --(wake only)--> awaiting --(more speech)--> collecting
+    awaiting --(silence ≥ wake_timeout)--> greeting_needed (idle)
+    collecting --(silence ≥ silence_end)--> command_ready (idle)
+    feed() returns event dicts; tick(now) must be polled on silence."""
+
+    def __init__(self, *, wake_timeout: float = 4.0, silence_end: float = 1.5):
+        self.wake_timeout = float(wake_timeout)
+        self.silence_end = float(silence_end)
+        self.state = "idle"
+        self.buffer = ""
+        self._wake_at = 0.0
+        self._last_speech_at = 0.0
+
+    def reset(self) -> None:
+        self.state = "idle"
+        self.buffer = ""
+
+    def feed(self, text: str, now: float) -> list[dict[str, Any]]:
+        t = _norm(text)
+        if not t:
+            return self.tick(now)
+        found = _wake_remainder(t)
+        if self.state == "idle":
+            if not found:
+                return []
+            _phrase, rest = found
+            if rest:
+                self.state = "collecting"
+                self.buffer = rest
+                self._last_speech_at = now
+                return [{"type": "collecting", "buffer": self.buffer}]
+            self.state = "awaiting"
+            self._wake_at = now
+            return [{"type": "woke"}]
+        if self.state == "awaiting":
+            if found and not found[1]:
+                self._wake_at = now  # wake repeated: keep waiting politely
+                return [{"type": "woke"}]
+            self.state = "collecting"
+            self.buffer = found[1] if found else t
+            self._last_speech_at = now
+            return [{"type": "collecting", "buffer": self.buffer}]
+        # collecting
+        self.buffer = f"{self.buffer} {t}".strip()
+        self._last_speech_at = now
+        return [{"type": "collecting", "buffer": self.buffer}]
+
+    def tick(self, now: float) -> list[dict[str, Any]]:
+        if self.state == "awaiting" and now - self._wake_at >= self.wake_timeout:
+            self.reset()
+            return [{"type": "greeting_needed", "text": GREETING_AR}]
+        if self.state == "collecting" and now - self._last_speech_at >= self.silence_end:
+            cmd = self.buffer
+            self.reset()
+            return [{"type": "command_ready", "text": cmd}]
+        return []
+
+
 def capabilities() -> dict[str, Any]:
     vosk_pkg = False
     try:
@@ -226,6 +311,31 @@ def _record_clip() -> Path | None:
         return None
 
 
+def _flow_events(app_state: Any, events: list[dict[str, Any]], event: dict[str, Any]) -> None:
+    """Record 44: act on WakeFlow events — wake-only + silence greets the
+    caller by name (دووز); wake + command answers once the owner falls
+    silent (he finished speaking). No voice note spam: one greeting or
+    one answer per completed call."""
+    for ev in events:
+        if ev.get("type") == "greeting_needed":
+            reply = str(ev.get("text") or GREETING_AR)
+            event["wake_greeting"] = True
+            event["reply"] = reply[:300]
+            _push_event(event)
+            _speak(reply)
+            _notify(app_state, "👂 ناديت عليّ وسكتّ — رديت عليك", reply)
+        elif ev.get("type") == "command_ready":
+            heard = str(ev.get("text") or "")
+            if not heard:
+                continue
+            reply = _reply_for(app_state, heard)
+            event["wake_command"] = heard[:200]
+            event["reply"] = reply[:300]
+            _push_event(event)
+            _speak(reply)
+            _notify(app_state, "📡 سمعتك من بعيد يا مالك", f"سمعت: «{heard[:200]}»\nردّي: {reply}")
+
+
 def _loop() -> None:
     while True:
         with _LOCK:
@@ -241,8 +351,18 @@ def _loop() -> None:
             energy = wav_energy(clip)
         except Exception:
             energy = 0.0
+        # Record 44: the WakeFlow lives in _STATE so silence between clips
+        # is observed too (wake-only → greeting; command → answer at silence).
+        flow = _STATE.get("wake_flow")
+        if flow is None:
+            flow = WakeFlow()
+            _STATE["wake_flow"] = flow
         if energy < _ENERGY_THRESHOLD:
-            clip.unlink(missing_ok=True)  # silence: nothing kept, nothing said
+            clip.unlink(missing_ok=True)  # silence: nothing kept — but the flow notices it
+            if app_state is not None and flow.state != "idle":
+                _flow_events(app_state, flow.tick(time.time()),
+                             {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "energy": round(energy, 4),
+                              "clip": clip.name, "transcript": ""})
             continue
         _prune_clips()
         transcript = _transcribe_offline(clip)
@@ -251,13 +371,8 @@ def _loop() -> None:
         _push_event(event)
         if app_state is None:
             continue
-        if transcript and match_wake(transcript):
-            reply = _reply_for(app_state, transcript)
-            event["wake_match"] = True
-            event["reply"] = reply[:300]
-            _push_event(event)
-            _speak(reply)
-            _notify(app_state, "📡 سمعتك من بعيد يا مالك", f"سمعت: «{transcript[:200]}»\nردّي: {reply}")
+        if transcript and (flow.state != "idle" or match_wake(transcript)):
+            _flow_events(app_state, flow.feed(transcript, time.time()), event)
         elif transcript:
             _notify(app_state, "📡 سمعت صوت من بعيد", f"المقطع اتحفظ ({clip.name}) — النص: «{transcript[:200]}»")
         else:
@@ -281,9 +396,13 @@ def set_enabled(enabled: bool, *, app_state: Any = None) -> bool:
 
 def status() -> dict[str, Any]:
     with _LOCK:
+        _flow = _STATE.get("wake_flow")
         return {
             "enabled": bool(_STATE.get("enabled")),
             "started_at": _STATE.get("started_at", ""),
             "capabilities": capabilities(),
+            "wake_flow_state": getattr(_flow, "state", "idle"),
+            "wake_greeting_ar": GREETING_AR,
+            "audience": "all",
             "last_events": list(_STATE.get("last_events") or []),
         }

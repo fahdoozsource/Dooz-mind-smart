@@ -3151,6 +3151,17 @@ class ModelRouter:
                         sections.append("📜 قواعد المالك الثابتة (التزم بها دائماً — تعليمات داخلية لا تُذكر للمستخدم أبداً):\n" + _rb)
             except Exception:
                 pass
+            # Record 44: owner's chosen reply style (5 styles) + whole-app
+            # language switch — injected only when non-default, so the
+            # untouched default behavior stays byte-identical.
+            try:
+                from zimil.ops.reply_styles import prompt_block as _style_block
+
+                _sb = _style_block(str(getattr(ctx, "user_id", "") or "owner"))
+                if _sb:
+                    sections.append(_sb)
+            except Exception:
+                pass
             sections.append("🧠 ذاكرتك بتشمل كل دردشات هذا المستخدم السابقة (نصوص وصور وملفات وفويس نوت ومحادثات صوتية). كل دردشة جديدة بتبدأ نظيفة في عرضها، لكن لو سأل عن حاجة في دردشة تانية ابحث في الجلسات واسترجع التفاصيل وأجب صح. وكلّم كل مستخدم بأسلوبه المحفوظ تحديداً.")
 
         mistakes = self.memory.list_mistake_patterns(limit=4)

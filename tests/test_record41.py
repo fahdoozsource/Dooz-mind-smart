@@ -77,7 +77,7 @@ class TestAiModelBan41(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(Path(td) / "r.db")
-            self.assertEqual(store.ensure_defaults(), 27)
+            self.assertEqual(store.ensure_defaults(), 38)
             titles = [r["title"] for r in store.list_rules()]
             self.assertTrue(any("بناء أو تدريب نماذج الذكاء" in t for t in titles))
             self.assertTrue(any("الأساسي والمساعد" in t for t in titles))
@@ -266,7 +266,7 @@ class TestPlatformKey41(unittest.TestCase):
 
 class TestVersion41(unittest.TestCase):
     def test_version_279(self):
-        self.assertEqual(config.APP_VERSION, "2.8.0")
+        self.assertEqual(config.APP_VERSION, "2.8.1")
 
 
 if __name__ == "__main__":
