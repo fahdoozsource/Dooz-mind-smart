@@ -4364,6 +4364,7 @@
           + '<button id="z47-ask-btn" type="button" class="btn-primary">🚪 ابعت الوكيل لزميله</button></div>'
           + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center;">'
           + '<button id="z47-voice-btn" type="button" class="btn-secondary">🎙️ قول أمرك الصوتي (من غير لمس)</button>'
+          + '<button id="z47-wake-btn" type="button" class="btn-secondary">👂 اسمع يا زميل</button>'
           + '<span id="z47-voice-out" class="small-muted">مثال: «خلي وكيل البرمجة ووكيل التصميم يخشوا غرفة الاجتماعات» / «رجّعهم مكاتبهم» / «ابعت وكيل البرمجة لمكتب وكيل البحث»</span></div>'
           + '<div id="z47-comms-log" class="small-muted" style="margin-top:6px;max-height:150px;overflow:auto;">جاري تحميل سجل التواصل…</div></div>'
           + '<div id="z47-load" style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px;line-height:1.8;">'
@@ -4423,6 +4424,8 @@
         };
         const voiceBtn = zEl('z47-voice-btn');
         if (voiceBtn) voiceBtn.onclick = () => _z47voiceCommand();
+        const wakeBtn = zEl('z47-wake-btn');
+        if (wakeBtn) wakeBtn.onclick = () => _z47wakeToggle();
         const rebBtn = zEl('z47-rebalance-btn');
         if (rebBtn) rebBtn.onclick = async () => {
           const r = await _z47post('/api/company/rebalance', {});
@@ -4450,6 +4453,52 @@
           zToast(r.report_ar || r.error_ar || 'تم.');
           _z47refreshDevices();
         };
+      }
+      // Record 49 (owner): hands-free wake word — say «يا زميل» with NO
+      // button and NO touch, then the next phrase is the command. The
+      // browser page must stay open with mic permission (OS limits);
+      // the screen-off case is covered by the server far ear (afar).
+      let _z47wakeOn = false, _z47wakeRec = null, _z47wakePending = false;
+      function _z47wakeStart(SR) {
+        if (!_z47wakeOn) return;
+        const rec = new SR(); _z47wakeRec = rec;
+        rec.lang = 'ar-EG'; rec.continuous = true; rec.interimResults = false;
+        rec.onresult = (ev) => {
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            if (!ev.results[i].isFinal) continue;
+            const txt = ((ev.results[i][0] || {}).transcript || '').trim();
+            if (!txt) continue;
+            if (_z47wakePending) {
+              _z47wakePending = false;
+              _z47voiceParse(txt, zEl('z47-voice-out'));
+              continue;
+            }
+            const m = txt.match(/يا\s*زميل/);
+            if (m) {
+              const rest = txt.slice(txt.indexOf(m[0]) + m[0].length).trim();
+              if (rest.length > 1) _z47voiceParse(rest, zEl('z47-voice-out'));
+              else { _z47wakePending = true; zToast('تحت أمرك.. سامعك 👂 اؤمرني'); }
+            }
+          }
+        };
+        rec.onend = () => { if (_z47wakeOn) setTimeout(() => _z47wakeStart(SR), 400); };
+        rec.onerror = () => { if (_z47wakeOn) setTimeout(() => _z47wakeStart(SR), 900); };
+        try { rec.start(); } catch (e) { /* already running */ }
+      }
+      function _z47wakeToggle() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const btn = zEl('z47-wake-btn');
+        if (!SR) { zToast('المتصفح ده مش بيدعم الاستماع المستمر — استخدم زرار الأوامر الصوتية العادي.'); return; }
+        _z47wakeOn = !_z47wakeOn;
+        if (btn) btn.textContent = _z47wakeOn ? '🛑 وقّف الاستماع' : '👂 اسمع يا زميل';
+        if (_z47wakeOn) {
+          _z47wakePending = false;
+          _z47wakeStart(SR);
+          zToast('سامعك دلوقتي.. قول «يا زميل» وبعدها أمرك من غير ما تلمس حاجة.');
+        } else {
+          try { _z47wakeRec && _z47wakeRec.stop(); } catch (e) { }
+          _z47wakeRec = null;
+        }
       }
       function _z47voiceCommand() {
         // Record 48 (owner): hands-free company orders — speak, and the

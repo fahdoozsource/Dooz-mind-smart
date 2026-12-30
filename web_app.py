@@ -2450,6 +2450,22 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "status": _afar.status()})
                 return
 
+            if path == "/api/training/weekly-reports":
+                # Record 49: Krombo reports — unread ones stay until seen.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تقارير المفتّش للمالك فقط."}, 403)
+                    return
+                from urllib.parse import parse_qs as _pqs2, urlparse as _uparse2
+
+                from zimil.ops.weekly_review import list_reports as _lreps
+                from zimil.ops.weekly_review import unread_reports_count as _ucount
+
+                _q2 = _pqs2(_uparse2(self.path).query or "")
+                _unread = (_q2.get("unread") or ["0"])[0] in ("1", "true", "True")
+                self._send_json({"ok": True, "reports": _lreps(unread_only=_unread),
+                                 "unread_count": _ucount()})
+                return
+
             if path == "/api/practice/history":
                 self._send_json({"ok": True, "platforms": PRACTICE_PLATFORMS, "items": app_state.suite.list_practice(25)})
                 return
@@ -2614,6 +2630,7 @@ def make_handler(app_state: DoozAppState):
                                  "code_ttl_sec": _dl.CODE_TTL_SEC,
                                  "ip_guide_ar": _dl.IP_GUIDE_AR,
                                  "capabilities": _dl.DEVICE_CAPABILITIES,
+                                 "bridge_modes": _dl.BRIDGE_MODES_AR,
                                  "commands": _dl.list_commands(uid)})
                 return
 
@@ -3850,8 +3867,41 @@ def make_handler(app_state: DoozAppState):
                     return
                 from zimil.ops.weekly_review import run_weekly_review as _weekly
 
-                _res = _weekly(app_state.memory.db_path, mem=app_state.memory)
+                _res = _weekly(app_state.memory.db_path, mem=app_state.memory, persist=True)
                 self._send_json({"ok": True, "weekly_review": _res})
+                return
+
+            if path == "/api/training/memory-review":
+                # Record 49: Inspector Krombo's 20-day full memory/data review.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "مراجعة الذاكرة للمفتّش والمالك فقط."}, 403)
+                    return
+                from zimil.ops.weekly_review import run_memory_review as _memrev
+
+                _resm = _memrev(app_state.memory.db_path, mem=app_state.memory,
+                                force=bool(body.get("force")))
+                self._send_json({"ok": True, "memory_review": _resm})
+                return
+
+            if path == "/api/training/weekly-reports/seen":
+                # Record 49: owner marks a Krombo report as read.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "تقارير المفتّش للمالك فقط."}, 403)
+                    return
+                from zimil.ops.weekly_review import mark_report_seen as _seen
+
+                _okseen = _seen(str(body.get("id") or ""))
+                self._send_json({"ok": True, "marked_seen": _okseen})
+                return
+
+            if path == "/api/company/design-audit":
+                # Record 49: the design reviewer's five-round audit report.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "مراجعة التصميم للمالك فقط."}, 403)
+                    return
+                from zimil.ops.design_audit import audit_design as _daudit
+
+                self._send_json({"ok": True, "design_audit": _daudit()})
                 return
 
             if path == "/api/training/run":

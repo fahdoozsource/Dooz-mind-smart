@@ -267,6 +267,20 @@ def _speak(text: str) -> bool:
 def _reply_for(app_state: Any, heard: str) -> str:
     """Generate the far-away reply through the normal router (owner ctx).
     Falls back to a kind local line when no model answers."""
+    # Record 49 (owner): commands heard from afar go through the SAME
+    # unified handler as everywhere else — rules Q&A/edits, company
+    # gathering («اجمعلي القبطان والمفتّش بقاعة الاجتماعات») — owner
+    # context, because the far ear only runs while the owner enables it.
+    try:
+        from zimil.web.unified_commands import handle_unified_command
+
+        _cmd = handle_unified_command(
+            heard, db_path=app_state.memory.db_path, channel="afar-wake",
+            user_id="owner", is_owner=True, voice_verified=None)
+        if _cmd and _cmd.get("reply"):
+            return str(_cmd["reply"])[:400]
+    except Exception:
+        pass
     prompt = (
         f"المالك ناداك من بعيد (الموبايل مقفول وهو بعيد عنك) وقال: «{heard}». "
         "رد عليه بصوت ودود في جملة أو جملتين قصيرتين كأنك سامعه جنبك."

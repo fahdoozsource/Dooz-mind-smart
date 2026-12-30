@@ -691,6 +691,8 @@ AGENT_MODEL_PREFERENCES: dict[str, str] = {
     "gamedesigner": "mistral/codestral-latest",
     "hrevaluator": "deepseek-reasoner",
     "maestro": "gemini-4-hydrogen",  # Record 48: second captain — same tier as captain
+    "krombo": "deepseek-reasoner",  # Record 49: weekly inspector — deep verification
+    "designauditor": "gemini-3.8-flash",  # Record 49: design reviewer — same eye as painter
 }
 
 

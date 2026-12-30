@@ -155,7 +155,7 @@ class TestRareAndWeekly48(unittest.TestCase):
         self.assertIn("درس جديد أول مرة", awaiting_titles)  # first time waits
         self.assertIn("درس متعارض", awaiting_titles)          # conflict waits
         self.assertTrue(res["problems"])
-        self.assertIn("المراجعة الأسبوعية", res["report_ar"])
+        self.assertIn("المفتّش كرومبو", res["report_ar"])  # 49: named reviewer
 
 
 class TestPenaltyExpiry48(unittest.TestCase):
@@ -185,9 +185,9 @@ class TestSecondCaptain48(unittest.TestCase):
     def test_maestro_pair_and_zones(self):
         from zimil.ops import harmony as h
 
-        self.assertEqual(h.total_agents(), 42)
+        self.assertEqual(h.total_agents(), 46)  # 49: 23 offices x2
         ps = h.pairs()
-        self.assertEqual(len(ps), 21)
+        self.assertEqual(len(ps), 23)  # 49: +krombo/designauditor
         cap = next(p for p in ps if p["primary_id"] == "captain")
         mae = next(p for p in ps if p["primary_id"] == "maestro")
         self.assertIn("مساعد", mae["assistant_name"])
@@ -255,9 +255,9 @@ class TestVoicesAndSeeds48(unittest.TestCase):
             st = RulesStore(Path(td) / "x.db")
             st.ensure_defaults()
             titles = [r["title"] for r in st.list_rules()]
-            self.assertEqual(len(titles), 46)
+            self.assertEqual(len(titles), 47)  # 49: +learning seed
             self.assertTrue(any("الحفاظ بدقة على تصميم زميل" in t for t in titles))
-            self.assertTrue(any("تناغم الـ٤٢ وكيلًا" in t for t in titles))
+            self.assertTrue(any("تناغم الـ٤٦ وكيلًا" in t for t in titles))
 
 
 if __name__ == "__main__":

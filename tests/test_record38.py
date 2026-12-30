@@ -97,7 +97,7 @@ class TestRecord38RulesSeeds(unittest.TestCase):
             store = RulesStore(Path(td) / "rules.sqlite3")
             store.ensure_defaults()
             rules = store.list_rules()
-            self.assertEqual(len(rules), 46)
+            self.assertEqual(len(rules), 47)  # 49: +learning seed
             bodies = " ".join(r.get("body") or "" for r in rules)
             titles = " ".join(r.get("title") or "" for r in rules)
             self.assertIn("فرعاً معزولاً", titles + bodies)

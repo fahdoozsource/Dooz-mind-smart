@@ -225,7 +225,24 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
     m_add = _re.match(r"^(?:ضيف|زود|اعمل|حط|سجل)\s+(?:قاعدة|قاعده)\s+(?:جديده\s*)?[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
     m_edit = _re.match(r"^(?:عدل|غيّر|غير|حدث)\s+(?:القاعدة|القاعده)\s+(.+?)\s+(?:وخليها|وتبقى|وبدلها بـ|لتبقى)\s*[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
     m_del = _re.match(r"^(?:احذف|امسح|شيل)\s+(?:القاعدة|القاعده)\s+(.+)$", s.strip(), _re.I | _re.S)
-    if not (is_query or m_add or m_edit or m_del):
+    # Record 49 (owner): change WHO a rule applies to by just saying it —
+    # «القاعدة دي تبقى للمستخدمين بس» / «تبقى ليا بس» / «تبقى للكل».
+    m_aud = None
+    _aud_word = ""
+    _aud_kw = ""
+    if "قاعد" in s:
+        _m_aud_struct = _re.match(
+            r"^(?:خلي|اجعل|غيّر|غير|عدل)\s*\s*(?:القاعدة|القاعده)\s+(.+?)\s+"
+            r"(?:تبقي|تكون|خليها|يبقي)\s+(للمستخدمين|للمستخدم|للمالك|للكل|لكل)\s*(?:بس|فقط)?\s*$",
+            s.strip())
+        _m_aud_loose = _re.search(
+            r"(للمستخدمين|للمستخدم|للمالك|للكل)\s*(بس|فقط)?\s*(؟|\?)?\s*$", s.strip())
+        if _m_aud_struct:
+            m_aud, _aud_word, _aud_kw = _m_aud_struct, _m_aud_struct.group(2), _m_aud_struct.group(1)
+        elif _m_aud_loose and ("تبقي" in s or "تكون" in s or "خليها" in s):
+            m_aud, _aud_word = _m_aud_loose, _m_aud_loose.group(1)
+            _aud_kw = s[:_m_aud_loose.start()].strip()
+    if not (is_query or m_add or m_edit or m_del or m_aud):
         return None
     if not is_owner:
         return {"command": "rules_chat", "channel": channel,
@@ -234,11 +251,32 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
 
     store = RulesStore(db_path)
     cmd = "rules_chat"
-    if m_add or m_edit or m_del:
+    if m_add or m_edit or m_del or m_aud:
         if voice_verified is False:
             return {"command": cmd, "channel": channel,
                     "reply": "⛔ الصوت مش صوت المالك الموثّق — ما عدّلتش حاجة. كلّمني بنفسك (بصمة الصوت) أو عدّل من حساب المالك."}
         try:
+            if m_aud:
+                _aud = ("users" if _aud_word.startswith("للمستخدم")
+                        else "all" if _aud_word in ("للكل", "لكل") else "owner")
+                _all_hits = _rules_chat_find(store, _aud_kw)
+                _key_norm = _normalize_ar(_aud_kw)
+                _exact = [h for h in _all_hits
+                          if _key_norm and _key_norm in _normalize_ar(
+                              f"{h.get('title') or ''} {h.get('body') or ''}")]
+                hits = _exact if len(_exact) == 1 else _all_hits
+                if len(hits) != 1:
+                    names = "، ".join(f"«{h.get('title') or h.get('id')}»" for h in hits[:5])
+                    return {"command": cmd, "channel": channel,
+                            "reply": (f"لقيت أكتر من قاعدة ممكن تقصدها ({names}) — حدّدلي واحدة بالاسم الكامل وأغيّر نطاقها فورًا."
+                                    if hits else "ما لقيتش قاعدة بالوصف ده — اسألني «فيه قاعدة عن كذا؟» الأول وأوريك الموجود.")}
+                row = store.update(int(hits[0]["id"]), audience=_aud)
+                _aud_ar = {"users": "للمستخدمين بس (مش هتتطبق عليك كمالك)",
+                           "owner": "ليك إنت بس كمالك",
+                           "all": "على الكل — مالك ومستخدمين"}[_aud]
+                return {"command": cmd, "channel": channel, "action": "audience_updated",
+                        "rule_id": hits[0].get("id"), "audience": _aud,
+                        "reply": f"✅ تمام — القاعدة «{(row or {}).get('title') or hits[0].get('title')}» بقت {_aud_ar} من دلوقتي، وحفظت التعديل."}
             if m_add:
                 body = m_add.group(1).strip()
                 row = store.create(body, source="owner-chat", audience="owner")
@@ -298,6 +336,60 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
             "reply": "\n".join(parts)}
 
 
+def _company_gather_intent(s: str, *, channel: str, is_owner: bool,
+                           voice_verified: bool | None) -> dict[str, Any] | None:
+    """Record 49 (owner): gather/send company agents by voice or chat
+    from anywhere — «اجمعلي القبطان والمفتّش بقاعة الاجتماعات» /
+    «رجّعهم مكاتبهم». Server-side this returns the plan (who goes
+    where); the physical walk + handshake animate in the company
+    screen (the UI voice command). Owner-only, voiceprint-gated."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    if not t:
+        return None
+    is_meeting = bool(_re.search(r"اجتماعات|قاعه\s+الاجتماع|غرفه\s+الاجتماعات", t))
+    is_return = bool(_re.search(r"رجع|ارجع", t)) and bool(_re.search(r"مكاتبهم|مكتبهم|مكانهم", t))
+    wants_move = bool(_re.search(r"اجمع|جمع|ودي|ابعت|خلي|حرك|نقل|يتجمعوا|يخشوا|عايزهم", t))
+    if not ((is_meeting and wants_move) or is_return):
+        return None
+    if not is_owner:
+        return {"command": "company_gather", "channel": channel,
+                "reply": "🔒 تحريك وكلاء الشركة من الشات والصوت للمالك بس — سجّل بحساب المالك وقولي وهحرّكهم فورًا."}
+    if voice_verified is False:
+        return {"command": "company_gather", "channel": channel,
+                "reply": "⛔ الصوت مش صوت المالك الموثّق — ما حرّكتش حد. كلّمني بنفسك بصوتك أو اكتب من حساب المالك."}
+    try:
+        from zimil.ops.harmony import pairs as _pairs
+
+        ps = _pairs()
+    except Exception:
+        return None
+    matched: list[str] = []
+    matched_ids: list[str] = []
+    for pr in ps:
+        pname = _normalize_ar(str(pr.get("primary_name") or ""))
+        aname = _normalize_ar(str(pr.get("assistant_name") or ""))
+        toks = [w for w in pname.split() if len(w) >= 4 and w != "مساعد"]
+        if pname and pname in t or any(w in t for w in toks):
+            matched.append(str(pr.get("primary_name") or pr.get("primary_id")))
+            matched_ids.append(str(pr.get("primary_id") or ""))
+        elif aname and aname in t:
+            matched.append(str(pr.get("assistant_name")))
+            matched_ids.append(str(pr.get("assistant_id") or ""))
+    if is_return and not matched:
+        return {"command": "company_gather", "channel": channel, "action": "return_all",
+                "reply": "🏠 تمام — هرجّع كل الوكلاء لمكاتبهم دلوقتي. الحركة هتبان في شاشة الشركة."}
+    if is_meeting and not matched:
+        return None
+    dest_ar = "قاعة الاجتماعات" if is_meeting else "مكاتبهم"
+    names_ar = "، ".join(f"«{n}»" for n in matched)
+    _verb = "هجمّع" if is_meeting else "هرجّع"
+    return {"command": "company_gather", "channel": channel, "action": "gather",
+            "agent_ids": matched_ids,
+            "reply": f"🎭 تمام — {_verb} {names_ar} في {dest_ar} دلوقتي. شوفهم بيتحركوا وبيسلّموا على بعض في شاشة الشركة."}
+
+
 def handle_unified_command(
     text: str,
     *,
@@ -316,6 +408,12 @@ def handle_unified_command(
                              is_owner=is_owner, voice_verified=voice_verified)
     if _rc is not None:
         return _rc
+
+    # Record 49: company voice routing from anywhere (incl. far wake).
+    _cg = _company_gather_intent(s, channel=channel, is_owner=is_owner,
+                                 voice_verified=voice_verified)
+    if _cg is not None:
+        return _cg
 
     # Guest / lent-phone restriction mode (the owner record 17): owner turns it on
     # or off from ANY of his channels (Telegram owner chat = remote control);

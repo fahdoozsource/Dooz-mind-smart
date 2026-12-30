@@ -118,7 +118,7 @@ class TestNewStrictRuleSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_four_seeds_idempotent_and_audience(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 46)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 47)  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         titles = {str(r.get("title") or "") for r in self.rules.list_rules()}
         self.assertIn("قاعدة صارمة: الوصف العام يُعاد كتابته كاملاً مع كل تعديل", titles)

@@ -73,8 +73,8 @@ class TestHarmony46(unittest.TestCase):
 
     def test_forty_agents_paired(self):
         ps = self.h.pairs()
-        self.assertEqual(len(ps), 21)  # Record 48: +المايسترو pair
-        self.assertEqual(self.h.total_agents(), 42)
+        self.assertEqual(len(ps), 23)  # 49: +krombo/designauditor  # Record 48: +المايسترو pair
+        self.assertEqual(self.h.total_agents(), 46)  # 49: 23 offices x2
         for p in ps:
             self.assertTrue(p["assistant_id"], p)
             self.assertIn("مساعد", p["assistant_name"])
@@ -89,7 +89,7 @@ class TestHarmony46(unittest.TestCase):
         s2 = self.h.suggest_key_slot("painter")
         self.assertIn(s1["slot"], self.h._provider_slots())  # slot must come from configured providers
         st = self.h.status()
-        self.assertEqual(st["total_agents"], 42)
+        self.assertEqual(st["total_agents"], 46)  # 49: 23 offices x2
         self.assertTrue(st["key_slots"])
 
 
@@ -145,10 +145,10 @@ class TestCompanyRoutes46(unittest.TestCase):
 
         h = _FakeHandler()
         self.assertTrue(handle_company_get(h, "/api/company/status", is_owner=True))
-        self.assertEqual(h.sent["payload"]["company"]["total"], 21)  # Record 48
+        self.assertEqual(h.sent["payload"]["company"]["total"], 23)  # 49  # Record 48
         h2 = _FakeHandler()
         self.assertTrue(handle_company_get(h2, "/api/company/harmony", is_owner=True))
-        self.assertEqual(h2.sent["payload"]["harmony"]["total_agents"], 42)
+        self.assertEqual(h2.sent["payload"]["harmony"]["total_agents"], 46)  # 49: 23 offices x2
         h3 = _FakeHandler()
         self.assertTrue(handle_company_post(
             h3, "/api/company/record", {"agent_id": "painter", "success": True},
@@ -211,9 +211,9 @@ class TestSeeds46(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
-            self.assertEqual(store.ensure_defaults(), 46)
+            self.assertEqual(store.ensure_defaults(), 47)  # 49: +learning seed
             titles = " ".join(r["title"] for r in store.list_rules())
-            self.assertIn("تناغم الـ٤٢ وكيلًا", titles)
+            self.assertIn("تناغم الـ٤٦ وكيلًا", titles)
 
 
 if __name__ == "__main__":

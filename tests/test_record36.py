@@ -127,7 +127,7 @@ class TestAgentModels36(unittest.TestCase):
         from zimil.core.config import AGENT_MODEL_PREFERENCES, agent_model_preference
 
         ids = {a["id"] for a in AGENT_ROSTER}
-        self.assertEqual(len(ids), 21)  # 48: +maestro  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(ids), 23)  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         for aid in ids:
             self.assertIn(aid, AGENT_MODEL_PREFERENCES, aid)
             self.assertTrue(agent_model_preference(aid), aid)
@@ -241,7 +241,7 @@ class TestWiringAndSweep36(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 46)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 47)  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("فرعاً معزولاً" in t for t in titles))  # 38: rule 17 replaced by branch model
 
