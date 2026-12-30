@@ -12,6 +12,7 @@ Honest Android/Termux boundary:
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 import shutil
 import sqlite3
@@ -63,6 +64,16 @@ PERMISSION_SCOPES: dict[str, dict[str, Any]] = {
         "binary": "termux-clipboard-set",
         "setup_cmd": "pkg install termux-api",
         "why": "نسخ النصوص أو قراءتها بأمرك لتوفير وقتك.",
+    },
+    # Record 46 (owner): find HIS OWN device (where ZiMiL himself is
+    # installed and permission was granted by that device's holder) —
+    # the lawful "my phone was stolen/lost" case, on his own hardware.
+    "device_locator": {
+        "label": "تحديد مكان جهازي (اللي زميل مثبت عليه بإذن صاحبه)",
+        "default": "ask",
+        "binary": "termux-location",
+        "setup_cmd": "pkg install termux-api",
+        "why": "معرفة مكان الجهاز اللي زميل شغال عليه عند فقدانه/سرقته — على أجهزتك إنت بس وبإذن مسبق مرة واحدة.",
     },
 }
 
@@ -267,6 +278,41 @@ def delete_task(db_path: Path, owner_id: str, task_id: int) -> bool:
         with conn:
             cur = conn.execute("DELETE FROM zimil_tasks WHERE id = ? AND owner_id = ?", (int(task_id), str(owner_id or "owner")))
             return cur.rowcount > 0
+
+
+def locate_my_device(db_path: Path, owner_id: str = "owner", *,
+                     runner: Any = None) -> dict[str, Any]:
+    """Record 46: locate THIS device (ZiMiL runs here, holder granted the
+    device_locator permission once) — for the owner's own lost/stolen
+    phone case. Never reaches a device ZiMiL is not installed on."""
+    import shutil as _sh
+    import subprocess as _sp
+
+    status = get_permission_status(db_path, owner_id, "device_locator")
+    if status != "granted":
+        return {"ok": False, "stage": "needs_permission",
+                "report_ar": ("الجهاز ده ما ادّاش إذن تحديد المكان لزميل بعد — من إعدادات "
+                              "الأذونات في زميل فعّل «تحديد مكان جهازي» مرة واحدة على الجهاز ده، "
+                              "وبعدها أقدر ألاقيهولك فورًا لو ضاع/اتسرق (على أجهزتك إنت بس).")}
+    binary = _sh.which("termux-location")
+    if not binary and runner is None:
+        return {"ok": False, "stage": "no_binary",
+                "report_ar": "أداة المكان (termux-location) مش موجودة على الجهاز — ثبّتها مرة واحدة بـ: pkg install termux-api"}
+    try:
+        run = runner or (lambda: _sp.run([binary, "-p", "network"], capture_output=True, text=True, timeout=30))
+        res = run()
+        payload = json.loads(str(getattr(res, "stdout", "") or "{}"))
+    except Exception as exc:
+        return {"ok": False, "stage": "failed",
+                "report_ar": f"ما قدرتش أحدد المكان دلوقتي ({type(exc).__name__}) — فعّل GPS/النت على الجهاز وحاول تاني."}
+    lat, lon = payload.get("latitude"), payload.get("longitude")
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        return {"ok": False, "stage": "no_fix",
+                "report_ar": "الجهاز ما رجّعش إحداثيات دلوقتي — جرّب تاني بعد ثواني أو من مكان مفتوح."}
+    return {"ok": True, "latitude": lat, "longitude": lon,
+            "accuracy_m": payload.get("accuracy"),
+            "maps_url": f"https://maps.google.com/?q={lat},{lon}",
+            "report_ar": f"📍 الجهاز هنا: خط عرض {lat}، خط طول {lon} — افتح الخريطة: https://maps.google.com/?q={lat},{lon}"}
 
 
 def _try_open_url(url: str) -> dict[str, Any]:

@@ -4165,6 +4165,7 @@
             _z44.company = d.company;
             _z44renderCompanyChips();
             try { _z45ensure3D(); } catch (_) {}
+            try { _z45fillVisitTargets(); _z46renderRequests(); } catch (_) {}
             const sum = zEl('company-summary');
             if (sum && d.company) sum.textContent = '👥 الموظفون: ' + d.company.total + ' — بيشتغلوا دلوقتي: ' + d.company.working_now + ' — الباقي قاعدين على مكاتبهم جاهزين.';
           }
@@ -4312,7 +4313,9 @@
       // -- wiring -------------------------------------------------------------
       const _cOpen = zEl('btn-company-open');
       // -- Record 45: Sculta 3D living company (real GLB, click a person) --
-      const _z45 = { three: null, byEmp: {}, glbUrl: '', loopOn: false };
+      const _z45 = { three: null, byEmp: {}, glbUrl: '', loopOn: false,
+                     persons: {}, seatsMeet: [], seatsRest: [], tweens: [],
+                     meeting: new Set(), homes: {} };
       function _z45ensure3D() {
         const anchor = zEl('company-summary');
         if (!anchor || zEl('company3d-pane')) return;
@@ -4321,9 +4324,30 @@
         pane.style.cssText = 'border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px;line-height:1.7;';
         pane.innerHTML =
           '<strong>🏢 الشركة ثلاثية الأبعاد (Sculta)</strong> — افتح المشهد ودوّره بالماوس أو اللمس، ودوس على أي موظف واقف على مكتبه عشان تشوف شكله ومهمته وحالته وتقييمه فورًا.<br>' +
-          '<button id="btn-company3d-build" type="button" class="btn-primary" style="margin:6px 0;">🔨 ابنِ الشركة 3D بـ Sculta</button> ' +
-          '<button id="btn-company3d-view" type="button" class="btn-secondary" style="margin:6px 0;">🎥 افتح المشهد ثلاثي الأبعاد</button><br>' +
+          '<button id="btn-company3d-build" type="button" class="btn-primary" style="margin:4px 0;">🔨 ابنِ الشركة 3D بـ Sculta</button> ' +
+          '<button id="btn-company3d-view" type="button" class="btn-secondary" style="margin:4px 0;">🎥 افتح المشهد ثلاثي الأبعاد</button><br>' +
+          '<span class="small-muted">التحكم في المشهد:</span> ' +
+          '<button id="z45-zoomin" type="button" class="btn-secondary">🔍 قرّب (زوم إن)</button> ' +
+          '<button id="z45-zoomout" type="button" class="btn-secondary">🔎 بعّد (زوم آوت)</button> ' +
+          '<button id="z45-camreset" type="button" class="btn-secondary">🎥 رجع النظرة</button> ' +
+          '<button id="z45-focus" type="button" class="btn-secondary">🎯 ركّز على الموظف المختار</button><br>' +
+          '<span class="small-muted">الاجتماعات والتحركات:</span> ' +
+          '<button id="z45-meetall" type="button" class="btn-primary">🏛 اجمع الكل في الاجتماع</button> ' +
+          '<button id="z45-meetsel" type="button" class="btn-secondary">🏛 اجمع المختار بس</button> ' +
+          '<button id="z45-return" type="button" class="btn-secondary">↩ رجّع الكل لمكاتبهم</button> ' +
+          '<button id="z45-tour" type="button" class="btn-secondary">🕵 جولة مراقب المكاتب</button><br>' +
+          '<input id="z45-order-txt" class="field-input" type="text" placeholder="اكتب أمرك هنا (للمجتمعين أو للموظف المختار)…" style="margin-top:6px;">' +
+          '<button id="z45-order-meet" type="button" class="btn-primary" style="margin-top:6px;">📣 ابعت للمجتمعين</button> ' +
+          '<button id="z45-order-one" type="button" class="btn-secondary" style="margin-top:6px;">📣 ابعت للمختار</button><br>' +
+          '<span class="small-muted">زيارة لمكتب زميل:</span> <select id="z45-visit-target" class="field-input" style="width:auto;display:inline-block;"></select> ' +
+          '<button id="z45-visit" type="button" class="btn-secondary">🚪 ابعت المختار يروحله</button><br>' +
+          '<span class="small-muted">تعديل التصميم بكلام بسيط (مثال: «كبّر المسافات» / «شيل النباتات» / «كبّر الاجتماع»):</span>' +
+          '<input id="z45-design-txt" class="field-input" type="text" placeholder="اكتب تعديل التصميم…" style="margin-top:6px;">' +
+          '<button id="z45-design-go" type="button" class="btn-secondary" style="margin-top:6px;">🎨 طبّق وبنِ من جديد</button><br>' +
           '<span id="company3d-note" class="small-muted">جاري فحص حالة بناء المشهد…</span>' +
+          '<div id="company3d-requests" style="margin-top:8px;"></div>' +
+          '<div id="company3d-harmony" class="small-muted" style="margin-top:6px;line-height:1.8;"></div>' +
+          '<div id="company3d-tour" class="small-muted" style="margin-top:6px;line-height:1.8;white-space:pre-line;"></div>' +
           '<div id="company3d-viewer" style="width:100%;height:330px;border-radius:10px;overflow:hidden;background:#0b1622;display:none;"></div>' +
           '<img id="company3d-poster" alt="صورة الشركة ثلاثية الأبعاد (من Sculta)" style="width:100%;border-radius:10px;display:none;margin-top:8px;">';
         anchor.after(pane);
@@ -4331,7 +4355,22 @@
         if (b) b.onclick = _z45build;
         const v = zEl('btn-company3d-view');
         if (v) v.onclick = _z45openViewer;
+        const wire = (id, fn) => { const el = zEl(id); if (el) el.onclick = fn; };
+        wire('z45-zoomin', () => _z45dolly(0.72));
+        wire('z45-zoomout', () => _z45dolly(1.38));
+        wire('z45-camreset', _z45resetCam);
+        wire('z45-focus', _z45focusSelected);
+        wire('z45-meetall', () => _z45gather(null));
+        wire('z45-meetsel', () => _z45gather('selected'));
+        wire('z45-return', _z45returnAll);
+        wire('z45-tour', _z45tour);
+        wire('z45-order-meet', () => _z45sendOrder('meeting'));
+        wire('z45-order-one', () => _z45sendOrder('one'));
+        wire('z45-visit', _z45doVisit);
+        wire('z45-design-go', _z45applyDesign);
         _z45refreshStatus();
+        _z46renderRequests();
+        _z46harmonySummary();
       }
       async function _z45refreshStatus() {
         const note = zEl('company3d-note');
@@ -4404,10 +4443,27 @@
           if (o.isMesh) {
             o.material = (o.material || new THREE.MeshStandardMaterial()).clone();
             const mm = /^e(\d\d)_/.exec(o.name || '');
-            if (mm) { (_z45.byEmp[mm[1]] = _z45.byEmp[mm[1]] || []).push(o); }
+            if (mm) {
+              (_z45.byEmp[mm[1]] = _z45.byEmp[mm[1]] || []).push(o);
+              if (/_person$/.test(o.name || '')) _z45.persons[parseInt(mm[1], 10)] = o;
+            }
           }
         });
         scene.add(gltf.scene);
+        scene.updateMatrixWorld(true);
+        // Record 46: remember every person's home spot + meeting/rest seats
+        // from the REAL loaded geometry (proof against axis conventions).
+        const tmpV = new THREE.Vector3();
+        Object.entries(_z45.persons).forEach(([idx, mesh]) => {
+          mesh.getWorldPosition(tmpV);
+          _z45.homes[idx] = tmpV.clone();
+        });
+        gltf.scene.traverse((o) => {
+          const sm = /^meetseat(\d+)$/.exec(o.name || '');
+          const sr = /^restseat(\d+)$/.exec(o.name || '');
+          if (sm) { o.getWorldPosition(tmpV); _z45.seatsMeet[parseInt(sm[1], 10)] = tmpV.clone(); }
+          if (sr) { o.getWorldPosition(tmpV); _z45.seatsRest[parseInt(sr[1], 10)] = tmpV.clone(); }
+        });
         const ray = new THREE.Raycaster();
         const ptr = new THREE.Vector2();
         let downAt = 0;
@@ -4431,9 +4487,12 @@
           }
         });
         _z45.three = { THREE, renderer, scene, camera, controls };
+        _z45fillVisitTargets();
         const tick = () => {
           const modal = zEl('modal-company');
           if (modal && modal.classList.contains('open') && box.style.display !== 'none') {
+            _z45stepTweens();
+            _z45sway();
             controls.update();
             renderer.render(scene, camera);
           }
@@ -4452,6 +4511,314 @@
           });
         });
       }
+      // -- Record 46: live control of the 3D company (walks, meeting, tour) --
+      function _z45ensureViewer(fn) {
+        if (!_z45.glbUrl) { _z45refreshStatus(); }
+        _z45openViewer().then(() => { if (_z45.three) fn(); else zToast('افتح المشهد ثلاثي الأبعاد الأول من الزر فوق.'); }).catch(() => zToast('افتح المشهد ثلاثي الأبعاد الأول من الزر فوق.'));
+      }
+      function _z45dolly(f) {
+        _z45ensureViewer(() => {
+          const t = _z45.three; const dir = t.camera.position.clone().sub(t.controls.target);
+          const len = Math.max(30, dir.length() * f);
+          dir.setLength(len);
+          t.camera.position.copy(t.controls.target).add(dir);
+        });
+      }
+      function _z45resetCam() {
+        _z45ensureViewer(() => {
+          const t = _z45.three;
+          t.controls.target.set(0, 10, 0);
+          t.camera.position.set(0, 190, 240);
+        });
+      }
+      function _z45focusSelected() {
+        _z45ensureViewer(() => {
+          const emps = ((_z44.company || {}).employees || []);
+          const idx = emps.findIndex((e) => e.id === _z44.selectedAgent);
+          const home = idx >= 0 ? _z45.homes[idx] : null;
+          if (!home) { zToast('اختار موظف الأول من قايمة الأسماء.'); return; }
+          const t = _z45.three;
+          const cur = _z45.persons[idx] ? _z45.persons[idx].position : home;
+          t.controls.target.copy(cur);
+          t.camera.position.set(cur.x + 40, cur.y + 55, cur.z + 70);
+        });
+      }
+      function _z45walkTo(idx, target, done) {
+        const mesh = _z45.persons[idx];
+        if (!mesh || !target) { if (done) done(); return; }
+        const THREE = _z45.three.THREE;
+        const from = mesh.position.clone();
+        const to = target.clone();
+        const dist = from.distanceTo(to);
+        const dur = Math.max(700, Math.min(5200, dist * 16));
+        _z45.tweens.push({ mesh, idx, from, to, start: performance.now(), dur, done });
+      }
+      function _z45stepTweens() {
+        if (!_z45.tweens.length) return;
+        const now = performance.now();
+        _z45.tweens = _z45.tweens.filter((tw) => {
+          const t = Math.min(1, (now - tw.start) / tw.dur);
+          tw.mesh.position.lerpVectors(tw.from, tw.to, t);
+          tw.mesh.position.y = tw.from.y + (tw.to.y - tw.from.y) * t + Math.sin(Math.PI * t) * 2.2;
+          tw.mesh.rotation.x = Math.sin(now / 130 + tw.idx) * 0.05;
+          if (t >= 1) { tw.mesh.rotation.x = 0; if (tw.done) tw.done(); return false; }
+          return true;
+        });
+      }
+      function _z45sway() {
+        const emps = ((_z44.company || {}).employees || []);
+        const now = performance.now();
+        emps.forEach((e, idx) => {
+          const mesh = _z45.persons[idx];
+          if (!mesh) return;
+          const walking = _z45.tweens.some((tw) => tw.idx === idx);
+          if (!walking) mesh.rotation.x = e.working ? Math.sin(now / 620 + idx * 1.7) * 0.035 : 0;
+        });
+      }
+      function _z45fillVisitTargets() {
+        const sel = zEl('z45-visit-target');
+        const emps = ((_z44.company || {}).employees || []);
+        if (!sel || !emps.length) return;
+        sel.innerHTML = emps.map((e, i) => '<option value="' + i + '">' + esc(e.icon || '🧑') + ' ' + esc(e.name) + '</option>').join('');
+      }
+      function _z45seatPos(i) {
+        const seats = _z45.seatsMeet.filter(Boolean);
+        if (seats.length && i < seats.length) return seats[i];
+        if (!seats.length) return null;
+        const base = seats[0];
+        return base.clone().add(new _z45.three.THREE.Vector3((i - seats.length) * 14, 0, 26));
+      }
+      function _z45gather(mode) {
+        _z45ensureViewer(() => {
+          const emps = ((_z44.company || {}).employees || []);
+          if (!emps.length) return;
+          let who = emps.map((_, i) => i);
+          if (mode === 'selected') {
+            const idx = emps.findIndex((e) => e.id === _z44.selectedAgent);
+            if (idx < 0) { zToast('اختار موظف الأول من قايمة الأسماء.'); return; }
+            who = [idx];
+          }
+          _z45.meeting = new Set(who);
+          who.forEach((idx, k) => {
+            _z45walkTo(idx, _z45seatPos(k), () => {
+              if (k === who.length - 1) zToast('🏛 الموظفون وصلوا قاعة الاجتماع ومستنيين أوامرك تحت.');
+            });
+          });
+          _z44refreshCompany();
+        });
+      }
+      function _z45returnAll() {
+        _z45ensureViewer(() => {
+          Object.keys(_z45.persons).forEach((idx) => {
+            const home = _z45.homes[idx];
+            if (home) _z45walkTo(parseInt(idx, 10), home);
+          });
+          _z45.meeting = new Set();
+          zToast('↩ الكل راجع مكتبه.');
+        });
+      }
+      async function _z45postTask(agentId, task) {
+        try {
+          await fetch('/api/company/task', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agent_id: agentId, task }) });
+        } catch (_) {}
+      }
+      function _z45sendOrder(scope) {
+        const inp = zEl('z45-order-txt');
+        const txt = inp ? inp.value.trim() : '';
+        const emps = ((_z44.company || {}).employees || []);
+        if (!txt) { zToast('اكتب الأمر الأول في الخانة.'); return; }
+        if (scope === 'meeting') {
+          if (!_z45.meeting.size) { zToast('لسه مفيش اجتماع — اجمع الموظفين الأول.'); return; }
+          _z45.meeting.forEach((idx) => _z45postTask(emps[idx].id, 'في الاجتماع: ' + txt));
+          zToast('📣 الأمر وصل للمجتمعين (' + _z45.meeting.size + '): «' + txt + '»');
+        } else {
+          const sel = emps.find((e) => e.id === _z44.selectedAgent);
+          if (!sel) { zToast('اختار موظف الأول من قايمة الأسماء.'); return; }
+          _z45postTask(sel.id, txt);
+          zToast('📣 الأمر وصل لـ«' + sel.name + '»: «' + txt + '»');
+        }
+        _z44refreshCompany();
+      }
+      function _z45doVisit() {
+        _z45ensureViewer(() => {
+          const emps = ((_z44.company || {}).employees || []);
+          const fromIdx = emps.findIndex((e) => e.id === _z44.selectedAgent);
+          const sel = zEl('z45-visit-target');
+          const toIdx = sel ? parseInt(sel.value, 10) : -1;
+          if (fromIdx < 0 || toIdx < 0 || toIdx === fromIdx) { zToast('اختار موظف (المُرسِل) وموظف تاني (المكتب المطلوب).'); return; }
+          const home = _z45.homes[toIdx];
+          if (!home) return;
+          const target = home.clone(); target.z += 9;
+          _z45walkTo(fromIdx, target, () => {
+            _z45postTask(emps[fromIdx].id, 'عند مكتب ' + emps[toIdx].name + ' للمراجعة/التسليم');
+            _z45postTask(emps[toIdx].id, 'بيستلم من ' + emps[fromIdx].name + ' عند مكتبه');
+            zToast('🚪 «' + emps[fromIdx].name + '» وصل مكتب «' + emps[toIdx].name + '».');
+            setTimeout(() => { const h = _z45.homes[fromIdx]; if (h) _z45walkTo(fromIdx, h); }, 2600);
+          });
+          _z44refreshCompany();
+        });
+      }
+      function _z45tour() {
+        _z45ensureViewer(() => {
+          const emps = ((_z44.company || {}).employees || []);
+          const inspIdx = emps.findIndex((e) => e.id === 'hrevaluator');
+          const out = zEl('company3d-tour');
+          if (inspIdx < 0) { zToast('مراقب المكاتب مش موجود في الشركة!'); return; }
+          let k = 0;
+          const lines = ['🕵 جولة مراقب المكاتب بدأت — بيلف على المكاتب واحد واحد…'];
+          const step = () => {
+            if (k >= emps.length) {
+              const needs = emps.filter((e) => e.score !== null && e.score < 65);
+              lines.push('📋 تقرير الجولة:');
+              lines.push('• الموظفون اللي محتاجين دعم/مراجعة (تقييمهم أقل من ٦٥٪): ' +
+                (needs.length ? needs.map((e) => e.name + ' (' + e.score + '%)').join('، ') : 'مفيش — الكل ماشي كويس.'));
+              lines.push('• اللي شغالين دلوقتي: ' + emps.filter((e) => e.working).length + ' من ' + emps.length + '.');
+              lines.push('✅ الجولة خلصت — مراقب المكاتب رجع مكتبه.');
+              if (out) out.textContent = lines.join('\n');
+              const h = _z45.homes[inspIdx]; if (h) _z45walkTo(inspIdx, h);
+              zToast('📋 تقرير جولة مراقب المكاتب جاهز تحت المشهد.');
+              return;
+            }
+            const idx = k; k += 1;
+            if (idx === inspIdx) { step(); return; }
+            const e = emps[idx];
+            const home = _z45.homes[idx];
+            if (!home) { step(); return; }
+            const stand = home.clone(); stand.z += 10;
+            _z45walkTo(inspIdx, stand, () => {
+              _z44selectAgent(e.id);
+              lines.push('• مكتب «' + e.name + '»: ' + (e.working ? ('شغال: ' + (e.current_task || '')) : 'جاهز على مكتبه') +
+                ' — التقييم: ' + (e.score !== null ? e.score + '% (' + e.level + ')' : 'لسه بيتقيّم'));
+              if (out) out.textContent = lines.join('\n');
+              setTimeout(step, 900);
+            });
+          };
+          step();
+        });
+      }
+      async function _z45applyDesign() {
+        const inp = zEl('z45-design-txt');
+        const txt = inp ? inp.value.trim() : '';
+        if (!txt) { zToast('اكتب تعديل التصميم الأول.'); return; }
+        const note = zEl('company3d-note');
+        if (note) note.textContent = '🎨 بطبّق تعديل التصميم وببني المكتب من جديد بـSculta…';
+        try {
+          const d = await (await fetch('/api/company/3d/design', { method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ instruction_ar: txt }) })).json();
+          zToast(d.report_ar || 'تم.');
+          if (note && d.report_ar) note.textContent = d.report_ar;
+          _z45.three = null; _z45.persons = {}; _z45.homes = {}; _z45.seatsMeet = []; _z45.seatsRest = []; _z45.byEmp = {};
+          const viewer = zEl('company3d-viewer');
+          if (viewer) { viewer.innerHTML = ''; viewer.style.display = 'none'; }
+          _z45refreshStatus();
+        } catch (_) { zToast('تعذّر تطبيق تعديل التصميم دلوقتي.'); }
+      }
+      async function _z46renderRequests() {
+        const box = zEl('company3d-requests');
+        if (!box) return;
+        try {
+          const d = await (await fetch('/api/company/requests')).json();
+          const reqs = (d && d.requests) || [];
+          if (!reqs.length) { box.innerHTML = ''; return; }
+          box.innerHTML = '<strong>📬 طلبات من الموظفين محتاجة قرارك:</strong>';
+          reqs.slice(0, 6).forEach((r) => {
+            const row = document.createElement('div');
+            row.style.cssText = 'border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-top:6px;line-height:1.7;';
+            row.innerHTML = '<strong>' + esc(r.title_ar || '') + '</strong><br><span class="small-muted">' + esc(r.detail_ar || '') + '</span><br>' +
+              '<button type="button" class="btn-primary">✅ موافق — كمّل</button> ' +
+              '<button type="button" class="btn-secondary">🛠 لا — عدّل</button> ' +
+              '<input type="text" class="field-input" style="width:45%;display:inline-block;" placeholder="ملحوظة تصحيح (اختياري)…">';
+            const btns = row.querySelectorAll('button');
+            const note = row.querySelector('input');
+            btns[0].onclick = () => _z46decide(r.id, true, note.value.trim());
+            btns[1].onclick = () => _z46decide(r.id, false, note.value.trim());
+            box.appendChild(row);
+          });
+        } catch (_) {}
+      }
+      async function _z46decide(id, approve, note) {
+        try {
+          const d = await (await fetch('/api/company/request/decide', { method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, approve: !!approve, note_ar: note || '' }) })).json();
+          zToast((d && d.report_ar) || (approve ? '✅ وافقنا.' : '🛠️ اتبعت التصحيح.'));
+          _z46renderRequests();
+          _z44refreshCompany();
+        } catch (_) { zToast('تعذّر تسجيل القرار دلوقتي.'); }
+      }
+      async function _z46harmonySummary() {
+        const box = zEl('company3d-harmony');
+        if (!box) return;
+        try {
+          const d = await (await fetch('/api/company/harmony')).json();
+          const h = (d && d.harmony) || {};
+          if (!h.ok) return;
+          const usage = Object.entries(h.key_usage || {}).map(([k, v]) => k + ': ' + v + ' مرة').join('، ');
+          box.innerHTML = '🤝 <strong>تناغم الوكلاء:</strong> ' + h.total_agents + ' وكيلًا (' + h.primaries + ' أساسي + ' + h.assistants + ' مساعد) — ' +
+            'زميل يوزّع المهام والأساسي يقود والمساعد يساعد والمراجعون يصلّحوا أخطاء بعضهم. ' +
+            'مفاتيح النماذج بالتناوب الأقل استخدامًا: ' + esc(usage || 'لسه مفيش استخدام مسجل') + '.';
+        } catch (_) {}
+      }
+      // -- Record 46: THE name place (clear fixed spot, save once, locked) --
+      const _z46name = { injected: false, wasOpen: false };
+      function _z46injectNameBlock() {
+        const card = zEl('settings-auth-card');
+        if (!card || _z46name.injected) return;
+        _z46name.injected = true;
+        const box = document.createElement('div');
+        box.id = 'myname-box';
+        box.style.cssText = 'border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:10px 0;line-height:1.7;';
+        box.innerHTML =
+          '<strong>👤 اسمي عند زميل</strong> — اكتب اسمك هنا بالظبط ودوس «احفظ اسمي»: زميل هيحفظه تحت حسابك هو ويناديك بيه على طول، ومش هيتلخبط باسم المالك دووز ولا باسم أي مستخدم تاني أبدًا. بعد الحفظ الاسم بيبقى ثابت ومقفل (التغيير بطلب من المالك بس).<br>' +
+          '<input id="myname-input" class="field-input" type="text" placeholder="اكتب اسمك هنا…" style="margin-top:6px;">' +
+          '<button id="myname-save" type="button" class="btn-primary" style="margin-top:6px;">💾 احفظ اسمي</button>' +
+          '<div id="myname-state" class="small-muted" style="margin-top:6px;">جاري فحص اسمك المحفوظ…</div>';
+        const row = card.querySelector('.card-row');
+        if (row) row.after(box); else card.prepend(box);
+        const save = zEl('myname-save');
+        if (save) save.onclick = _z46saveName;
+        _z46refreshName();
+      }
+      async function _z46refreshName() {
+        const input = zEl('myname-input');
+        const state = zEl('myname-state');
+        const save = zEl('myname-save');
+        try {
+          const d = await (await fetch('/api/profile/name')).json();
+          if (!d || !d.ok) { if (state) state.textContent = (d && d.error) || 'سجّل دخولك الأول عشان تحفظ اسمك.'; return; }
+          if (input) {
+            input.value = d.name || '';
+            input.disabled = !!d.locked;
+            input.placeholder = d.locked ? ('اسمك المحفوظ: ' + d.name) : 'اكتب اسمك هنا…';
+          }
+          if (save) save.style.display = d.locked ? 'none' : '';
+          if (state) state.textContent = d.locked
+            ? ('✅ اسمك محفوظ وثابت عند زميل: «' + d.name + '» — هناديك بيه على طول ومش هيتغير.')
+            : 'لسه ما تحفظش اسمك عند زميل — اكتبه ودوس «احفظ اسمي».';
+        } catch (_) { if (state) state.textContent = 'تعذّر فحص الاسم المحفوظ دلوقتي.'; }
+      }
+      async function _z46saveName() {
+        const input = zEl('myname-input');
+        const state = zEl('myname-state');
+        const name = input ? input.value.trim() : '';
+        if (name.length < 2) { if (state) state.textContent = 'اكتب اسمك الكامل الأول (حرفين على الأقل).'; return; }
+        try {
+          const d = await (await fetch('/api/profile/name', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name }) })).json();
+          if (d && d.ok) { _z46refreshName(); zToast(d.report_ar || '✅ اتحفظ اسمك عند زميل.'); }
+          else { if (state) state.textContent = (d && (d.error_ar || d.error)) || 'ما قدرتش أحفظ الاسم.'; _z46refreshName(); }
+        } catch (_) { if (state) state.textContent = 'تعذّر الحفظ دلوقتي — جرّب تاني.'; }
+      }
+      setInterval(() => {
+        const m = zEl('modal-settings');
+        if (!m) return;
+        const open = m.classList.contains('open');
+        if (open && !_z46name.wasOpen) { _z46injectNameBlock(); _z46refreshName(); }
+        _z46name.wasOpen = open;
+      }, 900);
       if (_cOpen) _cOpen.onclick = () => { openZModal('modal-company'); _z44refreshCompany(); _z44startCanvas(); };
       const _connOpen = zEl('btn-connections-open');
       if (_connOpen) _connOpen.onclick = () => { openZModal('modal-connections'); _z44refreshConnections(); };

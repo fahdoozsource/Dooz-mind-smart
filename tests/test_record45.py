@@ -8,11 +8,12 @@ from pathlib import Path
 
 class TestRepoOrganization45(unittest.TestCase):
     def test_root_clean_shims_gathered(self):
+        # Record 46 (owner): the shims were re-export stubs with zero real
+        # code — deleted entirely after verifying no flat imports remain.
         root = Path(__file__).resolve().parent.parent
         root_pys = sorted(p.name for p in root.glob("*.py"))
-        self.assertEqual(root_pys, ["web_app.py"])  # صاحب الجذر: المنظم بس
-        shims = list((root / "shims").glob("*.py"))
-        self.assertGreaterEqual(len(shims), 60)
+        self.assertEqual(root_pys, ["web_app.py"])  # الجذر: السيرفر بس
+        self.assertFalse((root / "shims").exists())
 
 
 class TestVideoKnowledge45(unittest.TestCase):
@@ -207,7 +208,7 @@ class TestSeeds45(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
-            self.assertEqual(store.ensure_defaults(), 44)
+            self.assertEqual(store.ensure_defaults(), 45)
             titles = " ".join(r["title"] for r in store.list_rules())
             for needle in ("روابط النسخة المحدّثة", "«للمستخدم» معناها المالك",
                            "خلط الأسماء", "يُحفظ مسمّيًا", "تقرير مفصّل", "كل الموضوعات"):

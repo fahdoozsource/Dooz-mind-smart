@@ -2364,30 +2364,13 @@ def make_handler(app_state: DoozAppState):
                 })
                 return
 
-            if path == "/api/company/status":
-                # Record 44: ZiMiL the company — the 20 employees (agents)
-                # at their desks with targets, live current tasks, honest
-                # evaluations, promotions and penalties. Owner sees the
-                # full evaluation; others see the roster + live work only.
-                from zimil.ops import company as _company
+            # Record 46 file-split step 1: every /api/company/* GET route
+            # lives in zimil/web/company_routes.py now (connected part).
+            if path.startswith("/api/company/"):
+                from zimil.web.company_routes import handle_company_get
 
-                _snap = _company.snapshot()
-                if not is_owner:
-                    for _e in _snap.get("employees") or []:
-                        _e["score"] = None
-                        _e["promotions"] = []
-                        _e["penalties"] = []
-                self._send_json({"ok": True, "owner": bool(is_owner), "company": _snap})
-                return
-
-            if path == "/api/company/3d/status":
-                # Record 45: the living 3D company (Sculta-built office.glb
-                # with one named person per employee desk).
-                from zimil.ops import company3d as _company3d
-
-                self._send_json({"ok": True, "owner": bool(is_owner),
-                                 "company3d": _company3d.status()})
-                return
+                if handle_company_get(self, path, is_owner=is_owner):
+                    return
 
             if path == "/media/company3d/office.glb":
                 _p = config.DATA_DIR / "company3d" / "office.glb"
@@ -2601,6 +2584,21 @@ def make_handler(app_state: DoozAppState):
                 self._safe_write(zbytes)
                 return
 
+
+            if path == "/api/profile/name":
+                # Record 46 (owner): the clear, fixed place where each user
+                # writes HIS OWN name and presses save — stored per-user at
+                # ZiMiL and locked (cannot be casually changed/forged).
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تحفظ اسمك عند زميل."}, 401)
+                    return
+                if is_owner:
+                    self._send_json({"ok": True, "name": "دووز (DooZ)", "locked": True, "is_owner": True})
+                    return
+                _cur = app_state.memory.get_user_name(uid)
+                self._send_json({"ok": True, "name": _cur, "locked": bool(_cur),
+                                 "is_owner": False})
+                return
 
             if path == "/api/voice/profile":
                 if not uid or uid in ("guest", "guest-widget"):
@@ -3874,34 +3872,45 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": bool(_res.get("ok")), **_res})
                 return
 
-            if path == "/api/company/record":
-                # Record 44: record one real employee result in the live
-                # company (success → target progress/promotion path;
-                # failure → penalty note). Owner-only, honest counts.
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تسجيل نتائج الموظفين للمالك فقط."}, 403)
+            # Record 46 file-split step 1: every /api/company/* POST route
+            # lives in zimil/web/company_routes.py now (connected part).
+            # NOTE: /api/company/record semantics unchanged (moved verbatim).
+            if path.startswith("/api/company/"):
+                from zimil.web.company_routes import handle_company_post
+
+                if handle_company_post(self, path, body, is_owner=is_owner):
                     return
-                from zimil.ops import company as _company
 
-                _res = _company.record_result(
-                    str(body.get("agent_id") or ""),
-                    success=bool(body.get("success")),
-                    task_title=str(body.get("task_title") or ""),
-                    penalty_note=str(body.get("penalty_note") or ""))
-                self._send_json({"ok": bool(_res.get("ok")), "result": _res,
-                                 "company": _company.snapshot()})
-                return
-
-            if path == "/api/company/3d/build":
-                # Record 45: build/rebuild the Sculta 3D office on demand
-                # (owner only — it runs the local 3D engine).
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "بناء الشركة ثلاثية الأبعاد للمالك فقط."}, 403)
+            if path == "/api/profile/name":
+                # Record 46: save MY name once — locked afterwards so it
+                # can't be casually edited or confused with anyone else's.
+                # The owner can fix a user's name with {user_id, name}.
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تحفظ اسمك عند زميل."}, 401)
                     return
-                from zimil.ops import company3d as _company3d
-
-                _res = _company3d.build_office()
-                self._send_json({"ok": bool(_res.get("ok")), "company3d": _res})
+                _target = str(body.get("user_id") or uid)
+                _name = " ".join(str(body.get("name") or "").split())[:40]
+                if len(_name) < 2:
+                    self._send_json({"ok": False, "error": "اكتب اسمك الكامل الأول (حرفين على الأقل)."}, 400)
+                    return
+                if is_owner and _target != uid:
+                    _ok = app_state.memory.set_user_name(_target, _name)
+                    self._send_json({"ok": bool(_ok), "name": _name, "locked": bool(_ok),
+                                     "report_ar": f"✅ اتحفظ اسم المستخدم {_target} عند زميل: «{_name}» — ثابت ومقفل." if _ok else "ما قدرتش أحفظ الاسم."})
+                    return
+                if is_owner:
+                    self._send_json({"ok": True, "name": "دووز (DooZ)", "locked": True,
+                                     "report_ar": "اسمك يا دووز محفوظ وثابت عند زميل دايمًا: «دووز»."})
+                    return
+                _existing = app_state.memory.get_user_name(uid)
+                if _existing:
+                    self._send_json({"ok": False, "locked": True, "name": _existing,
+                                     "error_ar": f"اسمك محفوظ أصلًا عند زميل: «{_existing}» — ومقفل عشان ما يتلخبطش باسم حد تاني. التغيير بطلب من المالك بس."}, 409)
+                    return
+                _ok = app_state.memory.set_user_name(uid, _name)
+                self._send_json({"ok": bool(_ok), "name": _name if _ok else "",
+                                 "locked": bool(_ok),
+                                 "report_ar": f"✅ اتحفظ اسمك عند زميل: «{_name}» — هناديك بيه على طول، وهو ثابت عندنا ومش هيتغير بالغلط." if _ok else "ما قدرتش أحفظ الاسم دلوقتي."})
                 return
 
             if path == "/api/reply-style":
