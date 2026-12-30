@@ -534,7 +534,7 @@ def synthesize_tts_gemini(
     text: str,
     model_id: str | None = None,
     voice: str | None = None,
-    style_key: str = "msa_modern",
+    style_key: str = "zimil_voice",
     timeout: int = 30,
 ) -> tuple[bytes, str, dict[str, str]]:
     """Record 33: Gemini TTS over the multi-account key pool."""
@@ -550,7 +550,7 @@ def _synthesize_tts_gemini_with_key(
     text: str,
     model_id: str | None = None,
     voice: str | None = None,
-    style_key: str = "msa_modern",
+    style_key: str = "zimil_voice",
     timeout: int = 30,
 ) -> tuple[bytes, str, dict[str, str]]:
     """Synthesize modern neural Arabic speech via Gemini 3.8 TTS REST API (returns WAV bytes)."""
@@ -565,7 +565,7 @@ def _synthesize_tts_gemini_with_key(
     use_model = model_id if model_id in valid_models else config.DEFAULT_TTS_MODELS[0]["id"]
     valid_voices = {v["id"] for v in config.DEFAULT_TTS_VOICES}
     use_voice = voice if voice in valid_voices else config.DEFAULT_TTS_VOICES[0]["id"]
-    style_prompt = config.DEFAULT_TTS_STYLES.get(style_key, config.DEFAULT_TTS_STYLES["msa_modern"])
+    style_prompt = config.DEFAULT_TTS_STYLES.get(style_key, config.DEFAULT_TTS_STYLES["zimil_voice"])
 
     payload = {
         "contents": [

@@ -198,6 +198,64 @@ def record_fix(reviewer_id: str, agent_id: str, *, note_ar: str = "",
     return result
 
 
+OVERLOAD_ACTIVE = 3  # more than 3 simultaneous tasks = overloaded (owner)
+
+
+def load_report() -> dict[str, Any]:
+    """Record 47 (owner load-balancing rule): every agent carries only
+    his own specialty load — if a primary is overloaded (too many
+    simultaneous tasks), half his queue moves to his assistant so the
+    work is distributed in harmony, each with his specific skill."""
+    from zimil.ops import company as _company
+
+    loads = _company.active_loads()
+    snap = _company.snapshot()
+    by_id = {e["id"]: e for e in snap.get("employees") or []}
+    rows: list[dict[str, Any]] = []
+    for p in pairs():
+        pid = p["primary_id"]
+        active = int(loads.get(pid) or 0)
+        rows.append({
+            "agent_id": pid, "name": p["primary_name"],
+            "assistant_id": p["assistant_id"], "assistant_name": p["assistant_name"],
+            "active_tasks": active,
+            "assistant_active_tasks": int(loads.get(p["assistant_id"]) or 0),
+            "overloaded": active > OVERLOAD_ACTIVE,
+            "current_task": (by_id.get(pid) or {}).get("current_task") or "",
+        })
+    rows.sort(key=lambda r: -r["active_tasks"])
+    return {"ok": True, "threshold": OVERLOAD_ACTIVE, "loads": rows,
+            "overloaded": [r for r in rows if r["overloaded"]],
+            "report_ar": (f"⚖️ موازنة الحمل: {sum(1 for r in rows if r['overloaded'])} وكيل مثقل بأكتر من {OVERLOAD_ACTIVE} مهام متزامنة — دوس «وزّع الأحمال» لنقل نص مهامهم لمساعديهم بالتناغم."
+                          if any(r["overloaded"] for r in rows) else
+                          "✅ الأحمال متوازنة: مفيش وكيل مثقل دلوقتي — كل واحد شايل مهمته المتخصصة بس.")}
+
+
+def rebalance() -> dict[str, Any]:
+    """Move the oldest half of each overloaded primary's active queue to
+    his assistant (recorded by name + logged as a harmony fix)."""
+    from zimil.ops import company as _company
+
+    report = load_report()
+    moved: list[dict[str, Any]] = []
+    for row in report["overloaded"]:
+        pid, aid = row["agent_id"], row["assistant_id"]
+        if not aid:
+            continue
+        tasks = _company.active_tasks(pid)
+        take = tasks[: max(1, len(tasks) // 2)]
+        for task in take:
+            _company.remove_task(pid, task)
+            _company.add_task(aid, task)
+            moved.append({"from_id": pid, "to_id": aid, "task": task})
+    if moved:
+        record_fix("captain", moved[0]["from_id"],
+                   note_ar=f"موازنة حمل: اتنقلت {len(moved)} مهمة من المثقلين لمساعديهم بالتناغم.")
+    return {"ok": True, "moved": moved, "moved_count": len(moved),
+            "report_ar": (f"⚖️ اتوزع الحمل: {len(moved)} مهمة اتنقلت من الوكلاء المثقلين لمساعديهم — كل وكيل بقى شايل تخصصه وحمله الخفيف بس، بتناغم وتنظيم."
+                          if moved else "✅ مفيش أحمال زيادة دلوقتي — كل شيء متوازن أصلًا.")}
+
+
 def status() -> dict[str, Any]:
     """Harmony board for the company room: pairs, key balance, last fixes."""
     with _LOCK:

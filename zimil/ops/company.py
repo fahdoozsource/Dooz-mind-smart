@@ -26,6 +26,7 @@ from zimil.core.config import DATA_DIR
 
 _PERF_FILE = DATA_DIR / "company_perf.json"
 _REQ_FILE = DATA_DIR / "company_requests.json"
+_COMMS_FILE = DATA_DIR / "company_comms.json"
 _LOCK = threading.Lock()
 
 # Promotion ladder (owner company rules): score thresholds on real record.
@@ -75,18 +76,91 @@ class Company:
 
     # -- live work ----------------------------------------------------
     def set_current(self, agent_id: str, task_title: str, *, working: bool = True) -> None:
-        """Mark what an employee is doing RIGHT NOW (live office board)."""
+        """Mark what an employee is doing RIGHT NOW (live office board).
+        Record 47: replacing the current task keeps the active queue —
+        the newest task leads, older ones stay counted as his load."""
         aid = str(agent_id or "").strip().lower()
         if not aid:
             return
         if task_title:
+            prev = self._current.get(aid) or {}
+            tasks = [t for t in (prev.get("tasks") or []) if t != str(task_title)[:200]]
             self._current[aid] = {"task": str(task_title)[:200], "working": bool(working),
-                                  "since": time.time()}
+                                  "since": time.time(),
+                                  "tasks": (tasks + [str(task_title)[:200]])[-12:]}
         else:
             self._current.pop(aid, None)
 
+    def add_task(self, agent_id: str, task_title: str) -> dict[str, Any]:
+        """Record 47: give an employee ANOTHER simultaneous task (load
+        balancing input) — his active queue grows instead of replacing."""
+        self.set_current(agent_id, task_title)
+        cur = self._current.get(str(agent_id or "").strip().lower()) or {}
+        return {"agent_id": agent_id, "active_count": len(cur.get("tasks") or []),
+                "tasks": list(cur.get("tasks") or [])}
+
+    def remove_task(self, agent_id: str, task_title: str = "") -> dict[str, Any]:
+        aid = str(agent_id or "").strip().lower()
+        cur = self._current.get(aid)
+        if not cur:
+            return {"agent_id": aid, "active_count": 0, "tasks": []}
+        tasks = [t for t in (cur.get("tasks") or []) if t != str(task_title or "")[:200]] \
+            if task_title else []
+        if tasks:
+            cur["tasks"] = tasks
+            cur["task"] = tasks[-1]
+        else:
+            self._current.pop(aid, None)
+            return {"agent_id": aid, "active_count": 0, "tasks": []}
+        return {"agent_id": aid, "active_count": len(tasks), "tasks": tasks}
+
     def clear_current(self, agent_id: str) -> None:
         self.set_current(agent_id, "")
+
+    def active_tasks(self, agent_id: str) -> list[str]:
+        cur = self._current.get(str(agent_id or "").strip().lower()) or {}
+        return list(cur.get("tasks") or [])
+
+    def active_loads(self) -> dict[str, int]:
+        """Record 47: live task counts for every agent with work now —
+        the load balancer's input (primaries AND assistants)."""
+        return {str(aid): len(cur.get("tasks") or [])
+                for aid, cur in self._current.items() if cur.get("tasks")}
+
+    # -- Record 47: agent ↔ agent communication (visible to the owner) --
+    def ask_agent(self, from_id: str, to_id: str, *, text_ar: str) -> dict[str, Any]:
+        """One employee goes to another's desk and asks for something —
+        the exchange is logged by name (who asked whom, what, when) and
+        both live boards update, so the owner can watch all inter-agent
+        talk in the company room («لو الوكيل الأساسي عاوز حاجة من أي
+        وكيل تاني يروح لحد مكتبه ويطلبها»)."""
+        frm = str(from_id or "").strip().lower()
+        to = str(to_id or "").strip().lower()
+        roster = {a["id"]: a for a in self._roster()}
+        if frm not in roster or to not in roster or frm == to:
+            return {"ok": False, "error_ar": "اختار وكيلين مختلفين من سجل الشركة."}
+        msg = {
+            "id": f"com-{int(time.time()*1000)}",
+            "from_id": frm, "from_name": roster[frm].get("name") or frm,
+            "to_id": to, "to_name": roster[to].get("name") or to,
+            "text_ar": str(text_ar or "")[:300], "at": time.time(),
+        }
+        with _LOCK:
+            data = _read(_COMMS_FILE)
+            comms = data.get("comms") if isinstance(data, dict) else []
+            if not isinstance(comms, list):
+                comms = []
+            comms.append(msg)
+            _write(_COMMS_FILE, {"comms": comms[-200:]})
+        self.set_current(frm, f"عند مكتب {msg['to_name']} بيطلب: {msg['text_ar'][:80]}")
+        self.set_current(to, f"طلب من {msg['from_name']}: {msg['text_ar'][:80]}")
+        return {"ok": True, "message": msg,
+                "report_ar": f"🚪 «{msg['from_name']}» راح لمكتب «{msg['to_name']}» وطلب منه: {msg['text_ar']}"}
+
+    def list_comms(self, *, limit: int = 30) -> list[dict[str, Any]]:
+        data = _read(_COMMS_FILE)
+        comms = data.get("comms") if isinstance(data, dict) else []
+        return list(reversed(comms if isinstance(comms, list) else []))[:max(1, int(limit))]
 
     # -- Record 46: agent → owner requests (approve / correct live) -----
     def _load_requests(self) -> list[dict[str, Any]]:
@@ -243,6 +317,8 @@ class Company:
                 "promotions": list(perf.get("promotions") or [])[-3:],
                 "penalties": list(perf.get("penalties") or [])[-3:],
                 "current_task": (cur or {}).get("task") or "",
+                "active_tasks": list((cur or {}).get("tasks") or []),
+                "active_count": len((cur or {}).get("tasks") or []),
                 "working": bool((cur or {}).get("working")),
                 "status_ar": (f"بيشتغل دلوقتي: {(cur or {}).get('task')}" if cur
                               else "قاعد على مكتبه جاهز لأي مهمة"),
@@ -281,3 +357,27 @@ def list_requests(*, only_pending: bool = False) -> list[dict[str, Any]]:
 
 def decide_request(request_id: str, **kw: Any) -> dict[str, Any]:
     return _DEFAULT.decide_request(request_id, **kw)
+
+
+def add_task(agent_id: str, task_title: str, **kw: Any) -> dict[str, Any]:
+    return _DEFAULT.add_task(agent_id, task_title, **kw)
+
+
+def remove_task(agent_id: str, task_title: str = "") -> dict[str, Any]:
+    return _DEFAULT.remove_task(agent_id, task_title)
+
+
+def ask_agent(from_id: str, to_id: str, **kw: Any) -> dict[str, Any]:
+    return _DEFAULT.ask_agent(from_id, to_id, **kw)
+
+
+def list_comms(*, limit: int = 30) -> list[dict[str, Any]]:
+    return _DEFAULT.list_comms(limit=limit)
+
+
+def active_loads() -> dict[str, int]:
+    return _DEFAULT.active_loads()
+
+
+def active_tasks(agent_id: str) -> list[str]:
+    return _DEFAULT.active_tasks(agent_id)

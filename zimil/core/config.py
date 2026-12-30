@@ -22,7 +22,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.8.3"
+APP_VERSION = "2.8.4"
 # Record 44 (owner strict rule): the owner's name is «دووز / DooZ» —
 # ZiMiL knows him by this name everywhere (greetings, wake flow, reports).
 OWNER_NAME = "DooZ"

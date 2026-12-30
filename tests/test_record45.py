@@ -152,8 +152,10 @@ class TestCompany3d45(unittest.TestCase):
 
         emps = [{"id": f"a{i}"} for i in range(20)]
         script = company3d.office_script(emps)
-        self.assertIn("e00_person", script)
-        self.assertIn("e19_person", script)
+        self.assertIn("e00_body", script)
+        self.assertIn("e00_head", script)
+        self.assertIn("e19_body", script)
+        self.assertIn("a19_body", script)
         self.assertIn("scene =", script)
         self.assertEqual(script, company3d.office_script(emps))  # deterministic
 

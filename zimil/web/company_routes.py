@@ -57,6 +57,21 @@ def handle_company_get(handler: Any, path: str, *, is_owner: bool) -> bool:
                             "harmony": _harmony.status()})
         return True
 
+    # -- Record 47: agent ↔ agent comms log + live load board (owner) --
+    if path == "/api/company/comms":
+        from zimil.ops import company as _company
+
+        handler._send_json({"ok": True, "owner": bool(is_owner),
+                            "comms": _company.list_comms()})
+        return True
+
+    if path == "/api/company/load":
+        from zimil.ops import harmony as _harmony
+
+        handler._send_json({"ok": True, "owner": bool(is_owner),
+                            "load": _harmony.load_report()})
+        return True
+
     return False
 
 
@@ -89,11 +104,46 @@ def handle_company_post(handler: Any, path: str, body: dict[str, Any], *,
         if not agent_id:
             handler._send_json({"ok": False, "error": "اختار الموظف الأول."}, 400)
             return True
+        # Record 47: simultaneous task queue (load-balancing input)
+        action = str(body.get("action") or "start")
+        if action == "add" and task:
+            r = _company.add_task(agent_id, task)
+            handler._send_json({"ok": True, "agent_id": agent_id, **r,
+                                "report_ar": f"📋 «{agent_id}» بقى عنده {r['active_count']} مهام متزامنة (آخرها: {task})."})
+            return True
+        if action == "clear":
+            _company.clear_current(agent_id)
+            handler._send_json({"ok": True, "agent_id": agent_id,
+                                "report_ar": f"✅ «{agent_id}» خلّص مهامه الحالية."})
+            return True
         _company.set_current(agent_id, task)
         key = _harmony.suggest_key_slot(agent_id)
         handler._send_json({"ok": True, "agent_id": agent_id, "task": task,
                             "key_slot": key["slot"],
                             "report_ar": f"تم: «{agent_id}» بيشتغل دلوقتي على: {task} (مفتاح النموذج بالتناوب: {key['slot']})."})
+        return True
+
+    # Record 47: an employee walks to another's desk and asks (visible comms)
+    if path == "/api/company/ask":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "تواصل الوكلاء للمالك فقط."}, 403)
+            return True
+        from zimil.ops import company as _company
+
+        res = _company.ask_agent(str(body.get("from_id") or ""),
+                                 str(body.get("to_id") or ""),
+                                 text_ar=str(body.get("text_ar") or "محتاج مساعدة في مهمتي الحالية."))
+        handler._send_json({"ok": bool(res.get("ok")), **res},
+                           200 if res.get("ok") else 400)
+        return True
+
+    if path == "/api/company/rebalance":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "موازنة الأحمال للمالك فقط."}, 403)
+            return True
+        from zimil.ops import harmony as _harmony
+
+        handler._send_json({"ok": True, "rebalance": _harmony.rebalance()})
         return True
 
     if path == "/api/company/request":

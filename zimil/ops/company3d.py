@@ -41,7 +41,7 @@ _LOCK = threading.Lock()
 
 COLS = 5
 ROW_DY = 44.0
-COL_DX = 48.0
+COL_DX = 64.0  # Record 47: two real desks per office box
 
 
 def _layout(count: int) -> list[tuple[int, int]]:
@@ -107,6 +107,38 @@ def apply_design_instruction(instruction_ar: str) -> dict[str, Any]:
     if any(w in text for w in ("رجّع الاستراحة", "رجع الاستراحة", "زوّد استراحة")):
         design["rest"] = True
         changed.append("الاستراحة رجعت مكانها")
+    # Record 47: expanded plain-words vocabulary (owner: keep growing the
+    # design words from his simple phrases)
+    if any(w in text for w in ("كبّر المكاتب", "المكاتب أكبر", "مكاتب كبيرة", "كبّر المكتبات")):
+        design["desk_scale"] = round(min(1.5, float(design.get("desk_scale") or 1.0) * 1.15), 2)
+        changed.append(f"المكاتب نفسها كبرت (×{design['desk_scale']})")
+    if any(w in text for w in ("صغّر المكاتب", "المكاتب أصغر", "مكاتب صغيرة")):
+        design["desk_scale"] = round(max(0.75, float(design.get("desk_scale") or 1.0) / 1.15), 2)
+        changed.append(f"المكاتب نفسها صغرت (×{design['desk_scale']})")
+    if any(w in text for w in ("كبّر الناس", "الناس أكبر", "موظفين أكبر", "كبّر الموظفين")):
+        design["person_scale"] = round(min(1.6, float(design.get("person_scale") or 1.0) * 1.15), 2)
+        changed.append(f"الموظفين كبروا (×{design['person_scale']})")
+    if any(w in text for w in ("صغّر الناس", "الناس أصغر", "موظفين أصغر", "صغّر الموظفين")):
+        design["person_scale"] = round(max(0.7, float(design.get("person_scale") or 1.0) / 1.15), 2)
+        changed.append(f"الموظفين صغروا (×{design['person_scale']})")
+    if any(w in text for w in ("شيل الشاشات", "من غير شاشات", "بلا شاشات")):
+        design["monitors"] = False
+        changed.append("الشاشات اتشالت من المكاتب")
+    if any(w in text for w in ("رجّع الشاشات", "رجع الشاشات", "زوّد شاشات", "زود شاشات")):
+        design["monitors"] = True
+        changed.append("الشاشات رجعت للمكاتب")
+    if any(w in text for w in ("زوّد كراسي اجتماع", "زود كراسي الاجتماع", "كراسي اجتماع أكتر", "اجتماع أكتر")):
+        design["meeting_seats"] = min(16, int(design.get("meeting_seats") or 8) + 4)
+        changed.append(f"كراسي الاجتماع بقت {design['meeting_seats']}")
+    if any(w in text for w in ("قلّل كراسي الاجتماع", "قلل كراسي", "كراسي اجتماع أقل", "اجتماع أصغر")):
+        design["meeting_seats"] = max(4, int(design.get("meeting_seats") or 8) - 4)
+        changed.append(f"كراسي الاجتماع بقت {design['meeting_seats']}")
+    if any(w in text for w in ("صغّر الاجتماع", "غرفة اجتماعات أصغر")):
+        design["meeting_seats"] = 4
+        changed.append("غرفة الاجتماعات صغرت: ٤ كراسي")
+    if any(w in text for w in ("رجّع التصميم الأصلي", "رجع الأصلي", "صفّر التصميم", "رجع كل حاجة زي ما كانت", "رجّع كل حاجة", "رجع كل حاجة")):
+        design.update(_DEFAULT_DESIGN)
+        changed.append("التصميم رجع للأصلي بالكامل")
     if changed:
         save_design(design)
     return {"ok": True, "changed": changed, "design": design,
@@ -156,39 +188,58 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
         parts.append(f"meetseat{j}")
     for idx, emp in enumerate(employees):
         col, row = positions[idx]
-        x = (col - (COLS - 1) / 2.0) * dx
-        y = ((rows - 1) / 2.0 - row) * dy + 10.0
-        body_h = 15.0 + (idx % 5)
-        head_r = 3.6 + (idx % 4) * 0.2
-        seat_z = 6.0
-        lines.append(
-            f"e{idx:02d}_desk = box(24, 12, 2, at=({x:.0f}, {y:.0f}, 9)) "
-            f"| union(box(2, 10, 9, at=({x-10:.0f}, {y:.0f}, 4.5))) "
-            f"| union(box(2, 10, 9, at=({x+10:.0f}, {y:.0f}, 4.5)))"
-        )
-        lines.append(
-            f"e{idx:02d}_chair = box(10, 10, 2, at=({x:.0f}, {y-11:.0f}, {seat_z-1:.0f})) "
-            f"| union(box(10, 2, 12, at=({x:.0f}, {y-15:.0f}, {seat_z+5:.0f})))"
-        )
-        lines.append(f"e{idx:02d}_monitor = box(12, 1.5, 8, at=({x:.0f}, {y+3:.0f}, 14))")
-        lines.append(
-            f"e{idx:02d}_person = union([cyl(4, {body_h:.0f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h/2:.1f})), "
-            f"sphere({head_r:.1f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h + head_r:.1f}))])"
-        )
-        # Record 46: promotion -> the desk itself is upgraded (trophies
-        # and books appear) so a promotion visibly redesigns his office.
+        # Record 47: TWO real desks per office box — the primary and his
+        # assistant, side by side, each with his own distinct person.
+        for kind, off in (("e", -15.0), ("a", 15.0)):
+            x = (col - (COLS - 1) / 2.0) * dx + off
+            y = ((rows - 1) / 2.0 - row) * dy + 10.0
+            n = idx * 2 + (0 if kind == "e" else 1)
+            _ds = float(design.get("desk_scale") or 1.0)
+            _ps = float(design.get("person_scale") or 1.0)
+            body_h = (15.0 + (n % 5)) * _ps
+            head_r = (3.6 + (n % 4) * 0.2) * _ps
+            seat_z = 6.0
+            _dw = 24.0 * _ds
+            lines.append(
+                f"{kind}{idx:02d}_desk = box({_dw:.0f}, 12, 2, at=({x:.0f}, {y:.0f}, 9)) "
+                f"| union(box(2, 10, 9, at=({x-_dw/2+2:.0f}, {y:.0f}, 4.5))) "
+                f"| union(box(2, 10, 9, at=({x+_dw/2-2:.0f}, {y:.0f}, 4.5)))"
+            )
+            lines.append(
+                f"{kind}{idx:02d}_chair = box(10, 10, 2, at=({x:.0f}, {y-11:.0f}, {seat_z-1:.0f})) "
+                f"| union(box(10, 2, 12, at=({x:.0f}, {y-15:.0f}, {seat_z+5:.0f})))"
+            )
+            if design.get("monitors", True):
+                lines.append(f"{kind}{idx:02d}_monitor = box(12, 1.5, 8, at=({x:.0f}, {y+3:.0f}, 14))")
+                parts.append(f"{kind}{idx:02d}_monitor")
+            # split body/head solids so the UI can animate a cartoon walk
+            # (step bob + body roll + head counter-bob) and desk work nods.
+            lines.append(f"{kind}{idx:02d}_body = cyl(4, {body_h:.0f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h/2:.1f}))")
+            lines.append(f"{kind}{idx:02d}_head = sphere({head_r:.1f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h + head_r:.1f}))")
+            parts += [f"{kind}{idx:02d}_desk", f"{kind}{idx:02d}_chair",
+                      f"{kind}{idx:02d}_body", f"{kind}{idx:02d}_head"]
+        # promotion decor on the PRIMARY desk only (Record 46/47): level
+        # drives it — demotion removes every addition automatically.
         level = str(emp.get("level") or "")
+        px = (col - (COLS - 1) / 2.0) * dx - 15.0
+        py = ((rows - 1) / 2.0 - row) * dy + 10.0
         if level in ("متقن", "خبير", "أسطورة 🏆"):
-            lines.append(f"e{idx:02d}_trophy = cyl(1.6, 4, at=({x+8:.0f}, {y+3:.0f}, 12)) "
-                         f"| union(sphere(2.2, at=({x+8:.0f}, {y+3:.0f}, 15.5)))")
+            lines.append(f"e{idx:02d}_trophy = cyl(1.6, 4, at=({px+8:.0f}, {py+3:.0f}, 12)) "
+                         f"| union(sphere(2.2, at=({px+8:.0f}, {py+3:.0f}, 15.5)))")
             parts.append(f"e{idx:02d}_trophy")
-            lines.append(f"e{idx:02d}_decor = box(6, 4, 1.5, at=({x-8:.0f}, {y+3:.0f}, 10.8)) "
-                         f"| union(box(5, 3.5, 1.5, at=({x-8:.0f}, {y+3:.0f}, 12.3)))")
+            lines.append(f"e{idx:02d}_decor = box(6, 4, 1.5, at=({px-8:.0f}, {py+3:.0f}, 10.8)) "
+                         f"| union(box(5, 3.5, 1.5, at=({px-8:.0f}, {py+3:.0f}, 12.3)))")
             parts.append(f"e{idx:02d}_decor")
             if level in ("خبير", "أسطورة 🏆"):
-                lines.append(f"e{idx:02d}_deskplant = cyl(1.8, 3, at=({x-10:.0f}, {y-3:.0f}, 11.5)) "
-                             f"| union(sphere(2.6, at=({x-10:.0f}, {y-3:.0f}, 15)))")
+                lines.append(f"e{idx:02d}_deskplant = cyl(1.8, 3, at=({px-10:.0f}, {py-3:.0f}, 11.5)) "
+                             f"| union(sphere(2.6, at=({px-10:.0f}, {py-3:.0f}, 15)))")
                 parts.append(f"e{idx:02d}_deskplant")
+        # Record 47: visible punishment — a warning panel stands at the
+        # penalized employee's desk while penalties are on his record.
+        if emp.get("penalties"):
+            lines.append(f"e{idx:02d}_warn = cyl(0.7, 14, at=({px+12:.0f}, {py-6:.0f}, 7)) "
+                         f"| union(box(7, 1, 5, at=({px+12:.0f}, {py-6:.0f}, 15)))")
+            parts.append(f"e{idx:02d}_warn")
     if design.get("plants"):
         for j, (px, py) in enumerate([(-width/2+10, depth/2-10), (width/2-10, depth/2-10),
                                       (-width/2+10, -depth/2+10), (width/2-10, -depth/2+10),
@@ -196,8 +247,6 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
             lines.append(f"plant{j} = cyl(4, 8, at=({px:.0f}, {py:.0f}, 4)) "
                          f"| union(sphere(6, at=({px:.0f}, {py:.0f}, 13)))")
             parts.append(f"plant{j}")
-    for idx in range(len(employees)):
-        parts += [f"e{idx:02d}_desk", f"e{idx:02d}_chair", f"e{idx:02d}_monitor", f"e{idx:02d}_person"]
     lines.append("scene = " + parts[0] + "".join(f" | union({p})" for p in parts[1:]))
     return "\n".join(lines) + "\n"
 
