@@ -233,6 +233,7 @@ CURATED_SOURCES: list[dict[str, str]] = [
     {"name": "PortSwigger Web Security Academy", "url": "https://portswigger.net/web-security", "skill": "security", "access": "account", "note": "معامل أمان ويب مجانية — الدخول بحساب"},
     {"name": "OWASP Testing Guide", "url": "https://owasp.org/www-project-web-security-testing-guide/", "skill": "security", "access": "public", "note": "منهجية اختبار أمان الويب الرسمية"},
     {"name": "picoCTF Practice", "url": "https://picoctf.org", "skill": "security", "access": "account", "note": "تحديات CTF تعليمية — الدخول بحساب"},
+    {"name": "OverTheWire Wargames", "url": "https://overthewire.org/wargames/", "skill": "security", "access": "public", "note": "معامل اختراق أخلاقي تعليمية مفتوحة (Bandit وغيرها) — تدريب قانوني على أهداف تعليمية مخصصة"},
     # general knowledge
     {"name": "Khan Academy", "url": "https://www.khanacademy.org", "skill": "general", "access": "public", "note": "دروس واختبارات في العلوم والرياضيات والمعرفة العامة"},
     {"name": "Wikipedia Reference Desk", "url": "https://en.wikipedia.org/wiki/Wikipedia:Reference_desk", "skill": "general", "access": "public", "note": "أسئلة معرفة عامة موثّقة بمصادر"},

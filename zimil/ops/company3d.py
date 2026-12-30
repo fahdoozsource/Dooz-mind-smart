@@ -52,25 +52,114 @@ def _layout(count: int) -> list[tuple[int, int]]:
     return out, rows
 
 
-def office_script(employees: list[dict[str, Any]]) -> str:
-    """Deterministic Sculta script: one distinct person per desk."""
+DESIGN_FILE = _DIR / "design.json"
+_DEFAULT_DESIGN = {"spacing": 1.0, "plants": True, "meeting_seats": 8, "rest": True}
+
+
+def load_design() -> dict[str, Any]:
+    try:
+        import json as _json
+
+        data = _json.loads(DESIGN_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {**_DEFAULT_DESIGN, **data}
+    except Exception:
+        pass
+    return dict(_DEFAULT_DESIGN)
+
+
+def save_design(design: dict[str, Any]) -> dict[str, Any]:
+    import json as _json
+
+    try:
+        _DIR.mkdir(parents=True, exist_ok=True)
+        DESIGN_FILE.write_text(_json.dumps(design, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+    return design
+
+
+def apply_design_instruction(instruction_ar: str) -> dict[str, Any]:
+    """Owner asks in plain Egyptian words -> design changes (Record 46:
+    «عدّل التصميم زي ما بطلب بالظبط بطريقه مبسطه وسهله»). Keyword-simple
+    and honest: unknown instructions change nothing and say so."""
+    text = str(instruction_ar or "")
+    design = load_design()
+    changed: list[str] = []
+    if any(w in text for w in ("كبّر المسافات", "وسّع", "وسع المكتب", "مسافات أكبر", "كبر المكتب")):
+        design["spacing"] = round(min(1.6, float(design.get("spacing") or 1.0) * 1.15), 2)
+        changed.append(f"المسافات بين المكاتب كبرت (×{design['spacing']})")
+    if any(w in text for w in ("صغّر المسافات", "ضيّق", "مسافات أصغر", "صغر المكتب")):
+        design["spacing"] = round(max(0.8, float(design.get("spacing") or 1.0) / 1.15), 2)
+        changed.append(f"المسافات بين المكاتب صغرت (×{design['spacing']})")
+    if any(w in text for w in ("شيل النباتات", "من غير نباتات", "بلا نباتات")):
+        design["plants"] = False
+        changed.append("النباتات اتشالت من المكتب")
+    if any(w in text for w in ("رجّع النباتات", "رجع النباتات", "زوّد نباتات", "زود نباتات")):
+        design["plants"] = True
+        changed.append("النباتات رجعت للمكتب")
+    if any(w in text for w in ("كبّر الاجتماع", "طاولة اجتماعات أكبر", "كراسي اجتماع أكتر", "اجتماع أكبر")):
+        design["meeting_seats"] = 12
+        changed.append("غرفة الاجتماعات كبرت: ١٢ كرسي اجتماع")
+    if any(w in text for w in ("شيل الاستراحة", "من غير استراحة")):
+        design["rest"] = False
+        changed.append("الاستراحة اتشالت")
+    if any(w in text for w in ("رجّع الاستراحة", "رجع الاستراحة", "زوّد استراحة")):
+        design["rest"] = True
+        changed.append("الاستراحة رجعت مكانها")
+    if changed:
+        save_design(design)
+    return {"ok": True, "changed": changed, "design": design,
+            "report_ar": ("✅ التصميم اتعدّل: " + " — ".join(changed) + " — هيتبني المكتب من أول وجديد بالشكل الجديد دلوقتي."
+                          if changed else
+                          "ما لقيتش تعديل تصميم واضح في كلامك — التصميم زي ما هو. جرّب تقول مثلًا: «كبّر المسافات»، «شيل النباتات»، «كبّر الاجتماع»، «رجّع الاستراحة».")}
+
+
+def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None = None) -> str:
+    """Deterministic Sculta script: one distinct person per desk, a real
+    meeting room (table + named seats), a rest corner, and promotion
+    decor (trophies/books on promoted employees' desks)."""
+    design = {**_DEFAULT_DESIGN, **(design or load_design())}
+    spacing = float(design.get("spacing") or 1.0)
+    dx = COL_DX * spacing
+    dy = ROW_DY * spacing
     lines = ['units("mm")']
     positions, rows = _layout(len(employees))
-    width = COLS * COL_DX + 30.0
-    depth = rows * ROW_DY + 40.0
+    width = COLS * dx + 34.0
+    depth = rows * dy + 58.0
     lines.append(f"floor = box({width:.0f}, {depth:.0f}, 3, at=(0, 0, -1.5))")
     lines.append(f"backwall = box({width:.0f}, 3, 30, at=(0, {depth/2:.0f}, 15))")
-    # long meeting table at the front (the captain reviews work here)
-    lines.append(f"table = box(90, 22, 3, at=(0, {-depth/2 + 18:.0f}, 9)) "
-                 f"| union(box(4, 18, 9, at=(-40, {-depth/2 + 18:.0f}, 4.5))) "
-                 f"| union(box(4, 18, 9, at=(40, {-depth/2 + 18:.0f}, 4.5)))")
+    parts = ["floor", "backwall"]
+    # meeting room (front-center): table + named seats the UI walks people to
+    meet_y = -depth / 2 + 24.0
+    lines.append(f"meettab = box(74, 24, 3, at=(6, {meet_y:.0f}, 9)) "
+                 f"| union(box(4, 20, 9, at=(-28, {meet_y:.0f}, 4.5))) "
+                 f"| union(box(4, 20, 9, at=(40, {meet_y:.0f}, 4.5)))")
+    parts.append("meettab")
+    if design.get("rest"):
+        rest_x, rest_y = -width / 2 + 26.0, -depth / 2 + 22.0
+        lines.append(f"restsofa = box(30, 10, 5, at=({rest_x:.0f}, {rest_y:.0f}, 4)) "
+                     f"| union(box(30, 3, 10, at=({rest_x:.0f}, {rest_y+5:.0f}, 8))) "
+                     f"| union(box(16, 9, 2, at=({rest_x+4:.0f}, {rest_y-10:.0f}, 3)))")
+        parts.append("restsofa")
+        for j in range(3):
+            lines.append(f"restseat{j} = box(9, 9, 2, at=({rest_x-16+j*16:.0f}, {rest_y-11:.0f}, 5))")
+            parts.append(f"restseat{j}")
+    seats = int(design.get("meeting_seats") or 8)
+    for j in range(seats):
+        if j < seats // 2:
+            sx, sy = -26 + j * 13, meet_y - 17
+        else:
+            sx, sy = -26 + (j - seats // 2) * 13, meet_y + 17
+        lines.append(f"meetseat{j} = box(9, 9, 2, at=({sx:.0f}, {sy:.0f}, 5)) "
+                     f"| union(box(9, 2, 10, at=({sx:.0f}, {sy - 4 if sy < meet_y else sy + 4:.0f}, 9)))")
+        parts.append(f"meetseat{j}")
     for idx, emp in enumerate(employees):
         col, row = positions[idx]
-        x = (col - (COLS - 1) / 2.0) * COL_DX
-        y = ((rows - 1) / 2.0 - row) * ROW_DY
-        # distinct person: height/head vary deterministically per employee
-        body_h = 15.0 + (idx % 5)              # 15..19
-        head_r = 3.6 + (idx % 4) * 0.2         # 3.6..4.2
+        x = (col - (COLS - 1) / 2.0) * dx
+        y = ((rows - 1) / 2.0 - row) * dy + 10.0
+        body_h = 15.0 + (idx % 5)
+        head_r = 3.6 + (idx % 4) * 0.2
         seat_z = 6.0
         lines.append(
             f"e{idx:02d}_desk = box(24, 12, 2, at=({x:.0f}, {y:.0f}, 9)) "
@@ -86,12 +175,27 @@ def office_script(employees: list[dict[str, Any]]) -> str:
             f"e{idx:02d}_person = union([cyl(4, {body_h:.0f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h/2:.1f})), "
             f"sphere({head_r:.1f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h + head_r:.1f}))])"
         )
-    # plants in the corners (life!)
-    for j, (px, py) in enumerate([(-width/2+12, depth/2-12), (width/2-12, depth/2-12),
-                                  (-width/2+12, -depth/2+12), (width/2-12, -depth/2+12)]):
-        lines.append(f"plant{j} = cyl(4, 8, at=({px:.0f}, {py:.0f}, 4)) "
-                     f"| union(sphere(6, at=({px:.0f}, {py:.0f}, 13)))")
-    parts = ["floor", "backwall", "table"] + [f"plant{j}" for j in range(4)]
+        # Record 46: promotion -> the desk itself is upgraded (trophies
+        # and books appear) so a promotion visibly redesigns his office.
+        level = str(emp.get("level") or "")
+        if level in ("متقن", "خبير", "أسطورة 🏆"):
+            lines.append(f"e{idx:02d}_trophy = cyl(1.6, 4, at=({x+8:.0f}, {y+3:.0f}, 12)) "
+                         f"| union(sphere(2.2, at=({x+8:.0f}, {y+3:.0f}, 15.5)))")
+            parts.append(f"e{idx:02d}_trophy")
+            lines.append(f"e{idx:02d}_decor = box(6, 4, 1.5, at=({x-8:.0f}, {y+3:.0f}, 10.8)) "
+                         f"| union(box(5, 3.5, 1.5, at=({x-8:.0f}, {y+3:.0f}, 12.3)))")
+            parts.append(f"e{idx:02d}_decor")
+            if level in ("خبير", "أسطورة 🏆"):
+                lines.append(f"e{idx:02d}_deskplant = cyl(1.8, 3, at=({x-10:.0f}, {y-3:.0f}, 11.5)) "
+                             f"| union(sphere(2.6, at=({x-10:.0f}, {y-3:.0f}, 15)))")
+                parts.append(f"e{idx:02d}_deskplant")
+    if design.get("plants"):
+        for j, (px, py) in enumerate([(-width/2+10, depth/2-10), (width/2-10, depth/2-10),
+                                      (-width/2+10, -depth/2+10), (width/2-10, -depth/2+10),
+                                      (width/2-12, meet_y)]):
+            lines.append(f"plant{j} = cyl(4, 8, at=({px:.0f}, {py:.0f}, 4)) "
+                         f"| union(sphere(6, at=({px:.0f}, {py:.0f}, 13)))")
+            parts.append(f"plant{j}")
     for idx in range(len(employees)):
         parts += [f"e{idx:02d}_desk", f"e{idx:02d}_chair", f"e{idx:02d}_monitor", f"e{idx:02d}_person"]
     lines.append("scene = " + parts[0] + "".join(f" | union({p})" for p in parts[1:]))
@@ -132,6 +236,7 @@ def status() -> dict[str, Any]:
         "png_url": "/media/company3d/office.png" if _PNG.exists() else "",
         "built_at": meta.get("built_at"),
         "employees": meta.get("employees", 0),
+        "design": load_design(),
         "engine": "Sculta (strict manifold CSG) — المشهد الحقيقي مبني بمحرك Sculta",
         "note_ar": ("الشركة ثلاثية الأبعاد جاهزة: دوّر المشهد واسحب أي موظف لمعرفة تفاصيله. "
                     "Sculta بيبني الشكل الحقيقي (ثابت هندسيًا)، وحركة الشغل (شغال/جاهز) بتظهر من الحالة الحية جنب المشهد."

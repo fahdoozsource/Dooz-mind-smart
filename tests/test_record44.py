@@ -54,7 +54,7 @@ class TestVersionPrecision44(unittest.TestCase):
     def test_current_is_281(self):
         from zimil.core.config import APP_VERSION
 
-        self.assertEqual(APP_VERSION, "2.8.2")
+        self.assertEqual(APP_VERSION, "2.8.3")
 
     def test_cli_still_refuses_2710(self):
         proc = subprocess.run(
@@ -89,7 +89,7 @@ class TestOwnerNameAndSeeds44(unittest.TestCase):
             store.ensure_defaults()
             rules = store.list_rules(include_deleted=True)
             blob = " ".join(f"{r.get('title')} {r.get('body')}" for r in rules)
-        self.assertGreaterEqual(len(rules), 38)
+        self.assertGreaterEqual(len(rules), 45)
         for needle in ("دووز / DooZ", "سجل الأسماء", "لا تُنسى", "حارس",
                        "سؤال الجمهور", "بقولك يا زميل", "غرفة الشركة",
                        "فيديو الشاشة", "شخصيات رد زميل", "١٠"):
@@ -586,7 +586,10 @@ class TestCompanyUiAndEndpoints44(unittest.TestCase):
             self.assertIn(needle, css, needle)
 
     def test_web_app_endpoints_exist(self):
-        src = (ROOT / "web_app.py").read_text(encoding="utf-8")
+        # Record 46 file-split: company routes moved (connected part) to
+        # zimil/web/company_routes.py — check both homes together.
+        src = ((ROOT / "web_app.py").read_text(encoding="utf-8")
+               + (ROOT / "zimil/web/company_routes.py").read_text(encoding="utf-8"))
         for needle in ('"/api/company/status"', '"/api/connections/status"',
                        '"/api/reply-style"', '"/api/training/candidates"',
                        '"/api/video/analyze"', '"/api/video/execute"',

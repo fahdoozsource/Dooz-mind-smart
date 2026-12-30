@@ -1,0 +1,221 @@
+"""Record 46 (owner CRITICAL strict rule): the 40 agents (20 primaries +
+20 assistants) work between each other in HARMONY and organization —
+no chaos, no problems: captain assigns, primary leads, his assistant
+helps under him, reviewers check, and agents FIX EACH OTHER's mistakes
+in a closed loop. Model keys are also used in harmony: organized
+rotation over the least-used key slot, never a rush on one key.
+
+This module is the coordination brain of the company:
+  - pairs()      — the 20 primary+assistant pairs (real roster partners)
+  - assign_plan  — captain's plan for a task: primary → assistant →
+                   reviewer(s) → fix loop, plus a suggested key slot
+  - key leases   — least-used slot selection with usage counters
+                   (persisted; values of keys are NEVER stored here)
+  - record_fix   — a reviewer found & fixed a teammate's mistake:
+                   logged by name, and raised to the owner as a request
+                   when it needs his decision (company.raise_request)
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from typing import Any
+
+from zimil.core.config import DATA_DIR
+
+_STATE_FILE = DATA_DIR / "harmony_state.json"
+_LOCK = threading.Lock()
+
+REVIEWERS = ("captain", "officer")  # القبطان يراجع، الظابط يراقب القواعد
+
+
+def _read() -> dict[str, Any]:
+    try:
+        data = json.loads(_STATE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write(data: dict[str, Any]) -> None:
+    try:
+        _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = _STATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(_STATE_FILE)
+    except Exception:
+        pass
+
+
+def pairs() -> list[dict[str, Any]]:
+    """The 20 primary+assistant pairs from the real roster mapping."""
+    from zimil.brain.agents import AGENT_PARTNERS, AGENT_ROSTER, get_agent
+
+    out: list[dict[str, Any]] = []
+    for agent in AGENT_ROSTER:
+        pid = str(agent.get("id") or "")
+        partner_id = AGENT_PARTNERS.get(pid)
+        assistant = None
+        if partner_id:
+            try:
+                assistant = get_agent(partner_id)
+            except Exception:
+                assistant = None
+        out.append({
+            "primary_id": pid,
+            "primary_name": agent.get("name") or pid,
+            "office": agent.get("office") or "",
+            "assistant_id": partner_id or "",
+            "assistant_name": (assistant or {}).get("name") or f"مساعد {agent.get('name') or pid}",
+            "harmony_ar": "الأساسي يقود والمساعد يشتغل تحته في تناغم — مفيش قرار من المساعد لوحده.",
+        })
+    return out
+
+
+def total_agents() -> int:
+    """primaries + assistants actually present (partner-mapped)."""
+    ps = pairs()
+    return len(ps) + sum(1 for p in ps if p["assistant_id"])
+
+
+def _primary_for_task(task_text: str) -> str:
+    """Route a task to its office by simple keyword harmony (deterministic)."""
+    from zimil.brain.agents import AGENT_ROSTER
+
+    text = str(task_text or "").lower()
+    best_id, best_score = "captain", -1
+    for agent in AGENT_ROSTER:
+        hay = " ".join(str(agent.get(k) or "") for k in
+                       ("name", "role", "office", "description", "boundaries")).lower()
+        words = [w for w in hay.split() if len(w) > 3]
+        score = sum(1 for w in words if w in text)
+        if score > best_score:
+            best_id, best_score = str(agent.get("id") or "captain"), score
+    return best_id
+
+
+def _provider_slots() -> list[str]:
+    """Configured provider key SLOTS (labels only — never key values)."""
+    try:
+        from zimil.core.config import detect_configured_providers
+
+        found = detect_configured_providers() or {}
+    except Exception:
+        found = {}
+    slots: list[str] = []
+    for prov, info in found.items():
+        if isinstance(info, dict) and info.get("configured"):
+            slots.append(str(prov))
+    return slots or ["(بدون مفتاح مُعدّ بعد)"]
+
+
+def suggest_key_slot(agent_id: str = "") -> dict[str, Any]:
+    """Harmony for model keys: pick the LEAST-USED configured slot so no
+    single key gets rushed by everyone at once; record the usage."""
+    with _LOCK:
+        state = _read()
+        usage: dict[str, int] = dict(state.get("key_usage") or {})
+    slots = _provider_slots()
+    slot = min(slots, key=lambda s: int(usage.get(s) or 0))
+    with _LOCK:
+        state = _read()
+        usage = dict(state.get("key_usage") or {})
+        usage[slot] = int(usage.get(slot) or 0) + 1
+        state["key_usage"] = usage
+        agents_usage = dict(state.get("agent_key_usage") or {})
+        aid = str(agent_id or "")
+        if aid:
+            agents_usage[aid] = int(agents_usage.get(aid) or 0) + 1
+            state["agent_key_usage"] = agents_usage
+        state["last_slot"] = slot
+        state["last_at"] = time.time()
+        _write(state)
+    return {"slot": slot, "slot_uses": int(usage[slot]),
+            "note_ar": "تناوب منظم: اخترنا أقل مفتاح مستخدم دلوقتي عشان محدش يزحم على مفتاح واحد."}
+
+
+def assign_plan(task_text: str, *, primary_id: str | None = None) -> dict[str, Any]:
+    """The captain's harmony plan for one task (deterministic):
+    primary leads → his assistant helps → captain+officer review →
+    mistakes go back to the SAME pair to fix (closed loop) → owner
+    only sees the verified result (or a request when he must decide)."""
+    primary_id = str(primary_id or "").strip().lower() or _primary_for_task(task_text)
+    pair = next((p for p in pairs() if p["primary_id"] == primary_id), None)
+    key = suggest_key_slot(primary_id)
+    steps = [
+        f"القبطان بيوزّع المهمة على «{(pair or {}).get('primary_name') or primary_id}» (المكتب المختص).",
+        f"المساعد «{(pair or {}).get('assistant_name') or ''}» بيشتغل تحت قيادته في كل خطوة (تناغم كامل).",
+        "القبطان والظابط بيراجعوا النتيجة: مراجعة خمسية + مراجعة قواعد.",
+        "لو فيه غلطة: بترجع لنفس الثنائي يصلّحها ويعيد التسليم (حلقة إصلاح مغلقة) — ولو محتاجة قرارك بتوصلك كطلب واضح.",
+        "النتيجة النهائية بس هي اللي بتوصلك — موثّقة وجاهزة.",
+    ]
+    return {
+        "ok": True,
+        "primary_id": primary_id,
+        "primary_name": (pair or {}).get("primary_name") or primary_id,
+        "assistant_id": (pair or {}).get("assistant_id") or "",
+        "assistant_name": (pair or {}).get("assistant_name") or "",
+        "reviewers": list(REVIEWERS),
+        "key_slot": key["slot"],
+        "key_note_ar": key["note_ar"],
+        "steps_ar": steps,
+        "harmony_rule_ar": ("قاعدة التناغم الصارمة: ٤٠ وكيلًا (٢٠ أساسي + ٢٠ مساعد) — "
+                            "كل أساسي قائد لمساعده، والمراجعة متبادلة، والأخطاء بيرجعها "
+                            "المراجع لنفس الثنائي يصلّحها، والمفاتيح بتتوزع بالتناوب الأقل استخدامًا."),
+    }
+
+
+def record_fix(reviewer_id: str, agent_id: str, *, note_ar: str = "",
+               needs_owner: bool = False) -> dict[str, Any]:
+    """A reviewer fixed a teammate's mistake — logged by name in the
+    harmony ledger. When the fix needs the owner's decision it also
+    becomes a pending request in his company room."""
+    entry = {
+        "at": time.time(), "reviewer_id": str(reviewer_id or ""),
+        "agent_id": str(agent_id or ""), "note_ar": str(note_ar or "")[:300],
+        "needs_owner": bool(needs_owner),
+    }
+    with _LOCK:
+        state = _read()
+        fixes = list(state.get("fixes") or [])
+        fixes.append(entry)
+        state["fixes"] = fixes[-100:]
+        _write(state)
+    result: dict[str, Any] = {"ok": True, "fix": entry}
+    if needs_owner:
+        try:
+            from zimil.ops.company import raise_request
+
+            result["request"] = raise_request(
+                agent_id,
+                title_ar=f"تصليح محتاج قرارك: {str(note_ar or '')[:60]}",
+                detail_ar=f"المراجع «{reviewer_id}» لقى ملاحظة على شغل «{agent_id}» وبيطلب قرارك:\n{note_ar}",
+                kind="fix_review")
+        except Exception:
+            pass
+    return result
+
+
+def status() -> dict[str, Any]:
+    """Harmony board for the company room: pairs, key balance, last fixes."""
+    with _LOCK:
+        state = _read()
+    ps = pairs()
+    usage = {str(k): int(v or 0) for k, v in (state.get("key_usage") or {}).items()}
+    return {
+        "ok": True,
+        "total_agents": total_agents(),
+        "primaries": len(ps),
+        "assistants": sum(1 for p in ps if p["assistant_id"]),
+        "pairs": ps,
+        "reviewers": list(REVIEWERS),
+        "key_slots": _provider_slots(),
+        "key_usage": usage,
+        "last_slot": state.get("last_slot") or "",
+        "recent_fixes": list(state.get("fixes") or [])[-10:],
+        "rule_ar": ("التناغم الصارم: القبطان يوزّع، الأساسي يقود، المساعد يساعد تحت قيادته، "
+                    "القبطان والظابط يراجعوا، والغلطات بيرجعها المراجع لنفس الثنائي يصلّحها — "
+                    "والمفاتيح بتتوزع بالتناوب الأقل استخدامًا من غير ازدحام."),
+    }

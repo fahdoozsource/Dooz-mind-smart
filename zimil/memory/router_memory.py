@@ -1553,12 +1553,12 @@ class MemoryStore:
         self.set_user_name(user_id, name)
         return name
 
-    def user_name_prompt_block(self, user_id: str) -> str:
+    def user_name_prompt_block(self, user_id: str, *, is_owner: bool = False) -> str:
         """Prompt block that pins THE CURRENT PERSON'S OWN name and bans
         using anyone else's name — injected into every reply context."""
         uid = (user_id or "owner").strip() or "owner"
         name = self.get_user_name(uid)
-        if uid == "owner":
+        if is_owner or uid == "owner":
             return ("قاعدة الاسم الصارمة: الشخص اللي بتكلمه دلوقتي هو المالك دووز (DooZ) — "
                     "نادِيه «دووز» أو «يا دووز». ده اسمه هو وحده؛ ممنوع تنادي أي حد تاني باسمه، "
                     "وممنوع تناديه باسم أي مستخدم تاني أبدًا.")
@@ -3196,7 +3196,9 @@ class ModelRouter:
             # Record 45: per-person name pinning (strict) — he is addressed
             # by HIS OWN name only, never confused with the owner/other users.
             try:
-                _nb = self.memory.user_name_prompt_block(ctx.user_id)
+                _nb = self.memory.user_name_prompt_block(
+                    ctx.user_id,
+                    is_owner=str(getattr(ctx, "user_role", "") or "") == "owner")
                 if _nb:
                     sections.append(_nb)
             except Exception:

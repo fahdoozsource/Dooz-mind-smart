@@ -25,6 +25,7 @@ from typing import Any
 from zimil.core.config import DATA_DIR
 
 _PERF_FILE = DATA_DIR / "company_perf.json"
+_REQ_FILE = DATA_DIR / "company_requests.json"
 _LOCK = threading.Lock()
 
 # Promotion ladder (owner company rules): score thresholds on real record.
@@ -87,6 +88,68 @@ class Company:
     def clear_current(self, agent_id: str) -> None:
         self.set_current(agent_id, "")
 
+    # -- Record 46: agent → owner requests (approve / correct live) -----
+    def _load_requests(self) -> list[dict[str, Any]]:
+        data = _read(_REQ_FILE)
+        reqs = data.get("requests") if isinstance(data, dict) else None
+        return reqs if isinstance(reqs, list) else []
+
+    def raise_request(self, agent_id: str, *, title_ar: str, detail_ar: str = "",
+                      kind: str = "review") -> dict[str, Any]:
+        """An employee asks the owner while he works: needs approval to
+        continue, or asks his opinion/correction. Surfaced in the 3D
+        company room with approve («كمّل») / correct («عدّل») actions."""
+        aid = str(agent_id or "").strip().lower()
+        req = {
+            "id": f"req-{int(time.time()*1000)}-{aid}",
+            "agent_id": aid, "kind": str(kind or "review")[:24],
+            "title_ar": str(title_ar or "طلب مراجعة")[:200],
+            "detail_ar": str(detail_ar or "")[:800],
+            "status": "pending", "created_at": time.time(),
+            "decision_ar": "", "decided_at": None,
+        }
+        with _LOCK:
+            reqs = self._load_requests()
+            reqs.append(req)
+            _write(_REQ_FILE, {"requests": reqs[-200:]})
+        self.set_current(aid, f"مستني قرارك يا دووز: {req['title_ar']}")
+        return req
+
+    def list_requests(self, *, only_pending: bool = False) -> list[dict[str, Any]]:
+        reqs = self._load_requests()
+        if only_pending:
+            reqs = [r for r in reqs if r.get("status") == "pending"]
+        return list(reversed(reqs))[:50]
+
+    def decide_request(self, request_id: str, *, approve: bool,
+                       note_ar: str = "") -> dict[str, Any]:
+        rid = str(request_id or "")
+        note = str(note_ar or "")[:300]
+        with _LOCK:
+            reqs = self._load_requests()
+            target = None
+            for r in reqs:
+                if r.get("id") == rid:
+                    target = r
+                    r["status"] = "approved" if approve else "correction"
+                    r["decision_ar"] = note or ("موافق — كمّل زي ما انت ماشي." if approve
+                                                else "لا — عدّل النقطة دي وكمّل.")
+                    r["decided_at"] = time.time()
+                    break
+            if target is None:
+                return {"ok": False, "error_ar": "الطلب ده مش موجود أو اتحسم خلاص."}
+            _write(_REQ_FILE, {"requests": reqs})
+            aid = str(target.get("agent_id") or "")
+            decision = str(target.get("decision_ar") or "")
+        # the employee hears the owner's word immediately (live board)
+        if approve:
+            self.set_current(aid, f"المالك وافق ✓ بيكمّل: {str(target.get('title_ar') or '')[:80]}")
+        else:
+            self.set_current(aid, f"المالك قال عدّل: {decision[:100]}")
+        return {"ok": True, "request": target,
+                "report_ar": (f"✅ وصلت الموافقة للموظف: «{decision}» — بيكمّل دلوقتي."
+                              if approve else f"🛠️ وصل التصحيح للموظف: «{decision}» — بيعدّل وبيكمّل.")}
+
     # -- results / evaluation -----------------------------------------
     def record_result(self, agent_id: str, *, success: bool, task_title: str = "",
                       penalty_note: str = "") -> dict[str, Any]:
@@ -126,9 +189,24 @@ class Company:
                 promoted = bool(promoted and after_level != before_level)
             data[aid] = perf
             _write(self._path, data)
-        return {"ok": True, "agent_id": aid, "success": bool(success),
-                "score": self._score(perf), "level": after_level,
-                "promoted": bool(promoted and after_level != before_level)}
+        result = {"ok": True, "agent_id": aid, "success": bool(success),
+                  "score": self._score(perf), "level": after_level,
+                  "promoted": bool(promoted and after_level != before_level)}
+        if not success:
+            # Record 46: a failed task immediately asks the owner live —
+            # he sees the problem on the employee and decides approve/
+            # correct from the company room (no silent failure).
+            try:
+                result["owner_request"] = self.raise_request(
+                    aid,
+                    title_ar=f"مهمة ما كملتش: {str(task_title or 'مهمة')[:70]}",
+                    detail_ar=("المهمة دي ما تمّتش زي ما هو مطلوب، والموظف وقف مستني "
+                               "قرارك: توافق يكمّل بنفس الطريقة بعد ضبط كذا، ولا يعدّل "
+                               f"المسار؟ ملحوظة العقوبة: {str(penalty_note or '')[:200]}"),
+                    kind="failure_review")
+            except Exception:
+                pass
+        return result
 
     @staticmethod
     def _score(perf: dict[str, Any]) -> float | None:
@@ -191,3 +269,15 @@ def set_current(agent_id: str, task_title: str, **kw: Any) -> None:
 
 def clear_current(agent_id: str) -> None:
     _DEFAULT.clear_current(agent_id)
+
+
+def raise_request(agent_id: str, **kw: Any) -> dict[str, Any]:
+    return _DEFAULT.raise_request(agent_id, **kw)
+
+
+def list_requests(*, only_pending: bool = False) -> list[dict[str, Any]]:
+    return _DEFAULT.list_requests(only_pending=only_pending)
+
+
+def decide_request(request_id: str, **kw: Any) -> dict[str, Any]:
+    return _DEFAULT.decide_request(request_id, **kw)
