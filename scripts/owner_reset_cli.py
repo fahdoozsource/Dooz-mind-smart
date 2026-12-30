@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from zimil.core import config  # noqa: E402
+from zimil.core import config as config  # noqa: E402
 
 _BIO_TABLES = (
     "face_profiles",

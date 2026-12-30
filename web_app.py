@@ -2380,6 +2380,33 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "owner": bool(is_owner), "company": _snap})
                 return
 
+            if path == "/api/company/3d/status":
+                # Record 45: the living 3D company (Sculta-built office.glb
+                # with one named person per employee desk).
+                from zimil.ops import company3d as _company3d
+
+                self._send_json({"ok": True, "owner": bool(is_owner),
+                                 "company3d": _company3d.status()})
+                return
+
+            if path == "/media/company3d/office.glb":
+                _p = config.DATA_DIR / "company3d" / "office.glb"
+                if not _p.is_file():
+                    self._send_json({"error": "لم تُبنَ الشركة ثلاثية الأبعاد بعد — ابنِها من زر «ابنِ الشركة 3D»."}, 404)
+                    return
+                self._send_bytes(_p.read_bytes(), "model/gltf-binary",
+                                 extra_headers={"Cache-Control": "public, max-age=300"})
+                return
+
+            if path == "/media/company3d/office.png":
+                _p = config.DATA_DIR / "company3d" / "office.png"
+                if not _p.is_file():
+                    self._send_json({"error": "صورة الشركة ثلاثية الأبعاد غير موجودة بعد."}, 404)
+                    return
+                self._send_bytes(_p.read_bytes(), "image/png",
+                                 extra_headers={"Cache-Control": "public, max-age=300"})
+                return
+
             if path == "/api/connections/status":
                 # Record 44: connections page (same design as the owner's
                 # screenshot list) with HONEST status from real config:
@@ -3863,6 +3890,18 @@ def make_handler(app_state: DoozAppState):
                     penalty_note=str(body.get("penalty_note") or ""))
                 self._send_json({"ok": bool(_res.get("ok")), "result": _res,
                                  "company": _company.snapshot()})
+                return
+
+            if path == "/api/company/3d/build":
+                # Record 45: build/rebuild the Sculta 3D office on demand
+                # (owner only — it runs the local 3D engine).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "بناء الشركة ثلاثية الأبعاد للمالك فقط."}, 403)
+                    return
+                from zimil.ops import company3d as _company3d
+
+                _res = _company3d.build_office()
+                self._send_json({"ok": bool(_res.get("ok")), "company3d": _res})
                 return
 
             if path == "/api/reply-style":

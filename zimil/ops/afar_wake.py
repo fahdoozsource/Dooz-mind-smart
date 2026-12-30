@@ -71,6 +71,17 @@ GREETING_AR = ("تحت أمرك يا دووز! اؤمرني، عايزني أع�
                "شاور بس وأنا هتشقلبلك وأمشيلك على الحيطة!")
 
 
+def greeting_for(name_ar: str = "") -> str:
+    """Record 45: the wake greeting calls EACH PERSON BY HIS OWN NAME —
+    the owner is «دووز», every other user by the name saved for him.
+    Names are never confused (strict owner rule)."""
+    name = " ".join(str(name_ar or "").split())[:40]
+    if not name or name in ("دووز", "DooZ", "dooz"):
+        return GREETING_AR
+    return (f"تحت أمرك يا {name}! اؤمرني، عايزني أعملك إيه؟ أنا جاهز على طول.. "
+            "شاور بس وأنا هتشقلبلك وأمشيلك على الحيطة!")
+
+
 def _wake_remainder(norm_text: str) -> tuple[str, str] | None:
     """(phrase, remainder) if the text contains a wake call, else None."""
     for phrase in WAKE_PHRASES_ORDERED:
@@ -89,7 +100,9 @@ class WakeFlow:
     collecting --(silence ≥ silence_end)--> command_ready (idle)
     feed() returns event dicts; tick(now) must be polled on silence."""
 
-    def __init__(self, *, wake_timeout: float = 4.0, silence_end: float = 1.5):
+    def __init__(self, *, wake_timeout: float = 4.0, silence_end: float = 1.5,
+                 user_name_ar: str = ""):
+        self.user_name_ar = str(user_name_ar or "")
         self.wake_timeout = float(wake_timeout)
         self.silence_end = float(silence_end)
         self.state = "idle"
@@ -134,7 +147,7 @@ class WakeFlow:
     def tick(self, now: float) -> list[dict[str, Any]]:
         if self.state == "awaiting" and now - self._wake_at >= self.wake_timeout:
             self.reset()
-            return [{"type": "greeting_needed", "text": GREETING_AR}]
+            return [{"type": "greeting_needed", "text": greeting_for(self.user_name_ar)}]
         if self.state == "collecting" and now - self._last_speech_at >= self.silence_end:
             cmd = self.buffer
             self.reset()

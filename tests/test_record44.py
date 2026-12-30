@@ -54,7 +54,7 @@ class TestVersionPrecision44(unittest.TestCase):
     def test_current_is_281(self):
         from zimil.core.config import APP_VERSION
 
-        self.assertEqual(APP_VERSION, "2.8.1")
+        self.assertEqual(APP_VERSION, "2.8.2")
 
     def test_cli_still_refuses_2710(self):
         proc = subprocess.run(
@@ -92,7 +92,7 @@ class TestOwnerNameAndSeeds44(unittest.TestCase):
         self.assertGreaterEqual(len(rules), 38)
         for needle in ("دووز / DooZ", "سجل الأسماء", "لا تُنسى", "حارس",
                        "سؤال الجمهور", "بقولك يا زميل", "غرفة الشركة",
-                       "فيديو الشاشة", "طريقة كلام زميل", "١٠"):
+                       "فيديو الشاشة", "شخصيات رد زميل", "١٠"):
             self.assertIn(needle, blob, needle)
 
 
@@ -347,23 +347,28 @@ class TestReplyStyles44(unittest.TestCase):
     def test_five_styles_egyptian_labels(self):
         from zimil.ops.reply_styles import STYLES
 
-        self.assertEqual(list(STYLES), ["default", "professional", "friendly", "candid", "efficient"])
+        self.assertEqual(list(STYLES), ["default", "candid", "professional", "friendly", "efficient"])
         labels = {v["label_ar"] for v in STYLES.values()}
         self.assertEqual(len(labels), 5)
-        self.assertIn("الصريح", labels)
+        self.assertIn("صريح من غير مجاملة", labels)  # Record 45 self-explanatory names
         # each style thinks differently (distinct directives)
         directives = {v["directive_ar"] for v in STYLES.values()}
         self.assertEqual(len(directives), 5)
 
     def test_default_injects_nothing_chosen_injects(self):
+        # Record 45: the default is now the ADAPTIVE personality — it always
+        # injects (built from the person's learned profile when given).
         from zimil.ops.reply_styles import ReplyPrefs
 
         with tempfile.TemporaryDirectory() as td:
             prefs = ReplyPrefs(Path(td) / "p.json")
-            self.assertEqual(prefs.prompt_block("u1"), "")  # untouched default
+            default_block = prefs.prompt_block("u1")
+            self.assertIn("المتكيّفة", default_block)
+            learned = prefs.prompt_block("u1", "- [style] dialect: مصري")
+            self.assertIn("مصري", learned)
             prefs.set("u1", style="candid")
             block = prefs.prompt_block("u1")
-            self.assertIn("مباشر بلا زخرفة", block)
+            self.assertIn("بلا أي مجاملة", block)
             prefs.set("u1", lang="en")
             en_block = prefs.prompt_block("u1")
             self.assertIn("English", en_block)
@@ -443,7 +448,7 @@ class TestTrainingCandidates44(unittest.TestCase):
 
 class TestToolRequests44(unittest.TestCase):
     def setUp(self):
-        from zimil.studio import tools_radar
+        from zimil.studio import tools_radar as tools_radar
 
         self._tmp = tempfile.TemporaryDirectory()
         self._patch = mock.patch.object(

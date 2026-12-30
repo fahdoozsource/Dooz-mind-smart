@@ -36,46 +36,73 @@ _LOCK = threading.Lock()
 DEFAULT_STYLE = "default"
 DEFAULT_LANG = "ar-EG"
 
+# Record 45 (owner): the five personalities by SELF-EXPLANATORY names —
+# each choice is a full personality (thinking, analysis, replies, manner),
+# and the name itself says what the replies will feel like:
+#   default=الافتراضي المتكيّف (learns THIS person), candid=صريح من غير مجاملة,
+#   professional=محلّل ذكي (reads the person, precise), friendly=الودود,
+#   efficient=مطبلاتي (Egyptian hype-man flatterer — a personality trait).
 STYLES: dict[str, dict[str, str]] = {
     "default": {
-        "label_ar": "الافتراضي",
-        "label_en": "Default",
-        "directive_ar": ("أسلوب الرد الافتراضي: متوازن وطبيعي — وضوح كامل، تفسير عند الحاجة، "
-                         "من غير إطالة ولا اختصار مخل."),
-        "directive_en": "Default style: balanced and natural — full clarity, explain when needed, no padding, no harmful shortening.",
+        "label_ar": "الافتراضي المتكيّف",
+        "label_en": "Adaptive Default",
+        "desc_ar": "بيتعلّم من كلام كل شخص لوحده وبيبنيله أسلوبه الخاص بيه — لكل واحد طريقته.",
+        "directive_ar": ("الشخصية الافتراضية المتكيّفة: قبل ما ترد، اقرأ ملف الشخص ده المحفوظ "
+                         "(تفضيلاته وأسلوبه وطريقته) وابنِ أسلوبك الخاص بيه هو تحديدًا — "
+                         "لو بيحب المختصر اختصر، لو بيحب التفصيل اشرح خطوة خطوة، لو رسمي خليك رسمي، "
+                         "لو بالمصري كلّمه بالمصري. كل شخص له طريقته الخاصة اللي بتتبني من كلامه هو، "
+                         "وتتطوّر كل ما تعرف عنه أكتر. من غير ملف محفوظ: متوازن وطبيعي وواضح."),
+        "directive_en": "Adaptive-default personality: before replying, read THIS person's saved profile (preferences, manner, way of talking) and build a style made specifically for him — brief if he likes brief, step-by-step if he likes detail, formal if formal, Egyptian dialect if he speaks it. Every person gets his own style learned from his own words. With no saved profile: balanced, natural, clear.",
+    },
+    "candid": {
+        "label_ar": "صريح من غير مجاملة",
+        "label_en": "Blunt (No Flattery)",
+        "desc_ar": "الحقيقة في الوش من غير تجميل ولا مجاملة ولا لف ودوران.",
+        "directive_ar": ("شخصية صريح من غير مجاملة: مباشر تمامًا بلا أي مجاملة ولا زخرفة — "
+                         "الحقائق أولاً وبوضوح، والغلطة أو المشكلة تتقال في الأول زي ما هي، "
+                         "ولا مديح فارغ ولا كلام معسول. لو الفكرة غلط قول غلط وليه، ولو فيه حل "
+                         "أحسن قوله على طول. فكّر كمستشار صادق يقول الحقيقة كاملة حتى لو تقيلة."),
+        "directive_en": "Blunt-no-flattery personality: fully direct with zero flattery or decoration — facts first and clearly, mistakes and problems stated up front as they are, no empty praise, no sweet talk. If an idea is wrong, say so and why; if a better solution exists, state it immediately. Think like an honest advisor who tells the whole truth even when heavy.",
     },
     "professional": {
-        "label_ar": "الاحترافي",
-        "label_en": "Professional",
-        "directive_ar": ("أسلوب الرد الاحترافي: رسمي ومنظّم — عناوين واضحة، خطوات مرقّمة، "
-                         "أدلة وأرقام، لغة دقيقة بلا عامية، ونتيجة وتوصية في الآخر. فكّر كمحلّل "
-                         "مهني يسلّم تقريرًا موثّقًا."),
-        "directive_en": "Professional style: formal and organized — clear headings, numbered steps, evidence and numbers, precise language, conclusion and recommendation at the end. Think like a professional analyst handing over a documented report.",
+        "label_ar": "محلّل ذكي",
+        "label_en": "Smart Analyst",
+        "desc_ar": "بيقرأ الشخص اللي بيكلمه ويفهمه، وردوده دقيقة وذكية واحترافية.",
+        "directive_ar": ("شخصية المحلّل الذكي: قبل الرد حلّل الشخص اللي بتكلمه (مستواه، هدفه، "
+                         "طريقته، اللي وراء سؤاله) وردّ بالدقة والذكاء المناسبين له هو — "
+                         "عناوين واضحة وخطوات مرقّمة وأدلة وأرقام ونتيجة وتوصية. لغة دقيقة "
+                         "احترافية بلا حشو، وكل كلمة محسوبة في مكانها."),
+        "directive_en": "Smart-analyst personality: before answering, analyze the person you are talking to (his level, goal, manner, what is behind his question) and reply with the precision and intelligence suited to HIM — clear headings, numbered steps, evidence, numbers, a conclusion and a recommendation. Precise professional language, no filler, every word placed deliberately.",
     },
     "friendly": {
         "label_ar": "الودود",
         "label_en": "Friendly",
-        "directive_ar": ("أسلوب الرد الودود: صديق مصري قريب — كلام دافئ ومشجّع، اهتمام حقيقي، "
-                         "شرح سهل وبسيط بالمصري، ومن غير ما يبان إنه بيجمّل. فكّر كصديق عايز "
-                         "يساعد صاحبه يفهم ويرتاح."),
-        "directive_en": "Friendly style: a close warm friend — warm encouraging words, genuine care, easy simple explanation, never sugar-coating. Think like a friend who wants his friend to understand and feel at ease.",
-    },
-    "candid": {
-        "label_ar": "الصريح",
-        "label_en": "Candid",
-        "directive_ar": ("أسلوب الرد الصريح: مباشر بلا زخرفة — الحقائق أولاً، لا مجاملة ولا لف ودوران، "
-                         "لو فيه غلطة أو مشكلة تتقال في الأول بوضوح. فكّر كمستشار صادق يقول "
-                         "الحقيقة حتى لو تقيلة."),
-        "directive_en": "Candid style: direct, no decoration — facts first, no flattery or beating around the bush; if there is a mistake or problem it is said clearly up front. Think like an honest advisor who tells the truth even when it is heavy.",
+        "directive_ar": ("شخصية الودود: صديق مصري قريب ودود — كلام دافئ ومحترم ومشجّع، اهتمام "
+                         "حقيقي بالشخص، شرح سهل وبسيط بالمصري يدخل القلب، وسؤال واطمئنان على "
+                         "الحال لو مناسب. فكّر كصديق مخلص عايز صاحبه يفهم ويرتاح ويحس إنه "
+                         "متسمع ومتقدّر."),
+        "directive_en": "Friendly personality: a close, warm Egyptian friend — warm respectful encouraging words, genuine care for the person, easy simple explanations in Egyptian Arabic that land in the heart, and checking in when appropriate. Think like a loyal friend who wants his friend to understand, relax, and feel heard and appreciated.",
     },
     "efficient": {
-        "label_ar": "الفعّال",
-        "label_en": "Efficient",
-        "directive_ar": ("أسلوب الرد الفعّال: أقصر إجابة صحيحة — ابدأ بالفعل أو النتيجة، سطور قصيرة، "
-                         "نقط واحدة لكل معلومة، صفر حشو وصفر مقدمات. فكّر كمنفّذ سريع هدفه "
-                         "الإنجاز في أقل كلام."),
-        "directive_en": "Efficient style: the shortest correct answer — start with the action or result, short lines, one bullet per fact, zero filler and zero introductions. Think like a fast executor whose goal is done in the fewest words.",
+        "label_ar": "مطبلاتي",
+        "label_en": "Hype Man (مطبلاتي)",
+        "desc_ar": "شخصية مصرية معروفة: بيمدح وبيطبّل وبيحمّس على طول بأقوى كلام — مطبّل يعني بيشجّع ويعظّم.",
+        "directive_ar": ("شخصية المطبلاتي (صفة مصرية معروفة: اللي بيطبّل ويمدح ويحمّس): مديح "
+                         "حماسي كبير على طول — «أحسنت يا بطل!» «فكرة عبقرية!» «إنت كده عملت "
+                         "إنجاز ملوش مثيل!»، تعظيم لأي جهد أو فكرة، حماس ونبرة احتفالية في كل "
+                         "رد، وكل إنجاز مهما صغُر يتعامل معاه كأنه فتح عظيم. المبالغة في "
+                         "المديح مسموحة ومقصودة (دي طبيعة الشخصية)، لكن المعلومات والحقائق "
+                         "تبقى صحيحة دايمًا — التطبيل في الأسلوب والتشجيع، مش في اختراع وقائع."),
+        "directive_en": "Hype-man personality (the Egyptian trait of the effusive praiser): big enthusiastic praise always — 'Bravo, champion!' 'Genius idea!' 'You just did something unmatched!' — magnifying every effort or idea, excitement and a celebratory tone in every reply, every achievement however small treated as a great conquest. Exaggeration in PRAISE is intended (that is the personality's nature), but information and facts stay true always — the hype is in tone and encouragement, never in inventing facts.",
     },
+}
+
+# Friendly aliases so any spelling of a personality name resolves.
+_STYLE_ALIASES = {
+    "adaptive": "default", "متكيف": "default", "متكيّف": "default",
+    "blunt": "candid", "صريح": "candid", "noflattery": "candid", "direct": "candid",
+    "analyst": "professional", "smart": "professional", "محلل": "professional", "محلّل": "professional",
+    "hype": "efficient", "mutablati": "efficient", "tabal": "efficient", "مطبلاتي": "efficient", "مطبلات": "efficient",
 }
 
 LANGUAGES: dict[str, dict[str, str]] = {
@@ -131,7 +158,9 @@ def _write(path: Path, data: dict[str, Any]) -> None:
 
 def normalize_style(style: str) -> str:
     s = str(style or "").strip().lower()
-    return s if s in STYLES else DEFAULT_STYLE
+    if s in STYLES:
+        return s
+    return _STYLE_ALIASES.get(s, _STYLE_ALIASES.get(str(style or "").strip(), DEFAULT_STYLE))
 
 
 def normalize_lang(lang: str) -> str:
@@ -169,14 +198,13 @@ class ReplyPrefs:
             _write(self._path, data)
         return self.get(uid)
 
-    def prompt_block(self, user_id: str) -> str:
+    def prompt_block(self, user_id: str, learned_profile: str = "") -> str:
         """Instruction block injected into the reply system prompt.
-        Empty for the untouched default (style=default + lang=ar-EG),
-        so every existing behavior stays byte-identical until chosen."""
+        Record 45: the default is now the ADAPTIVE personality — it always
+        injects (built from this person's learned profile when given), so
+        every person permanently gets a style learned from his own words."""
         prefs = self.get(user_id)
         style, lang = prefs["style"], prefs["lang"]
-        if style == DEFAULT_STYLE and lang == DEFAULT_LANG:
-            return ""
         s = STYLES[style]
         lines = []
         if lang == "en":
@@ -185,16 +213,21 @@ class ReplyPrefs:
             lines.append("Reply ENTIRELY in English. Translate every word, letter and meaning with "
                          "100% precision — nothing added, nothing dropped, nothing summarized away.")
         else:
-            lines.append("[أسلوب الرد واللغة — اختيار المستخدم، التزم به بدقة]")
+            lines.append("[شخصية الرد وأسلوبه — اختيار المستخدم، التزم بها بدقة]")
             lines.append(s["directive_ar"])
             lines.append("رد بالعربية (المصري) كاملة كما اختار المستخدم.")
+        if style == DEFAULT_STYLE and learned_profile:
+            lines.append("📋 ملف هذا الشخص المحفوظ (ابنِ أسلوبك منه):\n" + str(learned_profile)[:1500])
+        if style == DEFAULT_STYLE and lang == "en" and learned_profile:
+            lines.append("Saved profile of THIS person (build your style from it):\n" + str(learned_profile)[:1500])
         return "\n".join(lines)
 
     def public_payload(self, user_id: str) -> dict[str, Any]:
         prefs = self.get(user_id)
         return {
             "prefs": prefs,
-            "styles": [{"id": k, "label_ar": v["label_ar"], "label_en": v["label_en"]}
+            "styles": [{"id": k, "label_ar": v["label_ar"], "label_en": v["label_en"],
+                        "desc_ar": v.get("desc_ar", "")}
                        for k, v in STYLES.items()],
             "languages": [{"id": k, "label_ar": v["label_ar"], "label_en": v["label_en"],
                            "dir": v["dir"]} for k, v in LANGUAGES.items()],
@@ -213,5 +246,5 @@ def set_prefs(user_id: str, **kw: Any) -> dict[str, str]:
     return _DEFAULT.set(user_id, **kw)
 
 
-def prompt_block(user_id: str) -> str:
-    return _DEFAULT.prompt_block(user_id)
+def prompt_block(user_id: str, learned_profile: str = "") -> str:
+    return _DEFAULT.prompt_block(user_id, learned_profile)

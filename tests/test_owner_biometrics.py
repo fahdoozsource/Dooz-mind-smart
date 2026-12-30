@@ -25,10 +25,10 @@ import wave
 from pathlib import Path
 from unittest import mock
 
-import config
-from auth import AuthStore
-from owner_biometrics import FaceProfileStore
-from voice_guard import VALID_MOODS, VoiceProfileStore
+import zimil.core.config as config
+from zimil.ops.auth import AuthStore
+from zimil.voice.owner_biometrics import FaceProfileStore
+from zimil.voice.voice_guard import VALID_MOODS, VoiceProfileStore
 
 
 def _frame(cx: float = 24, cy: float = 22, invert: bool = False) -> dict:
@@ -220,7 +220,7 @@ class TestFailureLockoutAndEmailCodes(unittest.TestCase):
 
 class TestOwnerModePhrases(unittest.TestCase):
     def test_detector_on_off_and_ordinary_chat(self) -> None:
-        from unified_commands import detect_owner_mode_phrase
+        from zimil.web.unified_commands import detect_owner_mode_phrase
 
         self.assertEqual(detect_owner_mode_phrase("وضع المالك"), "on")
         self.assertEqual(detect_owner_mode_phrase("يا زميل شغل وضع المالك"), "on")
@@ -240,7 +240,7 @@ class TestOwnerModePhrases(unittest.TestCase):
         self.assertEqual(detect_owner_mode_phrase("يا زميل اعاده تعيين وضع المالك"), "reset")
 
     def test_unified_phrase_replies_by_channel(self) -> None:
-        from unified_commands import handle_unified_command
+        from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
@@ -258,7 +258,7 @@ class TestOwnerModePhrases(unittest.TestCase):
             rst_guest = handle_unified_command("اعاده تعيين fahdooooz go", db_path=db, channel="telegram", user_id="999", is_owner=False)
             self.assertIn("المالك فقط", rst_guest["reply"])
             # Record 17: guest/lent-phone mode phrases (Telegram remote control).
-            from unified_commands import detect_guest_mode_phrase
+            from zimil.web.unified_commands import detect_guest_mode_phrase
 
             self.assertEqual(detect_guest_mode_phrase("وضع الضيف"), "on")
             self.assertEqual(detect_guest_mode_phrase("يا زميل فعل وضع الضيف"), "on")
@@ -276,7 +276,7 @@ class TestOwnerModePhrases(unittest.TestCase):
             self.assertIn("المالك فقط", gguest["reply"])
 
     def test_ownerreset_waits_for_camera_when_face_enrolled(self) -> None:
-        from unified_commands import handle_unified_command
+        from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "r.sqlite3"
@@ -546,7 +546,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
     def test_guest_dictation_parser_and_handler(self) -> None:
         # Record 18: the owner DICTATES the lent phone's allowed places —
         # «تلفوني هيكون مع صاحبي خليه يقدر يستخدم المحادثة والذاكرة بس».
-        from unified_commands import detect_guest_dictation, handle_unified_command, parse_guest_scopes
+        from zimil.web.unified_commands import detect_guest_dictation, handle_unified_command, parse_guest_scopes
 
         self.assertEqual(parse_guest_scopes("خليه يقدر يستخدم المحادثة الصوتية والذاكرة بس"), ["voice", "memory"])
         self.assertEqual(
@@ -582,8 +582,8 @@ class TestBiometricGateOverHttp(unittest.TestCase):
         # and scopes the lent phone immediately. A stranger's voice note is
         # refused out loud and changes nothing. Sent from a NON-owner chat to
         # prove the decision rests on the voiceprint, not the chat id.
-        import telegram_bot as _tg
-        from voice_guard import VoiceProfileStore, extract_wav_features
+        import zimil.web.telegram_bot as _tg
+        from zimil.voice.voice_guard import VoiceProfileStore, extract_wav_features
 
         owner_wav = _wav_tone(220.0, 2.0)
         stranger_wav = _wav_tone(880.0, 2.0)

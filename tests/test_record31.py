@@ -124,7 +124,7 @@ class TestVoiceprintAutoGate(unittest.TestCase):
         self.assertEqual(_zimil_auto_voice_mood("loud", {"rms": 0.01, "f0_hz": 90}), "loud")
 
     def test_corpus_and_approval_gate(self):
-        from voice_guard import VoiceProfileStore
+        from zimil.voice.voice_guard import VoiceProfileStore
 
         with tempfile.TemporaryDirectory() as td:
             store = VoiceProfileStore(Path(td) / "v.sqlite3")
@@ -149,8 +149,8 @@ class TestVoiceprintAutoGate(unittest.TestCase):
 
 class TestAgentSecrecy(unittest.TestCase):
     def test_public_overview_names_nobody(self):
-        from agents import AGENT_ROSTER
-        from privacy_shield import public_agents_overview
+        from zimil.brain.agents import AGENT_ROSTER
+        from zimil.core.privacy_shield import public_agents_overview
 
         text = public_agents_overview()
         for a in AGENT_ROSTER:
@@ -158,7 +158,7 @@ class TestAgentSecrecy(unittest.TestCase):
         self.assertNotIn("متخصص", text)
 
     def test_voice_rules(self):
-        from agents import voice_rule
+        from zimil.brain.agents import voice_rule
 
         public = voice_rule(False)
         owner = voice_rule(True)
@@ -177,7 +177,7 @@ class TestAgentSecrecy(unittest.TestCase):
 
 class TestTtsDefault(unittest.TestCase):
     def test_flash_without_lite_is_first(self):
-        import config
+        import zimil.core.config as config
 
         ids = [m["id"] for m in config.DEFAULT_TTS_MODELS]
         self.assertEqual(ids[0], "gemini-3.8-flash-tts")
@@ -186,7 +186,7 @@ class TestTtsDefault(unittest.TestCase):
 
 class TestToolCatalog(unittest.TestCase):
     def test_groups_and_problems(self):
-        from tool_catalog import build_catalog
+        from zimil.studio.tool_catalog import build_catalog
 
         c = build_catalog([{"name": "design_check", "summary": "فحص التصميم"}])
         self.assertGreaterEqual(c["installed_count"], 1)

@@ -361,6 +361,14 @@ def request_tool(query: str, *, audience: str | None = None) -> dict[str, Any]:
                 "error_ar": (f"دوّرت على «{query}» في كتالوج الأدوات الموثوقة وملقيتش أداة مطابقة. "
                              "قولي اسمها أو مهمتها بكلام تاني وأنا أدوّر تاني — ومفيش تثبيت من غير مصدر موثوق أبدًا.")}
     aud = str(audience or "").strip().lower()
+    # Record 45 (owner audience semantics): «للمستخدم»/«للكل»/user/all means
+    # the OWNER FIRST (primary #1) + all users after — user items are
+    # secondary extras included when mentioned. Only «ليا بس»/owner-only
+    # excludes users; nothing excludes the owner unless he says so plainly.
+    _aud_alias = {"للمستخدم": "all", "للمستخدمين": "all", "للكل": "all", "user": "all",
+                  "users": "all", "everyone": "all", "ليا بس": "owner", "للمالك": "owner",
+                  "خاص": "owner", "private": "owner", "me": "owner", "لي فقط": "owner"}
+    aud = _aud_alias.get(aud, aud)
     if aud not in ("owner", "all"):
         data = _load_requests()
         rid = f"tool-{int(_time.time())}-{entry['id']}"
@@ -370,8 +378,9 @@ def request_tool(query: str, *, audience: str | None = None) -> dict[str, Any]:
         return {"ok": True, "found": True, "needs_audience": True, "request_id": rid,
                 "tool": entry,
                 "question_ar": (f"لقيت الأداة: {entry['name']} — {entry['why']}\n"
-                                "قبل ما أثبّتها: المهارة/الأداة دي ليك إنت بس يا دووز كمالك خاص، "
-                                "ولا لكل المستخدمين؟ رد «ليا بس» أو «للكل» وأنا أثبّتها على طول بموافقتك."),
+                                "قبل ما أثبّتها: المهارة/الأداة دي ليك إنت بس يا دووز كمالك، "
+                                "ولا «للمستخدم» — وده معناه تلقائيًا: إنت الأول الأساسي + كل المستخدمين بعدك؟ "
+                                "رد «ليا بس» أو «للمستخدم» وأنا أثبّتها على طول بموافقتك."),
                 "install_cmd": entry["install_cmd"]}
     status = _is_installed(entry)
     data = _load_requests()
@@ -395,5 +404,7 @@ def request_tool(query: str, *, audience: str | None = None) -> dict[str, Any]:
                f"أمر التثبيت الجاهز: {entry['install_cmd']} — شغّله من Termux أو من زرار التثبيت في الأدوات، "
                "وأول ما يخلص هيبقى جزء مني ومسجل بالاسم ده.")
     return {"ok": True, "found": True, "needs_audience": False, "tool": entry,
-            "status_now": status, "audience": aud, "install_cmd": entry["install_cmd"],
+            "status_now": status, "audience": aud,
+            "includes_owner": True,  # Record 45: the owner is ALWAYS #1
+            "install_cmd": entry["install_cmd"],
             "report_ar": msg}

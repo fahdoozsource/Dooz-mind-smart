@@ -16,7 +16,7 @@ class TestPhraseLockout36(unittest.TestCase):
     def _store(self, td: str):
         from zimil.ops.auth import AuthStore
 
-        return AuthStore(db_path=Path(td) / "auth.sqlite3")
+        return AuthStore(db_path=Path(td) / "zimil.ops.auth.sqlite3")
 
     def test_trailing_space_no_longer_locks_out(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -241,7 +241,7 @@ class TestWiringAndSweep36(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 38)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 44)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("فرعاً معزولاً" in t for t in titles))  # 38: rule 17 replaced by branch model
 

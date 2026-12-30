@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from zimil.core import config
+from zimil.core import config as config
 from zimil.core.audit5 import five_round_audit
 from zimil.core.puzzle import break_puzzle
 from zimil.core.router_text_utils import (
@@ -97,7 +97,7 @@ class TestRecord38RulesSeeds(unittest.TestCase):
             store = RulesStore(Path(td) / "rules.sqlite3")
             store.ensure_defaults()
             rules = store.list_rules()
-            self.assertEqual(len(rules), 38)
+            self.assertEqual(len(rules), 44)
             bodies = " ".join(r.get("body") or "" for r in rules)
             titles = " ".join(r.get("title") or "" for r in rules)
             self.assertIn("فرعاً معزولاً", titles + bodies)

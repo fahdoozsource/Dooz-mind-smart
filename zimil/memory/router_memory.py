@@ -1443,7 +1443,7 @@ class MemoryStore:
         key = re.sub(r"[^a-z0-9_]+", "_", str(fact_key or "").strip().lower()).strip("_")[:48]
         val = " ".join(str(fact_value or "").split())[:260]
         cat = str(category or "style").strip()[:24]
-        if cat not in ("style", "work", "handling", "comprehension", "preference", "context"):
+        if cat not in ("style", "work", "handling", "comprehension", "preference", "context", "identity"):
             cat = "style"
         if not key or not val:
             return False
@@ -1516,6 +1516,58 @@ class MemoryStore:
         if not facts:
             return ""
         return "\n".join(f"- [{f['category']}] {f['fact_key']}: {f['fact_value']}" for f in facts[:12])
+
+    # ---- Record 45: per-person names (strict owner rule) ----------------
+    # The owner is DooZ (دووز); EVERY other user has his OWN name. ZiMiL
+    # must know + remember each name, address each person by his own name,
+    # and NEVER mix names up — a strict, important rule.
+    def get_user_name(self, user_id: str) -> str:
+        uid = (user_id or "owner").strip() or "owner"
+        if uid == "owner":
+            return "دووز (DooZ)"
+        for fact in self.get_user_profile(uid):
+            if fact.get("category") == "identity" and fact.get("fact_key") == "name":
+                return str(fact.get("fact_value") or "").strip()
+        return ""
+
+    def set_user_name(self, user_id: str, name: str) -> bool:
+        uid = (user_id or "owner").strip() or "owner"
+        clean = " ".join(str(name or "").split())[:40]
+        if uid == "owner" or not clean:
+            return False
+        return self.upsert_profile_fact(uid, "identity", "name", clean,
+                                        "explicit", 1.0)
+
+    def infer_user_name(self, user_id: str, text: str) -> str:
+        """Learn «اسمي X» / «انا اسمي X» / «call me X» and store it under
+        THIS user's own record — names are per-person, never shared."""
+        msg = str(text or "")
+        m = re.search(r"(?:اسمي|انا اسمي|أنا اسمي|اسمي ايه\? لا اسمي|نادي(?:ني| عليّا)?)\s*[:：]?\s*([^\s.,،!؟\n]{1,40})", msg)
+        if not m:
+            m = re.search(r"(?:my name is|call me)\s+([A-Za-z][\w\- ]{0,39})", msg, re.IGNORECASE)
+        if not m:
+            return ""
+        name = m.group(1).strip(" .،")
+        if len(name) < 2:
+            return ""
+        self.set_user_name(user_id, name)
+        return name
+
+    def user_name_prompt_block(self, user_id: str) -> str:
+        """Prompt block that pins THE CURRENT PERSON'S OWN name and bans
+        using anyone else's name — injected into every reply context."""
+        uid = (user_id or "owner").strip() or "owner"
+        name = self.get_user_name(uid)
+        if uid == "owner":
+            return ("قاعدة الاسم الصارمة: الشخص اللي بتكلمه دلوقتي هو المالك دووز (DooZ) — "
+                    "نادِيه «دووز» أو «يا دووز». ده اسمه هو وحده؛ ممنوع تنادي أي حد تاني باسمه، "
+                    "وممنوع تناديه باسم أي مستخدم تاني أبدًا.")
+        if name:
+            return (f"قاعدة الاسم الصارمة: الشخص اللي بتكلمه دلوقتي اسمه «{name}» — نادِيه "
+                    f"باسمه هو «{name}» دايمًا. ممنوع نهائيًا تناديه باسم المالك «دووز» أو بأسماء "
+                    "أي مستخدم تاني؛ كل شخص له اسم واحد خاص بيه ما يتلخبطش مع غيره أبدًا.")
+        return ("قاعدة الاسم الصارمة: لسه ما تعرفش اسم الشخص ده — ما تنادِيهوش باسم «دووز» "
+                "(ده اسم المالك وحده) ولا بأي اسم تاني. لو عرّف بنفسه باسمه احفظه فورًا واعمل بيه.")
 
     def infer_profile_from_message(self, user_id: str, text: str) -> list[str]:
         msg = (text or "").strip()
@@ -3141,6 +3193,14 @@ class ModelRouter:
             prof_ctx = self.memory.profile_prompt_context(ctx.user_id)
             if prof_ctx:
                 sections.append("تفضيلات وأسلوب هذا المستخدم تحديداً (خصوصية كاملة لهذا الحساب فقط):\n" + prof_ctx)
+            # Record 45: per-person name pinning (strict) — he is addressed
+            # by HIS OWN name only, never confused with the owner/other users.
+            try:
+                _nb = self.memory.user_name_prompt_block(ctx.user_id)
+                if _nb:
+                    sections.append(_nb)
+            except Exception:
+                pass
             # Record 32: owner standing rules (reviewed before saving) + cross-chat memory note.
             try:
                 _rs = getattr(self.memory, "rules_store", None)
@@ -3157,7 +3217,8 @@ class ModelRouter:
             try:
                 from zimil.ops.reply_styles import prompt_block as _style_block
 
-                _sb = _style_block(str(getattr(ctx, "user_id", "") or "owner"))
+                _sb = _style_block(str(getattr(ctx, "user_id", "") or "owner"),
+                                   self.memory.profile_prompt_context(str(getattr(ctx, "user_id", "") or "owner")))
                 if _sb:
                     sections.append(_sb)
             except Exception:
@@ -3541,6 +3602,15 @@ class ModelRouter:
         if not is_guest:
             try:
                 self.memory.infer_profile_from_message(ctx.user_id, prompt)
+            except Exception:
+                pass
+            # Record 45: learn THIS person's own name («اسمي كريم») and keep
+            # it per-user forever — names are never confused (strict rule).
+            try:
+                _learned_name = self.memory.infer_user_name(ctx.user_id, prompt)
+                if _learned_name:
+                    _emit_step("name", "done", "حفظت اسمك",
+                               f"حفظت إن اسمك «{_learned_name}» — هناديك بيه على طول ومش هتلخبطه باسم حد تاني.")
             except Exception:
                 pass
 

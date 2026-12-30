@@ -71,7 +71,7 @@ def _tools_count() -> str:
 
 def _app_version() -> str:
     try:
-        from zimil.core import config
+        from zimil.core import config as config
 
         return str(config.APP_VERSION)
     except Exception:

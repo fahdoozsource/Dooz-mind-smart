@@ -14,15 +14,15 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-import agents
-import config
+import zimil.brain.agents as agents
+import zimil.core.config as config
 
 
 class TestV248StrictWake(unittest.TestCase):
     """«رد يا زميل» + «بقول لك يا زميل» ONLY — «يا زميل رد» (old) is REJECTED."""
 
     def test_accepted_phrases(self) -> None:
-        from wake_intent import evaluate_wake_intent
+        from zimil.voice.wake_intent import evaluate_wake_intent
 
         for good in (
             "رد يا زميل",
@@ -34,7 +34,7 @@ class TestV248StrictWake(unittest.TestCase):
             self.assertTrue(evaluate_wake_intent(good)["should_reply"], good)
 
     def test_rejected_phrases(self) -> None:
-        from wake_intent import evaluate_wake_intent
+        from zimil.voice.wake_intent import evaluate_wake_intent
 
         for bad in (
             "يا زميل رد",  # OLD phrase — now rejected per the owner v2.4.8
@@ -48,7 +48,7 @@ class TestV248StrictWake(unittest.TestCase):
             self.assertFalse(evaluate_wake_intent(bad)["should_reply"], bad)
 
     def test_unified_command_wake_help_and_examples(self) -> None:
-        from unified_commands import handle_unified_command
+        from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
@@ -135,7 +135,7 @@ class TestV248WebhookFailClosed(unittest.TestCase):
 
 class TestV248LoginLockout(unittest.TestCase):
     def test_auth_lockout_helpers(self) -> None:
-        import auth as auth_mod
+        import zimil.ops.auth as auth_mod
 
         key = "unit:user_lock_helper"
         auth_mod.record_login_success(key)  # start clean
@@ -198,7 +198,7 @@ class TestV248LoginLockout(unittest.TestCase):
 
 class TestV248InjectionGuard(unittest.TestCase):
     def test_agent_rejects_compound_commands(self) -> None:
-        from agent import has_injection_chars, run_guarded_cmd
+        from zimil.brain.agent import has_injection_chars, run_guarded_cmd
 
         self.assertTrue(has_injection_chars("echo hi; cat /etc/passwd"))
         self.assertTrue(has_injection_chars("echo `id`"))
@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.1")
+        self.assertEqual(config.APP_VERSION, "2.8.2")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.8.1")
+        self.assertEqual(pkg["version"], "2.8.2")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.1", sw)
-        self.assertIn("(v2.8.1)", sw)
+        self.assertIn("zimil-v2.8.2", sw)
+        self.assertIn("(v2.8.2)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.8.1", idx)
+        self.assertIn("v2.8.2", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -394,7 +394,7 @@ class TestV248TgPollSilencePattern(unittest.TestCase):
     """Bot-silence pattern (bridge record 7): tg_poll death = total silence → instant fix."""
 
     def test_silence_matched_critical_with_ready_fix(self) -> None:
-        from termux_helper import explain_termux_error
+        from zimil.ops.termux_helper import explain_termux_error
 
         for raw in (
             "tg-poll is not running",
@@ -409,7 +409,7 @@ class TestV248TgPollSilencePattern(unittest.TestCase):
             self.assertTrue(any("رد يا زميل" in s for s in exp["steps"]), raw)
 
     def test_existing_patterns_unaffected(self) -> None:
-        from termux_helper import explain_termux_error
+        from zimil.ops.termux_helper import explain_termux_error
 
         dns = explain_termux_error("[ERR] Tunnel hostname does NOT resolve yet")
         self.assertTrue(dns["matched"])
@@ -431,7 +431,7 @@ class TestV248DeferredFixes(unittest.TestCase):
         self.assertIn("retry_backoff_s = 10", src)
 
     def test_wake_bot_command_uses_strict_new_format(self) -> None:
-        from telegram_bot import BOT_COMMANDS
+        from zimil.web.telegram_bot import BOT_COMMANDS
 
         wake = next(c for c in BOT_COMMANDS if c["command"] == "wake")
         self.assertIn("«رد يا زميل»", wake["description"])

@@ -236,7 +236,80 @@ CURATED_SOURCES: list[dict[str, str]] = [
     # general knowledge
     {"name": "Khan Academy", "url": "https://www.khanacademy.org", "skill": "general", "access": "public", "note": "دروس واختبارات في العلوم والرياضيات والمعرفة العامة"},
     {"name": "Wikipedia Reference Desk", "url": "https://en.wikipedia.org/wiki/Wikipedia:Reference_desk", "skill": "general", "access": "public", "note": "أسئلة معرفة عامة موثّقة بمصادر"},
+    {"name": "Britannica Kids", "url": "https://kids.britannica.com", "skill": "general", "access": "public", "note": "معرفة عامة وتاريخ وجغرافيا للأطفال بأسلوب سهل"},
+    # Record 45 (owner): the daily 10 must cover EVERY topic, not one subject.
+    # math / science / languages / arabic join programming+security+general.
+    {"name": "Math is Fun", "url": "https://www.mathsisfun.com/", "skill": "math", "access": "public", "note": "تمارين رياضيات مجانية بأسلوب سهل لكل المستويات"},
+    {"name": "CK-12 Practice", "url": "https://www.ck12.org/student/", "skill": "science", "access": "public", "note": "دروس واختبارات علوم مجانية (فيزياء وكيمياء وأحياء)"},
+    {"name": "Science Kids Quizzes", "url": "https://www.sciencekids.co.nz/quizzes.html", "skill": "science", "access": "public", "note": "اختبارات علوم سريعة ومبهجة"},
+    {"name": "BBC Learning English", "url": "https://www.bbc.co.uk/learningenglish", "skill": "languages", "access": "public", "note": "دروس إنجليزي مجانية من BBC"},
+    {"name": "Wikibooks Arabic", "url": "https://en.wikibooks.org/wiki/Arabic", "skill": "arabic", "access": "public", "note": "تعلم العربية وقواعدها ونصوصها"},
 ]
+
+
+def all_topics() -> list[str]:
+    """Every training topic ZiMiL covers (Record 45: ALL of them, always)."""
+    seen: list[str] = []
+    for src in CURATED_SOURCES:
+        if src["skill"] not in seen:
+            seen.append(src["skill"])
+    return seen
+
+
+def mixed_topic_order(day_offset: int | None = None) -> list[dict[str, str]]:
+    """Round-robin the sources across ALL topics so the daily 10 cover
+    every subject first (one per topic), then seconds — rotated by the
+    day so different sources lead on different days. Never one subject."""
+    import datetime as _dt
+
+    if day_offset is None:
+        day_offset = _dt.date.today().timetuple().tm_yday
+    by_skill: dict[str, list[dict[str, str]]] = {}
+    for src in CURATED_SOURCES:
+        by_skill.setdefault(src["skill"], []).append(src)
+    skills = list(by_skill.keys())
+    if not skills:
+        return []
+    start = day_offset % len(skills)
+    skills = skills[start:] + skills[:start]
+    ordered: list[dict[str, str]] = []
+    depth = 0
+    while len(ordered) < len(CURATED_SOURCES):
+        progressed = False
+        for sk in skills:
+            pool = by_skill[sk]
+            if depth < len(pool):
+                ordered.append(pool[depth])
+                progressed = True
+        depth += 1
+        if not progressed:
+            break
+    return ordered
+
+
+def self_evaluation(final_score: float, audit: dict[str, Any] | None) -> dict[str, Any]:
+    """Record 45: ZiMiL grades HIMSELF after every training — strong /
+    medium / weak approval — from the score AND the five-round audit."""
+    score = float(final_score or 0)
+    audit_mean = 0.0
+    if isinstance(audit, dict):
+        vals = [audit.get("accuracy_pct"), audit.get("overall_pct"), audit.get("mean_pct")]
+        for v in vals:
+            try:
+                if v is not None:
+                    audit_mean = float(v)
+                    break
+            except (TypeError, ValueError):
+                continue
+    if score >= 85 and (not audit_mean or audit_mean >= 70):
+        grade, ar = "strong", "✅ قوي — اعتماد قوي: شغل نضيف ومتقن"
+    elif score >= 60:
+        grade, ar = "medium", "👍 متوسط — اعتماد متوسط: كويس بس فيه تحسين ممكن"
+    else:
+        grade, ar = "weak", "⚠️ ضعيف — اعتماد ضعيف: محتاج إعادة وتدريب تاني على نفس النقط"
+    return {"grade": grade, "grade_ar": ar, "score": round(score, 1),
+            "audit_mean": round(audit_mean, 1) if audit_mean else None,
+            "report_line_ar": f"تقييم زميل لنفسه: الدرجة {round(score,1)}% — {ar}."}
 
 _FETCH_TIMEOUT_S = 15
 _FETCH_MAX_BYTES = 400_000
@@ -604,6 +677,42 @@ def run_training(
         + (f"\n🔎 راجعت المصدر المنسوخ على الأسئلة الصعبة الباقية: لقيت مادة داعمة لـ {_research_found} منها، وباقيها هتفضل في قائمة الضعف للجلسات الجاية لحد ما تتقن."
            if _research_found else "")
     )
+    # Record 45 (owner): a COMPLETE, SIMPLE detailed report after every
+    # training — the problems met, the solutions, and HOW/by what method
+    # each was solved — plus ZiMiL's own grade (strong/medium/weak).
+    _missed_detail = [a for a in last_answers if not a.get("correct")]
+    _problem_lines = []
+    for _a in _missed_detail[:12]:
+        _problem_lines.append(f"• س{_a.get('n')}: {_a.get('question')} — إجابتي كانت: {_a.get('answer') or '(بلا إجابة)'}")
+    _solutions = []
+    if _missed_detail:
+        _solutions.append(f"الأسئلة اللي غلطت فيها ({len(_missed_detail)}) اتسجلت في قائمة الضعف عندي وهتتذاكر الأول في الجلسة الجاية (تكرار متباعد) لحد ما تتقن — ما بنساش الغلطة.")
+        if _research_found:
+            _solutions.append(f"راجعت المصدر نفسه تاني على الأسئلة الصعبة ولقيت مادة داعمة لـ {_research_found} سؤال — دي خريطة المذاكرة الجاية.")
+    else:
+        _solutions.append("ما فيش أخطاء باقية — كل الأسئلة اتحلت صح في الجولات.")
+    _rounds_text = " ← ".join("جولة %s = %s%%" % (r.get("round"), r.get("score")) for r in rounds)
+    detailed_ar = (
+        "\n\n📋 التقرير المفصّل (ببساطة ومن الأول):\n"
+        f"١) إيه اللي حصل بالظبط: فتحت مصدر «{source_name}» ({source_url})، نسخت الامتحان الأول في صندوقي الرملي المحلي، "
+        f"واستخرجت {len(questions)} سؤال (منهم {len(covered)} ليهم مفتاح إجابات من الصفحة نفسها). بدأت بالأسئلة الأصعب الأول، "
+        f"وحلّيت في {len(rounds)} جولة: {_rounds_text}.\n"
+        "٢) المشاكل اللي قابلتها:\n"
+        + ("\n".join(_problem_lines) if _problem_lines else "• ما قابلتنيش مشاكل — كل الأسئلة اتحلت صح.")
+        + (f"\n• ملحوظة صدق: فيه {max(0, len(questions) - len(covered))} سؤال ملهمش مفتاح إجابات في الصفحة، فما حسبتهمش صح أبدًا — الدرجة محسوبة على السؤال كله." if len(covered) < len(questions) else "")
+        + "\n٣) الحلول — اتحلت إزاي:\n"
+        + "\n".join(f"• {s}" for s in _solutions)
+        + "\n٤) الطريقة اللي اشتغلت بيها (خطوة خطوة):\n"
+        "• نسخ الامتحان في الصندوق الرملي أولًا (مش على المنصة الأصلية) — أمان كامل.\n"
+        "• ترتيب الأسئلة من الأصعب للأسهل + مراجعة نقاط الضعف القديمة الأول.\n"
+        f"• حل بلا اتصال بالإنترنت من النص المنسوخ نفسه، وتصحيح بمقياس واضح: {basis}.\n"
+        "• الأسئلة الصح اتقفلت (ما بتتكررش)، والغلط اتعاد في الجولة اللي بعدها لحد الهدف أو نهاية الجولات.\n"
+        "• فحص خماسي (five-round audit) على التقرير كله قبل ما يطلعلك — زي ما اتفقنا دايمًا.\n"
+        "٥) الحالة دلوقتي واللي جاي:\n"
+        + (f"• الدرجة النهائية {final_score}% والمستوى «{level}» — وهدف {target}% {'اتحقق ✅' if reached else 'لسه ما اتحققش، وهكمّل عليه الجلسة الجاية'}.\n")
+        + ("• 🏅 دي مهارة معتمدة داخلة المكتبة الدائمة بتأكيد سباعي.\n" if certified_now else "")
+    )
+    report_ar = report_ar + detailed_ar
     audit = five_round_audit(
         "training-report",
         f"تدريب ذاتي: {skill} من {source_name}",
@@ -612,6 +721,8 @@ def run_training(
         ),
         sources=source_url,
     )
+    _self_eval = self_evaluation(final_score, audit)
+    report_ar = report_ar + "\n🎓 " + _self_eval["report_line_ar"]
     report = {
         "ok": True,
         "skill": skill,
@@ -632,6 +743,8 @@ def run_training(
         "score_basis": basis,
         "answers": last_answers,
         "five_rounds": audit,
+        "self_evaluation": _self_eval,
+        "detailed_report_ar": detailed_ar,
         "report_ar": report_ar,
     }
     # Record 42: persist progress (weak items for spaced repetition, best
@@ -716,7 +829,10 @@ def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
                 "cap": DAILY_CANDIDATE_CAP}
     fetch = fetch_fn or fetch_page
     cands: list[dict[str, Any]] = []
-    for src in CURATED_SOURCES[:max(1, int(budget or DAILY_CANDIDATE_CAP))]:
+    # Record 45: ALL topics every day — round-robin across every subject,
+    # never one specific topic only.
+    ordered_sources = mixed_topic_order()
+    for src in ordered_sources[:max(1, int(budget or DAILY_CANDIDATE_CAP))]:
         cand = dict(src)
         cand["id"] = f"{today}-{src['skill']}-{src['name']}"[:90]
         cand["status"] = "pending_approval"
@@ -737,7 +853,7 @@ def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
         cands.append(cand)
     # top up to the daily 10 with the weakest-skill repeat candidate
     if len(cands) < DAILY_CANDIDATE_CAP and CURATED_SOURCES:
-        skills = ("programming", "security", "general")
+        skills = tuple(all_topics())
         scores = {}
         for sk in skills:
             w = weak_questions_for(sk)
@@ -757,7 +873,9 @@ def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
     days[today] = {"candidates": cands}
     store["days"] = days
     _save_candidates(store)
-    return {"ok": True, "date": today, "candidates": cands, "cap": DAILY_CANDIDATE_CAP}
+    return {"ok": True, "date": today, "candidates": cands, "cap": DAILY_CANDIDATE_CAP,
+            "topics_covered": sorted({str(c.get("skill") or "") for c in cands}),
+            "all_topics": all_topics()}
 
 
 def _find_candidate(cid: str) -> tuple[dict[str, Any] | None, str | None]:
