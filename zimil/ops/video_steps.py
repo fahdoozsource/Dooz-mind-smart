@@ -137,6 +137,142 @@ def build_steps(frames: list[Path], *, seconds_per_frame: float = 1.0,
     return steps
 
 
+_KNOWLEDGE_DIR = DATA_DIR / "video_knowledge"
+
+
+def segment_steps(steps: list[dict[str, Any]], *, video_stem: str = "video") -> list[dict[str, Any]]:
+    """Record 45 (owner): ZiMiL splits what he watched into NAMED segments
+    (each scene-change = a new segment), and every segment gets its own
+    special name + special place so he can reach it instantly later.
+    Segment N covers steps whose screen text changed from the previous."""
+    segments: list[dict[str, Any]] = []
+    for step in steps:
+        if not segments or _similar(str(step.get("text") or ""), str(segments[-1].get("text") or "")):
+            if segments:
+                segments[-1]["steps"].append(step.get("n"))
+                segments[-1]["until_s"] = step.get("until_s", step.get("at_s"))
+                continue
+        seg_index = len(segments) + 1
+        title = str(step.get("text") or "")[:60]
+        segments.append({
+            "name": f"{video_stem}-seg{seg_index}",
+            "index": seg_index,
+            "from_s": step.get("at_s"),
+            "until_s": step.get("until_s", step.get("at_s")),
+            "text": str(step.get("text") or ""),
+            "title_ar": title or f"مقطع {seg_index} (تغيّر شكل الشاشة)",
+            "steps": [step.get("n")],
+            "readable": bool(step.get("readable")),
+            "place": f"data/video_knowledge/{video_stem}-seg{seg_index}.json",
+        })
+    return segments
+
+
+def save_video_knowledge(video_stem: str, segments: list[dict[str, Any]],
+                         *, steps: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Persist each segment's UNDERSTANDING under its own name+place
+    (one JSON per segment) and register it in the named index — this is
+    the permanent memory that survives deleting the video itself."""
+    import json as _json
+
+    _KNOWLEDGE_DIR.mkdir(parents=True, exist_ok=True)
+    by_n = {s.get("n"): s for s in (steps or [])}
+    saved: list[dict[str, Any]] = []
+    for seg in segments:
+        record = {
+            "name": seg["name"],
+            "video": video_stem,
+            "from_s": seg.get("from_s"),
+            "until_s": seg.get("until_s"),
+            "title_ar": seg.get("title_ar"),
+            "text": seg.get("text"),
+            "readable": seg.get("readable"),
+            "steps": [by_n.get(n) for n in seg.get("steps") or []],
+            "complete": bool(seg.get("readable")),
+        }
+        path = _KNOWLEDGE_DIR / f"{seg['name']}.json"
+        try:
+            path.write_text(_json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+        except Exception:
+            pass
+        try:
+            from zimil.ops.named_index import register as _idx_register
+
+            _idx_register("video", seg["name"], title_ar=seg.get("title_ar") or seg["name"],
+                          location=seg.get("place") or str(path),
+                          summary_ar=f"جزء من فيديو «{video_stem}» من {seg.get('from_s')}ث إلى {seg.get('until_s')}ث — "
+                                     f"{'معلومته مقروءة كاملة' if record['complete'] else 'محفوظة بلا نص مقروء (محتاجة إعادة مشاهدة للنقص)'}")
+        except Exception:
+            pass
+        saved.append(record)
+    return saved
+
+
+def load_video_knowledge(video_stem: str) -> list[dict[str, Any]]:
+    import json as _json
+
+    out: list[dict[str, Any]] = []
+    if not _KNOWLEDGE_DIR.exists():
+        return out
+    for path in sorted(_KNOWLEDGE_DIR.glob(f"{video_stem}-seg*.json")):
+        try:
+            out.append(_json.loads(path.read_text(encoding="utf-8")))
+        except Exception:
+            continue
+    return out
+
+
+def knowledge_complete(knowledge: list[dict[str, Any]]) -> bool:
+    """True only when EVERY segment's information is fully captured —
+    the owner's condition before ZiMiL may delete the source video."""
+    return bool(knowledge) and all(bool(k.get("complete")) for k in knowledge)
+
+
+def purge_source(video_path: str | Path, *, frames_dir: str | Path | None = None,
+                 force: bool = False) -> dict[str, Any]:
+    """Delete the watched video + its sampled frames ONLY after the
+    knowledge is complete for every segment (owner rule, Record 45).
+    The named knowledge records stay forever; if anything is missing,
+    deletion is refused unless the owner forces it explicitly."""
+    src = Path(video_path)
+    knowledge = load_video_knowledge(src.stem)
+    complete = knowledge_complete(knowledge)
+    if not complete and not force:
+        missing = [k.get("name") for k in knowledge if not k.get("complete")] or ["(لا توجد معرفة محفوظة أصلًا)"]
+        return {"ok": False, "stage": "incomplete", "deleted": False,
+                "knowledge_complete": False, "incomplete_segments": missing,
+                "report_ar": (f"🛑 ما مسحتش الفيديو: فيه {len(missing)} جزء معلومته مش كاملة "
+                              f"({', '.join(str(m) for m in missing[:5])}) — القاعدة: الفهم الكامل الأول، "
+                              "المسح بعدها. أعد مشاهدة الأجزاء الناقصة أو قولي «امسح رغم النقص» صراحة.")}
+    freed = 0
+    removed: list[str] = []
+    targets = [src]
+    if frames_dir is not None:
+        targets.append(Path(frames_dir))
+    for tgt in targets:
+        try:
+            if tgt.is_file():
+                freed += tgt.stat().st_size
+                tgt.unlink(missing_ok=True)
+                removed.append(str(tgt))
+            elif tgt.is_dir():
+                for f in tgt.rglob("*"):
+                    if f.is_file():
+                        freed += f.stat().st_size
+                import shutil as _sh
+
+                _sh.rmtree(tgt, ignore_errors=True)
+                removed.append(str(tgt))
+        except Exception:
+            continue
+    return {"ok": True, "stage": "purged", "deleted": True,
+            "knowledge_complete": complete, "force": bool(force),
+            "freed_bytes": freed, "removed": removed,
+            "knowledge_kept": [k.get("name") for k in knowledge],
+            "report_ar": (f"✅ مسحت الفيديو ولقطاته ({freed} بايت اتحرّر) — والمعرفة محفوظة كاملة "
+                          f"في {len(knowledge)} جزء مسمّى في data/video_knowledge، وأي وقت أرجع لها بالاسم على طول.")}
+
+
 def analyze_video(video_path: str | Path, *, out_dir: str | Path | None = None,
                   reader_fn: Callable[[Path], str] | None = None,
                   runner: Callable[..., Any] | None = None,
@@ -146,11 +282,13 @@ def analyze_video(video_path: str | Path, *, out_dir: str | Path | None = None,
     try:
         frames = extract_frames(video_path, out_dir=out_dir, runner=runner, fps=fps)
     except VideoToolsMissing as exc:
-        return {"ok": False, "tools": tools, "steps": [],
+        return {"ok": False, "tools": tools, "steps": [], "segments": [],
+                "knowledge": [], "knowledge_complete": False,
                 "error_ar": str(exc), "report_ar": str(exc)}
     except FileNotFoundError as exc:
-        return {"ok": False, "tools": tools, "steps": [], "error_ar": str(exc),
-                "report_ar": f"⚠️ {exc}"}
+        return {"ok": False, "tools": tools, "steps": [], "segments": [],
+                "knowledge": [], "knowledge_complete": False,
+                "error_ar": str(exc), "report_ar": f"⚠️ {exc}"}
     steps = build_steps(frames, seconds_per_frame=1.0 / max(1, fps), reader_fn=reader_fn)
     readable = sum(1 for s in steps if s["readable"])
     notes = []
@@ -166,9 +304,36 @@ def analyze_video(video_path: str | Path, *, out_dir: str | Path | None = None,
     for s in steps:
         report_lines.append(f"{s['n']}. عند {s['at_s']}ث: {s['text'] or '(شكل الشاشة اتغيّر — محتاج قراءة بصرية)'}")
     report_lines.extend(f"ℹ️ {n}" for n in notes)
-    return {"ok": True, "tools": tools, "steps": steps,
-            "frames_count": len(frames), "readable_steps": readable,
-            "report_ar": "\n".join(report_lines)}
+    result: dict[str, Any] = {"ok": True, "tools": tools, "steps": steps,
+                              "frames_count": len(frames), "readable_steps": readable,
+                              "report_ar": "\n".join(report_lines)}
+    # Record 45: understand the WHOLE video start→end as named segments,
+    # persist every segment's information under its own name+place, and
+    # only mark it "understood" when every segment is complete.
+    stem = Path(video_path).stem
+    try:
+        segments = segment_steps(steps, video_stem=stem)
+        knowledge = save_video_knowledge(stem, segments, steps=steps)
+        result["segments"] = segments
+        result["knowledge"] = [{"name": k["name"], "complete": k["complete"],
+                                "from_s": k["from_s"], "until_s": k["until_s"],
+                                "title_ar": k["title_ar"]}
+                               for k in knowledge]
+        result["knowledge_complete"] = knowledge_complete(knowledge)
+        result["stage"] = "understood" if result["knowledge_complete"] else "partial"
+        result["report_ar"] = result["report_ar"] + "\n" + (
+            f"🎬 فهمت الفيديو كله من أوله لآخره وقسمته {len(segments)} جزء مسمّى "
+            f"({stem}-seg1…seg{len(segments)}) — كل جزء معرفته محفوظة لوحدها بالاسم في "
+            "data/video_knowledge/ ومسجّلة في الفهرس المسمّى. "
+            + ("✅ كل الأجزاء مقروءة كاملة — أقدر أمسح الفيديو بأمان وقت ما تقول، "
+               "والمعرفة هتفضل موجودة بالاسم." if result["knowledge_complete"]
+               else "⚠️ فيه أجزاء لقطاتها ما اتقرتش كنص (محتوى بصري) واتحفظت كما هي — "
+                    "مش همسح الفيديو لحد ما أكمّل النقص أو تقولي «امسح رغم النقص».")
+        )
+    except Exception:
+        result["segments"], result["knowledge"] = [], []
+        result["knowledge_complete"] = False
+    return result
 
 
 def execute_steps(steps: list[dict[str, Any]], *, approved: bool = False,

@@ -110,7 +110,7 @@ class TestTtsSegments(unittest.TestCase):
 class TestNewStrictRuleSeeds(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from rules_guard import RulesStore
+        from zimil.web.rules_guard import RulesStore
 
         self.rules = RulesStore(db_path=str(Path(self.tmp.name) / "mem.sqlite3"))
 
@@ -118,7 +118,7 @@ class TestNewStrictRuleSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_four_seeds_idempotent_and_audience(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 38)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 44)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         titles = {str(r.get("title") or "") for r in self.rules.list_rules()}
         self.assertIn("قاعدة صارمة: الوصف العام يُعاد كتابته كاملاً مع كل تعديل", titles)

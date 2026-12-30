@@ -251,7 +251,7 @@ class TestVideoAndTools37(unittest.TestCase):
 
 class TestVoiceAndSeeds37(unittest.TestCase):
     def test_egyptian_tts_styles(self) -> None:
-        from zimil.core import config
+        from zimil.core import config as config
 
         self.assertIn("egyptian_authentic", config.DEFAULT_TTS_STYLES)
         self.assertIn("zimil_voice", config.DEFAULT_TTS_STYLES)

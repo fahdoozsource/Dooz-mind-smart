@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from zimil.core import config
+from zimil.core import config as config
 from zimil.core.audit5 import five_round_audit
 from zimil.core.privacy_firewall import args_contain_secret, scrub_outbound
 from zimil.core.router_text_utils import detect_user_correction
@@ -198,7 +198,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 38)
+        self.assertEqual(len(rules), 44)
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")
@@ -316,7 +316,7 @@ class TestWakeOnlyUi39(unittest.TestCase):
         self.assertIn("zimil-fading", css)
 
     def test_version_current(self):
-        self.assertEqual(config.APP_VERSION, "2.8.1")
+        self.assertEqual(config.APP_VERSION, "2.8.2")
 
 
 if __name__ == "__main__":

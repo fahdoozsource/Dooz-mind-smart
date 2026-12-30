@@ -37,7 +37,7 @@ def _fake_wiki(_q):
 
 class TestBookBrain(unittest.TestCase):
     def test_fields_cover_all_sciences_and_religion(self) -> None:
-        from book_brain import FIELDS, FIELD_BY_ID, infer_field
+        from zimil.knowledge.book_brain import FIELDS, FIELD_BY_ID, infer_field
 
         FIELD_IDS = set(FIELD_BY_ID)
 
@@ -51,7 +51,7 @@ class TestBookBrain(unittest.TestCase):
         self.assertEqual(infer_field("التشفير والأمن السيبراني")["id"], "cybersecurity")
 
     def test_research_corroborates_and_queues_single_source(self) -> None:
-        from book_brain import research_books
+        from zimil.knowledge.book_brain import research_books
 
         rep = research_books("قانون الجاذبية العام", "physics", fetchers=(_fake_wiki,))
         self.assertTrue(rep["ok"])
@@ -61,8 +61,8 @@ class TestBookBrain(unittest.TestCase):
         self.assertEqual(rep["review_queue"][0]["support_count"], 1)
 
     def test_save_verified_vs_candidate_and_coverage(self) -> None:
-        from book_brain import field_coverage, research_books, save_research
-        from router_memory import MemoryStore
+        from zimil.knowledge.book_brain import field_coverage, research_books, save_research
+        from zimil.memory.router_memory import MemoryStore
 
         with tempfile.TemporaryDirectory() as td:
             mem = MemoryStore(Path(td) / "m.sqlite3")
@@ -81,7 +81,7 @@ class TestBookBrain(unittest.TestCase):
 
 class TestVoiceDigestAndWakeGate(unittest.TestCase):
     def test_digest_voice_text_cleans_and_caps(self) -> None:
-        from digest_reports import digest_voice_text
+        from zimil.web.digest_reports import digest_voice_text
 
         spoken = digest_voice_text("t", "# عنوان\nنص **مهم** هنا " * 40)
         self.assertTrue(spoken.startswith("تقرير زميل الدوري جاهز"))
@@ -90,9 +90,9 @@ class TestVoiceDigestAndWakeGate(unittest.TestCase):
         self.assertLessEqual(len(spoken), 700)
 
     def test_scheduler_fires_voice_fn(self) -> None:
-        from digest_reports import DigestStore, ProjectDigestScheduler
-        from router_memory import MemoryStore
-        from rules_guard import OwnerNotifyStore, ReportsStore, RulesStore
+        from zimil.web.digest_reports import DigestStore, ProjectDigestScheduler
+        from zimil.memory.router_memory import MemoryStore
+        from zimil.web.rules_guard import OwnerNotifyStore, ReportsStore, RulesStore
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "m.sqlite3"
@@ -160,7 +160,7 @@ class TestVoiceDigestAndWakeGate(unittest.TestCase):
 
 class TestOfflineStt(unittest.TestCase):
     def test_status_shape_and_graceful_none(self) -> None:
-        from offline_stt import offline_status, offline_transcribe
+        from zimil.voice.offline_stt import offline_status, offline_transcribe
 
         st = offline_status()
         for key in ("available", "vosk_package", "model_present", "model_dir", "ffmpeg", "hint"):
@@ -170,8 +170,8 @@ class TestOfflineStt(unittest.TestCase):
 
 class TestHunterDrafts(unittest.TestCase):
     def test_compliant_draft_saved_never_sent(self) -> None:
-        from hunter import hunter_draft
-        from router_memory import MemoryStore
+        from zimil.ops.hunter import hunter_draft
+        from zimil.memory.router_memory import MemoryStore
 
         with tempfile.TemporaryDirectory() as td:
             mem = MemoryStore(Path(td) / "m.sqlite3")
@@ -186,7 +186,7 @@ class TestHunterDrafts(unittest.TestCase):
             self.assertIn("لا شكراً", res["draft"])  # opt-out always present
 
     def test_bulk_and_vague_refused(self) -> None:
-        from hunter import draft_outreach
+        from zimil.ops.hunter import draft_outreach
 
         bulk = draft_outreach({"name": "x", "targets": [1, 2]}, {"sender_name": "y", "value_prop": "عرض واضح وكافي"})
         self.assertFalse(bulk["ok"])
@@ -197,8 +197,8 @@ class TestHunterDrafts(unittest.TestCase):
 
 class TestCommands32h(unittest.TestCase):
     def test_digest_weekly_books_routing(self) -> None:
-        from digest_reports import DigestStore
-        from unified_commands import handle_unified_command
+        from zimil.web.digest_reports import DigestStore
+        from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "m.sqlite3"
@@ -216,11 +216,11 @@ class TestCommands32h(unittest.TestCase):
             self.assertIn("للمالك فقط", books_stranger["reply"])
 
     def test_new_rule_seeds(self) -> None:
-        from rules_guard import RulesStore
+        from zimil.web.rules_guard import RulesStore
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 38)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 44)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             seeded = rules.list_rules()
             books = [r for r in seeded if "عقل الكتب" in (r.get("title") or "")]
             self.assertEqual(len(books), 1)

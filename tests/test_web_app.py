@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-import config
+import zimil.core.config as config
 from web_app import create_server
 
 
@@ -113,7 +113,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(health_raw)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "2.8.1")
+        self.assertEqual(health["version"], "2.8.2")
         self.assertIn("tools_count", health)
         self.assertGreaterEqual(health["tools_count"], 13)
         self.assertIn("verified_lessons", health)

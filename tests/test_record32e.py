@@ -14,7 +14,7 @@ from pathlib import Path
 
 class TestDigestScheduleMath(unittest.TestCase):
     def test_next_due_snaps_to_hour_no_drift(self) -> None:
-        from digest_reports import compute_next_due
+        from zimil.web.digest_reports import compute_next_due
 
         after = datetime(2026, 1, 1, 3, 30).timestamp()
         nxt = datetime.fromtimestamp(compute_next_due(after, 3, 2, 0))
@@ -32,7 +32,7 @@ class TestDigestScheduleMath(unittest.TestCase):
 class TestDigestStore(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from digest_reports import DigestStore
+        from zimil.web.digest_reports import DigestStore
 
         self.store = DigestStore(db_path=str(Path(self.tmp.name) / "mem.sqlite3"))
 
@@ -75,9 +75,9 @@ class TestDigestFactsAndGeneration(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.db = str(self.root / "mem.sqlite3")
-        from digest_reports import DigestStore
-        from router_memory import MemoryStore
-        from rules_guard import OwnerNotifyStore, ReportsStore, RulesStore
+        from zimil.web.digest_reports import DigestStore
+        from zimil.memory.router_memory import MemoryStore
+        from zimil.web.rules_guard import OwnerNotifyStore, ReportsStore, RulesStore
 
         self.memory = MemoryStore(db_path=self.root / "mem.sqlite3", md_log_path=self.root / "d.md")
         self.rules = RulesStore(db_path=self.db)
@@ -100,7 +100,7 @@ class TestDigestFactsAndGeneration(unittest.TestCase):
         self.notify.create(title="تنبيه تجريبي", body="نص التنبيه")
 
     def test_collect_facts_period_filter(self) -> None:
-        from digest_reports import collect_digest_facts
+        from zimil.web.digest_reports import collect_digest_facts
 
         self._seed()
         now = time.time()
@@ -115,7 +115,7 @@ class TestDigestFactsAndGeneration(unittest.TestCase):
         self.assertEqual(facts["tools_activity"]["count"], 0)
 
     def test_generate_now_saves_and_advances_schedule(self) -> None:
-        from digest_reports import ProjectDigestScheduler
+        from zimil.web.digest_reports import ProjectDigestScheduler
 
         self._seed()
         captured = {}
@@ -143,7 +143,7 @@ class TestDigestFactsAndGeneration(unittest.TestCase):
         self.assertFalse(sched.due())
 
     def test_generate_fallback_when_model_fails(self) -> None:
-        from digest_reports import ProjectDigestScheduler
+        from zimil.web.digest_reports import ProjectDigestScheduler
 
         self._seed()
 

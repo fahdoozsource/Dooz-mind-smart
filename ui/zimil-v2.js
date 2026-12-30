@@ -4164,6 +4164,7 @@
           if (d && d.ok) {
             _z44.company = d.company;
             _z44renderCompanyChips();
+            try { _z45ensure3D(); } catch (_) {}
             const sum = zEl('company-summary');
             if (sum && d.company) sum.textContent = '👥 الموظفون: ' + d.company.total + ' — بيشتغلوا دلوقتي: ' + d.company.working_now + ' — الباقي قاعدين على مكاتبهم جاهزين.';
           }
@@ -4310,6 +4311,147 @@
       }
       // -- wiring -------------------------------------------------------------
       const _cOpen = zEl('btn-company-open');
+      // -- Record 45: Sculta 3D living company (real GLB, click a person) --
+      const _z45 = { three: null, byEmp: {}, glbUrl: '', loopOn: false };
+      function _z45ensure3D() {
+        const anchor = zEl('company-summary');
+        if (!anchor || zEl('company3d-pane')) return;
+        const pane = document.createElement('div');
+        pane.id = 'company3d-pane';
+        pane.style.cssText = 'border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px;line-height:1.7;';
+        pane.innerHTML =
+          '<strong>🏢 الشركة ثلاثية الأبعاد (Sculta)</strong> — افتح المشهد ودوّره بالماوس أو اللمس، ودوس على أي موظف واقف على مكتبه عشان تشوف شكله ومهمته وحالته وتقييمه فورًا.<br>' +
+          '<button id="btn-company3d-build" type="button" class="btn-primary" style="margin:6px 0;">🔨 ابنِ الشركة 3D بـ Sculta</button> ' +
+          '<button id="btn-company3d-view" type="button" class="btn-secondary" style="margin:6px 0;">🎥 افتح المشهد ثلاثي الأبعاد</button><br>' +
+          '<span id="company3d-note" class="small-muted">جاري فحص حالة بناء المشهد…</span>' +
+          '<div id="company3d-viewer" style="width:100%;height:330px;border-radius:10px;overflow:hidden;background:#0b1622;display:none;"></div>' +
+          '<img id="company3d-poster" alt="صورة الشركة ثلاثية الأبعاد (من Sculta)" style="width:100%;border-radius:10px;display:none;margin-top:8px;">';
+        anchor.after(pane);
+        const b = zEl('btn-company3d-build');
+        if (b) b.onclick = _z45build;
+        const v = zEl('btn-company3d-view');
+        if (v) v.onclick = _z45openViewer;
+        _z45refreshStatus();
+      }
+      async function _z45refreshStatus() {
+        const note = zEl('company3d-note');
+        try {
+          const d = await (await fetch('/api/company/3d/status')).json();
+          const s = (d && d.company3d) || {};
+          if (s.glb_url) _z45.glbUrl = s.glb_url;
+          if (note) note.textContent = s.note_ar || '';
+          const poster = zEl('company3d-poster');
+          if (poster && s.png_url) { poster.src = s.png_url; poster.style.display = 'block'; }
+        } catch (_) { if (note) note.textContent = 'ما قدرتش أفحص حالة المشهد ثلاثي الأبعاد دلوقتي.'; }
+      }
+      async function _z45build() {
+        const note = zEl('company3d-note');
+        if (note) note.textContent = '🔨 ببني الشركة ثلاثية الأبعاد بمحرك Sculta على الجهاز…';
+        try {
+          const d = await (await fetch('/api/company/3d/build', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+          const s = (d && d.company3d) || {};
+          if (s.available) {
+            if (s.glb_url) _z45.glbUrl = s.glb_url;
+            zToast('🏢 الشركة ثلاثية الأبعاد جاهزة — دوس «افتح المشهد» ودور فيها حوالين الموظفين.');
+            _z45refreshStatus();
+            _z45openViewer();
+          } else {
+            if (note) note.textContent = s.error_ar || 'البناء ما كملش — جرّب تاني أو ثبّت sculta-3d (npm i -g sculta-3d).';
+          }
+        } catch (_) { if (note) note.textContent = 'تعذّر البناء دلوقتي — جرّب تاني.'; }
+      }
+      async function _z45openViewer() {
+        const viewer = zEl('company3d-viewer');
+        const note = zEl('company3d-note');
+        if (!viewer) return;
+        if (!_z45.glbUrl) await _z45refreshStatus();
+        if (!_z45.glbUrl) { if (note) note.textContent = 'لسه المشهد ما اتبناش — دوس «ابنِ الشركة 3D» الأول.'; return; }
+        viewer.style.display = 'block';
+        try { await _z45initThree(); }
+        catch (_) { viewer.style.display = 'none'; if (note) note.textContent = 'ما قدرتش أحمّل عارض ثلاثي الأبعاد (محتاج إنترنت أول مرة) — الصورة تحت من Sculta نفسه شغالة على طول.'; }
+      }
+      async function _z45initThree() {
+        if (_z45.three) return;
+        if (!document.querySelector('script[type="importmap"]')) {
+          const m = document.createElement('script');
+          m.type = 'importmap';
+          m.textContent = JSON.stringify({ imports: {
+            three: 'https://unpkg.com/three@0.160.0/build/three.module.js',
+            'three/addons/': 'https://unpkg.com/three@0.160.0/examples/jsm/',
+          }});
+          document.head.appendChild(m);
+        }
+        const THREE = await import('three');
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+        const box = zEl('company3d-viewer');
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(box.clientWidth || 800, 330);
+        box.appendChild(renderer.domElement);
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#0b1622');
+        const camera = new THREE.PerspectiveCamera(45, (box.clientWidth || 800) / 330, 0.1, 5000);
+        camera.position.set(0, 190, 240);
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 10, 0);
+        scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+        const dl = new THREE.DirectionalLight(0xffffff, 1.6);
+        dl.position.set(120, 220, 140);
+        scene.add(dl);
+        const loader = new GLTFLoader();
+        const gltf = await loader.loadAsync(_z45.glbUrl);
+        gltf.scene.traverse((o) => {
+          if (o.isMesh) {
+            o.material = (o.material || new THREE.MeshStandardMaterial()).clone();
+            const mm = /^e(\d\d)_/.exec(o.name || '');
+            if (mm) { (_z45.byEmp[mm[1]] = _z45.byEmp[mm[1]] || []).push(o); }
+          }
+        });
+        scene.add(gltf.scene);
+        const ray = new THREE.Raycaster();
+        const ptr = new THREE.Vector2();
+        let downAt = 0;
+        renderer.domElement.addEventListener('pointerdown', () => { downAt = Date.now(); });
+        renderer.domElement.addEventListener('pointerup', (ev) => {
+          if (Date.now() - downAt > 260) return; // كان سحب تدوير مش نقرة
+          const r = renderer.domElement.getBoundingClientRect();
+          ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+          ptr.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+          ray.setFromCamera(ptr, camera);
+          const hits = ray.intersectObjects(gltf.scene.children, true);
+          for (const h of hits) {
+            let o = h.object;
+            while (o && !/^e\d\d_/.test(o.name || '')) o = o.parent;
+            if (o) {
+              const emps = ((_z44.company || {}).employees || []);
+              const emp = emps[parseInt(/^e(\d\d)_/.exec(o.name)[1], 10)];
+              if (emp) { _z45highlight(emp.desk); _z44selectAgent(emp.id); }
+              break;
+            }
+          }
+        });
+        _z45.three = { THREE, renderer, scene, camera, controls };
+        const tick = () => {
+          const modal = zEl('modal-company');
+          if (modal && modal.classList.contains('open') && box.style.display !== 'none') {
+            controls.update();
+            renderer.render(scene, camera);
+          }
+          requestAnimationFrame(tick);
+        };
+        tick();
+      }
+      function _z45highlight(deskIdx) {
+        const key = String(deskIdx).padStart(2, '0');
+        Object.entries(_z45.byEmp).forEach(([k, meshes]) => {
+          meshes.forEach((mesh) => {
+            if (mesh.material && mesh.material.emissive) {
+              mesh.material.emissive.set(k === key ? '#7c3aed' : '#000000');
+              mesh.material.emissiveIntensity = k === key ? 0.9 : 1;
+            }
+          });
+        });
+      }
       if (_cOpen) _cOpen.onclick = () => { openZModal('modal-company'); _z44refreshCompany(); _z44startCanvas(); };
       const _connOpen = zEl('btn-connections-open');
       if (_connOpen) _connOpen.onclick = () => { openZModal('modal-connections'); _z44refreshConnections(); };

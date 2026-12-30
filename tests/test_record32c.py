@@ -12,10 +12,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from router_memory import GenerationStopped, MemoryStore, ModelRouter, RuntimeConfigStore
-from rules_guard import OwnerNotifyStore, ReportsStore, RulesStore
-from task_state import CheckpointStore
-from think_loop import ProactiveThinker
+from zimil.memory.router_memory import GenerationStopped, MemoryStore, ModelRouter, RuntimeConfigStore
+from zimil.web.rules_guard import OwnerNotifyStore, ReportsStore, RulesStore
+from zimil.ops.task_state import CheckpointStore
+from zimil.brain.think_loop import ProactiveThinker
 from tools.registry import ToolContext, build_default_registry
 from web_app import build_continuation_prompt, seed_owner_lessons
 

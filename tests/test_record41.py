@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from zimil.core import config
+from zimil.core import config as config
 
 
 def _read(rel: str) -> str:
@@ -77,7 +77,7 @@ class TestAiModelBan41(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(Path(td) / "r.db")
-            self.assertEqual(store.ensure_defaults(), 38)
+            self.assertEqual(store.ensure_defaults(), 44)
             titles = [r["title"] for r in store.list_rules()]
             self.assertTrue(any("بناء أو تدريب نماذج الذكاء" in t for t in titles))
             self.assertTrue(any("الأساسي والمساعد" in t for t in titles))
@@ -266,7 +266,7 @@ class TestPlatformKey41(unittest.TestCase):
 
 class TestVersion41(unittest.TestCase):
     def test_version_279(self):
-        self.assertEqual(config.APP_VERSION, "2.8.1")
+        self.assertEqual(config.APP_VERSION, "2.8.2")
 
 
 if __name__ == "__main__":
