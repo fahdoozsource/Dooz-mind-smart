@@ -56,3 +56,10 @@ jobs:
           name: ci-test-log
           path: ci-tests.log
           retention-days: 7
+
+      - name: Surface failure summary (visible in annotations)
+        if: failure()
+        run: |
+          echo "::error::CI tests failed — full log is in the ci-test-log artifact."
+          grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -20 || true
+          tail -25 ci-tests.log
