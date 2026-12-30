@@ -313,11 +313,19 @@ DEFAULT_TTS_MODELS: list[dict[str, str]] = [
     {"id": "gemini-3.8-flash-lite-tts", "label": "Gemini 3.8 Flash-Lite TTS (سريع)"},
 ]
 DEFAULT_TTS_VOICES: list[dict[str, str]] = [
+    # Record 48 (owner): the MAIN voice is male (ZiMiL) + a palette of
+    # freshly labeled tones — masculine and feminine — he can pick from.
+    # محرك الأصوات السحابي يقدّم أصوات جاهزة؛ الإنشاء الجديد الحقيقي
+    # (نموذج صوت مخصص) مرحلة لاحقة بموافقة المالك — دي نبرات مختارة ومسماة.
+    {"id": "Charon", "label": "Charon — صوت الرجل الأساسي: عميق ورصين وثابت (صوت زميل الرئيسي)"},
+    {"id": "Puck", "label": "Puck — رجل حيوي وسريع النبرة"},
+    {"id": "Fenrir", "label": "Fenrir — رجل قوي وحماسي"},
+    {"id": "Orus", "label": "Orus — رجل هادئ وواثق"},
     {"id": "Kore", "label": "Kore — صوت متوازن وواضح"},
     {"id": "Aoede", "label": "Aoede — صوت هادئ ومريح"},
     {"id": "Zephyr", "label": "Zephyr — صوت حديث ومشرق"},
-    {"id": "Charon", "label": "Charon — صوت عميق ورصين"},
-    {"id": "Puck", "label": "Puck — صوت حيوي وسريع"},
+    {"id": "Leda", "label": "Leda — صوت أنثوي دافئ"},
+    {"id": "Autonoe", "label": "Autonoe — صوت أنثوي واضح"},
 ]
 DEFAULT_TTS_STYLES: dict[str, str] = {
     "msa_modern": "Speak in clear, natural, modern Modern Standard Arabic like a polished helpful AI assistant. Steady pace, crisp pronunciation, warm tone.",
@@ -331,7 +339,11 @@ DEFAULT_TTS_STYLES: dict[str, str] = {
     # Record 37: ZiMiL's own signature voice identity — warm Egyptian
     # assistant persona voice (engine stays cloud TTS until the dedicated
     # own-voice model of phase 2; identity, style and lexicon are ZiMiL's).
-    "zimil_voice": "You are ZiMiL, a warm Egyptian AI assistant with his OWN signature voice: speak Egyptian dialect (مصري) naturally and confidently like a smart Cairene friend, friendly and calm, clear crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person, this is your own original voice.",
+    "zimil_voice": "You are ZiMiL, a warm Egyptian AI assistant with his OWN signature MASCULINE voice (the main voice): speak Egyptian dialect (مصري) naturally and confidently like a smart Cairene man, friendly and calm, clear crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person, this is your own original voice.",
+    # Record 48 (owner): a feminine ZiMiL-team tone — also an original
+    # persona voice, never an imitation of any real woman/person.
+    "zimil_voice_f": "You are a feminine member of the ZiMiL assistant team with her OWN original voice: speak Egyptian dialect (مصري) warmly and clearly like a smart Cairene woman, friendly and confident, crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person.",
+    "zimil_voice_youth": "You are ZiMiL with a younger, livelier masculine tone: Egyptian dialect (مصري), quick friendly Cairene energy, clear crisp pronunciation, warm and smiling — an original voice, never imitating any real person.",
 }
 
 VALID_THINKING_LEVELS = ("minimal", "low", "medium", "high")
@@ -678,6 +690,7 @@ AGENT_MODEL_PREFERENCES: dict[str, str] = {
     "archivist": "cohere/command-a-03-2025",
     "gamedesigner": "mistral/codestral-latest",
     "hrevaluator": "deepseek-reasoner",
+    "maestro": "gemini-4-hydrogen",  # Record 48: second captain — same tier as captain
 }
 
 

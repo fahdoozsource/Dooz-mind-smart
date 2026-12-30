@@ -2611,7 +2611,50 @@ def make_handler(app_state: DoozAppState):
                     or (self.client_address[0] if self.client_address else "")
                 self._send_json({"ok": True, "devices": _dl.list_devices(uid),
                                  "pending_for_my_ip": _dl.pending_for_ip(_my_ip),
-                                 "code_ttl_sec": _dl.CODE_TTL_SEC})
+                                 "code_ttl_sec": _dl.CODE_TTL_SEC,
+                                 "ip_guide_ar": _dl.IP_GUIDE_AR,
+                                 "capabilities": _dl.DEVICE_CAPABILITIES,
+                                 "commands": _dl.list_commands(uid)})
+                return
+
+            # Record 48: the LINKED device's ZiMiL polls its command queue
+            # (internet or same-Wi-Fi LAN) and executes with its OWN
+            # granted permissions, reporting results back.
+            if path == "/api/devices/poll":
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول."}, 401)
+                    return
+                from zimil.ops import device_link as _dl2
+                from urllib.parse import parse_qs as _pqs, urlparse as _uparse
+                _q = _pqs(_uparse(self.path).query or "")
+                _did = (_q.get("device_id") or [""])[0]
+                _exec = (_q.get("execute") or ["0"])[0] == "1"
+                _cmds = _dl2.poll_commands(_did)
+                _out = []
+                for _c in _cmds:
+                    _row = dict(_c)
+                    if _exec:
+                        try:
+                            if _c.get("kind") == "locate":
+                                from zimil.ops.phone_actions import locate_my_device as _loc
+                                _lr = _loc(app_state.memory.db_path, uid)
+                                _dl2.report_command_result(_c["id"], ok=bool(_lr.get("ok")),
+                                                           detail=str(_lr.get("report_ar") or "")[:300])
+                                _row["result"] = _lr
+                            elif _c.get("kind") == "ping":
+                                _dl2.report_command_result(_c["id"], ok=True, detail="ping ✓ الجهاز صاحي ومتصل")
+                                _row["result"] = {"ok": True}
+                            else:
+                                from zimil.ops.phone_actions import execute_phone_intent as _epi
+                                _txt = _dl2.command_to_intent_text(_c)
+                                _ir = _epi(app_state.memory.db_path, uid, _txt)
+                                _dl2.report_command_result(_c["id"], ok=bool(_ir.get("executed")),
+                                                           detail=str(_ir.get("message") or _ir.get("prompt_ar") or "")[:300])
+                                _row["result"] = _ir
+                        except Exception as _ex:
+                            _row["result"] = {"ok": False, "error": str(_ex)[:160]}
+                    _out.append(_row)
+                self._send_json({"ok": True, "commands": _out})
                 return
 
             if path == "/api/voice/profile":
@@ -3150,7 +3193,11 @@ def make_handler(app_state: DoozAppState):
                 t0_tg = time.time()
                 tg_ctx = ToolContext(
                     source="web" if tg_is_owner else "guest",
-                    allow_write=False,
+                    # Record 48 (owner: «المفروض يقدر يعدل ويحفظ أي تعديل بعد
+                    # ما أوافق من أي مكان أدخل منه على زميل»): the owner
+                    # channel writes from Telegram exactly like the web —
+                    # guests stay read-only.
+                    allow_write=bool(tg_is_owner),
                     memory_api=app_state.memory if tg_is_owner else None,
                     chats_api=None,
                     session_repo="",
@@ -3795,6 +3842,18 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
                 return
 
+            # Record 48 (owner): weekly zero-error review of everything
+            # pending — full Arabic report (reviewed/saved/problems/sources).
+            if path == "/api/training/weekly-review":
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "المراجعة الأسبوعية للمالك فقط."}, 403)
+                    return
+                from zimil.ops.weekly_review import run_weekly_review as _weekly
+
+                _res = _weekly(app_state.memory.db_path, mem=app_state.memory)
+                self._send_json({"ok": True, "weekly_review": _res})
+                return
+
             if path == "/api/training/run":
                 # Record 41: autonomous training/exams — ZiMiL trains himself
                 # on trusted practice platforms (or an owner-given page) and
@@ -3914,7 +3973,8 @@ def make_handler(app_state: DoozAppState):
             # Record 47: family-device linking — mint a rotating code for
             # a target IP, confirm it on that device, unlink anytime.
             if path in ("/api/devices/link-code", "/api/devices/confirm",
-                        "/api/devices/unlink", "/api/devices/ping"):
+                        "/api/devices/unlink", "/api/devices/ping",
+                        "/api/devices/command", "/api/devices/command-result"):
                 from zimil.ops import device_link as _dl
                 if path == "/api/devices/confirm":
                     _res = _dl.confirm_link(str(body.get("code") or ""),
@@ -3928,12 +3988,27 @@ def make_handler(app_state: DoozAppState):
                     return
                 if path == "/api/devices/link-code":
                     _res = _dl.request_link_code(uid, str(body.get("ip") or ""),
-                                                 label_ar=str(body.get("label_ar") or ""))
+                                                 label_ar=str(body.get("label_ar") or ""),
+                                                 serial=str(body.get("serial") or ""))
                     self._send_json({"ok": bool(_res.get("ok")), **_res},
                                     200 if _res.get("ok") else 400)
                     return
                 if path == "/api/devices/unlink":
                     _res = _dl.unlink_device(uid, str(body.get("device_id") or ""))
+                    self._send_json({"ok": bool(_res.get("ok")), **_res},
+                                    200 if _res.get("ok") else 404)
+                    return
+                if path == "/api/devices/command":
+                    _res = _dl.queue_command(uid, str(body.get("device_id") or ""),
+                                             str(body.get("kind") or ""),
+                                             payload=body.get("payload") if isinstance(body.get("payload"), dict) else {})
+                    self._send_json({"ok": bool(_res.get("ok")), **_res},
+                                    200 if _res.get("ok") else 400)
+                    return
+                if path == "/api/devices/command-result":
+                    _res = _dl.report_command_result(str(body.get("command_id") or ""),
+                                                     ok=bool(body.get("ok")),
+                                                     detail=str(body.get("detail") or ""))
                     self._send_json({"ok": bool(_res.get("ok")), **_res},
                                     200 if _res.get("ok") else 404)
                     return

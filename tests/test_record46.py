@@ -73,8 +73,8 @@ class TestHarmony46(unittest.TestCase):
 
     def test_forty_agents_paired(self):
         ps = self.h.pairs()
-        self.assertEqual(len(ps), 20)
-        self.assertEqual(self.h.total_agents(), 40)
+        self.assertEqual(len(ps), 21)  # Record 48: +المايسترو pair
+        self.assertEqual(self.h.total_agents(), 42)
         for p in ps:
             self.assertTrue(p["assistant_id"], p)
             self.assertIn("مساعد", p["assistant_name"])
@@ -83,13 +83,13 @@ class TestHarmony46(unittest.TestCase):
         plan = self.h.assign_plan("اكتب كود صفحة الشركة وعدّل التصميم")
         self.assertTrue(plan["primary_id"])
         self.assertIn("مساعد", plan["assistant_name"])
-        self.assertIn("captain", plan["reviewers"])
+        self.assertIn("officer", plan["reviewers"])  # zone captain reviews (captain or maestro)
         self.assertIn("إصلاح", " ".join(plan["steps_ar"]))
         s1 = self.h.suggest_key_slot("painter")
         s2 = self.h.suggest_key_slot("painter")
         self.assertEqual(s1["slot"], s2["slot"])  # تناوب: نفس الأقل استخدامًا أولًا
         st = self.h.status()
-        self.assertEqual(st["total_agents"], 40)
+        self.assertEqual(st["total_agents"], 42)
         self.assertTrue(st["key_slots"])
 
 
@@ -145,10 +145,10 @@ class TestCompanyRoutes46(unittest.TestCase):
 
         h = _FakeHandler()
         self.assertTrue(handle_company_get(h, "/api/company/status", is_owner=True))
-        self.assertEqual(h.sent["payload"]["company"]["total"], 20)
+        self.assertEqual(h.sent["payload"]["company"]["total"], 21)  # Record 48
         h2 = _FakeHandler()
         self.assertTrue(handle_company_get(h2, "/api/company/harmony", is_owner=True))
-        self.assertEqual(h2.sent["payload"]["harmony"]["total_agents"], 40)
+        self.assertEqual(h2.sent["payload"]["harmony"]["total_agents"], 42)
         h3 = _FakeHandler()
         self.assertTrue(handle_company_post(
             h3, "/api/company/record", {"agent_id": "painter", "success": True},
@@ -211,9 +211,9 @@ class TestSeeds46(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
-            self.assertEqual(store.ensure_defaults(), 45)
+            self.assertEqual(store.ensure_defaults(), 46)
             titles = " ".join(r["title"] for r in store.list_rules())
-            self.assertIn("تناغم الـ٤٠ وكيلًا", titles)
+            self.assertIn("تناغم الـ٤٢ وكيلًا", titles)
 
 
 if __name__ == "__main__":

@@ -49,12 +49,40 @@ def _write(data: dict[str, Any]) -> None:
         pass
 
 
+# Record 48 (owner): the captain had 39 agents under him — leadership is
+# now SPLIT between two captains who confirm with each other in harmony.
+CAPTAINS = ["captain", "maestro"]  # القبطان الأساسي + المايسترو (القبطان التاني)
+ZONES_AR = ["المجموعة أ", "المجموعة ب", "المجموعة ج", "المجموعة د"]
+ZONE_OFFICES = 6  # offices per zone block (each office = primary+assistant)
+
+
+def zone_for_index(idx: int) -> str:
+    """Offices are grouped in zones of 6 so the floor reads as organized
+    clusters instead of one overwhelming grid (owner Record 48)."""
+    zi = min(len(ZONES_AR) - 1, max(0, int(idx) // ZONE_OFFICES))
+    return ZONES_AR[zi]
+
+
+def captain_for_zone(zone_ar: str) -> str:
+    """Zones أ+ب under the main captain; ج+د under المايسترو — who ALWAYS
+    confirms big moves back with the main captain (mutual harmony)."""
+    return "maestro" if str(zone_ar or "") in ("المجموعة ج", "المجموعة د") else "captain"
+
+
+def maestro_confirm(note_ar: str) -> dict[str, Any]:
+    """المايسترو يرجع للقبطان الأساسي للتأكيد — recorded by name in the
+    fix ledger so the owner can see the two captains in harmony."""
+    return record_fix("maestro", "captain",
+                      note_ar=f"تأكيد متبادل بين القيادتين: {str(note_ar or '')[:200]}")
+
+
 def pairs() -> list[dict[str, Any]]:
-    """The 20 primary+assistant pairs from the real roster mapping."""
+    """The primary+assistant pairs from the real roster mapping (21 pairs
+    = 42 agents since Record 48 added the second captain pair)."""
     from zimil.brain.agents import AGENT_PARTNERS, AGENT_ROSTER, get_agent
 
     out: list[dict[str, Any]] = []
-    for agent in AGENT_ROSTER:
+    for _idx, agent in enumerate(AGENT_ROSTER):
         pid = str(agent.get("id") or "")
         partner_id = AGENT_PARTNERS.get(pid)
         assistant = None
@@ -70,6 +98,8 @@ def pairs() -> list[dict[str, Any]]:
             "assistant_id": partner_id or "",
             "assistant_name": (assistant or {}).get("name") or f"مساعد {agent.get('name') or pid}",
             "harmony_ar": "الأساسي يقود والمساعد يشتغل تحته في تناغم — مفيش قرار من المساعد لوحده.",
+            "zone_ar": zone_for_index(_idx),
+            "captain_id": captain_for_zone(zone_for_index(_idx)),
         })
     return out
 
@@ -144,10 +174,18 @@ def assign_plan(task_text: str, *, primary_id: str | None = None) -> dict[str, A
     primary_id = str(primary_id or "").strip().lower() or _primary_for_task(task_text)
     pair = next((p for p in pairs() if p["primary_id"] == primary_id), None)
     key = suggest_key_slot(primary_id)
+    # Record 48: the ZONE captain leads (captain for أ+ب / maestro for ج+د);
+    # maestro moves always confirm back with the main captain.
+    _zone_captain = (pair or {}).get("captain_id") or "captain"
+    _zone_name = "المايسترو" if _zone_captain == "maestro" else "القبطان"
     steps = [
-        f"القبطان بيوزّع المهمة على «{(pair or {}).get('primary_name') or primary_id}» (المكتب المختص).",
+        f"{_zone_name} بيوزّع المهمة على «{(pair or {}).get('primary_name') or primary_id}» (المكتب المختص) في {(pair or {}).get('zone_ar') or ''}.",
         f"المساعد «{(pair or {}).get('assistant_name') or ''}» بيشتغل تحت قيادته في كل خطوة (تناغم كامل).",
-        "القبطان والظابط بيراجعوا النتيجة: مراجعة خمسية + مراجعة قواعد.",
+        f"{_zone_name} والظابط بيراجعوا النتيجة: مراجعة خمسية + مراجعة قواعد.",
+    ]
+    if _zone_captain == "maestro":
+        steps.append("المايسترو بيرجع النتيجة للقبطان الأساسي للتأكيد المتبادل قبل التسليم (تناغم القيادتين).")
+    steps += [
         "لو فيه غلطة: بترجع لنفس الثنائي يصلّحها ويعيد التسليم (حلقة إصلاح مغلقة) — ولو محتاجة قرارك بتوصلك كطلب واضح.",
         "النتيجة النهائية بس هي اللي بتوصلك — موثّقة وجاهزة.",
     ]
@@ -157,12 +195,15 @@ def assign_plan(task_text: str, *, primary_id: str | None = None) -> dict[str, A
         "primary_name": (pair or {}).get("primary_name") or primary_id,
         "assistant_id": (pair or {}).get("assistant_id") or "",
         "assistant_name": (pair or {}).get("assistant_name") or "",
-        "reviewers": list(REVIEWERS),
+        "reviewers": [_zone_captain, "officer"] if _zone_captain == "maestro" else list(REVIEWERS),
+        "zone_captain_id": _zone_captain,
+        "zone_ar": (pair or {}).get("zone_ar") or "",
         "key_slot": key["slot"],
         "key_note_ar": key["note_ar"],
         "steps_ar": steps,
-        "harmony_rule_ar": ("قاعدة التناغم الصارمة: ٤٠ وكيلًا (٢٠ أساسي + ٢٠ مساعد) — "
-                            "كل أساسي قائد لمساعده، والمراجعة متبادلة، والأخطاء بيرجعها "
+        "harmony_rule_ar": ("قاعدة التناغم الصارمة: ٤٢ وكيلًا (٢١ أساسي + ٢١ مساعد) بقيادة قبطانين متناغمين — "
+                            "القبطان الأساسي للمجموعتين أ+ب والمايسترو لچ+د ويرجع له للتأكيد، "
+                            "وكل أساسي قائد لمساعده، والمراجعة متبادلة، والأخطاء بيرجعها "
                             "المراجع لنفس الثنائي يصلّحها، والمفاتيح بتتوزع بالتناوب الأقل استخدامًا."),
     }
 
@@ -273,7 +314,9 @@ def status() -> dict[str, Any]:
         "key_usage": usage,
         "last_slot": state.get("last_slot") or "",
         "recent_fixes": list(state.get("fixes") or [])[-10:],
-        "rule_ar": ("التناغم الصارم: القبطان يوزّع، الأساسي يقود، المساعد يساعد تحت قيادته، "
-                    "القبطان والظابط يراجعوا، والغلطات بيرجعها المراجع لنفس الثنائي يصلّحها — "
-                    "والمفاتيح بتتوزع بالتناوب الأقل استخدامًا من غير ازدحام."),
+        "captains": CAPTAINS,
+        "zones_ar": ZONES_AR,
+        "rule_ar": ("التناغم الصارم: قبطانان متناغمان (القبطان الأساسي أ+ب، المايسترو چ+د ويرجع للتأكيد)، "
+                    "الأساسي يقود، المساعد يساعد تحت قيادته، وقائد المنطقة والظابط يراجعوا، "
+                    "والغلطات بيرجعها المراجع لنفس الثنائي يصلّحها — والمفاتيح بتتوزع بالتناوب الأقل استخدامًا من غير ازدحام."),
     }

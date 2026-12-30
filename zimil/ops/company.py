@@ -27,6 +27,7 @@ from zimil.core.config import DATA_DIR
 _PERF_FILE = DATA_DIR / "company_perf.json"
 _REQ_FILE = DATA_DIR / "company_requests.json"
 _COMMS_FILE = DATA_DIR / "company_comms.json"
+PENALTY_DURATION_SEC = 48 * 3600  # Record 48: a penalty lives 48h by default
 _LOCK = threading.Lock()
 
 # Promotion ladder (owner company rules): score thresholds on real record.
@@ -238,12 +239,28 @@ class Company:
             perf = data.get(aid) or {"successes": 0, "failures": 0,
                                      "promotions": [], "penalties": [], "history": []}
             before_level = _level_for(self._score(perf))
+            _now = time.time()
+            _reduction_note = ""
             if success:
                 perf["successes"] = int(perf.get("successes") or 0) + 1
+                # Record 48 (owner): an achievement while penalized SHORTENS
+                # the remaining penalty time (25% of what's left) — good
+                # work visibly earns time back.
+                for _pen in reversed(perf.get("penalties") or []):
+                    _exp = float(_pen.get("expires_at") or 0)
+                    if _exp > _now:
+                        _left = _exp - _now
+                        _pen["expires_at"] = _now + _left * 0.75
+                        _pen.setdefault("reductions", []).append(
+                            {"at": _now, "by_sec": round(_left * 0.25), "task": str(task_title or "")[:120]})
+                        _reduction_note = (f"إنجازه قصّر مدة العقوبة الحالية بـ{int(_left * 0.25 // 3600)} ساعة تقريبًا.")
+                        break
             else:
                 perf["failures"] = int(perf.get("failures") or 0) + 1
                 perf["penalties"].append({
-                    "at": time.time(),
+                    "at": _now,
+                    "expires_at": _now + PENALTY_DURATION_SEC,
+                    "duration_sec": PENALTY_DURATION_SEC,
                     "task": str(task_title or "")[:160],
                     "note": str(penalty_note or "مهمة ما كملتش زي ما هو مطلوب — إعادة للمكتب للمراجعة والتصليح.")[:300],
                 })
@@ -265,7 +282,9 @@ class Company:
             _write(self._path, data)
         result = {"ok": True, "agent_id": aid, "success": bool(success),
                   "score": self._score(perf), "level": after_level,
-                  "promoted": bool(promoted and after_level != before_level)}
+                  "promoted": bool(promoted and after_level != before_level),
+                  "penalty_state": self._penalty_state(perf),
+                  "reduction_note_ar": _reduction_note}
         if not success:
             # Record 46: a failed task immediately asks the owner live —
             # he sees the problem on the employee and decides approve/
@@ -281,6 +300,28 @@ class Company:
             except Exception:
                 pass
         return result
+
+    @staticmethod
+    def _penalty_state(perf: dict[str, Any]) -> dict[str, Any]:
+        """Record 48: which penalties are still ACTIVE (not expired) and
+        how long is left — the owner watches the countdown; expiry lifts
+        the warning panel automatically (legacy penalties without an
+        expiry count as active)."""
+        now = time.time()
+        active: list[dict[str, Any]] = []
+        for pen in perf.get("penalties") or []:
+            exp = float(pen.get("expires_at") or 0)
+            if exp and exp <= now:
+                continue
+            row = dict(pen)
+            row["active"] = True
+            row["remaining_sec"] = int(exp - now) if exp else None
+            active.append(row)
+        return {"penalized": bool(active), "active_count": len(active),
+                "penalties": active[-3:],
+                "next_expiry_at": min((float(p.get("expires_at") or 0) for p in active
+                                        if float(p.get("expires_at") or 0) > now), default=None),
+                "remaining_sec": max((int(p.get("remaining_sec") or 0) for p in active), default=0)}
 
     @staticmethod
     def _score(perf: dict[str, Any]) -> float | None:
@@ -309,6 +350,7 @@ class Company:
                 "icon": agent.get("icon") or "🧑",
                 "color": agent.get("color") or "#38bdf8",
                 "desk": idx,
+                "zone_ar": __import__("zimil.ops.harmony", fromlist=["zone_for_index"]).zone_for_index(idx),
                 "target_ar": "ينهي ٥ مهام مكتبه أسبوعيًا بجودة موثّقة ٩٥٪+",
                 "successes": int(perf.get("successes") or 0),
                 "failures": int(perf.get("failures") or 0),
@@ -316,6 +358,7 @@ class Company:
                 "level": _level_for(score),
                 "promotions": list(perf.get("promotions") or [])[-3:],
                 "penalties": list(perf.get("penalties") or [])[-3:],
+                "penalty_state": self._penalty_state(perf),
                 "current_task": (cur or {}).get("task") or "",
                 "active_tasks": list((cur or {}).get("tasks") or []),
                 "active_count": len((cur or {}).get("tasks") or []),

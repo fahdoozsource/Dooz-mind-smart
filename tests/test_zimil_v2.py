@@ -40,7 +40,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 21)  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -242,7 +242,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         from tools.registry import ToolRegistry
 
         # 13 agents including المِستر, مرايا, HR أفندي, غربال, and مختبرجي
-        self.assertEqual(len(AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(AGENT_ROSTER), 21)  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         for aid in ("verifier", "mirror", "trainer", "maintainer", "tester"):
             self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
@@ -336,7 +336,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 40)  # Record 40: 20 offices + 20 same-specialty partners
+        self.assertEqual(len(ag["agents"]), 42)  # Record 48: 21 offices + 21 partners (maestro)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -796,7 +796,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self._req("POST", "/api/agents/attempt", {"agent_id": "engineer", "ok_first_try": True, "attempts": 1})
         st_lb, lb = self._req("GET", "/api/agents/leaderboard")
         self.assertEqual(st_lb, 200)
-        self.assertEqual(len(lb["items"]), 20)  # 39
+        self.assertEqual(len(lb["items"]), 21)  # 48: +maestro
         self.assertGreaterEqual(len(lb["coaching_queue"]), 1)
 
         # 3) Multi-gender Arabic/English voice preset catalog incl. Sherpa-ONNX option
@@ -1616,7 +1616,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_VERSION, "2.8.4")
-        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 21)  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "judge")
 
@@ -1718,7 +1718,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/arena/board", timeout=5) as r:
             bd = json.loads(r.read().decode("utf-8"))
         self.assertTrue(bd["ok"])
-        self.assertEqual(len(bd["board"]), 20)  # 39
+        self.assertEqual(len(bd["board"]), 21)  # 48: +maestro
 
     def test_v242_unified_commands_logo_cleanup_android_and_mirsaad(self) -> None:
         import zimil.brain.agents as agents
@@ -2031,7 +2031,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from zimil.studio.builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
 
         # 1) 15th specialist بنّاء exists & routes website/app/game/desktop requests cleanly
-        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 21)  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         b = agents.get_agent("builder")
         self.assertEqual(b["name"], "بنّاء")
         routed = agents.assign_agents("اعمل لعبة 2D احترافية")
@@ -2237,7 +2237,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertFalse(evaluate_wake_intent("hey zimil")["should_reply"])
 
         # 2) Agent #16 `موزّع` (`music_studio.py`): Draft -> Approval Gate -> Real WAV + Suno prompt
-        self.assertEqual(len(AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(AGENT_ROSTER), 21)  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         self.assertEqual(assign_agents("اعمل اغنية رومانسية عن السفر")["specialist"]["id"], "arranger")
         self.assertGreaterEqual(len(list_music_genres()), 12)
         with tempfile.TemporaryDirectory() as td:

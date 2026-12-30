@@ -77,7 +77,7 @@ class TestAiModelBan41(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(Path(td) / "r.db")
-            self.assertEqual(store.ensure_defaults(), 45)
+            self.assertEqual(store.ensure_defaults(), 46)
             titles = [r["title"] for r in store.list_rules()]
             self.assertTrue(any("بناء أو تدريب نماذج الذكاء" in t for t in titles))
             self.assertTrue(any("الأساسي والمساعد" in t for t in titles))
@@ -90,7 +90,7 @@ class TestPrimaryAssistantSemantics41(unittest.TestCase):
         # [primary, assistant] when the office has one.
         from zimil.brain.agents import PARTNER_ROSTER, get_agent, pick_partner
 
-        self.assertEqual(len(PARTNER_ROSTER), 20)
+        self.assertEqual(len(PARTNER_ROSTER), 21)  # 48: +maestro2
         for partner in PARTNER_ROSTER:
             self.assertTrue(partner["name"].startswith("مساعد "), partner["name"])
         self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer", "engineer2"])

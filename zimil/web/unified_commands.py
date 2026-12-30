@@ -196,6 +196,108 @@ def detect_owner_mode_phrase(text: str) -> str | None:
     return None
 
 
+def _rules_chat_find(store: Any, key_text: str) -> list[dict[str, Any]]:
+    """Keyword search over owner rules (normalized Arabic contains)."""
+    key = _normalize_ar(key_text)
+    if not key:
+        return []
+    hits = []
+    for r in store.list_rules():
+        hay = _normalize_ar(f"{r.get('title') or ''} {r.get('body') or ''}")
+        if key in hay or any(tok in hay for tok in key.split() if len(tok) >= 3):
+            hits.append(r)
+    return hits
+
+
+def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
+                       is_owner: bool, voice_verified: bool | None) -> dict[str, Any] | None:
+    """Record 48 (owner): ask/edit rules & lessons from anywhere — chat,
+    voice, live conversation, Telegram owner chat — no special place needed.
+    Owner-only writes; voice must be the owner's when voiceprint is on."""
+    import re as _re
+
+    s = _normalize_ar(s)  # match + extract on normalized text (shadda/أ/إ tolerant)
+    low = s
+    is_query = bool(_re.search(
+        r"(فيه|في|هل فيه|عندك|عندكم)\s+(قاعدة|قاعده|قوانين|قانون|حدود|درس|دروس|معلومة|معلومه)\s+"
+        r"(عن|بتقول|بتتكلم عن|حول|بخصوص)|ايه\s+(القواعد|الحدود|القوانين)|حدودك\s+(في|عن|حول)|"
+        r"بتقول\s+ايه\s+(عن|في)|فيه\s+درس\s+عن", low))
+    m_add = _re.match(r"^(?:ضيف|زود|اعمل|حط|سجل)\s+(?:قاعدة|قاعده)\s+(?:جديده\s*)?[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
+    m_edit = _re.match(r"^(?:عدل|غيّر|غير|حدث)\s+(?:القاعدة|القاعده)\s+(.+?)\s+(?:وخليها|وتبقى|وبدلها بـ|لتبقى)\s*[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
+    m_del = _re.match(r"^(?:احذف|امسح|شيل)\s+(?:القاعدة|القاعده)\s+(.+)$", s.strip(), _re.I | _re.S)
+    if not (is_query or m_add or m_edit or m_del):
+        return None
+    if not is_owner:
+        return {"command": "rules_chat", "channel": channel,
+                "reply": "🔒 إدارة القواعد والدروس بالسؤال والتعديل من الشات للمالك بس يا صديقي — سجّل دخولك بحساب المالك واسألني وهجاوبك وأعدّل فورًا."}
+    from zimil.web.rules_guard import RulesStore
+
+    store = RulesStore(db_path)
+    cmd = "rules_chat"
+    if m_add or m_edit or m_del:
+        if voice_verified is False:
+            return {"command": cmd, "channel": channel,
+                    "reply": "⛔ الصوت مش صوت المالك الموثّق — ما عدّلتش حاجة. كلّمني بنفسك (بصمة الصوت) أو عدّل من حساب المالك."}
+        try:
+            if m_add:
+                body = m_add.group(1).strip()
+                row = store.create(body, source="owner-chat", audience="owner")
+                return {"command": cmd, "channel": channel, "action": "created", "rule_id": row.get("id"),
+                        "reply": f"✅ اتضافت القاعدة وحفظتها على طول: «{row.get('title') or body[:60]}» — وهتتطبق من دلوقتي في كل ردودي."}
+            if m_del:
+                hits = _rules_chat_find(store, m_del.group(1).strip())
+                if len(hits) != 1:
+                    names = "، ".join(f"«{h.get('title') or h.get('id')}»" for h in hits[:5])
+                    return {"command": cmd, "channel": channel,
+                            "reply": (f"لقيت أكتر من قاعدة مطابقة ({names}) — حدّدلي واحدة بالاسم الكامل وأنا أحذفها فورًا."
+                                    if hits else "ما لقيتش قاعدة بالاسم ده — قولّي «فيه قاعدة عن كذا؟» وأورّيك الموجود الأول.")}
+                gone = store.delete(int(hits[0]["id"]))
+                return {"command": cmd, "channel": cmd, "action": "deleted", "rule_id": hits[0].get("id"),
+                        "reply": f"✅ اتمسحت القاعدة «{(gone or {}).get('title') or hits[0].get('title')}» وحفظت المسح — مش هتتطبق تاني."}
+            hits = _rules_chat_find(store, m_edit.group(1).strip())
+            if len(hits) != 1:
+                names = "، ".join(f"«{h.get('title') or h.get('id')}»" for h in hits[:5])
+                return {"command": cmd, "channel": channel,
+                        "reply": (f"لقيت أكتر من قاعدة مطابقة ({names}) — حدّدلي واحدة بالاسم الكامل وأعدّلها فورًا."
+                                if hits else "ما لقيتش قاعدة بالاسم ده — اسألني «فيه قاعدة عن كذا؟» الأول.")}
+            row = store.update(int(hits[0]["id"]), body=m_edit.group(2).strip())
+            return {"command": cmd, "channel": channel, "action": "updated", "rule_id": hits[0].get("id"),
+                    "reply": f"✅ عدّلت القاعدة «{(row or {}).get('title') or hits[0].get('title')}» وحفظتها — الصياغة الجديدة هي اللي هتتطبق من دلوقتي."}
+        except Exception as exc:
+            return {"command": cmd, "channel": channel,
+                    "reply": f"حصلت مشكلة أثناء الحفظ: {exc} — جرّب تاني أو عدّل من تبويب القواعد."}
+    # -- query: explain simply what exists / what limits apply --
+    q = _re.sub(r"^(?:فيه|في|هل فيه|عندك)\s+|.*?\b(?:عن|بتقول|بتتكلم عن|حول|بخصوص)\s+", "", s.strip(), flags=_re.I)
+    q = _re.sub(r"\s*(؟|\?)\s*$", "", q).strip() or s.strip()
+    hits = _rules_chat_find(store, q)
+    parts: list[str] = []
+    if hits:
+        parts.append("📜 القواعد اللي لقيتها عن طلبك (ببساطة):")
+        for h in hits[:3]:
+            body = " ".join(str(h.get("body") or "").split())[:260]
+            parts.append(f"• «{h.get('title') or 'قاعدة'}»: {body}")
+    else:
+        parts.append("ما لقيتش قاعدة صريحة عن الموضوع ده عندي حاليًا — يعني مفيش حد/قيد مخصوص من القواعد هنا؛ بيطبق بس اللي موجود في باقي القواعد العامة.")
+    # lessons too (verified knowledge)
+    try:
+        from zimil.memory.router_memory import MemoryStore
+
+        mem = MemoryStore(db_path=db_path)
+        lessons = mem.search_lessons(q, limit=3) or []
+        if lessons:
+            parts.append("📚 ودروس موثقة عندي عن الموضوع ده:")
+            for ls in lessons[:3]:
+                ttl = ls.get("title") or ls.get("root_cause") or "درس"
+                parts.append(f"• {ttl}")
+        else:
+            parts.append("ومفيش درس موثّق عندي عن الموضوع ده لسه — لو تحب أبحث وأتعلم وأحفظه قولي «ابحث واتعلم عن ...».")
+    except Exception:
+        pass
+    parts.append("ولو عاوزني أعدّل/أضيف/أمسح أي قاعدة قولّي هنا على طول زي: «عدّل القاعدة X وخليها: ...» — وأنا أعدّل وأحفظ فورًا.")
+    return {"command": cmd, "channel": channel, "action": "query", "hits": len(hits),
+            "reply": "\n".join(parts)}
+
+
 def handle_unified_command(
     text: str,
     *,
@@ -206,6 +308,14 @@ def handle_unified_command(
     voice_verified: bool | None = None,
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
+
+    # Record 48 (owner): rules/lessons Q&A + immediate edit from ANY channel
+    # (chat / voice / live / Telegram owner) — sensitive spots stay in their
+    # own places, everything else answers where the owner asks.
+    _rc = _rules_chat_intent(s, db_path=db_path, channel=channel,
+                             is_owner=is_owner, voice_verified=voice_verified)
+    if _rc is not None:
+        return _rc
 
     # Guest / lent-phone restriction mode (the owner record 17): owner turns it on
     # or off from ANY of his channels (Telegram owner chat = remote control);

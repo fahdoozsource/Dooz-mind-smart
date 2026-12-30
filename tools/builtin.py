@@ -338,13 +338,22 @@ def _tool_github_status(_args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
         ).strip()
         return {
             "ok": True,
+            "git_available": True,
             "branch": branch,
             "status": status,
             "last_commit": last_commit,
             "dirty": len(status.splitlines()) > 1,
         }
     except Exception as exc:
-        return {"ok": False, "error": f"تعذر قراءة حالة Git: {exc}"}
+        # Record 48 (CI fix): a STATUS probe must report, not crash — in a
+        # fresh checkout/archive (no .git) or detached CI workspace git may
+        # be unavailable; that is a truthful status, not a request failure.
+        return {
+            "ok": True,
+            "git_available": False,
+            "branch": "", "status": "", "last_commit": "", "dirty": False,
+            "hint_ar": f"مفيش مستودع Git مقروء هنا حاليًا ({type(exc).__name__}) — الحالة دي بتظهر لما زميل يشتغل جوه مستودع حقيقي.",
+        }
 
 
 def _tool_github_repo_info(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:

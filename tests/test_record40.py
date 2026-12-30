@@ -160,8 +160,8 @@ class TestPartnerAgents40(unittest.TestCase):
     def test_every_office_has_a_partner(self):
         from zimil.brain.agents import AGENT_PARTNERS, AGENT_ROSTER, PARTNER_ROSTER
 
-        self.assertEqual(len(AGENT_ROSTER), 20)
-        self.assertEqual(len(PARTNER_ROSTER), 20)
+        self.assertEqual(len(AGENT_ROSTER), 21)  # 48: +maestro
+        self.assertEqual(len(PARTNER_ROSTER), 21)  # 48: +maestro2
         for agent in AGENT_ROSTER:
             self.assertIn(agent["id"], AGENT_PARTNERS, agent["id"])
             partner_id = AGENT_PARTNERS[agent["id"]]

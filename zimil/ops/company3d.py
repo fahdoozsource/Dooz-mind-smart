@@ -186,6 +186,15 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
         lines.append(f"meetseat{j} = box(9, 9, 2, at=({sx:.0f}, {sy:.0f}, 5)) "
                      f"| union(box(9, 2, 10, at=({sx:.0f}, {sy - 4 if sy < meet_y else sy + 4:.0f}, 9)))")
         parts.append(f"meetseat{j}")
+    # Record 48: zone divider strips — offices grouped in clusters of 6
+    # (المجموعة أ/ب/ج/د) so the floor reads organized, not overwhelming.
+    _zone_bounds = [6, 12, 18]
+    for _zi, _b in enumerate(_zone_bounds):
+        if _b < len(employees):
+            _brow = _b // COLS
+            _by = ((rows - 1) / 2.0 - _brow) * dy + dy * 0.72
+            lines.append(f"zoneline{_zi} = box({width:.0f}, 1.6, 1.2, at=(0, {_by:.0f}, 0.8))")
+            parts.append(f"zoneline{_zi}")
     for idx, emp in enumerate(employees):
         col, row = positions[idx]
         # Record 47: TWO real desks per office box — the primary and his
@@ -215,9 +224,16 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
             # split body/head solids so the UI can animate a cartoon walk
             # (step bob + body roll + head counter-bob) and desk work nods.
             lines.append(f"{kind}{idx:02d}_body = cyl(4, {body_h:.0f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h/2:.1f}))")
+            # Record 48: arms as separate solids so the viewer can animate
+            # gestures — typing sway at desks, swings while walking, and a
+            # raised-arm greeting when two agents meet at a desk.
+            _arm_h = body_h * 0.55
+            lines.append(f"{kind}{idx:02d}_armL = cyl(1.1, {_arm_h:.0f}, at=({x-5.2:.0f}, {y-9:.0f}, {seat_z + body_h*0.62:.1f}))")
+            lines.append(f"{kind}{idx:02d}_armR = cyl(1.1, {_arm_h:.0f}, at=({x+5.2:.0f}, {y-9:.0f}, {seat_z + body_h*0.62:.1f}))")
             lines.append(f"{kind}{idx:02d}_head = sphere({head_r:.1f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h + head_r:.1f}))")
             parts += [f"{kind}{idx:02d}_desk", f"{kind}{idx:02d}_chair",
-                      f"{kind}{idx:02d}_body", f"{kind}{idx:02d}_head"]
+                      f"{kind}{idx:02d}_body", f"{kind}{idx:02d}_head",
+                      f"{kind}{idx:02d}_armL", f"{kind}{idx:02d}_armR"]
         # promotion decor on the PRIMARY desk only (Record 46/47): level
         # drives it — demotion removes every addition automatically.
         level = str(emp.get("level") or "")
@@ -236,7 +252,11 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
                 parts.append(f"e{idx:02d}_deskplant")
         # Record 47: visible punishment — a warning panel stands at the
         # penalized employee's desk while penalties are on his record.
-        if emp.get("penalties"):
+        _pens = emp.get("penalties") or []
+        _now_ts = __import__("time").time()
+        _any_active = any((not float(pn.get("expires_at") or 0)
+                           or float(pn.get("expires_at") or 0) > _now_ts) for pn in _pens if isinstance(pn, dict))
+        if _any_active:
             lines.append(f"e{idx:02d}_warn = cyl(0.7, 14, at=({px+12:.0f}, {py-6:.0f}, 7)) "
                          f"| union(box(7, 1, 5, at=({px+12:.0f}, {py-6:.0f}, 15)))")
             parts.append(f"e{idx:02d}_warn")

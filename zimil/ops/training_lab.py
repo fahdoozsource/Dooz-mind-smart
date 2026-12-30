@@ -36,6 +36,7 @@ _PROGRESS_FILE = DATA_DIR / "training_progress.json"
 _CERTIFIED_FILE = DATA_DIR / "certified_skills.json"
 _LAST_REPORT_FILE = DATA_DIR / "training_last_report.json"
 _SCHEDULE_FILE = DATA_DIR / "training_schedule.json"
+_RARE_FILE = DATA_DIR / "rare_findings.json"
 
 
 def _read_json(path: Path, default: Any) -> Any:
@@ -133,6 +134,36 @@ def save_last_report(report: dict[str, Any]) -> None:
 def load_last_report() -> dict[str, Any] | None:
     data = _read_json(_LAST_REPORT_FILE, None)
     return data if isinstance(data, dict) else None
+
+
+def flag_rare_finding(title_ar: str, *, why_rare_ar: str = "", source_url: str = "") -> dict[str, Any]:
+    """Record 48 (owner): when training/research hits a rare, important,
+    non-public finding (login-gated / niche source), flag it for the owner
+    WITH an explanation — never silently swallowed, never treated as
+    public knowledge for everyone."""
+    now = time.time()
+    item = {"title_ar": str(title_ar or "")[:200], "why_rare_ar": str(why_rare_ar or "")[:400],
+            "source_url": str(source_url or "")[:300], "at": now,
+            "explained_to_owner": True}
+    try:
+        data = _read_json(_RARE_FILE, {}) or {}
+        items = data.get("findings") if isinstance(data, dict) else []
+        if not isinstance(items, list):
+            items = []
+        items.append(item)
+        _write_json(_RARE_FILE, {"findings": items[-100:]})
+    except Exception:
+        pass
+    return item
+
+
+def list_rare_findings(limit: int = 20) -> list[dict[str, Any]]:
+    try:
+        data = _read_json(_RARE_FILE, {}) or {}
+        items = data.get("findings") if isinstance(data, dict) else []
+        return list(reversed(items if isinstance(items, list) else []))[:max(1, int(limit))]
+    except Exception:
+        return []
 
 
 def load_schedule() -> dict[str, Any]:
@@ -724,6 +755,18 @@ def run_training(
     )
     _self_eval = self_evaluation(final_score, audit)
     report_ar = report_ar + "\n🎓 " + _self_eval["report_line_ar"]
+    # Record 48 (owner): rare/non-public findings get flagged + explained.
+    _rare_finding = None
+    _src_entry = next((x for x in CURATED_SOURCES if x.get("url") == source_url), None)
+    if _src_entry and str(_src_entry.get("access") or "public") != "public":
+        _why = (f"المصدر «{source_name}» مش متاح للعامة — محتاج حساب/دخول ({_src_entry.get('access')})، "
+                f"فاللي اتعلمته منه معلومة قيّمة مش منتشرة ومش أي حد يوصلها بسهولة. "
+                f"شرح المصدر نفسه: {_src_entry.get('note') or ''}")
+        _rare_finding = flag_rare_finding(
+            f"تدريب {skill} من مصدر محدود الوصول: {source_name}",
+            why_rare_ar=_why, source_url=source_url)
+        report_ar += (f"\n💎 معلومة نادرة: {_why} سجّلتها لك في قايمة الاكتشافات النادرة "
+                      "وهفضل أشرحهالك كل مرة تظهر — مش هتتعمم على العوام من غير إذنك.")
     report = {
         "ok": True,
         "skill": skill,
@@ -746,6 +789,7 @@ def run_training(
         "five_rounds": audit,
         "self_evaluation": _self_eval,
         "detailed_report_ar": detailed_ar,
+        "rare_finding": _rare_finding,
         "report_ar": report_ar,
     }
     # Record 42: persist progress (weak items for spaced repetition, best

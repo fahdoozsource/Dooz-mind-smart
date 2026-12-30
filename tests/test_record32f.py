@@ -53,7 +53,7 @@ class TestNewStrictRules(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_with_new_rules(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 45)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 46)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)  # idempotent
         titles = " || ".join(str(r.get("title") or "") for r in self.rules.list_rules())
         self.assertIn("فحص التعريفات المكررة", titles)
@@ -151,7 +151,7 @@ class TestAgentRenames(unittest.TestCase):
             ["captain", "officer", "watcher", "engineer", "seeker", "selfmind",
              "painter", "guardian", "bridge", "verifier", "mirror", "trainer",
              "maintainer", "tester", "judge", "builder", "arranger", "archivist",
-             "gamedesigner", "hrevaluator"],  # 39
+             "gamedesigner", "hrevaluator", "maestro"],  # 39 +48 maestro
         )
         self.assertNotIn("bashmodeer", ids)
         by_id = {a["id"]: a for a in AGENT_ROSTER}

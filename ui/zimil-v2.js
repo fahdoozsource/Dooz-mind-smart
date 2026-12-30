@@ -4236,11 +4236,11 @@
         ctx.fillStyle = '#123248';
         for (let x = 0; x < W; x += 42) ctx.fillRect(x, 34, 1, H - 34);
         const employees = ((_z44.company || {}).employees || []);
-        const cols = 5, rows = 4, gapX = 16, gapY = 14, mx = 14, my = 46;
+        const cols = 5, rows = employees.length > 20 ? 5 : 4, gapX = 16, gapY = 14, mx = 14, my = 46;
         const dw = (W - mx * 2 - gapX * (cols - 1)) / cols;
         const dh = (H - my - 12 - gapY * (rows - 1)) / rows;
         _z44.desks = [];
-        employees.slice(0, 20).forEach((e, i) => {
+        employees.slice(0, 24).forEach((e, i) => {
           const col = i % cols, row = Math.floor(i / cols);
           const x = mx + col * (dw + gapX), y = my + row * (dh + gapY);
           _z44.desks.push({ x, y, w: dw, h: dh, id: e.id });
@@ -4291,6 +4291,25 @@
           ctx.font = '12px system-ui';
           if (['متقن', 'خبير', 'أسطورة 🏆'].includes(e.level || '')) ctx.fillText('🏆', x + 12, y + dh - 8);
           if ((e.penalties || []).length) ctx.fillText('⚠️', x + dw - 12, y + dh - 8);
+          // Record 48: penalty countdown (remaining time) + thought bubble
+          const _ps48 = e.penalty_state || {};
+          if (_ps48.penalized && _ps48.remaining_sec) {
+            const _h = Math.floor(_ps48.remaining_sec / 3600), _m = Math.floor((_ps48.remaining_sec % 3600) / 60);
+            ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'center';
+            ctx.fillText('⏳ متبقي ' + _h + 'س ' + _m + 'د', x + dw / 2, y + dh - 8);
+            ctx.textAlign = 'left';
+          }
+          if (e.working && e.current_task) {
+            const _bt = '💭 ' + String(e.current_task).slice(0, 22);
+            ctx.font = '9px system-ui';
+            const _bw = Math.min(dw - 8, ctx.measureText(_bt).width + 12);
+            const _bh2 = 15, _bx2 = Math.max(x + 3, Math.min(x + dw - _bw - 3, bx - _bw / 2)), _by2 = Math.max(y + 2, by - 22);
+            ctx.fillStyle = 'rgba(255,255,255,.92)';
+            ctx.beginPath(); ctx.roundRect(_bx2, _by2, _bw, _bh2, 7); ctx.fill();
+            ctx.fillStyle = '#12324a'; ctx.textAlign = 'center';
+            ctx.fillText(_bt, _bx2 + _bw / 2, _by2 + 11);
+            ctx.textAlign = 'left';
+          }
         });
         // two walkers doing rounds between the aisles (live movement)
         const workers = employees.filter((e) => e.working);
@@ -4343,15 +4362,26 @@
           + '<select id="z47-to" style="flex:1;min-width:130px;"></select>'
           + '<input id="z47-text" type="text" placeholder="الوكيل الأول بيطلب إيه؟ (مثال: محتاج مراجعة الكود)" style="flex:2;min-width:180px;">'
           + '<button id="z47-ask-btn" type="button" class="btn-primary">🚪 ابعت الوكيل لزميله</button></div>'
+          + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center;">'
+          + '<button id="z47-voice-btn" type="button" class="btn-secondary">🎙️ قول أمرك الصوتي (من غير لمس)</button>'
+          + '<span id="z47-voice-out" class="small-muted">مثال: «خلي وكيل البرمجة ووكيل التصميم يخشوا غرفة الاجتماعات» / «رجّعهم مكاتبهم» / «ابعت وكيل البرمجة لمكتب وكيل البحث»</span></div>'
           + '<div id="z47-comms-log" class="small-muted" style="margin-top:6px;max-height:150px;overflow:auto;">جاري تحميل سجل التواصل…</div></div>'
           + '<div id="z47-load" style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px;line-height:1.8;">'
           + '<strong>⚖️ موازنة أحمال الوكلاء</strong> <span id="z47-load-report" class="small-muted"></span>'
           + '<div style="margin-top:6px;"><button id="z47-rebalance-btn" type="button" class="btn-secondary">⚖️ وزّع الأحمال على المساعدين</button></div></div>'
           + '<div id="z47-devices" style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px;line-height:1.8;">'
           + '<strong>📱 أجهزتي المربوطة (عيلتي — أجهزة عليها زميل محمّل)</strong>'
-          + '<div class="small-muted">عشان تربط جهاز: اكتب عنوان IP بتاعه (هتلاقيه في واي فاي الجهاز ← تفاصيل الشبكة ← IP)، دوس «اطلب كود الربط»، وصّل الكود للي ماسك الجهاز وهو يأكّده من نفس المكان ده عنده — كده الجهاز بيظهر في حسابك وتقدر تلاقيه/تتحكم فيه من أي مكان.</div>'
+          + '<div class="small-muted" style="line-height:1.9;">📋 خطوات الربط بالتفصيل:<br>'
+          + '١) لازم زميل يكون مثبت على الجهازين (اللي هتربط منه واللي هيرتبط).<br>'
+          + '٢) على التليفون التاني: الإعدادات ← الواي فاي ← دوس على الشبكة ← هتلاقي «عنوان IPv4» شكله 192.168.1.x — هو ده الرقم المطلوب (رقم التليفون نفسه على الشبكة).<br>'
+          + '٣) سيبك من عنوان Mac (ده رقم الجهاز نفسه — مش هو المطلوب هنا) ومن IPv6 (الطويل) ومن جهاز التوجيه 192.168.1.1 (ده الراوتر!).<br>'
+          + '٤) اكتب IPv4 هنا + اسم الجهاز (والسيريال نمبر اختياري — بيقوّي التعرف على الجهاز)، دوس «اطلب كود الربط».<br>'
+          + '٥) هيطلع كود ٦ أرقام صالح ٥ دقايق — وصّله لصاحب الجهاز، وهو يكتبه في نفس المكان ده عنده ويدوس «أكّد الربط».<br>'
+          + '٦) أول ما يتأكد، الجهاز التاني هيطلب الأذونات فورًا (المكان/الكاميرا/الصوت/الإشعارات) — صاحب الجهاز يوافق مرة واحدة.<br>'
+          + '🔒 التحكم باتجاه واحد: اللي ضاف الجهاز بيتحكم فيه؛ المضاف ميقدرش يتحكم في جهازك إلا لو ضافك هو كمان بكود جديد.</div>'
           + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">'
-          + '<input id="z47-dev-ip" type="text" dir="ltr" placeholder="IP الجهاز مثال: 192.168.1.50" style="flex:1;min-width:150px;">'
+          + '<input id="z47-dev-ip" type="text" dir="ltr" placeholder="عنوان IPv4 للجهاز مثال: 192.168.1.50" style="flex:1;min-width:150px;">'
+          + '<input id="z47-dev-serial" type="text" dir="ltr" placeholder="السيريال نمبر (اختياري)" style="flex:1;min-width:130px;">'
           + '<input id="z47-dev-label" type="text" placeholder="اسم الجهاز (مثال: موبايل أخوي)" style="flex:1;min-width:140px;">'
           + '<button id="z47-dev-code-btn" type="button" class="btn-primary">🔑 اطلب كود ربط</button></div>'
           + '<div id="z47-dev-code-out" style="margin-top:6px;"></div>'
@@ -4364,14 +4394,35 @@
         card.appendChild(box);
         const askBtn = zEl('z47-ask-btn');
         if (askBtn) askBtn.onclick = async () => {
-          const r = await _z47post('/api/company/ask', {
-            from_id: (zEl('z47-from') || {}).value || '',
-            to_id: (zEl('z47-to') || {}).value || '',
-            text_ar: (zEl('z47-text') || {}).value || '',
-          });
+          const fromId = (zEl('z47-from') || {}).value || '';
+          const toId = (zEl('z47-to') || {}).value || '';
+          const askText = (zEl('z47-text') || {}).value || '';
+          const r = await _z47post('/api/company/ask', { from_id: fromId, to_id: toId, text_ar: askText });
           zToast(r.report_ar || r.error_ar || 'اتسجل الطلب.');
           _z47refreshComms(); _z44refreshCompany();
+          // Record 48: watch him physically walk over, handshake, talk.
+          if (r.ok) {
+            const keyFor = (id) => {
+              const emps = ((_z44.company || {}).employees || []);
+              const pi = emps.findIndex((e) => e.id === id);
+              if (pi >= 0) return pi;
+              const base = String(id || '').replace(/2$/, '');
+              const bi = emps.findIndex((e) => e.id === base);
+              return bi >= 0 ? ('a' + bi) : -1;
+            };
+            const kFrom = keyFor(fromId), kTo = keyFor(toId);
+            const homeTo = _z45.homes[kTo];
+            if (kFrom !== -1 && kTo !== -1 && homeTo) {
+              _z45ensureViewer(() => {
+                const target = homeTo.clone();
+                target.x += 16;
+                _z45walkTo(kFrom, target, () => _z45greet(kFrom, kTo, askText || 'محتاج مساعدة'));
+              });
+            }
+          }
         };
+        const voiceBtn = zEl('z47-voice-btn');
+        if (voiceBtn) voiceBtn.onclick = () => _z47voiceCommand();
         const rebBtn = zEl('z47-rebalance-btn');
         if (rebBtn) rebBtn.onclick = async () => {
           const r = await _z47post('/api/company/rebalance', {});
@@ -4382,6 +4433,7 @@
         if (codeBtn) codeBtn.onclick = async () => {
           const r = await _z47post('/api/devices/link-code', {
             ip: (zEl('z47-dev-ip') || {}).value || '',
+            serial: (zEl('z47-dev-serial') || {}).value || '',
             label_ar: (zEl('z47-dev-label') || {}).value || 'جهاز جديد',
           });
           const out = zEl('z47-dev-code-out');
@@ -4398,6 +4450,65 @@
           zToast(r.report_ar || r.error_ar || 'تم.');
           _z47refreshDevices();
         };
+      }
+      function _z47voiceCommand() {
+        // Record 48 (owner): hands-free company orders — speak, and the
+        // named agents walk in the 3D scene while the phone stays untouched.
+        const out = zEl('z47-voice-out');
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          if (out) out.textContent = 'المتصفح ده مش بيدعم التعرف الصوتي — جرّب كروم على أندرويد، أو اكتب الأمر في خانة الطلب فوق.';
+          return;
+        }
+        const rec = new SR();
+        rec.lang = 'ar-EG'; rec.interimResults = false; rec.maxAlternatives = 1;
+        if (out) out.textContent = '🎙️ سامعك… قول الأمر دلوقتي';
+        rec.onresult = (ev) => {
+          const text = ev.results[0][0].transcript || '';
+          if (out) out.textContent = 'سمعتك: «' + text + '» — بننفّذ…';
+          _z47voiceParse(text, out);
+        };
+        rec.onerror = () => { if (out) out.textContent = 'ما سمعتش كويس — جرّب تاني وقرّب من المايك.'; };
+        try { rec.start(); } catch (_) { if (out) out.textContent = 'المايك مش جاهز دلوقتي.'; }
+      }
+      function _z47voiceParse(text, out) {
+        const emps = ((_z44.company || {}).employees || []);
+        const named = emps.filter((e) => text.includes(e.name) || text.includes(e.id));
+        const t = String(text || '');
+        _z45ensureViewer(() => {
+          if (t.includes('مكاتبهم') || t.includes('يرجع') || t.includes('ارجع') || t.includes('رجع')) {
+            (named.length ? named : emps).forEach((e) => {
+              const idx = emps.indexOf(e);
+              if (_z45.homes[idx]) _z45walkTo(idx, _z45.homes[idx]);
+            });
+            if (out) out.textContent = '🏠 رجّعتهم لمكاتبهم قدامك في المشهد.';
+            return;
+          }
+          const toMeeting = t.includes('اجتماع') || t.includes('يجتمع') || t.includes('خش') || t.includes('ادخل');
+          const toDesk = t.includes('لمكتب') || t.includes('عند مكتب') || t.includes('عند');
+          if (toDesk && named.length >= 2) {
+            const fromIdx = emps.indexOf(named[0]);
+            const toIdx = emps.indexOf(named[named.length - 1]);
+            const home = _z45.homes[toIdx];
+            if (home) {
+              const target = home.clone(); target.x += 16;
+              _z45walkTo(fromIdx, target, () => _z45greet(fromIdx, toIdx, 'عندي طلب ليك'));
+              if (out) out.textContent = '🚪 «' + named[0].name + '» ماشي لمكتب «' + named[named.length - 1].name + '» دلوقتي…';
+            }
+            return;
+          }
+          if (toMeeting) {
+            const who = named.length ? named : emps;
+            who.forEach((e, i) => {
+              const idx = emps.indexOf(e);
+              const seat = _z45seatPos(i);
+              if (seat) _z45walkTo(idx, seat);
+            });
+            if (out) out.textContent = '🤝 بيتحركوا لغرفة الاجتماعات دلوقتي — شوفهم في المشهد.';
+            return;
+          }
+          if (out) out.textContent = 'سمعتك لكن ما فهمتش أمر شركة واضح — قول مثلًا: «خلي (أسماء الوكلاء) يخشوا غرفة الاجتماعات».';
+        });
       }
       async function _z47refreshComms() {
         try {
@@ -4425,10 +4536,27 @@
           const d = await (await fetch('/api/devices')).json();
           const list = zEl('z47-dev-list');
           if (list) list.innerHTML = ((d.devices || []).map((dv) =>
-            '📱 <strong>' + esc(dv.label_ar || 'جهاز') + '</strong> — IP: ' + esc(dv.ip || '—')
+            '📱 <strong>' + esc(dv.label_ar || 'جهاز') + '</strong> — IPv4: ' + esc(dv.ip || '—')
+            + (dv.serial ? ' • سيريال: ' + esc(dv.serial) : '')
             + (dv.online_recently ? ' • <span style="color:#4ade80;">متصل قريبًا</span>' : ' • <span class="small-muted">آخر ظهور: ' + esc(new Date((dv.last_seen_at || 0) * 1000).toLocaleString()) + '</span>')
-            + ' <button class="mini-btn" type="button" data-z47unlink="' + esc(dv.id) + '">فك الربط</button>').join('<br>')
+            + '<br><span class="small-muted">تحكم عن بُعد (يوصل لما الجهاز يتصل):</span> '
+            + '<button class="mini-btn" type="button" data-z47cmd="locate" data-z47dev="' + esc(dv.id) + '">📍 حدد مكانه</button> '
+            + '<button class="mini-btn" type="button" data-z47cmd="camera_photo" data-z47dev="' + esc(dv.id) + '">📸 صوّر</button> '
+            + '<button class="mini-btn" type="button" data-z47cmd="torch_on" data-z47dev="' + esc(dv.id) + '">🔦 الكشاف</button> '
+            + '<button class="mini-btn" type="button" data-z47cmd="sound_settings" data-z47dev="' + esc(dv.id) + '">🔇 الصامت</button> '
+            + '<button class="mini-btn" type="button" data-z47cmd="platform_search" data-z47dev="' + esc(dv.id) + '" data-z47plat="يوتيوب">🔎 يوتيوب</button> '
+            + ' <button class="mini-btn" type="button" data-z47unlink="' + esc(dv.id) + '">فك الربط</button>').join('<br><br>')
             || '<span class="small-muted">لسه مفيش أجهزة مربوطة — اربط أول جهاز بالـIP بتاعه فوق.</span>');
+          list.querySelectorAll('[data-z47cmd]').forEach((b) => {
+            b.onclick = async () => {
+              const kind = b.getAttribute('data-z47cmd');
+              const payload = kind === 'platform_search'
+                ? { platform: b.getAttribute('data-z47plat') || 'يوتيوب', query: prompt('تدوّر على إيه في ' + (b.getAttribute('data-z47plat') || 'يوتيوب') + '؟') || '' }
+                : {};
+              const r = await _z47post('/api/devices/command', { device_id: b.getAttribute('data-z47dev'), kind, payload });
+              zToast(r.report_ar || r.error_ar || 'اتحط في الطابور.');
+            };
+          });
           list.querySelectorAll('[data-z47unlink]').forEach((b) => {
             b.onclick = async () => {
               const r = await _z47post('/api/devices/unlink', { device_id: b.getAttribute('data-z47unlink') });
@@ -4580,6 +4708,8 @@
             }
             // Record 47: every person is a split body+head pair (primary eNN
             // and assistant aNN) so walks can roll/bob like a cartoon.
+            const pm_arm = /^([ea])(\d\d)_(armL|armR)$/.exec(o.name || '');
+            if (pm_arm) { _z45._arms = _z45._arms || {}; const ak = pm_arm[1] + pm_arm[2]; _z45._arms[ak] = _z45._arms[ak] || {}; _z45._arms[ak][pm_arm[3]] = o; }
             const pm = /^([ea])(\d\d)_(body|head)$/.exec(o.name || '');
             if (pm) {
               _z45._parts = _z45._parts || {};
@@ -4590,6 +4720,18 @@
           }
         });
         scene.add(gltf.scene);
+        // Record 48: thought-bubble layer floating over the 3D scene —
+        // each agent's current thinking in a tiny cartoon bubble (click
+        // a bubble to open that agent's full live details).
+        try {
+          if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+          const layer = document.createElement('div');
+          layer.id = 'z45-bubbles';
+          layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5;';
+          box.appendChild(layer);
+          _z45.layer = layer;
+          _z45.bubbleEls = {};
+        } catch (_) {}
         scene.updateMatrixWorld(true);
         // Record 46: remember every person's home spot + meeting/rest seats
         // from the REAL loaded geometry (proof against axis conventions).
@@ -4605,6 +4747,9 @@
           scene.add(g);
           g.attach(pair.body);
           if (pair.head) g.attach(pair.head);
+          const _arms = (_z45._arms || {})[pk] || {};
+          if (_arms.armL) g.attach(_arms.armL);
+          if (_arms.armR) g.attach(_arms.armR);
           const key = pk[0] === 'e' ? parseInt(pk.slice(1), 10) : pk;
           _z45.persons[key] = g;
           _z45.homes[key] = tmpV.clone();
@@ -4644,6 +4789,8 @@
           if (modal && modal.classList.contains('open') && box.style.display !== 'none') {
             _z45stepTweens();
             _z45sway();
+            _z45bubbles();
+            _z45stepGreet();
             controls.update();
             renderer.render(scene, camera);
           }
@@ -4718,10 +4865,18 @@
             + Math.abs(Math.sin(stepPh)) * 1.7 + Math.sin(Math.PI * t) * 1.2;
           tw.mesh.rotation.z = roll;
           tw.mesh.rotation.x = Math.sin(stepPh * 2) * 0.06 + 0.05;
-          tw.mesh.traverse((c) => { if (/_head$/.test(c.name || '')) c.rotation.z = -roll * 0.75; });
+          tw.mesh.traverse((c) => {
+            if (/_head$/.test(c.name || '')) c.rotation.z = -roll * 0.75;
+            // Record 48: arms swing opposite to the stride (cartoon walk)
+            if (/_armL$/.test(c.name || '')) c.rotation.x = Math.sin(stepPh) * 0.55;
+            if (/_armR$/.test(c.name || '')) c.rotation.x = -Math.sin(stepPh) * 0.55;
+          });
           if (t >= 1) {
             tw.mesh.rotation.x = 0; tw.mesh.rotation.z = 0;
-            tw.mesh.traverse((c) => { if (/_head$/.test(c.name || '')) c.rotation.z = 0; });
+            tw.mesh.traverse((c) => {
+              if (/_head$/.test(c.name || '')) c.rotation.z = 0;
+              if (/_arm[LR]$/.test(c.name || '')) c.rotation.x = 0;
+            });
             if (tw.done) tw.done(); return false;
           }
           return true;
@@ -4734,8 +4889,89 @@
           const mesh = _z45.persons[idx];
           if (!mesh) return;
           const walking = _z45.tweens.some((tw) => tw.idx === idx);
-          if (!walking) mesh.rotation.x = e.working ? Math.sin(now / 620 + idx * 1.7) * 0.035 : 0;
+          if (!walking) {
+            mesh.rotation.x = e.working ? Math.sin(now / 620 + idx * 1.7) * 0.035 : 0;
+            // Record 48: hands type while he works, rest when idle
+            mesh.traverse((c) => {
+              if (/_armL$/.test(c.name || '')) c.rotation.x = e.working ? Math.sin(now / 180 + idx) * 0.35 : 0;
+              if (/_armR$/.test(c.name || '')) c.rotation.x = e.working ? -Math.sin(now / 180 + idx) * 0.35 : 0;
+            });
+          }
         });
+      }
+      // -- Record 48: thought bubbles + handshake greeting ---------------
+      function _z45bubbles() {
+        if (!_z45.layer || !_z45.three) return;
+        const THREE = _z45.three.THREE;
+        const cam = _z45.three.camera;
+        const emps = ((_z44.company || {}).employees || []);
+        const now = Date.now();
+        const v = new THREE.Vector3();
+        emps.forEach((e, idx) => {
+          const mesh = _z45.persons[idx];
+          if (!mesh) return;
+          const greetForMe = _z45.greet && _z45.greet.until > now && _z45.greet.idxs.includes(idx);
+          if (!e.working && !greetForMe) {
+            const old = _z45.bubbleEls[idx];
+            if (old) old.style.display = 'none';
+            return;
+          }
+          let b = _z45.bubbleEls[idx];
+          if (!b) {
+            b = document.createElement('button');
+            b.type = 'button';
+            b.style.cssText = 'position:absolute;transform:translate(-50%,-115%);background:#fff;color:#12324a;border:1px solid #bcd8ee;border-radius:12px;padding:2px 8px;font-size:11px;pointer-events:auto;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis;';
+            b.onclick = () => { _z45highlight(e.desk); _z44selectAgent(e.id); };
+            _z45.layer.appendChild(b);
+            _z45.bubbleEls[idx] = b;
+          }
+          let txt;
+          if (greetForMe) txt = '🤝 ' + (_z45.greet.idxs[0] === idx ? _z45.greet.text : 'تمام!') .slice(0, 44);
+          else txt = '💭 ' + (e.current_task || 'بيشتغل…').slice(0, 36);
+          if (b._t !== txt) { b.textContent = txt; b._t = txt; }
+          _z45._bv = _z45._bv || new THREE.Vector3();
+          mesh.getWorldPosition(_z45._bv);
+          _z45._bv.y += 30;
+          _z45._bv.project(cam);
+          if (_z45._bv.z > 1) { b.style.display = 'none'; return; }
+          const w = _z45.layer.clientWidth || 800, h = _z45.layer.clientHeight || 330;
+          b.style.display = '';
+          b.style.left = ((_z45._bv.x * 0.5 + 0.5) * w) + 'px';
+          b.style.top = ((-_z45._bv.y * 0.5 + 0.5) * h) + 'px';
+        });
+      }
+      function _z45greet(idxA, idxB, text) {
+        // Record 48: two agents meet → both raise their hands, hop a
+        // friendly handshake bounce, and their talk bubble shows the ask.
+        _z45.greet = { idxs: [idxA, idxB], text: String(text || ''), until: Date.now() + 5200, bases: {} };
+        [idxA, idxB].forEach((k) => {
+          const m = _z45.persons[k];
+          if (m) _z45.greet.bases[k] = m.position.y;
+        });
+      }
+      function _z45stepGreet() {
+        const g = _z45.greet;
+        if (!g) return;
+        const now = Date.now();
+        g.idxs.forEach((k) => {
+          const m = _z45.persons[k];
+          if (!m) return;
+          if (now < g.until) {
+            const base = g.bases[k] != null ? g.bases[k] : m.position.y;
+            m.position.y = base + Math.abs(Math.sin(now / 150)) * 2.0;
+            m.traverse((c) => {
+              if (/_arm[LR]$/.test(c.name || '')) c.rotation.x = -1.05;
+              if (/_head$/.test(c.name || '')) c.rotation.z = Math.sin(now / 220) * 0.12;
+            });
+          } else {
+            if (g.bases[k] != null) m.position.y = g.bases[k];
+            m.traverse((c) => {
+              if (/_arm[LR]$/.test(c.name || '')) c.rotation.x = 0;
+              if (/_head$/.test(c.name || '')) c.rotation.z = 0;
+            });
+          }
+        });
+        if (now >= g.until) _z45.greet = null;
       }
       function _z45fillVisitTargets() {
         const sel = zEl('z45-visit-target');

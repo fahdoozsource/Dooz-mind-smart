@@ -198,7 +198,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 45)
+        self.assertEqual(len(rules), 46)
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")
@@ -275,7 +275,7 @@ class TestAgentsVoiceRouter39(unittest.TestCase):
     def test_roster_20_and_dispatch(self):
         from zimil.brain.agents import AGENT_ROSTER, assign_agents
 
-        self.assertEqual(len(AGENT_ROSTER), 20)
+        self.assertEqual(len(AGENT_ROSTER), 21)  # 48: +maestro
         self.assertEqual(assign_agents("اعمل لعبة بمراحل وتحكم كويس")["specialist"]["id"], "gamedesigner")
         self.assertEqual(assign_agents("تقييم أداء الوكلاء ومساءلة المخطئ")["specialist"]["id"], "hrevaluator")
 
