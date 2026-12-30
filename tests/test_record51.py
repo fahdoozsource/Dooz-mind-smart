@@ -283,6 +283,26 @@ class TestWakeAndApk51(unittest.TestCase):
                         "بقولك يا صاحبي", "زميل"):
             self.assertFalse(check_wake_intent(no_text)["should_reply"], no_text)
 
+    def test_far_ear_secret_phrases_only(self):
+        # Record 51 tail: the FAR EAR (afar_wake) mirrors the server —
+        # only «بقولك يا زميل» / «يا زميل» (whole words) wake it; old
+        # variants wake only through the «يا زميل» inside them, and
+        # «يا زميلي» never wakes (word-boundary rule).
+        from zimil.ops.afar_wake import WakeFlow, match_wake
+
+        for ok_text in ("بقولك يا زميل", "بقول لك يا زميل", "يا زميل",
+                        "بقولك يا زميل اجمع القبطان", "رد يا زميل",
+                        "يا زميل افتح الباب"):
+            self.assertTrue(match_wake(ok_text), ok_text)
+        for no_text in ("يا زميلي", "إنت فين يا زميلي", "النهاردة الجو حلو",
+                        "بقولك يا صاحبي", "زميل", ""):
+            self.assertFalse(match_wake(no_text), no_text)
+        flow = WakeFlow(silence_end=1.5)
+        self.assertEqual(flow.feed("يا زميلي تعالا", now=100.0), [])
+        ev = flow.feed("بقولك يا زميل اجمع الفريق", now=101.0)
+        self.assertEqual(ev[0]["type"], "collecting")
+        self.assertIn("اجمع الفريق", ev[0]["buffer"])
+
     def test_apk_wake_autostart_wiring(self):
         manifest = (ROOT / "android" / "AndroidManifest.template.xml") \
             .read_text(encoding="utf-8")

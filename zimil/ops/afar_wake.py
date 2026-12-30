@@ -44,17 +44,45 @@ _ENERGY_THRESHOLD = 0.012  # RMS: anything clearly audible
 _CLIP_SECONDS = 3
 _KEEP_CLIPS = 20
 
-_WAKE_PHRASES = ("يا زميل", "رد يا زميل", "بقولك يا زميل", "بقول لك يا زميل", "يا زميل رد")
+# Record 51 (owner): the far ear accepts ONLY the two secret phrases —
+# «بقولك يا زميل» (spacing variant «بقول لك يا زميل») and «يا زميل» —
+# exactly like the server filter in zimil/voice/wake_intent.py. Old
+# variants («رد يا زميل»/«يا زميل رد») are no longer phrases of their
+# own; an utterance still wakes only through the «يا زميل» inside it.
+_WAKE_PHRASES = ("بقولك يا زميل", "بقول لك يا زميل", "يا زميل")
 
 
 def _norm(text: str) -> str:
+    # Deliberately minimal (tatweel + whitespace only): this normalized
+    # text becomes the collected command buffer, so letters of the
+    # owner's actual words must survive untouched (قهوة stays قهوة).
     return " ".join(str(text or "").replace("ـ", "").split()).strip().lower()
+
+
+def _find_wake(norm_text: str, phrase: str) -> int:
+    """Index of `phrase` as WHOLE words, else -1.
+
+    Word boundaries matter: «يا زميلي» must never wake (the «ي» right
+    after «زميل» is a letter, so the match is rejected) — same rule as
+    the server regex `(?=\\s|$)` in wake_intent.py."""
+    start = 0
+    while True:
+        idx = norm_text.find(phrase, start)
+        if idx < 0:
+            return -1
+        before = norm_text[idx - 1] if idx > 0 else ""
+        end = idx + len(phrase)
+        after = norm_text[end] if end < len(norm_text) else ""
+        if ((not before or not (before.isalnum() or before == "_"))
+                and (not after or not (after.isalnum() or after == "_"))):
+            return idx
+        start = idx + 1
 
 
 def match_wake(text: str) -> bool:
     """True when the transcript contains a ZiMiL wake call."""
     t = _norm(text)
-    return any(p in t for p in _WAKE_PHRASES)
+    return any(_find_wake(t, p) >= 0 for p in _WAKE_PHRASES)
 
 
 # Record 44 (owner strict flow): the wake call is a CONVERSATION opener.
@@ -64,8 +92,7 @@ def match_wake(text: str) -> bool:
 # the silence and answers like someone being called: «تحت أمرك يا دووز…»
 # in warm Egyptian dialect. This flow is for the owner AND all users
 # (audience=all, per the owner's standing question rule).
-WAKE_PHRASES_ORDERED = ("بقول لك يا زميل", "بقولك يا زميل", "رد يا زميل",
-                        "يا زميل رد", "يا زميل")
+WAKE_PHRASES_ORDERED = _WAKE_PHRASES
 OWNER_NAME_AR = "دووز"
 GREETING_AR = ("تحت أمرك يا دووز! اؤمرني، عايزني أعملك إيه؟ أنا جاهز على طول.. "
                "شاور بس وأنا هتشقلبلك وأمشيلك على الحيطة!")
@@ -83,9 +110,12 @@ def greeting_for(name_ar: str = "") -> str:
 
 
 def _wake_remainder(norm_text: str) -> tuple[str, str] | None:
-    """(phrase, remainder) if the text contains a wake call, else None."""
+    """(phrase, remainder) if the text contains a wake call, else None.
+
+    Longest secret phrase first («بقولك يا زميل» before the «يا زميل»
+    inside it), whole words only («يا زميلي» never matches)."""
     for phrase in WAKE_PHRASES_ORDERED:
-        idx = norm_text.find(phrase)
+        idx = _find_wake(norm_text, phrase)
         if idx >= 0:
             rest = norm_text[idx + len(phrase):].strip(" ،.:-—")
             return phrase, rest
