@@ -2596,8 +2596,22 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": True, "name": "دووز (DooZ)", "locked": True, "is_owner": True})
                     return
                 _cur = app_state.memory.get_user_name(uid)
-                self._send_json({"ok": True, "name": _cur, "locked": bool(_cur),
+                self._send_json({"ok": True, "name": _cur, "locked": False,
                                  "is_owner": False})
+                return
+
+            # Record 47: linked family devices (owner account hub) —
+            # list mine; the target phone also sees codes minted for its IP.
+            if path == "/api/devices":
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تشوف أجهزتك المربوطة."}, 401)
+                    return
+                from zimil.ops import device_link as _dl
+                _my_ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() \
+                    or (self.client_address[0] if self.client_address else "")
+                self._send_json({"ok": True, "devices": _dl.list_devices(uid),
+                                 "pending_for_my_ip": _dl.pending_for_ip(_my_ip),
+                                 "code_ttl_sec": _dl.CODE_TTL_SEC})
                 return
 
             if path == "/api/voice/profile":
@@ -3149,7 +3163,23 @@ def make_handler(app_state: DoozAppState):
                 ms_tg = int((time.time() - t0_tg) * 1000)
                 src_tg = str(res_tg.get("source") or res_tg.get("model") or "local").split(":")[0]
                 record_provider_call(app_state.memory.db_path, src_tg, ok=True, latency_ms=ms_tg)
+                # Record 47 (owner: "why no visible thinking/steps like on
+                # the server?"): the router already emits step payloads —
+                # Telegram now shows them to the owner too.
+                _steps_tg = res_tg.get("steps") or []
+                _steps_txt = ""
+                if tg_is_owner and isinstance(_steps_tg, list) and _steps_tg:
+                    _titles: list[str] = []
+                    for _st in _steps_tg:
+                        if isinstance(_st, dict):
+                            _t = str(_st.get("title") or _st.get("detail") or "").strip()
+                            if _t and _t not in _titles:
+                                _titles.append(_t)
+                    if _titles:
+                        _steps_txt = "🧠 خطوات تفكيري:\n" + "\n".join(f"• {t}" for t in _titles[:6]) + "\n\n"
                 reply_tg = format_turn_reply(txt_tg, str(res_tg.get("reply") or ""), turn_index=turn_idx, seed=bkey)
+                if _steps_txt:
+                    reply_tg = (_steps_txt + reply_tg)[:3800]
                 reply_tg = enforce_public_privacy(reply_tg, is_owner=tg_is_owner)[:3800]
                 save_turn(app_state.memory.db_path, chat_id_tg, "user", txt_tg)
                 save_turn(app_state.memory.db_path, chat_id_tg, "assistant", reply_tg)
@@ -3172,7 +3202,7 @@ def make_handler(app_state: DoozAppState):
                             text=reply_tg,
                             model_id=str(cfg_tts.get("tts_model") or "").strip() or None,
                             voice=str(cfg_tts.get("tts_voice") or "").strip() or None,
-                            style_key=str(cfg_tts.get("tts_style") or "msa_modern").strip(),
+                            style_key=str(cfg_tts.get("tts_style") or "zimil_voice").strip(),
                         )
                         if audio_tg:
                             sent_voice_tg = send_telegram_voice_bytes(
@@ -3881,6 +3911,36 @@ def make_handler(app_state: DoozAppState):
                 if handle_company_post(self, path, body, is_owner=is_owner):
                     return
 
+            # Record 47: family-device linking — mint a rotating code for
+            # a target IP, confirm it on that device, unlink anytime.
+            if path in ("/api/devices/link-code", "/api/devices/confirm",
+                        "/api/devices/unlink", "/api/devices/ping"):
+                from zimil.ops import device_link as _dl
+                if path == "/api/devices/confirm":
+                    _res = _dl.confirm_link(str(body.get("code") or ""),
+                                            device_name=str(body.get("device_name") or ""),
+                                            platform=str(body.get("platform") or ""))
+                    self._send_json({"ok": bool(_res.get("ok")), **_res},
+                                    200 if _res.get("ok") else 400)
+                    return
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تربط أجهزة بحسابك."}, 401)
+                    return
+                if path == "/api/devices/link-code":
+                    _res = _dl.request_link_code(uid, str(body.get("ip") or ""),
+                                                 label_ar=str(body.get("label_ar") or ""))
+                    self._send_json({"ok": bool(_res.get("ok")), **_res},
+                                    200 if _res.get("ok") else 400)
+                    return
+                if path == "/api/devices/unlink":
+                    _res = _dl.unlink_device(uid, str(body.get("device_id") or ""))
+                    self._send_json({"ok": bool(_res.get("ok")), **_res},
+                                    200 if _res.get("ok") else 404)
+                    return
+                _ok = _dl.touch_device(str(body.get("device_id") or ""))
+                self._send_json({"ok": bool(_ok)}, 200 if _ok else 404)
+                return
+
             if path == "/api/profile/name":
                 # Record 46: save MY name once — locked afterwards so it
                 # can't be casually edited or confused with anyone else's.
@@ -3895,22 +3955,21 @@ def make_handler(app_state: DoozAppState):
                     return
                 if is_owner and _target != uid:
                     _ok = app_state.memory.set_user_name(_target, _name)
-                    self._send_json({"ok": bool(_ok), "name": _name, "locked": bool(_ok),
-                                     "report_ar": f"✅ اتحفظ اسم المستخدم {_target} عند زميل: «{_name}» — ثابت ومقفل." if _ok else "ما قدرتش أحفظ الاسم."})
+                    self._send_json({"ok": bool(_ok), "name": _name, "locked": False,
+                                     "report_ar": f"✅ اتحفظ اسم المستخدم {_target} عند زميل: «{_name}»." if _ok else "ما قدرتش أحفظ الاسم."})
                     return
                 if is_owner:
                     self._send_json({"ok": True, "name": "دووز (DooZ)", "locked": True,
                                      "report_ar": "اسمك يا دووز محفوظ وثابت عند زميل دايمًا: «دووز»."})
                     return
-                _existing = app_state.memory.get_user_name(uid)
-                if _existing:
-                    self._send_json({"ok": False, "locked": True, "name": _existing,
-                                     "error_ar": f"اسمك محفوظ أصلًا عند زميل: «{_existing}» — ومقفل عشان ما يتلخبطش باسم حد تاني. التغيير بطلب من المالك بس."}, 409)
-                    return
+                # Record 47 (owner correction): the name stays EDITABLE
+                # normally — he can change it anytime from the same place;
+                # ZiMiL simply always uses the latest saved name for THIS
+                # account only (never confused with anyone else's).
                 _ok = app_state.memory.set_user_name(uid, _name)
                 self._send_json({"ok": bool(_ok), "name": _name if _ok else "",
-                                 "locked": bool(_ok),
-                                 "report_ar": f"✅ اتحفظ اسمك عند زميل: «{_name}» — هناديك بيه على طول، وهو ثابت عندنا ومش هيتغير بالغلط." if _ok else "ما قدرتش أحفظ الاسم دلوقتي."})
+                                 "locked": False,
+                                 "report_ar": f"✅ اتحفظ اسمك عند زميل: «{_name}» — هناديك بيه على طول، وتقدر تعدّله في أي وقت من نفس المكان." if _ok else "ما قدرتش أحفظ الاسم دلوقتي."})
                 return
 
             if path == "/api/reply-style":
@@ -4727,7 +4786,7 @@ def make_handler(app_state: DoozAppState):
                 cfg = app_state.runtime_cfg.get()
                 tts_model = str(body.get("model") or cfg.get("tts_model") or config.DEFAULT_TTS_MODELS[0]["id"]).strip()
                 tts_voice = str(body.get("voice") or cfg.get("tts_voice") or config.DEFAULT_TTS_VOICES[0]["id"]).strip()
-                tts_style = str(body.get("style") or cfg.get("tts_style") or "msa_modern").strip()
+                tts_style = str(body.get("style") or cfg.get("tts_style") or "zimil_voice").strip()
                 try:
                     audio_bytes, mime, meta = synthesize_tts_gemini(text=text, model_id=tts_model, voice=tts_voice, style_key=tts_style)
                     self._send_bytes(

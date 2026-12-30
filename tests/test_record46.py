@@ -32,7 +32,7 @@ class TestCompany3dV246(unittest.TestCase):
         script = company3d.office_script(emps, design={
             "spacing": 1.0, "plants": True, "meeting_seats": 8, "rest": True})
         for needle in ("meettab", "meetseat0", "meetseat7", "restsofa",
-                       "restseat0", "e00_person", "e00_trophy", "plant0"):
+                       "restseat0", "e00_body", "e00_head", "a00_body", "e00_trophy", "plant0"):
             self.assertIn(needle, script)
         # unpromoted employee has no trophy decor
         self.assertNotIn("e01_trophy", script)
