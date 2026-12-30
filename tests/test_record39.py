@@ -71,9 +71,9 @@ class TestRegistryGates39(unittest.TestCase):
         register_builtin_tools(reg)
         return reg
 
-    def test_tools_57_and_new_present(self):
+    def test_tools_58_and_new_present(self):  # 50: +project_preview
         reg = self._registry()
-        self.assertEqual(len(reg._tools), 57)
+        self.assertEqual(len(reg._tools), 58)
         for name in ("knowledge_lookup", "router_admin", "sandbox_profiles", "sandbox_credential_request"):
             self.assertIn(name, reg._tools)
 
@@ -198,7 +198,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 47)  # 49: +learning seed
+        self.assertEqual(len(rules), 48)  # 50: +orthography seed  # 49: +learning seed
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")

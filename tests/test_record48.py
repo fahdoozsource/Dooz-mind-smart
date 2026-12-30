@@ -255,7 +255,7 @@ class TestVoicesAndSeeds48(unittest.TestCase):
             st = RulesStore(Path(td) / "x.db")
             st.ensure_defaults()
             titles = [r["title"] for r in st.list_rules()]
-            self.assertEqual(len(titles), 47)  # 49: +learning seed
+            self.assertEqual(len(titles), 48)  # 50: +orthography seed  # 49: +learning seed
             self.assertTrue(any("الحفاظ بدقة على تصميم زميل" in t for t in titles))
             self.assertTrue(any("تناغم الـ٤٦ وكيلًا" in t for t in titles))
 

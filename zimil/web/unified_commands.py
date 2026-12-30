@@ -390,6 +390,108 @@ def _company_gather_intent(s: str, *, channel: str, is_owner: bool,
             "reply": f"🎭 تمام — {_verb} {names_ar} في {dest_ar} دلوقتي. شوفهم بيتحركوا وبيسلّموا على بعض في شاشة الشركة."}
 
 
+def _knowledge_only_intent(s: str, *, db_path: Path, channel: str) -> dict[str, Any] | None:
+    """Record 50 (owner vision): answer from ZiMiL's OWN verified memory
+    only — «من ذاكرتك»، «بدون نموذج»، «ايه اللي عندك عن...». The more
+    verified data ZiMiL holds, the more it answers by itself."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    triggers = ("من ذاكرتك", "ذاكرتك بتقول", "ذاكرتك تقول", "بدون نموذج",
+                "من غير نموذج", "ايه اللي عندك عن", "ايه اللي عندك حول")
+    hit = next((tr for tr in triggers if tr in t), None)
+    if not hit:
+        return None
+    topic = t
+    m = _re.search(r"(?:عن|حول)\s+(.+)$", t)
+    if m:
+        topic = m.group(1).strip()
+    topic = _re.sub(r"\s*(؟|\?)\s*$", "", topic).strip() or str(s or "").strip()
+    try:
+        from zimil.brain.knowledge_brain import answer_from_knowledge
+        from zimil.memory.router_memory import MemoryStore
+
+        mem = MemoryStore(db_path=db_path)
+        ans = answer_from_knowledge(topic, mem)
+    except Exception:
+        ans = None
+    if ans:
+        return {"command": "knowledge_only", "channel": channel,
+                "from_memory_only": True, "score": ans.get("score"),
+                "lesson_id": ans.get("lesson_id"), "reply": ans["answer_ar"]}
+    return {"command": "knowledge_only", "channel": channel, "from_memory_only": True,
+            "reply": ("📚 ذاكرتي الموثّقة لسه مفيهاش جواب مؤكد كامل عن ده — مش هخترع. "
+                      "قولي «ابحث واتعلّم عن الموضوع» وأنا أجيبه من مصدر موثوق وأحفظه، "
+                      "وبعد كده هيبقى عندي في ذاكرتي وأرد بيه لوحدي من غير نموذج.")}
+
+
+def _company_match_names(t_norm: str) -> list[tuple[str, str]]:
+    """(person_name, agent_id) pairs whose name appears in normalized text."""
+    try:
+        from zimil.ops.harmony import pairs as _pairs
+
+        ps = _pairs()
+    except Exception:
+        return []
+    out: list[tuple[str, str]] = []
+    for pr in ps:
+        pname = _normalize_ar(str(pr.get("primary_name") or ""))
+        aname = _normalize_ar(str(pr.get("assistant_name") or ""))
+        toks = [w for w in pname.split() if len(w) >= 4 and w != "مساعد"]
+        if pname and pname in t_norm or any(w in t_norm for w in toks):
+            out.append((str(pr.get("primary_name") or pr.get("primary_id")),
+                        str(pr.get("primary_id") or "")))
+        elif aname and aname in t_norm:
+            out.append((str(pr.get("assistant_name")),
+                        str(pr.get("assistant_id") or "")))
+    return out
+
+
+def _company_seat_intent(s: str, *, channel: str, is_owner: bool,
+                         voice_verified: bool | None) -> dict[str, Any] | None:
+    """Record 50 (owner): edit the live company by voice/chat — hide a
+    seat («شيل مكتب X من الشركة») or bring it back («رجّع X لمكتبه»).
+    Runtime seat control only: roster/knowledge untouched (said plainly)."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    if not t:
+        return None
+    hide = bool(_re.search(r"شيل|اخفي|ابعد|اقفل", t)) and bool(_re.search(r"مكتب|الشركه|كرسي|من الشركه", t))
+    show = bool(_re.search(r"رجع|اظهر|افتح", t)) and bool(_re.search(r"مكتب|الشركه|كرسي|مكان", t))
+    if not (hide or show):
+        return None
+    if not is_owner:
+        return {"command": "company_seat", "channel": channel,
+                "reply": "🔒 تعديل مقاعد الشركة الحي للمالك بس — سجّل بحساب المالك وقولي مين أشيله ومين أرجّعه."}
+    if voice_verified is False:
+        return {"command": "company_seat", "channel": channel,
+                "reply": "⛔ الصوت مش صوت المالك الموثّق — ما عدّلتش حاجة في الشركة. كلّمني بنفسك أو اكتب من حساب المالك."}
+    matched = _company_match_names(t)
+    if not matched:
+        return None
+    from zimil.ops.company import set_agent_hidden
+
+    done: list[str] = []
+    for name_ar, aid in matched:
+        if not aid:
+            continue
+        res = set_agent_hidden(aid, bool(hide))
+        if res.get("ok"):
+            done.append(f"«{name_ar}»")
+    if not done:
+        return {"command": "company_seat", "channel": channel,
+                "reply": "ما عرفتش أحدد المكتب المقصود — قولّي اسمه الكامل وأنا أعدّله فورًا."}
+    names_ar = "، ".join(done)
+    if hide:
+        reply = (f"✅ شيلت {names_ar} من أرضية الشركة مؤقتًا — المكتب اتقفل، لكن الوكيل وذاكرته وقواعده موجودين زي ما هم. "
+                 "قول «رجّعهم مكاتبهم» أو «رجّع <الاسم>» في أي وقت يرجع فورًا. (إضافة/حذف مكتب جديد كليًا محتاجة تعديل كود ونشر — قولّي وأنا أجهّزه.)")
+    else:
+        reply = f"✅ رجّعت {names_ar} لمكاتبهم في الشركة — موجودين دلوقتي على الأرضية الحية."
+    return {"command": "company_seat", "channel": channel,
+            "action": "hidden" if hide else "shown", "agents": done, "reply": reply}
+
+
 def handle_unified_command(
     text: str,
     *,
@@ -414,6 +516,15 @@ def handle_unified_command(
                                  voice_verified=voice_verified)
     if _cg is not None:
         return _cg
+
+    # Record 50: live company seat edits + answer-from-own-memory.
+    _seat = _company_seat_intent(s, channel=channel, is_owner=is_owner,
+                                 voice_verified=voice_verified)
+    if _seat is not None:
+        return _seat
+    _kb = _knowledge_only_intent(s, db_path=db_path, channel=channel)
+    if _kb is not None:
+        return _kb
 
     # Guest / lent-phone restriction mode (the owner record 17): owner turns it on
     # or off from ANY of his channels (Telegram owner chat = remote control);

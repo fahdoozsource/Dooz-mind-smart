@@ -211,7 +211,7 @@ class TestSeeds46(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
-            self.assertEqual(store.ensure_defaults(), 47)  # 49: +learning seed
+            self.assertEqual(store.ensure_defaults(), 48)  # 50: +orthography seed  # 49: +learning seed
             titles = " ".join(r["title"] for r in store.list_rules())
             self.assertIn("تناغم الـ٤٦ وكيلًا", titles)
 

@@ -36,7 +36,7 @@ class TestRefinedSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_split_triple_and_privacy(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 47)  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 48)  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         by_title = {str(r.get("title") or ""): r for r in self.rules.list_rules()}
         a1 = by_title["قاعدة صارمة: مراجعة ثلاثية عند تعديل زميل لنفسه (للمالك فقط)"]
@@ -188,7 +188,7 @@ class TestBuiltinTools32g(unittest.TestCase):
         for expected in ("create_office_document", "lecture_to_questions",
                          "generate_image", "generate_video", "github_branch_write", "sandbox_verify"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 57)  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
+        self.assertEqual(len(names), 58)  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
 
     def test_lecture_to_questions(self) -> None:
         text = (

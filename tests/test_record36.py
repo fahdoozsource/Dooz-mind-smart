@@ -231,7 +231,7 @@ class TestMediaCapsAndFirecrawl36(unittest.TestCase):
 
         reg = ToolRegistry(); register_builtin_tools(reg)
         names = [(x.get("name") if isinstance(x, dict) else x.name) for x in reg.list_tools()]
-        self.assertEqual(len(names), 57)  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 58)  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
         self.assertIn("firecrawl_scrape", names)
 
 
@@ -241,7 +241,7 @@ class TestWiringAndSweep36(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 47)  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 48)  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("فرعاً معزولاً" in t for t in titles))  # 38: rule 17 replaced by branch model
 

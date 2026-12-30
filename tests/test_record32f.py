@@ -53,7 +53,7 @@ class TestNewStrictRules(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_with_new_rules(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 47)  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 48)  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)  # idempotent
         titles = " || ".join(str(r.get("title") or "") for r in self.rules.list_rules())
         self.assertIn("فحص التعريفات المكررة", titles)

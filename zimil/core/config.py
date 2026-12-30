@@ -208,6 +208,24 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "أقوى موديل كود مجاني عبر OpenRouter (:free) — بديل قوي لأي نموذج كود مدفوع",
     },
+    # Record 50 (owner): Alibaba Qwen running LOCALLY via Ollama — free
+    # forever on your own machine, no key, no internet once downloaded.
+    # Needs Ollama running and reachable (OLLAMA_BASE_URL); on a phone
+    # Termux it is typically too heavy — on a computer it shines.
+    {
+        "id": "ollama/qwen2.5:3b",
+        "provider": "ollama",
+        "label": "Qwen 2.5 3B محلي (Ollama)",
+        "tier": "balanced",
+        "description": "Qwen علي بابا المحلي الخفيف عبر Ollama — مجاني للأبد على جهازك ومن غير نت (لو Ollama شغال محليًا)",
+    },
+    {
+        "id": "ollama/qwen2.5:7b",
+        "provider": "ollama",
+        "label": "Qwen 2.5 7B محلي (Ollama)",
+        "tier": "deep",
+        "description": "Qwen علي بابا المحلي الأقوى عبر Ollama — خصوصية كاملة وعمل أوفلاين على كمبيوترك",
+    },
     {
         "id": "deepseek/deepseek-reasoner:free",
         "provider": "openrouter",

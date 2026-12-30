@@ -151,8 +151,8 @@ class TestBridgeModes49(unittest.TestCase):
     def test_three_honest_modes(self):
         from zimil.ops.device_link import BRIDGE_MODES_AR
 
-        self.assertEqual(set(BRIDGE_MODES_AR),
-                         {"same_wifi", "any_network", "nearby_offline"})
+        self.assertTrue({"same_wifi", "any_network", "nearby_offline",
+                        "bluetooth", "wifi_direct"} <= set(BRIDGE_MODES_AR))  # 50: +bluetooth/wifi_direct
         for txt in BRIDGE_MODES_AR.values():
             self.assertGreater(len(txt), 40)
 
@@ -247,7 +247,7 @@ class TestLearningSeedAndHarmonyUpgrade49(unittest.TestCase):
             harmony = [t for t in titles if "تناغم الـ" in t]
             self.assertEqual(len(harmony), 1)  # upgraded in place, never duplicated
             self.assertIn("تناغم الـ٤٦ وكيلًا", harmony[0])
-            self.assertEqual(len(titles), 47)
+            self.assertEqual(len(titles), 48)  # 50: +orthography seed
             self.assertTrue(any("كل مشكلة وحلّها" in t for t in titles))
 
 

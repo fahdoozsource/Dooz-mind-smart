@@ -1467,6 +1467,26 @@ def extract_youtube_transcript(url: str, lang: str = "ar,en", max_chars: int = 8
         }
 
 
+def _tool_project_preview(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 50 (owner): when ZiMiL builds a website/app/game, the work
+    first lands as a live PREVIEW the person can open, interact with
+    and request edits on — before anything is final."""
+    from zimil.ops import projects as _projects
+
+    res = _projects.create_preview(
+        str(args.get("title_ar") or "مشروع جديد"),
+        str(args.get("kind") or "site"),
+        str(args.get("html") or ""),
+        str(getattr(_ctx, "user_id", "owner") or "owner"))
+    if not res.get("ok"):
+        return {"ok": False, "error": res.get("error_ar") or "ما قدرتش أحفظ المعاينة."}
+    proj = res["project"]
+    return {"ok": True, "project_id": proj["id"], "status": proj["status"],
+            "note_ar": (f"✅ المعاينة جاهزة في قسم «معاينة المشاريع» ({proj['title_ar']}) — "
+                        "افتحها وجرّبها وتفاعل معاها (الشكل والتنقل والأداء)، "
+                        "ولو عايز تعديلات قولي قبل الاعتماد النهائي وهعدّلها في نفس المعاينة.")}
+
+
 def _tool_youtube_transcript(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     return extract_youtube_transcript(
         str(args.get("url") or "").strip(),
@@ -2741,6 +2761,15 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="read_only",
             parameters={"url": "رابط YouTube", "lang": "ar,en (اختياري)"},
             handler=_tool_youtube_transcript,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="project_preview",
+            description="حفظ معاينة حية (HTML كامل) لأي موقع أو تطبيق أو لعبة بنيتها — المستخدم يشوفها ويتفاعل معاها ويطلب تعديلات قبل الاعتماد النهائي. استخدمها دايمًا قبل ما تعلن إن الشغل جاهز.",
+            permission="workspace_write",
+            parameters={"title_ar": "اسم المشروع بالعربي", "kind": "site / app / game (اختياري)", "html": "كود HTML الكامل للمعاينة"},
+            handler=_tool_project_preview,
         )
     )
     registry.register(

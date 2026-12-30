@@ -2466,6 +2466,30 @@ def make_handler(app_state: DoozAppState):
                                  "unread_count": _ucount()})
                 return
 
+            if path == "/api/projects" or path == "/api/projects/one":
+                # Record 50: list previews (owner: all; user: own) / fetch one.
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول."}, 401)
+                    return
+                from zimil.ops import projects as _projects2
+
+                if path == "/api/projects":
+                    self._send_json({"ok": True, "projects": _projects2.list_projects(
+                        uid, all_=bool(is_owner))})
+                    return
+                from urllib.parse import parse_qs as _pqs3, urlparse as _uparse3
+
+                _q3 = _pqs3(_uparse3(self.path).query or "")
+                _got3 = _projects2.get_project(str((_q3.get("id") or [""])[0]))
+                if not _got3.get("ok"):
+                    self._send_json({"ok": False, "error_ar": "المعاينة دي مش موجودة."}, 404)
+                    return
+                if not _projects2.can_access(_got3["project"], uid, is_owner):
+                    self._send_json({"ok": False, "error_ar": "المعاينة دي مش بتاعتك."}, 403)
+                    return
+                self._send_json({"ok": True, "project": _got3["project"], "html": _got3["html"]})
+                return
+
             if path == "/api/practice/history":
                 self._send_json({"ok": True, "platforms": PRACTICE_PLATFORMS, "items": app_state.suite.list_practice(25)})
                 return
@@ -3901,7 +3925,59 @@ def make_handler(app_state: DoozAppState):
                     return
                 from zimil.ops.design_audit import audit_design as _daudit
 
-                self._send_json({"ok": True, "design_audit": _daudit()})
+                _shots_dir = None
+                if body.get("capture"):
+                    # Record 50: photograph the running UI first (needs
+                    # Chromium on the device; honest skip otherwise).
+                    from zimil.core.config import DATA_DIR as _DD
+                    from zimil.ops.design_shots import capture_screenshots as _capshots
+
+                    _shots_dir = _DD / "design_shots"
+                    _port = 0
+                    try:
+                        _port = int(self.server.server_address[1])
+                    except Exception:
+                        _port = 0
+                    _base = str(body.get("base_url") or
+                                (f"http://127.0.0.1:{_port}/" if _port else "http://127.0.0.1:8765/"))
+                    _capshots(_base, _shots_dir)
+                else:
+                    from zimil.core.config import DATA_DIR as _DD2
+
+                    _existing = _DD2 / "design_shots"
+                    _shots_dir = _existing if _existing.exists() else None
+                self._send_json({"ok": True, "design_audit": _daudit(shots_dir=_shots_dir)})
+                return
+
+            if path in ("/api/projects/preview", "/api/projects/approve", "/api/projects/revise"):
+                # Record 50: project previews — interact before final approval.
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تعمل أو تشوف معاينة."}, 401)
+                    return
+                from zimil.ops import projects as _projects
+
+                if path == "/api/projects/preview":
+                    _created = _projects.create_preview(
+                        str(body.get("title_ar") or "مشروع بدون اسم"),
+                        str(body.get("kind") or "site"),
+                        str(body.get("html") or ""), uid)
+                    self._send_json({"ok": bool(_created.get("ok")), **_created},
+                                    200 if _created.get("ok") else 400)
+                    return
+                _pid = str(body.get("id") or "")
+                _got = _projects.get_project(_pid)
+                if not _got.get("ok"):
+                    self._send_json({"ok": False, "error_ar": "المعاينة دي مش موجودة."}, 404)
+                    return
+                if not _projects.can_access(_got["project"], uid, is_owner):
+                    self._send_json({"ok": False, "error_ar": "المعاينة دي مش بتاعتك."}, 403)
+                    return
+                if path == "/api/projects/approve":
+                    _done = _projects.approve_project(_pid)
+                else:
+                    _done = _projects.revise_project(_pid, str(body.get("html") or ""))
+                self._send_json({"ok": bool(_done.get("ok")), **_done},
+                                200 if _done.get("ok") else 400)
                 return
 
             if path == "/api/training/run":

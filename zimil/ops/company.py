@@ -26,6 +26,7 @@ from zimil.core.config import DATA_DIR
 
 _PERF_FILE = DATA_DIR / "company_perf.json"
 _REQ_FILE = DATA_DIR / "company_requests.json"
+_HIDDEN_FILE = DATA_DIR / "company_hidden.json"  # Record 50: runtime seat hide/show
 _COMMS_FILE = DATA_DIR / "company_comms.json"
 PENALTY_DURATION_SEC = 48 * 3600  # Record 48: a penalty lives 48h by default
 _LOCK = threading.Lock()
@@ -336,8 +337,11 @@ class Company:
     def snapshot(self) -> dict[str, Any]:
         with _LOCK:
             perf_data = _read(self._path)
+        _hidden = _hidden_offices()  # Record 50: owner-hidden seats (runtime)
         employees: list[dict[str, Any]] = []
         for idx, agent in enumerate(self._roster()):
+            if agent["id"] in _hidden:
+                continue
             aid = agent["id"]
             perf = perf_data.get(aid) or {}
             score = self._score(perf)
@@ -368,10 +372,41 @@ class Company:
             })
         working = sum(1 for e in employees if e["working"])
         return {"ok": True, "total": len(employees), "working_now": working,
+                "hidden_offices": sorted(_hidden),
                 "employees": employees}
 
 
 _DEFAULT = Company()
+
+
+def _hidden_offices() -> set[str]:
+    """Record 50: seats the owner hid at runtime (agent + memory intact)."""
+    try:
+        data = _read(_HIDDEN_FILE)
+        return {str(x) for x in (data.get("hidden") or [])}
+    except Exception:
+        return set()
+
+
+def set_agent_hidden(agent_id: str, hidden: bool) -> dict[str, Any]:
+    """Record 50 (owner): hide/show an agent's seat in the live company
+    at runtime — add/remove from the floor without touching roster,
+    memory or knowledge. Full roster add/remove stays a code+deploy
+    step (honest boundary, said in the reply)."""
+    aid = str(agent_id or "").strip()
+    try:
+        roster_ids = {a["id"] for a in _DEFAULT._roster()}
+    except Exception:
+        roster_ids = set()
+    if aid not in roster_ids:
+        return {"ok": False, "error_ar": "الوكيل ده مش موجود في مكاتب الشركة."}
+    hid = _hidden_offices()
+    if hidden:
+        hid.add(aid)
+    else:
+        hid.discard(aid)
+    _write(_HIDDEN_FILE, {"hidden": sorted(hid)})
+    return {"ok": True, "agent_id": aid, "hidden": bool(hidden)}
 
 
 def snapshot() -> dict[str, Any]:

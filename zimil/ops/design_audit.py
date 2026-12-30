@@ -41,7 +41,8 @@ def _round(name_ar: str, issues: list[str], warnings: list[str]) -> dict[str, An
     return {"name_ar": name_ar, "score": score, "issues": issues, "warnings": warnings}
 
 
-def audit_design(ui_dir: Path | str | None = None) -> dict[str, Any]:
+def audit_design(ui_dir: Path | str | None = None,
+                 shots_dir: Path | str | None = None) -> dict[str, Any]:
     """Run the five design-audit rounds over the UI files and return a
     full Arabic report (scores per round + concrete findings)."""
     base = _ui_dir(ui_dir)
@@ -152,14 +153,33 @@ def audit_design(ui_dir: Path | str | None = None) -> dict[str, Any]:
         return "\n".join(bits)
 
     total_issues = sum(len(r["issues"]) for r in rounds)
+    # Record 50: real screenshot captures (when the device has Chromium).
+    shots_info: dict[str, Any] | None = None
+    _shots_lines: list[str] = []
+    if shots_dir is not None:
+        try:
+            from zimil.ops.design_shots import shot_inventory
+
+            shots_info = shot_inventory(shots_dir)
+            if shots_info["count"]:
+                _shots_lines.append(f"📸 لقطات حقيقية مفحوصة: {shots_info['count']}")
+                for _sh in shots_info["shots"]:
+                    _shots_lines.append(
+                        f"  • {_sh['name']}: {_sh['width']}x{_sh['height']} بكسل ({_sh['size_bytes'] // 1024} KB)")
+            else:
+                _shots_lines.append("📸 مفيش لقطات محفوظة بعد — شغّل التصوير من مراجعة التصميم على جهاز فيه كروم.")
+        except Exception:
+            shots_info = None
     report_ar = "\n".join([
         f"📐 تقرير مراجع التصميم (خمس جولات) — التقييم العام: {overall}/100 — {verdict}",
         *[ _fmt(r) for r in rounds ],
+        *(_shots_lines),
         f"• الخلاصة: {total_issues} مشكلة مؤكدة محتاجة إصلاح، والملاحظات التحذيرية دي للعين البشرية أولًا.",
         "• الإصلاحات المقترحة بتعرض عليك قبل أي تعديل — قاعدة حفظ التصميم بدقة فوق الكل، وتصميم الموبايل وتصميم الكمبيوتر كلٌّ في مكانه.",
-        "• ملحوظة صدق: الفحص ده بنيوي على ملفات الواجهة (مقاسات وربط ونصوص وسلامة)؛ مراجعة السكرين شوت البصرية الحقيقية على الجهاز مرحلة لاحقة.",
+        "• ملحوظة صدق: الفحص بنيوي على ملفات الواجهة (مقاسات وربط ونصوص وسلامة) + أبعاد اللقطات الحقيقية لو اتاخدت؛ التحليل البصري العميق كعين بشر مبني على اللقطات دي وبيتطور بعدها.",
     ])
     return {"ok": True, "reviewer_ar": "مراجع التصميم", "overall_score": overall,
             "verdict_ar": verdict, "rounds": rounds,
             "index_lines": lines, "js_files": [n for n, _ in js_sizes],
+            "screenshots": shots_info,
             "report_ar": report_ar, "at": time.time()}

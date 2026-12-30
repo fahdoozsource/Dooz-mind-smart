@@ -3895,6 +3895,21 @@
         strip.style.display = 'flex';
         zEl('zgh-repo-lbl').textContent = '🐙 ' + repo;
         zEl('zgh-branch-lbl').textContent = branch || 'main';
+        // Record 50 (owner): one-tap GitHub shortcuts for this chat's repo.
+        const _ghBase = 'https://github.com/' + repo;
+        let _zghSc = zEl('zgh-shortcuts');
+        if (!_zghSc) {
+          _zghSc = document.createElement('span');
+          _zghSc.id = 'zgh-shortcuts';
+          _zghSc.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;';
+          strip.appendChild(_zghSc);
+        }
+        _zghSc.innerHTML =
+          '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/pulls">🔀 الـPRs</a>'
+          + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/releases">🚀 الإصدارات</a>'
+          + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/actions">🤖 الـCI</a>'
+          + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/commits/' + encodeURIComponent(branch || 'main') + '">📜 الكوميتات</a>'
+          + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/issues">🐞 المشاكل</a>';
         try {
           const d = await (await fetch(`/api/github/diff?repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`)).json();
           if (!d.ok) return;
@@ -3912,6 +3927,25 @@
       }
       setTimeout(refreshGhStrip, 2000);
       setInterval(refreshGhStrip, 45000);
+
+      // Record 50 (owner): Krombo's unread reports announce themselves —
+      // the toast repeats whenever the unread count changes, until seen.
+      let _z50KromboSeen = null;
+      async function _z50checkKrombo() {
+        try {
+          if (typeof state === 'undefined' || !state.isOwner) return;
+          const d = await (await fetch('/api/training/weekly-reports?unread=1')).json();
+          if (!d.ok) return;
+          const n = d.unread_count || 0;
+          const prev = _z50KromboSeen;
+          _z50KromboSeen = n;
+          if (n > 0 && prev !== n) {
+            zToast('🕵️ عندك ' + n + ' تقرير من المفتّش كرومبو لسه ما شفتوش — افتح قسم التدريب، وبعد ما تقراه علّمه «متشاف».');
+          }
+        } catch (_) {}
+      }
+      setTimeout(_z50checkKrombo, 3500);
+      setInterval(_z50checkKrombo, 120000);
 
       // Render any <<NEED_TOOL>>{...}<</NEED_TOOL>> inline free-tool approval cards automatically!
       function upgradeNeedToolCards() {
@@ -4393,6 +4427,13 @@
           + '<div id="z47-dev-pending" class="small-muted" style="margin-top:6px;"></div>'
           + '<div id="z47-dev-list" style="margin-top:6px;">جاري تحميل الأجهزة…</div></div>';
         card.appendChild(box);
+        // Record 50: project previews — see it, interact, revise, THEN approve final.
+        const pvBox = document.createElement('div');
+        pvBox.innerHTML = '<strong>🖥️ معاينة المشاريع</strong> <span class="small-muted">— أي موقع أو تطبيق أو لعبة بيبنيها زميل تظهر هنا معاينة حية قبل الاعتماد النهائي: شوفها، جرّبها، اطلب تعديلات، وبعدين اعتمدها.</span>'
+          + '<div style="display:flex;gap:6px;margin-top:6px;"><button id="z50-pv-refresh" type="button" class="btn-secondary">🔄 حدّث القائمة</button></div>'
+          + '<div id="z50-pv-list" class="small-muted" style="margin-top:6px;">جاري تحميل المعاينات…</div>'
+          + '<div id="z50-pv-view" style="margin-top:8px;"></div>';
+        card.appendChild(pvBox);
         const askBtn = zEl('z47-ask-btn');
         if (askBtn) askBtn.onclick = async () => {
           const fromId = (zEl('z47-from') || {}).value || '';
@@ -4426,6 +4467,81 @@
         if (voiceBtn) voiceBtn.onclick = () => _z47voiceCommand();
         const wakeBtn = zEl('z47-wake-btn');
         if (wakeBtn) wakeBtn.onclick = () => _z47wakeToggle();
+        async function _z50pvLoad() {
+          const list = zEl('z50-pv-list'); if (!list) return;
+          try {
+            const d = await (await fetch('/api/projects')).json();
+            if (!d.ok) { list.textContent = d.error || 'ما قدرتش أحمّل المعاينات.'; return; }
+            if (!(d.projects || []).length) {
+              list.innerHTML = 'لسه مفيش معاينات — أول ما زميل يبني موقع أو تطبيق أو لعبة هتظهر هنا قبل الاعتماد النهائي.';
+              return;
+            }
+            list.innerHTML = '';
+            (d.projects || []).forEach((p) => {
+              const b = document.createElement('button');
+              b.type = 'button'; b.className = 'btn-secondary';
+              b.style.cssText = 'margin:2px;';
+              b.textContent = (p.status === 'approved' ? '✅ ' : '👀 ') + p.title_ar + ' (نسخة ' + (p.version || 1) + ')';
+              b.onclick = () => _z50pvOpen(p.id);
+              list.appendChild(b);
+            });
+          } catch (_) { list.textContent = 'ما قدرتش أحمّل المعاينات دلوقتي.'; }
+        }
+        async function _z50pvOpen(id) {
+          const view = zEl('z50-pv-view'); if (!view) return;
+          try {
+            const d = await (await fetch('/api/projects/one?id=' + encodeURIComponent(id))).json();
+            if (!d.ok) { zToast(d.error_ar || 'ما قدرتش أفتح المعاينة.'); return; }
+            const p = d.project;
+            view.innerHTML = '';
+            const head = document.createElement('div');
+            head.style.marginBottom = '6px';
+            head.innerHTML = '<strong>' + esc(p.title_ar) + '</strong> <span class="small-muted">— نسخة ' + (p.version || 1) + ' · ' + (p.status === 'approved' ? 'معتمدة نهائيًا ✅' : 'معاينة قبل النهائي 👀') + '</span>';
+            view.appendChild(head);
+            const fr = document.createElement('iframe');
+            fr.title = 'معاينة المشروع';
+            fr.setAttribute('sandbox', 'allow-scripts allow-forms');
+            fr.style.cssText = 'width:100%;height:440px;border:1px solid #444;border-radius:12px;background:#fff;';
+            fr.srcdoc = d.html || '';
+            view.appendChild(fr);
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;';
+            row.innerHTML = '<button id="z50-pv-approve" type="button" class="btn-primary">✅ اعتماد نهائي</button>'
+              + '<button id="z50-pv-edit" type="button" class="btn-secondary">✏️ تعديل قبل النهائي</button>';
+            view.appendChild(row);
+            const editbox = document.createElement('div');
+            editbox.style.marginTop = '8px';
+            view.appendChild(editbox);
+            const ap = zEl('z50-pv-approve');
+            if (ap) ap.onclick = async () => {
+              const r = await (await fetch('/api/projects/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })).json();
+              zToast(r.ok ? '✅ اعتمدت المعاينة نهائيًا.' : (r.error_ar || 'ما قدرتش أعتمد.'));
+              _z50pvLoad();
+            };
+            const ed = zEl('z50-pv-edit');
+            if (ed) ed.onclick = () => {
+              editbox.innerHTML = '';
+              const ta = document.createElement('textarea');
+              ta.id = 'z50-pv-html'; ta.dir = 'ltr';
+              ta.style.cssText = 'width:100%;height:180px;';
+              ta.value = d.html || '';
+              editbox.appendChild(ta);
+              const sv = document.createElement('button');
+              sv.type = 'button'; sv.className = 'btn-primary'; sv.id = 'z50-pv-save';
+              sv.textContent = '💾 حفظ التعديل كنسخة جديدة';
+              sv.style.marginTop = '6px';
+              sv.onclick = async () => {
+                const r = await (await fetch('/api/projects/revise', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, html: ta.value || '' }) })).json();
+                zToast(r.ok ? '✅ اتحفظت النسخة الجديدة — المعاينة محدّثة.' : (r.error_ar || 'ما قدرتش أحفظ.'));
+                if (r.ok) { _z50pvOpen(id); _z50pvLoad(); }
+              };
+              editbox.appendChild(sv);
+            };
+          } catch (_) { zToast('ما قدرتش أفتح المعاينة دلوقتي.'); }
+        }
+        const pvRefresh = zEl('z50-pv-refresh');
+        if (pvRefresh) pvRefresh.onclick = _z50pvLoad;
+        _z50pvLoad();
         const rebBtn = zEl('z47-rebalance-btn');
         if (rebBtn) rebBtn.onclick = async () => {
           const r = await _z47post('/api/company/rebalance', {});
@@ -4458,7 +4574,25 @@
       // button and NO touch, then the next phrase is the command. The
       // browser page must stay open with mic permission (OS limits);
       // the screen-off case is covered by the server far ear (afar).
-      let _z47wakeOn = false, _z47wakeRec = null, _z47wakePending = false;
+      // Record 50 (owner, strict): ONLY the secret words wake ZiMiL —
+      // «بقولك يا زميل» or «يا زميل». Anything else: total silence.
+      // After the wake word he keeps collecting until ~1.5s of silence,
+      // then executes; wake-word alone → «تحت أمرك» and keeps listening.
+      let _z47wakeOn = false, _z47wakeRec = null, _z47wakeBuf = '', _z47wakeArmed = false, _z47wakeTimer = null;
+      function _z47wakeFlush() {
+        _z47wakeTimer = null;
+        const txt = _z47wakeBuf.trim(); _z47wakeBuf = '';
+        if (!_z47wakeOn || !txt) return;
+        const m = txt.match(/يا\s*زميل/);
+        if (m) {
+          const rest = txt.slice(txt.indexOf(m[0]) + m[0].length).trim();
+          if (rest.length > 1) { _z47wakeArmed = false; _z47voiceParse(rest, zEl('z47-voice-out')); }
+          else { _z47wakeArmed = true; zToast('تحت أمرك.. سامعك 👂 اؤمرني'); }
+          return;
+        }
+        if (_z47wakeArmed) { _z47wakeArmed = false; _z47voiceParse(txt, zEl('z47-voice-out')); }
+        // strict: no secret word → silence, nothing happens.
+      }
       function _z47wakeStart(SR) {
         if (!_z47wakeOn) return;
         const rec = new SR(); _z47wakeRec = rec;
@@ -4468,17 +4602,9 @@
             if (!ev.results[i].isFinal) continue;
             const txt = ((ev.results[i][0] || {}).transcript || '').trim();
             if (!txt) continue;
-            if (_z47wakePending) {
-              _z47wakePending = false;
-              _z47voiceParse(txt, zEl('z47-voice-out'));
-              continue;
-            }
-            const m = txt.match(/يا\s*زميل/);
-            if (m) {
-              const rest = txt.slice(txt.indexOf(m[0]) + m[0].length).trim();
-              if (rest.length > 1) _z47voiceParse(rest, zEl('z47-voice-out'));
-              else { _z47wakePending = true; zToast('تحت أمرك.. سامعك 👂 اؤمرني'); }
-            }
+            _z47wakeBuf += (_z47wakeBuf ? ' ' : '') + txt;
+            if (_z47wakeTimer) clearTimeout(_z47wakeTimer);
+            _z47wakeTimer = setTimeout(_z47wakeFlush, 1500);
           }
         };
         rec.onend = () => { if (_z47wakeOn) setTimeout(() => _z47wakeStart(SR), 400); };
@@ -4492,10 +4618,13 @@
         _z47wakeOn = !_z47wakeOn;
         if (btn) btn.textContent = _z47wakeOn ? '🛑 وقّف الاستماع' : '👂 اسمع يا زميل';
         if (_z47wakeOn) {
-          _z47wakePending = false;
+          _z47wakeBuf = ''; _z47wakeArmed = false;
+          if (_z47wakeTimer) { clearTimeout(_z47wakeTimer); _z47wakeTimer = null; }
           _z47wakeStart(SR);
           zToast('سامعك دلوقتي.. قول «يا زميل» وبعدها أمرك من غير ما تلمس حاجة.');
         } else {
+          _z47wakeBuf = ''; _z47wakeArmed = false;
+          if (_z47wakeTimer) { clearTimeout(_z47wakeTimer); _z47wakeTimer = null; }
           try { _z47wakeRec && _z47wakeRec.stop(); } catch (e) { }
           _z47wakeRec = null;
         }
