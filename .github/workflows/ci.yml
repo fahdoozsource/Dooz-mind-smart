@@ -62,4 +62,10 @@ jobs:
         run: |
           echo "::error::CI tests failed — full log is in the ci-test-log artifact."
           grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -20 || true
-          tail -25 ci-tests.log
+          {
+            echo "## CI test failure"
+            echo '```'
+            grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -30 || true
+            tail -40 ci-tests.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
