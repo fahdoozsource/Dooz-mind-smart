@@ -45,6 +45,44 @@ def _tokens(text: str) -> set[str]:
     return {w for w in _norm(text).split() if len(w) >= 3 and w not in _STOP}
 
 
+_SEARCH_CACHE: dict[tuple, tuple[Any, ...]] = {}
+
+
+def _mem_stamp(mem: Any) -> tuple:
+    """Fingerprint of the memory DB (path + mtime + size) so cached
+    searches invalidate the moment a new lesson lands (Record 51:
+    the owner's «بسرعة فائقة» — repeat questions answer instantly
+    from the cache, fresh lessons always visible)."""
+    path = getattr(mem, "_path", None) or getattr(mem, "db_path", None)
+    try:
+        from pathlib import Path as _P
+
+        st = _P(str(path)).stat()
+        return (str(path), st.st_mtime_ns, st.st_size)
+    except Exception:
+        return (id(mem),)
+
+
+def search_verified(question: str, mem: Any, *, limit: int = 5) -> list[dict[str, Any]]:
+    """Cached verified-lesson search (same results as mem.search_lessons
+    filtered to verified, minus the repeated DB hit)."""
+    if mem is None:
+        return []
+    key = (_mem_stamp(mem), _norm(question), limit)
+    hit = _SEARCH_CACHE.get(key)
+    if hit is not None:
+        return list(hit)
+    try:
+        rows = list(mem.search_lessons(question, limit=limit) or [])
+    except Exception:
+        return []
+    rows = [r for r in rows if str(r.get("status") or "verified") == "verified"]
+    if len(_SEARCH_CACHE) > 256:
+        _SEARCH_CACHE.clear()
+    _SEARCH_CACHE[key] = tuple(rows)
+    return rows
+
+
 def answer_from_knowledge(question: str, mem: Any, *, min_overlap: float = 0.6,
                           limit: int = 5) -> dict[str, Any] | None:
     """Answer purely from ZiMiL's own VERIFIED lessons, or None.
@@ -57,10 +95,12 @@ def answer_from_knowledge(question: str, mem: Any, *, min_overlap: float = 0.6,
     q_toks = _tokens(question)
     if not q_norm or not q_toks or mem is None:
         return None
-    try:
-        lessons = list(mem.search_lessons(question, limit=limit) or [])
-    except Exception:
-        return None
+    lessons = search_verified(question, mem, limit=limit)
+    if not lessons:
+        try:
+            lessons = list(mem.search_lessons(question, limit=limit) or [])
+        except Exception:
+            return None
     best: dict[str, Any] | None = None
     best_score = 0.0
     for ls in lessons:

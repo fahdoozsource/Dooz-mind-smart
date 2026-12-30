@@ -71,9 +71,9 @@ class TestRegistryGates39(unittest.TestCase):
         register_builtin_tools(reg)
         return reg
 
-    def test_tools_58_and_new_present(self):  # 50: +project_preview
+    def test_tools_59_and_new_present(self):  # 51: +agent_move  # 50: +project_preview
         reg = self._registry()
-        self.assertEqual(len(reg._tools), 58)
+        self.assertEqual(len(reg._tools), 59)
         for name in ("knowledge_lookup", "router_admin", "sandbox_profiles", "sandbox_credential_request"):
             self.assertIn(name, reg._tools)
 

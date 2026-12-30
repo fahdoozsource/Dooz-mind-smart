@@ -479,6 +479,13 @@ def _company_seat_intent(s: str, *, channel: str, is_owner: bool,
         res = set_agent_hidden(aid, bool(hide))
         if res.get("ok"):
             done.append(f"«{name_ar}»")
+            if not hide:  # Record 51: coming back to the floor = back at his desk
+                try:
+                    from zimil.ops.company import set_agent_place
+
+                    set_agent_place(aid, "desk")
+                except Exception:
+                    pass
     if not done:
         return {"command": "company_seat", "channel": channel,
                 "reply": "ما عرفتش أحدد المكتب المقصود — قولّي اسمه الكامل وأنا أعدّله فورًا."}
@@ -490,6 +497,148 @@ def _company_seat_intent(s: str, *, channel: str, is_owner: bool,
         reply = f"✅ رجّعت {names_ar} لمكاتبهم في الشركة — موجودين دلوقتي على الأرضية الحية."
     return {"command": "company_seat", "channel": channel,
             "action": "hidden" if hide else "shown", "agents": done, "reply": reply}
+
+
+def _daily_learning_intent(s: str, *, db_path: Path, channel: str) -> dict[str, Any] | None:
+    """Record 51 (owner): daily learning + self-exams from verified
+    memory — «إيه درس النهارده؟»، «اختبر نفسك»، «جوابي: ١- … ٢- …».
+    Zero external models: every question and answer comes from
+    ZiMiL's own verified lessons (zimil/brain/daily_learning.py)."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    if not t:
+        return None
+    is_answers = bool(_re.search(r"جوابي|اجاباتي|اجابتي|ردي\s*:", t))
+    is_test = bool(_re.search(r"اختبر نفسك|اختبرني|امتحان|اختبار اليوم|اسئله النهارده|اسأل نفسك", t))
+    is_today = bool(_re.search(r"درس النهارده|درس اليوم|درس النهارده ايه|اتعلمت ايه|تعلمت ايه|ايه اللي اتعلمته", t))
+    if not (is_answers or is_test or is_today):
+        return None
+    try:
+        from zimil.brain import daily_learning as _dl
+        from zimil.memory.router_memory import MemoryStore
+
+        mem = MemoryStore(db_path=db_path)
+    except Exception:
+        return None
+    if is_answers:
+        tail = str(s or "")
+        m = _re.search(r"(?:جوابي|اجاباتي|اجابتي|ردي)\s*:\s*(.+)$", tail, _re.S)
+        body = m.group(1) if m else tail
+        parts = _re.split(r"(?:^|\s+)[١1]\s*[-.)]\s*|(?:\s+)[٢2]\s*[-.)]\s*|(?:\s+)[٣3]\s*[-.)]\s*", body)
+        parts = [x.strip() for x in parts if x and x.strip()]
+        if len(parts) < 3:
+            lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
+            if len(lines) > len(parts):
+                parts = lines
+        res = _dl.answer_test(parts[:3])
+        return {"command": "daily_exam", "channel": channel,
+                "score": res.get("score"), "reply": res["report_ar"]}
+    if is_test:
+        res = _dl.start_test(mem)
+        return {"command": "daily_exam", "channel": channel,
+                "found": bool(res.get("found")), "reply": res["report_ar"]}
+    res = _dl.today_report(mem)
+    return {"command": "daily_learning", "channel": channel,
+            "found": bool(res.get("found")), "reply": res["report_ar"]}
+
+
+def _company_place_intent(s: str, *, channel: str, is_owner: bool,
+                          voice_verified: bool | None) -> dict[str, Any] | None:
+    """Record 51 (owner): live places in the 3D company — send an agent
+    (or his assistant) to the SANDBOX test-box, the rest corner, or back
+    to his desk by voice/chat: «ودّي كرومبو الساند بوكس عشان يجرب كذا»,
+    «دخّل مساعد المفتّش الشغل في الساند بوكس», «مين في الساند بوكس؟».
+    The 3D viewer walks him there and shows the reason above his head."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    if not t:
+        return None
+    to_sandbox = bool(_re.search(r"ساند\s*بوكس|بيئه اختباريه|بيئه تجريبيه", t))
+    to_rest = bool(_re.search(r"استراحه", t)) and bool(_re.search(r"ودي|ابعت|خلي|دخل|روح", t))
+    to_desk = bool(_re.search(r"رجع|رجعي|هات", t)) and bool(_re.search(r"مكتب|مكان", t))
+    who_inside = bool(_re.search(r"مين|م is|مين اللي", t) or t.startswith("مين")) and to_sandbox
+    if not (to_sandbox or to_rest or to_desk):
+        return None
+    if who_inside:
+        try:
+            from zimil.ops.company import snapshot as _snap
+
+            snap = _snap()
+            names = []
+            by_id = {e["id"]: e.get("name") or e["id"] for e in snap.get("employees") or []}
+            for aid in snap.get("sandbox_agents") or []:
+                names.append(by_id.get(aid, aid))
+            for aid in snap.get("sandbox_assistants") or []:
+                names.append("مساعد " + by_id.get(aid, aid))
+            reply = ("🧪 اللي في الساند بوكس دلوقتي: " + "، ".join(names)
+                     if names else
+                     "🧪 الساند بوكس فاضي دلوقتي — مفيش وكيل بيجرّب فيه حاجة حاليًا.")
+            return {"command": "company_place", "channel": channel, "reply": reply}
+        except Exception:
+            return None
+    if not is_owner:
+        return {"command": "company_place", "channel": channel,
+                "reply": "🔒 نقل الوكلاء بين المكاتب والساند بوكس للمالك بس — سجّل بحساب المالك وقولي «ودّي <الاسم> الساند بوكس»."}
+    if voice_verified is False:
+        return {"command": "company_place", "channel": channel,
+                "reply": "⛔ الصوت مش صوت المالك الموثّق — ما حرّكتش حد في الشركة. كلّمني بنفسك أو اكتب من حساب المالك."}
+    # match primary/assistant by full name from harmony pairs
+    try:
+        from zimil.ops.harmony import pairs as _pairs
+
+        pair_list = _pairs()
+    except Exception:
+        return None
+    matched: list[tuple[str, str, bool]] = []  # (display, primary_id, is_assistant)
+    for pr in pair_list:
+        pid = str(pr.get("primary_id") or "")
+        pname = _normalize_ar(str(pr.get("primary_name") or ""))
+        aname = _normalize_ar(str(pr.get("assistant_name") or ""))
+        wants_assistant = ("مساعد" in t)
+        if aname and aname in t and pid:
+            matched.append((str(pr.get("assistant_name")), pid, True))
+        elif pname and pname in t and pid:
+            matched.append((str(pr.get("primary_name")), pid, wants_assistant))
+    if not matched:
+        return None
+    place = "sandbox" if to_sandbox else ("rest" if to_rest else "desk")
+    profile = ""
+    if place == "sandbox":
+        if any(w in t for w in ("تجرب", "تجارب", "محاولات")):
+            profile = "experiments"
+        elif any(w in t for w in ("وسائط", "تصميم", "صوره", "صوت")):
+            profile = "media"
+        elif any(w in t for w in ("ويب", "بحث", "نت")):
+            profile = "web"
+        else:
+            profile = "work"
+    reason = ""
+    m = _re.search(r"(?:عشان|علشان|عشان|لاجل|عشان|بسبب)\s+(.+)$", str(s or ""))
+    if m:
+        reason = m.group(1).strip()[:120]
+    from zimil.ops.company import set_agent_place
+
+    done: list[str] = []
+    for display, pid, is_asst in matched:
+        res = set_agent_place(pid, place, assistant=is_asst, profile=profile,
+                              reason_ar=reason)
+        if res.get("ok"):
+            done.append(display)
+    if not done:
+        return {"command": "company_place", "channel": channel,
+                "reply": "ما عرفتش أحدد مين يتحرك — قولّي اسمه وأنا أحرّكه فورًا في الشركة الحية."}
+    names_ar = "، ".join(f"«{d}»" for d in done)
+    if place == "sandbox":
+        reply = (f"✅ {names_ar} رايح الساند بوكس 🧪 — هتشوفه يدخل ويشتغل هناك لايف في المشهد ثلاثي الأبعاد، والسبب مكتوب فوق راسه. "
+                 "ولما يخلّص قول «رجّعه مكتبه» فيرجع مكانه.")
+    elif place == "rest":
+        reply = f"✅ {names_ar} رايح الاستراحة يرتاح — شوفه في المشهد الحي. قول «رجّعه مكتبه» وقت ما يرجع."
+    else:
+        reply = f"✅ {names_ar} راجع مكتبه دلوقتي — هتشوفه يمشي ويرجع مكانه في المشهد الحي."
+    return {"command": "company_place", "channel": channel, "action": place,
+            "profile": profile, "agents": done, "reply": reply}
 
 
 def handle_unified_command(
@@ -522,6 +671,13 @@ def handle_unified_command(
                                  voice_verified=voice_verified)
     if _seat is not None:
         return _seat
+    _place = _company_place_intent(s, channel=channel, is_owner=is_owner,
+                                   voice_verified=voice_verified)
+    if _place is not None:
+        return _place
+    _dl51 = _daily_learning_intent(s, db_path=db_path, channel=channel)
+    if _dl51 is not None:
+        return _dl51
     _kb = _knowledge_only_intent(s, db_path=db_path, channel=channel)
     if _kb is not None:
         return _kb
@@ -699,7 +855,7 @@ def handle_unified_command(
                 "• /arena — رتب الوكلاء والمكافأة والعقاب (للمالك فقط).\n"
                 "• /clean — معاينة وتنظيف الملفات القديمة بموافقتك (للمالك فقط).\n"
                 "• /trends [EG|SA|US|tech] — الترندات وما يبحث عنه الناس (بإشراف فتّاش).\n"
-                "• /wake <جملة> — اختبار ذكاء النداء الصارم («رد يا زميل» أو «بقول لك يا زميل» فقط).\n"
+                "• /wake <جملة> — اختبار ذكاء النداء الصارم («بقولك يا زميل» أو «يا زميل» فقط).\n"
                 "• /ads <المنتج | المنصة | الهدف> — استوديو حملة إعلانية كاملة.\n"
                 "• /build <website|game|app|tool> | <الاسم> — بناء موقع/لعبة/تطبيق جاهز.\n"
                 "• /apk — رابط تنزيل وتحديث تطبيق ZiMiL للأندرويد دائماً.\n"
@@ -952,7 +1108,7 @@ def handle_unified_command(
 
     if cmd == "/wake":
         if not arg:
-            return {"command": "wake", "channel": channel, "reply": "مثال: /wake رد يا زميل افتح الكاميرا\nأو جرّب: /wake بقول لك يا زميل"}
+            return {"command": "wake", "channel": channel, "reply": "مثال: /wake بقولك يا زميل افتح الكاميرا\nأو جرّب: /wake يا زميل"}
         from zimil.voice.wake_intent import check_wake_intent
         w = check_wake_intent(arg, db_path=db_path, user_id=user_id)
         status = f"هيرد ({w['mode']}): {w['ack_reply']}" if w["should_reply"] else "هيفضل ساكت (مش موجه لـ ZiMiL)"

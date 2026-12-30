@@ -181,7 +181,7 @@ class TestRecord38NewTools(unittest.TestCase):
         }
         for expected in ("puzzle_solver", "ai_pattern_check", "voice_lab", "firecrawl_mcp", "faults_log", "camera_motion_video"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 58)  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 59)  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
 
         guest = ToolContext(user_id="g1", user_role="guest")
         td = reg.get("faults_log")

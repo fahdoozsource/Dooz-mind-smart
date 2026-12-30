@@ -188,7 +188,7 @@ class TestBuiltinTools32g(unittest.TestCase):
         for expected in ("create_office_document", "lecture_to_questions",
                          "generate_image", "generate_video", "github_branch_write", "sandbox_verify"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 58)  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
+        self.assertEqual(len(names), 59)  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
 
     def test_lecture_to_questions(self) -> None:
         text = (

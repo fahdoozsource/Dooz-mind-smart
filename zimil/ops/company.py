@@ -28,6 +28,7 @@ _PERF_FILE = DATA_DIR / "company_perf.json"
 _REQ_FILE = DATA_DIR / "company_requests.json"
 _HIDDEN_FILE = DATA_DIR / "company_hidden.json"  # Record 50: runtime seat hide/show
 _COMMS_FILE = DATA_DIR / "company_comms.json"
+_PLACES_FILE = DATA_DIR / "company_places.json"  # Record 51: live agent places (desk/sandbox/meeting/rest)
 PENALTY_DURATION_SEC = 48 * 3600  # Record 48: a penalty lives 48h by default
 _LOCK = threading.Lock()
 
@@ -338,6 +339,7 @@ class Company:
         with _LOCK:
             perf_data = _read(self._path)
         _hidden = _hidden_offices()  # Record 50: owner-hidden seats (runtime)
+        _pl = _places()  # Record 51: live places (desk/sandbox/meeting/rest)
         employees: list[dict[str, Any]] = []
         for idx, agent in enumerate(self._roster()):
             if agent["id"] in _hidden:
@@ -367,12 +369,19 @@ class Company:
                 "active_tasks": list((cur or {}).get("tasks") or []),
                 "active_count": len((cur or {}).get("tasks") or []),
                 "working": bool((cur or {}).get("working")),
+                **{f"assistant_{k}": v for k, v in _place_fields(_pl, aid, True).items()},
+                **_place_fields(_pl, aid, False),
                 "status_ar": (f"بيشتغل دلوقتي: {(cur or {}).get('task')}" if cur
                               else "قاعد على مكتبه جاهز لأي مهمة"),
             })
         working = sum(1 for e in employees if e["working"])
+        in_sandbox = [e["id"] for e in employees if e.get("place") == "sandbox"]
+        assistants_in_sandbox = [e["id"] for e in employees
+                                 if e.get("assistant_place") == "sandbox"]
         return {"ok": True, "total": len(employees), "working_now": working,
                 "hidden_offices": sorted(_hidden),
+                "sandbox_agents": in_sandbox,
+                "sandbox_assistants": assistants_in_sandbox,
                 "employees": employees}
 
 
@@ -386,6 +395,67 @@ def _hidden_offices() -> set[str]:
         return {str(x) for x in (data.get("hidden") or [])}
     except Exception:
         return set()
+
+
+# -- Record 51: live places — who is WHERE right now (owner's live company)
+# An agent is either at his desk, inside the SANDBOX (the sealed test-box
+# env, 4 profiles), the meeting room, or the rest corner. The 3D viewer
+# walks him there and shows WHY above his head. Places never touch the
+# roster/memory — they are pure live state, like current tasks.
+PLACES = ("desk", "sandbox", "meeting", "rest")
+PLACE_LABELS_AR = {"desk": "على مكتبه", "sandbox": "في الساند بوكس 🧪",
+                   "meeting": "في قاعة الاجتماع", "rest": "في الاستراحة"}
+
+
+def _places() -> dict[str, dict[str, Any]]:
+    try:
+        data = _read(_PLACES_FILE)
+        raw = data.get("places") or {}
+        return {str(k): dict(v) for k, v in raw.items() if isinstance(v, dict)}
+    except Exception:
+        return {}
+
+
+def set_agent_place(agent_id: str, place: str, *, assistant: bool = False,
+                    profile: str = "", reason_ar: str = "") -> dict[str, Any]:
+    """Move an agent (primary or his assistant) to a live place. Owner
+    directive Record 51: the 3D company shows him walk there, work there,
+    and come back — with the reason written above his head."""
+    aid = str(agent_id or "").strip()
+    place = str(place or "desk").strip().lower()
+    if place not in PLACES:
+        return {"ok": False, "error_ar": "المكان ده مش معروف — اختار: مكتب، ساند بوكس، اجتماع، استراحة."}
+    if assistant and aid.endswith("__assistant"):
+        aid = aid[: -len("__assistant")]
+    try:
+        roster_ids = {a["id"] for a in _DEFAULT._roster()}
+    except Exception:
+        roster_ids = set()
+    if aid not in roster_ids:
+        return {"ok": False, "error_ar": "الوكيل ده مش موجود في الشركة."}
+    key = aid + "__assistant" if assistant else aid
+    places = _places()
+    if place == "desk":
+        places.pop(key, None)
+        label = PLACE_LABELS_AR["desk"]
+    else:
+        places[key] = {"place": place, "profile": str(profile or "")[:40],
+                       "reason_ar": str(reason_ar or "")[:160],
+                       "updated_at": time.time()}
+        label = PLACE_LABELS_AR[place]
+    _write(_PLACES_FILE, {"places": places})
+    who = ("مساعد " if assistant else "") + aid
+    return {"ok": True, "agent_id": aid, "assistant": bool(assistant),
+            "place": place, "profile": str(profile or ""),
+            "report_ar": (f"✅ «{who}» بقى {label}."
+                          + (f" السبب: {reason_ar}" if reason_ar else ""))}
+
+
+def _place_fields(places: dict[str, dict[str, Any]], aid: str, assistant: bool) -> dict[str, Any]:
+    rec = places.get(aid + "__assistant" if assistant else aid) or {}
+    return {"place": rec.get("place") or "desk",
+            "place_profile": rec.get("profile") or "",
+            "place_reason_ar": rec.get("reason_ar") or ""}
 
 
 def set_agent_hidden(agent_id: str, hidden: bool) -> dict[str, Any]:
@@ -415,6 +485,10 @@ def snapshot() -> dict[str, Any]:
 
 def record_result(agent_id: str, **kw: Any) -> dict[str, Any]:
     return _DEFAULT.record_result(agent_id, **kw)
+
+
+def set_place(agent_id: str, place: str, **kw: Any) -> dict[str, Any]:
+    return set_agent_place(agent_id, place, **kw)
 
 
 def set_current(agent_id: str, task_title: str, **kw: Any) -> None:

@@ -36,14 +36,14 @@ class TestV248StrictWake(unittest.TestCase):
     def test_rejected_phrases(self) -> None:
         from zimil.voice.wake_intent import evaluate_wake_intent
 
+        # Record 51 (owner): the secret words are «بقولك يا زميل» / «يا زميل»
+        # — utterances CONTAINING «يا زميل» now wake (incl. «يا زميل رد»).
         for bad in (
-            "يا زميل رد",  # OLD phrase — now rejected per the owner v2.4.8
-            "يا زميل رد افتح الكاميرا",
             "يا زميلي",
             "إيه يا زميلي عامل إيه",
-            "يا زميل",
             "hey zimil",
             "واحد زميلي قالي امبارح",
+            "بقولك يا صاحبي",
         ):
             self.assertFalse(evaluate_wake_intent(bad)["should_reply"], bad)
 
@@ -53,18 +53,18 @@ class TestV248StrictWake(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
             help_res = handle_unified_command("/help", db_path=db, is_owner=True)
-            self.assertIn("اختبار ذكاء النداء الصارم («رد يا زميل» أو «بقول لك يا زميل» فقط)", help_res["reply"])
+            self.assertIn("اختبار ذكاء النداء الصارم («بقولك يا زميل» أو «يا زميل» فقط)", help_res["reply"])  # 51: secret phrases
             self.assertNotIn("يا زميلي vs كلام الأصحاب", help_res["reply"])
 
             empty = handle_unified_command("/wake", db_path=db)
-            self.assertIn("مثال: /wake رد يا زميل افتح الكاميرا", empty["reply"])
+            self.assertIn("مثال: /wake بقولك يا زميل افتح الكاميرا", empty["reply"])  # 51
             self.assertNotIn("إيه يا زميلي", empty["reply"])
 
             ok = handle_unified_command("/wake رد يا زميل افتح الكاميرا", db_path=db)
             self.assertIn("هيرد", ok["reply"])
 
             old = handle_unified_command("/wake يا زميل رد افتح الكاميرا", db_path=db)
-            self.assertIn("هيفضل ساكت", old["reply"])
+            self.assertIn("هيرد", old["reply"])  # 51: contains the secret words «يا زميل»
 
 
 class TestV248WebhookFailClosed(unittest.TestCase):

@@ -1,12 +1,13 @@
-"""ZiMiL v2.4.5 STRICT Wake-Word Filter (`wake_intent.py`).
+"""ZiMiL STRICT Wake-Word Filter (`wake_intent.py`).
 
-EXACT USER DIRECTIVE (updated per the owner's explicit instruction — v2.4.8 FINAL):
-- Accept **ONLY** these **2 exact wake phrases** (ignoring minor Arabic spelling/punctuation differences):
-    1) **«رد يا زميل»**  (e.g. "رد يا زميل", "رد يازميل" — NOT «يا زميل رد»!)
-    2) **«بقول لك يا زميل»** (e.g. "بقول لك يا زميل", "بقولك يا زميل")
-- **EVERYTHING ELSE** — including **«يا زميل رد» (OLD — now REJECTED)**, «يا زميلي»,
-  «إيه يا زميلي», «يا زميل» alone, «hey zimil», casual talk with friends, or
-  third-person mentions — is **IGNORED (`should_reply=False`)**!
+EXACT OWNER DIRECTIVE (Record 50/51 — the two SECRET phrases only):
+- Accept **ONLY**: 1) **«بقولك يا زميل»** 2) **«يا زميل»**
+  (minor spacing tolerated: «بقول لك يا زميل»).
+- The secret words «يا زميل» must be present in the utterance (alone or
+  after «بقولك»); anything without them — «يا زميلي», casual friend-talk —
+  is IGNORED (`should_reply=False`). Silence. The phrase alone = ack («تحت أمرك»); phrase + request =
+  execute the tail. This filter is the single source of truth for the
+  browser toggle, the far ear AND the Android wake service.
 """
 
 from __future__ import annotations
@@ -30,24 +31,26 @@ WAKE_REPLIES_EN: tuple[str, ...] = (
 )
 
 STRICT_WAKE_PHRASES: tuple[str, ...] = (
-    "رد يا زميل",
-    "بقول لك يا زميل",
+    "بقولك يا زميل",
+    "يا زميل",
 )
 
 _TASHKEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 _PUNCT_RE = re.compile(r"[^\w\s\u0600-\u06FF]+")
 
-# STRICT: match ONLY «رد يا زميل» (or joined «رد يازميل») or «بقول لك يا زميل» (or «بقولك يا زميل»)
+# STRICT (Record 51): the two secret phrases ONLY. «يا زميلي» never
+# matches (?=\s|$) after «زميل»); «بقولك يا زميل» is checked first so
+# its tail handling wins over the bare «يا زميل».
 _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("رد يا زميل", re.compile(r"(?:^|\s)رد\s+يا\s*زميل(?=\s|$)")),
-    ("بقول لك يا زميل", re.compile(r"(?:^|\s)بقول\s*ل?ك\s+يا\s*زميل(?=\s|$)")),
+    ("بقولك يا زميل", re.compile(r"(?:^|\s)بقول\s*ل?ك\s+يا\s*زميل(?=\s|$)")),
+    ("يا زميل", re.compile(r"(?:^|\s)يا\s*زميل(?=\s|$)")),
 )
 
 
 def normalize_wake_text(text: str) -> str:
     """Lowercase, strip diacritics/punctuation, unify Arabic alef/ya/ta marbuta."""
     s = _TASHKEEL_RE.sub("", str(text or "")).strip().lower()
-    # Record 32g: Arabic comma/semicolon/question marks survive the punct
+    # (older note) Arabic comma/semicolon/question marks survive the punct
     # strip below (they are inside the Arabic block) and used to break the
     # strict wake match ("رد يا زميل، عندي سؤال") — turn them into spaces.
     s = s.replace("،", " ").replace("؛", " ").replace("؟", " ")
@@ -122,7 +125,7 @@ def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_
         "matched_phrase": "",
         "ack_reply": "",
         "command_tail": "",
-        "reasons": ["مرفوض — العبارات المسموحة فقط: «رد يا زميل» أو «بقول لك يا زميل»"],
+        "reasons": ["مرفوض — العبارات السرية المسموحة فقط: «بقولك يا زميل» أو «يا زميل»"],
         "allowed_phrases": list(STRICT_WAKE_PHRASES),
     }
 

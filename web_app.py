@@ -2490,6 +2490,17 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "project": _got3["project"], "html": _got3["html"]})
                 return
 
+            if path == "/api/brain/daily":
+                # Record 51: daily learning card (topic + verified lesson or
+                # the honest to-learn queue) — the brain's daily heartbeat.
+                from zimil.brain import daily_learning as _dl51
+                from zimil.memory.router_memory import MemoryStore as _MS51
+
+                _rep51 = _dl51.today_report(_MS51())
+                self._send_json({"ok": True, "daily": _rep51,
+                                 "status": _dl51.status()})
+                return
+
             if path == "/api/practice/history":
                 self._send_json({"ok": True, "platforms": PRACTICE_PLATFORMS, "items": app_state.suite.list_practice(25)})
                 return
@@ -3947,6 +3958,22 @@ def make_handler(app_state: DoozAppState):
                     _existing = _DD2 / "design_shots"
                     _shots_dir = _existing if _existing.exists() else None
                 self._send_json({"ok": True, "design_audit": _daudit(shots_dir=_shots_dir)})
+                return
+
+            if path == "/api/brain/daily":
+                # Record 51: daily self-exam — start it, or answer & score it.
+                from zimil.brain import daily_learning as _dl51b
+                from zimil.memory.router_memory import MemoryStore as _MS51b
+
+                _act51 = str(body.get("action") or "today")
+                if _act51 == "start":
+                    _r51 = _dl51b.start_test(_MS51b())
+                elif _act51 == "answer":
+                    _ans51 = body.get("answers") if isinstance(body.get("answers"), list) else []
+                    _r51 = _dl51b.answer_test([str(a) for a in _ans51])
+                else:
+                    _r51 = _dl51b.today_report(_MS51b())
+                self._send_json({"ok": bool(_r51.get("ok", True)), **_r51})
                 return
 
             if path in ("/api/projects/preview", "/api/projects/approve", "/api/projects/revise"):

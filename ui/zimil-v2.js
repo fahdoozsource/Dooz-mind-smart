@@ -3909,7 +3909,10 @@
           + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/releases">🚀 الإصدارات</a>'
           + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/actions">🤖 الـCI</a>'
           + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/commits/' + encodeURIComponent(branch || 'main') + '">📜 الكوميتات</a>'
-          + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/issues">🐞 المشاكل</a>';
+          + '<a class="btn-secondary" target="_blank" rel="noopener" href="' + _ghBase + '/issues">🐞 المشاكل</a>'
+          + '<a class="btn-secondary" target="_blank" rel="noopener" href="https://deepwiki.com/' + repo + '">📖 DeepWiki</a>'
+          + '<a class="btn-secondary" target="_blank" rel="noopener" href="https://uithub.com/' + repo + '">📄 نص المشروع كله</a>'
+          + '<a class="btn-secondary" target="_blank" rel="noopener" href="https://vscode.dev/github/' + repo + '">💻 VS Code ويب</a>';
         try {
           const d = await (await fetch(`/api/github/diff?repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`)).json();
           if (!d.ok) return;
@@ -4234,7 +4237,23 @@
           '📊 التقييم: ' + (e.score != null ? (e.score + '%') : 'لسه بيتقيّم — مفيش نتائج مسجلة') +
           ' — المستوى: ' + esc(e.level || '') + '<br>' +
           '✅ مهام ناجحة: ' + e.successes + ' — ❌ مهام فاشلة: ' + e.failures + '<br>' +
-          '🏅 الترقيات:<br>' + promos + '<br>🚨 العقوبات:<br>' + pens;
+          '🏅 الترقيات:<br>' + promos + '<br>🚨 العقوبات:<br>' + pens +
+          '<br>📍 مكانه دلوقتي: <strong>' + esc({ desk: 'على مكتبه', sandbox: 'في الساند بوكس 🧪', meeting: 'في قاعة الاجتماع', rest: 'في الاستراحة' }[e.place || 'desk'] || 'على مكتبه') + '</strong>' +
+          (e.place_reason_ar ? ' — ' + esc(e.place_reason_ar) : '') +
+          '<br><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;">' +
+          '<select id="z51-place-profile" class="field-input" style="width:auto;">' +
+          '<option value="work">الشغل الحقيقي</option><option value="experiments">التجارب</option>' +
+          '<option value="media">الوسائط والتصميم</option><option value="web">البحث والويب</option></select>' +
+          '<button type="button" class="btn-secondary" id="z51-place-sandbox">🧪 ابعثه الساند بوكس</button>' +
+          '<button type="button" class="btn-secondary" id="z51-place-desk">↩ رجّعه مكتبه</button>' +
+          '<button type="button" class="btn-secondary" id="z51-place-asandbox">🧪 مساعده للساند بوكس</button>' +
+          '<button type="button" class="btn-secondary" id="z51-place-adesk">↩ مساعده لمكتبه</button></span>';
+        const _z51prof = () => { const s2 = zEl('z51-place-profile'); return s2 ? s2.value : 'work'; };
+        const _z51wire = (id, asst, place) => { const el = zEl(id); if (el) el.onclick = () => _z45sendPlace(e.id, asst, place, _z51prof(), (e.current_task || '')); };
+        _z51wire('z51-place-sandbox', false, 'sandbox');
+        _z51wire('z51-place-desk', false, 'desk');
+        _z51wire('z51-place-asandbox', true, 'sandbox');
+        _z51wire('z51-place-adesk', true, 'desk');
       }
       async function _z44recordResult(success) {
         if (!_z44.selectedAgent) { zToast('اختار موظف الأول من مكتبه أو من قايمة الأسماء تحت.'); return; }
@@ -4751,6 +4770,7 @@
       // -- wiring -------------------------------------------------------------
       const _cOpen = zEl('btn-company-open');
       // -- Record 45: Sculta 3D living company (real GLB, click a person) --
+      let _z45layout = {};  // Record 51: persisted drag-moves (viewer mm)
       const _z45 = { three: null, byEmp: {}, glbUrl: '', loopOn: false,
                      persons: {}, seatsMeet: [], seatsRest: [], tweens: [],
                      meeting: new Set(), homes: {} };
@@ -4783,6 +4803,7 @@
           '<input id="z45-design-txt" class="field-input" type="text" placeholder="اكتب تعديل التصميم…" style="margin-top:6px;">' +
           '<button id="z45-design-go" type="button" class="btn-secondary" style="margin-top:6px;">🎨 طبّق وبنِ من جديد</button><br>' +
           '<span id="company3d-note" class="small-muted">جاري فحص حالة بناء المشهد…</span>' +
+          '<div class="small-muted" style="margin-top:4px;">🧪 <strong>الساند بوكس</strong> (البنفسجي) = البيئة الاختبارية: الوكيل بيروحله يجرّب شغله وانت شايفه لايف، وبيرجع مكتبه لما يخلّص. 🪑 <strong>دوسة طويلة</strong> على أي مكتب/كرسي/ترابيزة/نبات/كنبة واسحبها لمكانها الجديد — المكان بيتحفظ (المالك بس).</div>' +
           '<div id="company3d-requests" style="margin-top:8px;"></div>' +
           '<div id="company3d-harmony" class="small-muted" style="margin-top:6px;line-height:1.8;"></div>' +
           '<div id="company3d-tour" class="small-muted" style="margin-top:6px;line-height:1.8;white-space:pre-line;"></div>' +
@@ -4849,6 +4870,9 @@
       }
       async function _z45initThree() {
         if (_z45.three) return;
+        // Record 51: fresh collections per load (design rebuild resets too)
+        _z45.sandboxParts = []; _z45.sandboxBenches = {}; _z45._allByName = {};
+        _z45.zone = {}; _z45.placeSay = {}; _z45._homeBase = {};
         if (!document.querySelector('script[type="importmap"]')) {
           const m = document.createElement('script');
           m.type = 'importmap';
@@ -4880,6 +4904,20 @@
         gltf.scene.traverse((o) => {
           if (o.isMesh) {
             o.material = (o.material || new THREE.MeshStandardMaterial()).clone();
+            // Record 51: remember every named part + its canonical spot
+            // (drag-to-move bases), and paint the SANDBOX zone apart.
+            if (o.name) {
+              _z45._allByName[o.name] = o;
+              if (!o.userData._base) o.userData._base = o.position.clone();
+            }
+            if (/^sandbox_/.test(o.name || '')) {
+              _z45.sandboxParts.push(o);
+              try {
+                if (o.name === 'sandbox_pad') { o.material.color.set('#164e63'); o.material.emissive.set('#0e7490'); o.material.emissiveIntensity = 0.45; }
+                else if (o.name === 'sandbox_frame' || o.name === 'sandbox_sign') { o.material.color.set('#6d28d9'); o.material.emissive.set('#7c3aed'); o.material.emissiveIntensity = 0.8; }
+                else { o.material.color.set('#0f766e'); o.material.emissive.set('#14b8a6'); o.material.emissiveIntensity = 0.55; }
+              } catch (_) {}
+            }
             const mm = /^e(\d\d)_/.exec(o.name || '');
             if (mm) {
               (_z45.byEmp[mm[1]] = _z45.byEmp[mm[1]] || []).push(o);
@@ -4909,6 +4947,12 @@
           box.appendChild(layer);
           _z45.layer = layer;
           _z45.bubbleEls = {};
+          const _sbLabel = document.createElement('div');
+          _sbLabel.id = 'z45-sandbox-label';
+          _sbLabel.style.cssText = 'position:absolute;transform:translate(-50%,-120%);background:#4c1d95;color:#fff;border-radius:10px;padding:2px 10px;font-size:12px;font-weight:bold;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.4);white-space:nowrap;display:none;';
+          _sbLabel.textContent = '🧪 الساند بوكس — البيئة الاختبارية';
+          layer.appendChild(_sbLabel);
+          _z45.sandboxLabelEl = _sbLabel;
         } catch (_) {}
         scene.updateMatrixWorld(true);
         // Record 46: remember every person's home spot + meeting/rest seats
@@ -4931,6 +4975,7 @@
           const key = pk[0] === 'e' ? parseInt(pk.slice(1), 10) : pk;
           _z45.persons[key] = g;
           _z45.homes[key] = tmpV.clone();
+          _z45._homeBase[key] = tmpV.clone();  // Record 51: layout base
         });
         gltf.scene.traverse((o) => {
           const sm = /^meetseat(\d+)$/.exec(o.name || '');
@@ -4938,6 +4983,20 @@
           if (sm) { o.getWorldPosition(tmpV); _z45.seatsMeet[parseInt(sm[1], 10)] = tmpV.clone(); }
           if (sr) { o.getWorldPosition(tmpV); _z45.seatsRest[parseInt(sr[1], 10)] = tmpV.clone(); }
         });
+        // Record 51: sandbox bench spots (where agents stand to work)
+        Object.entries(_z45._allByName).forEach(([nm, mesh]) => {
+          const bm = /^sandbox_bench(\d)$/.exec(nm);
+          if (bm) { mesh.getWorldPosition(tmpV); _z45.sandboxBenches[parseInt(bm[1], 10)] = tmpV.clone(); }
+        });
+        if (_z45._allByName['sandbox_sign']) {
+          _z45._allByName['sandbox_sign'].getWorldPosition(tmpV);
+          _z45.sandboxSignPos = tmpV.clone();
+        }
+        // Record 51: apply the owner's saved drag-moves (per device load)
+        try {
+          const ld = await (await fetch('/api/company/3d/layout')).json();
+          if (ld && ld.ok) { _z45layout = ld.moves || {}; _z45applyLayout(_z45layout); }
+        } catch (_) {}
         const ray = new THREE.Raycaster();
         const ptr = new THREE.Vector2();
         let downAt = 0;
@@ -4960,6 +5019,60 @@
             }
           }
         });
+        // Record 51: long-press drag-to-move furniture (owner only)
+        let _z45drag = null, _z45pressTimer = null, _z45pressXY = null;
+        const _z45floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        function _z45pick(ev) {
+          const r = renderer.domElement.getBoundingClientRect();
+          ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+          ptr.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+          ray.setFromCamera(ptr, camera);
+          const hits = ray.intersectObjects(scene.children, true);
+          for (const h of hits) { const u = _z45unitFromMesh(h.object); if (u) return u; }
+          return null;
+        }
+        function _z45floorPt(ev) {
+          const r = renderer.domElement.getBoundingClientRect();
+          ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+          ptr.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+          ray.setFromCamera(ptr, camera);
+          const pt = new THREE.Vector3();
+          return ray.ray.intersectPlane(_z45floorPlane, pt) ? pt : null;
+        }
+        renderer.domElement.addEventListener('pointerdown', (ev) => {
+          if (!(typeof state !== 'undefined' && state.isOwner)) return;
+          _z45pressXY = [ev.clientX, ev.clientY];
+          _z45pressTimer = setTimeout(() => {
+            const unit = _z45pick(ev); if (!unit) return;
+            const fp = _z45floorPt(ev); if (!fp) return;
+            _z45drag = { unit, startPt: fp.clone() };
+            controls.enabled = false;
+            try { renderer.domElement.setPointerCapture(ev.pointerId); } catch (_) {}
+            zToast('🪑 بتحرّك «' + unit.label + '» — اسحبها لمكانها الجديد وسيبها هناك وهتتحفظ.');
+          }, 550);
+        });
+        renderer.domElement.addEventListener('pointermove', (ev) => {
+          if (_z45pressXY && Math.hypot(ev.clientX - _z45pressXY[0], ev.clientY - _z45pressXY[1]) > 9) {
+            clearTimeout(_z45pressTimer); _z45pressTimer = null;
+          }
+          if (!_z45drag) return;
+          const fp = _z45floorPt(ev); if (!fp) return;
+          _z45applyUnit(_z45drag.unit, fp.x - _z45drag.startPt.x, fp.z - _z45drag.startPt.z);
+        });
+        renderer.domElement.addEventListener('pointerup', (ev) => {
+          clearTimeout(_z45pressTimer); _z45pressTimer = null; _z45pressXY = null;
+          if (!_z45drag) return;
+          const d = _z45drag; _z45drag = null; controls.enabled = true;
+          const fp = _z45floorPt(ev);
+          const dx = fp ? Math.round(fp.x - d.startPt.x) : 0;
+          const dz = fp ? Math.round(fp.z - d.startPt.z) : 0;
+          _z45applyUnit(d.unit, dx, dz);
+          _z45layout[d.unit.key] = { dx, dz };
+          fetch('/api/company/3d/layout', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ moves: { [d.unit.key]: { dx, dz } } }) })
+            .then(() => zToast('✅ «' + d.unit.label + '» اتحركت واتحفظ مكانها.'))
+            .catch(() => zToast('⚠️ اتحركت على الشاشة بس ما قدرتش أحفظ مكانها.'));
+        });
         _z45.three = { THREE, renderer, scene, camera, controls };
         _z45fillVisitTargets();
         const tick = () => {
@@ -4968,6 +5081,8 @@
             _z45stepTweens();
             _z45sway();
             _z45bubbles();
+            _z45syncPlaces(performance.now());
+            _z45sandboxLabelTick();
             _z45stepGreet();
             controls.update();
             renderer.render(scene, camera);
@@ -4986,6 +5101,128 @@
             }
           });
         });
+      }
+      // -- Record 51: movable units (office boxes + standalone pieces) --
+      const _z45MOVABLE = /^(meettab|meetseat\d+|restsofa|restseat\d+|plant\d+|sandbox_pad|sandbox_frame|sandbox_sign|sandbox_bench\d)$/;
+      function _z45unitLabel(key, name) {
+        const L = { meettab: 'ترابيزة الاجتماعات', restsofa: 'كنبة الاستراحة', sandbox_pad: 'أرضية الساند بوكس', sandbox_frame: 'هيكل الساند بوكس', sandbox_sign: 'لافتة الساند بوكس' };
+        if (L[name]) return L[name];
+        if (/^meetseat/.test(name)) return 'كرسي اجتماع';
+        if (/^restseat/.test(name)) return 'مقعد استراحة';
+        if (/^plant/.test(name)) return 'نبتة';
+        if (/^sandbox_bench/.test(name)) return 'منصة شغل في الساند بوكس';
+        return 'قطعة الأثاث';
+      }
+      function _z45resolveUnit(key) {
+        const om = /^o(\d\d)$/.exec(key);
+        if (om) {
+          const nn = om[1];
+          const furniture = Object.values(_z45._allByName || {}).filter((m) =>
+            new RegExp('^[ea]' + nn + '_(desk|chair|monitor|decor|trophy|deskplant|warn)$').test(m.name || ''));
+          const walkers = [parseInt(nn, 10), 'a' + nn].filter((k) => _z45.persons[k]);
+          return { key, label: 'مكتب ' + (parseInt(nn, 10) + 1), furniture, walkers };
+        }
+        const mesh = (_z45._allByName || {})[key];
+        if (!mesh) return null;
+        return { key, label: _z45unitLabel(key, key), furniture: [mesh], walkers: [] };
+      }
+      function _z45applyUnit(unit, dx, dz) {
+        if (!unit) return;
+        (unit.furniture || []).forEach((m) => {
+          if (m.userData._base) m.position.set(m.userData._base.x + dx, m.userData._base.y, m.userData._base.z + dz);
+        });
+        (unit.walkers || []).forEach((k) => {
+          const g = _z45.persons[k]; const base = _z45._homeBase[k]; const home = _z45.homes[k];
+          if (!g || !base) return;
+          g.position.set(base.x + dx, g.position.y, base.z + dz);
+          if (home) home.set(base.x + dx, home.y, base.z + dz);
+        });
+      }
+      function _z45applyLayout(moves) {
+        Object.entries(moves || {}).forEach(([key, off]) => {
+          const unit = _z45resolveUnit(key);
+          if (unit) _z45applyUnit(unit, Number(off.dx) || 0, Number(off.dz) || 0);
+        });
+      }
+      function _z45unitFromMesh(mesh) {
+        let o = mesh; let name = '';
+        while (o) {
+          if (/^[ea]\d\d_/.test(o.name || '') || _z45MOVABLE.test(o.name || '')) { name = o.name; break; }
+          o = o.parent;
+        }
+        if (!name) return null;
+        const om = /^[ea](\d\d)_/.exec(name);
+        if (om) return _z45resolveUnit('o' + om[1]);
+        return _z45MOVABLE.test(name) ? _z45resolveUnit(name) : null;
+      }
+      // -- Record 51: live places — walk agents to sandbox/meeting/rest --
+      function _z45sandboxSpot(profile, slot) {
+        const benches = _z45.sandboxBenches || {};
+        const pi = { work: 0, experiments: 1, media: 2, web: 3 }[profile];
+        const base = benches[pi != null ? pi : 0] || benches[0];
+        if (!base || !_z45.three) return null;
+        const offs = [[0, 10], [12, 10], [-12, 10], [0, 19], [12, 19], [-12, 19], [24, 10], [-24, 10], [0, 2], [12, 2], [-12, 2]];
+        const o = offs[slot % offs.length];
+        return base.clone().add(new _z45.three.THREE.Vector3(o[0], 0, o[1]));
+      }
+      let _z45lastSync = 0;
+      function _z45syncPlaces(now) {
+        if (!_z45.three || now - _z45lastSync < 1200) return;
+        _z45lastSync = now;
+        const emps = ((_z44.company || {}).employees || []);
+        if (!emps.length) return;
+        _z45.zone = _z45.zone || {}; _z45.placeSay = _z45.placeSay || {};
+        const slotCount = {};
+        const targets = [];
+        emps.forEach((e, idx) => {
+          targets.push({ key: idx, place: e.place || 'desk', profile: e.place_profile || '', reason: e.place_reason_ar || '', name: e.name || '' });
+          targets.push({ key: 'a' + idx, place: e.assistant_place || 'desk', profile: e.assistant_place_profile || '', reason: e.assistant_place_reason_ar || '', name: 'مساعد ' + (e.name || '') });
+        });
+        const slotOf = (bk) => { slotCount[bk] = (slotCount[bk] || 0) + 1; return slotCount[bk] - 1; };
+        targets.forEach((tg) => {
+          const cur = _z45.zone[tg.key] || 'desk';
+          if (tg.place === cur) return;
+          if (_z45.tweens.some((tw) => String(tw.idx) === String(tg.key))) return;
+          const mesh = _z45.persons[tg.key]; if (!mesh) return;
+          let target = null, sayWalk = '', sayHere = '';
+          if (tg.place === 'sandbox') {
+            target = _z45sandboxSpot(tg.profile, slotOf('sb:' + (tg.profile || 'work')));
+            const pl = { work: 'الشغل الحقيقي', experiments: 'التجارب', media: 'الوسائط والتصميم', web: 'البحث والويب' }[tg.profile] || 'الشغل';
+            sayWalk = '🧪 ' + tg.name + ' رايح الساند بوكس (' + pl + ')' + (tg.reason ? ' عشان: ' + tg.reason : '');
+            sayHere = '🧪 في الساند بوكس (' + pl + '): ' + (tg.reason || 'بيجرّب شغل');
+          } else if (tg.place === 'meeting') {
+            target = _z45seatPos(slotOf('meet'));
+            sayWalk = '🏛 ' + tg.name + ' رايح قاعة الاجتماع' + (tg.reason ? ' عشان: ' + tg.reason : '');
+            sayHere = '🏛 في الاجتماع: ' + (tg.reason || 'في اجتماع');
+          } else if (tg.place === 'rest') {
+            const rs = _z45.seatsRest.filter(Boolean);
+            target = rs.length ? (rs[slotOf('rest')] || rs[0]) : null;
+            sayWalk = '🛋 ' + tg.name + ' رايح الاستراحة';
+            sayHere = '🛋 بيستريح' + (tg.reason ? ': ' + tg.reason : '');
+          } else {
+            target = _z45.homes[tg.key];
+            sayWalk = '↩ ' + tg.name + ' راجع مكتبه';
+          }
+          if (!target) return;
+          target = target.clone(); target.y = mesh.position.y;
+          _z45.zone[tg.key] = tg.place;
+          _z45.placeSay[tg.key] = { text: sayWalk, until: Date.now() + 45000 };
+          const hereTxt = sayHere;
+          _z45walkTo(tg.key, target, () => {
+            if (hereTxt) _z45.placeSay[tg.key] = { text: hereTxt, until: Date.now() + 25000 };
+            else delete _z45.placeSay[tg.key];
+          });
+        });
+      }
+      function _z45sandboxLabelTick() {
+        const el = _z45.sandboxLabelEl;
+        if (!el || !_z45.three || !_z45.sandboxSignPos || !_z45.layer) return;
+        const cam = _z45.three.camera;
+        const v = _z45.sandboxSignPos.clone(); v.y += 44; v.project(cam);
+        if (v.z > 1) { el.style.display = 'none'; return; }
+        el.style.display = '';
+        el.style.left = ((v.x * 0.5 + 0.5) * (_z45.layer.clientWidth || 800)) + 'px';
+        el.style.top = ((-v.y * 0.5 + 0.5) * (_z45.layer.clientHeight || 330)) + 'px';
       }
       // -- Record 46: live control of the 3D company (walks, meeting, tour) --
       function _z45ensureViewer(fn) {
@@ -5076,6 +5313,13 @@
             });
           }
         });
+        // Record 51: assistants type while inside the sandbox
+        emps.forEach((e2, idx2) => {
+          const am = _z45.persons['a' + idx2]; if (!am) return;
+          const walkingA = _z45.tweens.some((tw) => String(tw.idx) === 'a' + idx2);
+          const inSb = ((_z45.zone || {})['a' + idx2] || 'desk') === 'sandbox';
+          if (!walkingA) am.traverse((c) => { if (/_arm[LR]$/.test(c.name || '')) c.rotation.x = inSb ? Math.sin(now / 180 + idx2) * 0.35 : 0; });
+        });
       }
       // -- Record 48: thought bubbles + handshake greeting ---------------
       function _z45bubbles() {
@@ -5089,7 +5333,9 @@
           const mesh = _z45.persons[idx];
           if (!mesh) return;
           const greetForMe = _z45.greet && _z45.greet.until > now && _z45.greet.idxs.includes(idx);
-          if (!e.working && !greetForMe) {
+          const say51 = (_z45.placeSay || {})[idx];
+          const zone51 = (_z45.zone || {})[idx] || 'desk';
+          if (!e.working && !greetForMe && !(say51 && say51.until > now) && zone51 === 'desk') {
             const old = _z45.bubbleEls[idx];
             if (old) old.style.display = 'none';
             return;
@@ -5105,7 +5351,39 @@
           }
           let txt;
           if (greetForMe) txt = '🤝 ' + (_z45.greet.idxs[0] === idx ? _z45.greet.text : 'تمام!') .slice(0, 44);
+          else if (say51 && say51.until > now) txt = String(say51.text || '').slice(0, 52);
           else txt = '💭 ' + (e.current_task || 'بيشتغل…').slice(0, 36);
+          if (b._t !== txt) { b.textContent = txt; b._t = txt; }
+          _z45._bv = _z45._bv || new THREE.Vector3();
+          mesh.getWorldPosition(_z45._bv);
+          _z45._bv.y += 30;
+          _z45._bv.project(cam);
+          if (_z45._bv.z > 1) { b.style.display = 'none'; return; }
+          const w = _z45.layer.clientWidth || 800, h = _z45.layer.clientHeight || 330;
+          b.style.display = '';
+          b.style.left = ((_z45._bv.x * 0.5 + 0.5) * w) + 'px';
+          b.style.top = ((-_z45._bv.y * 0.5 + 0.5) * h) + 'px';
+        });
+        // Record 51: assistants get reason bubbles too (sandbox etc.)
+        emps.forEach((e51, idx51) => {
+          const ak = 'a' + idx51;
+          const mesh = _z45.persons[ak]; if (!mesh) return;
+          const say = (_z45.placeSay || {})[ak];
+          const zone = (_z45.zone || {})[ak] || 'desk';
+          let b = _z45.bubbleEls[ak];
+          let txt = '';
+          if (say && say.until > now) txt = String(say.text || '').slice(0, 52);
+          else if (zone === 'sandbox') txt = '🧪 في الساند بوكس';
+          else if (zone !== 'desk') txt = 'في ' + (zone === 'meeting' ? 'الاجتماع' : 'الاستراحة');
+          if (!txt) { if (b) b.style.display = 'none'; return; }
+          if (!b) {
+            b = document.createElement('button');
+            b.type = 'button';
+            b.style.cssText = 'position:absolute;transform:translate(-50%,-115%);background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;border-radius:12px;padding:2px 8px;font-size:11px;pointer-events:auto;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis;';
+            b.onclick = () => { _z45highlight(e51.desk); _z44selectAgent(e51.id); };
+            _z45.layer.appendChild(b);
+            _z45.bubbleEls[ak] = b;
+          }
           if (b._t !== txt) { b.textContent = txt; b._t = txt; }
           _z45._bv = _z45._bv || new THREE.Vector3();
           mesh.getWorldPosition(_z45._bv);
@@ -5187,11 +5465,20 @@
         _z45ensureViewer(() => {
           Object.keys(_z45.persons).forEach((idx) => {
             const home = _z45.homes[idx];
-            if (home) _z45walkTo(parseInt(idx, 10), home);
+            const kk = /^\d+$/.test(idx) ? parseInt(idx, 10) : idx;
+            if (home) _z45walkTo(kk, home);
           });
           _z45.meeting = new Set();
           zToast('↩ الكل راجع مكتبه.');
         });
+      }
+      async function _z45sendPlace(agentId, assistant, place, profile, reason) {
+        try {
+          const d = await (await fetch('/api/company/place', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agent_id: agentId, assistant: !!assistant, place, profile: profile || '', reason_ar: String(reason || '').slice(0, 120) }) })).json();
+          zToast(d.report_ar || (d.ok ? '✅ اتنقل.' : 'ما قدرتش أنقله.'));
+          _z44refreshCompany();
+        } catch (_) { zToast('ما قدرتش أنقل الوكيل دلوقتي.'); }
       }
       async function _z45postTask(agentId, task) {
         try {

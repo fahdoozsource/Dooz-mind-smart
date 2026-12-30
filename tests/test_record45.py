@@ -156,7 +156,8 @@ class TestCompany3d45(unittest.TestCase):
         self.assertIn("e00_head", script)
         self.assertIn("e19_body", script)
         self.assertIn("a19_body", script)
-        self.assertIn("scene =", script)
+        self.assertIn("sandbox_bench0", script)  # 51: sandbox zone in the live company
+        self.assertNotIn("\nscene = ", "\n" + script)  # 51: per-part export (--scene), no merged mesh
         self.assertEqual(script, company3d.office_script(emps))  # deterministic
 
         with tempfile.TemporaryDirectory() as td:

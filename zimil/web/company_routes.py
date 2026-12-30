@@ -12,6 +12,9 @@ web_app.py, so each file stays focused and nothing gets lost:
   POST  /api/company/request/decide  owner approves («كمّل») or corrects («عدّل»)
   POST  /api/company/3d/build        build/rebuild the Sculta office
   POST  /api/company/3d/design       plain-words design edits → rebuild
+  POST  /api/company/place           Record 51: move an agent (desk/sandbox/meeting/rest)
+  GET   /api/company/3d/layout       Record 51: owner drag-move offsets
+  POST  /api/company/3d/layout       Record 51: save drag-move offsets (owner)
   POST  /api/company/harmony/plan    captain's assignment plan for a task
   POST  /api/company/harmony/fix     reviewer logs a teammate fix
 
@@ -63,6 +66,12 @@ def handle_company_get(handler: Any, path: str, *, is_owner: bool) -> bool:
 
         handler._send_json({"ok": True, "owner": bool(is_owner),
                             "comms": _company.list_comms()})
+        return True
+
+    if path == "/api/company/3d/layout":
+        from zimil.ops import company3d as _company3d
+
+        handler._send_json({"ok": True, "moves": _company3d.load_layout()})
         return True
 
     if path == "/api/company/load":
@@ -198,6 +207,39 @@ def handle_company_post(handler: Any, path: str, body: dict[str, Any], *,
                 " ✅ المكتب اتبنى بالتصميم الجديد." if built.get("available")
                 else " (البناء ما كملش: " + str(built.get("error_ar") or "")[:160] + ")")
         handler._send_json({"ok": True, **applied})
+        return True
+
+    # Record 51: live places — walk an agent to the sandbox/meeting/rest
+    # or back to his desk, with the reason shown above his head in 3D.
+    if path == "/api/company/place":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "نقل الوكلاء في الشركة للمالك فقط."}, 403)
+            return True
+        from zimil.ops import company as _company
+
+        res = _company.set_agent_place(
+            str(body.get("agent_id") or ""),
+            str(body.get("place") or "desk"),
+            assistant=bool(body.get("assistant")),
+            profile=str(body.get("profile") or ""),
+            reason_ar=str(body.get("reason_ar") or ""))
+        handler._send_json({"ok": bool(res.get("ok")), **res,
+                            "company": _company.snapshot()},
+                           200 if res.get("ok") else 400)
+        return True
+
+    # Record 51: drag-to-move furniture — offsets are viewer units (mm),
+    # applied live by the 3D scene and persisted here (owner only).
+    if path == "/api/company/3d/layout":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "تحريك أثاث الشركة للمالك فقط."}, 403)
+            return True
+        from zimil.ops import company3d as _company3d
+
+        moves = body.get("moves") if isinstance(body.get("moves"), dict) else {}
+        saved = _company3d.save_layout(moves)
+        handler._send_json({"ok": True, "moves": saved,
+                            "report_ar": "✅ اتحفظت أماكن القطع الجديدة — هتفضل مكانها في المشهد على أي جهاز تفتحه منه."})
         return True
 
     if path == "/api/company/harmony/plan":

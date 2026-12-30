@@ -53,6 +53,43 @@ def _layout(count: int) -> list[tuple[int, int]]:
 
 
 DESIGN_FILE = _DIR / "design.json"
+LAYOUT_FILE = _DIR / "layout.json"  # Record 51: owner drag-moves (viewer units, mm)
+
+
+def load_layout() -> dict[str, Any]:
+    """Owner-moved furniture offsets {unit: {dx, dz}} — applied live by
+    the 3D viewer on top of the canonical Sculta geometry (Record 51)."""
+    try:
+        import json as _json
+
+        data = _json.loads(LAYOUT_FILE.read_text(encoding="utf-8"))
+        moves = data.get("moves") if isinstance(data, dict) else None
+        if isinstance(moves, dict):
+            out: dict[str, Any] = {}
+            for k, v in moves.items():
+                if isinstance(v, dict):
+                    out[str(k)] = {"dx": float(v.get("dx") or 0), "dz": float(v.get("dz") or 0)}
+            return out
+    except Exception:
+        pass
+    return {}
+
+
+def save_layout(moves: dict[str, Any]) -> dict[str, Any]:
+    """Merge owner drag offsets (absolute per unit, viewer mm units)."""
+    cur = load_layout()
+    for k, v in (moves or {}).items():
+        if isinstance(v, dict):
+            cur[str(k)] = {"dx": round(float(v.get("dx") or 0), 1),
+                           "dz": round(float(v.get("dz") or 0), 1)}
+    import json as _json
+
+    try:
+        _DIR.mkdir(parents=True, exist_ok=True)
+        LAYOUT_FILE.write_text(_json.dumps({"moves": cur}, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+    return cur
 _DEFAULT_DESIGN = {"spacing": 1.0, "plants": True, "meeting_seats": 8, "rest": True}
 
 
@@ -177,6 +214,38 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
         for j in range(3):
             lines.append(f"restseat{j} = box(9, 9, 2, at=({rest_x-16+j*16:.0f}, {rest_y-11:.0f}, 5))")
             parts.append(f"restseat{j}")
+    # Record 51 (owner): the SANDBOX — a clearly-distinct sealed test-box
+    # zone in the live company (front-right, mirror of the rest corner):
+    # raised pad, violet frame posts+beams, 4 profile benches (work /
+    # experiments / media / web — the 4 sandbox_profiles), and a sign
+    # post. Agents walk here to trial work; the viewer colors it apart.
+    sbx, sby = width / 2 - 44.0, -depth / 2 + 26.0
+    lines.append(f"sandbox_pad = box(76, 46, 1.4, at=({sbx:.0f}, {sby:.0f}, 0.7))")
+    parts.append("sandbox_pad")
+    _frame = ""
+    for _ci, (_pxx, _pyy) in enumerate([(sbx-36, sby-21), (sbx+36, sby-21), (sbx-36, sby+21), (sbx+36, sby+21)]):
+        _post = f"cyl(1.3, 26, at=({_pxx:.0f}, {_pyy:.0f}, 13))"
+        _frame = _post if not _frame else f"{_frame} | union({_post})"
+    for _beam in (f"box(74, 2, 2, at=({sbx:.0f}, {sby-21:.0f}, 26))",
+                  f"box(74, 2, 2, at=({sbx:.0f}, {sby+21:.0f}, 26))",
+                  f"box(2, 44, 2, at=({sbx-36:.0f}, {sby:.0f}, 26))",
+                  f"box(2, 44, 2, at=({sbx+36:.0f}, {sby:.0f}, 26))"):
+        _frame += f" | union({_beam})"
+    lines.append(f"sandbox_frame = {_frame}")
+    parts.append("sandbox_frame")
+    for _bi in range(4):
+        _bx = sbx - 18 + (_bi % 2) * 36
+        _by = sby - 11 + (_bi // 2) * 22
+        lines.append(
+            f"sandbox_bench{_bi} = box(27, 11, 2, at=({_bx:.0f}, {_by:.0f}, 9)) "
+            f"| union(box(2, 9, 9, at=({_bx-11:.0f}, {_by:.0f}, 4.5))) "
+            f"| union(box(2, 9, 9, at=({_bx+11:.0f}, {_by:.0f}, 4.5))) "
+            f"| union(box(9, 9, 2, at=({_bx:.0f}, {_by-10:.0f}, 5))) "
+            f"| union(box(9, 2, 10, at=({_bx:.0f}, {_by-14:.0f}, 10)))")
+        parts.append(f"sandbox_bench{_bi}")
+    lines.append(f"sandbox_sign = cyl(1.1, 30, at=({sbx+40:.0f}, {sby-24:.0f}, 15)) "
+                 f"| union(box(16, 1.6, 7, at=({sbx+40:.0f}, {sby-24:.0f}, 28)))")
+    parts.append("sandbox_sign")
     seats = int(design.get("meeting_seats") or 8)
     for j in range(seats):
         if j < seats // 2:
@@ -267,7 +336,11 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
             lines.append(f"plant{j} = cyl(4, 8, at=({px:.0f}, {py:.0f}, 4)) "
                          f"| union(sphere(6, at=({px:.0f}, {py:.0f}, 13)))")
             parts.append(f"plant{j}")
-    lines.append("scene = " + parts[0] + "".join(f" | union({p})" for p in parts[1:]))
+    # Record 51 FIX: no merged `scene = floor | union(...)` — build_office
+    # now passes --scene so Sculta exports EVERY named part as its own
+    # GLB node (e00_body, sandbox_bench0, meettab...). The old merged
+    # single-mesh export meant the viewer could never find/address a
+    # person or a desk — walks/bubbles/drag silently did nothing.
     return "\n".join(lines) + "\n"
 
 
@@ -307,6 +380,8 @@ def status() -> dict[str, Any]:
         "employees": meta.get("employees", 0),
         "design": load_design(),
         "engine": "Sculta (strict manifold CSG) — المشهد الحقيقي مبني بمحرك Sculta",
+        "sandbox": True,  # Record 51: sealed test-box zone in the scene
+        "layout_moves": len(load_layout()),
         "note_ar": ("الشركة ثلاثية الأبعاد جاهزة: دوّر المشهد واسحب أي موظف لمعرفة تفاصيله. "
                     "Sculta بيبني الشكل الحقيقي (ثابت هندسيًا)، وحركة الشغل (شغال/جاهز) بتظهر من الحالة الحية جنب المشهد."
                     if built else
@@ -331,7 +406,7 @@ def build_office(*, runner_fn: Callable[..., Any] | None = None,
         return {"ok": False, "available": False,
                 "error_ar": "لا sculta-3d ولا npx على الجهاز — ثبّت Node.js (عندك أصلًا في Termux) أو نفّذ: npm i -g sculta-3d",
                 "note_ar": "الشركة ثلاثية الأبعاد محتاجة محرك Sculta — الجهاز مش لاقيه حاليًا بصدق، ومش هعمل مشهد وهمي."}
-    args = (cmd or ["sculta-3d"]) + ["eval", "--strict", "--out", str(_GLB),
+    args = (cmd or ["sculta-3d"]) + ["eval", "--strict", "--scene", "--out", str(_GLB),
                                      "--render", str(_PNG), str(_SCRIPT)]
     _DIR.mkdir(parents=True, exist_ok=True)
     _SCRIPT.write_text(script, encoding="utf-8")

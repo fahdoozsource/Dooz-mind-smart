@@ -231,7 +231,7 @@ class TestMediaCapsAndFirecrawl36(unittest.TestCase):
 
         reg = ToolRegistry(); register_builtin_tools(reg)
         names = [(x.get("name") if isinstance(x, dict) else x.name) for x in reg.list_tools()]
-        self.assertEqual(len(names), 58)  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 59)  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
         self.assertIn("firecrawl_scrape", names)
 
 

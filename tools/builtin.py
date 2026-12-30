@@ -1487,6 +1487,28 @@ def _tool_project_preview(args: dict[str, Any], _ctx: ToolContext) -> dict[str, 
                         "ولو عايز تعديلات قولي قبل الاعتماد النهائي وهعدّلها في نفس المعاينة.")}
 
 
+def _tool_agent_move(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 51 (owner): an agent physically moves in the live 3D company
+    — to the SANDBOX test-box when he starts trial work there, the rest
+    corner, the meeting room, or back to his desk when the task ends.
+    The owner watches him walk, work live, and return; the reason shows
+    above his head in the scene. Use `agent_id` = your own roster id
+    (e.g. "engineer"); assistants pass assistant=true with the primary id."""
+    from zimil.ops import company as _company
+
+    res = _company.set_agent_place(
+        str(args.get("agent_id") or ""),
+        str(args.get("place") or "desk"),
+        assistant=bool(args.get("assistant")),
+        profile=str(args.get("profile") or ""),
+        reason_ar=str(args.get("reason_ar") or ""))
+    if not res.get("ok"):
+        return {"ok": False, "error": res.get("error_ar") or "ما قدرتش أحرّك الوكيل."}
+    return {"ok": True, "agent_id": res.get("agent_id"), "place": res.get("place"),
+            "note_ar": (res.get("report_ar") or "")
+            + " المالك هيشوفك بتتحرك وبتشتغل في المكان الجديد لايف في الشركة ثلاثية الأبعاد."}
+
+
 def _tool_youtube_transcript(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     return extract_youtube_transcript(
         str(args.get("url") or "").strip(),
@@ -1988,6 +2010,19 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     from zimil.ops.sandbox_profiles import consume_credential, ensure_profile
 
     _profile = str(args.get("profile") or "work")
+    # Record 51: if the calling agent identified himself (agent_id arg),
+    # he is visibly INSIDE the sandbox for the whole run in the live 3D
+    # company — the owner watches him work there, then move back.
+    try:
+        from zimil.ops import company as _cmp51
+
+        if str(args.get("agent_id") or ""):
+            _cmp51.set_agent_place(
+                str(args.get("agent_id")), "sandbox", profile=_profile,
+                assistant=bool(args.get("assistant")),
+                reason_ar=str(args.get("reason_ar") or "شغّال تجربة في الساند بوكس")[:120])
+    except Exception:
+        pass
     runs_root = ensure_profile(_profile) / "runs"
     run_dir = runs_root / f"run_{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -2770,6 +2805,31 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             permission="workspace_write",
             parameters={"title_ar": "اسم المشروع بالعربي", "kind": "site / app / game (اختياري)", "html": "كود HTML الكامل للمعاينة"},
             handler=_tool_project_preview,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="agent_move",
+            permission="workspace_write",
+            description=("Record 51: حرّك نفسك (أو مساعدك) في الشركة الحية ثلاثية الأبعاد — "
+                         "للساند بوكس 🧪 لما تبدأ تجربة/فحص في بيئة اختبارية (sandbox_verify)، "
+                         "أو قاعة الاجتماع، أو الاستراحة، وارجع مكتبك (place='desk') لما تخلّص. "
+                         "المالك بيشوفك تتحرك وتشتغل لايف والسبب مكتوب فوق راسك. "
+                         "المعاملات: agent_id (معرّفك في الرزستر)، place: desk|sandbox|meeting|rest، "
+                         "profile اختياري لنوع الساند بوكس (work|experiments|media|web)، "
+                         "reason_ar سبب الحركة بيوصل للمالك، assistant=true لو بتحرّك مساعدك."),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "agent_id": {"type": "string"},
+                    "place": {"type": "string", "enum": ["desk", "sandbox", "meeting", "rest"]},
+                    "profile": {"type": "string"},
+                    "reason_ar": {"type": "string"},
+                    "assistant": {"type": "boolean"},
+                },
+                "required": ["agent_id", "place"],
+            },
+            handler=_tool_agent_move,
         )
     )
     registry.register(

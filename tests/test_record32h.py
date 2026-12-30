@@ -237,7 +237,7 @@ class TestRegistryTools32h(unittest.TestCase):
         names = {t["name"] for t in build_default_registry().list_tools()}
         for tool in ("research_books", "knowledge_coverage", "offline_stt_status", "hunter_draft"):
             self.assertIn(tool, names)
-        self.assertEqual(len(names), 58)  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
+        self.assertEqual(len(names), 59)  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
 
 
 if __name__ == "__main__":

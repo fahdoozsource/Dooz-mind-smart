@@ -167,7 +167,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 58)  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36
+        self.assertEqual(len(names), 59)  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36
         self.assertIn("design_check", names)
         self.assertIn("generate_image", names)
 
@@ -332,7 +332,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
         self.assertEqual(health["version"], "2.8.4")
-        self.assertEqual(health["tools_count"], 58)  # 50  # 39  # 37: +video/inspect/security/keys tools
+        self.assertEqual(health["tools_count"], 59)  # 51  # 50  # 39  # 37: +video/inspect/security/keys tools
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
@@ -1395,7 +1395,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         tg_v = _post_voice("مرحبا يا زميل")
         self.assertTrue(tg_v["ok"])
         self.assertEqual(tg_v["input_type"], "voice")
-        self.assertEqual(tg_v.get("wake"), "silenced")
+        self.assertEqual(tg_v.get("wake"), "ack")  # 51: «يا زميل» IS the secret phrase now
 
         tg_w = _post_voice("رد يا زميل مرحبا بك")
         self.assertTrue(tg_w["ok"])
@@ -1774,7 +1774,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertEqual(w_cmd["mode"], "execute")
 
             w_old = check_wake_intent("يا زميل رد افتح الكاميرا", db_path=w_db)
-            self.assertFalse(w_old["should_reply"])  # OLD phrase now rejected
+            self.assertTrue(w_old["should_reply"])  # 51: contains the secret words «يا زميل»
 
             r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
             r2 = check_wake_intent("بقولك يا زميل", db_path=w_db)
@@ -2230,7 +2230,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(evaluate_wake_intent("رد يازميل")["should_reply"])  # accepted joined spelling
         self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
-        self.assertFalse(evaluate_wake_intent("يا زميل رد")["should_reply"])  # OLD phrase REJECTED now!
+        self.assertTrue(evaluate_wake_intent("يا زميل رد")["should_reply"])  # 51: secret words present
         self.assertFalse(evaluate_wake_intent("يا زميلي عامل إيه")["should_reply"])
         self.assertFalse(evaluate_wake_intent("يا زميلي")["should_reply"])
         self.assertFalse(evaluate_wake_intent("إيه يا زميلي افتح كاميرا")["should_reply"])
