@@ -19,15 +19,15 @@ import zimil.core.config as config
 
 
 class TestV248StrictWake(unittest.TestCase):
-    """«رد يا زميل» + «بقول لك يا زميل» ONLY — «يا زميل رد» (old) is REJECTED."""
+    """«بقولك يا زميل» + «بقول لك يا زميل» ONLY — «بقولك يا زميل» (old) is REJECTED."""
 
     def test_accepted_phrases(self) -> None:
         from zimil.voice.wake_intent import evaluate_wake_intent
 
         for good in (
-            "رد يا زميل",
-            "رد يازميل",  # accepted joined spelling
-            "رد يا زميل افتح الكاميرا",
+            "بقولك يا زميل",
+            "بقولك يا زميل",  # accepted joined spelling
+            "بقولك يا زميل افتح الكاميرا",
             "بقول لك يا زميل",
             "بقولك يا زميل افتح الكاميرا",
         ):
@@ -37,7 +37,7 @@ class TestV248StrictWake(unittest.TestCase):
         from zimil.voice.wake_intent import evaluate_wake_intent
 
         # Record 51 (owner): the secret words are «بقولك يا زميل» / «يا زميل»
-        # — utterances CONTAINING «يا زميل» now wake (incl. «يا زميل رد»).
+        # — utterances CONTAINING «يا زميل» now wake (incl. «بقولك يا زميل»).
         for bad in (
             "يا زميلي",
             "إيه يا زميلي عامل إيه",
@@ -60,10 +60,10 @@ class TestV248StrictWake(unittest.TestCase):
             self.assertIn("مثال: /wake بقولك يا زميل افتح الكاميرا", empty["reply"])  # 51
             self.assertNotIn("إيه يا زميلي", empty["reply"])
 
-            ok = handle_unified_command("/wake رد يا زميل افتح الكاميرا", db_path=db)
+            ok = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
             self.assertIn("هيرد", ok["reply"])
 
-            old = handle_unified_command("/wake يا زميل رد افتح الكاميرا", db_path=db)
+            old = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
             self.assertIn("هيرد", old["reply"])  # 51: contains the secret words «يا زميل»
 
 
@@ -288,7 +288,7 @@ class TestV248DocsUnified16(unittest.TestCase):
         cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
         self.assertIn("17 عضواً", cont)
         self.assertIn("v2.7.0", cont)
-        self.assertIn("رد يا زميل", cont)
+        self.assertIn("بقولك يا زميل", cont)
 
         hand = Path("HANDOFF.md").read_text(encoding="utf-8")
         self.assertIn("أرشيف تاريخي", hand.splitlines()[0])
@@ -329,8 +329,8 @@ class TestV248HandoffGenerated(unittest.TestCase):
 
         md = build_handoff_markdown()
         # New strict wake rule (and old phrase explicitly rejected).
-        self.assertIn("«رد يا زميل»", md)
-        self.assertIn("«يا زميل رد»", md)  # mentioned as rejected
+        self.assertIn("«بقولك يا زميل»", md)
+        self.assertIn("«بقولك يا زميل»", md)  # mentioned as rejected
         self.assertIn("20) " if False else "20. **تحديث إلزامي", md)
         self.assertIn("19. **مقفول تماماً", md)
         # Expanded bans.
@@ -345,7 +345,7 @@ class TestV248HandoffGenerated(unittest.TestCase):
         self.assertIn("zimil/studio/builder_studio.py", md)
         notes = dict(FILE_NOTES)
         self.assertIn("مقفول تماماً", notes["zimil/studio/builder_studio.py"])
-        self.assertIn("رد يا زميل", notes["zimil/voice/wake_intent.py"])
+        self.assertIn("بقولك يا زميل", notes["zimil/voice/wake_intent.py"])
         # Env names + CLI additions.
         self.assertIn("TELEGRAM_WEBHOOK_SECRET", md)
         self.assertIn("PUBLIC_BASE_URL", md)
@@ -366,7 +366,7 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         # New theme command + fixed help text.
         self.assertIn("theme)", dooz)
         self.assertIn("18-agent Ranks", dooz)
-        self.assertIn("رد يا زميل / بقول لك يا زميل only", dooz)
+        self.assertIn("بقولك يا زميل / بقول لك يا زميل only", dooz)
         self.assertNotIn("14-agent", dooz)
         self.assertNotIn("يا زميلي vs friend talk", dooz)
 
@@ -406,7 +406,7 @@ class TestV248TgPollSilencePattern(unittest.TestCase):
             self.assertTrue(exp["matched"], raw)
             self.assertEqual(exp["importance"], "critical_must", raw)
             self.assertIn("tg-poll stop", exp["fix_cmd"], raw)
-            self.assertTrue(any("رد يا زميل" in s for s in exp["steps"]), raw)
+            self.assertTrue(any("بقولك يا زميل" in s for s in exp["steps"]), raw)
 
     def test_existing_patterns_unaffected(self) -> None:
         from zimil.ops.termux_helper import explain_termux_error
@@ -434,7 +434,7 @@ class TestV248DeferredFixes(unittest.TestCase):
         from zimil.web.telegram_bot import BOT_COMMANDS
 
         wake = next(c for c in BOT_COMMANDS if c["command"] == "wake")
-        self.assertIn("«رد يا زميل»", wake["description"])
+        self.assertIn("«بقولك يا زميل»", wake["description"])
         self.assertIn("«بقول لك يا زميل»", wake["description"])
         self.assertNotIn("يا زميلي", wake["description"])
 

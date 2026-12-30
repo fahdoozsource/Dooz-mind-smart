@@ -71,9 +71,9 @@ class TestRegistryGates39(unittest.TestCase):
         register_builtin_tools(reg)
         return reg
 
-    def test_tools_59_and_new_present(self):  # 51: +agent_move  # 50: +project_preview
+    def test_tools_62_and_new_present(self):  # 51: +agent_move  # 50: +project_preview
         reg = self._registry()
-        self.assertEqual(len(reg._tools), 59)
+        self.assertEqual(len(reg._tools), 62)  # 52: +humanlike/browser/review
         for name in ("knowledge_lookup", "router_admin", "sandbox_profiles", "sandbox_credential_request"):
             self.assertIn(name, reg._tools)
 
@@ -198,7 +198,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 48)  # 50: +orthography seed  # 49: +learning seed
+        self.assertEqual(len(rules), 49)  # 52: +ask-first seed  # 50: +orthography seed  # 49: +learning seed
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")
@@ -303,7 +303,7 @@ class TestWakeOnlyUi39(unittest.TestCase):
         idx = self._read("ui/index.html")
         self.assertNotIn('id="btn-live-voice-open"', idx)
         self.assertIn("كلمني", idx)
-        self.assertIn("رد يا زميل", idx)
+        self.assertIn("بقولك يا زميل", idx)
 
     def test_verdict_panel_and_urgent_and_fade(self):
         app_js = self._read("ui/app.js")

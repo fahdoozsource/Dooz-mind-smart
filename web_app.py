@@ -361,7 +361,7 @@ def _seed_master_knowledge(memory) -> int:
          "master-knowledge,owner-strict"),
         ("knowledge", "تحديث خريطة المشروع وحالة التطوير (Record 32g)",
          "Record 32g: تحديث خريطة المشروع بعد دفعة 32f — الإصدار 2.7.1 و33 أداة",
-         "الإصدار الحالي 2.7.1 موحّد في كل مكان عبر bump_version مع فحص CI. الأدوات: 33 أداة داخلية (أضيفت create_office_document لمستندات docx/xlsx/pptx حقيقية تحتاج مكتبات python-docx/openpyxl/python-pptx أو أمر تثبيتها، وlecture_to_questions لتحويل المحاضرات لأسئلة استذكار وملخص صوتي أُوفلاين). قواعد زميل الصارمة: 10 (المراجعة الثلاثية انقسمت: تعديل النفس للمالك فقط، وأي مهمة مطلوبة من مالك أو مستخدم تُراجَع ثلاث مرات قبل وبعد؛ وتقارير الشغل للمالك فقط ممنوع نشرها عاماً). النداء الصوتي: خدمة أندرويد دائمة تسمع «رد يا زميل» و«بقول لك يا زميل» فقط عبر فحص الخادم wake/check، وكلما سمعته ردّت وفتحت المحادثة الحية. مرآة الذاكرة: تبويب «الذاكرة» في مركز التحكم لعرض ما حفظه زميل وتعديله وحذفه (تعديل وحذف للمالك). لقطة بداية المهمة: كل مهمة جديدة تحفظ لقطة git (الرئيس الحالي والملفات المعدلة) لمراجعة ما تغيّر فيها. إشعارات المالك تصل على كل الأسطح: جرس الواجهة + تيليجرام (أمرا /digest و/notify للمالك فقط). خطاف تحقق بعد أي تعديل كود: فحص صياغة وتكرار تعريفات تلقائياً.",
+         "الإصدار الحالي 2.7.1 موحّد في كل مكان عبر bump_version مع فحص CI. الأدوات: 33 أداة داخلية (أضيفت create_office_document لمستندات docx/xlsx/pptx حقيقية تحتاج مكتبات python-docx/openpyxl/python-pptx أو أمر تثبيتها، وlecture_to_questions لتحويل المحاضرات لأسئلة استذكار وملخص صوتي أُوفلاين). قواعد زميل الصارمة: 10 (المراجعة الثلاثية انقسمت: تعديل النفس للمالك فقط، وأي مهمة مطلوبة من مالك أو مستخدم تُراجَع ثلاث مرات قبل وبعد؛ وتقارير الشغل للمالك فقط ممنوع نشرها عاماً). النداء الصوتي: خدمة أندرويد دائمة تسمع «بقولك يا زميل» و«بقول لك يا زميل» فقط عبر فحص الخادم wake/check، وكلما سمعته ردّت وفتحت المحادثة الحية. مرآة الذاكرة: تبويب «الذاكرة» في مركز التحكم لعرض ما حفظه زميل وتعديله وحذفه (تعديل وحذف للمالك). لقطة بداية المهمة: كل مهمة جديدة تحفظ لقطة git (الرئيس الحالي والملفات المعدلة) لمراجعة ما تغيّر فيها. إشعارات المالك تصل على كل الأسطح: جرس الواجهة + تيليجرام (أمرا /digest و/notify للمالك فقط). خطاف تحقق بعد أي تعديل كود: فحص صياغة وتكرار تعريفات تلقائياً.",
          "master-knowledge,owner-strict"),
         ("knowledge", "مشكلة وحل: مشروع Capacitor بلا Kotlin — القوالب الأصلية Java",
          "Record 32f/32g: بناء APK فشل أول مرة، وخدمتا أندرويد قديمتان كانتا لا تُبنيان أصلاً بصمت",
@@ -2501,6 +2501,49 @@ def make_handler(app_state: DoozAppState):
                                  "status": _dl51.status()})
                 return
 
+            if path == "/api/research/today":
+                # Record 52: daily 10-research board (owner-only brain ops).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "بحوث زميل الداخلية للمالك فقط."}, 403)
+                    return
+                from zimil.brain import research_watch as _rw52
+
+                self._send_json({"ok": True, "research": _rw52.today_research(),
+                                 "status": _rw52.status()})
+                return
+
+            if path == "/api/github/recommendations":
+                # Record 52: GitHub-watch candidates/reserves (owner gate).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "ترشيحات الإضافات للمالك فقط."}, 403)
+                    return
+                from zimil.brain import research_watch as _rw52g
+
+                _st52 = (query.get("status") or [None])[0]
+                self._send_json({"ok": True, "items": _rw52g.list_recommendations(_st52),
+                                 "status": _rw52g.status()})
+                return
+
+            if path == "/api/usage/live":
+                # Record 52: live users inside «المقرّ» (owner-only).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "متابعة المستخدمين لايف للمالك فقط."}, 403)
+                    return
+                from zimil.ops.usage_watch import live_summary as _live52
+
+                self._send_json({"ok": True, "usage": _live52()})
+                return
+
+            if path == "/api/adblock/status":
+                # Record 52: ad-block toggle state (any signed-in user reads).
+                if not uid:
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول."}, 401)
+                    return
+                from zimil.ops import adblock as _ad52
+
+                self._send_json({"ok": True, "adblock": _ad52.status()})
+                return
+
             if path == "/api/practice/history":
                 self._send_json({"ok": True, "platforms": PRACTICE_PLATFORMS, "items": app_state.suite.list_practice(25)})
                 return
@@ -3160,7 +3203,7 @@ def make_handler(app_state: DoozAppState):
                     return
                 # the owner directive (bridge record 9): wake gating applies to VOICE ONLY —
                 # any text is answered freely; a voice note wakes ZiMiL ONLY on the
-                # 2 strict phrases («رد يا زميل» / «بقول لك يا زميل»), otherwise silent.
+                # 2 strict phrases («بقولك يا زميل» / «بقول لك يا زميل»), otherwise silent.
                 if parsed_tg.get("input_type") == "voice":
                     from zimil.voice.wake_intent import evaluate_wake_intent
                     wv_tg = evaluate_wake_intent(txt_tg)
@@ -3974,6 +4017,64 @@ def make_handler(app_state: DoozAppState):
                 else:
                     _r51 = _dl51b.today_report(_MS51b())
                 self._send_json({"ok": bool(_r51.get("ok", True)), **_r51})
+                return
+
+            if path in ("/api/research/finding", "/api/research/auto", "/api/github/watch",
+                        "/api/reserves/review", "/api/adblock", "/api/corrections"):
+                # Record 52: brain-growth writes are owner-only.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "العمليات دي للمالك فقط."}, 403)
+                    return
+                from zimil.brain import research_watch as _rw52p
+                from zimil.memory.router_memory import MemoryStore as _MS52p
+
+                if path == "/api/research/finding":
+                    _rr52 = _rw52p.record_finding(
+                        str(body.get("topic_ar") or ""), str(body.get("summary_ar") or ""),
+                        list(body.get("sources") or []), mem=_MS52p(),
+                        area_ar=str(body.get("area_ar") or "عام"),
+                        general=bool(body.get("general", True)))
+                    self._send_json({"ok": bool(_rr52.get("ok")), **_rr52})
+                    return
+                if path == "/api/research/auto":
+                    _ra52 = _rw52p.auto_research_today(_MS52p())
+                    self._send_json({"ok": True, **_ra52})
+                    return
+                if path == "/api/github/watch":
+                    _gw52 = _rw52p.github_watch()
+                    self._send_json({"ok": True, **_gw52})
+                    return
+                if path == "/api/reserves/review":
+                    _rv52 = _rw52p.review_recommendation(
+                        str(body.get("name") or ""), bool(body.get("approve")))
+                    self._send_json({"ok": bool(_rv52.get("ok")), **_rv52})
+                    return
+                if path == "/api/adblock":
+                    from zimil.ops import adblock as _ad52p
+
+                    _st52p = _ad52p.set_enabled(bool(body.get("enabled")))
+                    self._send_json({"ok": True, "adblock": _st52p})
+                    return
+                if path == "/api/corrections":
+                    from zimil.voice.corrections import learn_correction as _lc52
+
+                    _lc52r = _lc52(str(body.get("wrong") or ""), str(body.get("correct") or ""),
+                                   kind_ar=str(body.get("kind_ar") or "نطق"), mem=_MS52p())
+                    self._send_json({"ok": bool(_lc52r.get("ok")), **_lc52r})
+                    return
+
+            if path == "/api/pipeline/run":
+                # Record 52: sandbox-first pipeline for any signed-in requester.
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تشغّل مهمة في الساند بوكس."}, 401)
+                    return
+                from zimil.ops.task_pipeline import run_pipeline as _pipe52
+
+                _pr52 = _pipe52(str(body.get("task_ar") or ""),
+                                requester_ar="المالك" if is_owner else "مستخدم",
+                                verify_cmd=body.get("verify_cmd"),
+                                output_text=str(body.get("output_text") or ""))
+                self._send_json({"ok": True, "pipeline": _pr52})
                 return
 
             if path in ("/api/projects/preview", "/api/projects/approve", "/api/projects/revise"):
@@ -5011,6 +5112,15 @@ def make_handler(app_state: DoozAppState):
                 if not text:
                     self._send_json({"ok": False, "error": "النص فارغ."}, 400)
                     return
+                # Record 52 (owner): speak it the CORRECTED way — the
+                # owner's live pronunciation corrections are applied
+                # to outgoing speech before synthesis, every time.
+                try:
+                    from zimil.voice.corrections import apply_lexicon as _apply_lex52
+
+                    text = _apply_lex52(text)
+                except Exception:
+                    pass
                 cfg = app_state.runtime_cfg.get()
                 tts_model = str(body.get("model") or cfg.get("tts_model") or config.DEFAULT_TTS_MODELS[0]["id"]).strip()
                 tts_voice = str(body.get("voice") or cfg.get("tts_voice") or config.DEFAULT_TTS_VOICES[0]["id"]).strip()

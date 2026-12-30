@@ -40,7 +40,6 @@
       <span>👁 وضع معاينة المستخدم العام (عناصر المالك مخفية مؤقتاً)</span>
       <button class="mini-btn" id="btn-exit-preview" type="button" style="border-color:rgba(251,191,36,0.7);color:#fde68a;">👑 رجوع للمالك</button>
     </div>
-
     <div class="toolbar toolbar-clean arena-hidden-bar" id="legacy-toolbar-dock" style="display:none;">
       <button class="tool-chip session-repo-pill" id="btn-session-repo" type="button" title="مستودع هذه الجلسة"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>المستودع</span></button>
     </div>
@@ -54,7 +53,7 @@
       <button id="btn-rules-open" type="button" data-i18n="nav_rules" title="قواعد زميل الصارمة: عدّل أو امسح أو حدّد جمهور أي قاعدة (المالك فقط / الجميع)">📜 القواعد</button>
       <button id="btn-platform-keys-open" type="button" data-i18n="nav_platforms" title="مفاتيح منصات زميل: اعمل مفتاح جديد عشوائي باسم من اختيارك واربطه بأي منصة تانية">🔑 المنصات</button>
       <button id="btn-afar-wake" type="button" data-i18n="nav_afar" title="السماع من بعيد: زميل يسمع نداءك من السيرفر حتى والشاشة مقفولة (السيرفر لازم يكون شغال على نفس الجهاز)">📡 من بعيد</button>
-      <button id="btn-company-open" type="button" data-i18n="nav_company" title="غرفة الشركة الحية: الوكلاء الموظفين على مكاتبهم مباشر — شغلهم وتارجتهم وتقييمهم">🏢 الشركة</button>
+      <button id="btn-company-open" type="button" data-i18n="nav_company" title="المقرّ — غرفة الشركة الحية: الوكلاء الموظفين على مكاتبهم مباشر — شغلهم وتارجتهم وتقييمهم">🏢 المقرّ</button>
       <button id="btn-connections-open" type="button" data-i18n="nav_connections" title="الاتصالات: التطبيقات المربوطة بزميل وحالة ربط كل واحد">🔗 الاتصالات</button>
       <button id="btn-style-open" type="button" data-i18n="nav_style" title="طريقة كلام زميل ولغة التطبيق كلها: خمسة أساليب وزرار تبديل لغة">🎨 أسلوبي</button>
       <button id="btn-usage" type="button"></button>
@@ -92,9 +91,7 @@
       <div id="owner-pending-list"></div>
     </section>
     <input type="file" id="mem-import-file" accept=".json,application/json" style="display:none;">
-
     <main id="chat-box"></main>
-
     <div id="composer" style="position:relative;">
       <!-- Modern GitHub Context Bar (sleek glowing capsule, appears when a GitHub repo is linked!) -->
       <div id="zimil-gh-strip" style="display:none;margin:0 10px 6px;padding:6px 12px;border-radius:14px;background:linear-gradient(135deg,rgba(15,23,42,0.88),rgba(8,47,73,0.72));border:1px solid rgba(51,158,201,0.32);backdrop-filter:blur(12px);align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.74rem;color:#e0f2fe;">
@@ -107,7 +104,6 @@
           <a id="zgh-pr-link" href="#" target="_blank" rel="noopener" style="text-decoration:none;padding:2px 9px;border-radius:999px;background:rgba(51,158,201,0.22);border:1px solid rgba(51,158,201,0.45);color:#f0f9ff;font-weight:700;font-size:0.7rem;">نشر PR ↗</a>
         </div>
       </div>
-
       <!-- Arena-style Clean Composer Footer: 2 compact dropdowns (Mode + Model) + Live Voice! -->
       <div id="zimil-mode-bar" class="arena-composer-meta">
         <select id="zmode-select" class="arena-pill-select" title="وضع المحادثة">
@@ -123,13 +119,12 @@
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
         <!-- Record 39 (owner order): NO call button summons ZiMiL any more.
              «كلمني» only arms the wake-word listener once (browser mic
-             permission); after that, saying «رد يا زميل» or «بقولك يا زميل»
+             permission); after that, saying «بقولك يا زميل» or «بقولك يا زميل»
              from anywhere opens the live chat hands-free. -->
-        <button type="button" class="arena-live-btn" id="btn-wake-word" title="«كلمني» بيفتح المحادثة الصوتية المباشرة على طول. ولو مش عايز تدوس حاجة خالص: قول «رد يا زميل» أو «بقولك يا زميل» في أي وقت وزميل هيسمعك ويرد (محتاج إذن ميكروفون المتصفح مرة واحدة بس)">🎙️ كلمني</button>
+        <button type="button" class="arena-live-btn" id="btn-wake-word" title="«كلمني» بيفتح المحادثة الصوتية المباشرة على طول. ولو مش عايز تدوس حاجة خالص: قول «بقولك يا زميل» أو «بقولك يا زميل» في أي وقت وزميل هيسمعك ويرد (محتاج إذن ميكروفون المتصفح مرة واحدة بس)">🎙️ كلمني</button>
         <button type="button" class="arena-live-btn" id="btn-tools-visible" title="كل الأدوات في مكان واحد">🧰 الأدوات</button>
         <button type="button" class="arena-live-btn zimil-owner-only" id="btn-owner-bell" title="تنبيهات زميل ليك — لما يفكّر في حاجة وعايز يكلمك فيها">🔔<span id="zbell-badge" class="zbell-badge" style="display:none;"></span></button>
       </div>
-
       <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
       <div id="zimil-music-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.95);border:1px solid rgba(244,63,94,0.4);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -167,7 +162,6 @@
         </div>
         <audio id="zmu-audio" controls style="display:none;width:100%;height:36px;"></audio>
       </div>
-
       <!-- Inline Practice Mode Panel -->
       <div id="zimil-practice-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(51,158,201,0.3);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -200,7 +194,6 @@
           <button type="button" id="zpr-save-only" class="btn-secondary" style="padding:6px 10px;font-size:0.76rem;">حفظ النتيجة فقط</button>
         </div>
       </div>
-
       <!-- Inline Media Studio Panel (Image + Video MP4) -->
       <div id="zimil-media-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(192,132,252,0.34);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -222,7 +215,6 @@
         </div>
         <div id="zm-out" style="display:none;font-size:0.75rem;"></div>
       </div>
-
       <div id="composer-action-sheet" class="zimil-action-sheet" aria-hidden="true">
         <button class="zimil-sheet-item" type="button" data-cact="camera">
           <svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
@@ -254,9 +246,7 @@
       </div>
     </div>
   </div>
-
   <div class="overlay" id="overlay"></div>
-
   <!-- Conversations Drawer -->
   <aside class="drawer right" id="drawer-chats">
     <div class="drawer-head">
@@ -271,7 +261,6 @@
       <button class="btn-secondary" id="drawer-account-btn" type="button" style="margin-top:12px;width:100%;">👤 حسابي والإعدادات</button>
     </div>
   </aside>
-
   <!-- GitHub Account Drawer (Read-Only) -->
   <aside class="drawer left" id="drawer-github">
     <div class="drawer-head">
@@ -292,7 +281,6 @@
         </div>
         <p class="small-muted" id="gh-account-note">لقراءة المشاريع الخاصة: أنشئ رمزاً بصلاحية Contents: Read-only فقط، وسيُحفظ محلياً في ملف .env ولن يُرفع إلى Git.</p>
       </div>
-
       <div class="card" id="gh-repos-card">
         <div class="card-row">
           <strong style="font-size:0.86rem;">مستودع GitHub لهذه الجلسة فقط</strong>
@@ -305,7 +293,6 @@
         </div>
         <div id="gh-repos-list" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
-
       <div class="card" id="gh-browser-card" style="display:none;">
         <div class="card-row">
           <strong style="font-size:0.84rem;direction:ltr;" id="gh-browser-title"></strong>
@@ -313,7 +300,6 @@
         </div>
         <div id="gh-browser-list" style="display:flex;flex-direction:column;gap:5px;"></div>
       </div>
-
       <div class="code-card" id="gh-file-card" style="display:none;margin:0;">
         <div class="code-head">
           <span id="gh-file-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
@@ -326,7 +312,6 @@
       </div>
     </div>
   </aside>
-
   <!-- Tools Drawer -->
   <aside class="drawer left" id="drawer-tools">
     <div class="drawer-head">
@@ -363,7 +348,6 @@
       <p class="small-muted">لإضافة أدوات مستقبلية: ضع ملف إضافة داخل المجلد <span class="inline-code">tools/plugins/</span> وسيتم تحميلها تلقائياً مع فحص الصلاحيات.</p>
     </div>
   </aside>
-
   <!-- Dedicated Installed Tools Catalog Drawer -->
   <aside class="drawer left" id="drawer-tools-catalog">
     <div class="drawer-head">
@@ -383,7 +367,6 @@
       <div id="tools-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </aside>
-
   <!-- Memory Drawer -->
   <aside class="drawer left" id="drawer-memory">
     <div class="drawer-head">
@@ -470,8 +453,6 @@
       </div>
     </div>
   </aside>
-
-
   <!-- Usage & Cost Dashboard Drawer (Owner-only) -->
   <aside class="drawer left" id="drawer-usage">
     <div class="drawer-head">
@@ -499,7 +480,6 @@
       <p class="small-muted" id="usage-note"></p>
     </div>
   </aside>
-
   <!-- Settings Modal -->
   <div class="modal" id="modal-settings">
     <div class="modal-card">
@@ -507,7 +487,6 @@
         <h2 style="font-size:1.02rem;color:var(--accent);">إعدادات زميل (ZiMiL)</h2>
         <button class="icon-btn" type="button" data-close="modal-settings">✕</button>
       </div>
-
       <label class="field-label">
         مستوى التفكير (للنماذج الداعمة مثل Gemini 3.x)
         <select class="field-select" id="set-thinking">
@@ -517,27 +496,22 @@
           <option value="high">عميق للمهام المعقدة (high)</option>
         </select>
       </label>
-
       <label class="field-label">
         عدد الرسائل المحفوظة في نافذة السياق (4 إلى 60)
         <input class="field-input" id="set-max-history" type="number" min="4" max="60">
       </label>
-
       <div class="toggle-row">
         <span>التحويل التلقائي للنماذج البديلة عند الخطأ</span>
         <input type="checkbox" id="set-failover" style="width:18px;height:18px;">
       </div>
-
       <div class="toggle-row">
         <span>إظهار خطوات التفكير (Gemini 3.x)</span>
         <input type="checkbox" id="set-include-thoughts" style="width:18px;height:18px;">
       </div>
-
       <div class="toggle-row">
         <span>اعتماد تلقائي للدروس المؤكّدة 100% فقط (تدقيق علمي صارم)</span>
         <input type="checkbox" id="set-auto-approve-audit" style="width:18px;height:18px;">
       </div>
-
       <div class="card">
         <div class="card-row">
           <strong style="font-size:0.86rem;">الصوت العصبي الحديث (Gemini TTS)</strong>
@@ -578,7 +552,6 @@
         </div>
         <div class="small-muted" id="tts-save-status" style="margin-top:6px;">اختيار الصوت بيتحفظ على سيرفر زميل ومش هيتغير وحده أبداً — احفظه بالزر ده أو أي تغيير بيتحفظ تلقائياً.</div>
       </div>
-
       <div class="card">
         <strong style="font-size:0.86rem;">إضافة نموذج مخصص جديد</strong>
         <input class="field-input" id="custom-model-id" type="text" placeholder="اسم النموذج" dir="ltr">
@@ -595,7 +568,6 @@
           <button class="btn-primary" id="add-model-btn" type="button" style="white-space:nowrap;">إضافة وتفعيل</button>
         </div>
       </div>
-
       <div class="card" id="settings-auth-card">
         <div class="card-row">
           <strong style="font-size:0.86rem;">الحساب والصلاحيات (مالك / مستخدم)</strong>
@@ -669,26 +641,22 @@
           </div>
           <p class="small-muted">من جهاز جديد: افتح الدخول واكتب كلمة التعرف. ولو نسيت الحساب امسحه من تيليجرام: <span class="inline-code">/ownerreset confirm</span> ثم أنشئه: <span class="inline-code">/ownercreate USERNAME PASSWORD</span> (امسح الرسالة بعد النجاح).</p>
         </div>
-
         <div style="display:flex;gap:6px;">
           <button class="btn-secondary" id="open-login-btn" type="button" style="flex:1;">تبديل الحساب أو الدخول</button>
           <button class="btn-danger" id="logout-btn" type="button" style="display:none;">خروج</button>
           <button class="btn-secondary" id="zimil-name-upgrade" type="button" style="display:none;margin-top:6px;">تغيير اسم المساعد لـ ZiMiLK DoOoZ (نهائي)</button>
         </div>
       </div>
-
       <label class="field-label">
         التوجيه الأساسي للوكيل (system_directive.txt)
         <textarea class="field-textarea" id="set-directive" style="min-height:150px;"></textarea>
       </label>
-
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button class="btn-secondary" id="btn-export-chat" type="button">تصدير المحادثة الحالية</button>
         <button class="btn-primary" id="save-settings-btn" type="button">حفظ الإعدادات</button>
       </div>
     </div>
   </div>
-
   <!-- Auth Modal -->
   <div class="modal" id="modal-auth">
     <div class="modal-card">
@@ -784,11 +752,8 @@
       <div class="small-muted" id="auth-err" style="color:var(--danger);"></div>
     </div>
   </div>
-
   <div class="toast" id="toast"></div>
-
   <script src="/app.js?v=2.8.4"></script>
-
   <!-- ZiMiL v2.0.0 Hub Modal -->
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="width:min(96vw,760px);max-width:96vw;">
@@ -823,12 +788,11 @@
       </div>
       <div class="zimil-owner-only" style="margin:8px 2px 0;padding:9px 11px;border:1px solid rgba(51,158,201,.45);border-radius:12px;background:rgba(8,19,29,.7);font-size:.82rem;line-height:1.7;">
         🫧 <strong>الكرة العائمة لزميل:</strong> افتح أيقونة «كرة زميل العائمة» من درج تطبيقات موبايلك — هتظهر كرة منزلقة تحركها في أي مكان، ودوس عليها تفتح اختيارات سريعة: محادثة صوتية حية، كاميرا وفيديو، شاشة مباشرة لزميل، وإيقاف الشغل. أول مرة أندرويد هيطلب إذن «العرض فوق التطبيقات» — فعّله وارجع دوس الأيقونة تاني. (لازم سيرفر زميل يكون شغال على جهازك.)
-        <div style="margin-top:6px;">👂 <strong>النداء الصوتي:</strong> دوس الزر ده مرة واحدة عشان تفعّل الميكروفون، وبعدين من لوحة الكرة شغّل «الاستماع لندائي» — بعدها قول <strong>«رد يا زميل»</strong> أو <strong>«بقولك يا زميل»</strong> من غير ما تلمس حاجة (حتى والموبايل بعيد عنك) وهتلاقي زميل بيردّ عليك والكرة بتفتح المحادثة الحية.<br><button class="btn-primary" id="zimil-wake-enable" type="button" style="padding:4px 12px;font-size:.78rem;margin-top:4px;">👂 تفعيل ميكروفون النداء</button></div>
+        <div style="margin-top:6px;">👂 <strong>النداء الصوتي:</strong> دوس الزر ده مرة واحدة عشان تفعّل الميكروفون، وبعدين من لوحة الكرة شغّل «الاستماع لندائي» — بعدها قول <strong>«بقولك يا زميل»</strong> أو <strong>«بقولك يا زميل»</strong> من غير ما تلمس حاجة (حتى والموبايل بعيد عنك) وهتلاقي زميل بيردّ عليك والكرة بتفتح المحادثة الحية.<br><button class="btn-primary" id="zimil-wake-enable" type="button" style="padding:4px 12px;font-size:.78rem;margin-top:4px;">👂 تفعيل ميكروفون النداء</button></div>
       </div>
       <div id="zimil-hub-body" style="max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
-
   <!-- Media Analyze Modal -->
   <div class="modal" id="modal-media">
     <div class="modal-card">
@@ -855,7 +819,6 @@
       <div id="media-result" class="small-muted" style="white-space:pre-wrap;max-height:38vh;overflow-y:auto;"></div>
     </div>
   </div>
-
   <!-- Cloudflare FLUX.1 Free Image Gen Modal -->
   <div class="modal" id="modal-image-gen">
     <div class="modal-card">
@@ -869,12 +832,10 @@
       <div id="img-gen-result"></div>
     </div>
   </div>
-
   <div class="zimil-toast" id="zimil-toast">
     <span id="zimil-toast-msg"></span>
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
-
   <script id="zimil-v2-script" src="/zimil-v2.js?v=2.8.4"></script>
   <script src="/zimil-avatar.js?v=2.8.4"></script>
   <script>
@@ -964,11 +925,21 @@
   <div class="modal" id="modal-company">
     <div class="modal-card" style="width:min(97vw,860px);max-width:97vw;">
       <div class="card-row" style="align-items:center;">
-<h2 style="font-size:1.02rem;color:var(--accent);" data-i18n="company_title">🏢 شركة زميل — الموظفون على مكاتبهم مباشر</h2><button class="btn-secondary" data-close type="button" data-i18n="btn_close">إغلاق ✕</button>
+<h2 style="font-size:1.02rem;color:var(--accent);" data-i18n="company_title">🏢 المقرّ — زميل من جوّه: الموظفون على مكاتبهم مباشر</h2><button class="btn-secondary" data-close type="button" data-i18n="btn_close">إغلاق ✕</button>
       </div>
       <p class="small-muted" style="margin:8px 0;line-height:1.7;">زميل شركة كبيرة والوكلاء موظفوها: كل واحد قاعد على مكتبه، بيتحرك وبيشتغل، وليه <strong>تارجت</strong> وتقييم من نتائج حقيقية و<strong>ترقيات</strong> عند التفوق و<strong>عقوبات</strong> مسجلة عند الفشل. دوس على مكتب أي موظف عشان تشوف شغله ومهمته دلوقتي. وتحت هتلاقي <strong>الشركة ثلاثية الأبعاد الحقيقية (Sculta)</strong>: ابنِها بالزرار، افتح المشهد، دوّر حواليها، ودوس على أي موظف واقف على مكتبه في المشهد عشان تشوف تفاصيله.</p>
       <canvas id="company-canvas" width="820" height="470" style="width:100%;border:1px solid var(--border);border-radius:14px;background:#0b1622;" title="غرفة الشركة — دوس على مكتب موظف"></canvas>
 <div id="company-summary" class="small-muted" style="margin-top:8px;line-height:1.7;">جاري تحميل حالة الشركة…</div><div id="company-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>
+<div id="z52-hq-box" style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px;line-height:1.8;">
+  <strong>🧠 المقرّ — مخ زميل ولوحة تحكمه:</strong>
+  <span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+    <button type="button" class="btn-secondary" id="z52-research-btn">🔬 بحوث النهارده (١٠)</button>
+    <button type="button" class="btn-secondary" id="z52-github-btn">🐙 جديد جيتهب</button>
+    <button type="button" class="btn-secondary" id="z52-adblock-btn">🔕 منع الإعلانات</button>
+    <button type="button" class="btn-secondary" id="z52-usage-btn">👥 مين شغال لايف</button>
+  </span>
+  <div id="z52-hq-out" class="small-muted" style="margin-top:6px;">دوس على أي زرار: البحوث بتتحفظ موثقة وتغذّي الامتحانات، وجيتهب بيرشّحلك إضافات بالتفاصيل (انت توافق أو ترفض)، والإعلانات بتتمنع في طبقات زميل طول ما الخاصية شغالة.</div>
+</div>
 <div id="company-detail" style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px;line-height:1.8;">دوس على مكتب موظف فوق أو على اسمه عشان تشوف تفاصيله: تارجته، تقييمه، ترقياته وعقوباته وشغله الحالي.</div><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
         <button id="btn-company-success" type="button" class="btn-primary" style="flex:1;">🏆 سجّل نجاح مهمة للموظف المختار</button>
         <button id="btn-company-fail" type="button" class="btn-secondary" style="flex:1;">⚠️ سجّل فشل مهمة (عقوبة)</button>

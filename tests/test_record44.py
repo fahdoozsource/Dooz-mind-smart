@@ -271,7 +271,7 @@ class TestWakeFlow44(unittest.TestCase):
         from zimil.ops.afar_wake import WakeFlow
 
         flow = WakeFlow(wake_timeout=4.0, silence_end=1.5)
-        flow.feed("رد يا زميل", now=100.0)
+        flow.feed("بقولك يا زميل", now=100.0)
         events = flow.feed("عايزك تعمل لي كوباية قهوة", now=101.0)
         self.assertEqual(events[0]["type"], "collecting")
         events = flow.tick(103.0)

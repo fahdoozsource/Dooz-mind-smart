@@ -224,7 +224,7 @@ class TestOwnerModePhrases(unittest.TestCase):
 
         self.assertEqual(detect_owner_mode_phrase("وضع المالك"), "on")
         self.assertEqual(detect_owner_mode_phrase("يا زميل شغل وضع المالك"), "on")
-        self.assertEqual(detect_owner_mode_phrase("رد يا زميل وضع المالك"), "on")
+        self.assertEqual(detect_owner_mode_phrase("بقولك يا زميل وضع المالك"), "on")
         self.assertEqual(detect_owner_mode_phrase("شغل وضع دووز"), "on")
         self.assertEqual(detect_owner_mode_phrase("dooz mode"), "on")
         self.assertEqual(detect_owner_mode_phrase("وضع مستخدم"), "off")

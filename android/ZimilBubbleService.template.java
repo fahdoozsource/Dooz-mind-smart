@@ -307,7 +307,7 @@ public class ZimilBubbleService extends Service {
                 startService(new Intent(this, ZimilWakeService.class));
             }
             Toast.makeText(this,
-                    "👂 سامعك دلوقتي — قول «رد يا زميل» في أي وقت",
+                    "👂 سامعك دلوقتي — قول «بقولك يا زميل» في أي وقت",
                     Toast.LENGTH_SHORT).show();
         } catch (Exception ignored) {
             Toast.makeText(this, "تعذر تشغيل الاستماع", Toast.LENGTH_SHORT).show();

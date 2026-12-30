@@ -97,7 +97,7 @@ class TestRecord38RulesSeeds(unittest.TestCase):
             store = RulesStore(Path(td) / "rules.sqlite3")
             store.ensure_defaults()
             rules = store.list_rules()
-            self.assertEqual(len(rules), 48)  # 50: +orthography seed  # 49: +learning seed
+            self.assertEqual(len(rules), 49)  # 52: +ask-first seed  # 50: +orthography seed  # 49: +learning seed
             bodies = " ".join(r.get("body") or "" for r in rules)
             titles = " ".join(r.get("title") or "" for r in rules)
             self.assertIn("فرعاً معزولاً", titles + bodies)
@@ -181,7 +181,7 @@ class TestRecord38NewTools(unittest.TestCase):
         }
         for expected in ("puzzle_solver", "ai_pattern_check", "voice_lab", "firecrawl_mcp", "faults_log", "camera_motion_video"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 59)  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
 
         guest = ToolContext(user_id="g1", user_role="guest")
         td = reg.get("faults_log")

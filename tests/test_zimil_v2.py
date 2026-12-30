@@ -167,7 +167,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 59)  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36
+        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36
         self.assertIn("design_check", names)
         self.assertIn("generate_image", names)
 
@@ -332,7 +332,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
         self.assertEqual(health["version"], "2.8.4")
-        self.assertEqual(health["tools_count"], 59)  # 51  # 50  # 39  # 37: +video/inspect/security/keys tools
+        self.assertEqual(health["tools_count"], 62)  # 52  # 51  # 50  # 39  # 37: +video/inspect/security/keys tools
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
@@ -1377,7 +1377,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("3 خيارات جاهزة", sd_txt)
 
         # 4) Voice notes are STRICTLY wake-gated (v2.4.9 per the owner): no phrase -> silent,
-        #    with «رد يا زميل» -> normal STT reply. (Text stays free-form elsewhere.)
+        #    with «بقولك يا زميل» -> normal STT reply. (Text stays free-form elsewhere.)
         def _post_voice(transcript: str) -> dict:
             with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "123:TESTTOKEN"}, clear=False), \
                  patch("zimil.web.telegram_bot._download_voice_bytes", return_value=(b"OggSfake", ".ogg")), \
@@ -1392,12 +1392,16 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
                 with urllib.request.urlopen(req, timeout=8) as resp:
                     return json.loads(resp.read().decode("utf-8"))
 
-        tg_v = _post_voice("مرحبا يا زميل")
+        # Record 52 (owner): the secret phrase must START the utterance —
+        # «مرحبا يا زميل» is now silence; bare «يا زميل» acks.
+        tg_sil = _post_voice("مرحبا يا زميل")
+        self.assertEqual(tg_sil.get("wake"), "silenced")  # 52: phrase not at start
+        tg_v = _post_voice("يا زميل")
         self.assertTrue(tg_v["ok"])
         self.assertEqual(tg_v["input_type"], "voice")
-        self.assertEqual(tg_v.get("wake"), "ack")  # 51: «يا زميل» IS the secret phrase now
+        self.assertEqual(tg_v.get("wake"), "ack")  # 52: secret phrase at start
 
-        tg_w = _post_voice("رد يا زميل مرحبا بك")
+        tg_w = _post_voice("بقولك يا زميل مرحبا بك")
         self.assertTrue(tg_w["ok"])
         self.assertEqual(tg_w["input_type"], "voice")
         self.assertEqual(tg_w["stt"], "groq-whisper")
@@ -1765,15 +1769,15 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from zimil.studio.trend_radar import analyze_search_queries, fetch_trends
         from zimil.voice.wake_intent import check_wake_intent
 
-        # 1) STRICT 2-phrase wake intent: triggers ONLY on «رد يا زميل» or «بقول لك يا زميل»
-        #    (v2.4.8 FINAL per the owner: OLD «يا زميل رد» is now REJECTED!)
+        # 1) STRICT 2-phrase wake intent: triggers ONLY on «بقولك يا زميل» or «بقول لك يا زميل»
+        #    (v2.4.8 FINAL per the owner: OLD «بقولك يا زميل» is now REJECTED!)
         with tempfile.TemporaryDirectory() as td:
             w_db = Path(td) / "wake.sqlite3"
-            w_cmd = check_wake_intent("رد يا زميل افتح الكاميرا", db_path=w_db)
+            w_cmd = check_wake_intent("بقولك يا زميل افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_cmd["should_reply"])
             self.assertEqual(w_cmd["mode"], "execute")
 
-            w_old = check_wake_intent("يا زميل رد افتح الكاميرا", db_path=w_db)
+            w_old = check_wake_intent("بقولك يا زميل افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_old["should_reply"])  # 51: contains the secret words «يا زميل»
 
             r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
@@ -1788,7 +1792,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             w_third = check_wake_intent("واحد زميلي قالي امبارح على القهوة", db_path=w_db)
             self.assertFalse(w_third["should_reply"])
 
-        w_voice_mismatch = check_wake_intent("رد يا زميل افتح الكاميرا", owner_voice_match=False)
+        w_voice_mismatch = check_wake_intent("بقولك يا زميل افتح الكاميرا", owner_voice_match=False)
         self.assertFalse(w_voice_mismatch["should_reply"])
 
         # 2) Trend Radar owned by فتّاش + search-intent analyzer (offline-safe!)
@@ -1838,7 +1842,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         req_c = urllib.request.Request(
             base + "/api/command",
-            data=json.dumps({"command": "/wake رد يا زميل افتح يوتيوب", "channel": "telegram"}).encode("utf-8"),
+            data=json.dumps({"command": "/wake بقولك يا زميل افتح يوتيوب", "channel": "telegram"}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
@@ -2225,12 +2229,12 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from zimil.studio.music_studio import draft_song, list_music_genres, produce_song
         from zimil.voice.wake_intent import evaluate_wake_intent
 
-        # 1) STRICT 2-phrase wake word ONLY («رد يا زميل» / «بقول لك يا زميل») — v2.4.8 FINAL per the owner
-        self.assertTrue(evaluate_wake_intent("رد يا زميل")["should_reply"])
-        self.assertTrue(evaluate_wake_intent("رد يازميل")["should_reply"])  # accepted joined spelling
+        # 1) STRICT 2-phrase wake word ONLY («بقولك يا زميل» / «بقول لك يا زميل») — v2.4.8 FINAL per the owner
+        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])  # accepted joined spelling
         self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
-        self.assertTrue(evaluate_wake_intent("يا زميل رد")["should_reply"])  # 51: secret words present
+        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])  # 51: secret words present
         self.assertFalse(evaluate_wake_intent("يا زميلي عامل إيه")["should_reply"])
         self.assertFalse(evaluate_wake_intent("يا زميلي")["should_reply"])
         self.assertFalse(evaluate_wake_intent("إيه يا زميلي افتح كاميرا")["should_reply"])

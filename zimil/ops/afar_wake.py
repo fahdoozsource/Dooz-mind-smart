@@ -44,11 +44,11 @@ _ENERGY_THRESHOLD = 0.012  # RMS: anything clearly audible
 _CLIP_SECONDS = 3
 _KEEP_CLIPS = 20
 
-# Record 51 (owner): the far ear accepts ONLY the two secret phrases —
-# «بقولك يا زميل» (spacing variant «بقول لك يا زميل») and «يا زميل» —
-# exactly like the server filter in zimil/voice/wake_intent.py. Old
-# variants («رد يا زميل»/«يا زميل رد») are no longer phrases of their
-# own; an utterance still wakes only through the «يا زميل» inside it.
+# Record 51/52 (owner): the far ear accepts ONLY the two secret phrases
+# at the START of the utterance — «بقولك يا زميل» (spacing variant
+# «بقول لك يا زميل») and «يا زميل» — exactly like the server filter in
+# zimil/voice/wake_intent.py. Every other wording (old variants deleted
+# entirely, code and all) is total silence; «يا زميلي» never wakes.
 _WAKE_PHRASES = ("بقولك يا زميل", "بقول لك يا زميل", "يا زميل")
 
 
@@ -59,30 +59,25 @@ def _norm(text: str) -> str:
     return " ".join(str(text or "").replace("ـ", "").split()).strip().lower()
 
 
-def _find_wake(norm_text: str, phrase: str) -> int:
-    """Index of `phrase` as WHOLE words, else -1.
+def _wake_at_start(norm_text: str, phrase: str) -> bool:
+    """True when `norm_text` STARTS with `phrase` as whole words.
 
-    Word boundaries matter: «يا زميلي» must never wake (the «ي» right
-    after «زميل» is a letter, so the match is rejected) — same rule as
-    the server regex `(?=\\s|$)` in wake_intent.py."""
-    start = 0
-    while True:
-        idx = norm_text.find(phrase, start)
-        if idx < 0:
-            return -1
-        before = norm_text[idx - 1] if idx > 0 else ""
-        end = idx + len(phrase)
-        after = norm_text[end] if end < len(norm_text) else ""
-        if ((not before or not (before.isalnum() or before == "_"))
-                and (not after or not (after.isalnum() or after == "_"))):
-            return idx
-        start = idx + 1
+    Start-anchored (Record 52, owner's order): anything before the
+    secret phrase = no wake. Word boundary after the phrase matters
+    too: «يا زميلي» must never wake (the «ي» right after «زميل» is a
+    letter, so the match is rejected) — same rule as the server
+    regex `^...(?=\\s|$)` in wake_intent.py."""
+    if not norm_text.startswith(phrase):
+        return False
+    end = len(phrase)
+    after = norm_text[end] if end < len(norm_text) else ""
+    return not after or not (after.isalnum() or after == "_")
 
 
 def match_wake(text: str) -> bool:
-    """True when the transcript contains a ZiMiL wake call."""
+    """True when the transcript STARTS with a ZiMiL secret wake call."""
     t = _norm(text)
-    return any(_find_wake(t, p) >= 0 for p in _WAKE_PHRASES)
+    return any(_wake_at_start(t, p) for p in _WAKE_PHRASES)
 
 
 # Record 44 (owner strict flow): the wake call is a CONVERSATION opener.
@@ -113,11 +108,11 @@ def _wake_remainder(norm_text: str) -> tuple[str, str] | None:
     """(phrase, remainder) if the text contains a wake call, else None.
 
     Longest secret phrase first («بقولك يا زميل» before the «يا زميل»
-    inside it), whole words only («يا زميلي» never matches)."""
+    inside it), at the START of the utterance only, whole words
+    («يا زميلي» never matches)."""
     for phrase in WAKE_PHRASES_ORDERED:
-        idx = _find_wake(norm_text, phrase)
-        if idx >= 0:
-            rest = norm_text[idx + len(phrase):].strip(" ،.:-—")
+        if _wake_at_start(norm_text, phrase):
+            rest = norm_text[len(phrase):].strip(" ،.:-—")
             return phrase, rest
     return None
 
@@ -380,6 +375,12 @@ def _flow_events(app_state: Any, events: list[dict[str, Any]], event: dict[str, 
             event["reply"] = reply[:300]
             _push_event(event)
             _speak(reply)
+            try:
+                from zimil.ops.usage_watch import record_event as _rec52
+
+                _rec52("owner", "المالك", kind="wake", detail_ar="نداء سري من بعيد + سكوت")
+            except Exception:
+                pass
             _notify(app_state, "👂 ناديت عليّ وسكتّ — رديت عليك", reply)
         elif ev.get("type") == "command_ready":
             heard = str(ev.get("text") or "")
@@ -390,6 +391,12 @@ def _flow_events(app_state: Any, events: list[dict[str, Any]], event: dict[str, 
             event["reply"] = reply[:300]
             _push_event(event)
             _speak(reply)
+            try:
+                from zimil.ops.usage_watch import record_event as _rec52b
+
+                _rec52b("owner", "المالك", kind="wake", detail_ar=f"أمر من بعيد: {heard[:120]}")
+            except Exception:
+                pass
             _notify(app_state, "📡 سمعتك من بعيد يا مالك", f"سمعت: «{heard[:200]}»\nردّي: {reply}")
 
 

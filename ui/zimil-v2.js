@@ -2868,7 +2868,7 @@
           <button type="button" id="zlive-auto-btn" class="btn-secondary" style="display:none;">⏱ وصف تلقائي</button>
           <button type="button" id="zlive-vid-stop" class="btn-secondary" style="display:none;">⏹ إيقاف</button>
           <button type="button" id="zlive-resume" class="btn-secondary">🔄 استكمال</button>
-          <button type="button" id="zlive-wake-btn" class="btn-secondary">👂 رد يا زميل</button>
+          <button type="button" id="zlive-wake-btn" class="btn-secondary">👂 بقولك يا زميل</button>
           <button type="button" id="zlive-stop-talk" class="btn-secondary">✋ قاطع</button>
           <button type="button" id="zlive-min-btn" class="btn-secondary">🫧 فقاعة عائمة</button>
           <button type="button" id="zlive-close" class="btn-danger">إنهاء</button>
@@ -3489,7 +3489,7 @@
             // whole once he finishes speaking.
             const _said44 = finalTxt.trim();
             const _norm44 = _said44.replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[.,!?؟،:؛]/g, ' ');
-            const _wakeRe44 = /(رد|بقول\s*ل?ك)?\s*يا\s*زميل/;
+            const _wakeRe44 = /^\s*(بقول\s*ل?ك\s+يا\s*زميل|يا\s*زميل)(?=\s|$)/;
             const _wakeOnly44 = _wakeRe44.test(_norm44) && _norm44.replace(_wakeRe44, ' ').trim().length < 2;
             if (_wakeOnly44 && typeof window._z44WakeOnly === 'function') {
               window._z44WakeOnly(_said44);
@@ -3510,7 +3510,7 @@
           if (!liveActive) return;
           if (Date.now() - liveLastSpeech > 60000) {
             liveActive = false;
-            try { zEl('zlive-status').textContent = 'سكتّ دقيقة كاملة — قفلت المحادثة. ناديني تاني بـ«رد يا زميل».'; } catch (_) {}
+            try { zEl('zlive-status').textContent = 'سكتّ دقيقة كاملة — قفلت المحادثة. ناديني تاني بـ«بقولك يا زميل».'; } catch (_) {}
             try { if (liveOv) liveOv.classList.remove('open'); } catch (_) {}
             return;
           }
@@ -3676,7 +3676,7 @@
       };
       zimilConsumeBubble();
       // Record 32g: one tap grants the microphone so the APK wake service
-      // («رد يا زميل») is allowed to listen; the toggle itself lives on the
+      // («بقولك يا زميل») is allowed to listen; the toggle itself lives on the
       // floating bubble panel.
       const _wakeBtn = zEl('zimil-wake-enable');
       if (_wakeBtn) {
@@ -3734,7 +3734,7 @@
         if (fb) fb.style.display = SR ? 'none' : 'flex';
         startLiveListen();
       };
-      // Hands-free wake: only «رد يا زميل» or «بقولك يا زميل» opens the live session
+      // Hands-free wake: only «بقولك يا زميل» or «بقولك يا زميل» opens the live session
       // (browser SpeechRecognition — Chrome/Edge on Android; needs mic grant).
       let wakeRec = null;
       let wakeOn = false;
@@ -3745,7 +3745,7 @@
         // opens the live voice conversation directly. Only the in-session
         // re-listen button label reflects wake state.
         const b = zEl('zlive-wake-btn');
-        if (b) b.textContent = wakeOn ? '👂 بسمعك… قول «رد يا زميل»' : '👂 شغّل الاستيقاظ «رد يا زميل»';
+        if (b) b.textContent = wakeOn ? '👂 بسمعك… قول «بقولك يا زميل»' : '👂 شغّل الاستيقاظ «بقولك يا زميل»';
       }
       function stopWakeWord() {
         wakeOn = false;
@@ -3830,9 +3830,9 @@
         wakeRec.maxAlternatives = 1;
         wakeRec.onresult = (e) => {
           let tt = '';
-          for (const r of e.results) { tt += ' ' + r[0].transcript; }
+          for (let i = (e.resultIndex || 0); i < e.results.length; i++) { tt += ' ' + e.results[i][0].transcript; }
           const n = String(tt).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه');
-          if (/(^|\s)(رد|بقول\s*ل?ك)\s+يا\s*زميل(?=[\s.,!?؟،]|$)/.test(n)) {
+          if (/^\s*(بقول\s*ل?ك\s+يا\s*زميل|يا\s*زميل)(?=[\s.,!?؟،]|$)/.test(n)) {
             stopWakeWord();
             wakeVoiceGate();
           }
@@ -3862,7 +3862,7 @@
       // listening starts automatically on page load, no button press ever
       // needed to summon ZiMiL. Browsers may still ask for the one-time
       // mic permission (or a first touch/keypress to unlock the mic);
-      // after that single grant, «رد يا زميل» / «بقولك يا زميل» just works.
+      // after that single grant, «بقولك يا زميل» / «بقولك يا زميل» just works.
       try {
         const _autoWake = () => { if (!wakeOn) startWakeWord(); };
         _autoWake();
@@ -4203,6 +4203,7 @@
             _z44renderCompanyChips();
             try { _z45ensure3D(); } catch (_) {}
             try { _z45fillVisitTargets(); _z46renderRequests(); } catch (_) {}
+            try { _z52wireHq(); } catch (_) {}
             const sum = zEl('company-summary');
             if (sum && d.company) sum.textContent = '👥 الموظفون: ' + d.company.total + ' — بيشتغلوا دلوقتي: ' + d.company.working_now + ' — الباقي قاعدين على مكاتبهم جاهزين.';
           }
@@ -4221,6 +4222,54 @@
           ch.onclick = () => _z44selectAgent(e.id);
           box.appendChild(ch);
         });
+      }
+      // Record 52 (owner): «المقرّ» brain panel — daily research, GitHub
+      // recommendations (owner approves/rejects), ad-block toggle, and
+      // the live-users view. All owner-gated server-side; non-owner
+      // clicks get the honest lock message, never a fake action.
+      async function _z52hqPost(path, body) {
+        try { return await (await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })).json(); } catch (_) { return null; }
+      }
+      async function _z52hqGet(path) {
+        try { return await (await fetch(path)).json(); } catch (_) { return null; }
+      }
+      function _z52hqOut(txt) { const o = zEl('z52-hq-out'); if (o) o.textContent = txt; }
+      function _z52wireHq() {
+        const rb = zEl('z52-research-btn');
+        if (rb && !rb._z52w) { rb._z52w = 1; rb.onclick = async () => {
+          _z52hqOut('🔬 بعمل بحوث النهارده العشرة من مصادر موثوقة وبحفظ الموثّق منها في الذاكرة…');
+          const d = await _z52hqPost('/api/research/auto', {});
+          _z52hqOut(d && d.report_ar ? d.report_ar : ((d && d.error) || 'تعذّر تنفيذ البحوث دلوقتي — راجع النت والسيرفر.'));
+        }; }
+        const gb = zEl('z52-github-btn');
+        if (gb && !gb._z52w) { gb._z52w = 1; gb.onclick = async () => {
+          _z52hqOut('🐙 بمسح جيتهب على أقوى الإضافات الجديدة…');
+          const d = await _z52hqPost('/api/github/watch', {});
+          if (!d || !d.ok) { _z52hqOut((d && d.error) || 'تعذّر المسح دلوقتي.'); return; }
+          const lines = [d.report_ar || 'تمام.'];
+          (d.candidates || []).slice(0, 5).forEach((c) => lines.push('• ' + c.name + ' ⭐' + c.stars + ' — ' + c.why_ar + ' — ' + c.url));
+          lines.push('وافق على إضافة <الاسم> في الشات وأحطها احتياطي، أو ارفض إضافة <الاسم> فتتشال. مفيش تفعيل تلقائي أبدًا.');
+          _z52hqOut(lines.join('\n'));
+        }; }
+        const ab = zEl('z52-adblock-btn');
+        if (ab && !ab._z52w) { ab._z52w = 1; ab.onclick = async () => {
+          const st = await _z52hqGet('/api/adblock/status');
+          if (!st || !st.ok) { _z52hqOut((st && st.error) || 'تعذّر قراءة حالة منع الإعلانات.'); return; }
+          const nowOn = !!(st.adblock && st.adblock.enabled);
+          const d = await _z52hqPost('/api/adblock', { enabled: !nowOn });
+          if (!d || !d.ok) { _z52hqOut((d && d.error) || 'تعذّر تغيير منع الإعلانات.'); return; }
+          _z52hqOut((d.adblock && d.adblock.report_ar) || 'اتغيّر منع الإعلانات.');
+        }; }
+        const ub = zEl('z52-usage-btn');
+        if (ub && !ub._z52w) { ub._z52w = 1; ub.onclick = async () => {
+          _z52hqOut('👥 بجيب مين شغال على زميل دلوقتي…');
+          const d = await _z52hqGet('/api/usage/live');
+          if (!d || !d.ok) { _z52hqOut((d && d.error) || 'عرض المستخدمين لايف للمالك فقط.'); return; }
+          const u = d.usage || {};
+          const lines = [u.report_ar || ''];
+          (u.users || []).slice(0, 8).forEach((x) => lines.push('• ' + x.user_name + ' — ' + (x.active_now ? 'شغال دلوقتي' : 'آخر ظهور ' + x.last_seen_ar) + ' — مهام ' + x.tasks_total + ' — ' + ((x.places_ar || []).join('، ') || 'مكان غير معروف')));
+          _z52hqOut(lines.join('\n'));
+        }; }
       }
       function _z44selectAgent(id) {
         _z44.selectedAgent = id;
@@ -4285,7 +4334,7 @@
         ctx.fillStyle = '#0d1b29'; ctx.fillRect(0, 0, W, H);
         ctx.fillStyle = '#12263c'; ctx.fillRect(0, 0, W, 34);
         ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 15px system-ui';
-        ctx.fillText('🏢 ZiMiL HQ — غرفة الشركة الحية', 14, 22);
+        ctx.fillText('🏢 المقرّ — غرفة الشركة الحية', 14, 22);
         ctx.fillStyle = '#123248';
         for (let x = 0; x < W; x += 42) ctx.fillRect(x, 34, 1, H - 34);
         const employees = ((_z44.company || {}).employees || []);
@@ -4602,9 +4651,9 @@
         _z47wakeTimer = null;
         const txt = _z47wakeBuf.trim(); _z47wakeBuf = '';
         if (!_z47wakeOn || !txt) return;
-        const m = txt.match(/يا\s*زميل/);
+        const m = txt.match(/^\s*(بقول\s*ل?ك\s+يا\s*زميل|يا\s*زميل)(?=[\s.,!?؟،]|$)/);
         if (m) {
-          const rest = txt.slice(txt.indexOf(m[0]) + m[0].length).trim();
+          const rest = txt.slice(m[0].length).trim();
           if (rest.length > 1) { _z47wakeArmed = false; _z47voiceParse(rest, zEl('z47-voice-out')); }
           else { _z47wakeArmed = true; zToast('تحت أمرك.. سامعك 👂 اؤمرني'); }
           return;

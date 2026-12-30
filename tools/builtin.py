@@ -1102,6 +1102,18 @@ def _tool_fetch_webpage_clean(args: dict[str, Any], _ctx: ToolContext) -> dict[s
     if not ok_url:
         return {"ok": False, "error": info}
 
+    # Record 52 (owner): while the ad-block toggle is ON, ad-network
+    # URLs are refused before any fetch — ZiMiL's own layer stays clean.
+    try:
+        from zimil.ops.adblock import should_block as _should_block52
+
+        _blocked52, _why52 = _should_block52(info)
+        if _blocked52:
+            return {"ok": False, "blocked_by_adblock": True,
+                    "error": f"الرابط ده إعلاني ({_why52}) — منع الإعلانات شغّال فرفضته قبل الجلب."}
+    except Exception:
+        pass
+
     req = urllib.request.Request(
         info,
         headers={
@@ -1507,6 +1519,39 @@ def _tool_agent_move(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     return {"ok": True, "agent_id": res.get("agent_id"), "place": res.get("place"),
             "note_ar": (res.get("report_ar") or "")
             + " المالك هيشوفك بتتحرك وبتشتغل في المكان الجديد لايف في الشركة ثلاثية الأبعاد."}
+
+
+def _tool_humanlike_check(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 52 (owner): the AI-tell analyst — score any writing/code/
+    design-adjacent text for machine-made tells and (action='humanize')
+    apply the safe textual fixes, reporting what remains for a rewrite."""
+    from zimil.brain.humanlike import analyze_humanlike, humanize
+
+    text = str(args.get("text") or args.get("output_text") or "")
+    kind = str(args.get("kind") or "writing")
+    if not text.strip():
+        return {"ok": False, "error": "ابعت النص اللي عايز نفحصه من علامات الآلة."}
+    if str(args.get("action") or "analyze") == "humanize":
+        return humanize(text, kind=kind)
+    return analyze_humanlike(text, kind=kind)
+
+
+def _tool_browser_check(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 52 (owner): sandboxed browser eye — open a page (ad-filtered,
+    no cookies/credentials), screenshot when Chromium exists, and report
+    like a human eye before anything is delivered."""
+    from zimil.ops.browser_check import browser_check
+
+    return browser_check(str(args.get("url") or ""))
+
+
+def _tool_project_review(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Record 52 (owner): whole-project re-review — syntax, duplicates,
+    debt, possibly-dead modules, secret-shaped strings, deleted-phrase
+    traces, version consistency, giant files. Read-only report."""
+    from zimil.ops.project_review import review_project
+
+    return review_project()
 
 
 def _tool_youtube_transcript(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
@@ -2830,6 +2875,55 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
                 "required": ["agent_id", "place"],
             },
             handler=_tool_agent_move,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="humanlike_check",
+            permission="read_only",
+            description=("Record 52: محلّل علامات الذكاء الاصطناعي — بيفحص أي نص/كود (أو قايمة فحص تصميم) "
+                         "ويقولك كام العلامة اللي بتفضح إنه شغل آلة (وصلات قالبية، شرطات كتير، إيقاع موحّد، "
+                         "أسماء عامة في الكود…) ودرجته من ١٠٠. action='humanize' بيطبّق التصحيحات النصية "
+                         "الآمنة ويرجع النص المعدّل. استخدمه قبل تسليم أي محتوى مكتوب مهم."),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "kind": {"type": "string", "enum": ["writing", "code", "design"]},
+                    "action": {"type": "string", "enum": ["analyze", "humanize"]},
+                },
+                "required": ["text"],
+            },
+            handler=_tool_humanlike_check,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="browser_check",
+            permission="read_only",
+            description=("Record 52: عين المتصفح في الساند بوكس — بيفتح رابط (من غير كوكيز ولا أسرار، "
+                         "وبفلتر الإعلانات لو شغال)، بياخد لقطات حقيقية لو كروم موجود، ويرجع تقرير بشري: "
+                         "عنوان/مقاس موبايل/نصوص بديلة/أزرار فاضية ونتيجة من ١٠٠. "
+                         "المعامل: url."),
+            parameters={
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
+            handler=_tool_browser_check,
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="project_review",
+            permission="read_only",
+            audience="owner",
+            description=("Record 52: مراجعة المشروع كله من الأول — صياغة كل ملف، تعريفات مكررة، "
+                         "علامات TODO، وحدات ممكن تكون ميتة، نصوص شبه أسرار، آثار عبارات محذوفة، "
+                         "ثبات رقم النسخة، وملفات عملاقة. تقرير عربي قراءة فقط (للمالك). "
+                         "شغّله بعد أي تعديل كبير على المشروع."),
+            parameters={"type": "object", "properties": {}},
+            handler=_tool_project_review,
         )
     )
     registry.register(

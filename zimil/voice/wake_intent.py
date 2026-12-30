@@ -38,12 +38,15 @@ STRICT_WAKE_PHRASES: tuple[str, ...] = (
 _TASHKEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 _PUNCT_RE = re.compile(r"[^\w\s\u0600-\u06FF]+")
 
-# STRICT (Record 51): the two secret phrases ONLY. «يا زميلي» never
-# matches (?=\s|$) after «زميل»); «بقولك يا زميل» is checked first so
-# its tail handling wins over the bare «يا زميل».
+# STRICT (Record 51, tightened Record 52): the two secret phrases ONLY,
+# at the START of the utterance. «يا زميلي» never matches (?=\s|$)
+# after «زميل»); anything before the phrase (any other wording) means
+# NO wake — the old standalone variants were deleted entirely, code
+# and all. «بقولك يا زميل» is checked first so its tail handling wins
+# over the bare «يا زميل».
 _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("بقولك يا زميل", re.compile(r"(?:^|\s)بقول\s*ل?ك\s+يا\s*زميل(?=\s|$)")),
-    ("يا زميل", re.compile(r"(?:^|\s)يا\s*زميل(?=\s|$)")),
+    ("بقولك يا زميل", re.compile(r"^بقول\s*ل?ك\s+يا\s*زميل(?=\s|$)")),
+    ("يا زميل", re.compile(r"^يا\s*زميل(?=\s|$)")),
 )
 
 
@@ -52,7 +55,7 @@ def normalize_wake_text(text: str) -> str:
     s = _TASHKEEL_RE.sub("", str(text or "")).strip().lower()
     # (older note) Arabic comma/semicolon/question marks survive the punct
     # strip below (they are inside the Arabic block) and used to break the
-    # strict wake match ("رد يا زميل، عندي سؤال") — turn them into spaces.
+    # strict wake match ("بقولك يا زميل، عندي سؤال") — turn them into spaces.
     s = s.replace("،", " ").replace("؛", " ").replace("؟", " ")
     s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
     s = s.replace("ى", "ي").replace("ة", "ه")
@@ -81,7 +84,8 @@ def _pick_next_reply(db_path: Path | None) -> str:
 
 
 def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_ok: bool | None = None) -> dict[str, Any]:
-    """Return `should_reply=True` ONLY when «رد يا زميل» or «بقول لك يا زميل» is detected!"""
+    """Return `should_reply=True` ONLY when the utterance STARTS with
+    «بقولك يا زميل» (or its spacing variant) or «يا زميل»."""
     norm = normalize_wake_text(text)
     if not norm:
         return {

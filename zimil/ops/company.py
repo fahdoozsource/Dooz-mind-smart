@@ -379,6 +379,9 @@ class Company:
         assistants_in_sandbox = [e["id"] for e in employees
                                  if e.get("assistant_place") == "sandbox"]
         return {"ok": True, "total": len(employees), "working_now": working,
+                # Record 52 (owner chose the name): the live company is
+                # «المقرّ» — ZiMiL's own HQ/brain/control center.
+                "hq_name_ar": "المقرّ",
                 "hidden_offices": sorted(_hidden),
                 "sandbox_agents": in_sandbox,
                 "sandbox_assistants": assistants_in_sandbox,
