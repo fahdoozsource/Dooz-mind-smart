@@ -50,6 +50,12 @@ class TestRecord64VoiceRoots(unittest.TestCase):
         self.assertIn("zimil_browser_voice_", app)
         self.assertIn("voiceschanged", app)
 
+    def test_no_nonexistent_android_color_constant(self):
+        # The first real APK build (2.9.1) caught Color.TRANSLUCENT —
+        # a constant that does not exist in android.graphics.Color.
+        for tpl in (ROOT / "android").glob("*.java"):
+            self.assertNotIn("Color.TRANSLUCENT", tpl.read_text(encoding="utf-8"), tpl.name)
+
     def test_android_overlay_voice_pinned_and_stops(self):
         ov = _read("android/ZimilLiveOverlay.template.java")
         self.assertIn("setVoice(chosen)", ov)
