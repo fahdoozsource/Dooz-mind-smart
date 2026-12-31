@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         "  dooz owner mode       إعادة ضبط كلمة التعرف وبصمة الوجه والصوت وربط الجهاز\n"
         "  dooz owner phrase     تعيين أو تغيير كلمة التعرف من Termux (إدخال مخفي)\n"
         "  dooz owner reset      تنفيذ الاثنين معاً مع الاحتفاظ بحساب المالك\n"
-        "مهم: dooz stop أولاً. كلمة المرور تُكتب مخفية ولا تظهر في سجل الأوامر."
+        "مهم: dooz stop أولاً. كلمة المرور وكلمة التعرف تُكتبان بشكل مخفي ولا تظهران في سجل الأوامر."
     )
     if not args or args[0].lower() in ("-h", "--help", "help"):
         print(usage)
