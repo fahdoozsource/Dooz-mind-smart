@@ -76,6 +76,10 @@ body.hq-dashboard .emp{
 }
 body.hq-dashboard .emp:hover{border-color:var(--hq-line-hot);transform:translateY(-1px)}
 body.hq-dashboard .locked{margin:10vh auto;background:var(--hq-panel);border-color:var(--hq-line);box-shadow:0 24px 70px rgba(0,0,0,.35)}
+/* Prevent long Arabic labels and generated status text from widening dashboard cards. */
+body.hq-dashboard main>section{min-width:0;overflow-wrap:anywhere}
+body.hq-dashboard main .grid>*{min-width:0}
+body.hq-dashboard input,body.hq-dashboard button{max-width:100%}
 @media(max-width:760px){
   body.hq-dashboard>header{padding-inline:12px}
   body.hq-dashboard main{width:calc(100% - 20px);padding-top:12px;grid-template-columns:minmax(0,1fr);gap:11px}
