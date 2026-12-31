@@ -11,6 +11,7 @@ itself are swallowed, and runs are throttled to at most one per
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -18,6 +19,7 @@ import time
 _LAST_RUN = 0.0
 _LOCK = threading.Lock()
 _MIN_INTERVAL = 600.0
+_LOG = logging.getLogger(__name__)
 
 
 def _run(trigger_ar: str) -> dict:
@@ -31,8 +33,13 @@ def _run(trigger_ar: str) -> dict:
         from scripts.selfcheck import run_auto_check
 
         return run_auto_check(trigger_ar)
-    except Exception:
-        return {"ok": False, "trigger": trigger_ar}
+    except Exception as exc:
+        _LOG.error(
+            "Automatic self-check failed for trigger %s (%s)",
+            trigger_ar,
+            type(exc).__name__,
+        )
+        return {"ok": False, "trigger": trigger_ar, "error_type": type(exc).__name__}
 
 
 def run_startup_check() -> None:
@@ -65,8 +72,11 @@ def start_network_watcher(interval: float = 60.0) -> None:
                 if was_online is False and online:
                     _run("رجوع الشبكة")
                 was_online = online
-            except Exception:
-                pass
+            except Exception as exc:
+                _LOG.error(
+                    "Network self-check watcher iteration failed (%s)",
+                    type(exc).__name__,
+                )
             time.sleep(max(10.0, float(interval)))
 
     threading.Thread(target=_watch, daemon=True, name="zimil-selfcheck-net").start()
@@ -96,8 +106,11 @@ def start_maintenance_watcher(interval: float = 3600.0) -> None:
                     maybe_weekly_restore_test()
                     check_drive_backup_staleness()
                     maybe_nightly_project_backup()
-            except Exception:
-                pass
+            except Exception as exc:
+                _LOG.error(
+                    "Maintenance watcher iteration failed (%s)",
+                    type(exc).__name__,
+                )
             _time61.sleep(max(3600.0, float(interval)))
 
     threading.Thread(target=_maint, daemon=True, name="zimil-maint-61").start()
