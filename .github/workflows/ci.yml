@@ -35,6 +35,9 @@ jobs:
       - name: node --check (core JS)
         run: node --check ui/app.js && node --check ui/sw.js && node --check ui/v250-hub.js && node --check ui/zimil-v2.js && node --check ui/zimil-avatar.js
 
+      - name: node --check (Cloudflare worker module)
+        run: node --input-type=module --check < cloudflare/zimil-faq-edge-worker.js
+
       - name: zimil_tree (must be zero [OTHER])
         run: |
           NO_COLOR=1 python3 scripts/zimil_tree.py > /tmp/tree.txt
