@@ -194,7 +194,7 @@ class TestTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             target = root / "sample.py"
-            original = "VALUE = 1\\n"
+            original = "VALUE = 1\n"
             target.write_text(original, encoding="utf-8")
             with mock.patch.object(config, "BASE_DIR", root):
                 result = _tool_file_edit(
@@ -213,7 +213,7 @@ class TestTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             target = root / "payload.bin"
-            original = b"\\x00\\xffbinary"
+            original = b"\x00\xffbinary"
             target.write_bytes(original)
             with mock.patch.object(config, "BASE_DIR", root):
                 result = _tool_file_edit(
@@ -231,7 +231,7 @@ class TestTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             target = root / "sample.txt"
-            original = "before\\n"
+            original = "before\n"
             target.write_text(original, encoding="utf-8")
             with mock.patch.object(config, "BASE_DIR", root), mock.patch(
                 "tools.builtin.os.replace", side_effect=OSError("replace failed")
@@ -261,7 +261,7 @@ class TestTools(unittest.TestCase):
                     ToolContext(user_role="owner", allow_write=True),
                 )
             self.assertTrue(result["ok"])
-            self.assertEqual(target.read_text(encoding="utf-8"), "VALUE = 2\\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "VALUE = 2\n")
             self.assertEqual(os.stat(target).st_mode & 0o777, 0o640)
             self.assertTrue(result["verify"]["ok"])
             self.assertTrue(result["verify"]["verified"])
