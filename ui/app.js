@@ -3590,24 +3590,6 @@
         toast('تم تفعيل حساب المالك بنجاح');
         await boot();
       };
-      el('owner-phrase-btn').onclick = async () => {
-        if (state.faceEnrolled && !(bioState.action === 'passphrase_set' && bioState.faceOk && bioState.token)) {
-          openModal('modal-auth');
-          await bioStart('passphrase_set');
-          toast('📷 أكّد بالكاميرا الأول وبعدين عيّن كلمة التعرف');
-          return;
-        }
-        if (bioState.voiceNeeded && !bioState.voiceOk) { toast('🎙️ سجّل صوتك مرة واحدة مع الكاميرا الأول'); return; }
-        const phrase = el('owner-phrase-input').value.trim();
-        const password = el('owner-phrase-pass').value;
-        const r = await apiFetch('/api/auth/owner/passphrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, phrase, biometric_token: bioState.token || '' }) });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d.ok) { toast(d.error || 'تعذر تعيين كلمة التعرف'); return; }
-        el('owner-phrase-input').value = '';
-        el('owner-phrase-pass').value = '';
-        toast('تم تعيين كلمة التعرف ✓');
-        await loadAuthStatus();
-      };
       el('owner-unbind-btn').onclick = async () => {
         const r = await apiFetch('/api/auth/owner/unbind', { method: 'POST' });
         const d = await r.json().catch(() => ({}));
