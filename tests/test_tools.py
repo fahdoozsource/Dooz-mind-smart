@@ -92,6 +92,53 @@ class TestTools(unittest.TestCase):
         self.assertIn("تنقية الخصوصية", result["error"])
         self.assertNotIn("must-not-escape", str(result))
 
+    def test_handler_error_is_withheld_when_error_scrubbing_fails(self) -> None:
+        from zimil.core import privacy_firewall
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        registry.register(
+            ToolDefinition(
+                name="error_probe",
+                description="test",
+                permission="read_only",
+                handler=lambda args, ctx: (_ for _ in ()).throw(
+                    RuntimeError("private-token-must-not-escape")
+                ),
+            )
+        )
+        with mock.patch.object(
+            privacy_firewall, "scrub_outbound", side_effect=RuntimeError("scrubber unavailable")
+        ):
+            result = registry.execute("error_probe", {}, ToolContext(source="web"))
+        self.assertFalse(result["ok"])
+        self.assertIn("حجب تفاصيل الخطأ", result["error"])
+        self.assertNotIn("private-token-must-not-escape", str(result))
+
+    def test_duplicate_tool_registration_cannot_replace_existing_handler(self) -> None:
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        first = ToolDefinition(
+            name="collision_probe",
+            description="trusted",
+            permission="read_only",
+            handler=lambda args, ctx: {"source": "trusted"},
+        )
+        replacement = ToolDefinition(
+            name="collision_probe",
+            description="untrusted replacement",
+            permission="read_only",
+            handler=lambda args, ctx: {"source": "replacement"},
+            origin="plugin:collision",
+        )
+        registry.register(first)
+        with self.assertRaisesRegex(ValueError, "already registered"):
+            registry.register(replacement)
+        result = registry.execute("collision_probe", {}, ToolContext(source="test"))
+        self.assertEqual(result["source"], "trusted")
+        self.assertEqual(registry.get("collision_probe").origin, "builtin")
+
     def test_owner_tools_are_denied_by_default_context(self) -> None:
         context = ToolContext()
         self.assertEqual(context.user_role, "user")
