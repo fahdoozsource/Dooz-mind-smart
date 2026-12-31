@@ -1090,27 +1090,35 @@ public class ZimilLiveOverlay extends Service {
     private void stopScreenShare() {
         screenSharing = false;
         screenSession.incrementAndGet();
-        try {
-            if (vDisplay != null) {
-                vDisplay.release();
-                vDisplay = null;
+        MediaProjection activeProjection = projection;
+        MediaProjection.Callback activeCallback = projectionCallback;
+        projection = null;
+        projectionCallback = null;
+        if (activeProjection != null && activeCallback != null) {
+            try {
+                activeProjection.unregisterCallback(activeCallback);
+            } catch (Exception ignored) {
             }
-            if (screenReader != null) {
-                screenReader.close();
-                screenReader = null;
-            }
-            if (projection != null) {
-                MediaProjection activeProjection = projection;
-                projection = null;
-                if (projectionCallback != null) {
-                    activeProjection.unregisterCallback(projectionCallback);
-                    projectionCallback = null;
-                }
+        }
+        if (activeProjection != null) {
+            try {
                 activeProjection.stop();
-            } else {
-                projectionCallback = null;
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
+        }
+        if (vDisplay != null) {
+            try {
+                vDisplay.release();
+            } catch (Exception ignored) {
+            }
+            vDisplay = null;
+        }
+        if (screenReader != null) {
+            try {
+                screenReader.close();
+            } catch (Exception ignored) {
+            }
+            screenReader = null;
         }
     }
 
