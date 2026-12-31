@@ -158,6 +158,20 @@ class TestSandboxProfiles39(unittest.TestCase):
         self.assertNotIn("secret", pub[0])
         self.assertFalse(pub[0]["has_secret"])
 
+    def test_credential_request_id_cannot_cross_profiles(self):
+        req = self._sp.request_credential("work secret", "work")
+        self.assertTrue(self._sp.set_credential(req["request_id"], "work-only-secret"))
+        self.assertIsNone(
+            self._sp.consume_credential(req["request_id"], profile="experiments")
+        )
+        self.assertEqual(
+            self._sp.public_requests()[0]["status"],
+            "ready",
+            "a mismatched profile must not consume or wipe the credential",
+        )
+        spent = self._sp.consume_credential(req["request_id"], profile="work")
+        self.assertEqual(spent["secret"], "work-only-secret")
+
     def test_expired_credential_wiped(self):
         req = self._sp.request_credential("old key", "web")
         self.assertTrue(self._sp.set_credential(req["request_id"], "stale-secret", ttl_sec=60))
