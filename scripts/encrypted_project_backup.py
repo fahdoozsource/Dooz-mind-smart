@@ -24,7 +24,7 @@ DEFAULT_IDENTITY = Path.home() / ".config" / "zimil" / "backup.agekey"
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache",
     ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".gradle", "build", "dist",
-    "allowed_external", ".uploads", ".ssh", "secrets", "secret", "vault", "credentials", "tokens",
+    "allowed_external", ".uploads", ".ssh", "secrets", "secret", "vault", "credentials", "tokens", "keys",
 }
 EXCLUDED_SUFFIXES = {
     ".log", ".tmp", ".bak", ".pem", ".key", ".p12", ".pfx", ".jks",
@@ -49,6 +49,12 @@ def _excluded(path: Path, root: Path, data_dir: Path) -> bool:
     if name == ".env" or (name.startswith(".env.") and name != ".env.example"):
         return True
     if name in SECRET_FILE_NAMES or name.startswith("credentials") or "service-account" in name.lower():
+        return True
+    if _within(path.resolve(), data_dir) and re.search(
+        r"(?:^|[_-])(api[_-]?key|provider[_-]?key|access[_-]?token|refresh[_-]?token|private[_-]?key|secret)(?:$|[_-])",
+        name,
+        re.I,
+    ):
         return True
     if path.suffix.lower() in EXCLUDED_SUFFIXES:
         return True
