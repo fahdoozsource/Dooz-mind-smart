@@ -2011,7 +2011,7 @@
             return;
           }
           if (ownerSwitch === 'reset') {
-            addMessageElement('model', '🔒 إعادة تعيين وضع المالك تتم من Termux فقط: أوقف السيرفر بالأمر dooz stop ثم نفّذ dooz owner mode. لتغيير كلمة مرور المالك استخدم dooz owner password، ولإعادة ضبط الاثنين معاً استخدم dooz owner reset. حسابك وبياناتك ستظل محفوظة.');
+            addMessageElement('model', '🔒 كل بيانات اعتماد المالك تُدار من Termux فقط: أوقف السيرفر بالأمر dooz stop، ثم استخدم dooz owner password لكلمة مرور الدخول، وdooz owner phrase لكلمة التعرف، وdooz owner mode لإعادة ضبط الوجه والصوت وربط الجهاز، أو dooz owner reset لإعادة ضبط كلمة المرور والوضع معاً. حسابك وبياناتك ستظل محفوظة.');
             return;
           }
           addMessageElement('model', '🔑 تمام يا زميل — اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض ويتأكدوا مع بعض، وهيتفعّل فوراً.');
