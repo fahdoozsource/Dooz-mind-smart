@@ -166,7 +166,7 @@ def start_local_server() -> tuple[object, str, Path]:
     return server, f"http://127.0.0.1:{port}/", tmp
 
 
-def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> list[dict]:
+def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_hq: bool = False) -> list[dict]:
     from playwright.sync_api import sync_playwright  # type: ignore
 
     # Public surfaces are captured individually; /hq is owner-only and is
@@ -225,6 +225,38 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
                     results.append(
                         {
                             "route": route,
+                            "width": w,
+                            "screenshot": str(shot),
+                            "backend": "playwright",
+                            "innerWidth": overflow.get("innerWidth"),
+                            "scrollWidth": overflow.get("scrollWidth"),
+                            "offenders": overflow.get("offenders", []),
+                        }
+                    )
+
+            if owner_hq:
+                # This mode is restricted by main() to the throwaway local
+                # server. Never bootstrap an owner on a caller-supplied URL.
+                setup = page.request.post(
+                    base_url.rstrip("/") + "/api/auth/setup",
+                    data={"username": "ui-shot-owner", "password": "UiShot-owner-2026!"},
+                    timeout=10000,
+                )
+                if setup.status != 200:
+                    raise RuntimeError(f"isolated owner setup failed: HTTP {setup.status}")
+                for w in widths:
+                    page.set_viewport_size({"width": w, "height": 844})
+                    response = page.goto(base_url.rstrip("/") + "/hq", wait_until="load", timeout=20000)
+                    if response is None or response.status != 200:
+                        raise RuntimeError(f"authenticated owner HQ failed at {w}px")
+                    page.locator("#hq-immersive").wait_for(state="visible", timeout=5000)
+                    page.wait_for_timeout(1800)
+                    shot = out / f"zimil-hq-owner-{w}w.png"
+                    page.screenshot(path=str(shot), full_page=True)
+                    overflow = page.evaluate(OVERFLOW_JS)
+                    results.append(
+                        {
+                            "route": "/hq-owner",
                             "width": w,
                             "screenshot": str(shot),
                             "backend": "playwright",
@@ -367,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="", help="screenshot output dir (default: /tmp/zimil-shots)")
     parser.add_argument("--backend", choices=("auto", "playwright", "binary"), default="auto")
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON summary")
+    parser.add_argument("--owner-hq", action="store_true", help="also capture owner HQ on the throwaway local server only")
     parser.add_argument("--icons", action="store_true", help="build the 48dp/96dp launcher-icon preview sheet only (icon-sheet.png)")
     args = parser.parse_args(list(sys.argv[1:]) if argv is None else argv)
 
@@ -404,10 +437,12 @@ def main(argv: list[str] | None = None) -> int:
     server = None
     base_url = args.base_url
     try:
+        if args.owner_hq and base_url:
+            raise ValueError("--owner-hq is allowed only with the throwaway local server; omit --base-url")
         if not base_url:
             server, base_url, _tmp = start_local_server()
         if backend == "playwright":
-            results = capture_playwright(base_url, widths, out)
+            results = capture_playwright(base_url, widths, out, owner_hq=args.owner_hq)
         else:
             results = capture_binary(chrome or "", base_url, widths, out)
     except Exception as exc:  # server boot / browser launch problems
