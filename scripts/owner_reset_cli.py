@@ -121,6 +121,9 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         print(f"[ERR] {exc}")
         return 2
+    except Exception as exc:
+        print(f"[ERR] Recovery stopped before completion: {type(exc).__name__}: {exc}")
+        return 1
     print("[NEXT] Start ZiMiL with: dooz")
     return 0
 
