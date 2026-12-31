@@ -36,7 +36,7 @@ jobs:
           python3 -m playwright install --with-deps chromium
 
       - name: Capture UI at phone widths + measure overflow
-        run: python3 scripts/ui_shot.py --out shots
+        run: python3 scripts/ui_shot.py --owner-hq --out shots
 
       - name: Upload screenshots
         if: always()
