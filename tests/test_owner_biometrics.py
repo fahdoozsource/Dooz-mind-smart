@@ -401,14 +401,9 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 self.assertEqual(body["voice_training"]["message"], "تمام صوتك معروف ومميز جدا ✅")
 
                 st, body, _ = req("/api/auth/owner/passphrase", {"password": "pw-12345", "phrase": "newphrase7"}, cookie=cookie_b, ua="PcUA-B")
-                self.assertEqual(st, 403, body)
-                self.assertTrue(body.get("camera_required"))
+                self.assertEqual(st, 404, body)
                 st, body, _ = req("/api/auth/biometric/challenge", {"action": "passphrase_set"}, cookie=cookie_b, ua="PcUA-B")
-                ptok = body["token"]
-                st, body, _ = req("/api/auth/biometric/face/verify", {"token": ptok, "frames": frames_good}, ua="PcUA-B")
-                self.assertTrue(body.get("face_ok"), body)
-                st, body, _ = req("/api/auth/owner/passphrase", {"password": "pw-12345", "phrase": "newphrase7", "biometric_token": ptok}, cookie=cookie_b, ua="PcUA-B")
-                self.assertEqual(st, 200, body)
+                self.assertEqual(st, 400, body)
             finally:
                 server.shutdown()
                 server.server_close()
