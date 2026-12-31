@@ -645,6 +645,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 with sqlite3.connect(str(db)) as conn:
                     conn.execute("UPDATE auth_users SET email = ? WHERE id = ?", ("owner@example.com", owner_id))
                     conn.commit()
+                self.assertFalse(store.reset_user_password_by_code("owner@example.com", "123456", "new-pass-456"))
                 st, body, _ = req("/api/auth/biometric/challenge", {"action": "owner_reset"}, ua="PcUA-B")
                 self.assertEqual(st, 403, body)
                 st, body, _ = req("/api/auth/owner/reset", {"token": "any-token"}, ua="PcUA-B")
