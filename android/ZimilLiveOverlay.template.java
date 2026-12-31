@@ -14,7 +14,7 @@
 //     ends the live session
 //   - Record 54 phase 2: «شاشة» launches the SYSTEM capture consent
 //     (fresh approval every time — Android's own rule) then streams
-//     JPEG frames to the loopback server; «＋» opens the system file
+//     JPEG frames to the configured ZiMiL server; «＋» opens the system file
 //     picker and uploads the picked file (<=20MB) to the same server.
 // Battery-safe: the orb pulse runs only while listening, recognizer
 // restarts back off, everything stops on destroy.
@@ -72,6 +72,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -126,6 +127,8 @@ public class ZimilLiveOverlay extends Service {
     private VirtualDisplay vDisplay;
     private ImageReader screenReader;
     private volatile long lastFrameMs;
+    private volatile boolean screenSharing;
+    private final AtomicBoolean frameSending = new AtomicBoolean(false);
 
     public static void startFromApp(Context ctx) {
         try {
@@ -1005,40 +1008,60 @@ public class ZimilLiveOverlay extends Service {
                     }
                 };
                 projection.registerCallback(projectionCallback, main);
+                screenSharing = true;
                 final int w = 720;
                 final int h = 1280;
                 screenReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
                 screenReader.setOnImageAvailableListener(r -> {
                     Image img = null;
+                    Bitmap bmp = null;
+                    ByteArrayOutputStream baos = null;
                     try {
+                        if (!screenSharing) {
+                            return;
+                        }
                         img = r.acquireLatestImage();
                         if (img == null) {
                             return;
                         }
                         long now = System.currentTimeMillis();
-                        if (now - lastFrameMs < 2500) {
+                        if (now - lastFrameMs < 2500 || !frameSending.compareAndSet(false, true)) {
                             return;
                         }
                         lastFrameMs = now;
                         Image.Plane plane = img.getPlanes()[0];
-                        Bitmap bmp = Bitmap.createBitmap(img.getWidth(), img.getHeight(),
-                                Bitmap.Config.ARGB_8888);
+                        bmp = Bitmap.createBitmap(img.getWidth(), img.getHeight(), Bitmap.Config.ARGB_8888);
                         bmp.copyPixelsFromBuffer(plane.getBuffer());
-                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        baos = new ByteArrayOutputStream();
                         bmp.compress(Bitmap.CompressFormat.JPEG, 70, baos);
                         final String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                         new Thread(() -> {
-                            JSONObject pl = new JSONObject();
                             try {
+                                if (!screenSharing) {
+                                    return;
+                                }
+                                JSONObject pl = new JSONObject();
                                 pl.put("image_b64", b64);
+                                JSONObject resp = postJson(BASE + "/api/screen/frame", pl);
+                                boolean ok = resp != null && resp.optBoolean("ok");
+                                setStatus(ok ? "الشاشة بتتبعت لزميل…" : "تعذّر إرسال لقطة الشاشة");
+                            } catch (Exception ignored) {
+                            } finally {
+                                frameSending.set(false);
+                            }
+                        }, "zimil-screen-frame").start();
+                    } catch (Exception ignored) {
+                        frameSending.set(false);
+                    } finally {
+                        if (bmp != null && !bmp.isRecycled()) {
+                            bmp.recycle();
+                        }
+                        if (baos != null) {
+                            try {
+                                baos.close();
                             } catch (Exception ignored) {
                             }
-                            JSONObject resp = postJson(BASE + "/api/screen/frame", pl);
-                            boolean ok = resp != null && resp.optBoolean("ok");
-                            setStatus(ok ? "الشاشة بتتبعت لزميل…" : "تعذّر إرسال لقطة الشاشة");
-                        }).start();
-                    } catch (Exception ignored) {
-                    } finally {
+                        }
                         if (img != null) {
                             img.close();
                         }
@@ -1058,6 +1081,7 @@ public class ZimilLiveOverlay extends Service {
     }
 
     private void stopScreenShare() {
+        screenSharing = false;
         try {
             if (vDisplay != null) {
                 vDisplay.release();
