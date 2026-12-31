@@ -54,7 +54,7 @@
             android:foregroundServiceType="microphone" />
 
         <!-- Record 51: secret-word wake service — listens by itself
-             («بقولك يا زميل» فقط), no toggle, locked screen OK -->
+             («بقولك يازميل» فقط), no toggle, locked screen OK -->
         <service
             android:name=".ZimilWakeService"
             android:exported="false"
