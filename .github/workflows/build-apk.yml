@@ -179,7 +179,7 @@ jobs:
               } else {
                   try { ZimilWakeService.startFromApp(this); } catch (Exception ignored) { }
               }"""
-              hook = """        try { getBridge().getWebView().addJavascriptInterface(new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString()), "ZimilNative"); } catch (Exception ignored) { }""" + "\\n" + hook
+              hook = """        try { getBridge().getWebView().addJavascriptInterface(new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString()), "ZimilNative"); } catch (Exception ignored) { }""" + "\n" + hook
               if "ZimilWakeService.startFromApp" not in s2 and "super.onCreate(savedInstanceState);" in s2:
                   s2 = s2.replace("super.onCreate(savedInstanceState);",
                                   "super.onCreate(savedInstanceState);\\n" + hook, 1)
