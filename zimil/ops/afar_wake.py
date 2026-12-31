@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -65,11 +66,9 @@ def _wake_at_start(norm_text: str, phrase: str) -> bool:
     too: «يا زميلي» must never wake (the «ي» right after «زميل» is a
     letter, so the match is rejected) — same rule as the server
     regex `^...(?=\\s|$)` in wake_intent.py."""
-    if not norm_text.startswith(phrase):
-        return False
-    end = len(phrase)
-    after = norm_text[end] if end < len(norm_text) else ""
-    return not after or not (after.isalnum() or after == "_")
+    # ASR may insert a token boundary between «يا» and «زميل».
+    # «بقولك» must remain joined; «بقول لك» is never an accepted call.
+    return re.match(r"^بقولك\\s*يا\\s*زميل(?=\\s|$)", norm_text) is not None
 
 
 def match_wake(text: str) -> bool:
