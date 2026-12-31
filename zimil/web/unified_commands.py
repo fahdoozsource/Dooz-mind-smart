@@ -1372,6 +1372,139 @@ def _rules_diet_intent(s: str, *, db_path: Path, channel: str = "",
         return None
 
 
+def _local_reminder_intent(s: str, *, db_path: Path, channel: str, is_owner: bool) -> dict[str, Any] | None:
+    """Record 63 (external review suggestion 2): natural-language local
+    reminders that work WITHOUT any AI provider key — "ذكّرني بمعاد
+    الدكتور بعد ساعتين" is parsed by rules and stored straight into
+    the synced reminders store (same backend as /remind). Owner-only,
+    mirroring /remind. Returns None when the text is not a reminder
+    request so the normal pipeline continues untouched."""
+    if not is_owner:
+        return None
+    import datetime as _dt
+    import re as _re
+
+    raw = str(s or "").strip()
+    # Strip a leading wake call / politeness so the verb check is simple.
+    t = _re.sub(r"^(?:بقولك\s+يا\s+زميل|بقول\s+لك\s+يا\s+زميل|يا\s+زميل|لو\s+سمحت)[،,\s]*", "", raw)
+    m = _re.match(r"(?:ذكّرني|ذكرني|ذكّرنى|فكّرني|فكرني)\s*(?:بـ|ب(?!(?:عد|كرة|كره)(?:\s|$)))?\s*(.+)$", t)
+    if not m:
+        return None
+    rest = m.group(1).strip()
+    # Arabic-Indic digits -> Western for the number searches below.
+    _tr = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+    dig = rest.translate(_tr)
+    now = _dt.datetime.now()
+    due_dt = now.replace(hour=9, minute=0, second=0, microsecond=0) + _dt.timedelta(days=1)
+    span = None  # (start, end) of the matched time phrase inside dig
+
+    def _set_time(d: _dt.datetime, hh: int, mm: int) -> _dt.datetime:
+        out = d.replace(hour=hh, minute=mm)
+        if out <= now:
+            out += _dt.timedelta(days=1)
+        return out
+
+    mdate = _re.search(r"(\d{4})-(\d{2})-(\d{2})", dig)
+    mclock = _re.search(r"الساعة\s+(\d{1,2})(?::(\d{2}))?", dig)
+    if mdate:
+        try:
+            due_dt = _dt.datetime(int(mdate.group(1)), int(mdate.group(2)), int(mdate.group(3)), 9, 0)
+            span = mdate.span()
+        except ValueError:
+            due_dt = now.replace(hour=9, minute=0, second=0, microsecond=0) + _dt.timedelta(days=1)
+        if mclock and 0 <= int(mclock.group(1)) <= 23:
+            due_dt = due_dt.replace(hour=int(mclock.group(1)), minute=int(mclock.group(2) or 0))
+    else:
+        hit = None
+        for pat, kind in (
+            (r"بعد\s+(\d+)\s*(?:دقيقة|دقائق|دقايق)", "min"),
+            (r"بعد\s+(\d+)\s*(?:ساعة|ساعات)", "hour"),
+            (r"بعد\s+(\d+)\s*(?:يوم|أيام|ايام)", "day"),
+            (r"بعد\s+(دقيقتين|ساعتين|يومين)", "word"),
+            (r"بعد\s+(دقيقة|ساعة|يوم)\b", "one"),
+            (r"بعد\s+بكرة|بعد\s+بكره", "d2"),
+            (r"الأسبوع\s+الجاي|الاسبوع\s+الجاي|بعد\s+أسبوع|بعد\s+اسبوع", "w1"),
+        ):
+            mm2 = _re.search(pat, dig)
+            if mm2:
+                hit = (mm2, kind)
+                break
+        if hit:
+            mm2, kind = hit
+            span = mm2.span()
+            base = now.replace(second=0, microsecond=0)
+            if kind == "min":
+                due_dt = base + _dt.timedelta(minutes=int(mm2.group(1)))
+            elif kind == "hour":
+                due_dt = base + _dt.timedelta(hours=int(mm2.group(1)))
+            elif kind == "day":
+                due_dt = base.replace(hour=9, minute=0) + _dt.timedelta(days=int(mm2.group(1)))
+            elif kind == "word":
+                w = mm2.group(1)
+                if w == "دقيقتين":
+                    due_dt = base + _dt.timedelta(minutes=2)
+                elif w == "ساعتين":
+                    due_dt = base + _dt.timedelta(hours=2)
+                else:  # يومين
+                    due_dt = base.replace(hour=9, minute=0) + _dt.timedelta(days=2)
+            elif kind == "one":
+                w = mm2.group(1)
+                due_dt = base + (_dt.timedelta(minutes=1) if w.startswith("دقيق") else _dt.timedelta(hours=1) if w.startswith("ساع") else _dt.timedelta(days=1))
+                if w == "يوم":
+                    due_dt = base.replace(hour=9, minute=0) + _dt.timedelta(days=1)
+            elif kind == "d2":
+                due_dt = base.replace(hour=9, minute=0) + _dt.timedelta(days=2)
+            elif kind == "w1":
+                due_dt = base.replace(hour=9, minute=0) + _dt.timedelta(days=7)
+        elif mclock and 0 <= int(mclock.group(1)) <= 23:
+            span = mclock.span()
+            due_dt = _set_time(now.replace(hour=9, minute=0, second=0, microsecond=0),
+                                int(mclock.group(1)), int(mclock.group(2) or 0))
+        elif _re.search(r"بعد\s+بكرة|بعد\s+بكره", dig):
+            due_dt = now.replace(hour=9, minute=0, second=0, microsecond=0) + _dt.timedelta(days=2)
+        elif _re.search(r"\bبكرة\b|\bبكره\b|غدًا|غدا\b", dig):
+            due_dt = now.replace(hour=9, minute=0, second=0, microsecond=0) + _dt.timedelta(days=1)
+            span = _re.search(r"\bبكرة\b|\bبكره\b|غدًا|غدا\b", dig).span()
+        elif _re.search(r"النهاردة|النهارده|اليوم", dig):
+            due_dt = _set_time(now, 9, 0) if now.hour >= 9 else now.replace(hour=9, minute=0, second=0, microsecond=0)
+            span = _re.search(r"النهاردة|النهارده|اليوم", dig).span()
+    # Title = rest minus the matched time phrase (spans computed on dig,
+    # which shares offsets with rest after digit translation).
+    title_src = dig
+    if span:
+        title_src = (dig[: span[0]] + dig[span[1]:]).strip()
+    title = _re.sub(r"\s+(بعد|الساعة|يوم|في|عند|قبل)\s*$", "", title_src).strip(" .،,؛:«»" + chr(34) + chr(39))
+    title = _re.sub(r"^(بعد|في)\s+", "", title).strip()
+    if len(title) < 2:
+        return {
+            "command": "remind-local",
+            "channel": channel,
+            "reply": "تمام، هفكّرك — بس بإيه؟ قولي مثال: «ذكّرني بمعاد الدكتور بعد ساعتين» أو «ذكّرني بتجديد النت بكرة».",
+        }
+    from zimil.memory.sync_reminders import create_reminder
+
+    try:
+        it = create_reminder(
+            db_path,
+            "owner",
+            title=title[:160],
+            due_date=due_dt.strftime("%Y-%m-%d"),
+            due_time=due_dt.strftime("%H:%M"),
+            source_channel=channel,
+        )
+    except ValueError as exc:
+        return {"command": "remind-local", "channel": channel, "reply": str(exc)}
+    return {
+        "command": "remind-local",
+        "channel": channel,
+        "reply": (
+            f"⏰ تمام يا زميل، هفكّرك بـ«{it['title']}» "
+            f"يوم {it['due_date']} الساعة {it['due_time']} — اتحفظ محليًا "
+            "وهيوصلك التنبيه على كل القنوات (من غير ما تحتاج مفتاح ذكاء اصطناعي)."
+        ),
+    }
+
+
 def handle_unified_command(
     text: str,
     *,
@@ -1432,6 +1565,9 @@ def handle_unified_command(
     _kb = _knowledge_only_intent(s, db_path=db_path, channel=channel)
     if _kb is not None:
         return _kb
+    _lr63 = _local_reminder_intent(s, db_path=db_path, channel=channel, is_owner=is_owner)
+    if _lr63 is not None:
+        return _lr63
 
     guest_dict = detect_guest_dictation(s)
     guest_phrase = detect_guest_mode_phrase(s)

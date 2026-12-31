@@ -49,6 +49,9 @@ jobs:
         env:
           GEMINI_API_KEY: fake_live_key_termux_sim
         run: python3 -W error::ResourceWarning -m unittest discover -s tests -q 2>&1 | tee ci-tests.log; test ${PIPESTATUS[0]} -eq 0
+      - name: Docker build (image must actually start importing)
+        run: docker build -t zimil-ci .
+
       - name: Upload test log (on failure)
         if: failure()
         uses: actions/upload-artifact@v4

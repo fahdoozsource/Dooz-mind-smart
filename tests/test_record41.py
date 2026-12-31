@@ -260,7 +260,7 @@ class TestPlatformKey41(unittest.TestCase):
 
 class TestVersion41(unittest.TestCase):
     def test_version_279(self):
-        self.assertEqual(config.APP_VERSION, "2.8.9")
+        self.assertEqual(config.APP_VERSION, "2.9.0")
 
 
 if __name__ == "__main__":

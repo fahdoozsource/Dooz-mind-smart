@@ -88,8 +88,9 @@
       font-weight: 700;
       color: var(--accent);
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      /* Record 63: the brand name is never ellipsis-clipped on phones. */
+      overflow: visible;
+      text-overflow: clip;
     }
     header .head-group:first-child { flex: 1 1 auto; min-width: 0; }
     header .head-group:last-child { flex: 0 0 auto; gap: 5px; }
@@ -2403,3 +2404,13 @@ body:has(.overlay.open) #zimil-stage,
 body:has(.drawer.open) #zimil-stage,
 body:has(.modal.open) #zimil-stage,
 body:has(#zimil-live-overlay.open) #zimil-stage { display: none !important; }
+
+/* Record 63 (mobile polish): shrink the avatar stage on phones so it
+   stops crowding the header/welcome, and drop the flag signature
+   decoration that used to squeeze the brand name. */
+@media (max-width: 480px) {
+  #zimil-stage .zhc-char { width: 74px; height: 94px; }
+  #zimil-stage { padding-top: 2px; padding-bottom: 2px; }
+  .brand-eg-sig { display: none; }
+  .brand-name { font-size: 0.85rem; }
+}

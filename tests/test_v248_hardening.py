@@ -235,18 +235,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.9")
+        self.assertEqual(config.APP_VERSION, "2.9.0")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.8.9")
+        self.assertEqual(pkg["version"], "2.9.0")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.9", sw)
-        self.assertIn("CACHE_NAME = 'zimil-v2.8.9'", sw)
+        self.assertIn("zimil-v2.9.0", sw)
+        self.assertIn("CACHE_NAME = 'zimil-v2.9.0'", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.8.9", idx)
+        self.assertIn("v2.9.0", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -275,7 +275,11 @@ class TestV248DocsUnified16(unittest.TestCase):
         self.assertNotIn(".py", readme)
 
     def test_continuity_and_handoff_archive(self) -> None:
-        cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
+        _cont_path = Path("CONTINUITY.md")
+        if not _cont_path.exists():
+            # Record 63: local-only file, absent in CI checkouts.
+            self.skipTest("CONTINUITY.md is local-only (gitignored)")
+        cont = _cont_path.read_text(encoding="utf-8")
         self.assertIn("17 عضواً", cont)
         self.assertIn("v2.7.0", cont)
         self.assertIn("بقولك يا زميل", cont)

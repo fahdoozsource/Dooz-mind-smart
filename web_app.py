@@ -4590,6 +4590,19 @@ def make_handler(app_state: DoozAppState):
                 if not tool:
                     self._send_json({"error": f"الأداة غير موجودة: {name}"}, 404)
                     return
+                # Record 63 (external security review): the raw HTTP tool
+                # endpoint must never execute shell commands, and write
+                # tools require a REAL login (session/token). The
+                # first-run local_open mode counts as owner for setup
+                # and reading, but any local app could drive it — so on
+                # a fresh install (no owner account yet) this endpoint
+                # is read-only until the owner registers and logs in.
+                if name == "terminal_exec":
+                    self._send_json({"error": "تنفيذ أوامر التيرمنال من الشات بس (ببوابة الصوت وتأكيدك)، مش من زر مباشر — اكتب الأمر كرسالة عادية في الشات."}, 403)
+                    return
+                if tool.permission == "workspace_write" and str(actor.get("auth_mode") or "") not in ("session", "token"):
+                    self._send_json({"error": "الأدوات اللي بتكتب على الجهاز محتاجة تسجيل دخول مالك حقيقي الأول — سجّل دخولك من زر الحساب وبعدين جرّب تاني."}, 403)
+                    return
                 active = app_state.chats.get_active_chat(uid, urole)
                 allow_write = tool.permission == "workspace_write" and is_owner
                 res = app_state.registry.execute(

@@ -1683,6 +1683,51 @@
       window.addEventListener('online', () => { zimilHealthFailures = 0; loadHealth(); zimilSyncPack(); setTimeout(() => { if (zimilOutboxRead().length) zimilFlushOutbox(); }, 800); });
       setInterval(() => { if (navigator.onLine && !state.sending && zimilOutboxRead().length) zimilFlushOutbox(); }, 30000);
       setInterval(() => { if (document.visibilityState !== 'hidden') loadHealth(); }, 15000);
+      // Record 63: first-run setup card — visible only to the owner
+      // when NO provider key is configured yet (fresh install). Keys
+      // are set from Termux (dooz key set) by design; the card just
+      // guides and re-checks /api/keys/status honestly.
+      async function zimilSetupCardCheck() {
+        const card = el('zimil-setup-card');
+        if (!card || !state.isOwner) return;
+        if (document.body.classList.contains('preview-as-user') || document.body.classList.contains('is-regular-user')) return;
+        try { if (localStorage.getItem('zimil_setup_card_dismissed') === '1') return; } catch (_) {}
+        try {
+          const res = await apiFetch('/api/keys/status');
+          if (!res.ok) return;
+          const d = await res.json();
+          const provs = (d && d.providers) || {};
+          const anyCfg = Object.values(provs).some((pp) => pp && pp.configured);
+          if (!anyCfg) card.style.display = '';
+        } catch (_) {}
+      }
+      setTimeout(zimilSetupCardCheck, 1200);
+      (function zimilSetupCardWire() {
+        const x = el('zimil-setup-dismiss');
+        if (x) x.addEventListener('click', () => {
+          const card = el('zimil-setup-card');
+          if (card) card.style.display = 'none';
+          try { localStorage.setItem('zimil_setup_card_dismissed', '1'); } catch (_) {}
+        });
+        const r = el('zimil-setup-recheck');
+        if (r) r.addEventListener('click', async () => {
+          const card = el('zimil-setup-card');
+          const txt = el('zimil-setup-text');
+          try { localStorage.removeItem('zimil_setup_card_dismissed'); } catch (_) {}
+          try {
+            const res = await apiFetch('/api/keys/status');
+            const d = res.ok ? await res.json() : {};
+            const provs = (d && d.providers) || {};
+            const anyCfg = Object.values(provs).some((pp) => pp && pp.configured);
+            if (anyCfg) {
+              if (txt) txt.textContent = '✅ المفتاح وصل — زميل جاهز يشتغل بالذكاء الحقيقي. أهلًا بيك!';
+              setTimeout(() => { if (card) card.style.display = 'none'; }, 4000);
+            } else if (txt) {
+              txt.textContent = 'لسه مفيش مفتاح مضبوط. في Termux اكتب dooz key set GEMINI_API_KEY وحط المفتاح، وبعدين دوس الزر ده تاني.';
+            }
+          } catch (_) {}
+        });
+      })();
       // Record 40 ROOT FIX — false "server off" banner: the full health
       // payload (/health/mind) scans providers and can take seconds on a
       // busy phone, so a slow-but-working server used to look dead. Now:
