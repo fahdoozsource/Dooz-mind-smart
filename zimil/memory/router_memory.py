@@ -2456,6 +2456,14 @@ class ModelRouter:
 
         if cmd == "/mem":
             if rest.lower().startswith("save "):
+                if getattr(ctx, "user_role", "") != "owner":
+                    return {
+                        "reply": "حفظ دروس في ذاكرة المشروع متاح للمالك فقط؛ تقدر تبحث في الدروس المشتركة من غير صلاحية كتابة.",
+                        "source": "tool:memory_save",
+                        "model": "local-command",
+                        "cached": False,
+                        "tools_used": [],
+                    }
                 raw_lesson = rest[5:].strip()
                 chunks = [c.strip() for c in raw_lesson.split("|")]
                 if len(chunks) < 2:
