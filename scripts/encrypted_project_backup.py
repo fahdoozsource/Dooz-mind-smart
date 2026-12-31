@@ -24,14 +24,14 @@ DEFAULT_IDENTITY = Path.home() / ".config" / "zimil" / "backup.agekey"
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache",
     ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".gradle", "build", "dist",
-    "allowed_external", ".uploads",
+    "allowed_external", ".uploads", ".ssh", "secrets", "vault",
 }
 EXCLUDED_SUFFIXES = {
     ".log", ".tmp", ".bak", ".pem", ".key", ".p12", ".pfx", ".jks",
     ".keystore", ".agekey", ".age", ".env", ".token", ".credentials", ".secret",
 }
 SQLITE_SUFFIXES = {".sqlite", ".sqlite3", ".db"}
-SECRET_FILE_NAMES = {"platform_keys.json", "server.log"}
+SECRET_FILE_NAMES = {"platform_keys.json", "server.log", "api_keys.json", "provider_keys.json", "secrets.json", "private_key.json", "tokens.json", "token.json"}
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 
 
@@ -58,7 +58,7 @@ def _excluded(path: Path, root: Path, data_dir: Path) -> bool:
         return True
     if _within(path.resolve(), data_dir) and "backups" in path.relative_to(data_dir).parts:
         return True
-    if name in {"keystore.b64.txt"}:
+    if name in {"keystore.b64.txt", "id_rsa", "id_ed25519", "id_ecdsa"}:
         return True
     return False
 
@@ -291,7 +291,10 @@ def create_encrypted_backup(root: Path, data_dir: Path, output_dir: Path, recipi
             if code != 0:
                 raise RuntimeError(f"age encryption failed ({code}): {stderr[:200]}")
         except Exception:
-            process.kill()
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
             process.wait()
             output.unlink(missing_ok=True)
             raise
@@ -380,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
             target = upload_encrypted_backup(archive, remote)
             print("[OK] Encrypted archive uploaded through crypt remote:", target)
         return 0
-    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RuntimeError, sqlite3.Error, subprocess.SubprocessError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
         print(f"[BACKUP] {type(exc).__name__}: {str(exc)[:220]}")
         return 2
 
