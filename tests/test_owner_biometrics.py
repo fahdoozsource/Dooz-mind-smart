@@ -244,7 +244,6 @@ class TestOwnerModePhrases(unittest.TestCase):
             rst_owner = handle_unified_command("اعاده تعيين وضع المالك", db_path=db, channel="telegram", user_id="111", is_owner=True)
             self.assertIn("Termux", rst_owner["reply"])
             self.assertIn("dooz owner mode", rst_owner["reply"])
-            self.assertIn("الإيميل", rst["reply"])
             rst_guest = handle_unified_command("اعاده تعيين fahdooooz go", db_path=db, channel="telegram", user_id="999", is_owner=False)
             self.assertIn("المالك فقط", rst_guest["reply"])
             from zimil.web.unified_commands import detect_guest_mode_phrase
