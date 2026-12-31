@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 FETCH_PATH_RE = re.compile(r"""\b(?:apiFetch|fetch)\s*\(\s*['"`](\/[^'"`$]*)""")
 STARTSWITH_RE = re.compile(r"""startsWith\(\s*['"]([^'"]*)['"]\s*\)""")
@@ -93,8 +94,11 @@ def audit_ui(root: Path) -> list[str]:
     index_html = _read(ui / "index.html")
     if not index_html:
         issues.append("ui/index.html is missing or unreadable")
-    else:
-        html_ids = re.findall(r"""\bid=["']([^"']+)["']""", index_html)
+
+    html_files = sorted(ui.glob("*.html"))
+    for html_file in html_files:
+        html_text = _read(html_file)
+        html_ids = re.findall(r"""\bid=["']([^"']+)["']""", html_text)
         seen_ids: set[str] = set()
         duplicate_ids: set[str] = set()
         for html_id in html_ids:
@@ -102,9 +106,9 @@ def audit_ui(root: Path) -> list[str]:
                 duplicate_ids.add(html_id)
             seen_ids.add(html_id)
         if duplicate_ids:
-            issues.append("duplicate HTML ids: " + ", ".join(sorted(duplicate_ids)))
-    for html_file in sorted(ui.glob("*.html")):
-        html_text = _read(html_file)
+            issues.append(
+                f"{html_file.name}: duplicate HTML ids: " + ", ".join(sorted(duplicate_ids))
+            )
         for number, attrs in enumerate(re.findall(r"<button\b([^>]*)>", html_text, re.I), 1):
             if not re.search(r"""\btype\s*=""", attrs, re.I):
                 issues.append(
@@ -120,6 +124,53 @@ def audit_ui(root: Path) -> list[str]:
                     f"{js_file.name}: generated button #{number} has no explicit type; "
                     "dynamic UI controls must declare type=button or type=submit"
                 )
+
+    # Verify local HTML links and assets against the actual server routes.
+    # This catches dead UI links even when the referenced file exists in ui/.
+    web_entry = root / "web_app.py"
+    if web_entry.is_file():
+        route_sources = [web_entry, *sorted((root / "zimil" / "web").glob("*.py"))]
+        served_routes: set[str] = {"/"}
+        for source_path in route_sources:
+            source = _read(source_path)
+            served_routes.update(
+                re.findall(r"""\bpath\s*==\s*["'](/[^"']*)["']""", source)
+            )
+            for route_block in re.findall(r"""\bpath\s+in\s*\(([^)]*)\)""", source, re.S):
+                served_routes.update(re.findall(r"""["'](/[^"']+)["']""", route_block))
+        for html_file in html_files:
+            html_text = _read(html_file)
+            for attr, raw_ref in re.findall(
+                r"""\b(href|src|poster|action)\s*=\s*["']([^"']+)["']""",
+                html_text,
+                re.I,
+            ):
+                ref = raw_ref.strip()
+                if not ref or ref.startswith(("#", "//")) or re.match(
+                    r"^(?:https?:|data:|blob:|javascript:|mailto:|tel:)", ref, re.I
+                ):
+                    continue
+                local_path = urlsplit(ref).path
+                if not local_path:
+                    continue
+                if local_path.startswith("/"):
+                    if local_path not in served_routes:
+                        issues.append(
+                            f"{html_file.name}: unserved local {attr.lower()} reference {local_path!r}"
+                        )
+                else:
+                    candidate = (html_file.parent / local_path).resolve()
+                    try:
+                        candidate.relative_to(ui.resolve())
+                    except ValueError:
+                        issues.append(
+                            f"{html_file.name}: local {attr.lower()} reference escapes ui/: {ref!r}"
+                        )
+                    else:
+                        if not candidate.is_file():
+                            issues.append(
+                                f"{html_file.name}: missing local {attr.lower()} asset {ref!r}"
+                            )
 
     app_js = _read(ui / "app.js")
     if not app_js:
@@ -251,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f" - {issue}")
         return 1
     print(
-        "[OK] design audit passed: fetch coverage, health retry, composer wrap, "
+        "[OK] design audit passed: page links/assets, fetch coverage, health retry, composer wrap, "
         "avatar stack, icon safe-zone, tokens, contrast, screenshot harness"
     )
     return 0
