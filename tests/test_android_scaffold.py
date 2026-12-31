@@ -35,6 +35,20 @@ class TestAndroidBuildConfiguration(unittest.TestCase):
             self.assertFalse(patch_main_activity(path))
             self.assertEqual(patched.count("ZIMIL_NATIVE_WAKE_HOOK"), 1)
 
+    def test_main_activity_patch_creates_on_create_when_capacitor_generated_class_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "MainActivity.java"
+            path.write_text(
+                "package ai.zimil.app;\\n"
+                "public class MainActivity extends BridgeActivity {}\\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(patch_main_activity(path))
+            patched = path.read_text(encoding="utf-8")
+            self.assertIn("public void onCreate(android.os.Bundle savedInstanceState)", patched)
+            self.assertIn("super.onCreate(savedInstanceState);", patched)
+            self.assertIn("ZIMIL_NATIVE_WAKE_HOOK", patched)
+
     def test_main_activity_patch_merges_existing_permission_callback(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "MainActivity.java"
