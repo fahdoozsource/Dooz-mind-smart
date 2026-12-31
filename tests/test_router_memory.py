@@ -142,7 +142,7 @@ class TestMemoryAndChats(unittest.TestCase):
                 self.assertGreaterEqual(calls.count("gemini-3.8-flash"), 1)
 
     def test_router_slash_calc_and_memory(self) -> None:
-        ctx = ToolContext(source="web", allow_write=True, memory_api=self.memory)
+        ctx = ToolContext(source="web", allow_write=True, memory_api=self.memory, user_id="owner", user_role="owner")
         res = self.router.generate([{"role": "user", "content": "/calc 2**3**2"}], "/calc 2**3**2", ctx)
         self.assertIn("512", res["reply"])
         self.assertEqual(res["tools_used"], ["calc_eval"])
