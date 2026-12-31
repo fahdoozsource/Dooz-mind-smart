@@ -292,7 +292,6 @@ class AuthStore:
         owner_id: str,
         current_password: str,
         new_username: str = "",
-        new_password: str = "",
         new_display_name: str = "",
     ) -> dict[str, Any]:
         """Update the owner account credentials after verifying the current password."""
@@ -315,17 +314,14 @@ class AuthStore:
                     ).fetchone()
                     if clash:
                         raise ValueError("اسم المستخدم هذا مستخدم لحساب آخر بالفعل.")
-                pw_hash = row["password_hash"]
-                if new_password:
-                    pw_hash = hash_password(new_password)
                 disp = row["display_name"]
                 if (new_display_name or "").strip():
                     disp = new_display_name.strip()[:60]
                 elif (new_username or "").strip() and row["display_name"] == row["username"]:
                     disp = uname
                 conn.execute(
-                    "UPDATE auth_users SET username = ?, display_name = ?, password_hash = ? WHERE id = ?",
-                    (uname, disp, pw_hash, owner_id),
+                    "UPDATE auth_users SET username = ?, display_name = ? WHERE id = ?",
+                    (uname, disp, owner_id),
                 )
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
                 conn.commit()
