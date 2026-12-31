@@ -347,7 +347,7 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                 fallback_page = context.new_page()
                 fallback_page.set_viewport_size({"width": 390, "height": 844})
                 fallback_page.add_init_script(
-                    """() => {
+                    """(() => {
                         const original = HTMLCanvasElement.prototype.getContext;
                         HTMLCanvasElement.prototype.getContext = function(type, ...args) {
                             if (["webgl", "webgl2", "experimental-webgl"].includes(String(type).toLowerCase())) {
@@ -355,7 +355,7 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                             }
                             return original.call(this, type, ...args);
                         };
-                    }"""
+                    })();"""
                 )
                 fallback_response = fallback_page.goto(
                     base_url.rstrip("/") + "/hq", wait_until="load", timeout=20000
