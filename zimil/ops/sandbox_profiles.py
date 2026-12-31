@@ -153,8 +153,12 @@ def consume_credential(request_id: str = "", profile: str = "") -> dict[str, Any
             _save(store)
             store = _load()
         chosen: dict[str, Any] | None = None
-        if request_id and store.get(str(request_id), {}).get("status") == "ready":
-            chosen = store[str(request_id)]
+        if request_id:
+            candidate = store.get(str(request_id))
+            if candidate and candidate.get("status") == "ready":
+                requested_profile = _clean_profile(profile) if profile else ""
+                if not requested_profile or candidate.get("profile") == requested_profile:
+                    chosen = candidate
         elif profile:
             prof = _clean_profile(profile)
             ready = [
