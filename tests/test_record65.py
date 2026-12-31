@@ -36,7 +36,7 @@ class TestInterimVoice65(unittest.TestCase):
                        source.index('if path == "/api/ui-snapshots/capture":')]
         self.assertIn('self._resolve_actor().get("is_owner")', route)
         self.assertIn("partial = partial[:1200]", route)
-        self.assertIn("_prime56(partial)", route)
+        self.assertIn("_prime56(partial, owner_id=", route)
 
     def test_explicit_research_prefetch_is_owner_scoped_and_reused(self):
         from unittest import mock
