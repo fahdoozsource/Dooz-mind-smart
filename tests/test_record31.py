@@ -21,7 +21,7 @@ class TestOwnerResetCli(unittest.TestCase):
         self.store = AuthStore(self.db)
         self.owner = self.store.setup_owner("fahdoooz", "old-owner-pass-123")
         self.store.bind_owner_device("phone-fp")
-        self.store.set_owner_passphrase("owner-phrase-123")
+        self.store.set_owner_passphrase_local("owner-phrase-123")
         self.old_session = self.store.create_session_for_user(self.owner["id"])
         self.store.create_user("member1", "member-pass-123")
 
