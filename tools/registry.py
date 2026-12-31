@@ -223,15 +223,27 @@ class ToolRegistry:
                 handler = getattr(module, "handler", None)
                 if not isinstance(manifest, dict) or not callable(handler):
                     raise RuntimeError("Plugin must define TOOL_MANIFEST dict and handler(args, ctx)")
+                plugin_name = manifest.get("name")
+                enabled_default = manifest.get("enabled_default", True)
+                parameters = manifest.get("parameters") or {}
+                audience = manifest.get("audience") or "owner"
+                if not isinstance(plugin_name, str) or not plugin_name.strip():
+                    raise ValueError("Plugin name must be a non-empty string")
+                if not isinstance(enabled_default, bool):
+                    raise ValueError("Plugin enabled_default must be a boolean")
+                if not isinstance(parameters, dict):
+                    raise ValueError("Plugin parameters must be a dictionary")
+                if not isinstance(audience, str) or audience not in VALID_AUDIENCES:
+                    raise ValueError("Plugin audience must be 'owner' or 'all'")
                 tool = ToolDefinition(
-                    name=str(manifest["name"]),
+                    name=plugin_name.strip(),
                     description=str(manifest.get("description") or "إضافة خارجية"),
                     permission=str(manifest.get("permission") or "read_only"),
-                    parameters=dict(manifest.get("parameters") or {}),
+                    parameters=dict(parameters),
                     handler=handler,
                     origin=f"plugin:{path.name}",
-                    enabled=bool(manifest.get("enabled_default", True)),
-                    audience=str(manifest.get("audience") or "owner"),
+                    enabled=enabled_default,
+                    audience=audience,
                 )
                 self.register(tool)
                 loaded += 1
