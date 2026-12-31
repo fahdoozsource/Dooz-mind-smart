@@ -4,11 +4,11 @@
 //                   forces this dialog on EVERY use — that is Android's
 //                   own protection, and the owner approves each time),
 //                   then hands the projection token to the overlay
-//                   service, which streams JPEG frames to the local
-//                   ZiMiL server (loopback only).
+//                   service, which streams JPEG frames to the configured
+//                   ZiMiL server (loopback by default; remote builds use HTTPS).
 //   mode=attach  -> system file picker; the chosen file (<=20MB) is
 //                   base64-uploaded to the local server's
-//                   /api/attach/upload and saved under data/attachments.
+//                   /api/attach/upload and saved under data/attachments on the configured server.
 // The default build posts to loopback. Remote-server builds use the validated HTTPS base URL.
 package ai.zimil.app;
 
