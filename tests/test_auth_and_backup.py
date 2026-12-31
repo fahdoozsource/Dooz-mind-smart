@@ -236,7 +236,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             with sqlite3.connect(str(db)) as conn:
                 conn.execute("DROP TRIGGER reject_voice_clear")
                 conn.commit()
-            store.reset_owner_mode_local()
+            store.reset_owner_credentials_local("new-owner-pass-456")
             self.assertFalse(store.has_owner_passphrase())
             self.assertEqual(store.owner_device_fp(), "")
             self.assertIsNone(store.get_session_user(token))
