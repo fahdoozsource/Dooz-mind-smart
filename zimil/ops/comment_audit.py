@@ -103,7 +103,7 @@ def propose_cleanup(root: Path | str | None = None) -> dict[str, Any]:
     return res
 
 
-# (# noqa, type: ignore, fmt:, eslint, @ts-...) are KEPT — deleting
+# Tool directives (noqa, type: ignore, fmt:, eslint, @ts-...) are kept — deleting
 import io as _io
 import tokenize as _tok
 
