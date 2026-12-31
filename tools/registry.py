@@ -88,9 +88,11 @@ class ToolRegistry:
         return True
 
     def apply_overrides(self, disabled_names: list[str] | None) -> None:
-        disabled = set(disabled_names or [])
-        for name, tool in self._tools.items():
-            tool.enabled = name not in disabled
+        """Apply persisted disables without re-enabling manifest-disabled tools."""
+        for name in set(disabled_names or []):
+            tool = self._tools.get(name)
+            if tool is not None:
+                tool.enabled = False
 
     def execute(
         self,
