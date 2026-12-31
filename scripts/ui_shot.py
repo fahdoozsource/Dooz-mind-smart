@@ -344,7 +344,7 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
 
                 # Force WebGL context creation to fail in a separate page to
                 # exercise the real 2D/HTML fallback even on GPU-capable CI.
-                fallback_page = context.new_page()
+                fallback_page = page.context.new_page()
                 fallback_page.set_viewport_size({"width": 390, "height": 844})
                 fallback_page.add_init_script(
                     """(() => {
