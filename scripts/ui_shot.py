@@ -264,6 +264,8 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                     if response is None or response.status != 200:
                         raise RuntimeError(f"authenticated owner HQ failed at {w}px")
                     page.locator("#hq-immersive").wait_for(state="visible", timeout=5000)
+                    if not page.locator(".hq3d-detail").evaluate("(el) => el.hidden"):
+                        raise RuntimeError("HQ character detail panel must stay hidden until a character is selected")
                     page.wait_for_function(
                         "() => { const loading = document.querySelector('#hq-immersive .hq3d-loading'); return !!loading && loading.hidden; }",
                         timeout=20000,
