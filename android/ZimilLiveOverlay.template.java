@@ -980,6 +980,9 @@ public class ZimilLiveOverlay extends Service {
     private void startScreenShare(int resultCode, Intent data) {
         main.post(() -> {
             try {
+                if (projection != null) {
+                    stopScreenShare();
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     startForegroundWithNotif(
                             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -1047,6 +1050,8 @@ public class ZimilLiveOverlay extends Service {
                 setStatus("مشاركة الشاشة شغالة — لقطات بتتبعت لزميل");
                 appendTranscript("زميل: مشاركة الشاشة بدأت — اسحب الكرة لأسفل للإنهاء.");
             } catch (Exception e) {
+                stopScreenShare();
+                startForegroundWithNotif();
                 toast("مشاركة الشاشة ما بدأتش — جرّب تاني ووافق على طلب النظام");
             }
         });
