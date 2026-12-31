@@ -1156,8 +1156,8 @@ class DoozAppState:
         allow_write: bool = False,
         chat_id: str | None = None,
         session_repo: str = "",
-        user_id: str = "owner",
-        user_role: str = "owner",
+        user_id: str = "",
+        user_role: str = "user",
         event_cb: Any = None,
         assistant_name: str = "",
     ) -> ToolContext:
