@@ -32,6 +32,7 @@ _ISOLATED_ENV = {
     "DOOZ_SMTP_USER": "",
     "DOOZ_SMTP_PASS": "",
     "DOOZ_ALLOWED_ORIGINS": "",
+    "ZIMIL_TRUSTED_PROXY_CIDRS": "",
 }
 
 
@@ -81,6 +82,15 @@ class _SecurityGateServerCase(unittest.TestCase):
 
 
 class TestSecurityGate(_SecurityGateServerCase):
+    def test_forwarded_proto_trust_uses_the_same_proxy_cidr_boundary(self) -> None:
+        from web_app import _is_trusted_proxy_peer
+
+        self.assertFalse(_is_trusted_proxy_peer("203.0.113.10", ""))
+        self.assertFalse(_is_trusted_proxy_peer("203.0.113.10", "127.0.0.1/32"))
+        self.assertFalse(_is_trusted_proxy_peer("127.0.0.1", "invalid-cidr"))
+        self.assertTrue(_is_trusted_proxy_peer("127.0.0.1", "127.0.0.1/32"))
+        self.assertTrue(_is_trusted_proxy_peer("::ffff:127.0.0.1", "127.0.0.1/32"))
+
     def test_fts5_detection_matches_sqlite(self) -> None:
         from zimil.core.router_text_utils import get_search_engine_label, has_sqlite_fts5
 
