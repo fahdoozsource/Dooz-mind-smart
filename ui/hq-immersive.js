@@ -74,7 +74,7 @@ var orb=new THREE.Mesh(new THREE.IcosahedronGeometry(.8,2),new THREE.MeshPhysica
 var ring=new THREE.Mesh(new THREE.TorusGeometry(1.25,.025,8,90),mat(0x66e5ff,.22,.55,0x18a7d1));ring.position.copy(orb.position);ring.rotation.x=Math.PI/2.7;scene.add(ring);
 populatePeople();
 var rail=mat(0x21445b,.38,.55);for(var i=0;i<4;i++){var x=-8.7+i*5.8;box(scene,.06,.9,.06,rail,x,.42,-7.55);box(scene,5.5,.05,.06,rail,x+2.7,.82,-7.55);}
-updateCamera();resize();fallback.hidden=true;canvas.hidden=false;loading.hidden=true;
+updateCamera();resize();renderer.render(scene,camera);fallback.hidden=true;canvas.hidden=false;loading.hidden=true;
 }
 function updateCamera(){if(!camera)return;var target=new THREE.Vector3(0,1,0);camera.position.set(target.x+zoom*Math.sin(azimuth)*Math.cos(elevation),target.y+zoom*Math.sin(elevation),target.z+zoom*Math.cos(azimuth)*Math.cos(elevation));camera.lookAt(target);if(reduced&&renderer)renderer.render(scene,camera);}
 function resize(){if(!renderer||!stage)return;var w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(reduced)renderer.render(scene,camera);}
