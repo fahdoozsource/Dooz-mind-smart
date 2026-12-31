@@ -44,7 +44,7 @@ _PUNCT_RE = re.compile(r"[^\w\s\u0600-\u06FF]+")
 # and all. Record 53: the bare «يا زميل» was deleted as a wake — the
 # ONE call «بقولك يازميل» is the only thing that opens the ear.
 _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("بقولك يازميل", re.compile(r"^بقولك\s+يا\s+زميل(?=\s|$)")),
+    ("بقولك يازميل", re.compile(r"^بقولك\s*يا\s*زميل(?=\s|$)")),
 )
 
 
