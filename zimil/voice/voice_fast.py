@@ -1,16 +1,15 @@
 """Record 56 (owner STRICT rule): FAST VOICE — analyze WHILE he speaks.
 
-The Live overlay sends interim (not-yet-final) transcript chunks to
-POST /api/voice/primer. This module classifies the partial intent
-LOCALly (keyword rules, zero model cost, milliseconds) and warms the
-exact caches the final answer will need (study plan, hygiene status,
-proposals, exams). When the owner stops talking, the final text hits
-a warm server: deterministic intents answer instantly, and model
-calls start with context already loaded — reply speed + accuracy,
-no waiting for analysis to begin after he finishes.
+The web and Android live listeners send interim transcript chunks to
+POST /api/voice/primer. This module classifies partial intent locally,
+warms safe status caches, and starts an owner-scoped, read-only web
+search in a background thread only when an explicit search request has
+enough words. A matching final web-search tool call may consume that
+short-lived prefetch; other accounts never see it.
 
-Honest scope: this primes and predicts; it never answers on behalf
-of the final text (the full pipeline still runs on the final words).
+Honest scope: partial text never executes commands or produces final
+answers. The final transcript remains authoritative, and normal search
+runs when the prefetch is missing, stale, or not a strong query match.
 """
 from __future__ import annotations
 
