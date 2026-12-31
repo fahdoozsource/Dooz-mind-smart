@@ -634,16 +634,24 @@ class AuthStore:
         return self.user_by_email(addr)
 
     def reset_user_password_by_code(self, email: str, code: str, new_password: str) -> bool:
-        """Password reset proven by the emailed code (also marks the email
-        verified — receiving the code proves ownership of the inbox)."""
+        """Reset a regular user's password by email code; owner is Termux-only."""
         addr = (email or "").strip().lower()
+        if not addr:
+            return False
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, role FROM auth_users WHERE email = ?", (addr,)
+                ).fetchone()
+                if not row or str(row["role"] or "") != "user":
+                    return False
         pw_hash = hash_password(new_password)
         if not self.verify_email_code(addr, code, "reset"):
             return False
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 cur = conn.execute(
-                    "UPDATE auth_users SET password_hash = ?, email_verified = 1 WHERE email = ?",
+                    "UPDATE auth_users SET password_hash = ?, email_verified = 1 WHERE email = ? AND role = 'user'",
                     (pw_hash, addr),
                 )
                 if cur.rowcount > 0:
