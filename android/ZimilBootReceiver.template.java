@@ -17,7 +17,7 @@ public class ZimilBootReceiver extends BroadcastReceiver {
             return;
         }
         try {
-            context.getSharedPreferences("zimil_wake", Context.MODE_PRIVATE)
+            context.getSharedPreferences("zimil_prefs", Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean("resume_after_boot", true)
                     .apply();
