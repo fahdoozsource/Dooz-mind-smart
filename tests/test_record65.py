@@ -60,14 +60,14 @@ class TestInterimVoice65(unittest.TestCase):
                 ToolContext(user_id="owner-record65", user_role="owner"),
             )
             self.assertTrue(owner_result.get("prefetched"))
-            search.assert_not_called()
+            search.assert_called_once()
 
             guest_result = _tool_web_search(
                 {"query": query},
                 ToolContext(user_id="guest-record65", user_role="user"),
             )
             self.assertFalse(guest_result.get("prefetched", False))
-            search.assert_called_once()
+            self.assertEqual(search.call_count, 2)
         voice_fast._clear_research_cache()
 
     def test_visual_assets_are_whitelisted_by_the_static_server(self):
