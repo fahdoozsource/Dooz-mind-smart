@@ -3147,8 +3147,8 @@ def make_handler(app_state: DoozAppState):
                                 _rc_role = str(_rc_user["role"] or "")  # type: ignore[index]
                             except Exception:
                                 _rc_role = ""
-                    if _rc_role == "owner" and _rc_email.strip().lower() != _owner_reset_email():
-                        self._send_json({"ok": False, "error": "استرداد كلمة مرور حساب المالك يتم فقط عبر إيميل المالك المعتمد المعرّف على السيرفر."}, 403)
+                    if _rc_role == "owner":
+                        self._send_json({"ok": False, "error": "استرداد كلمة مرور المالك يتم من Termux فقط: dooz owner password (أوقف السيرفر أولاً بـ dooz stop)."}, 403)
                         return
                 if not _smtp_configured():
                     self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
@@ -3179,6 +3179,10 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/auth/password-reset/confirm":
                 _rp_email = str(body.get("email") or "")
+                _rp_account = app_state.auth.user_by_email(_rp_email)
+                if _rp_account and str(_rp_account.get("role") or "") == "owner":
+                    self._send_json({"ok": False, "error": "استرداد كلمة مرور المالك يتم من Termux فقط: dooz owner password."}, 403)
+                    return
                 try:
                     _rp_ok = app_state.auth.reset_user_password_by_code(
                         _rp_email, str(body.get("code") or ""), str(body.get("password") or "")
@@ -3342,6 +3346,9 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/auth/biometric/challenge":
                 _action = str(body.get("action") or "owner_on")
+                if _action == "owner_reset":
+                    self._send_json({"ok": False, "error": "إعادة تعيين حساب المالك أو وضعه تتم من Termux فقط: dooz owner reset أو dooz owner mode."}, 403)
+                    return
                 if _action not in _BIO_VALID_ACTIONS:
                     self._send_json({"ok": False, "error": "إجراء غير معروف للتأكيد البيومتري."}, 400)
                     return
@@ -3533,27 +3540,10 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/owner/reset":
-                _tok = str(body.get("token") or body.get("code") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed"):
-                    self._send_json({"ok": False, "error": "التحدي خلص أو غلط — ابدأ من تيليجرام بـ /ownerreset تاني.", "camera_required": True}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                _face_needed, _voice_needed, _vst = self._biometric_requirements(_oid)
-                _ok_bio, _err_bio = self._check_biometric_token(_oid, _tok, "owner_reset")
-                _telegram_bootstrap = (not _face_needed) and str(_chal.get("channel")) == "telegram"
-                if not _ok_bio or (not _face_needed and not _chal.get("email_ok") and not _telegram_bootstrap):
-                    self._send_json({
-                        "ok": False,
-                        "error": _err_bio or "لإعادة التعيين: أكّد بالكاميرا (+الصوت) أو بكود إيميل الاسترداد — أو ابدأ من تيليجرام بـ /ownerreset confirm.",
-                        "camera_required": True,
-                    }, 403)
-                    return
-                _res = app_state.auth.reset_owner_account()
-                if not _res.get("ok"):
-                    self._send_json({"ok": False, "error": str(_res.get("error") or "تعذر المسح.")}, 409)
-                    return
-                self._send_json({"ok": True, "message": "✅ تم مسح حساب المالك وكل بصماته من السيرفر. أنشئ حساباً جديداً من تيليجرام بـ /ownercreate أو من الجهاز المحلي."})
+                self._send_json({
+                    "ok": False,
+                    "error": "إعادة تعيين حساب المالك أو وضعه تتم محلياً من Termux فقط: dooz owner password أو dooz owner mode أو dooz owner reset.",
+                }, 403)
                 return
 
             actor = self._resolve_actor()
