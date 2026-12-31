@@ -216,6 +216,16 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                 for route, slug in routes:
                     page.goto(base_url.rstrip("/") + route, wait_until="load", timeout=20000)
                     page.wait_for_timeout(500)
+                    if route == "/hq":
+                        # The guest HQ page is intentionally owner-gated. Do not
+                        # capture its transient "connecting" state before the
+                        # API's 403 response reveals the locked-state UI.
+                        page.wait_for_function(
+                            "() => { const locked = document.querySelector('#locked'); "
+                            "const main = document.querySelector('#main'); "
+                            "return (!!locked && !locked.hidden) || (!!main && !main.hidden); }",
+                            timeout=5000,
+                        )
                     if route == "/":
                         # The isolated first-run data directory can show the one-time
                         # assistant-name choice. Dismiss it so the screenshot shows
