@@ -81,3 +81,33 @@ body:has(.back) .back{display:inline-flex;align-items:center;gap:8px;padding:10p
  body:has(#usersTbl) table{font-size:.8rem}
  body:has(.back) .wrap>h2{margin-top:24px}
 }
+
+/* Main conversation: keep assistant prose open and readable; make user turns distinct. */
+.arena-clean #chat-box .msg-row{gap:10px;margin-block:10px}
+.arena-clean #chat-box .msg-row.user .msg-bubble{
+ background:linear-gradient(135deg,rgba(36,76,124,.62),rgba(17,39,69,.76));
+ border:1px solid rgba(105,220,255,.19);border-radius:18px 18px 6px 18px;
+ padding:12px 15px;box-shadow:0 10px 28px rgba(0,0,0,.13)
+}
+.arena-clean #chat-box .msg-row.model .msg-bubble{background:transparent;border:0;box-shadow:none;padding:5px 2px}
+.arena-clean #chat-box .msg-bubble p{line-height:1.82}
+.arena-clean #chat-box .msg-bubble h2,.arena-clean #chat-box .msg-bubble h3{margin-block:1.1em .45em}
+.arena-clean #chat-box .msg-bubble blockquote{border-inline-start:3px solid var(--z3-violet);background:rgba(125,105,220,.08);border-radius:0 12px 12px 0;padding:10px 14px}
+.arena-clean #chat-box .msg-bubble pre{border:1px solid rgba(105,220,255,.18);border-radius:15px;background:rgba(3,9,21,.82);box-shadow:inset 0 1px rgba(255,255,255,.025)}
+.arena-clean #chat-box .msg-meta{color:#8595b4}
+.arena-clean #chat-box .meta-action,.arena-clean #chat-box .zmsg-act-btn{
+ border:1px solid var(--z3-line);border-radius:10px;background:rgba(17,29,51,.78);color:#b8c9e6
+}
+.arena-clean #chat-box .meta-action:hover,.arena-clean #chat-box .zmsg-act-btn:hover{border-color:var(--z3-line-hi);color:#eafaff;background:rgba(31,54,88,.92)}
+.arena-clean #chat-box .zimil-checkin,.arena-clean #chat-box .zimil-correction-bar{
+ border:1px solid var(--z3-line);border-radius:15px;background:rgba(15,28,51,.8)
+}
+.arena-clean #drawer-chats .card{border-radius:15px;background:linear-gradient(145deg,rgba(24,42,70,.88),rgba(10,19,37,.94))}
+.arena-clean #drawer-chats .card.active{border-color:rgba(105,220,255,.55);box-shadow:0 0 0 1px rgba(105,220,255,.12),0 12px 30px rgba(0,0,0,.2)}
+.arena-clean .drawer .drawer-body{scrollbar-color:rgba(105,151,205,.35) transparent}
+.arena-clean .overlay{backdrop-filter:blur(8px);background:rgba(1,5,14,.62)}
+.arena-clean .modal-card .card{box-shadow:none}
+@media(max-width:640px){
+ .arena-clean #chat-box .msg-row.user .msg-bubble{padding:10px 12px;border-radius:16px 16px 5px 16px}
+ .arena-clean #chat-box .msg-bubble p{line-height:1.76}
+}
