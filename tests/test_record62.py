@@ -107,6 +107,20 @@ class TestRecord62SmartNightlyBackup(unittest.TestCase):
         self.assertIn('== "1"', watcher)
 
 
+class TestRecord62SelfcheckDiagnostics(unittest.TestCase):
+    def test_failed_selfcheck_reports_error_type(self):
+        from zimil.ops import selfcheck_triggers
+        from scripts import selfcheck
+
+        with mock.patch.object(selfcheck_triggers, "_LAST_RUN", 0.0), mock.patch.object(
+            selfcheck, "run_auto_check", side_effect=RuntimeError("private detail must not leak")
+        ):
+            result = selfcheck_triggers._run("اختبار")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error_type"], "RuntimeError")
+        self.assertNotIn("private detail", str(result))
+
+
 class TestRecord62VoiceTestButton(unittest.TestCase):
     def test_hq_has_button_and_js(self):
         hq = _read("ui/hq.html")
