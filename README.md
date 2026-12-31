@@ -17,7 +17,7 @@
 - 💬 Chat + voice (wake word, live pronunciation learning, spoken replies)
 - 🧠 Memory that learns daily (verified lessons, exams, research)
 - 🏢 A live agent company — 46 agents with desks, targets, scores, promotions and penalties
-- 🛡️ Safety first: encrypted secrets, ad-block toggle, ethical-defense security checks
+- 🛡️ Safety first: local-only secret files with restricted permissions, privacy-firewall redaction, ad-block toggle, ethical-defense security checks
 
 > Full feature details and changelog are documented in Arabic below.
 
@@ -154,7 +154,9 @@ python3 -c "import vosk" 2>/dev/null || pip install vosk<0.4
 # افتح المتصفح على http://127.0.0.1:8080
 ```
 
-> **ملحوظة:** بعض مزوّدي الذكاء الاصطناعي (Gemini/OpenRouter) يحتاجون مفتاح API منك — ضعه في ملف `.env` (محلي فقط، لا يخرج أبداً من جهازك). يمكنك استخدام مفاتيح متعدّدة لكل مزوّد (`GOOGLE_API_KEY_2.._9` أو مفصولة بفواصل) وسيتحوّل زميل تلقائياً عند نفاد الحصة.
+> **ملحوظة:** بعض مزوّدي الذكاء الاصطناعي (Gemini/OpenRouter) يحتاجون مفتاح API منك — ضعه في ملف `.env` أو داخل `allowed_external/` محلياً. زميل يقرأ المفتاح محلياً ويستخدمه للمصادقة مع المزوّد؛ المفتاح ليس جزءاً من نص المحادثة المرسل للنموذج. يمكنك استخدام مفاتيح متعدّدة لكل مزوّد (`GOOGLE_API_KEY_2.._9` أو مفصولة بفواصل) وسيتحوّل زميل تلقائياً عند نفاد الحصة.
+
+> **حماية الأسرار على القرص:** ملفات `.env` و`allowed_external/*` ملفات نصية عادية وليست مشفّرة تلقائياً بواسطة زميل. هي مستثناة من Git والنسخ الاحتياطي، لكن يجب تقييد صلاحيات قراءتها على نظام التشغيل (مثل `0600` على Linux/Termux) واستخدام تشفير الجهاز/القرص عند الحاجة. إخفاء المفاتيح في الواجهة وتنقيح السجلات لا يعني تشفيرها وهي مخزّنة محلياً.
 
 ### متغيرات البيئة المهمة
 
