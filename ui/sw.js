@@ -2,6 +2,12 @@ const CACHE_NAME = 'zimil-v2.9.1';
 const SHELL_ASSETS = [
   '/',
   '/app.css',
+  '/zimil-design-v4.css',
+  '/zimil-aurora-v3.css',
+  '/zimil-aurora-pages-v3.css',
+  '/hq-immersive.css',
+  '/hq-immersive.js',
+  '/three.module.min.js',
   '/app.js',
   '/zimil-v2.js',
   '/zimil-avatar.js',
