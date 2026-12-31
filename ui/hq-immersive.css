@@ -1,0 +1,56 @@
+/* ZiMiL HQ immersive scene — isolated presentation layer.
+   No API, identity, permissions, or existing control handlers are changed. */
+#hq-immersive{position:relative;isolation:isolate;overflow:hidden;min-height:560px;border:1px solid rgba(111,210,255,.2);border-radius:26px;background:radial-gradient(ellipse at 50% 0%,#1b3b5b 0,#0b1728 48%,#070d18 100%);box-shadow:0 28px 80px rgba(0,0,0,.38)}
+#hq-immersive .hq3d-top{position:relative;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid rgba(154,208,255,.12);background:linear-gradient(90deg,rgba(12,27,47,.92),rgba(18,39,65,.62))}
+#hq-immersive .hq3d-kicker{font-size:11px;letter-spacing:.16em;color:#7eddf4;font-weight:800}
+#hq-immersive .hq3d-title{font-size:20px;margin:3px 0;color:#f2f8ff}
+#hq-immersive .hq3d-sub{font-size:12px;color:#a9bfd4}
+#hq-immersive .hq3d-actions{display:flex;gap:7px;flex-wrap:wrap}
+#hq-immersive button{border:1px solid rgba(137,203,244,.24);background:rgba(26,57,86,.72);color:#eaf7ff;border-radius:11px;padding:8px 11px;font-size:12px}
+#hq-immersive button[aria-pressed=true]{background:#0d7897;border-color:#6bdcf4}
+#hq-immersive .hq3d-stage{position:relative;height:460px;overflow:hidden;perspective:1100px;touch-action:pan-y;background:radial-gradient(ellipse at 50% 48%,rgba(39,112,145,.18),transparent 56%)}
+#hq-immersive .hq3d-stars{position:absolute;inset:0;opacity:.5;background-image:radial-gradient(#8adfff 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent)}
+#hq-immersive .hq3d-world{position:absolute;left:50%;top:52%;width:760px;height:430px;transform:translate(-50%,-50%) scale(var(--hq3d-scale,1)) rotateX(56deg) rotateZ(-18deg);transform-style:preserve-3d;transition:transform .55s cubic-bezier(.2,.7,.2,1)}
+#hq-immersive .hq3d-floor{position:absolute;inset:0;border:1px solid rgba(110,205,255,.28);border-radius:24px;background:linear-gradient(135deg,rgba(20,49,76,.96),rgba(8,20,37,.98));box-shadow:0 40px 70px #02060c;transform:translateZ(-8px);background-image:linear-gradient(rgba(103,185,225,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(103,185,225,.08) 1px,transparent 1px),linear-gradient(135deg,#15334d,#09182a);background-size:38px 38px,38px 38px,auto}
+#hq-immersive .hq3d-zone{position:absolute;display:grid;place-items:center;border:1px solid rgba(107,214,246,.24);border-radius:16px;background:linear-gradient(145deg,rgba(42,91,126,.42),rgba(12,30,51,.62));box-shadow:inset 0 0 25px rgba(74,190,232,.06),0 14px 28px rgba(0,0,0,.22);color:#9bdcf0;font-size:12px;letter-spacing:.08em;transform:translateZ(8px)}
+#hq-immersive .hq3d-zone:after{content:"";position:absolute;inset:8px;border:1px solid rgba(132,214,246,.08);border-radius:10px;pointer-events:none}
+#hq-immersive .hq3d-zone.ops{left:5%;top:7%;width:30%;height:29%}
+#hq-immersive .hq3d-zone.lab{right:5%;top:7%;width:30%;height:29%}
+#hq-immersive .hq3d-zone.studio{left:5%;bottom:7%;width:30%;height:29%}
+#hq-immersive .hq3d-zone.learn{right:5%;bottom:7%;width:30%;height:29%}
+#hq-immersive .hq3d-agent{position:absolute;z-index:3;width:92px;height:112px;transform:translateZ(22px);border:0!important;background:transparent!important;padding:0!important;display:grid;justify-items:center;align-content:end;gap:5px;cursor:pointer}
+#hq-immersive .hq3d-person{position:relative;width:48px;height:76px;filter:drop-shadow(0 10px 8px rgba(0,0,0,.4));transform-style:preserve-3d;animation:hq3d-idle 3.4s ease-in-out infinite}
+#hq-immersive .hq3d-head{position:absolute;left:15px;top:1px;width:19px;height:22px;border-radius:44% 44% 48% 48%;background:linear-gradient(145deg,#f2c8a5,#a86c56);box-shadow:inset -4px -2px 0 rgba(72,34,27,.16)}
+#hq-immersive .hq3d-hair{position:absolute;left:14px;top:-2px;width:21px;height:10px;border-radius:12px 12px 4px 4px;background:#18283c}
+#hq-immersive .hq3d-body{position:absolute;left:8px;top:23px;width:34px;height:37px;border-radius:12px 12px 8px 8px;background:linear-gradient(135deg,#6dd8ed,#245a86);box-shadow:inset -7px -2px 0 rgba(0,0,0,.18)}
+#hq-immersive .hq3d-arm{position:absolute;top:27px;width:9px;height:32px;border-radius:9px;background:#4c91b1;transform-origin:top center}
+#hq-immersive .hq3d-arm.a{left:3px;transform:rotate(18deg);animation:hq3d-type 1.4s ease-in-out infinite alternate}
+#hq-immersive .hq3d-arm.b{right:3px;transform:rotate(-20deg);animation:hq3d-type 1.4s ease-in-out infinite alternate-reverse}
+#hq-immersive .hq3d-legs{position:absolute;left:12px;top:56px;width:25px;height:20px;border-left:8px solid #273e5b;border-right:8px solid #273e5b;border-radius:0 0 5px 5px}
+#hq-immersive .hq3d-desk{position:absolute;left:50%;top:68px;width:74px;height:28px;transform:translateX(-50%) translateZ(10px);border-radius:5px;background:linear-gradient(#6c9db8,#25445f);box-shadow:0 8px 8px rgba(0,0,0,.35)}
+#hq-immersive .hq3d-desk:before{content:"";position:absolute;left:8px;right:8px;top:-17px;height:17px;border:2px solid #4c91b2;border-radius:3px;background:linear-gradient(145deg,#143b59,#071523);box-shadow:0 0 14px rgba(76,201,239,.28)}
+#hq-immersive .hq3d-name{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;border:1px solid rgba(125,216,245,.25);border-radius:20px;background:rgba(5,17,31,.86);color:#effaff;font-size:11px}
+#hq-immersive .hq3d-agent[aria-pressed=true] .hq3d-name{background:#087b9b;border-color:#7be4f7}
+#hq-immersive .hq3d-agent[aria-pressed=true] .hq3d-person{filter:drop-shadow(0 0 13px #58dfff)}
+#hq-immersive .hq3d-detail[hidden]{display:none}#hq-immersive .hq3d-detail{position:absolute;z-index:5;left:14px;bottom:14px;max-width:min(340px,calc(100% - 28px));padding:12px 15px;border:1px solid rgba(121,214,246,.25);border-radius:15px;background:rgba(5,16,30,.9);backdrop-filter:blur(18px);color:#dceefa}
+#hq-immersive .hq3d-detail strong{display:block;color:#fff;margin-bottom:3px}
+#hq-immersive .hq3d-foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid rgba(154,208,255,.12);color:#8eaac2;font-size:11px}
+@keyframes hq3d-idle{0%,100%{transform:translateY(0) rotateY(-3deg)}50%{transform:translateY(-4px) rotateY(3deg)}}
+@keyframes hq3d-type{from{transform:rotate(12deg)}to{transform:rotate(35deg)}}
+@media(max-width:620px){#hq-immersive{min-height:500px;border-radius:18px}#hq-immersive .hq3d-top{align-items:flex-start;flex-direction:column;padding:14px}#hq-immersive .hq3d-stage{height:410px}#hq-immersive .hq3d-world{transform:translate(-50%,-50%) scale(calc(var(--hq3d-scale,1)*.72)) rotateX(56deg) rotateZ(-18deg)}#hq-immersive .hq3d-foot{font-size:10px}}
+@media(prefers-reduced-motion:reduce){#hq-immersive *,#hq-immersive *:before{animation:none!important;transition:none!important}}
+
+/* Three.js cinematic layer — isolated from the operational dashboard. */
+#hq-immersive .hq3d-stage{height:clamp(390px,58vw,650px);min-height:390px;background:radial-gradient(ellipse at 50% 38%,#163b57 0,#091728 58%,#050b14 100%);touch-action:none}
+#hq-immersive .hq3d-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:grab;touch-action:none}
+#hq-immersive .hq3d-canvas:active{cursor:grabbing}
+#hq-immersive .hq3d-canvas[hidden],#hq-immersive .hq3d-loading[hidden]{display:none}
+#hq-immersive .hq3d-loading{position:absolute;z-index:8;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#c8f2ff;background:radial-gradient(ellipse at center,rgba(15,46,70,.96),rgba(5,12,23,.98));font-weight:650}
+#hq-immersive .hq3d-loading.is-error{background:rgba(5,12,23,.94);color:#d5e7f4}
+#hq-immersive .hq3d-fallback{position:absolute;inset:0;display:grid;place-items:center}
+#hq-immersive .hq3d-fallback[hidden]{display:none}
+#hq-immersive .hq3d-detail{pointer-events:none;min-width:220px;backdrop-filter:blur(18px);box-shadow:0 12px 40px rgba(0,0,0,.32)}
+#hq-immersive .hq3d-actions button{min-height:42px;min-width:92px;font-weight:650;transition:transform .18s ease,border-color .18s ease,background .18s ease}
+#hq-immersive .hq3d-actions button:focus-visible{outline:3px solid #7be4f7;outline-offset:3px}
+@media(max-width:620px){#hq-immersive .hq3d-stage{height:clamp(390px,112vw,520px)}#hq-immersive .hq3d-actions{width:100%}#hq-immersive .hq3d-actions button{flex:1;min-width:0}}
+@media(prefers-reduced-motion:reduce){#hq-immersive .hq3d-actions button{transition:none}}
