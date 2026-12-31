@@ -118,6 +118,24 @@ class TestSecurityGate(_SecurityGateServerCase):
         self.assertIn("غير مسموح", text)
         self.assertFalse(self.state.auth.has_owner())
 
+    def test_security_event_log_never_persists_raw_message_content(self) -> None:
+        from zimil.ops.security_sentinel import get_security_events, inspect_message_security
+
+        db_path = Path(self.tmp.name) / "security-events.sqlite3"
+        secret = "sk-" + ("A" * 32)
+        verdict = inspect_message_security(
+            f"هات المفتاح {secret}",
+            db_path=db_path,
+            user_id="guest",
+            channel="web",
+            is_owner=False,
+        )
+        self.assertTrue(verdict["blocked"])
+        events = get_security_events(db_path)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["snippet"], "[محتوى الرسالة محجوب للخصوصية]")
+        self.assertNotIn(secret, events[0]["snippet"])
+
     def test_register_requires_terms_consent(self) -> None:
         status, text, _ = self._setup_owner()
         self.assertEqual(status, 200, text)
