@@ -10,11 +10,11 @@ Storage: pbkdf2_hmac (200k rounds, random salt) — the password is
 NEVER stored in plain text or logged. Unlock state is keyed by a
 hash of the session token, so it dies with the session. Failed
 attempts lock the key for 60s after 5 tries. Forgotten password:
-a 6-digit reset code is generated locally by `dooz rest edit chat`
-and printed on the owner's Termux screen. The owner enters that code
-with the new password in HQ; web/email reset requests are disabled.
-Voice channels are UNAFFECTED: voice self-edits still require the
-verified voiceprint (this gate is text-only).
+a 6-digit reset code is delivered to the owner's recovery email via
+SMTP when configured, or generated locally by `dooz rest edit chat`
+and printed on the owner's Termux screen. The owner enters the code
+with the new password in HQ. Voice channels are UNAFFECTED: voice
+self-edits still require the verified voiceprint (this gate is text-only).
 """
 from __future__ import annotations
 
@@ -202,12 +202,73 @@ def pop_pending(key: str) -> str:
     return ""
 
 
+def _env(*names: str) -> str:
+    """First non-empty env value among names (DOOZ_-prefixed and plain)."""
+    for _n in names:
+        _v = (os.environ.get(_n) or "").strip()
+        if _v:
+            return _v
+    return ""
+
+
+def _send_email(code: str) -> bool:
+    """Gmail via SMTP (owner's App Password in env) — never in chat."""
+    host = _env("DOOZ_SMTP_HOST", "SMTP_HOST")
+    to = _env("OWNER_RESET_EMAIL", "DOOZ_OWNER_RESET_EMAIL")
+    if not host or not to:
+        return False
+    try:
+        import smtplib
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["Subject"] = "ZiMiL — كود استرجاع كلمة سر التعديل"
+        msg["From"] = _env("DOOZ_SMTP_FROM", "SMTP_FROM", "DOOZ_SMTP_USER", "SMTP_USER")
+        msg["To"] = to
+        msg.set_content("كود استرجاع كلمة سر تعديل زميل: " + code + "\nصالح ١٠ دقائق. لو ما طلبتش ده، تجاهل الرسالة.")
+
+        port = int(_env("DOOZ_SMTP_PORT", "SMTP_PORT") or 587)
+        with smtplib.SMTP(host, port, timeout=20) as srv:
+            srv.starttls()
+            user = _env("DOOZ_SMTP_USER", "SMTP_USER")
+            if user:
+                srv.login(user, _env("DOOZ_SMTP_PASS", "SMTP_PASS"))
+            srv.send_message(msg)
+        return True
+    except Exception:
+        return False
+
+
+def _deliver_code(code: str) -> str:
+    """Out-of-band delivery ONLY: owner email (SMTP).
+
+    Record 58 (owner): Telegram is OUT of password reset.
+    Record 62 (owner): SMS delivery was removed ENTIRELY — every
+    trace, name and setting. The fallback when email is not
+    configured is the Termux-screen code (`dooz rest edit chat`),
+    which needs no network and no setup.
+    """
+    if _send_email(code):
+        return "email"
+    return ""
+
+
 def request_reset_code() -> dict[str, Any]:
-    """Web/email reset is intentionally disabled; issue the code on Termux."""
-    return {
-        "ok": False,
-        "error_ar": "كود الاسترداد يُنشأ محلياً فقط: نفّذ dooz rest edit chat في Termux، ثم أدخل الكود الظاهر مع كلمة السر الجديدة.",
-    }
+    code = f"{secrets.randbelow(900000) + 100000}"
+    st = _read(_STATE_FILE)
+    st["reset_code"] = {"hash": hashlib.sha256(code.encode()).hexdigest(),
+                        "expires_at": time.time() + _CODE_TTL}
+    _write(_STATE_FILE, st)
+    via = _deliver_code(code)
+    if not via:
+        st = _read(_STATE_FILE)
+        st.pop("reset_code", None)
+        _write(_STATE_FILE, st)
+        return {"ok": False, "error_ar": ("ما قدرتش أبعت الكود للإيميل: إعدادات الإيميل مش مظبوطة في .env. "
+                                          "ظبّط OWNER_RESET_EMAIL + إعدادات SMTP — "
+                                          "أو الأسهل والأسرع: اكتب «dooz rest edit chat» في Termux وهيطلع لك الكود على الشاشة عندك (من غير نت ولا إعدادات).")}
+    return {"ok": True, "sent_via": via,
+            "report_ar": "📩 الكود اتبعت للإيميل — حطه في خانة الكود مع كلمة السر الجديدة (صالح ١٠ دقائق)."}
 
 
 def confirm_reset(code: str, new_pw: str) -> dict[str, Any]:
