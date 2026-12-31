@@ -1156,7 +1156,7 @@
       function detectOwnerModeText(t) {
         let probe = normalizeOwnerSwitchText(t);
         if (!probe) return null;
-        for (const pre of ['بقول لك يا زميل ', 'بقولك يا زميل ']) {
+        for (const pre of ['بقولك يازميل ', 'بقولك يازميل ']) {
           if (probe.startsWith(pre)) { probe = probe.slice(pre.length).trim(); break; }
         }
         const offs = ['وضع مستخدم', 'وضع المستخدم', 'ارجع وضع مستخدم', 'رجعني وضع مستخدم', 'الغاء وضع المالك', 'خروج من وضع المالك', 'شيل وضع المالك', 'user mode'];
@@ -1209,7 +1209,7 @@
       function detectGuestModeText(t) {
         let probe = normalizeOwnerSwitchText(t);
         if (!probe) return null;
-        for (const pre of ['بقول لك يا زميل ', 'بقولك يا زميل ']) {
+        for (const pre of ['بقولك يازميل ', 'بقولك يا زميل ']) {
           if (probe.startsWith(pre)) { probe = probe.slice(pre.length).trim(); break; }
         }
         const offs = ['الغاء وضع الضيف', 'إلغاء وضع الضيف', 'خرج من وضع الضيف', 'رجعني من وضع الضيف'];
