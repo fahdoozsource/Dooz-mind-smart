@@ -99,6 +99,24 @@ class TestTools(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("للمالك فقط", result["error"])
 
+    def test_disabled_tool_is_not_reenabled_by_empty_overrides(self) -> None:
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        registry.register(
+            ToolDefinition(
+                name="disabled_probe",
+                description="test",
+                permission="read_only",
+                handler=lambda args, ctx: {"ok": True},
+                enabled=False,
+            )
+        )
+        registry.apply_overrides([])
+        result = registry.execute("disabled_probe", {}, ToolContext())
+        self.assertFalse(result["ok"])
+        self.assertIn("معطّلة", result["error"])
+
     def test_write_permission_gating(self) -> None:
         res_denied = self.registry.execute(
             "memory_save",
