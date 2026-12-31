@@ -499,12 +499,23 @@
 })();
 
   if (document.getElementById('daily-goals-out')) {
+    const dailyGoalsOut = document.getElementById('daily-goals-out');
     api('/api/goals/daily').then((d) => {
-      if (!d.ok) return;
-      document.getElementById('daily-goals-out').innerHTML = (d.priorities || []).map((p) =>
+      if (!d || !d.ok) {
+        dailyGoalsOut.textContent = (d && d.error) || 'تعذر تحميل الأولويات اليومية.';
+        return;
+      }
+      const priorities = Array.isArray(d.priorities) ? d.priorities : [];
+      if (!priorities.length) {
+        dailyGoalsOut.textContent = 'لا توجد أولويات يومية محفوظة حالياً.';
+        return;
+      }
+      dailyGoalsOut.innerHTML = priorities.map((p) =>
         `<div class="item"><div><strong>[${esc(p.kind)}] ${esc(p.title)}</strong><div class="muted">${esc(p.detail)}</div></div></div>`
       ).join('');
-    }).catch(() => {});
+    }).catch(() => {
+      dailyGoalsOut.textContent = 'تعذر الاتصال بخدمة الأولويات اليومية. حاول مرة أخرى.';
+    });
   }
 
   // v2.4.7: Clean 4-Tab Hub Grouping (replaces crowded 8-pill wrap!)
