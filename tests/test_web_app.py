@@ -184,6 +184,11 @@ class TestWebAppServer(unittest.TestCase):
             self.assertIn(expected_type, asset_headers.get("Content-Type", ""), asset)
             self.assertTrue(asset_body, asset)
 
+        sw_status, sw_body, _ = self._req("/sw.js")
+        self.assertEqual(sw_status, 200)
+        for asset in ("/zimil-pages.css", "/zimil-design-v4.css", "/hq-immersive.css", "/hq-immersive.js"):
+            self.assertIn(f"'{asset}'", sw_body)
+
     def test_login_throttle_uses_trusted_proxy_client_ip(self) -> None:
         headers = {"CF-Ray": "test-ray", "CF-Connecting-IP": "198.51.100.7"}
         for index in range(15):
