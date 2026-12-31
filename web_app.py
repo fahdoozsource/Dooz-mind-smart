@@ -1500,12 +1500,12 @@ def make_handler(app_state: DoozAppState):
             morsel = cookie.get(name)
             return morsel.value.strip() if morsel else ""
 
-        def _session_cookie_header(self, token: str, clear: bool = False) -> str:
+        def _session_cookie_header(self, token: str, clear: bool = False, max_age: int = 30 * 86400) -> str:
             proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
             secure_flag = "; Secure" if proto == "https" else ""
             if clear:
                 return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_flag}"
-            return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={30 * 86400}{secure_flag}"
+            return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max(0, int(max_age))}{secure_flag}"
 
         def _trusted_client_ip(self) -> str:
             peer = str(self.client_address[0] if self.client_address else "") or ""
@@ -3601,7 +3601,7 @@ def make_handler(app_state: DoozAppState):
                     app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": owner, "is_owner": True},
-                        extra_cookies=[self._session_cookie_header(token)],
+                        extra_cookies=[self._session_cookie_header(token, max_age=OWNER_SESSION_TTL_SECONDS)],
                     )
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
@@ -3648,7 +3648,7 @@ def make_handler(app_state: DoozAppState):
                         app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": user, "is_owner": user["role"] == "owner"},
-                        extra_cookies=[self._session_cookie_header(token)],
+                        extra_cookies=[self._session_cookie_header(token, max_age=OWNER_SESSION_TTL_SECONDS if user.get("role") == "owner" else 30 * 86400)],
                     )
                     return
 
@@ -3730,7 +3730,7 @@ def make_handler(app_state: DoozAppState):
                 app_state.auth.bind_owner_device(self._owner_device_fp())
                 self._send_json(
                     {"ok": True, "is_owner": True, "user": owner_row},
-                    extra_cookies=[self._session_cookie_header(token)],
+                    extra_cookies=[self._session_cookie_header(token, max_age=OWNER_SESSION_TTL_SECONDS)],
                 )
                 return
 
@@ -4562,10 +4562,10 @@ def make_handler(app_state: DoozAppState):
                         new_display_name=str(body.get("new_display_name") or ""),
                     )
                     self._consume_biometric(_bio_tok)
-                    fresh_token = app_state.auth.create_session_for_user(updated["id"])
+                    fresh_token = app_state.auth.create_session_for_user(updated["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS)
                     self._send_json(
                         {"ok": True, "user": updated, "is_owner": True},
-                        extra_cookies=[self._session_cookie_header(fresh_token)],
+                        extra_cookies=[self._session_cookie_header(fresh_token, max_age=OWNER_SESSION_TTL_SECONDS)],
                     )
                 except PermissionError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 403)
