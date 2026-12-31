@@ -155,13 +155,16 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     store = AuthStore(db_path)
     try:
-        if action in ("password", "reset"):
+        if action == "password":
             result = store.reset_owner_password_local(str(password))
             print(f"[OK] اتغيّرت كلمة مرور المالك: {result['username']} — كل الجلسات القديمة اتلغت.")
+        if action == "reset":
+            result = store.reset_owner_credentials_local(str(password))
+            print(f"[OK] اتعملت إعادة ضبط كلمة المرور ووضع المالك معاً بشكل ذري: {result['username']} — كل الجلسات ووسائل التعرف القديمة اتلغت.")
         if action == "phrase":
             result = set_owner_phrase(db_path, str(phrase))
             print(f"[OK] اتعيّنت كلمة التعرف للمالك: {result['username']} — الجلسات القديمة اتلغت.")
-        if action in ("mode", "reset"):
+        if action == "mode":
             result = store.reset_owner_mode_local()
             print(f"[OK] اتعملت إعادة ضبط وضع المالك: {result['username']} — عيّن كلمة التعرف بالأمر dooz owner phrase، ثم سجّل الوجه والصوت من جديد.")
     except LookupError as exc:
