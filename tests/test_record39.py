@@ -32,7 +32,7 @@ class TestPrivacyFirewall39(unittest.TestCase):
         self.assertTrue(found)
 
     def test_scrub_removes_full_personal_paths(self):
-        paths = "/home/alice/projects/client/secret.env and " + r"C:\\Users\\Alice\\Documents\\client\\secret.txt"
+        paths = "/home/alice/projects/client/secret.env and " + r"C:\Users\Alice\Documents\client\secret.txt"
         clean, found = scrub_outbound(paths)
         self.assertNotIn("alice", clean.lower())
         self.assertNotIn("client", clean.lower())
