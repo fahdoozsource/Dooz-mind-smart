@@ -1888,7 +1888,11 @@ def handle_unified_command(
         plat = parts_a[1] if len(parts_a) > 1 else "facebook"
         goal = parts_a[2] if len(parts_a) > 2 else "رسائل واتساب ومبيعات"
         from zimil.studio.ad_studio import build_ad_campaign
-        p = build_ad_campaign(prod, platform=plat, goal=goal, db_path=db_path, user_id=user_id)
+        p = build_ad_campaign(
+            prod, platform=plat, goal=goal,
+            db_path=(db_path if user_id not in ("", "guest", "guest-widget") else None),
+            user_id=user_id,
+        )
         lines = [
             f"📣 حملة إعلانية جاهزة لـ {p['product']} ({p['platform']} | {p['ratio']}):",
             f"\n1) هوك مقترح:\n{p['hooks'][0]}",
@@ -1926,6 +1930,8 @@ def handle_unified_command(
         if "|" not in arg:
             return {"command": "build", "channel": channel, "reply": "مثال: /build game | سباق النجوم\nأو: website | موقع شركتي  أو: app | مهامي  أو: tool | حاسبة الأرباح"}
         b_kind, b_title = [x.strip() for x in arg.split("|", 1)]
+        if user_id in ("", "guest", "guest-widget"):
+            return {"command": "build", "channel": channel, "reply": "سجّل دخولك بحسابك الأول عشان أحفظ مشروعك بشكل خاص وآمن."}
         from zimil.studio.builder_studio import create_project
         try:
             proj = create_project(db_path, kind=b_kind, title=b_title, user_id=user_id)
@@ -2024,6 +2030,8 @@ def handle_unified_command(
         }
 
     if cmd == "/weekly":
+        if not is_owner:
+            return {"command": "weekly", "channel": channel, "reply": "التقرير الأسبوعي وذاكرة المالك متاحين للمالك فقط."}
         # Record 32h: this weekly learning digest predates /digest (project
         # report, 32g) — renamed so both commands stay reachable (no shadow).
         from zimil.memory.memory_fts import weekly_digest
@@ -2031,6 +2039,8 @@ def handle_unified_command(
         return {"command": "weekly", "channel": channel, "reply": d["summary_ar"]}
 
     if cmd == "/study":
+        if not is_owner:
+            return {"command": "study", "channel": channel, "reply": "بطاقات المراجعة الخاصة بالمقرّ متاحة للمالك فقط."}
         from zimil.knowledge.study_coach import generate_cards_from_knowledge, list_due_study_cards
         gen = generate_cards_from_knowledge(db_path, limit=5)
         cards = list_due_study_cards(db_path, limit=5)
@@ -2044,11 +2054,13 @@ def handle_unified_command(
     if cmd == "/music":
         if not arg:
             return {"command": "music", "channel": channel, "reply": "مثال: /music رومانسي | أغنية عن السفر بالليل\nالأنواع: رومانسي، مهرجانات، شعبي، أجنبي، راب، بوب، روك، طرب، حزين، أفراح، أطفال، إنشاد."}
+        if user_id in ("", "guest", "guest-widget"):
+            return {"command": "music", "channel": channel, "reply": "سجّل دخولك بحسابك الأول عشان أحفظ مسوداتك الصوتية بشكل خاص وآمن."}
         from zimil.studio.music_studio import draft_song
         parts = [p.strip() for p in arg.split("|", 1)]
         genre_in = parts[0] if len(parts) == 2 else "romantic"
         idea_in = parts[1] if len(parts) == 2 else parts[0]
-        d = draft_song(db_path, idea_in, genre=genre_in)
+        d = draft_song(db_path, idea_in, genre=genre_in, user_id=user_id)
         return {
             "command": "music",
             "channel": channel,
@@ -2059,6 +2071,8 @@ def handle_unified_command(
         }
 
     if cmd == "/goals":
+        if not is_owner:
+            return {"command": "goals", "channel": channel, "reply": "أولويات وتذكيرات المالك متاحة للمالك فقط."}
         from zimil.brain.goal_radar import build_daily_priorities
         g = build_daily_priorities(db_path)
         lines = [f"🎯 أولويات يومك ({g['date']}):"] + [f"• [{p['kind']}] {p['title']} — {p['detail']}" for p in g["priorities"]]
@@ -2079,6 +2093,8 @@ def handle_unified_command(
         }
 
     if cmd == "/rules":
+        if not is_owner:
+            return {"command": "rules", "channel": channel, "reply": "قواعد التصحيح الداخلية متاحة للمالك فقط."}
         from zimil.brain.accuracy_guard import list_correction_rules
         rules = list_correction_rules(db_path, limit=10)
         if not rules:

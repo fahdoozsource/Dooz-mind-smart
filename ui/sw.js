@@ -32,11 +32,17 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
+  event.waitUntil(Promise.all([
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
+    ),
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.keys().then((requests) =>
+        Promise.all(requests.filter((request) => new URL(request.url).pathname === '/hq')
+          .map((request) => cache.delete(request)))
+      )
+    ),
+  ]));
   self.clients.claim();
 });
 
@@ -50,6 +56,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Owner-only HQ HTML must never enter the offline cache.
+  if (url.pathname === '/hq' || url.pathname === '/hq/') return;
   if (url.pathname.startsWith('/api/') && !['/api/templates', '/api/docs', '/api/playbooks', '/api/routines'].includes(url.pathname)) {
     return;
   }

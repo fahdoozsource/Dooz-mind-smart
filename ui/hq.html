@@ -120,7 +120,6 @@
 <script>
 (function(){
   "use strict";
-  var KEY = "zimil-hq-cache-v1";
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
   function render(d){
     if(!d || !d.ok) return;
@@ -179,7 +178,6 @@
       "\n" + (vg.wizard_ar||"");
     document.getElementById("changelog").textContent = (d.changelog||[]).join("\n");
     document.getElementById("main").hidden = false;
-    try{ localStorage.setItem(KEY, JSON.stringify(d)); }catch(e){}
   }
   function load(){
     fetch("/api/hq/state", {headers:{"Accept":"application/json"}})
@@ -190,7 +188,6 @@
       .then(render)
       .catch(function(e){ if(e.message !== "locked"){ /* keep cached view */ } });
   }
-  try{ var cached = localStorage.getItem(KEY); if(cached) render(JSON.parse(cached)); }catch(e){}
   function ytPost(body){
     return fetch("/api/hq/youtube", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
       .then(function(r){ return r.json(); })
