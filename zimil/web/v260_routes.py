@@ -458,7 +458,7 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         if not is_owner:
             handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
             return True
-        handler._send_json(review_study_card(db_path, int(body.get("card_id") or 0), bool(body.get("remembered")))
+        handler._send_json(review_study_card(db_path, int(body.get("card_id") or 0), bool(body.get("remembered"))))
         return True
 
     if path == "/api/verify/dual":
