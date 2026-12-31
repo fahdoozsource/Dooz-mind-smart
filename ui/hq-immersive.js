@@ -16,6 +16,7 @@
     }).filter(function(x){return x.name;});
   }
   function render(){
+    world.querySelectorAll(".hq3d-agent").forEach(function(el){el.remove();});
     var people=readStaff();
     if(!people.length)people=[{name:"فريق العمليات",meta:"بانتظار بيانات الموظفين"}];
     people.slice(0,12).forEach(function(person,i){
@@ -41,5 +42,5 @@
   root.querySelector("[data-hq3d-reset]").addEventListener("click",function(){setScale(1);});
   render();
   var staff=document.getElementById("staff");
-  if(staff&&window.MutationObserver){new MutationObserver(function(){if(!world.querySelector(".hq3d-agent"))render();}).observe(staff,{childList:true,subtree:true});}
+  if(staff&&window.MutationObserver){new MutationObserver(function(){if(readStaff().length)render();}).observe(staff,{childList:true,subtree:true});}
 })();
