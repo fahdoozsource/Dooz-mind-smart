@@ -55,7 +55,14 @@ class TestDocsScrubbedAndCurrent(unittest.TestCase):
         self.assertIn("البث أولًا بأول", directive)
 
     def test_handoff_regenerated_current_and_clean(self) -> None:
-        hand = Path("HANDOFF_PROMPT.md").read_text(encoding="utf-8")
+        # Record 59 (owner): the static HANDOFF files were deleted as
+        # useless — the living handoff is generated on demand by
+        # scripts/gen_handoff.build_handoff_markdown (HQ download).
+        self.assertFalse(Path("HANDOFF_PROMPT.md").exists())
+        self.assertFalse(Path("HANDOFF.md").exists())
+        from scripts.gen_handoff import build_handoff_markdown
+
+        hand = build_handoff_markdown()
         self.assertNotIn("فهد", hand)
         self.assertNotIn("Fahd", hand)
         for banned in CODENAMES:
@@ -126,7 +133,7 @@ class TestNewStrictRuleSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_four_seeds_idempotent_and_audience(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 62)
+        self.assertEqual(self.rules.ensure_defaults(), 63)
         self.assertEqual(self.rules.ensure_defaults(), 0)
         titles = {str(r.get("title") or "") for r in self.rules.list_rules()}
         self.assertIn("قاعدة صارمة: الوصف العام يُعاد كتابته كاملاً مع كل تعديل", titles)

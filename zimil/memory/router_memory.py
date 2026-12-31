@@ -3398,6 +3398,12 @@ class ModelRouter:
                         )
                     except Exception:
                         pass
+                    try:
+                        from zimil.ops.usage_watch import check_daily_cost_cap
+
+                        check_daily_cost_cap(self.memory)
+                    except Exception:
+                        pass
                     _emit_step("synthesize", "done", "تم تجهيز النتيجة النهائية", f"{elapsed}ms")
                     result_meta: dict[str, Any] = {
                         "reply": _clean_reply_text(cleaned), "source": config.infer_provider(model_id), "model": model_id if _is_owner_ctx else "zimil",

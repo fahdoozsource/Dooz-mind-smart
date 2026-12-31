@@ -1341,6 +1341,37 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
     return None
 
 
+def _rules_diet_intent(s: str, *, db_path: Path, channel: str = "",
+                       is_owner: bool = False, surface: str = "") -> dict[str, Any] | None:
+    """Record 59 (owner): «اضغط القواعد» — the rules-diet button that
+    only exists when the 25k alert fires. Owner surfaces only; lists
+    the longest active rules for one-by-one approved compression.
+    (The actual rewording is a later stage — no silent truncation.)"""
+    if not is_owner:
+        return None
+    if "اضغط القواعد" not in s and "دايت القواعد" not in s:
+        return None
+    if surface not in ("ownerchat", "hq") and channel != "telegram":
+        return None
+    try:
+        from zimil.web.rules_guard import RulesStore
+
+        store = RulesStore(db_path)
+        rules = [r for r in store.list_rules() if r.get("active", 1)]
+        total = sum(len(str(r.get("body") or "")) for r in rules)
+        top = sorted(rules, key=lambda r: -len(str(r.get("body") or "")))[:8]
+        lines = "\n".join(
+            f"• {r.get('title')}: {len(str(r.get('body') or ''))} حرف" for r in top)
+        reply = (
+            f"📏 دايت القواعد — حجم بلوك القواعد الحالي {total} حرف. أطول القواعد:\n"
+            f"{lines}\n"
+            "اختار قاعدة باسمها وأنا أجهّز لك صياغة أقصر منها بنفس المعنى — "
+            "ومش هتتحفظ إلا بعد موافقتك الصريحة عليها.")
+        return {"reply": reply, "handled": True, "intent": "rules_diet"}
+    except Exception:
+        return None
+
+
 def handle_unified_command(
     text: str,
     *,
@@ -1362,6 +1393,11 @@ def handle_unified_command(
         _record_usage(str(user_id or "owner"), "", kind="chat", detail_ar=_scrub53(s)[:160])
     except Exception:
         pass
+
+    _diet = _rules_diet_intent(s, db_path=db_path, channel=channel,
+                               is_owner=is_owner, surface=surface)
+    if _diet is not None:
+        return _diet
 
     _rc = _rules_chat_intent(s, db_path=db_path, channel=channel,
                              is_owner=is_owner, voice_verified=voice_verified,

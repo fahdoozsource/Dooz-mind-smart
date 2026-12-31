@@ -179,10 +179,15 @@ class RulesStore:
             except Exception:
                 state = {}
             last = int(state.get("last_alerted") or 0)
-            if threshold > last and threshold >= 10000:
+            last_size = int(state.get("last_size") or 0)
+            fire_50k = threshold >= 50000 and threshold > last
+            fire_diet = size >= 25000 and last_size < 25000
+            fire_normal = threshold > last and threshold >= 10000
+            if fire_50k or fire_diet or fire_normal:
                 _SIZE_STATE.parent.mkdir(parents=True, exist_ok=True)
                 _SIZE_STATE.write_text(json.dumps(
-                    {"last_alerted": threshold, "size": size, "at": time.time()}), encoding="utf-8")
+                    {"last_alerted": max(last, threshold), "last_size": size,
+                     "size": size, "at": time.time()}), encoding="utf-8")
                 try:
                     from zimil.ops.usage_watch import record_event
 
@@ -191,11 +196,16 @@ class RulesStore:
                 except Exception:
                     pass
                 row = dict(row)
-                if threshold == 50000:
+                if fire_50k:
                     row["size_alert_ar"] = (
                         f"📏⚠️ تذكير الخمسين ألف: بلوك القواعد وصل {size} حرف — "
                         "راجع القواعد دلوقتي: اضغطها تاني أو سيب السقف مفتوح زي ما هو، القرار لك. "
                         "(التنبيه العادي كل ١٠ آلاف حرف بيكمّل بعد كده.)")
+                elif fire_diet:
+                    row["size_alert_ar"] = (
+                        f"📏 تنبيه الـ25000: بلوك القواعد وصل {size} حرف — "
+                        "زرار «دايت القواعد» ظهر دلوقتي بس: اكتب «اضغط القواعد» في غرفة "
+                        "«أنا وزميلي» أو المقرّ وأنا أعرض أطول القواعد لضغطها بموافقتك واحدة واحدة.")
                 else:
                     row["size_alert_ar"] = f"📏 بلوك القواعد وصل {size} حرف — عدّينا عتبة {threshold} (التنبيه كل ١٠ آلاف حرف، والسقف مفتوح)."
         except Exception:
@@ -677,6 +687,12 @@ class RulesStore:
                 "قاعدة صارمة: كل لغات البرمجة عند زميل — القلب بايثون والباقي إيدين",
                 "زميل يشغّل أي سكيل بأي لغة (مشغّلات ومترجمات في صندوق معزول بمهلة). القلب بايثون أسرع وأضمن للتطوير بالذكاء الاصطناعي، واللغات التانية إيدين لشغل غيره. اللي مش مثبت على الجهاز يُقترح تثبيته فورًا — ومفيش تشغيل وهمي ولا نتيجة مخترعة أبدًا. قاعدة صارمة من المالك.",
                 "الأدوات",
+                "owner",
+            ),
+            (
+                "قاعدة صارمة: الوصف العام للمستخدم والفايدة بس — حظر تام على أسرار الشغل",
+                "الوصف العام (README) يُمسح ويُتكتب من أوله وجديد بخدمات زميل اللي المستخدم يقدر يستخدمها ويستفيد منها بس — أي تعديل جديد فيه فايدة للمستخدم يُكتب فورًا، وأي معلومة مفيهاش فايدة للمستخدم أو فيها أسرار سير العمل الداخلية ممنوعة منعًا باتًا (حظر تام). قاعدة صارمة من المالك.",
+                "الردود والأخطاء",
                 "owner",
             ),
         ]

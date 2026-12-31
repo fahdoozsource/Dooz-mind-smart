@@ -158,7 +158,7 @@ class TestRulesSummarizedOpenCap(unittest.TestCase):
 
     def test_62_summarized_seeds_and_open_cap(self):
         store = self.RS(self.root / "m.db")
-        self.assertEqual(store.ensure_defaults(), 62)
+        self.assertEqual(store.ensure_defaults(), 63)
         block = store.active_prompt_block()
         self.assertLess(len(block), 16000)  # summarized (was ~23k)
         self.assertIn("بكلمة سر التعديل مرة واحدة لكل فتح", block)

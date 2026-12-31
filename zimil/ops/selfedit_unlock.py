@@ -202,10 +202,19 @@ def pop_pending(key: str) -> str:
     return ""
 
 
+def _env(*names: str) -> str:
+    """First non-empty env value among names (DOOZ_-prefixed and plain)."""
+    for _n in names:
+        _v = (os.environ.get(_n) or "").strip()
+        if _v:
+            return _v
+    return ""
+
+
 def _send_email(code: str) -> bool:
     """Gmail via SMTP (owner's App Password in env) — never in chat."""
-    host = (os.environ.get("SMTP_HOST") or "").strip()
-    to = (os.environ.get("OWNER_RESET_EMAIL") or "").strip()
+    host = _env("DOOZ_SMTP_HOST", "SMTP_HOST")
+    to = _env("OWNER_RESET_EMAIL", "DOOZ_OWNER_RESET_EMAIL")
     if not host or not to:
         return False
     try:
@@ -214,16 +223,16 @@ def _send_email(code: str) -> bool:
 
         msg = EmailMessage()
         msg["Subject"] = "ZiMiL — كود استرجاع كلمة سر التعديل"
-        msg["From"] = (os.environ.get("SMTP_FROM") or os.environ.get("SMTP_USER") or "").strip()
+        msg["From"] = _env("DOOZ_SMTP_FROM", "SMTP_FROM", "DOOZ_SMTP_USER", "SMTP_USER")
         msg["To"] = to
         msg.set_content("كود استرجاع كلمة سر تعديل زميل: " + code + "\nصالح ١٠ دقائق. لو ما طلبتش ده، تجاهل الرسالة.")
 
-        port = int(os.environ.get("SMTP_PORT") or 587)
+        port = int(_env("DOOZ_SMTP_PORT", "SMTP_PORT") or 587)
         with smtplib.SMTP(host, port, timeout=20) as srv:
             srv.starttls()
-            user = (os.environ.get("SMTP_USER") or "").strip()
+            user = _env("DOOZ_SMTP_USER", "SMTP_USER")
             if user:
-                srv.login(user, (os.environ.get("SMTP_PASS") or "").strip())
+                srv.login(user, _env("DOOZ_SMTP_PASS", "SMTP_PASS"))
             srv.send_message(msg)
         return True
     except Exception:
@@ -232,10 +241,10 @@ def _send_email(code: str) -> bool:
 
 def _send_sms(code: str) -> bool:
     """SMS to the owner's phone via Twilio env (never Telegram — Record 58)."""
-    sid = (os.environ.get("TWILIO_ACCOUNT_SID") or "").strip()
-    tok = (os.environ.get("TWILIO_AUTH_TOKEN") or "").strip()
-    frm = (os.environ.get("TWILIO_FROM_NUMBER") or "").strip()
-    to = (os.environ.get("OWNER_PHONE") or "").strip()
+    sid = _env("TWILIO_ACCOUNT_SID", "DOOZ_TWILIO_ACCOUNT_SID")
+    tok = _env("TWILIO_AUTH_TOKEN", "DOOZ_TWILIO_AUTH_TOKEN")
+    frm = _env("TWILIO_FROM_NUMBER", "DOOZ_TWILIO_FROM_NUMBER")
+    to = _env("OWNER_PHONE", "DOOZ_OWNER_PHONE")
     if not (sid and tok and frm and to):
         return False
     try:

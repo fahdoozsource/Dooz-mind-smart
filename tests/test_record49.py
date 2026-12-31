@@ -243,7 +243,7 @@ class TestLearningSeedAndHarmonyUpgrade49(unittest.TestCase):
             harmony = [t for t in titles if "تناغم الـ" in t]
             self.assertEqual(len(harmony), 1)
             self.assertIn("تناغم الـ٤٦ وكيلًا", harmony[0])
-            self.assertEqual(len(titles), 62)
+            self.assertEqual(len(titles), 63)
             self.assertTrue(any("كل مشكلة وحلّها" in t for t in titles))
 
 

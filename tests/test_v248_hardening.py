@@ -235,23 +235,24 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.5")
+        self.assertEqual(config.APP_VERSION, "2.8.6")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.8.5")
+        self.assertEqual(pkg["version"], "2.8.6")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.5", sw)
-        self.assertIn("CACHE_NAME = 'zimil-v2.8.5'", sw)
+        self.assertIn("zimil-v2.8.6", sw)
+        self.assertIn("CACHE_NAME = 'zimil-v2.8.6'", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.8.5", idx)
+        self.assertIn("v2.8.6", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
         t = config.BRAND_THEME
-        self.assertEqual(t["sky_primary"], "#339ec9")
+        self.assertEqual(t["sky_primary"], "#3aa7dd")
+        self.assertEqual(t["navy_primary"], "#1b5bb5")
         self.assertEqual(t["eg_red"], "#ce1126")
         self.assertGreater(Path("ui/icon-192.png").stat().st_size, 100)
         self.assertGreater(Path("ui/icon-512.png").stat().st_size, 100)
@@ -279,9 +280,10 @@ class TestV248DocsUnified16(unittest.TestCase):
         self.assertIn("v2.7.0", cont)
         self.assertIn("بقولك يا زميل", cont)
 
-        hand = Path("HANDOFF.md").read_text(encoding="utf-8")
-        self.assertIn("أرشيف تاريخي", hand.splitlines()[0])
-        self.assertIn("HANDOFF_PROMPT.md", hand.splitlines()[0])
+        # Record 59 (owner): static HANDOFF files deleted as useless;
+        # the handoff is generated on demand (scripts/gen_handoff.py).
+        self.assertFalse(Path("HANDOFF.md").exists())
+        self.assertFalse(Path("HANDOFF_PROMPT.md").exists())
 
     def test_system_directive_clean(self) -> None:
         directive = Path("system_directive.txt").read_text(encoding="utf-8")
@@ -323,7 +325,7 @@ class TestV248HandoffGenerated(unittest.TestCase):
         self.assertIn("remotion-dev/remotion", md)
         self.assertIn("HF_TOKEN", md)
         self.assertIn("pip install rank-bm25", md)
-        self.assertIn("#339ec9", md)
+        self.assertIn("#3aa7dd", md)
         self.assertIn("icon-192.png", md)
         self.assertIn("FILE_NOTES", md)
         self.assertIn("zimil/studio/builder_studio.py", md)

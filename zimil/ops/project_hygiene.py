@@ -30,7 +30,7 @@ _STATE_FILE = DATA_DIR / "project_hygiene.json"
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _EXEMPT_NAMES = {
-    "README.md", "HANDOFF_PROMPT.md", "CONTINUITY.md",
+    "README.md", "CONTINUITY.md",
     "ANDROID_APP_ROADMAP.md", "TAILSCALE_PRIVATE_SERVER.md",
 }
 _SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__",

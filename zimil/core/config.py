@@ -22,13 +22,14 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.8.5"
+APP_VERSION = "2.8.6"
 OWNER_NAME = "DooZ"
 OWNER_NAME_AR = "دووز"
 
 BRAND_THEME = {
     "name": "sky-egypt-subtle",
-    "sky_primary": "#339ec9",
+    "sky_primary": "#3aa7dd",
+    "navy_primary": "#1b5bb5",
     "sky_soft": "#4db6de",
     "sky_deep": "#247fa5",
     "bg_deep": "#08131d",

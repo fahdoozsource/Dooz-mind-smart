@@ -140,6 +140,21 @@
 
     chatBox.parentNode.insertBefore(stage, chatBox);
 
+    /* Record 59 (owner): stage shows only inside chat; hide it when
+       any overlay/drawer/modal/live screen opens (fallback for
+       browsers without CSS :has — the CSS rule handles modern ones). */
+    const _zaSyncVis = () => {
+      try {
+        const _any = document.querySelector('.overlay.open, .drawer.open, .modal.open, #zimil-live-overlay.open');
+        stage.style.display = _any ? 'none' : '';
+      } catch (_) {}
+    };
+    try {
+      new MutationObserver(_zaSyncVis).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    } catch (_) {}
+    document.addEventListener('click', () => setTimeout(_zaSyncVis, 60), true);
+    _zaSyncVis();
+
     const tog = document.getElementById('za-toggle-btn');
     const wrap = document.getElementById('za-body-wrap');
     tog.onclick = () => {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zimil-v2.8.5';
+const CACHE_NAME = 'zimil-v2.8.6';
 const SHELL_ASSETS = [
   '/',
   '/app.css',

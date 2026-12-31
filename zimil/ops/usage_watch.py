@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -157,3 +158,60 @@ def live_summary(*, now: float | None = None, active_window_sec: int = 900) -> d
             "التفاصيل الكاملة تحت (اسم/وقت/مدة/مهام/مكان)."
         ),
     }
+
+
+_CAP_STATE = DATA_DIR / "cost_cap_state.json"
+
+
+def _cap_read() -> dict[str, Any]:
+    try:
+        return json.loads(_CAP_STATE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _cap_write(state: dict[str, Any]) -> None:
+    try:
+        _CAP_STATE.parent.mkdir(parents=True, exist_ok=True)
+        _CAP_STATE.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def daily_cap_status(memory: Any = None) -> dict[str, Any]:
+    """Record 59 (owner suggestion 2): the per-model USD ledger already
+    lives in the memory usage_log (usage_summary). This adds the daily
+    cap on top: env DOOZ_DAILY_COST_CAP_USD (unset/0 = off)."""
+    cap = 0.0
+    try:
+        cap = float(os.environ.get("DOOZ_DAILY_COST_CAP_USD") or 0)
+    except Exception:
+        cap = 0.0
+    today_usd: float | None = None
+    if memory is not None:
+        try:
+            summ = memory.usage_summary(days=1)
+            _t = (summ.get("today") or {}).get("cost_usd")
+            today_usd = None if _t is None else float(_t)
+        except Exception:
+            today_usd = None
+    return {"cap_usd": cap, "today_usd": today_usd,
+            "exceeded": bool(cap > 0 and today_usd is not None and today_usd >= cap)}
+
+
+def check_daily_cost_cap(memory: Any = None) -> dict[str, Any]:
+    """Alert the owner once per day when today's spend crosses the cap.
+    (Auto-switching to a cheaper model at the cap is staged with the
+    true token-streaming surgery in the router.)"""
+    st = daily_cap_status(memory)
+    if st["exceeded"]:
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        if _cap_read().get("last_alert_day") != today:
+            _cap_write({"last_alert_day": today, "cap_usd": st["cap_usd"], "today_usd": st["today_usd"]})
+            try:
+                record_event("owner", "", kind="cost_cap",
+                             detail_ar=f"تكلفة النهاردة ${float(st['today_usd'] or 0):.2f} عدّت السقف اليومي ${st['cap_usd']:.2f}")
+            except Exception:
+                pass
+            st["alerted_now"] = True
+    return st

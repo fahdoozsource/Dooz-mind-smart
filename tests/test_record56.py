@@ -76,7 +76,7 @@ class TestStudyHardest55_56(unittest.TestCase):
             self.assertTrue(any("الأصعب أهم" in t for t in titles))
             self.assertTrue(any("استخراج قبل المسح" in t for t in titles))
             self.assertTrue(any("سرعة الرد الصوتي" in t for t in titles))
-            self.assertEqual(len(titles), 62)
+            self.assertEqual(len(titles), 63)
 
 
 class TestYouTubeSkills56(unittest.TestCase):

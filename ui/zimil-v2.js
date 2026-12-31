@@ -2696,9 +2696,10 @@
         .zimil-mode-pill.active{background:linear-gradient(135deg,rgba(51,158,201,.28),rgba(51,158,201,.16));color:#f0f9ff;border-color:rgba(51,158,201,.6);}
         #zimil-live-overlay{position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(900px 500px at 50% 0%,rgba(56,189,248,.25),transparent 60%),radial-gradient(700px 500px at 85% 100%,rgba(52,211,153,.18),transparent 60%),linear-gradient(180deg,#04101f,#020617);backdrop-filter:blur(18px);color:#f8fafc;padding:20px;text-align:center;overflow-y:auto;}
         #zimil-live-overlay.open{display:flex;}
-        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#7dd3fc,#0284c7 55%,#082f49);box-shadow:0 0 54px rgba(56,189,248,.55),inset 0 -12px 30px rgba(0,0,0,.35);transition:transform .25s ease,box-shadow .25s ease;animation:zliveBreathe 4s ease-in-out infinite;}
-        .zlive-orb.speaking{transform:scale(1.14);box-shadow:0 0 84px rgba(52,211,153,.8),inset 0 -12px 30px rgba(0,0,0,.35);animation:zlivePulse .7s ease-in-out infinite;}
-        .zlive-orb.thinking{animation:zliveThink 1.6s ease-in-out infinite;}
+        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#7dd3fc,#0284c7 55%,#082f49);box-shadow:0 0 54px rgba(56,189,248,.55),inset 0 -12px 30px rgba(0,0,0,.35);transition:transform .25s ease,box-shadow .25s ease;animation:none;}
+        .zlive-orb.speaking{transform:scale(1.14);box-shadow:0 0 84px rgba(52,211,153,.8),inset 0 -12px 30px rgba(0,0,0,.35);animation:none;}
+        .zlive-orb.thinking{animation:none;}
+        #zimil-live-overlay.zl-hearing .zlive-orb{animation:zliveBreathe 1.05s ease-in-out infinite;}
         @keyframes zliveBreathe{50%{transform:scale(1.04)}}
         @keyframes zlivePulse{50%{transform:scale(1.2)}}
         @keyframes zliveThink{50%{transform:scale(1.07) rotate(2deg)}}
@@ -2711,7 +2712,7 @@
         /* Record 40 — Gemini-style live-voice look: one glowing orb, big
            earth-friendly controls, quiet header, works in dark + light. */
         #zimil-live-overlay{z-index:10001}
-        #zimil-live-overlay .zlive-orb{border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.16),0 0 42px 6px rgba(56,189,248,.4);animation:zliveGlow 2.4s ease-in-out infinite}
+        #zimil-live-overlay .zlive-orb{border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.16),0 0 42px 6px rgba(56,189,248,.4);animation:none}
         @keyframes zliveGlow{50%{box-shadow:0 0 0 10px rgba(56,189,248,.24),0 0 64px 10px rgba(56,189,248,.55)}}
         #zimil-live-overlay .zlive-orbwrap{position:relative}
         #zimil-live-overlay button{min-height:46px;border-radius:999px}
@@ -3075,6 +3076,21 @@
       let liveActive = false;
       let liveBusy = false;
       let liveChatId = ''; // Record 31: fresh conversation per open
+      /* Record 59 (owner): the orb moves ONLY while ZiMiL really hears
+         the owner — interim/final recognition results pulse the
+         zl-hearing class; silence (or ZiMiL speaking) freezes it. */
+      let _zlHearingTimer = null;
+      function _zlHearingPulse() {
+        const ov = zEl('zimil-live-overlay'); if (!ov) return;
+        ov.classList.add('zl-hearing');
+        clearTimeout(_zlHearingTimer);
+        _zlHearingTimer = setTimeout(() => { try { ov.classList.remove('zl-hearing'); } catch (_) {} }, 1200);
+      }
+      function _zlStopHearing() {
+        const ov = zEl('zimil-live-overlay');
+        if (ov) { try { ov.classList.remove('zl-hearing'); } catch (_) {} }
+        clearTimeout(_zlHearingTimer);
+      }
       function setLiveOrb(mode) {
         const orb = zEl('zlive-orb');
         if (orb) {
@@ -3084,6 +3100,7 @@
         try { if (mode && window.ZimilAvatar) window.ZimilAvatar.setState(mode); } catch (_) {}
         const _lov = zEl('zimil-live-overlay');
         if (_lov) { _lov.classList.toggle('zl-speaking', mode === 'speaking'); _lov.classList.toggle('zl-thinking', mode === 'thinking'); _lov.classList.toggle('zl-listening', mode === 'listening'); }
+        if (mode === 'speaking' || mode === 'thinking') _zlStopHearing();
       }
       let liveSpeaking = false;
       let liveSpokenText = '';
@@ -3406,6 +3423,7 @@
             else interim += t;
           }
           if (interim.trim() || finalTxt.trim()) liveLastSpeech = Date.now();
+          if (interim.trim() || finalTxt.trim()) _zlHearingPulse();
           // Record 38 barge-in: the moment the owner starts talking over
           // ZiMiL's reply, ZiMiL stops and listens (his own echo is ignored).
           if (liveSpeaking && interim.trim().length >= 2 && !_isOwnEcho(interim)) {

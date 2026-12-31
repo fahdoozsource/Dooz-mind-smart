@@ -116,6 +116,8 @@ case "$CMD" in
       echo "[FAST] Running quick syntax check (use 'dooz test' or 'dooz update full' for all tests)..."
       python3 -m compileall -q web_app.py zimil tools && bash -n scripts/*.sh
       echo "[OK] Quick check passed."
+      echo "[CHK] Running ZiMiL self-check (dooz check) after update..."
+      python3 scripts/selfcheck.py || true
     fi
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
@@ -403,7 +405,15 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz safe-pip X   Safe wheel-only pip install (blocks heavy native pkgs like numpy)
   dooz cli          Run CLI agent (agent.py)
   dooz rest edit chat  Reset text self-edit password (code printed on Termux)
+  dooz check           Self-check report after update (server, voice, ffmpeg, versions)
+  dooz fix             Auto-fix simple self-check issues (e.g. install ffmpeg)
 EOF
+    ;;
+  check)
+    python3 scripts/selfcheck.py
+    ;;
+  fix)
+    python3 scripts/selfcheck.py --fix
     ;;
   rest)
     # Record 58 (owner): reset the TEXT self-edit password — easy form:
