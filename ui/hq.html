@@ -95,18 +95,17 @@
     <p class="mut">الإعدادات الكاملة والقواعد والأدوات موجودة برضه في الواجهة الرئيسية — المقرّ سطح ثانٍ بنفس البيانات.</p>
   </section>
   <section id="hq-selfedit-pw"><h2>🔐 كلمة سر تعديل النفس (بالتكتابة)</h2>
-    <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح للتطبيق</b> — وطالما التطبيق مفتوح مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. وبتقفل تلقائيًا بعد ٣٠ دقيقة من غير استعمال. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
+    <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح للتطبيق</b> — وطالما التطبيق مفتوح مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. وبتقفل تلقائيًا بعد ٣٠ دقيقة من غير استعمال. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش). تغيير أو استرداد كلمة السر يتم بكود محلي من Termux فقط.</p>
     <div style="display:grid;gap:8px;max-width:480px">
-      <label>كلمة السر الحالية (للتغيير) <input type="password" id="seCur" autocomplete="current-password"></label>
-      <label>كلمة سر جديدة <input type="password" id="seNew" autocomplete="new-password"></label>
+      <label>كلمة سر جديدة (بعد إدخال كود Termux) <input type="password" id="seNew" autocomplete="new-password"></label>
       <label>افتح للجلسة دي — اكتب كلمة السر <input type="password" id="seUnlock" autocomplete="current-password"></label>
-      <label>كود الاسترجاع (لو نسيتها) <input type="text" id="seCode" inputmode="numeric" autocomplete="one-time-code"></label>
+      <label>كود الاسترجاع الظاهر في Termux <input type="text" id="seCode" inputmode="numeric" autocomplete="one-time-code"></label>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-      <button type="button" id="seSetBtn">حفظ / تغيير كلمة السر</button>
+      <button type="button" id="seSetBtn">تعليمات تغيير كلمة السر من Termux</button>
       <button type="button" id="seUnlockBtn">افتح للجلسة دي</button>
       <button type="button" id="seLockBtn">اقفل التعديل</button>
-      <button type="button" id="seResetBtn">نسيتها — ابعت الكود لإيميلي</button>
+      <button type="button" id="seResetBtn">نسيتها — طريقة استخراج كود Termux</button>
       <button type="button" id="seResetGoBtn">استرجع بالكود وكلمة جديدة</button>
     </div>
     <pre id="seOut">…</pre>
@@ -296,18 +295,18 @@
       })
       .catch(function(){ var el = document.getElementById("seOut"); if(el) el.textContent = "الطلب ما كملش — جرّب تاني."; });
   }
-  document.getElementById("seSetBtn").addEventListener("click", function(){
-    sePost("/api/selfedit/set", {current_password: document.getElementById("seCur").value, new_password: document.getElementById("seNew").value});
-  });
+  function seShowTermuxRecovery(){
+    var out = document.getElementById("seOut");
+    if(out) out.textContent = "على Termux أوقف السيرفر بالأمر dooz stop، ثم نفّذ dooz rest edit chat. انسخ كود الاسترجاع الظاهر على شاشة Termux، واكتب هنا الكود وكلمة السر الجديدة، ثم اضغط «استرجع بالكود وكلمة جديدة».";
+  }
+  document.getElementById("seSetBtn").addEventListener("click", seShowTermuxRecovery);
   document.getElementById("seUnlockBtn").addEventListener("click", function(){
     sePost("/api/selfedit/unlock", {password: document.getElementById("seUnlock").value});
   });
   document.getElementById("seLockBtn").addEventListener("click", function(){
     sePost("/api/selfedit/lock", {});
   });
-  document.getElementById("seResetBtn").addEventListener("click", function(){
-    sePost("/api/selfedit/reset-request", {});
-  });
+  document.getElementById("seResetBtn").addEventListener("click", seShowTermuxRecovery);
   document.getElementById("seResetGoBtn").addEventListener("click", function(){
     sePost("/api/selfedit/reset-confirm", {code: document.getElementById("seCode").value, new_password: document.getElementById("seNew").value});
   });
