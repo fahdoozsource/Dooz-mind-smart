@@ -77,6 +77,17 @@ class TestWebAppServer(unittest.TestCase):
             finally:
                 exc.close()
 
+    def test_remote_voice_verification_requires_a_valid_session(self) -> None:
+        handler = self.server.RequestHandlerClass
+        with mock.patch.object(handler, "_is_direct_local", return_value=False):
+            status, body, _ = self._req(
+                "/api/wake/verify-voice",
+                method="POST",
+                body={"audio_b64": "invalid"},
+            )
+        self.assertEqual(status, 403)
+        self.assertIn("جلسة ZiMiL", body)
+
     def test_static_and_health_endpoints(self) -> None:
         status, html, hdrs = self._req("/")
         self.assertEqual(status, 200)
