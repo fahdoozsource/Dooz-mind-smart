@@ -359,6 +359,10 @@ class TestProjectReview52(unittest.TestCase):
         self.assertEqual(rep["details"]["syntax_errors"], [])
         self.assertEqual(rep["details"]["app_version_defs"], 1)
         self.assertTrue(rep["app_version"])
+        self.assertIn("scope", rep["details"])
+        self.assertIn("not_covered", rep["details"]["scope"])
+        self.assertFalse(rep["clean"] is False and rep["ok"] is False)
+        self.assertIn("ليس مراجعة بشرية سطرًا بسطر", rep["report_ar"])
 
 
 if __name__ == "__main__":
