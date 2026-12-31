@@ -494,6 +494,10 @@ class TestRecord18SelfRegistration(unittest.TestCase):
 
     def test_password_reset_by_email_code(self) -> None:
         self.auth.create_self_user("resetme@example.com", "old-pass-99")
+        # Password reset is only available to verified email accounts. Verify
+        # the address before creating sessions so this test exercises reset
+        # and session invalidation rather than the login verification gate.
+        self.auth.confirm_user_email("resetme@example.com")
         old_session, _ = self.auth.authenticate("resetme@example.com", "old-pass-99") or ("", {})
         second_session, _ = self.auth.authenticate("resetme@example.com", "old-pass-99") or ("", {})
         self.assertTrue(old_session)
