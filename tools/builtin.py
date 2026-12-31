@@ -895,9 +895,20 @@ def _tool_owner_notify(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]
 
 
 def _tool_web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    query = str(args.get("query") or "")
+    # Reuse only a fresh prefetch owned by this exact authenticated account.
+    if str(getattr(ctx, "user_role", "") or "") == "owner":
+        try:
+            from zimil.voice.voice_fast import take_cached_research
+
+            cached = take_cached_research(query, owner_id=str(getattr(ctx, "user_id", "") or ""))
+            if cached is not None:
+                return cached
+        except Exception:
+            pass
     from zimil.providers.providers_extra import safe_web_search
 
-    return safe_web_search(str(args.get("query") or ""), max_results=5)
+    return safe_web_search(query, max_results=5)
 
 
 def _tool_open_phone_url(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
