@@ -62,7 +62,7 @@ The diagram is a conceptual overview. Individual features can enter through dedi
 1. **Web chat:** HTTP handler resolves the actor and role, builds a `ToolContext`, then routes the request through the brain/router and memory/provider/tool layers.
 2. **Tool execution:** `ToolRegistry.execute` checks tool existence, enabled state, permission tier, audience, argument privacy, invokes the handler, then scrubs the result before returning it.
 3. **Owner recovery:** owner password, owner mode and owner phrase recovery use the Termux CLI (`scripts/owner_reset_cli.py`); web reset endpoints intentionally deny those actions. Combined password + mode reset is performed in one SQLite transaction across auth, face and voice tables.
-4. **Backups:** memory backups and full-project backups are distinct. Full-project Drive backup is gated off by default. The existing full-project archive is not the approved encrypted backup design.
+4. **Backups:** memory backups and full-project backups are distinct. A streaming age-encrypted full-project backup plus manifest/hash/SQLite restore-test path is implemented but remains disabled until explicit owner opt-in. Legacy plaintext full-project and Google Drive memory uploads are gated off by default.
 5. **UI:** browser pages call the HTTP API; static assets are served through the allowlist in `web_app.py`. HQ immersive assets and dashboard styling are separate from the public pages.
 6. **Android:** native templates bridge device features to the app; device permission and lifecycle behavior requires Android/device testing, not only Python CI.
 
