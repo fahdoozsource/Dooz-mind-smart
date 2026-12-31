@@ -275,6 +275,12 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                     response = page.goto(base_url.rstrip("/") + "/hq", wait_until="load", timeout=20000)
                     if response is None or response.status != 200:
                         raise RuntimeError(f"authenticated owner HQ failed at {w}px")
+                    # The HQ page loads its owner-only state asynchronously; wait
+                    # for the authenticated main panel, not merely the HTTP shell.
+                    # A slow SQLite/ops snapshot must not be mistaken for a hidden UI.
+                    page.locator("#main").wait_for(state="visible", timeout=20000)
+                    if page.locator("#locked").is_visible():
+                        raise RuntimeError(f"HQ state API rejected the owner session at {w}px")
                     page.locator("#hq-immersive").wait_for(state="visible", timeout=5000)
                     if not page.locator(".hq3d-detail").evaluate("(el) => el.hidden"):
                         raise RuntimeError("HQ character detail panel must stay hidden until a character is selected")
