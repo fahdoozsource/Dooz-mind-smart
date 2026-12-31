@@ -69,6 +69,8 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         wake = (root / "android" / "ZimilWakeService.template.java").read_text(encoding="utf-8")
         self.assertIn("createOnDeviceSpeechRecognizer", wake)
+        self.assertIn("clip.delete()", wake)
+        self.assertIn("ByteArrayOutputStream", wake)
         self.assertNotIn("createSpeechRecognizer(this)", wake)
         self.assertIn('String decision = "unavailable";', wake)
         self.assertIn('decision = "unavailable"; // fail closed', wake)
