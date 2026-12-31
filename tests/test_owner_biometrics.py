@@ -264,6 +264,31 @@ class TestOwnerModePhrases(unittest.TestCase):
             gguest = handle_unified_command("وضع الضيف", db_path=db, channel="telegram", user_id="999", is_owner=False)
             self.assertIn("المالك فقط", gguest["reply"])
 
+    def test_local_owner_mode_reset_clears_biometrics_but_keeps_password(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "owner-mode.sqlite3"
+            store = AuthStore(db)
+            owner = store.setup_owner("owner", "pw-12345")
+            owner_id = str(owner["id"])
+            store.set_owner_passphrase("recognize-123")
+            store.bind_owner_device("phone-fp")
+            faces = FaceProfileStore(db)
+            faces.enroll_face(owner_id, [_frame(24), _frame(26)])
+            voice = VoiceProfileStore(db)
+            for mood in VALID_MOODS:
+                voice.enroll(_feats(), mood=mood, owner_id=owner_id)
+            self.assertTrue(faces.has_face(owner_id))
+            self.assertTrue(voice.training_status(owner_id)["ready"])
+
+            result = store.reset_owner_mode_local()
+            self.assertEqual(result["username"], "owner")
+            self.assertTrue(store.has_owner())
+            self.assertIsNotNone(store.authenticate("owner", "pw-12345"))
+            self.assertFalse(store.has_owner_passphrase())
+            self.assertEqual(store.owner_device_fp(), "")
+            self.assertFalse(faces.has_face(owner_id))
+            self.assertFalse(voice.training_status(owner_id)["ready"])
+
     def test_ownerreset_directs_to_termux_and_preserves_owner(self) -> None:
         from zimil.web.unified_commands import handle_unified_command
 
