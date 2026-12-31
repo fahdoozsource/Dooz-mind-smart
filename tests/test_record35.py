@@ -68,7 +68,7 @@ class TestRuleAudit35(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 63)
+            self.assertEqual(rules.ensure_defaults(), 64)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("جسر التطوير" in t for t in titles))
 
