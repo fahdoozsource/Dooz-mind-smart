@@ -522,6 +522,71 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         # receiving the reset code proved ownership of the inbox
         self.assertTrue(self.auth.user_by_email("resetme@example.com")["email_verified"])
 
+    def test_http_owner_password_reset_keeps_short_session(self) -> None:
+        import os as _os
+        import sqlite3 as _sqlite3
+        import urllib.error as _ue
+        import urllib.request as _ur
+
+        from web_app import create_server
+
+        owner_email = "owner-reset@example.com"
+        old_owner_email = _os.environ.get("ZIMIL_OWNER_EMAIL")
+        _os.environ["ZIMIL_OWNER_EMAIL"] = owner_email
+        with tempfile.TemporaryDirectory() as td:
+            server, state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+            port = server.server_address[1]
+            owner = state.auth.setup_owner("owner", "owner-secret-1")
+            old_session = state.auth.create_session_for_user(owner["id"], ttl_seconds=6 * 3600)
+            with _sqlite3.connect(str(state.auth.db_path)) as conn:
+                conn.execute(
+                    "UPDATE auth_users SET email = ?, email_verified = 1 WHERE id = ?",
+                    (owner_email, owner["id"]),
+                )
+                conn.commit()
+            code = state.auth.issue_email_code(owner_email, "reset")
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            def req(path: str, payload: dict):
+                data = json.dumps(payload).encode()
+                request = _ur.Request(
+                    f"http://127.0.0.1:{port}{path}",
+                    data=data,
+                    headers={"Content-Type": "application/json", "User-Agent": "PhoneUA-A"},
+                    method="POST",
+                )
+                try:
+                    with _ur.urlopen(request, timeout=20) as response:
+                        return response.status, json.loads(response.read().decode() or "{}"), response.headers.get_all("Set-Cookie") or []
+                except _ue.HTTPError as exc:
+                    return exc.code, json.loads(exc.read().decode() or "{}"), exc.headers.get_all("Set-Cookie") or []
+
+            try:
+                status, body, cookies = req(
+                    "/api/auth/password-reset/confirm",
+                    {"email": owner_email, "code": code, "password": "owner-new-secret-2"},
+                )
+                self.assertEqual(status, 200, body)
+                self.assertTrue(body.get("ok"), body)
+                self.assertTrue(any("Max-Age=21600" in cookie for cookie in cookies), cookies)
+                self.assertIsNone(state.auth.get_session_user(old_session), "reset must revoke the prior owner session")
+                with _sqlite3.connect(str(state.auth.db_path)) as conn:
+                    row = conn.execute(
+                        "SELECT created_at, expires_at FROM auth_sessions WHERE user_id = ?",
+                        (owner["id"],),
+                    ).fetchone()
+                self.assertIsNotNone(row)
+                self.assertAlmostEqual(float(row[1]) - float(row[0]), 6 * 3600, delta=1)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+                if old_owner_email is None:
+                    _os.environ.pop("ZIMIL_OWNER_EMAIL", None)
+                else:
+                    _os.environ["ZIMIL_OWNER_EMAIL"] = old_owner_email
+
     def test_http_register_without_smtp_stays_pending(self) -> None:
         # Record 31 (the owner): without SMTP no code can arrive, so the account
         # stays PENDING — no session is ever issued before the emailed code.
