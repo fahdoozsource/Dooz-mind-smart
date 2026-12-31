@@ -140,6 +140,9 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         self.assertIn("FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION", overlay)
         self.assertIn("projection.registerCallback(projectionCallback, main)", overlay)
         self.assertIn("public void onStop()", overlay)
+        self.assertIn("AtomicBoolean frameSending", overlay)
+        self.assertIn("bmp.recycle()", overlay)
+        self.assertIn("screenSharing = false", overlay)
 
     def test_native_api_clients_forward_session_cookie_and_device_user_agent(self) -> None:
         root = Path(__file__).resolve().parents[1]
