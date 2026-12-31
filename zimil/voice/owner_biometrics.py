@@ -36,7 +36,7 @@ MAX_FAILURES = 3
 EMAIL_CODE_TTL_SECONDS = 600
 EMAIL_CODE_COOLDOWN_SECONDS = 60
 
-VALID_ACTIONS = ("owner_on", "passphrase_set", "owner_update", "voice_train")
+VALID_ACTIONS = ("owner_on", "owner_update", "voice_train")
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
