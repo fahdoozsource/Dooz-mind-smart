@@ -47,7 +47,7 @@ _KEEP_CLIPS = 20
 # Owner-approved exact wake phrase only, matching the server filter in
 # zimil/voice/wake_intent.py. Every other wording (old variants deleted
 # entirely, code and all) is total silence; «يا زميلي» never wakes.
-_WAKE_PHRASES = ("بقولك يا زميل",)  # Record 53: ONE call only
+_WAKE_PHRASES = ("بقولك يازميل",)  # Record 53: ONE call only
 
 
 def _norm(text: str) -> str:
@@ -79,7 +79,7 @@ def match_wake(text: str) -> bool:
 
 
 # Record 44 (owner strict flow): the wake call is a CONVERSATION opener.
-# «بقولك يا زميل» alone → ZiMiL listens and WAITS. If the owner then says
+# «بقولك يازميل» alone → ZiMiL listens and WAITS. If the owner then says
 # a command, he collects it until the owner falls silent, then answers.
 # If the owner says ONLY the wake call and stays silent, ZiMiL notices
 # the silence and answers like someone being called: «تحت أمرك يا دووز…»
@@ -105,7 +105,7 @@ def greeting_for(name_ar: str = "") -> str:
 def _wake_remainder(norm_text: str) -> tuple[str, str] | None:
     """(phrase, remainder) if the text contains a wake call, else None.
 
-    Longest secret phrase first («بقولك يا زميل» before the «يا زميل»
+    Longest secret phrase first («بقولك يازميل» before the «يا زميل»
     inside it), at the START of the utterance only, whole words
     («يا زميلي» never matches)."""
     for phrase in WAKE_PHRASES_ORDERED:
