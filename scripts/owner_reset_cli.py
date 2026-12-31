@@ -81,12 +81,17 @@ def reset_owner_mode(db_path: Path) -> dict:
     return AuthStore(db_path).reset_owner_mode_local()
 
 
+def set_owner_phrase(db_path: Path, phrase: str) -> dict:
+    return AuthStore(db_path).set_owner_passphrase_local(phrase)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     usage = (
         "استخدام استرداد المالك من Termux فقط:\n"
         "  dooz owner password   تغيير كلمة مرور دخول المالك (من غير القديمة)\n"
         "  dooz owner mode       إعادة ضبط كلمة التعرف وبصمة الوجه والصوت وربط الجهاز\n"
+        "  dooz owner phrase     تعيين أو تغيير كلمة التعرف من Termux (إدخال مخفي)\n"
         "  dooz owner reset      تنفيذ الاثنين معاً مع الاحتفاظ بحساب المالك\n"
         "مهم: dooz stop أولاً. كلمة المرور تُكتب مخفية ولا تظهر في سجل الأوامر."
     )
@@ -131,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
             result = store.reset_owner_password_local(str(password))
             print(f"[OK] اتغيّرت كلمة مرور المالك: {result['username']} — كل الجلسات القديمة اتلغت.")
         if action == "phrase":
-            result = store.set_owner_passphrase_local(str(phrase))
+            result = set_owner_phrase(db_path, str(phrase))
             print(f"[OK] اتعيّنت كلمة التعرف للمالك: {result['username']} — الجلسات القديمة اتلغت.")
         if action in ("mode", "reset"):
             result = store.reset_owner_mode_local()
