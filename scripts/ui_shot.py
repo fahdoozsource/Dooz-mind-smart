@@ -278,7 +278,10 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                     # The HQ page loads its owner-only state asynchronously; wait
                     # for the authenticated main panel, not merely the HTTP shell.
                     # A slow SQLite/ops snapshot must not be mistaken for a hidden UI.
-                    page.locator("#main").wait_for(state="visible", timeout=20000)
+                    page.wait_for_function(
+                        "() => { const main = document.querySelector('#main'); const locked = document.querySelector('#locked'); return (main && !main.hidden) || (locked && !locked.hidden); }",
+                        timeout=20000,
+                    )
                     if page.locator("#locked").is_visible():
                         raise RuntimeError(f"HQ state API rejected the owner session at {w}px")
                     page.locator("#hq-immersive").wait_for(state="visible", timeout=5000)
