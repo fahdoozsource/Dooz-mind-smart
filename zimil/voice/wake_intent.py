@@ -1,9 +1,9 @@
 """ZiMiL STRICT Wake-Word Filter (`wake_intent.py`).
 
 EXACT OWNER DIRECTIVE (Record 53 — ONE secret call only):
-- Accept **ONLY** **«بقولك يا زميل»**
+- Accept **ONLY** **«بقولك يازميل»**
   
-- The call «بقولك يا زميل» must START the utterance (alone or
+- The call «بقولك يازميل» must START the utterance (alone or
   after «بقولك»); anything without them — «يا زميلي», casual friend-talk —
   is IGNORED (`should_reply=False`). Silence. The phrase alone = ack («تحت أمرك»); phrase + request =
   execute the tail. This filter is the single source of truth for the
@@ -31,7 +31,7 @@ WAKE_REPLIES_EN: tuple[str, ...] = (
 )
 
 STRICT_WAKE_PHRASES: tuple[str, ...] = (
-    "بقولك يا زميل",
+    "بقولك يازميل",
 )
 
 _TASHKEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
@@ -42,9 +42,9 @@ _PUNCT_RE = re.compile(r"[^\w\s\u0600-\u06FF]+")
 # after «زميل»); anything before the phrase (any other wording) means
 # NO wake — the old standalone variants were deleted entirely, code
 # and all. Record 53: the bare «يا زميل» was deleted as a wake — the
-# ONE call «بقولك يا زميل» is the only thing that opens the ear.
+# ONE call «بقولك يازميل» is the only thing that opens the ear.
 _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("بقولك يا زميل", re.compile(r"^بقولك\s+يا\s+زميل(?=\s|$)")),
+    ("بقولك يازميل", re.compile(r"^بقولك\s+يا\s+زميل(?=\s|$)")),
 )
 
 
@@ -53,7 +53,7 @@ def normalize_wake_text(text: str) -> str:
     s = _TASHKEEL_RE.sub("", str(text or "")).strip().lower()
     # (older note) Arabic comma/semicolon/question marks survive the punct
     # strip below (they are inside the Arabic block) and used to break the
-    # strict wake match ("بقولك يا زميل، عندي سؤال") — turn them into spaces.
+    # strict wake match ("بقولك يازميل، عندي سؤال") — turn them into spaces.
     s = s.replace("،", " ").replace("؛", " ").replace("؟", " ")
     s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
     s = s.replace("ى", "ي").replace("ة", "ه")
@@ -83,7 +83,7 @@ def _pick_next_reply(db_path: Path | None) -> str:
 
 def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_ok: bool | None = None) -> dict[str, Any]:
     """Return `should_reply=True` ONLY when the utterance STARTS with
-    «بقولك يا زميل» ."""
+    «بقولك يازميل» ."""
     norm = normalize_wake_text(text)
     if not norm:
         return {
@@ -127,7 +127,7 @@ def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_
         "matched_phrase": "",
         "ack_reply": "",
         "command_tail": "",
-        "reasons": ["مرفوض — العبارات السرية المسموحة فقط: «بقولك يا زميل» فقط"],
+        "reasons": ["مرفوض — العبارات السرية المسموحة فقط: «بقولك يازميل» فقط"],
         "allowed_phrases": list(STRICT_WAKE_PHRASES),
     }
 
