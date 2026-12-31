@@ -7,6 +7,7 @@ const SHELL_ASSETS = [
   '/zimil-design-v4.css',
   '/hq-immersive.css',
   '/hq-immersive.js',
+  '/three.module.min.js',
   '/app.js',
   '/zimil-v2.js',
   '/zimil-avatar.js',
