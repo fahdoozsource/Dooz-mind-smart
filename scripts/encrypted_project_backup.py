@@ -131,6 +131,7 @@ def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, An
         zf.writestr(arcname, raw)
         return {"path": arcname, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "kind": "sqlite_snapshot"}
 
+    before = source.stat()
     digest = hashlib.sha256()
     size = 0
     with source.open("rb") as handle, zf.open(arcname, "w") as target:
@@ -141,6 +142,9 @@ def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, An
             digest.update(chunk)
             size += len(chunk)
             target.write(chunk)
+    after = source.stat()
+    if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
+        raise RuntimeError(f"File changed while backup was reading it: {arcname}")
     return {"path": arcname, "size": size, "sha256": digest.hexdigest(), "kind": "file"}
 
 
