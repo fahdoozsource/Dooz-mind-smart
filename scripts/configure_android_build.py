@@ -105,7 +105,7 @@ def patch_main_activity(main_activity: Path) -> bool:
         else:
             if re.search(r"onCreate\s*\(", source):
                 raise ValueError("Existing MainActivity onCreate could not be safely patched.")
-            class_open = re.search(r"class\s+MainActivity\b[^\{]*\{, source)
+            class_open = re.search(r"class\s+MainActivity\b[^\{]*\{", source)
             if not class_open:
                 raise ValueError("Generated MainActivity class declaration was not found.")
             method = """\n    @Override
