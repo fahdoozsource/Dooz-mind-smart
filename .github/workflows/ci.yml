@@ -33,7 +33,7 @@ jobs:
         run: bash -n scripts/*.sh
 
       - name: node --check (core JS)
-        run: node --check ui/app.js && node --check ui/sw.js && node --check ui/v250-hub.js && node --check ui/zimil-v2.js && node --check ui/zimil-avatar.js && node --check ui/hq-immersive.js
+        run: node --check ui/app.js && node --check ui/sw.js && node --check ui/v250-hub.js && node --check ui/zimil-v2.js && node --check ui/zimil-avatar.js && node --check ui/hq-immersive.js && node --input-type=module --check < ui/three.module.min.js
 
       - name: node --check (Cloudflare worker module)
         run: node --input-type=module --check < cloudflare/zimil-faq-edge-worker.js
