@@ -142,14 +142,31 @@ def handler(args, ctx):
 """,
                 encoding="utf-8",
             )
+            (plugin_dir / "disabled_tool.py").write_text(
+                """
+TOOL_MANIFEST = {
+    "name": "disabled_test",
+    "description": "disabled test plugin",
+    "permission": "read_only",
+    "enabled_default": False,
+    "audience": "all",
+}
+def handler(args, ctx):
+    return {"ok": True}
+""",
+                encoding="utf-8",
+            )
             reg = ToolRegistry()
             with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": ""}):
                 self.assertEqual(reg.load_plugins(plugin_dir), 0)
                 self.assertIsNone(reg.get("echo_test"))
             with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": "1"}):
                 count = reg.load_plugins(plugin_dir)
-            self.assertEqual(count, 1)
+            self.assertEqual(count, 2)
             self.assertEqual(reg.get("echo_test").audience, "owner")
+            self.assertFalse(reg.get("disabled_test").enabled)
+            reg.apply_overrides(["echo_test"])
+            self.assertFalse(reg.get("disabled_test").enabled)
             denied = reg.execute("echo_test", {"text": "مرحبا"}, ToolContext(user_role="user"))
             self.assertFalse(denied["ok"])
             res = reg.execute("echo_test", {"text": "مرحبا"}, ToolContext(user_role="owner"))
