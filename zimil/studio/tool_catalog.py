@@ -138,6 +138,7 @@ TRUSTED_SOURCES_NOTE = (
 
 import contextlib as _ctxlib
 import re as _re
+import shlex as _shlex
 import sqlite3 as _sqlite3
 import subprocess as _sp
 import threading as _threading
@@ -145,7 +146,7 @@ import time as _time
 from pathlib import Path as _Path
 
 _PROP_LOCK = _threading.Lock()
-_ALLOWED_INSTALL_PREFIXES = ("pkg install", "pip install", "pip3 install")
+_ALLOWED_INSTALL_PREFIXES = {("pkg", "install"), ("pip", "install"), ("pip3", "install")}
 
 
 def _prop_connect(db_path: _Path) -> _sqlite3.Connection:
@@ -293,9 +294,16 @@ def install_proposal(
             store.set_status(pid, "installed", f"اتنسخت جوه جهازك في: {dest}{nxt}")
             return store.get(pid) or {}
         if kind in ("pkg", "pip"):
-            if not cmd or not cmd.lower().startswith(_ALLOWED_INSTALL_PREFIXES):
+            if not cmd or any(ch in cmd for ch in (";", "`", "$(", "\n", "|", ">", "<", "&")):
+                raise ValueError("أمر التثبيت فارغ أو يحتوي محارف shell مركّبة — تم رفضه.")
+            try:
+                parts = _shlex.split(cmd)
+            except ValueError as exc:
+                raise ValueError(f"أمر التثبيت غير صالح: {exc}") from exc
+            allowed_prefixes = {("pkg", "install")} if kind == "pkg" else {("pip", "install"), ("pip3", "install")}
+            if len(parts) < 3 or tuple(parts[:2]) not in allowed_prefixes:
                 raise ValueError("أمر التثبيت خارج القائمة الآمنة (pkg install / pip install فقط).")
-            proc = _sp.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+            proc = _sp.run(parts, shell=False, capture_output=True, text=True, timeout=timeout)
             if proc.returncode != 0:
                 tail = ((proc.stderr or "") + (proc.stdout or ""))[-500:]
                 store.set_status(pid, "failed", f"فشل التثبيت (exit {proc.returncode}): {tail}")
