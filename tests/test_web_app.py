@@ -105,6 +105,12 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("<svg", svg)
 
+        status, logo, logo_headers = self._req_bytes("/api/logo/download")
+        self.assertEqual(status, 200)
+        self.assertTrue(logo.startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+        self.assertIn("attachment", logo_headers.get("Content-Disposition", ""))
+        self.assertIn("image/png", logo_headers.get("Content-Type", ""))
+
         status, manifest_raw, _ = self._req("/manifest.json")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(manifest_raw)["display"], "standalone")
