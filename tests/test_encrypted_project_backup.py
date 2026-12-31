@@ -70,8 +70,10 @@ class TestEncryptedProjectBackup(unittest.TestCase):
             manifest = build_archive(payload, root, data)
             self.assertGreater(manifest["file_count"], 0)
             payload.seek(0)
-            with zipfile.ZipFile(payload, "r") as archive:
-                report = validate_archive(archive)
+            with zipfile.ZipFile(payload, "r") as archive, tempfile.TemporaryDirectory() as staging:
+                report = validate_archive(archive, extract_to=Path(staging))
+                restored_mode = (Path(staging) / "src" / "module.py").stat().st_mode & 0o777
+            self.assertEqual(restored_mode, 0o755)
             self.assertTrue(report["ok"])
             self.assertGreaterEqual(report["verified_databases"], 1)
             self.assertEqual(report["verified_files"], manifest["file_count"])
