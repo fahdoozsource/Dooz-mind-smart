@@ -1540,7 +1540,7 @@
         if (d.voice_ok) bioState.voiceOk = true;
         if (d.locked) {
           bioState.token = ''; bioState.faceOk = false; bioState.voiceOk = false;
-          bioStatus((d.lock_message || '⛔ اتقفل التحدي — ابدأ من جديد.') + (bioState.action === 'owner_reset' ? ' أو كمّل بكود الإيميل من خانة إعادة التعيين.' : ''));
+          bioStatus(d.lock_message || '⛔ اتقفل التحدي — ابدأ من جديد.');
           toast('⛔ محاولات صوت غلط كتير — ابدأ من جديد');
         } else if (r.ok && d.ok) {
           if (d.mode === 'enroll') {
@@ -3444,8 +3444,7 @@
           state.hasOwner = Boolean(d.has_owner);
           state.faceEnrolled = Boolean(d.biometric_face_enrolled);
           state.voiceReady = Boolean(d.voice_training_ready);
-          state.recoveryEmailSet = Boolean(d.recovery_email_set);
-          state.authMode = d.auth_mode || 'local_open';
+            state.authMode = d.auth_mode || 'local_open';
           state.isOwner = Boolean(d.is_owner);
           state.role = d.role || 'guest';
           state.currentUser = d.user || null;
@@ -3484,7 +3483,6 @@
               ? 'جهاز جديد — اكتب كلمة التعرف'
               : (d.passphrase_set ? 'كلمة التعرف معيّنة ✓' : 'كلمة التعرف غير معيّنة');
           }
-          if (el('owner-email-status') && d.recovery_email_set) el('owner-email-status').textContent = '📧 إيميل الاسترداد محفوظ على السيرفر ✓';
           state.guestMode = d.guest_mode || null;
           fillGuestSettings();
           applyGuestLock();
