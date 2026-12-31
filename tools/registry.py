@@ -72,6 +72,8 @@ class ToolRegistry:
             raise ValueError(f"Invalid tool name: {tool.name}")
         if tool.audience not in VALID_AUDIENCES:
             raise ValueError(f"Unsupported tool audience: {tool.audience}")
+        if tool.name in self._tools:
+            raise ValueError(f"Tool already registered: {tool.name}")
         self._tools[tool.name] = tool
 
     def get(self, name: str) -> ToolDefinition | None:
@@ -184,8 +186,13 @@ class ToolRegistry:
                 from zimil.core.privacy_firewall import scrub_outbound
 
                 safe_error, _found = scrub_outbound(str(exc))
-            except Exception:
-                pass
+            except Exception as scrub_exc:
+                logging.getLogger(__name__).error(
+                    "Tool %s error details withheld because privacy scrubbing failed (%s)",
+                    name,
+                    type(scrub_exc).__name__,
+                )
+                safe_error = "تعذّر تنفيذ الأداة، وتم حجب تفاصيل الخطأ لأن فحص الخصوصية غير متاح."
             return {"ok": False, "tool": name, "error": safe_error}
 
     def prompt_catalog(self) -> str:
