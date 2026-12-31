@@ -103,9 +103,23 @@ def audit_ui(root: Path) -> list[str]:
             seen_ids.add(html_id)
         if duplicate_ids:
             issues.append("duplicate HTML ids: " + ", ".join(sorted(duplicate_ids)))
-        for number, attrs in enumerate(re.findall(r"<button\b([^>]*)>", index_html, re.I), 1):
-            if not re.search(r"""\btype\s*=""", attrs, re.I):
-                issues.append(f"button #{number} has no explicit type; it may submit a surrounding form accidentally")
+    for html_file in sorted(ui.glob("*.html")):
+        html_text = _read(html_file)
+        for number, attrs in enumerate(re.findall(r"<button\\b([^>]*)>", html_text, re.I), 1):
+            if not re.search(r"""\\btype\\s*=""", attrs, re.I):
+                issues.append(
+                    f"{html_file.name}: button #{number} has no explicit type; "
+                    "it may submit a surrounding form accidentally"
+                )
+
+    for js_file in sorted(ui.glob("*.js")):
+        js_text = _read(js_file)
+        for number, attrs in enumerate(re.findall(r"<button\\b([^>]*)>", js_text, re.I), 1):
+            if not re.search(r"""\\btype\\s*=""", attrs, re.I):
+                issues.append(
+                    f"{js_file.name}: generated button #{number} has no explicit type; "
+                    "dynamic UI controls must declare type=button or type=submit"
+                )
 
     app_js = _read(ui / "app.js")
     if not app_js:
