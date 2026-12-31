@@ -4163,29 +4163,37 @@ ${url}`;
 
       // Auth login (supports owner/user account OR legacy DOOZ_ACCESS_TOKEN)
       el('auth-submit-btn').onclick = async () => {
+        const submitBtn = el('auth-submit-btn');
         const username = el('auth-user-input').value.trim();
         const password = el('auth-pass-input').value;
         const token = el('auth-token-input').value.trim();
         const payload = username ? { username, password } : { token };
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok !== false) {
-          el('auth-err').textContent = '';
-          el('auth-pass-input').value = '';
-          el('auth-token-input').value = '';
-          closeAll();
-          await boot();
-        } else if (data.needs_verification) {
-          el('auth-err').textContent = '';
-          state.regEmail = data.email || username;
-          showRegisterStep2(state.regEmail);
-          toast('📧 حسابك لسّه محتاج تأكيد الإيميل بالكود — اكتبه هنا وهتدخل تلقائياً');
-        } else {
-          el('auth-err').textContent = data.error || 'بيانات الدخول غير صحيحة';
+        submitBtn.disabled = true;
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok !== false) {
+            el('auth-err').textContent = '';
+            el('auth-pass-input').value = '';
+            el('auth-token-input').value = '';
+            closeAll();
+            await boot();
+          } else if (data.needs_verification) {
+            el('auth-err').textContent = '';
+            state.regEmail = data.email || username;
+            showRegisterStep2(state.regEmail);
+            toast('📧 حسابك لسّه محتاج تأكيد الإيميل بالكود — اكتبه هنا وهتدخل تلقائياً');
+          } else {
+            el('auth-err').textContent = data.error || 'بيانات الدخول غير صحيحة';
+          }
+        } catch (_) {
+          el('auth-err').textContent = 'تعذر الاتصال بالسيرفر — تأكد من الاتصال وحاول مرة تانية.';
+        } finally {
+          submitBtn.disabled = false;
         }
       };
 
