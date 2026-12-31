@@ -55,6 +55,11 @@ jobs:
       - name: UI and design regression audit
         run: python3 scripts/design_audit.py .
 
+      - name: Install age for encrypted backup round-trip tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+
       - name: Unit tests (-W error::ResourceWarning)
         env:
           GEMINI_API_KEY: fake_live_key_termux_sim
