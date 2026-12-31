@@ -74,6 +74,17 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         self.assertIn('decision = "unavailable"; // fail closed', wake)
         self.assertNotIn('decision = "proceed"; // recording/server issue: fail open', wake)
 
+    def test_apk_workflow_uses_native_context_and_blocks_unsigned_tag_release(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "build-apk.yml").read_text(encoding="utf-8")
+        config = json.loads((root / "android" / "capacitor.config.json").read_text(encoding="utf-8"))
+        self.assertIn("new ZimilNative(this)", workflow)
+        self.assertIn("--java-dir android/app/src/main/java/ai/zimil/app", workflow)
+        self.assertIn("Refusing to publish a tag release without a real release keystore", workflow)
+        self.assertNotIn("android.intent.action.USER_PRESENT", workflow)
+        self.assertFalse(config["server"]["cleartext"])
+        self.assertFalse(config["android"]["allowMixedContent"])
+
     def test_boot_receiver_does_not_start_microphone_service_from_background(self) -> None:
         root = Path(__file__).resolve().parents[1]
         boot = (root / "android" / "ZimilBootReceiver.template.java").read_text(encoding="utf-8")
