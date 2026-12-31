@@ -152,7 +152,7 @@ case "$CMD" in
     if [ "${2:-}" = "edit" ] && [ "${3:-}" = "chat" ]; then
       python3 -m zimil.ops.selfedit_unlock
     else
-      echo "[ERR] For owner recovery use: dooz owner password | mode | reset"
+      echo "[ERR] For owner recovery use: dooz owner password | phrase | mode | reset"
       echo "[TIP] For text self-edit password use: dooz rest edit chat"
       exit 1
     fi
