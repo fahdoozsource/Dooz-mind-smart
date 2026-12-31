@@ -3776,6 +3776,7 @@ ${url}`;
           recognition.stop();
           return;
         }
+        lastPrimedTranscript = '';
         recognition = new SR();
         recognition.lang = 'ar-EG';
         recognition.interimResults = true;
