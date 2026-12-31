@@ -33,7 +33,7 @@ BOT_COMMANDS = [
     {"command": "reset", "description": "بدء موضوع جديد"},
     {"command": "logo", "description": "رابط تنزيل شعار ZiMiL الرسمي"},
     {"command": "trends", "description": "رصد الترندات وما يبحث عنه الناس (فتّاش)"},
-    {"command": "wake", "description": "اختبار ذكاء النداء الصارم («بقولك يا زميل» أو «بقول لك يا زميل» فقط)"},
+    {"command": "wake", "description": "اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط)"},
     {"command": "ads", "description": "تجهيز حملة إعلانية كاملة (هوك+نص+فيديو+صورة)"},
     {"command": "build", "description": "قوالب بناء أولية (للمراجعة من المالك)"},
     {"command": "architect", "description": "وكيل بنّاء المخصص للمواقع والتطبيقات والألعاب والبرامج"},
