@@ -406,6 +406,7 @@
       let liveSegCtx = null; // {bubble, getText, done}
       const ttsSegQueue = [];
       const ttsSegPrefetch = new Map();
+      const ttsAudioCache = new Map(); // Record 57: server-pushed tts_audio (base64), keyed by segment index+text
 
       function escapeSegHtml(s) {
         return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -430,6 +431,16 @@
       async function fetchSegAudio(seg, mySeq) {
         const clean = stripCodeForSpeech(seg.text || '').trim();
         if (!clean) return null;
+        const _cached57 = ttsAudioCache.get(seg.index);
+        if (_cached57 && _cached57.audio_b64 && _cached57.text === seg.text) {
+          try {
+            const _bin = atob(_cached57.audio_b64);
+            const _bytes = new Uint8Array(_bin.length);
+            for (let _i = 0; _i < _bin.length; _i++) _bytes[_i] = _bin.charCodeAt(_i);
+            if (mySeq !== ttsSegSeq) return null;
+            return URL.createObjectURL(new Blob([_bytes], {type: _cached57.mime || 'audio/mpeg'}));
+          } catch (e) { /* fall through to the fetch path */ }
+        }
         const res = await apiFetch('/api/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -497,7 +508,7 @@
         } finally {
           ttsSegBusy = false;
           activeSegRef = null;
-          if (mySeq !== ttsSegSeq) { ttsSegQueue.length = 0; ttsSegPrefetch.clear(); }
+          if (mySeq !== ttsSegSeq) { ttsSegQueue.length = 0; ttsSegPrefetch.clear(); ttsAudioCache.clear(); }
           if (liveSegCtx && liveSegCtx.done && !ttsSegQueue.length) liveSegCtx = null;
         }
       }
@@ -1978,6 +1989,8 @@
                 if (liveSegCtx && !liveSegCtx.done) renderStreamBubble();
                 else renderMarkdownSafe(botRef.bubble, accumulated);
                 chatBox.scrollTop = chatBox.scrollHeight;
+              } else if (eventName === 'tts_audio') {
+                ttsAudioCache.set(payload.index, payload);
               } else if (eventName === 'tts_segment') {
                 usedSegTts = true;
                 enqueueTtsSeg(payload);

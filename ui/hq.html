@@ -81,6 +81,23 @@
     </div>
     <p class="mut">الإعدادات الكاملة والقواعد والأدوات موجودة برضه في الواجهة الرئيسية — المقرّ سطح ثانٍ بنفس البيانات.</p>
   </section>
+  <section id="hq-selfedit-pw"><h2>🔐 كلمة سر تعديل النفس (بالتكتابة)</h2>
+    <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح/جلسة دخول</b> — وطالما إنت داخل الجلسة مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
+    <div style="display:grid;gap:8px;max-width:480px">
+      <label>كلمة السر الحالية (للتغيير) <input type="password" id="seCur" autocomplete="current-password"></label>
+      <label>كلمة سر جديدة <input type="password" id="seNew" autocomplete="new-password"></label>
+      <label>افتح للجلسة دي — اكتب كلمة السر <input type="password" id="seUnlock" autocomplete="current-password"></label>
+      <label>كود الاسترجاع (لو نسيتها) <input type="text" id="seCode" inputmode="numeric" autocomplete="one-time-code"></label>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="seSetBtn">حفظ / تغيير كلمة السر</button>
+      <button type="button" id="seUnlockBtn">افتح للجلسة دي</button>
+      <button type="button" id="seLockBtn">اقفل التعديل</button>
+      <button type="button" id="seResetBtn">نسيتها — ابعت الكود لإيميلي</button>
+      <button type="button" id="seResetGoBtn">استرجع بالكود وكلمة جديدة</button>
+    </div>
+    <pre id="seOut">…</pre>
+  </section>
 </main>
 <div class="locked" id="locked" hidden>
   <h2>المقرّ مقفول</h2>
@@ -210,6 +227,33 @@
     fetch("/api/hq/state", {headers:{"Accept":"application/json"}}).then(function(r){ return r.json(); })
       .then(function(dd){ alert(((dd.exams||{}).report_ar) || "الامتحان بيشتغل كل ٣ أيام تلقائيًا — آخر نتيجة في صندوق الإشراف فوق."); })
       .catch(function(){ alert("ما قدرتش أجيب نتيجة الامتحان — جرّب تاني"); });
+  });
+  // Record 57: self-edit password (set / unlock-once-per-session / lock / reset-by-code)
+  function sePost(path, body){
+    return fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})})
+      .then(function(r){ return r.json(); })
+      .then(function(dd){
+        var out = (dd && (dd.report_ar || dd.error_ar || dd.error)) || "تم.";
+        var el = document.getElementById("seOut");
+        if(el) el.textContent = out + (dd && dd.pending_reply ? "\n\nالأمر المعلّق اتنفذ:\n" + dd.pending_reply : "");
+        return dd;
+      })
+      .catch(function(){ var el = document.getElementById("seOut"); if(el) el.textContent = "الطلب ما كملش — جرّب تاني."; });
+  }
+  document.getElementById("seSetBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/set", {current_password: document.getElementById("seCur").value, new_password: document.getElementById("seNew").value});
+  });
+  document.getElementById("seUnlockBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/unlock", {password: document.getElementById("seUnlock").value});
+  });
+  document.getElementById("seLockBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/lock", {});
+  });
+  document.getElementById("seResetBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/reset-request", {});
+  });
+  document.getElementById("seResetGoBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/reset-confirm", {code: document.getElementById("seCode").value, new_password: document.getElementById("seNew").value});
   });
   document.getElementById("refreshBtn").addEventListener("click", load);
   load();

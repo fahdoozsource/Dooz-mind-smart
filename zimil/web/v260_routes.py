@@ -46,7 +46,7 @@ from zimil.web.unified_commands import handle_unified_command
 from zimil.voice.wake_intent import check_wake_intent
 
 
-def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
+def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool, session_key: str = "") -> bool:
     db_path = app_state.memory.db_path
     if path == "/api/search/all":
         if not is_owner:
@@ -304,7 +304,7 @@ def _sse_packet(event: str, payload: dict[str, Any]) -> bytes:
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
 
 
-def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool) -> bool:
+def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool, session_key: str = "") -> bool:
     db_path = app_state.memory.db_path
 
     if path == "/api/eval/reply":
@@ -641,11 +641,92 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             # Record 53: browser speech-to-text carries no verifiable
             # voice — flag it so self-editing voice commands stay gated.
             voice_verified=False if body.get("voice_command") else None,
+            # Record 57: unlock key rides the login session token.
+            session_key=session_key,
         )
         if cmd_res is None:
             handler._send_json({"ok": False, "error": "هذا ليس أمر / معروف. جرّب /help"}, 400)
             return True
         handler._send_json({"ok": True, **cmd_res})
+        return True
+
+    # Record 57 (owner): text self-edit password — set/unlock(once per
+    # login session)/lock/reset-by-code. Owner session required.
+    if path.startswith("/api/selfedit/"):
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "كلمة سر التعديل للمالك بس."}, 403)
+            return True
+        from zimil.ops import selfedit_unlock as _seu
+
+        _key57 = _seu.key_of(session_key, uid)
+        if path == "/api/selfedit/status":
+            handler._send_json({"ok": True, **_seu.status(_key57)})
+        elif path == "/api/selfedit/set":
+            handler._send_json(_seu.set_password(
+                str(body.get("new_password") or ""),
+                current=str(body.get("current_password") or "") or None))
+        elif path == "/api/selfedit/unlock":
+            _vr = _seu.verify_password(str(body.get("password") or ""), _key57)
+            if not _vr.get("ok"):
+                handler._send_json(_vr)
+                return True
+            _pend = _seu.pop_pending(_key57)
+            _extra: dict[str, Any] = {}
+            if _pend:
+                _exec = handle_unified_command(
+                    _pend, db_path=db_path, channel="web", user_id=uid,
+                    is_owner=True, voice_verified=None, session_key=session_key)
+                if _exec is not None:
+                    _extra = {"pending_reply": _exec.get("reply"),
+                              "pending_command": _exec.get("command")}
+            handler._send_json({"ok": True,
+                                "report_ar": "🔓 اتفتح تعديل النفس للجلسة دي. أي أمر تعديل بعد كده هيتنفذ على طول لحد ما تسجّل خروج أو تقفل التعديل.",
+                                **_extra})
+        elif path == "/api/selfedit/lock":
+            handler._send_json(_seu.lock(_key57))
+        elif path == "/api/selfedit/reset-request":
+            handler._send_json(_seu.request_reset_code())
+        elif path == "/api/selfedit/reset-confirm":
+            handler._send_json(_seu.confirm_reset(
+                str(body.get("code") or ""), str(body.get("new_password") or "")))
+        else:
+            handler._send_json({"ok": False, "error": "مسار تعديل غير معروف."}, 404)
+        return True
+
+    # Record 57 (owner): monthly digest / languages / comment audit.
+    if path == "/api/monthly-digest/build":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "التقرير الشهري للمالك فقط."}, 403)
+            return True
+        from zimil.ops.monthly_digest import build_monthly_digest as _md57r
+
+        handler._send_json({"ok": True, **_md57r(
+            year=int(body["year"]) if str(body.get("year") or "").isdigit() else None,
+            month=int(body["month"]) if str(body.get("month") or "").isdigit() else None)})
+        return True
+
+    if path == "/api/lang/run":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "تشغيل اللغات للمالك فقط."}, 403)
+            return True
+        from zimil.ops.lang_runner import available_languages as _alv57
+        from zimil.ops.lang_runner import run_source as _run57
+
+        if str(body.get("action") or "") == "list":
+            handler._send_json({"ok": True, **_alv57()})
+        else:
+            handler._send_json(_run57(str(body.get("language") or "python"),
+                                      str(body.get("source") or ""),
+                                      args=list(body.get("args") or []) if isinstance(body.get("args"), list) else None))
+        return True
+
+    if path == "/api/comments/audit":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "فحص التعليقات للمالك فقط."}, 403)
+            return True
+        from zimil.ops.comment_audit import propose_cleanup as _ca57r
+
+        handler._send_json({"ok": True, **_ca57r()})
         return True
 
     if path == "/api/cleanup/execute":

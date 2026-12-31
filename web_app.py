@@ -1627,6 +1627,9 @@ def make_handler(app_state: DoozAppState):
             has_owner = app_state.auth.has_owner()
             tok_enabled = bool(config.get_access_token())
             session_tok = (self.headers.get("X-Dooz-Session") or "").strip() or self._cookie_value(SESSION_COOKIE_NAME)
+            # Record 57: expose the login session to route handlers
+            # (text self-edit password unlock is per login session).
+            self._zimil_session_key = session_tok
             if session_tok:
                 s_user = app_state.auth.get_session_user(session_tok)
                 if s_user:
@@ -2541,7 +2544,7 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(get_live_file_activity(Path(__file__).resolve().parent))
                 return
 
-            if handle_hub_get(self, app_state, path, query, uid, is_owner):
+            if handle_hub_get(self, app_state, path, query, uid, is_owner, session_key=getattr(self, "_zimil_session_key", "")):
                 return
 
             if path == "/api/notes":
@@ -6084,7 +6087,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
-            if handle_hub_post(self, app_state, path, body, uid, is_owner):
+            if handle_hub_post(self, app_state, path, body, uid, is_owner, session_key=getattr(self, "_zimil_session_key", "")):
                 return
 
             if path == "/api/notes":
@@ -6532,6 +6535,66 @@ def make_handler(app_state: DoozAppState):
                             return
                     _voice_on = bool(body.get("voice")) if isinstance(body, dict) else False
                     _segs = split_tts_segments(res["reply"]) if _voice_on else []
+                    # Record 57 (owner approved): synthesize segment audio on the
+                    # server AS segments complete (thread pool) and push tts_audio
+                    # events (base64) beside tts_segment, so the client plays with
+                    # no per-segment fetch round-trip. Any failure degrades silently
+                    # to the client fetch path.
+                    _aud_pool57 = None
+                    _aud_futs57: dict[int, Any] = {}
+                    _aud_text57: dict[int, str] = {}
+                    _aud_next57 = 0
+                    _aud_dead57 = False
+                    if _voice_on and _segs:
+                        try:
+                            from concurrent.futures import ThreadPoolExecutor as _TPE57
+                            _aud_pool57 = _TPE57(max_workers=3)
+                        except Exception:
+                            _aud_pool57 = None
+                    def _synth57(_txt: str):
+                        _t57 = (_txt or "").strip()
+                        if not _t57:
+                            return (b"", "")
+                        _a57, _m57, _mt57 = synthesize_tts_gemini(text=_t57[:900])
+                        return (_a57, _m57)
+                    def _kick57(_sg: dict[str, Any]) -> None:
+                        if _aud_pool57 is None or _aud_dead57:
+                            return
+                        _i57 = int(_sg.get("index", 0))
+                        _aud_text57[_i57] = str(_sg.get("text") or "")
+                        try:
+                            _aud_futs57[_i57] = _aud_pool57.submit(_synth57, _aud_text57[_i57])
+                        except Exception:
+                            pass
+                    def _drain57(wait: bool = False) -> bool:
+                        nonlocal _aud_next57, _aud_dead57
+                        if _aud_pool57 is None:
+                            return True
+                        while _aud_next57 in _aud_futs57 and not _aud_dead57:
+                            _f57 = _aud_futs57[_aud_next57]
+                            if not _f57.done():
+                                if not wait:
+                                    break
+                                try:
+                                    _f57.result()
+                                except Exception:
+                                    pass
+                            _idx57 = _aud_next57
+                            _aud_next57 += 1
+                            _a57, _m57 = b"", ""
+                            try:
+                                _a57, _m57 = _aud_futs57.pop(_idx57).result()
+                            except Exception:
+                                _aud_futs57.pop(_idx57, None)
+                            if _a57:
+                                try:
+                                    import base64 as _b64_57
+                                    if not _emit("tts_audio", {"index": _idx57, "mime": _m57 or "audio/mpeg", "text": _aud_text57.get(_idx57, ""), "audio_b64": _b64_57.b64encode(_a57).decode("ascii")}):
+                                        _aud_dead57 = True
+                                        return False
+                                except Exception:
+                                    pass
+                        return True
                     _seg_i = 0
                     _pos = 0
                     for piece in app_state.router.stream_chunks(res):
@@ -6539,13 +6602,24 @@ def make_handler(app_state: DoozAppState):
                             return
                         _pos += len(piece)
                         while _seg_i < len(_segs) and _segs[_seg_i]["end"] <= _pos:
+                            _kick57(_segs[_seg_i])
                             if not _emit("tts_segment", _segs[_seg_i]):
                                 return
                             _seg_i += 1
+                        if not _drain57():
+                            return
                     while _seg_i < len(_segs):
+                        _kick57(_segs[_seg_i])
                         if not _emit("tts_segment", _segs[_seg_i]):
                             return
                         _seg_i += 1
+                    if not _drain57(wait=True):
+                        return
+                    if _aud_pool57 is not None:
+                        try:
+                            _aud_pool57.shutdown(wait=False)
+                        except Exception:
+                            pass
                     _emit("done", {"reply": res["reply"], "meta": meta, "active_id": chat_id, "github_repo": updated_repo})
                 except GenerationStopped:
                     app_state.checkpoints.save(chat_id=chat_id, user_id=uid, prompt=_cp_base_prompt, steps=_steps_acc2, note="أوقفها المستخدم", status="paused")
@@ -6646,7 +6720,7 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": ok_del, "items": list_routines(app_state.memory.db_path)}, status=200 if ok_del else 404)
                 return
 
-            if handle_hub_delete(self, app_state, path, query, uid, is_owner):
+            if handle_hub_delete(self, app_state, path, query, uid, is_owner, session_key=getattr(self, "_zimil_session_key", "")):
                 return
 
             if path == "/api/notes":

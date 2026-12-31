@@ -187,10 +187,22 @@ def finish_upload(upload_id: Any) -> dict[str, Any]:
         meta_p.unlink(missing_ok=True)
         # Record 56 (owner STRICT rule): gist into memory BEFORE the
         # file can ever be purged — remember first, delete later.
+        # Record 57 (owner STRICT): compress BEFORE ZiMiL works on it;
+        # the gist is remembered from the compressed copy when smaller.
+        _to_remember57 = final
+        try:
+            from zimil.ops.media_compress import compress_file as _compress57
+
+            _c57 = _compress57(final)
+            _dst57 = str(_c57.get("dst_path") or "")
+            if _dst57 and Path(_dst57).is_file():
+                _to_remember57 = Path(_dst57)
+        except Exception:
+            pass
         try:
             from zimil.ops.attachment_vault import remember_file as _remember56
 
-            _remember56(final)
+            _remember56(_to_remember57)
         except Exception:
             pass
         return {"ok": True, "file": final.name, "bytes": final.stat().st_size}

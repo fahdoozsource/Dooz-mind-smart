@@ -247,7 +247,7 @@ def _voice_selfedit_refusal(channel: str, voice_verified: bool | None,
 
 
 def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
-                       is_owner: bool, voice_verified: bool | None) -> dict[str, Any] | None:
+                       is_owner: bool, voice_verified: bool | None, session_key: str = "", user_id: str = "owner") -> dict[str, Any] | None:
     """Record 48 (owner): ask/edit rules & lessons from anywhere — chat,
     voice, live conversation, Telegram owner chat — no special place needed.
     Owner-only writes; voice must be the owner's when voiceprint is on."""
@@ -259,7 +259,7 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
         r"(فيه|في|هل فيه|عندك|عندكم)\s+(قاعدة|قاعده|قوانين|قانون|حدود|درس|دروس|معلومة|معلومه)\s+"
         r"(عن|بتقول|بتتكلم عن|حول|بخصوص)|ايه\s+(القواعد|الحدود|القوانين)|حدودك\s+(في|عن|حول)|"
         r"بتقول\s+ايه\s+(عن|في)|فيه\s+درس\s+عن", low))
-    m_add = _re.match(r"^(?:ضيف|زود|اعمل|حط|سجل)\s+(?:قاعدة|قاعده)\s+(?:جديده\s*)?[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
+    m_add = _re.match(r"^(?:ضيف|زود|اعمل|حط|سجل)\s+(?:قاعدة|قاعده)\s*(?:جديده\s*)?[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
     m_edit = _re.match(r"^(?:عدل|غيّر|غير|حدث)\s+(?:القاعدة|القاعده)\s+(.+?)\s+(?:وخليها|وتبقى|وبدلها بـ|لتبقى)\s*[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
     m_del = _re.match(r"^(?:احذف|امسح|شيل)\s+(?:القاعدة|القاعده)\s+(.+)$", s.strip(), _re.I | _re.S)
     # Record 49 (owner): change WHO a rule applies to by just saying it —
@@ -289,6 +289,19 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
     _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
     if _gate53:
         return {"command": "rules_chat", "channel": channel, "reply": _gate53}
+    # Record 57 (owner): TEXT self-edits need the self-edit password
+    # ONCE per login session. Voice channels keep the voiceprint gate
+    # above (untouched); only text writes are held here.
+    if (m_add or m_edit or m_del or m_aud) and voice_verified is None:
+        try:
+            from zimil.ops import selfedit_unlock as _se57
+            _se57key = _se57.key_of(session_key, user_id)
+            if _se57.has_password() and not _se57.is_unlocked(_se57key):
+                _se57.set_pending(_se57key, s)
+                return {"command": "rules_chat", "channel": channel,
+                        "reply": "🔐 أمر التعديل ده محتاج كلمة سر تعديل النفس الأول — اكتبها في خانة «كلمة سر التعديل» فوق في «أنا وزميل» (مرة واحدة بس في جلسة الدخول دي) وبعد كده هنفّذه فورًا."}
+        except Exception:
+            pass
     from zimil.web.rules_guard import RulesStore
 
     store = RulesStore(db_path)
@@ -1248,6 +1261,35 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("night_digest", f"تقرير الليل تعثّر: {str(exc)[:160]}")
 
+    # --- Record 57 (owner): monthly digest, comment audit, languages ---
+    if "التقرير الشهري" in text:
+        if not is_owner:
+            return _out("monthly_digest", "التقرير الشهري للمالك فقط.")
+        try:
+            from zimil.ops.monthly_digest import build_monthly_digest as _md57
+
+            return _out("monthly_digest", str(_md57().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("monthly_digest", f"التقرير الشهري تعثّر: {str(exc)[:160]}")
+
+    if "افحص التعليقات" in text or "فحص التعليقات" in text:
+        if not is_owner:
+            return _out("comment_audit", "فحص التعليقات للمالك فقط.")
+        try:
+            from zimil.ops.comment_audit import propose_cleanup as _ca57
+
+            return _out("comment_audit", str(_ca57().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("comment_audit", f"فحص التعليقات تعثّر: {str(exc)[:160]}")
+
+    if "اللغات المتاحة" in text or "لغات البرمجة عندك" in text or "كل اللغات" in text:
+        try:
+            from zimil.ops.lang_runner import available_languages as _al57
+
+            return _out("languages", str(_al57().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("languages", f"فحص اللغات تعثّر: {str(exc)[:160]}")
+
     if "اعمل تقرير الليل" in text or "جهّز تقرير الليل" in text:
         if not is_owner:
             return _out("night_digest_now", "تقرير الليل للمالك فقط.")
@@ -1321,6 +1363,7 @@ def handle_unified_command(
     user_id: str = "owner",
     is_owner: bool = False,
     voice_verified: bool | None = None,
+    session_key: str = "",
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
 
@@ -1340,7 +1383,8 @@ def handle_unified_command(
     # (chat / voice / live / Telegram owner) — sensitive spots stay in their
     # own places, everything else answers where the owner asks.
     _rc = _rules_chat_intent(s, db_path=db_path, channel=channel,
-                             is_owner=is_owner, voice_verified=voice_verified)
+                             is_owner=is_owner, voice_verified=voice_verified,
+                             session_key=session_key, user_id=user_id)
     if _rc is not None:
         return _rc
 

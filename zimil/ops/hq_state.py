@@ -124,6 +124,13 @@ def _ensure_daily(db_path: Path) -> dict[str, Any]:
     except Exception:
         done["animal_daily"] = False
     try:
+        from zimil.ops.monthly_digest import run_if_due as _mdue57
+
+        _mdue57()
+        done["monthly_digest"] = True
+    except Exception:
+        done["monthly_digest"] = False
+    try:
         from zimil.ops.night_digest import run_if_due as _digest56
 
         _digest56(Path(db_path))
@@ -332,6 +339,7 @@ def build_hq_state(db_path: Path, app_state: Any = None) -> dict[str, Any]:
         "browser_eye": browser_eye,
         "hygiene": hygiene,
         "night_digest": _safe55(lambda: __import__("zimil.ops.night_digest", fromlist=["status"]).status()),
+        "monthly_digest": _safe55(lambda: __import__("zimil.ops.monthly_digest", fromlist=["status"]).status()),
         "vault": _safe55(lambda: __import__("zimil.ops.attachment_vault", fromlist=["status"]).status()),
         "snapshots": _safe55(lambda: __import__("zimil.ops.ui_snapshots", fromlist=["status"]).status("zimil-ui")),
         "exams": _safe55(lambda: __import__("zimil.brain.blind_exams", fromlist=["exam_status"]).exam_status()),
