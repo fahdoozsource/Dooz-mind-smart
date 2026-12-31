@@ -1677,7 +1677,7 @@ def handle_unified_command(
             return {
                 "command": "owner_reset",
                 "channel": channel,
-                "reply": "إعادة تعيين وضع المالك متاحة للمالك فقط؛ والمالك ينفّذها من Termux.",
+                "reply": "إعادة تعيين وضع المالك متاحة للمالك فقط؛ المالك فقط ينفّذها من Termux.",
             }
         return {
             "command": "owner_reset",
