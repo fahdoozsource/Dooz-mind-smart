@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="/zimil-aurora-v3.css?v=3">
   <link rel="stylesheet" href="/zimil-aurora-pages-v3.css?v=3">
   <link rel="stylesheet" href="/zimil-design-v4.css?v=4">
+  <link rel="stylesheet" href="/hq-immersive.css?v=1">
 </head>
 <body>
 <header>
@@ -42,6 +43,13 @@
   <div class="pulse" id="pulse"><span class="chip">جارٍ الاتصال بالمقرّ…</span></div>
 </header>
 <main id="main" hidden>
+<section id="hq-immersive" aria-label="المقر الافتراضي ثلاثي الأبعاد">
+  <div class="hq3d-top"><div><div class="hq3d-kicker">ZIMIL / LIVING HQ</div><h2 class="hq3d-title">المقر الافتراضي — نظرة تفاعلية</h2><div class="hq3d-sub">مشهد تجريبي مستقل مرتبط ببطاقات الموظفين الظاهرة في المقر</div></div>
+  <div class="hq3d-actions"><button type="button" data-hq3d-zoom-in aria-label="تقريب">＋ تقريب</button><button type="button" data-hq3d-zoom-out aria-label="إبعاد">－ إبعاد</button><button type="button" data-hq3d-reset>إعادة ضبط</button></div></div>
+  <div class="hq3d-stage"><div class="hq3d-stars"></div><div class="hq3d-world"><div class="hq3d-floor"></div><div class="hq3d-zone ops">OPERATIONS</div><div class="hq3d-zone lab">RESEARCH LAB</div><div class="hq3d-zone studio">CREATIVE STUDIO</div><div class="hq3d-zone learn">LEARNING</div></div><div class="hq3d-detail" role="status" aria-live="polite"></div></div>
+  <div class="hq3d-foot"><span>نسخة أولية للمشهد ثلاثي الأبعاد — لا تغيّر صلاحيات أو بيانات النظام.</span><span>تعمل دون تحميل نماذج خارجية</span></div>
+</section>
+
   <section>
     <h2>المستخدمون</h2>
     <div style="overflow-x:auto"><table id="usersTbl">
@@ -267,5 +275,6 @@
   load();
 })();
 </script>
+<script src="/hq-immersive.js?v=1" defer></script>
 </body>
 </html>
