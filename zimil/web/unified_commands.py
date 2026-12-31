@@ -1785,7 +1785,7 @@ def handle_unified_command(
                 "• /arena — رتب الوكلاء والمكافأة والعقاب (للمالك فقط).\n"
                 "• /clean — معاينة وتنظيف الملفات القديمة بموافقتك (للمالك فقط).\n"
                 "• /trends [EG|SA|US|tech] — الترندات وما يبحث عنه الناس (بإشراف فتّاش).\n"
-                "• /wake <جملة> — اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط).\n"
+                "• /wake <جملة> — اختبار ذكاء النداء الصارم («بقولك يازميل» فقط).\n"
                 "• /ads <المنتج | المنصة | الهدف> — استوديو حملة إعلانية كاملة.\n"
                 "• /build <website|game|app|tool> | <الاسم> — بناء موقع/لعبة/تطبيق جاهز.\n"
                 "• /apk — رابط تنزيل وتحديث تطبيق ZiMiL للأندرويد دائماً.\n"
@@ -2030,7 +2030,7 @@ def handle_unified_command(
 
     if cmd == "/wake":
         if not arg:
-            return {"command": "wake", "channel": channel, "reply": "مثال: /wake بقولك يا زميل افتح الكاميرا\nأو جرّب: /wake بقولك يا زميل"}
+            return {"command": "wake", "channel": channel, "reply": "مثال: /wake بقولك يازميل افتح الكاميرا\nأو جرّب: /wake بقولك يازميل"}
         from zimil.voice.wake_intent import check_wake_intent
         w = check_wake_intent(arg, db_path=db_path, user_id=user_id)
         status = f"هيرد ({w['mode']}): {w['ack_reply']}" if w["should_reply"] else "هيفضل ساكت (مش موجه لـ ZiMiL)"
