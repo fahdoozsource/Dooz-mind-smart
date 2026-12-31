@@ -2965,12 +2965,16 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive-project-now":
-                # Full-project backup remains disabled until the encrypted
-                # workflow is approved and explicitly enabled by the owner.
-                if os.environ.get("DOOZ_ENABLE_PROJECT_BACKUP", "").strip() != "1":
-                    self._send_json({"ok": False, "error": "النسخة الكاملة المشفرة لم تُعتمد للتفعيل بعد."}, 423)
-                    return
-                # Record 61: upload a fresh full-project backup to
+                # The legacy endpoint must never reactivate the unencrypted archive.
+                self._send_json(
+                    {
+                        "ok": False,
+                        "disabled": True,
+                        "error": "النسخ الكامل القديم غير المشفر متوقف. لا يوجد مسار رفع حتى تنفيذ النسخة المشفرة ومراجعتها واعتمادها.",
+                    },
+                    423,
+                )
+                return
                 # Drive now (background thread; HQ button). Owner only.
                 if not self._resolve_actor().get("is_owner"):
                     self._send_json({"ok": False, "error": "نسخ المشروع الاحتياطي للمالك فقط."}, 403)
