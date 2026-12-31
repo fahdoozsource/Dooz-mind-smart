@@ -182,9 +182,13 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
                 # assistant-name choice. Dismiss it in the screenshot harness
                 # so the captured image represents the usable chat workspace.
                 name_choice = page.locator("#zimil-name-main")
-                if name_choice.count() and name_choice.is_visible():
+                try:
+                    name_choice.wait_for(state="visible", timeout=3000)
                     name_choice.click(timeout=2000)
-                    page.wait_for_timeout(350)
+                    page.wait_for_timeout(500)
+                except Exception:
+                    # Some authenticated/returning sessions have no name prompt.
+                    pass
                 shot = out / f"zimil-{w}w.png"
                 page.screenshot(path=str(shot), full_page=True)
                 overflow = page.evaluate(OVERFLOW_JS)
