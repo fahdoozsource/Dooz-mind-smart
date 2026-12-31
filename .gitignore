@@ -58,4 +58,5 @@ keystore.b64.txt
 
 # Internal agent working memory — local only, never published (Record 63)
 CONTINUITY.md
-
+*.agekey
+*.age
