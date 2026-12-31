@@ -40,6 +40,16 @@ class TestOwnerResetCli(unittest.TestCase):
         self.assertIsNotNone(self.store.authenticate("fahdoooz", "new-owner-pass-456"))
         self.assertEqual(len(self.store.list_users()), 2)
 
+    def test_phrase_change_is_local_and_revokes_sessions(self):
+        from scripts.owner_reset_cli import set_owner_phrase
+
+        result = set_owner_phrase(self.db, "new-owner-phrase-456")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["username"], "fahdoooz")
+        self.assertTrue(self.store.verify_owner_passphrase("new-owner-phrase-456"))
+        self.assertFalse(self.store.verify_owner_passphrase("owner-phrase-123"))
+        self.assertIsNone(self.store.get_session_user(self.old_session))
+
     def test_mode_reset_keeps_password_and_owner_account(self):
         from scripts.owner_reset_cli import reset_owner_mode
 
