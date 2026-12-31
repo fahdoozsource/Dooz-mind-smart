@@ -257,8 +257,8 @@ class TestWiringAndSweep36(unittest.TestCase):
         app = Path("ui/app.js").read_text(encoding="utf-8")
         self.assertIn("auth-phrase-input').value.trim()", app)
         self.assertNotIn("owner-phrase-input", app)
-        self.assertIn("dooz owner phrase", idx)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
+        self.assertIn("dooz owner phrase", idx)
         self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)
         self.assertIn("6 أحرف على الأقل", idx)
 
