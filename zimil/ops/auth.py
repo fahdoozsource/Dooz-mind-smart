@@ -833,24 +833,22 @@ class AuthStore:
         self._binding_set("phrase_hash", hash_password(p))
         return True
 
-    def set_owner_passphrase_checked(self, owner_id: str, current_password: str, phrase: str) -> dict[str, Any]:
-        """Set the recognition phrase after verifying the owner's current password."""
-        with _AUTH_LOCK:
-            row = None
-            with contextlib.closing(_connect(self.db_path)) as conn:
-                row = conn.execute(
-                    "SELECT id, password_hash FROM auth_users WHERE id = ? AND role = 'owner'",
-                    (owner_id,),
-                ).fetchone()
-            if not row:
-                raise PermissionError("حساب المالك غير موجود.")
-            if not verify_password(str(current_password or ""), row["password_hash"]):
-                raise PermissionError("كلمة المرور الحالية غير صحيحة.")
+    def set_owner_passphrase_local(self, phrase: str) -> dict[str, Any]:
+        """Set the owner's recognition phrase from the trusted local Termux console."""
         p = _normalize_passphrase(phrase)
         if len(p) < 6:
             raise ValueError("كلمة التعرف قصيرة جداً — ٦ أحرف على الأقل.")
-        self._binding_set("phrase_hash", hash_password(p))
-        return {"ok": True}
+        phrase_hash = hash_password(p)
+        owner = self.get_owner()
+        if not owner:
+            raise LookupError("لا يوجد حساب مالك لإعداد كلمة التعرف.")
+        self._binding_set("phrase_hash", phrase_hash)
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (str(owner["id"]),))
+                conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
+                conn.commit()
+        return {"ok": True, "username": str(owner["username"])}
 
     def verify_owner_passphrase(self, phrase: str) -> bool:
         stored = self._binding_get("phrase_hash")
