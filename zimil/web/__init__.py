@@ -1,1 +1,1 @@
-"""zimil.web — see zimil/STRUCTURE.md (Record 32h restructure)."""
+"""zimil.web — canonical zimil.* layout (Record 32h restructure; root files are compat shims)."""

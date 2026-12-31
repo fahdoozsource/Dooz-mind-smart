@@ -9,9 +9,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import backup
-from auth import AuthStore, hash_password, verify_password
-from router_memory import MemoryStore
+import zimil.ops.backup as backup
+from zimil.ops.auth import AuthStore, hash_password, verify_password
+from zimil.memory.router_memory import MemoryStore
 
 
 class _FakeHttpResp:
@@ -119,7 +119,7 @@ class TestAuthAndBackup(unittest.TestCase):
         with mock.patch.dict("os.environ", env, clear=False):
             self.assertTrue(backup.drive_status()["configured"])
             with mock.patch(
-                "backup.urllib.request.urlopen",
+                "zimil.ops.backup.urllib.request.urlopen",
                 side_effect=[
                     # Record 36: upload first lists Drive (to stamp the next
                     # version number), which takes its own token+list calls.
@@ -136,7 +136,7 @@ class TestAuthAndBackup(unittest.TestCase):
                 self.assertEqual(up["version"], 5)
 
             with mock.patch(
-                "backup.urllib.request.urlopen",
+                "zimil.ops.backup.urllib.request.urlopen",
                 side_effect=[
                     _FakeHttpResp({"access_token": "acc_1"}),
                     _FakeHttpResp({"files": [{"id": "file_12345678", "name": "dooz-memory-test.json", "size": 321}]}),
@@ -148,7 +148,7 @@ class TestAuthAndBackup(unittest.TestCase):
             exported = json.dumps(self.memory.export_memory()).encode("utf-8")
             self.memory.delete_lesson(self.memory.list_lessons(5)[0]["id"])
             with mock.patch(
-                "backup.urllib.request.urlopen",
+                "zimil.ops.backup.urllib.request.urlopen",
                 side_effect=[
                     _FakeHttpResp({"access_token": "acc_1"}),
                     _FakeHttpResp(exported),
@@ -169,7 +169,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
 
     def test_passphrase_binding_and_reset_lifecycle(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            store = AuthStore(Path(td) / "auth.sqlite3")
+            store = AuthStore(Path(td) / "zimil.ops.auth.sqlite3")
             self.assertFalse(store.set_owner_passphrase("abc"))
             self.assertTrue(store.set_owner_passphrase("salam2026"))
             self.assertTrue(store.has_owner_passphrase())
@@ -196,7 +196,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
         import urllib.error
         import urllib.request
 
-        from auth import SESSION_COOKIE_NAME
+        from zimil.ops.auth import SESSION_COOKIE_NAME
         from web_app import create_server
 
         with tempfile.TemporaryDirectory() as td:
@@ -265,7 +265,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
                 thread.join(timeout=5)
 
     def test_owner_chat_reset_and_recreate_commands(self) -> None:
-        from unified_commands import handle_unified_command
+        from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
@@ -348,7 +348,7 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
         self.assertIsNotNone(self.auth.authenticate("newuser", "member-pass-2"))
 
     def test_store_purges_wipe_chats_and_profile(self) -> None:
-        from router_memory import ChatStore
+        from zimil.memory.router_memory import ChatStore
 
         user = self.auth.create_user("member1", "member-pass-1")
         self.memory.upsert_profile_fact(user["id"], "style", "tone", "هادي", source="test")

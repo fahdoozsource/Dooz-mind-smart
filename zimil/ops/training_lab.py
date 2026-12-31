@@ -36,6 +36,7 @@ _PROGRESS_FILE = DATA_DIR / "training_progress.json"
 _CERTIFIED_FILE = DATA_DIR / "certified_skills.json"
 _LAST_REPORT_FILE = DATA_DIR / "training_last_report.json"
 _SCHEDULE_FILE = DATA_DIR / "training_schedule.json"
+_RARE_FILE = DATA_DIR / "rare_findings.json"
 
 
 def _read_json(path: Path, default: Any) -> Any:
@@ -133,6 +134,36 @@ def save_last_report(report: dict[str, Any]) -> None:
 def load_last_report() -> dict[str, Any] | None:
     data = _read_json(_LAST_REPORT_FILE, None)
     return data if isinstance(data, dict) else None
+
+
+def flag_rare_finding(title_ar: str, *, why_rare_ar: str = "", source_url: str = "") -> dict[str, Any]:
+    """Record 48 (owner): when training/research hits a rare, important,
+    non-public finding (login-gated / niche source), flag it for the owner
+    WITH an explanation — never silently swallowed, never treated as
+    public knowledge for everyone."""
+    now = time.time()
+    item = {"title_ar": str(title_ar or "")[:200], "why_rare_ar": str(why_rare_ar or "")[:400],
+            "source_url": str(source_url or "")[:300], "at": now,
+            "explained_to_owner": True}
+    try:
+        data = _read_json(_RARE_FILE, {}) or {}
+        items = data.get("findings") if isinstance(data, dict) else []
+        if not isinstance(items, list):
+            items = []
+        items.append(item)
+        _write_json(_RARE_FILE, {"findings": items[-100:]})
+    except Exception:
+        pass
+    return item
+
+
+def list_rare_findings(limit: int = 20) -> list[dict[str, Any]]:
+    try:
+        data = _read_json(_RARE_FILE, {}) or {}
+        items = data.get("findings") if isinstance(data, dict) else []
+        return list(reversed(items if isinstance(items, list) else []))[:max(1, int(limit))]
+    except Exception:
+        return []
 
 
 def load_schedule() -> dict[str, Any]:
@@ -233,10 +264,84 @@ CURATED_SOURCES: list[dict[str, str]] = [
     {"name": "PortSwigger Web Security Academy", "url": "https://portswigger.net/web-security", "skill": "security", "access": "account", "note": "معامل أمان ويب مجانية — الدخول بحساب"},
     {"name": "OWASP Testing Guide", "url": "https://owasp.org/www-project-web-security-testing-guide/", "skill": "security", "access": "public", "note": "منهجية اختبار أمان الويب الرسمية"},
     {"name": "picoCTF Practice", "url": "https://picoctf.org", "skill": "security", "access": "account", "note": "تحديات CTF تعليمية — الدخول بحساب"},
+    {"name": "OverTheWire Wargames", "url": "https://overthewire.org/wargames/", "skill": "security", "access": "public", "note": "معامل اختراق أخلاقي تعليمية مفتوحة (Bandit وغيرها) — تدريب قانوني على أهداف تعليمية مخصصة"},
     # general knowledge
     {"name": "Khan Academy", "url": "https://www.khanacademy.org", "skill": "general", "access": "public", "note": "دروس واختبارات في العلوم والرياضيات والمعرفة العامة"},
     {"name": "Wikipedia Reference Desk", "url": "https://en.wikipedia.org/wiki/Wikipedia:Reference_desk", "skill": "general", "access": "public", "note": "أسئلة معرفة عامة موثّقة بمصادر"},
+    {"name": "Britannica Kids", "url": "https://kids.britannica.com", "skill": "general", "access": "public", "note": "معرفة عامة وتاريخ وجغرافيا للأطفال بأسلوب سهل"},
+    # Record 45 (owner): the daily 10 must cover EVERY topic, not one subject.
+    # math / science / languages / arabic join programming+security+general.
+    {"name": "Math is Fun", "url": "https://www.mathsisfun.com/", "skill": "math", "access": "public", "note": "تمارين رياضيات مجانية بأسلوب سهل لكل المستويات"},
+    {"name": "CK-12 Practice", "url": "https://www.ck12.org/student/", "skill": "science", "access": "public", "note": "دروس واختبارات علوم مجانية (فيزياء وكيمياء وأحياء)"},
+    {"name": "Science Kids Quizzes", "url": "https://www.sciencekids.co.nz/quizzes.html", "skill": "science", "access": "public", "note": "اختبارات علوم سريعة ومبهجة"},
+    {"name": "BBC Learning English", "url": "https://www.bbc.co.uk/learningenglish", "skill": "languages", "access": "public", "note": "دروس إنجليزي مجانية من BBC"},
+    {"name": "Wikibooks Arabic", "url": "https://en.wikibooks.org/wiki/Arabic", "skill": "arabic", "access": "public", "note": "تعلم العربية وقواعدها ونصوصها"},
 ]
+
+
+def all_topics() -> list[str]:
+    """Every training topic ZiMiL covers (Record 45: ALL of them, always)."""
+    seen: list[str] = []
+    for src in CURATED_SOURCES:
+        if src["skill"] not in seen:
+            seen.append(src["skill"])
+    return seen
+
+
+def mixed_topic_order(day_offset: int | None = None) -> list[dict[str, str]]:
+    """Round-robin the sources across ALL topics so the daily 10 cover
+    every subject first (one per topic), then seconds — rotated by the
+    day so different sources lead on different days. Never one subject."""
+    import datetime as _dt
+
+    if day_offset is None:
+        day_offset = _dt.date.today().timetuple().tm_yday
+    by_skill: dict[str, list[dict[str, str]]] = {}
+    for src in CURATED_SOURCES:
+        by_skill.setdefault(src["skill"], []).append(src)
+    skills = list(by_skill.keys())
+    if not skills:
+        return []
+    start = day_offset % len(skills)
+    skills = skills[start:] + skills[:start]
+    ordered: list[dict[str, str]] = []
+    depth = 0
+    while len(ordered) < len(CURATED_SOURCES):
+        progressed = False
+        for sk in skills:
+            pool = by_skill[sk]
+            if depth < len(pool):
+                ordered.append(pool[depth])
+                progressed = True
+        depth += 1
+        if not progressed:
+            break
+    return ordered
+
+
+def self_evaluation(final_score: float, audit: dict[str, Any] | None) -> dict[str, Any]:
+    """Record 45: ZiMiL grades HIMSELF after every training — strong /
+    medium / weak approval — from the score AND the five-round audit."""
+    score = float(final_score or 0)
+    audit_mean = 0.0
+    if isinstance(audit, dict):
+        vals = [audit.get("accuracy_pct"), audit.get("overall_pct"), audit.get("mean_pct")]
+        for v in vals:
+            try:
+                if v is not None:
+                    audit_mean = float(v)
+                    break
+            except (TypeError, ValueError):
+                continue
+    if score >= 85 and (not audit_mean or audit_mean >= 70):
+        grade, ar = "strong", "✅ قوي — اعتماد قوي: شغل نضيف ومتقن"
+    elif score >= 60:
+        grade, ar = "medium", "👍 متوسط — اعتماد متوسط: كويس بس فيه تحسين ممكن"
+    else:
+        grade, ar = "weak", "⚠️ ضعيف — اعتماد ضعيف: محتاج إعادة وتدريب تاني على نفس النقط"
+    return {"grade": grade, "grade_ar": ar, "score": round(score, 1),
+            "audit_mean": round(audit_mean, 1) if audit_mean else None,
+            "report_line_ar": f"تقييم زميل لنفسه: الدرجة {round(score,1)}% — {ar}."}
 
 _FETCH_TIMEOUT_S = 15
 _FETCH_MAX_BYTES = 400_000
@@ -604,6 +709,42 @@ def run_training(
         + (f"\n🔎 راجعت المصدر المنسوخ على الأسئلة الصعبة الباقية: لقيت مادة داعمة لـ {_research_found} منها، وباقيها هتفضل في قائمة الضعف للجلسات الجاية لحد ما تتقن."
            if _research_found else "")
     )
+    # Record 45 (owner): a COMPLETE, SIMPLE detailed report after every
+    # training — the problems met, the solutions, and HOW/by what method
+    # each was solved — plus ZiMiL's own grade (strong/medium/weak).
+    _missed_detail = [a for a in last_answers if not a.get("correct")]
+    _problem_lines = []
+    for _a in _missed_detail[:12]:
+        _problem_lines.append(f"• س{_a.get('n')}: {_a.get('question')} — إجابتي كانت: {_a.get('answer') or '(بلا إجابة)'}")
+    _solutions = []
+    if _missed_detail:
+        _solutions.append(f"الأسئلة اللي غلطت فيها ({len(_missed_detail)}) اتسجلت في قائمة الضعف عندي وهتتذاكر الأول في الجلسة الجاية (تكرار متباعد) لحد ما تتقن — ما بنساش الغلطة.")
+        if _research_found:
+            _solutions.append(f"راجعت المصدر نفسه تاني على الأسئلة الصعبة ولقيت مادة داعمة لـ {_research_found} سؤال — دي خريطة المذاكرة الجاية.")
+    else:
+        _solutions.append("ما فيش أخطاء باقية — كل الأسئلة اتحلت صح في الجولات.")
+    _rounds_text = " ← ".join("جولة %s = %s%%" % (r.get("round"), r.get("score")) for r in rounds)
+    detailed_ar = (
+        "\n\n📋 التقرير المفصّل (ببساطة ومن الأول):\n"
+        f"١) إيه اللي حصل بالظبط: فتحت مصدر «{source_name}» ({source_url})، نسخت الامتحان الأول في صندوقي الرملي المحلي، "
+        f"واستخرجت {len(questions)} سؤال (منهم {len(covered)} ليهم مفتاح إجابات من الصفحة نفسها). بدأت بالأسئلة الأصعب الأول، "
+        f"وحلّيت في {len(rounds)} جولة: {_rounds_text}.\n"
+        "٢) المشاكل اللي قابلتها:\n"
+        + ("\n".join(_problem_lines) if _problem_lines else "• ما قابلتنيش مشاكل — كل الأسئلة اتحلت صح.")
+        + (f"\n• ملحوظة صدق: فيه {max(0, len(questions) - len(covered))} سؤال ملهمش مفتاح إجابات في الصفحة، فما حسبتهمش صح أبدًا — الدرجة محسوبة على السؤال كله." if len(covered) < len(questions) else "")
+        + "\n٣) الحلول — اتحلت إزاي:\n"
+        + "\n".join(f"• {s}" for s in _solutions)
+        + "\n٤) الطريقة اللي اشتغلت بيها (خطوة خطوة):\n"
+        "• نسخ الامتحان في الصندوق الرملي أولًا (مش على المنصة الأصلية) — أمان كامل.\n"
+        "• ترتيب الأسئلة من الأصعب للأسهل + مراجعة نقاط الضعف القديمة الأول.\n"
+        f"• حل بلا اتصال بالإنترنت من النص المنسوخ نفسه، وتصحيح بمقياس واضح: {basis}.\n"
+        "• الأسئلة الصح اتقفلت (ما بتتكررش)، والغلط اتعاد في الجولة اللي بعدها لحد الهدف أو نهاية الجولات.\n"
+        "• فحص خماسي (five-round audit) على التقرير كله قبل ما يطلعلك — زي ما اتفقنا دايمًا.\n"
+        "٥) الحالة دلوقتي واللي جاي:\n"
+        + (f"• الدرجة النهائية {final_score}% والمستوى «{level}» — وهدف {target}% {'اتحقق ✅' if reached else 'لسه ما اتحققش، وهكمّل عليه الجلسة الجاية'}.\n")
+        + ("• 🏅 دي مهارة معتمدة داخلة المكتبة الدائمة بتأكيد سباعي.\n" if certified_now else "")
+    )
+    report_ar = report_ar + detailed_ar
     audit = five_round_audit(
         "training-report",
         f"تدريب ذاتي: {skill} من {source_name}",
@@ -612,6 +753,20 @@ def run_training(
         ),
         sources=source_url,
     )
+    _self_eval = self_evaluation(final_score, audit)
+    report_ar = report_ar + "\n🎓 " + _self_eval["report_line_ar"]
+    # Record 48 (owner): rare/non-public findings get flagged + explained.
+    _rare_finding = None
+    _src_entry = next((x for x in CURATED_SOURCES if x.get("url") == source_url), None)
+    if _src_entry and str(_src_entry.get("access") or "public") != "public":
+        _why = (f"المصدر «{source_name}» مش متاح للعامة — محتاج حساب/دخول ({_src_entry.get('access')})، "
+                f"فاللي اتعلمته منه معلومة قيّمة مش منتشرة ومش أي حد يوصلها بسهولة. "
+                f"شرح المصدر نفسه: {_src_entry.get('note') or ''}")
+        _rare_finding = flag_rare_finding(
+            f"تدريب {skill} من مصدر محدود الوصول: {source_name}",
+            why_rare_ar=_why, source_url=source_url)
+        report_ar += (f"\n💎 معلومة نادرة: {_why} سجّلتها لك في قايمة الاكتشافات النادرة "
+                      "وهفضل أشرحهالك كل مرة تظهر — مش هتتعمم على العوام من غير إذنك.")
     report = {
         "ok": True,
         "skill": skill,
@@ -632,6 +787,9 @@ def run_training(
         "score_basis": basis,
         "answers": last_answers,
         "five_rounds": audit,
+        "self_evaluation": _self_eval,
+        "detailed_report_ar": detailed_ar,
+        "rare_finding": _rare_finding,
         "report_ar": report_ar,
     }
     # Record 42: persist progress (weak items for spaced repetition, best
@@ -652,3 +810,178 @@ def list_sources(skill: str | None = None) -> list[dict[str, str]]:
     if not skill:
         return [dict(s) for s in CURATED_SOURCES]
     return [dict(s) for s in CURATED_SOURCES if s["skill"] == str(skill).strip().lower()]
+
+
+# ---------------------------------------------------------------------------
+# Record 44 (owner strict training flow): ZiMiL goes out HIMSELF every day,
+# finds exams/tests/questions (up to DAILY_CANDIDATE_CAP=10), and BEFORE
+# solving anything he (1) explains the exam to the owner IN FULL DETAIL,
+# and (2) WAITS for the owner's approval. Only on «موافق» does he solve —
+# immediately, in his sandbox, hardest first (Record 43). The nightly
+# program the owner already approved keeps its standing approval; NEW
+# sources outside it always go through this per-exam gate.
+# ---------------------------------------------------------------------------
+DAILY_CANDIDATE_CAP = 10
+_CANDIDATES_FILE = DATA_DIR / "training_candidates.json"
+
+
+def _candidates_path() -> Path:
+    return _CANDIDATES_FILE
+
+
+def _load_candidates() -> dict[str, Any]:
+    try:
+        data = json.loads(_candidates_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_candidates(data: dict[str, Any]) -> None:
+    try:
+        _write_json(_candidates_path(), data)
+    except Exception:
+        pass
+
+
+def explain_candidate(cand: dict[str, Any]) -> str:
+    """The full-detail explanation the owner gets BEFORE deciding."""
+    hardest = cand.get("hardest_sample") or ""
+    return "\n".join([
+        f"📋 الامتحان/المصدر: {cand.get('name') or cand.get('source_name') or '—'}",
+        f"🔗 الرابط: {cand.get('url') or ''}",
+        f"🎯 المجال: {cand.get('skill') or '—'} — {cand.get('note') or ''}",
+        f"❓ عدد الأسئلة الواضحة اللي لقيتها: {cand.get('question_count') if cand.get('question_count') is not None else 'مش معروف قبل الفتح'}",
+        (f"🧗 أصعب سؤال نموذجي (هنبدأ بيه): {hardest[:240]}" if hardest else
+         "🧗 الأصعب أولاً: لما أفتحه هبدأ بأصعب سؤال فيه قبل السهل."),
+        f"🔐 الوصول: {cand.get('access') or 'عام'}"
+        + (" — محتاج حساب، فالحل هيكون من النسخة المنسوخة محليًا من غير دخول." if (cand.get('access') or '') == 'account' else ""),
+        "⏳ مستني موافقتك: دوس «موافق — حلّه» وأنا أبدأ فورًا في صندوقي الرملي، "
+        "وبعد ما أخلص أفهملك النتيجة بالتفصيل.",
+    ])
+
+
+def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
+               budget: int = DAILY_CANDIDATE_CAP) -> dict[str, Any]:
+    """Build today's candidate list (≤10): every curated source becomes a
+    named candidate with an honest pre-open summary; each is explained
+    and parked as PENDING_APPROVAL — nothing is solved here yet."""
+    today = time.strftime("%Y-%m-%d")
+    store = _load_candidates()
+    days = store.get("days") or {}
+    if today in days and days[today].get("candidates"):
+        return {"ok": True, "date": today, "candidates": days[today]["candidates"],
+                "cap": DAILY_CANDIDATE_CAP}
+    fetch = fetch_fn or fetch_page
+    cands: list[dict[str, Any]] = []
+    # Record 45: ALL topics every day — round-robin across every subject,
+    # never one specific topic only.
+    ordered_sources = mixed_topic_order()
+    for src in ordered_sources[:max(1, int(budget or DAILY_CANDIDATE_CAP))]:
+        cand = dict(src)
+        cand["id"] = f"{today}-{src['skill']}-{src['name']}"[:90]
+        cand["status"] = "pending_approval"
+        cand["question_count"] = None
+        cand["hardest_sample"] = ""
+        cand["fetched_ok"] = False
+        try:
+            text = fetch(src["url"])
+            qs = extract_questions(str(text or "")[:200_000], limit=10)
+            cand["fetched_ok"] = True
+            cand["question_count"] = len(qs)
+            if qs:
+                hardest = max(qs, key=lambda q: difficulty_of(q.get("question") or "", q.get("choices") or []))
+                cand["hardest_sample"] = str(hardest.get("question") or "")[:240]
+        except Exception:
+            pass  # honest: explanation will say it could not be opened yet
+        cand["explain_ar"] = explain_candidate(cand)
+        cands.append(cand)
+    # top up to the daily 10 with the weakest-skill repeat candidate
+    if len(cands) < DAILY_CANDIDATE_CAP and CURATED_SOURCES:
+        skills = tuple(all_topics())
+        scores = {}
+        for sk in skills:
+            w = weak_questions_for(sk)
+            scores[sk] = len(w)
+        weakest = max(skills, key=lambda s: scores[s])
+        src = next((s for s in CURATED_SOURCES if s["skill"] == weakest), CURATED_SOURCES[0])
+        extra = dict(src)
+        extra["id"] = f"{today}-{weakest}-weak-repeat"
+        extra["status"] = "pending_approval"
+        extra["note"] = f"جولة إعادة على أضعف نقطة ({weakest}) — تكرار متباعد ({scores[weakest]} سؤال ضعيف محفوظ)"
+        extra["question_count"] = None
+        extra["hardest_sample"] = ""
+        extra["fetched_ok"] = False
+        extra["explain_ar"] = explain_candidate(extra)
+        cands.append(extra)
+    cands = cands[:DAILY_CANDIDATE_CAP]
+    days[today] = {"candidates": cands}
+    store["days"] = days
+    _save_candidates(store)
+    return {"ok": True, "date": today, "candidates": cands, "cap": DAILY_CANDIDATE_CAP,
+            "topics_covered": sorted({str(c.get("skill") or "") for c in cands}),
+            "all_topics": all_topics()}
+
+
+def _find_candidate(cid: str) -> tuple[dict[str, Any] | None, str | None]:
+    store = _load_candidates()
+    days = store.get("days") or {}
+    for day, bundle in days.items():
+        for cand in (bundle or {}).get("candidates") or []:
+            if cand.get("id") == cid:
+                return cand, day
+    return None, None
+
+
+def approve_candidate(cid: str, *, approve: bool = True) -> dict[str, Any]:
+    cand, _day = _find_candidate(str(cid or ""))
+    if cand is None:
+        return {"ok": False, "error_ar": "الامتحان ده مش موجود في خطة النهاردة."}
+    cand["status"] = "approved" if approve else "rejected"
+    store = _load_candidates()
+    for bundle in (store.get("days") or {}).values():
+        for c in (bundle or {}).get("candidates") or []:
+            if c.get("id") == cand["id"]:
+                c["status"] = cand["status"]
+    _save_candidates(store)
+    if approve:
+        return {"ok": True, "candidate": cand,
+                "report_ar": f"✅ تمام يا دووز، موافقتك وصلت. هبدأ فورًا في «{cand.get('name')}» — الأول أشرحلك اللي هلاقيه، وبعدين أحل الأصعب الأول في صندوقي. خلصت هبعتلك التقرير كامل."}
+    return {"ok": True, "candidate": cand,
+            "report_ar": f"تمام، سيبت «{cand.get('name')}» من غير حل زي ما طلبت."}
+
+
+def solve_candidate(cid: str, *, solver: Callable[[str, list[str], int], str] | None = None,
+                    fetch_fn: Callable[[str], str] | None = None,
+                    max_rounds: int = 2) -> dict[str, Any]:
+    """Solve ONLY after the owner's approval (the Record-44 gate)."""
+    cand, _day = _find_candidate(str(cid or ""))
+    if cand is None:
+        return {"ok": False, "error_ar": "الامتحان ده مش موجود في خطة النهاردة."}
+    if cand.get("status") != "approved":
+        return {"ok": False, "stage": "needs_approval", "candidate": cand,
+                "error_ar": f"لسه مستني موافقتك على «{cand.get('name')}» قبل الحل.",
+                "explain_ar": cand.get("explain_ar") or explain_candidate(cand)}
+    rep = run_training(skill=str(cand.get("skill") or "general"),
+                       url=str(cand.get("url") or "") or None,
+                       auto_search=False, solver=solver, fetch_fn=fetch_fn,
+                       max_rounds=max_rounds, limit=10)
+    cand["status"] = "solved" if rep.get("ok") else "failed"
+    cand["result_score"] = rep.get("final_score")
+    store = _load_candidates()
+    for bundle in (store.get("days") or {}).values():
+        for c in (bundle or {}).get("candidates") or []:
+            if c.get("id") == cand["id"]:
+                c["status"] = cand["status"]
+                c["result_score"] = cand["result_score"]
+    _save_candidates(store)
+    try:
+        from zimil.ops.named_index import register as _idx_register
+
+        _idx_register("exam", str(cand.get("name") or cand["id"]),
+                      title_ar=str(cand.get("name") or cand["id"]),
+                      location=str(cand.get("url") or ""),
+                      summary_ar=f"تدريب بموافقة المالك — النتيجة: {cand['result_score']}")
+    except Exception:
+        pass
+    return {"ok": bool(rep.get("ok")), "report": rep, "candidate": cand}

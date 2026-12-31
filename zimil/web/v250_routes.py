@@ -50,7 +50,7 @@ from zimil.memory.sync_reminders import (
 from zimil.web.v260_routes import handle_v260_get, handle_v260_post
 
 
-def handle_v250_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
+def handle_v250_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool, session_key: str = "") -> bool:
     db_path = app_state.memory.db_path
 
     if path == "/api/decision/matrix":
@@ -121,13 +121,13 @@ def handle_v250_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json({"ok": True, **get_provider_health_report(db_path)})
         return True
 
-    if handle_v260_get(handler, app_state, path, query, uid, is_owner):
+    if handle_v260_get(handler, app_state, path, query, uid, is_owner, session_key=session_key):
         return True
 
     return False
 
 
-def handle_v250_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool) -> bool:
+def handle_v250_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool, session_key: str = "") -> bool:
     db_path = app_state.memory.db_path
 
     if path == "/api/decision/matrix":
@@ -276,13 +276,13 @@ def handle_v250_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             handler._send_json({"ok": False, "error": f"تعذر التلخيص: {exc}"}, 400)
         return True
 
-    if handle_v260_post(handler, app_state, path, body, uid, is_owner):
+    if handle_v260_post(handler, app_state, path, body, uid, is_owner, session_key=session_key):
         return True
 
     return False
 
 
-def handle_v250_delete(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
+def handle_v250_delete(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool, session_key: str = "") -> bool:
     db_path = app_state.memory.db_path
     if path == "/api/decision/matrix":
         if not is_owner:

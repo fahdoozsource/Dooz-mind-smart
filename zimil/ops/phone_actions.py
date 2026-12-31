@@ -12,6 +12,7 @@ Honest Android/Termux boundary:
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 import shutil
 import sqlite3
@@ -63,6 +64,25 @@ PERMISSION_SCOPES: dict[str, dict[str, Any]] = {
         "binary": "termux-clipboard-set",
         "setup_cmd": "pkg install termux-api",
         "why": "نسخ النصوص أو قراءتها بأمرك لتوفير وقتك.",
+    },
+    # Record 46 (owner): find HIS OWN device (where ZiMiL himself is
+    # installed and permission was granted by that device's holder) —
+    # the lawful "my phone was stolen/lost" case, on his own hardware.
+    # Record 48 (owner): hands-free device control (camera / settings /
+    # sound screens / torch) — one-time grant on THIS device by its holder.
+    "device_control": {
+        "label": "التحكم في إعدادات الجهاز والكاميرا بأوامر صوتية",
+        "default": "ask",
+        "binary": "am",
+        "setup_cmd": "بيشتغل بمثبّت Termux الأساسي (أمر am) — من غيره بيفتح الرابط/الإعدادات يدويًا",
+        "why": "فتح الكاميرا والإعدادات وشاشة الصوت والكشاف بأمرك الصوتي من أي مكان — بعد إذن مرة واحدة على الجهاز ده.",
+    },
+    "device_locator": {
+        "label": "تحديد مكان جهازي (اللي زميل مثبت عليه بإذن صاحبه)",
+        "default": "ask",
+        "binary": "termux-location",
+        "setup_cmd": "pkg install termux-api",
+        "why": "معرفة مكان الجهاز اللي زميل شغال عليه عند فقدانه/سرقته — على أجهزتك إنت بس وبإذن مسبق مرة واحدة.",
     },
 }
 
@@ -269,6 +289,41 @@ def delete_task(db_path: Path, owner_id: str, task_id: int) -> bool:
             return cur.rowcount > 0
 
 
+def locate_my_device(db_path: Path, owner_id: str = "owner", *,
+                     runner: Any = None) -> dict[str, Any]:
+    """Record 46: locate THIS device (ZiMiL runs here, holder granted the
+    device_locator permission once) — for the owner's own lost/stolen
+    phone case. Never reaches a device ZiMiL is not installed on."""
+    import shutil as _sh
+    import subprocess as _sp
+
+    status = get_permission_status(db_path, owner_id, "device_locator")
+    if status != "granted":
+        return {"ok": False, "stage": "needs_permission",
+                "report_ar": ("الجهاز ده ما ادّاش إذن تحديد المكان لزميل بعد — من إعدادات "
+                              "الأذونات في زميل فعّل «تحديد مكان جهازي» مرة واحدة على الجهاز ده، "
+                              "وبعدها أقدر ألاقيهولك فورًا لو ضاع/اتسرق (على أجهزتك إنت بس).")}
+    binary = _sh.which("termux-location")
+    if not binary and runner is None:
+        return {"ok": False, "stage": "no_binary",
+                "report_ar": "أداة المكان (termux-location) مش موجودة على الجهاز — ثبّتها مرة واحدة بـ: pkg install termux-api"}
+    try:
+        run = runner or (lambda: _sp.run([binary, "-p", "network"], capture_output=True, text=True, timeout=30))
+        res = run()
+        payload = json.loads(str(getattr(res, "stdout", "") or "{}"))
+    except Exception as exc:
+        return {"ok": False, "stage": "failed",
+                "report_ar": f"ما قدرتش أحدد المكان دلوقتي ({type(exc).__name__}) — فعّل GPS/النت على الجهاز وحاول تاني."}
+    lat, lon = payload.get("latitude"), payload.get("longitude")
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        return {"ok": False, "stage": "no_fix",
+                "report_ar": "الجهاز ما رجّعش إحداثيات دلوقتي — جرّب تاني بعد ثواني أو من مكان مفتوح."}
+    return {"ok": True, "latitude": lat, "longitude": lon,
+            "accuracy_m": payload.get("accuracy"),
+            "maps_url": f"https://maps.google.com/?q={lat},{lon}",
+            "report_ar": f"📍 الجهاز هنا: خط عرض {lat}، خط طول {lon} — افتح الخريطة: https://maps.google.com/?q={lat},{lon}"}
+
+
 def _try_open_url(url: str) -> dict[str, Any]:
     if not url.startswith("https://"):
         return {"opened": False, "error": "مسموح بروابط https:// فقط للأمان."}
@@ -280,6 +335,32 @@ def _try_open_url(url: str) -> dict[str, Any]:
         return {"opened": True, "url": url}
     except Exception as exc:
         return {"opened": False, "url": url, "error": str(exc)[:120]}
+
+
+def _try_am_intent(action: str, *, data: str = "", dry_run: bool = False) -> dict[str, Any]:
+    """Record 48: fire an Android intent (camera/settings/sound screens)
+    via Termux's `am`. Honest fallback when `am` is unavailable."""
+    if dry_run:
+        return {"opened": False, "dry_run": True, "action": action}
+    am = shutil.which("am")
+    if not am:
+        return {"opened": False, "note": "أمر am مش متاح في البيئة دي — افتح الشاشة دي يدويًا من تليفونك."}
+    cmd = [am, "start", "-a", action]
+    if data:
+        cmd += ["-d", data]
+    try:
+        subprocess.run(cmd, timeout=8, check=False, capture_output=True)
+        return {"opened": True, "action": action}
+    except Exception as exc:
+        return {"opened": False, "error": str(exc)[:120]}
+
+
+def _sp_run(binary: str) -> bool:
+    try:
+        subprocess.run([binary, str(Path.home() / "zimil_cam.jpg")], timeout=20, check=False, capture_output=True)
+        return True
+    except Exception:
+        return False
 
 
 def _need_perm_reply(scope: str, action_preview: str) -> dict[str, Any]:
@@ -340,6 +421,30 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
         tasks = list_tasks(db_path, owner_id)
         return {"ok": True, "executed": True, "action": "list_tasks", "items": tasks, "message": f"عندك {len(tasks)} مهمة حالياً."}
 
+    # 4b) Record 48 (owner): platform searches by voice — YouTube /
+    # Facebook groups / TikTok — without touching the phone.
+    _platforms = [
+        (("يوتيوب", "youtube"), "يوتيوب",
+         lambda q: "https://www.youtube.com/results?search_query=" + urllib.parse.quote(q)),
+        (("فيسبوك", "فيس بوك", "facebook"), "فيسبوك (جروبات)",
+         lambda q: "https://www.facebook.com/search/groups/?q=" + urllib.parse.quote(q)),
+        (("تيك توك", "تيكتوك", "tiktok"), "تيك توك",
+         lambda q: "https://www.tiktok.com/search?q=" + urllib.parse.quote(q)),
+    ]
+    for _keys, _pname, _mk in _platforms:
+        if any(k in low for k in _keys) and any(k in low for k in ("دور", "ابحث", "سرش", "هات", "شوف", "اعرض", "عن")):
+            _q = re.sub(r".*?(?:عن|حول|بخصوص)\s+", "", raw, flags=re.I).strip()
+            _q = re.sub(r"^(?:افتح|شغل|دور|ابحث|سرش|هات|في|على)\s+", "", _q, flags=re.I).strip()
+            _q = re.sub(r"\s*(?:في|على)\s*(?:" + "|".join(_keys) + r")\s*$", "", _q, flags=re.I).strip()
+            if _q:
+                if get_permission_status(db_path, owner_id, "apps_browser") != "granted":
+                    return _need_perm_reply("apps_browser", f"البحث في {_pname} عن: {_q}")
+                _url = _mk(_q)
+                _opened = {"opened": False, "url": _url} if dry_run else _try_open_url(_url)
+                return {"ok": True, "executed": True, "action": "platform_search",
+                        "platform": _pname, "query": _q, "url": _url, "open_result": _opened,
+                        "message": f"🔎 بدوّر في {_pname} عن «{_q}» وفتحتهولك على الجهاز."}
+
     # 4) Web search on browser (one-time apps_browser permission!)
     m_ws = re.match(r"^(?:ابحث|دور|سرش|search)\s*(?:في\s*(?:جوجل|النت|المتصفح|google)|عن)?\s+(.+)$", raw, re.I)
     if m_ws:
@@ -350,7 +455,68 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
         opened = {"opened": False, "url": url} if dry_run else _try_open_url(url)
         return {"ok": True, "executed": True, "action": "web_search", "url": url, "open_result": opened, "message": f"🔎 جاهز للبحث عن «{q}»."}
 
-    # 5) Open app/site shortcut (one-time apps_browser permission!)
+    # 4c) Record 48: sound control by voice (silent / ringtone screens) —
+    # Android asks YOUR tap for the actual switch (notification policy);
+    # ZiMiL opens the exact screen and stays listening to guide you.
+    if any(k in low for k in ("صامت", "كتم", "اسكت التليفون", "سايلنت")) or \
+            any(k in low for k in ("غير النغمه", "غير النغمة", "شغل نغمه", "شغل نغمة", "نغمات")):
+        if get_permission_status(db_path, owner_id, "device_control") != "granted":
+            return _need_perm_reply("device_control", "فتح إعدادات الصوت للتحكم في النغمة/الصامت")
+        _res = _try_am_intent("android.settings.SOUND_SETTINGS", dry_run=dry_run)
+        _silent = any(k in low for k in ("صامت", "كتم", "سايلنت"))
+        return {"ok": True, "executed": True, "action": "sound_settings", "intent": _res,
+                "message": ("🔇 فتحتلك إعدادات الصوت على الجهاز — اختر «صامت» من هناك بلمسة واحدة (أندرويد بيطلب لمستك أنت في الاختيار ده)، وأنا أفضل سامعك لو احتاجت حاجة."
+                            if _silent else
+                            "🎵 فتحتلك شاشة النغمات — جرّب النغمات واحدة واحدة، ولو قلتلي «اللي بعدها» أو «دي» هفهمك أنت وصلت لفين؛ الاختيار النهائي بلمستك أنت لحماية جهازك.")}
+
+    # 4d) Record 48: camera / settings / torch by voice (holder's device,
+    # one-time device_control grant).
+    if any(k in low for k in ("افتح الكاميرا", "شغل الكاميرا", "الكاميرا")) and \
+            not any(k in low for k in ("ابحث", "دور")):
+        if get_permission_status(db_path, owner_id, "device_control") != "granted":
+            return _need_perm_reply("device_control", "فتح الكاميرا")
+        _res = _try_am_intent("android.media.action.IMAGE_CAPTURE", dry_run=dry_run)
+        return {"ok": True, "executed": True, "action": "open_camera", "intent": _res,
+                "message": "📷 فتحت الكاميرا على الجهاز — صوّر اللي عاوز توريني إياه وهشوفه وأحلله معاك."}
+    if any(k in low for k in ("خد صورة", "خود صورة", "صورني", "التقط صورة")):
+        if get_permission_status(db_path, owner_id, "device_control") != "granted":
+            return _need_perm_reply("device_control", "التقاط صورة")
+        _tcam = shutil.which("termux-camera-photo")
+        _res = ({"opened": True, "note": "التقطت صورة وحفظتها"} if (_tcam and not dry_run and _sp_run(_tcam)) else
+                _try_am_intent("android.media.action.IMAGE_CAPTURE", dry_run=dry_run))
+        return {"ok": True, "executed": True, "action": "take_photo", "intent": _res,
+                "message": "📸 تمام — خدت الصورة/فتحت الكاميرا. قولي بعدها «حلل الصورة» وأنا أبص عليها معاك."}
+    if any(k in low for k in ("افتح الإعدادات", "افتح الاعدادات", "إعدادات التليفون")):
+        if get_permission_status(db_path, owner_id, "device_control") != "granted":
+            return _need_perm_reply("device_control", "فتح إعدادات الجهاز")
+        _res = _try_am_intent("android.settings.SETTINGS", dry_run=dry_run)
+        return {"ok": True, "executed": True, "action": "open_settings", "intent": _res,
+                "message": "⚙️ فتحت إعدادات الجهاز — أنا سامعك، قولّي بتدور على إيه وأوجّهك خطوة بخطوة."}
+    if any(k in low for k in ("الكشاف", "الكشافه")):
+        if get_permission_status(db_path, owner_id, "device_control") != "granted":
+            return _need_perm_reply("device_control", "الكشاف")
+        _torch = shutil.which("termux-torch")
+        if _torch and not dry_run:
+            try:
+                subprocess.run([_torch, "on"], timeout=5, check=False, capture_output=True)
+                _res = {"opened": True}
+            except Exception as exc:
+                _res = {"opened": False, "error": str(exc)[:120]}
+        else:
+            _res = {"opened": False, "note": "أداة الكشاف (termux-torch من Termux:API) مش موجودة — ثبّت termux-api من متجر Termux."}
+        return {"ok": True, "executed": True, "action": "torch", "intent": _res,
+                "message": "🔦 شغّلت الكشاف. قول «اطفي الكشاف» وأنا أقفله."}
+    if "اطفي الكشاف" in low or "اطفى الكشاف" in low or "اقفل الكشاف" in low:
+        _torch = shutil.which("termux-torch")
+        if _torch and not dry_run:
+            try:
+                subprocess.run([_torch, "off"], timeout=5, check=False, capture_output=True)
+            except Exception:
+                pass
+        return {"ok": True, "executed": True, "action": "torch_off",
+                "message": "🔦 قفلت الكشاف."}
+
+
     if any(k in low for k in ("افتح", "شغل", "open ")):
         for keys, name, url in _APP_SHORTCUTS:
             if any(k in low for k in keys):

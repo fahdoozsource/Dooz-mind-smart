@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from zimil.core import config
+from zimil.core import config as config
 from zimil.core.audit5 import five_round_audit
 from zimil.core.privacy_firewall import args_contain_secret, scrub_outbound
 from zimil.core.router_text_utils import detect_user_correction
@@ -71,9 +71,9 @@ class TestRegistryGates39(unittest.TestCase):
         register_builtin_tools(reg)
         return reg
 
-    def test_tools_57_and_new_present(self):
+    def test_tools_62_and_new_present(self):  # 51: +agent_move  # 50: +project_preview
         reg = self._registry()
-        self.assertEqual(len(reg._tools), 57)
+        self.assertEqual(len(reg._tools), 62)  # 52: +humanlike/browser/review
         for name in ("knowledge_lookup", "router_admin", "sandbox_profiles", "sandbox_credential_request"):
             self.assertIn(name, reg._tools)
 
@@ -198,7 +198,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 27)
+        self.assertEqual(len(rules), 57)  # 56  # 55  # 54  # 52: +ask-first seed  # 50: +orthography seed  # 49: +learning seed
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")
@@ -275,7 +275,7 @@ class TestAgentsVoiceRouter39(unittest.TestCase):
     def test_roster_20_and_dispatch(self):
         from zimil.brain.agents import AGENT_ROSTER, assign_agents
 
-        self.assertEqual(len(AGENT_ROSTER), 20)
+        self.assertEqual(len(AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
         self.assertEqual(assign_agents("اعمل لعبة بمراحل وتحكم كويس")["specialist"]["id"], "gamedesigner")
         self.assertEqual(assign_agents("تقييم أداء الوكلاء ومساءلة المخطئ")["specialist"]["id"], "hrevaluator")
 
@@ -303,7 +303,7 @@ class TestWakeOnlyUi39(unittest.TestCase):
         idx = self._read("ui/index.html")
         self.assertNotIn('id="btn-live-voice-open"', idx)
         self.assertIn("كلمني", idx)
-        self.assertIn("رد يا زميل", idx)
+        self.assertIn("بقولك يا زميل", idx)
 
     def test_verdict_panel_and_urgent_and_fade(self):
         app_js = self._read("ui/app.js")
@@ -316,7 +316,7 @@ class TestWakeOnlyUi39(unittest.TestCase):
         self.assertIn("zimil-fading", css)
 
     def test_version_current(self):
-        self.assertEqual(config.APP_VERSION, "2.8.0")
+        self.assertEqual(config.APP_VERSION, "2.8.4")
 
 
 if __name__ == "__main__":

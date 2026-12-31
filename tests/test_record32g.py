@@ -28,7 +28,7 @@ OLD_KNOWS_BODY = (
 class TestRefinedSeeds(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from rules_guard import RulesStore
+        from zimil.web.rules_guard import RulesStore
 
         self.rules = RulesStore(db_path=str(Path(self.tmp.name) / "mem.sqlite3"))
 
@@ -36,7 +36,7 @@ class TestRefinedSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_split_triple_and_privacy(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 27)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         by_title = {str(r.get("title") or ""): r for r in self.rules.list_rules()}
         a1 = by_title["قاعدة صارمة: مراجعة ثلاثية عند تعديل زميل لنفسه (للمالك فقط)"]
@@ -82,8 +82,8 @@ class TestRefinedSeeds(unittest.TestCase):
 class TestOwnerBotCommands(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from digest_reports import DigestStore
-        from rules_guard import OwnerNotifyStore
+        from zimil.web.digest_reports import DigestStore
+        from zimil.web.rules_guard import OwnerNotifyStore
 
         self.db = str(Path(self.tmp.name) / "mem.sqlite3")
         DigestStore(self.db).save_report(
@@ -96,7 +96,7 @@ class TestOwnerBotCommands(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_digest_and_notify_owner_only(self) -> None:
-        from unified_commands import handle_unified_command
+        from zimil.web.unified_commands import handle_unified_command
 
         own = handle_unified_command("/digest", db_path=self.db, channel="telegram", user_id="1", is_owner=True)
         self.assertIn("ملخص الفترة التجريبي 32g", own["reply"])
@@ -110,7 +110,7 @@ class TestOwnerBotCommands(unittest.TestCase):
 class TestMemoryMirrorStore(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from router_memory import MemoryStore
+        from zimil.memory.router_memory import MemoryStore
 
         self.mem = MemoryStore(
             db_path=Path(self.tmp.name) / "m.sqlite3",
@@ -138,7 +138,7 @@ class TestMemoryMirrorStore(unittest.TestCase):
 class TestTaskSnapshot(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from task_state import CheckpointStore
+        from zimil.ops.task_state import CheckpointStore
 
         self.store = CheckpointStore(db_path=Path(self.tmp.name) / "t.sqlite3")
 
@@ -158,7 +158,7 @@ class TestTaskSnapshot(unittest.TestCase):
     def test_old_schema_migration(self) -> None:
         import sqlite3
 
-        from task_state import CheckpointStore
+        from zimil.ops.task_state import CheckpointStore
 
         db = Path(self.tmp.name) / "old.sqlite3"
         conn = sqlite3.connect(str(db))
@@ -188,7 +188,7 @@ class TestBuiltinTools32g(unittest.TestCase):
         for expected in ("create_office_document", "lecture_to_questions",
                          "generate_image", "generate_video", "github_branch_write", "sandbox_verify"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 57)  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
+        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
 
     def test_lecture_to_questions(self) -> None:
         text = (
@@ -248,9 +248,9 @@ class TestWakeNativeLayer(unittest.TestCase):
         self.assertNotIn("template.kt", wf)
 
     def test_wake_server_gate(self) -> None:
-        from wake_intent import check_wake_intent, evaluate_wake_intent
+        from zimil.voice.wake_intent import check_wake_intent, evaluate_wake_intent
 
-        hit = evaluate_wake_intent("رد يا زميل، عندي سؤال")
+        hit = evaluate_wake_intent("بقولك يا زميل، عندي سؤال")
         self.assertTrue(hit["should_reply"])
         quiet = evaluate_wake_intent("إنت فين يا زميلي")
         self.assertFalse(quiet["should_reply"])

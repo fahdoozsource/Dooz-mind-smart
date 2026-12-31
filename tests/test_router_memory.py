@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import config
-from router_memory import (
+import zimil.core.config as config
+from zimil.memory.router_memory import (
     ChatStore,
     CircuitBreaker,
     MemoryStore,
@@ -332,7 +332,7 @@ class TestMemoryAndChats(unittest.TestCase):
 
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "dummy-key"}, clear=False):
             with mock.patch.dict("sys.modules", {"google": None, "google.genai": None}):
-                with mock.patch("router_providers._http_post_json", side_effect=fake_post):
+                with mock.patch("zimil.providers.router_providers._http_post_json", side_effect=fake_post):
                     text, thought = _call_gemini(
                         "gemini-3.8-flash",
                         [{"role": "user", "content": "اختبار"}],

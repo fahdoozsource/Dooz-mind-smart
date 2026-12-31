@@ -1,1 +1,1 @@
-"""zimil.ops — see zimil/STRUCTURE.md (Record 32h restructure)."""
+"""zimil.ops — canonical zimil.* layout (Record 32h restructure; root files are compat shims)."""

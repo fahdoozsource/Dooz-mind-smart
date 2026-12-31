@@ -42,6 +42,8 @@ _PROVIDER_ENV_BASES = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
+    # Record 53 (owner): Nvidia NIM key pool (NVIDIA_API_KEY, _2, _3…).
+    "nvidia": "NVIDIA_API_KEY",
     # Record 38 (owner key audit): Mistral/Cohere/Cloudflare/Firecrawl pools
     # join the organizer too (base + _2 + _3…, masked, never shown raw).
     "mistral": "MISTRAL_API_KEY",
@@ -423,6 +425,12 @@ def _call_openai_compatible(
         env_base = "DEEPSEEK_API_KEY"
         base_url = (os.environ.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").strip().rstrip("/")
         clean_model = model_id.removeprefix("deepseek-direct/")
+    elif provider == "nvidia":
+        # Record 53 (owner): Nvidia NIM — OpenAI-compatible endpoint
+        # (integrate.api.nvidia.com). Model ids keep their full NIM
+        # path (e.g. meta/llama-3.3-70b-instruct) — no prefix strip.
+        env_base = "NVIDIA_API_KEY"
+        base_url = (os.environ.get("NVIDIA_BASE_URL") or "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
     else:
         base_url = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip().rstrip("/")
 
@@ -534,7 +542,7 @@ def synthesize_tts_gemini(
     text: str,
     model_id: str | None = None,
     voice: str | None = None,
-    style_key: str = "msa_modern",
+    style_key: str = "zimil_voice",
     timeout: int = 30,
 ) -> tuple[bytes, str, dict[str, str]]:
     """Record 33: Gemini TTS over the multi-account key pool."""
@@ -550,7 +558,7 @@ def _synthesize_tts_gemini_with_key(
     text: str,
     model_id: str | None = None,
     voice: str | None = None,
-    style_key: str = "msa_modern",
+    style_key: str = "zimil_voice",
     timeout: int = 30,
 ) -> tuple[bytes, str, dict[str, str]]:
     """Synthesize modern neural Arabic speech via Gemini 3.8 TTS REST API (returns WAV bytes)."""
@@ -565,7 +573,7 @@ def _synthesize_tts_gemini_with_key(
     use_model = model_id if model_id in valid_models else config.DEFAULT_TTS_MODELS[0]["id"]
     valid_voices = {v["id"] for v in config.DEFAULT_TTS_VOICES}
     use_voice = voice if voice in valid_voices else config.DEFAULT_TTS_VOICES[0]["id"]
-    style_prompt = config.DEFAULT_TTS_STYLES.get(style_key, config.DEFAULT_TTS_STYLES["msa_modern"])
+    style_prompt = config.DEFAULT_TTS_STYLES.get(style_key, config.DEFAULT_TTS_STYLES["zimil_voice"])
 
     payload = {
         "contents": [

@@ -92,7 +92,7 @@ from zimil.studio.v241_toolkit import (
 from zimil.web.v250_routes import handle_v250_delete, handle_v250_get, handle_v250_post
 
 
-def handle_hub_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
+def handle_hub_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool, session_key: str = "") -> bool:
     """Handle modular GET routes. Returns True if handled."""
     db_path = app_state.memory.db_path
 
@@ -212,13 +212,13 @@ def handle_hub_get(handler: Any, app_state: Any, path: str, query: dict[str, lis
         handler._send_json({"ok": True, **predict_next_action(db_path, uid, pattern_key=pkey)})
         return True
 
-    if handle_v250_get(handler, app_state, path, query, uid, is_owner):
+    if handle_v250_get(handler, app_state, path, query, uid, is_owner, session_key=session_key):
         return True
 
     return False
 
 
-def handle_hub_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool) -> bool:
+def handle_hub_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool, session_key: str = "") -> bool:
     """Handle modular POST routes. Returns True if handled."""
     db_path = app_state.memory.db_path
 
@@ -571,13 +571,13 @@ def handle_hub_post(handler: Any, app_state: Any, path: str, body: dict[str, Any
             handler._send_json({"ok": False, "error": str(exc)}, 400)
         return True
 
-    if handle_v250_post(handler, app_state, path, body, uid, is_owner):
+    if handle_v250_post(handler, app_state, path, body, uid, is_owner, session_key=session_key):
         return True
 
     return False
 
 
-def handle_hub_delete(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
+def handle_hub_delete(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool, session_key: str = "") -> bool:
     """Handle modular DELETE routes. Returns True if handled."""
     db_path = app_state.memory.db_path
 
@@ -638,7 +638,7 @@ def handle_hub_delete(handler: Any, app_state: Any, path: str, query: dict[str, 
         handler._send_json({"ok": ok_r, **list_logic_knowledge(db_path, uid)}, status=200 if ok_r else 404)
         return True
 
-    if handle_v250_delete(handler, app_state, path, query, uid, is_owner):
+    if handle_v250_delete(handler, app_state, path, query, uid, is_owner, session_key=session_key):
         return True
 
     return False

@@ -46,7 +46,7 @@ from zimil.web.unified_commands import handle_unified_command
 from zimil.voice.wake_intent import check_wake_intent
 
 
-def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool) -> bool:
+def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool, session_key: str = "") -> bool:
     db_path = app_state.memory.db_path
     if path == "/api/search/all":
         if not is_owner:
@@ -54,6 +54,46 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
             return True
         q = (query.get("q") or [""])[0]
         handler._send_json({"ok": True, **search_all_knowledge(db_path, uid, q)})
+        return True
+
+    if path == "/api/hq/self-proposals":
+        # Record 55: ZiMiL's self-improvement proposals (owner decides).
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "اقتراحات زميل للمالك فقط."}, 403)
+            return True
+        from zimil.ops.self_proposals import status as _sp_status55
+
+        handler._send_json(_sp_status55())
+        return True
+
+    if path == "/api/hq/study":
+        # Record 55: today's 6+6 study plan (owner).
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "خطة المذاكرة للمالك فقط."}, 403)
+            return True
+        from zimil.brain.study_cycle import status as _sc55
+        from zimil.brain.study_cycle import today_plan as _plan55
+
+        handler._send_json({"ok": True, "plan": _plan55(), "status": _sc55()})
+        return True
+
+    if path == "/api/hq/state":
+        # Record 53: «المقرّ» HQ — owner-only, server-gated 403 to others.
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المقرّ للمالك فقط."}, 403)
+            return True
+        from zimil.ops.hq_state import build_hq_state
+
+        handler._send_json(build_hq_state(db_path, app_state))
+        return True
+
+    if path == "/api/hq/users":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المستخدمون للمالك فقط."}, 403)
+            return True
+        from zimil.ops.hq_state import enriched_users
+
+        handler._send_json({"ok": True, "users": enriched_users(db_path)})
         return True
 
     if path == "/api/router/plan":
@@ -264,7 +304,7 @@ def _sse_packet(event: str, payload: dict[str, Any]) -> bytes:
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
 
 
-def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool) -> bool:
+def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool, session_key: str = "") -> bool:
     db_path = app_state.memory.db_path
 
     if path == "/api/eval/reply":
@@ -533,6 +573,64 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         handler._send_json(resolve_termux_error(db_path, int(body.get("id") or 0), str(body.get("status") or "resolved")))
         return True
 
+    if path == "/api/hq/self-proposals":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "اقتراحات زميل للمالك فقط."}, 403)
+            return True
+        from zimil.ops.self_proposals import act as _sp_act55
+        from zimil.ops.self_proposals import status as _sp_stat55
+
+        _r55 = _sp_act55(str(body.get("key") or ""), str(body.get("action") or "execute"))
+        handler._send_json({**_r55, "status": _sp_stat55()})
+        return True
+
+    if path == "/api/hq/study":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "خطة المذاكرة للمالك فقط."}, 403)
+            return True
+        from zimil.brain.study_cycle import run_daily_cycle as _run55b
+        from zimil.brain.study_cycle import set_override as _ov55b
+        from zimil.brain.study_cycle import today_plan as _plan55b
+
+        _act55 = str(body.get("action") or "")
+        if _act55 == "add_topic":
+            _ov55b(_plan55b()["date"], add_topics=[str(body.get("topic_ar") or "")])
+        elif _act55 == "remove_topic":
+            _ov55b(_plan55b()["date"], remove_topics=[str(body.get("topic_ar") or "")])
+        elif _act55 == "run":
+            _run55b(None)
+        handler._send_json({"ok": True, "plan": _plan55b()})
+        return True
+
+    if path == "/api/hq/youtube":
+        # Record 54: YouTube studio controls (owner-only, drafts only).
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "استوديو يوتيوب للمالك فقط."}, 403)
+            return True
+        from zimil.ops import youtube_studio as _yt54r
+
+        _act54 = str(body.get("action") or "")
+        if _act54 == "set_channel":
+            _res54 = _yt54r.set_channel(str(body.get("name_ar") or ""),
+                                        str(body.get("voice_notes_ar") or ""),
+                                        body.get("sample_titles") or None)
+        elif _act54 == "hooks":
+            _res54 = _yt54r.hook_ideas(str(body.get("topic_ar") or ""), int(body.get("count") or 5))
+        elif _act54 == "titles":
+            _res54 = _yt54r.title_variants(str(body.get("topic_ar") or ""))
+        elif _act54 == "weekly_plan":
+            _res54 = _yt54r.weekly_plan(list(body.get("topics") or []))
+        elif _act54 == "reply_draft":
+            _res54 = _yt54r.reply_draft(str(body.get("comment_ar") or ""))
+        elif _act54 == "retention":
+            _res54 = _yt54r.retention_notes(str(body.get("analytics_ar") or ""))
+        elif _act54 == "shorts":
+            _res54 = _yt54r.shorts_plan(str(body.get("transcript_ar") or ""))
+        else:
+            _res54 = _yt54r.status()
+        handler._send_json({"ok": True, "result": _res54, "status": _yt54r.status()})
+        return True
+
     if path == "/api/command":
         cmd_res = handle_unified_command(
             str(body.get("command") or body.get("text") or ""),
@@ -540,11 +638,95 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             channel=str(body.get("channel") or "web"),
             user_id=uid,
             is_owner=is_owner,
+            # Record 53: browser speech-to-text carries no verifiable
+            # voice — flag it so self-editing voice commands stay gated.
+            voice_verified=False if body.get("voice_command") else None,
+            # Record 57: unlock key rides the login session token.
+            session_key=session_key,
         )
         if cmd_res is None:
             handler._send_json({"ok": False, "error": "هذا ليس أمر / معروف. جرّب /help"}, 400)
             return True
         handler._send_json({"ok": True, **cmd_res})
+        return True
+
+    # Record 57 (owner): text self-edit password — set/unlock(once per
+    # login session)/lock/reset-by-code. Owner session required.
+    if path.startswith("/api/selfedit/"):
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "كلمة سر التعديل للمالك بس."}, 403)
+            return True
+        from zimil.ops import selfedit_unlock as _seu
+
+        _key57 = _seu.key_of(session_key, uid)
+        if path == "/api/selfedit/status":
+            handler._send_json({"ok": True, **_seu.status(_key57)})
+        elif path == "/api/selfedit/set":
+            handler._send_json(_seu.set_password(
+                str(body.get("new_password") or ""),
+                current=str(body.get("current_password") or "") or None))
+        elif path == "/api/selfedit/unlock":
+            _vr = _seu.verify_password(str(body.get("password") or ""), _key57)
+            if not _vr.get("ok"):
+                handler._send_json(_vr)
+                return True
+            _pend = _seu.pop_pending(_key57)
+            _extra: dict[str, Any] = {}
+            if _pend:
+                _exec = handle_unified_command(
+                    _pend, db_path=db_path, channel="web", user_id=uid,
+                    is_owner=True, voice_verified=None, session_key=session_key)
+                if _exec is not None:
+                    _extra = {"pending_reply": _exec.get("reply"),
+                              "pending_command": _exec.get("command")}
+            handler._send_json({"ok": True,
+                                "report_ar": "🔓 اتفتح تعديل النفس للجلسة دي. أي أمر تعديل بعد كده هيتنفذ على طول لحد ما تسجّل خروج أو تقفل التعديل.",
+                                **_extra})
+        elif path == "/api/selfedit/lock":
+            handler._send_json(_seu.lock(_key57))
+        elif path == "/api/selfedit/reset-request":
+            handler._send_json(_seu.request_reset_code())
+        elif path == "/api/selfedit/reset-confirm":
+            handler._send_json(_seu.confirm_reset(
+                str(body.get("code") or ""), str(body.get("new_password") or "")))
+        else:
+            handler._send_json({"ok": False, "error": "مسار تعديل غير معروف."}, 404)
+        return True
+
+    # Record 57 (owner): monthly digest / languages / comment audit.
+    if path == "/api/monthly-digest/build":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "التقرير الشهري للمالك فقط."}, 403)
+            return True
+        from zimil.ops.monthly_digest import build_monthly_digest as _md57r
+
+        handler._send_json({"ok": True, **_md57r(
+            year=int(body["year"]) if str(body.get("year") or "").isdigit() else None,
+            month=int(body["month"]) if str(body.get("month") or "").isdigit() else None)})
+        return True
+
+    if path == "/api/lang/run":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "تشغيل اللغات للمالك فقط."}, 403)
+            return True
+        from zimil.ops.lang_runner import available_languages as _alv57
+        from zimil.ops.lang_runner import run_source as _run57
+
+        if str(body.get("action") or "") == "list":
+            handler._send_json({"ok": True, **_alv57()})
+        else:
+            handler._send_json(_run57(str(body.get("language") or "python"),
+                                      str(body.get("source") or ""),
+                                      args=list(body.get("args") or []) if isinstance(body.get("args"), list) else None))
+        return True
+
+    if path == "/api/comments/audit":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "فحص التعليقات للمالك فقط."}, 403)
+            return True
+        from zimil.ops.comment_audit import propose_cleanup as _ca57r
+
+        handler._send_json({"ok": True, **_ca57r()})
         return True
 
     if path == "/api/cleanup/execute":

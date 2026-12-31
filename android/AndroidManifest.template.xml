@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Record 51: self-starting secret-word wake after reboot/update/unlock -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -38,10 +40,36 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Phase-2 opt-in Foreground Service for locked-screen wake-word «رد يا زميل» -->
+        <!-- Record 54: share-consent receiver for Live screen/attach -->
+        <activity
+            android:name=".ZimilShareActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" />
+
+        <!-- Record 53: native «زميل لايف» floating overlay inside the APK -->
         <service
-            android:name=".ZimilVoiceService"
+            android:name=".ZimilLiveOverlay"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Record 51: secret-word wake service — listens by itself
+             («بقولك يا زميل» / «يا زميل»), no toggle, locked screen OK -->
+        <service
+            android:name=".ZimilWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Record 51: start the wake service by itself (boot/update/unlock) -->
+        <receiver
+            android:name=".ZimilBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

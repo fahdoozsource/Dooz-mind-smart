@@ -69,7 +69,7 @@ class TestRuleAudit35(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 27)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("جسر التطوير" in t for t in titles))
 
@@ -104,7 +104,7 @@ class TestHunterForEveryone35(unittest.TestCase):
         self.assertIn('tool_name in ("hunter_search", "hunter_prepare")', src)
 
     def test_hunter_descriptions_any_user(self) -> None:
-        src = Path("tools/builtin.py").read_text(encoding="utf-8")
+        src = Path("tools/builtin.py").read_text(encoding="utf-8") + Path("tools/builtin_register.py").read_text(encoding="utf-8")  # 53 split
         self.assertIn("خدمة جاهزة لأي مستخدم أو المالك", src)
 
 

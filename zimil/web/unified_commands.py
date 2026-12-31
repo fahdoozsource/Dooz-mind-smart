@@ -65,7 +65,7 @@ def detect_guest_mode_phrase(text: Any) -> str | None:
     probe = _normalize_ar(text)
     if not probe:
         return None
-    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+    for pre in ("بقول لك يا زميل ", "بقولك يا زميل "):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -136,7 +136,7 @@ def detect_guest_dictation(text: Any) -> dict[str, Any] | None:
     probe = _normalize_ar(text)
     if not probe:
         return None
-    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+    for pre in ("بقول لك يا زميل ", "بقولك يا زميل "):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -163,14 +163,14 @@ def detect_owner_mode_phrase(text: str) -> str | None:
     """Detect the two-word owner-switch commands (typed or voice-transcribed).
 
     Returns 'on' / 'off' / None. 'off' phrases are checked FIRST because
-    «الغاء وضع المالك» contains «وضع المالك». Short wake prefixes
-    («يا زميل», «رد يا زميل») are tolerated; long ordinary chat is left alone.
+    «الغاء وضع المالك» contains «وضع المالك». The short wake prefix
+    («بقولك يا زميل») is tolerated; long ordinary chat is left alone.
     """
     norm = _normalize_ar(text)
     if not norm:
         return None
     probe = norm
-    for pre in ("رد يا زميل ", "بقول لك يا زميل ", "بقولك يا زميل ", "يا زميل "):
+    for pre in ("بقول لك يا زميل ", "بقولك يا زميل "):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -196,6 +196,1165 @@ def detect_owner_mode_phrase(text: str) -> str | None:
     return None
 
 
+def _rules_chat_find(store: Any, key_text: str) -> list[dict[str, Any]]:
+    """Keyword search over owner rules (normalized Arabic contains)."""
+    key = _normalize_ar(key_text)
+    if not key:
+        return []
+    hits = []
+    for r in store.list_rules():
+        hay = _normalize_ar(f"{r.get('title') or ''} {r.get('body') or ''}")
+        if key in hay or any(tok in hay for tok in key.split() if len(tok) >= 3):
+            hits.append(r)
+    return hits
+
+
+_VOICE_CHANNELS_53 = {"afar-wake", "voice", "live", "browser-voice", "wake"}
+
+
+def _voice_selfedit_refusal(channel: str, voice_verified: bool | None,
+                            db_path: Path | None = None,
+                            user_id: str = "") -> str | None:
+    """Record 53 (owner, strict): self-editing voice commands need (1) the
+    speaker verified as the owner for THIS utterance and (2) the owner's
+    voiceprint FULLY learned (120 quality minutes + every mood). Text
+    channels (voice_verified None + non-voice channel) pass untouched —
+    their `is_owner` session check already ran. Returns refusal or None."""
+    if channel not in _VOICE_CHANNELS_53 and voice_verified is None:
+        return None
+    try:
+        from zimil.voice.selfedit_gate import refusal_ar, voiceprint_fully_ready
+
+        if voice_verified is not True:
+            _txt = refusal_ar(channel)
+        elif db_path is None:
+            return None  # unverifiable here; callers with a db enforce fully
+        else:
+            _ready, _st = voiceprint_fully_ready(db_path)
+            if _ready:
+                return None
+            _txt = refusal_ar(channel, ready=False, status=_st)
+        try:
+            from zimil.ops.usage_watch import record_event as _rec_blocked
+
+            _rec_blocked(str(user_id or "voice"), "", kind="blocked_voice",
+                         detail_ar=f"محاولة تعديل ذاتي صوتي مرفوضة ({channel})")
+        except Exception:
+            pass
+        return _txt
+    except Exception:
+        return None
+
+
+def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
+                       is_owner: bool, voice_verified: bool | None, session_key: str = "", user_id: str = "owner") -> dict[str, Any] | None:
+    """Record 48 (owner): ask/edit rules & lessons from anywhere — chat,
+    voice, live conversation, Telegram owner chat — no special place needed.
+    Owner-only writes; voice must be the owner's when voiceprint is on."""
+    import re as _re
+
+    s = _normalize_ar(s)  # match + extract on normalized text (shadda/أ/إ tolerant)
+    low = s
+    is_query = bool(_re.search(
+        r"(فيه|في|هل فيه|عندك|عندكم)\s+(قاعدة|قاعده|قوانين|قانون|حدود|درس|دروس|معلومة|معلومه)\s+"
+        r"(عن|بتقول|بتتكلم عن|حول|بخصوص)|ايه\s+(القواعد|الحدود|القوانين)|حدودك\s+(في|عن|حول)|"
+        r"بتقول\s+ايه\s+(عن|في)|فيه\s+درس\s+عن", low))
+    m_add = _re.match(r"^(?:ضيف|زود|اعمل|حط|سجل)\s+(?:قاعدة|قاعده)\s*(?:جديده\s*)?[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
+    m_edit = _re.match(r"^(?:عدل|غيّر|غير|حدث)\s+(?:القاعدة|القاعده)\s+(.+?)\s+(?:وخليها|وتبقى|وبدلها بـ|لتبقى)\s*[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
+    m_del = _re.match(r"^(?:احذف|امسح|شيل)\s+(?:القاعدة|القاعده)\s+(.+)$", s.strip(), _re.I | _re.S)
+    # Record 49 (owner): change WHO a rule applies to by just saying it —
+    # «القاعدة دي تبقى للمستخدمين بس» / «تبقى ليا بس» / «تبقى للكل».
+    m_aud = None
+    _aud_word = ""
+    _aud_kw = ""
+    if "قاعد" in s:
+        _m_aud_struct = _re.match(
+            r"^(?:خلي|اجعل|غيّر|غير|عدل)\s*\s*(?:القاعدة|القاعده)\s+(.+?)\s+"
+            r"(?:تبقي|تكون|خليها|يبقي)\s+(للمستخدمين|للمستخدم|للمالك|للكل|لكل)\s*(?:بس|فقط)?\s*$",
+            s.strip())
+        _m_aud_loose = _re.search(
+            r"(للمستخدمين|للمستخدم|للمالك|للكل)\s*(بس|فقط)?\s*(؟|\?)?\s*$", s.strip())
+        if _m_aud_struct:
+            m_aud, _aud_word, _aud_kw = _m_aud_struct, _m_aud_struct.group(2), _m_aud_struct.group(1)
+        elif _m_aud_loose and ("تبقي" in s or "تكون" in s or "خليها" in s):
+            m_aud, _aud_word = _m_aud_loose, _m_aud_loose.group(1)
+            _aud_kw = s[:_m_aud_loose.start()].strip()
+    if not (is_query or m_add or m_edit or m_del or m_aud):
+        return None
+    if not is_owner:
+        return {"command": "rules_chat", "channel": channel,
+                "reply": "🔒 إدارة القواعد والدروس بالسؤال والتعديل من الشات للمالك بس يا صديقي — سجّل دخولك بحساب المالك واسألني وهجاوبك وأعدّل فورًا."}
+    # Record 53 (owner): by VOICE, rules (ask or edit) wait until the
+    # owner's voiceprint is fully learned AND this speaker is verified.
+    _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
+    if _gate53:
+        return {"command": "rules_chat", "channel": channel, "reply": _gate53}
+    # Record 57 (owner): TEXT self-edits need the self-edit password
+    # ONCE per login session. Voice channels keep the voiceprint gate
+    # above (untouched); only text writes are held here.
+    if (m_add or m_edit or m_del or m_aud) and voice_verified is None:
+        try:
+            from zimil.ops import selfedit_unlock as _se57
+            _se57key = _se57.key_of(session_key, user_id)
+            if _se57.has_password() and not _se57.is_unlocked(_se57key):
+                _se57.set_pending(_se57key, s)
+                return {"command": "rules_chat", "channel": channel,
+                        "reply": "🔐 أمر التعديل ده محتاج كلمة سر تعديل النفس الأول — اكتبها في خانة «كلمة سر التعديل» فوق في «أنا وزميل» (مرة واحدة بس في جلسة الدخول دي) وبعد كده هنفّذه فورًا."}
+        except Exception:
+            pass
+    from zimil.web.rules_guard import RulesStore
+
+    store = RulesStore(db_path)
+    cmd = "rules_chat"
+    if m_add or m_edit or m_del or m_aud:
+        if voice_verified is False:
+            return {"command": cmd, "channel": channel,
+                    "reply": "⛔ الصوت مش صوت المالك الموثّق — ما عدّلتش حاجة. كلّمني بنفسك (بصمة الصوت) أو عدّل من حساب المالك."}
+        try:
+            if m_aud:
+                _aud = ("users" if _aud_word.startswith("للمستخدم")
+                        else "all" if _aud_word in ("للكل", "لكل") else "owner")
+                _all_hits = _rules_chat_find(store, _aud_kw)
+                _key_norm = _normalize_ar(_aud_kw)
+                _exact = [h for h in _all_hits
+                          if _key_norm and _key_norm in _normalize_ar(
+                              f"{h.get('title') or ''} {h.get('body') or ''}")]
+                hits = _exact if len(_exact) == 1 else _all_hits
+                if len(hits) != 1:
+                    names = "، ".join(f"«{h.get('title') or h.get('id')}»" for h in hits[:5])
+                    return {"command": cmd, "channel": channel,
+                            "reply": (f"لقيت أكتر من قاعدة ممكن تقصدها ({names}) — حدّدلي واحدة بالاسم الكامل وأغيّر نطاقها فورًا."
+                                    if hits else "ما لقيتش قاعدة بالوصف ده — اسألني «فيه قاعدة عن كذا؟» الأول وأوريك الموجود.")}
+                row = store.update(int(hits[0]["id"]), audience=_aud)
+                _aud_ar = {"users": "للمستخدمين بس (مش هتتطبق عليك كمالك)",
+                           "owner": "ليك إنت بس كمالك",
+                           "all": "على الكل — مالك ومستخدمين"}[_aud]
+                return {"command": cmd, "channel": channel, "action": "audience_updated",
+                        "rule_id": hits[0].get("id"), "audience": _aud,
+                        "reply": f"✅ تمام — القاعدة «{(row or {}).get('title') or hits[0].get('title')}» بقت {_aud_ar} من دلوقتي، وحفظت التعديل."}
+            if m_add:
+                body = m_add.group(1).strip()
+                row = store.create(body, source="owner-chat", audience="owner")
+                return {"command": cmd, "channel": channel, "action": "created", "rule_id": row.get("id"),
+                        "reply": f"✅ اتضافت القاعدة وحفظتها على طول: «{row.get('title') or body[:60]}» — وهتتطبق من دلوقتي في كل ردودي."}
+            if m_del:
+                hits = _rules_chat_find(store, m_del.group(1).strip())
+                if len(hits) != 1:
+                    names = "، ".join(f"«{h.get('title') or h.get('id')}»" for h in hits[:5])
+                    return {"command": cmd, "channel": channel,
+                            "reply": (f"لقيت أكتر من قاعدة مطابقة ({names}) — حدّدلي واحدة بالاسم الكامل وأنا أحذفها فورًا."
+                                    if hits else "ما لقيتش قاعدة بالاسم ده — قولّي «فيه قاعدة عن كذا؟» وأورّيك الموجود الأول.")}
+                gone = store.delete(int(hits[0]["id"]))
+                return {"command": cmd, "channel": cmd, "action": "deleted", "rule_id": hits[0].get("id"),
+                        "reply": f"✅ اتمسحت القاعدة «{(gone or {}).get('title') or hits[0].get('title')}» وحفظت المسح — مش هتتطبق تاني."}
+            hits = _rules_chat_find(store, m_edit.group(1).strip())
+            if len(hits) != 1:
+                names = "، ".join(f"«{h.get('title') or h.get('id')}»" for h in hits[:5])
+                return {"command": cmd, "channel": channel,
+                        "reply": (f"لقيت أكتر من قاعدة مطابقة ({names}) — حدّدلي واحدة بالاسم الكامل وأعدّلها فورًا."
+                                if hits else "ما لقيتش قاعدة بالاسم ده — اسألني «فيه قاعدة عن كذا؟» الأول.")}
+            row = store.update(int(hits[0]["id"]), body=m_edit.group(2).strip())
+            return {"command": cmd, "channel": channel, "action": "updated", "rule_id": hits[0].get("id"),
+                    "reply": f"✅ عدّلت القاعدة «{(row or {}).get('title') or hits[0].get('title')}» وحفظتها — الصياغة الجديدة هي اللي هتتطبق من دلوقتي."}
+        except Exception as exc:
+            return {"command": cmd, "channel": channel,
+                    "reply": f"حصلت مشكلة أثناء الحفظ: {exc} — جرّب تاني أو عدّل من تبويب القواعد."}
+    # -- query: explain simply what exists / what limits apply --
+    q = _re.sub(r"^(?:فيه|في|هل فيه|عندك)\s+|.*?\b(?:عن|بتقول|بتتكلم عن|حول|بخصوص)\s+", "", s.strip(), flags=_re.I)
+    q = _re.sub(r"\s*(؟|\?)\s*$", "", q).strip() or s.strip()
+    hits = _rules_chat_find(store, q)
+    parts: list[str] = []
+    if hits:
+        parts.append("📜 القواعد اللي لقيتها عن طلبك (ببساطة):")
+        for h in hits[:3]:
+            body = " ".join(str(h.get("body") or "").split())[:260]
+            parts.append(f"• «{h.get('title') or 'قاعدة'}»: {body}")
+    else:
+        parts.append("ما لقيتش قاعدة صريحة عن الموضوع ده عندي حاليًا — يعني مفيش حد/قيد مخصوص من القواعد هنا؛ بيطبق بس اللي موجود في باقي القواعد العامة.")
+    # lessons too (verified knowledge)
+    try:
+        from zimil.memory.router_memory import MemoryStore
+
+        mem = MemoryStore(db_path=db_path)
+        lessons = mem.search_lessons(q, limit=3) or []
+        if lessons:
+            parts.append("📚 ودروس موثقة عندي عن الموضوع ده:")
+            for ls in lessons[:3]:
+                ttl = ls.get("title") or ls.get("root_cause") or "درس"
+                parts.append(f"• {ttl}")
+        else:
+            parts.append("ومفيش درس موثّق عندي عن الموضوع ده لسه — لو تحب أبحث وأتعلم وأحفظه قولي «ابحث واتعلم عن ...».")
+    except Exception:
+        pass
+    parts.append("ولو عاوزني أعدّل/أضيف/أمسح أي قاعدة قولّي هنا على طول زي: «عدّل القاعدة X وخليها: ...» — وأنا أعدّل وأحفظ فورًا.")
+    return {"command": cmd, "channel": channel, "action": "query", "hits": len(hits),
+            "reply": "\n".join(parts)}
+
+
+def _company_gather_intent(s: str, *, channel: str, is_owner: bool,
+                           voice_verified: bool | None,
+                           db_path: Path | None = None) -> dict[str, Any] | None:
+    """Record 49 (owner): gather/send company agents by voice or chat
+    from anywhere — «اجمعلي القبطان والمفتّش بقاعة الاجتماعات» /
+    «رجّعهم مكاتبهم». Server-side this returns the plan (who goes
+    where); the physical walk + handshake animate in the company
+    screen (the UI voice command). Owner-only, voiceprint-gated."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    if not t:
+        return None
+    is_meeting = bool(_re.search(r"اجتماعات|قاعه\s+الاجتماع|غرفه\s+الاجتماعات", t))
+    is_return = bool(_re.search(r"رجع|ارجع", t)) and bool(_re.search(r"مكاتبهم|مكتبهم|مكانهم", t))
+    wants_move = bool(_re.search(r"اجمع|جمع|ودي|ابعت|خلي|حرك|نقل|يتجمعوا|يخشوا|عايزهم", t))
+    if not ((is_meeting and wants_move) or is_return):
+        return None
+    if not is_owner:
+        return {"command": "company_gather", "channel": channel,
+                "reply": "🔒 تحريك وكلاء الشركة من الشات والصوت للمالك بس — سجّل بحساب المالك وقولي وهحرّكهم فورًا."}
+    if voice_verified is False:
+        return {"command": "company_gather", "channel": channel,
+                "reply": "⛔ الصوت مش صوت المالك الموثّق — ما حرّكتش حد. كلّمني بنفسك بصوتك أو اكتب من حساب المالك."}
+    _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
+    if _gate53:
+        return {"command": "company_gather", "channel": channel, "reply": _gate53}
+    try:
+        from zimil.ops.harmony import pairs as _pairs
+
+        ps = _pairs()
+    except Exception:
+        return None
+    matched: list[str] = []
+    matched_ids: list[str] = []
+    for pr in ps:
+        pname = _normalize_ar(str(pr.get("primary_name") or ""))
+        aname = _normalize_ar(str(pr.get("assistant_name") or ""))
+        toks = [w for w in pname.split() if len(w) >= 4 and w != "مساعد"]
+        if pname and pname in t or any(w in t for w in toks):
+            matched.append(str(pr.get("primary_name") or pr.get("primary_id")))
+            matched_ids.append(str(pr.get("primary_id") or ""))
+        elif aname and aname in t:
+            matched.append(str(pr.get("assistant_name")))
+            matched_ids.append(str(pr.get("assistant_id") or ""))
+    if is_return and not matched:
+        return {"command": "company_gather", "channel": channel, "action": "return_all",
+                "reply": "🏠 تمام — هرجّع كل الوكلاء لمكاتبهم دلوقتي. الحركة هتبان في شاشة الشركة."}
+    if is_meeting and not matched:
+        return None
+    dest_ar = "قاعة الاجتماعات" if is_meeting else "مكاتبهم"
+    names_ar = "، ".join(f"«{n}»" for n in matched)
+    _verb = "هجمّع" if is_meeting else "هرجّع"
+    return {"command": "company_gather", "channel": channel, "action": "gather",
+            "agent_ids": matched_ids,
+            "reply": f"🎭 تمام — {_verb} {names_ar} في {dest_ar} دلوقتي. شوفهم بيتحركوا وبيسلّموا على بعض في شاشة الشركة."}
+
+
+def _knowledge_only_intent(s: str, *, db_path: Path, channel: str) -> dict[str, Any] | None:
+    """Record 50 (owner vision): answer from ZiMiL's OWN verified memory
+    only — «من ذاكرتك»، «بدون نموذج»، «ايه اللي عندك عن...». The more
+    verified data ZiMiL holds, the more it answers by itself."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    triggers = ("من ذاكرتك", "ذاكرتك بتقول", "ذاكرتك تقول", "بدون نموذج",
+                "من غير نموذج", "ايه اللي عندك عن", "ايه اللي عندك حول")
+    hit = next((tr for tr in triggers if tr in t), None)
+    if not hit:
+        return None
+    topic = t
+    m = _re.search(r"(?:عن|حول)\s+(.+)$", t)
+    if m:
+        topic = m.group(1).strip()
+    topic = _re.sub(r"\s*(؟|\?)\s*$", "", topic).strip() or str(s or "").strip()
+    try:
+        from zimil.brain.knowledge_brain import answer_from_knowledge
+        from zimil.memory.router_memory import MemoryStore
+
+        mem = MemoryStore(db_path=db_path)
+        ans = answer_from_knowledge(topic, mem)
+    except Exception:
+        ans = None
+    if ans:
+        return {"command": "knowledge_only", "channel": channel,
+                "from_memory_only": True, "score": ans.get("score"),
+                "lesson_id": ans.get("lesson_id"), "reply": ans["answer_ar"]}
+    return {"command": "knowledge_only", "channel": channel, "from_memory_only": True,
+            "reply": ("📚 ذاكرتي الموثّقة لسه مفيهاش جواب مؤكد كامل عن ده — مش هخترع. "
+                      "قولي «ابحث واتعلّم عن الموضوع» وأنا أجيبه من مصدر موثوق وأحفظه، "
+                      "وبعد كده هيبقى عندي في ذاكرتي وأرد بيه لوحدي من غير نموذج.")}
+
+
+def _company_match_names(t_norm: str) -> list[tuple[str, str]]:
+    """(person_name, agent_id) pairs whose name appears in normalized text."""
+    try:
+        from zimil.ops.harmony import pairs as _pairs
+
+        ps = _pairs()
+    except Exception:
+        return []
+    out: list[tuple[str, str]] = []
+    for pr in ps:
+        pname = _normalize_ar(str(pr.get("primary_name") or ""))
+        aname = _normalize_ar(str(pr.get("assistant_name") or ""))
+        toks = [w for w in pname.split() if len(w) >= 4 and w != "مساعد"]
+        if pname and pname in t_norm or any(w in t_norm for w in toks):
+            out.append((str(pr.get("primary_name") or pr.get("primary_id")),
+                        str(pr.get("primary_id") or "")))
+        elif aname and aname in t_norm:
+            out.append((str(pr.get("assistant_name")),
+                        str(pr.get("assistant_id") or "")))
+    return out
+
+
+def _company_seat_intent(s: str, *, channel: str, is_owner: bool,
+                         voice_verified: bool | None,
+                         db_path: Path | None = None) -> dict[str, Any] | None:
+    """Record 50 (owner): edit the live company by voice/chat — hide a
+    seat («شيل مكتب X من الشركة») or bring it back («رجّع X لمكتبه»).
+    Runtime seat control only: roster/knowledge untouched (said plainly)."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    if not t:
+        return None
+    hide = bool(_re.search(r"شيل|اخفي|ابعد|اقفل", t)) and bool(_re.search(r"مكتب|الشركه|كرسي|من الشركه", t))
+    show = bool(_re.search(r"رجع|اظهر|افتح", t)) and bool(_re.search(r"مكتب|الشركه|كرسي|مكان", t))
+    if not (hide or show):
+        return None
+    if not is_owner:
+        return {"command": "company_seat", "channel": channel,
+                "reply": "🔒 تعديل مقاعد الشركة الحي للمالك بس — سجّل بحساب المالك وقولي مين أشيله ومين أرجّعه."}
+    if voice_verified is False:
+        return {"command": "company_seat", "channel": channel,
+                "reply": "⛔ الصوت مش صوت المالك الموثّق — ما عدّلتش حاجة في الشركة. كلّمني بنفسك أو اكتب من حساب المالك."}
+    _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
+    if _gate53:
+        return {"command": "company_seat", "channel": channel, "reply": _gate53}
+    matched = _company_match_names(t)
+    if not matched:
+        return None
+    from zimil.ops.company import set_agent_hidden
+
+    done: list[str] = []
+    for name_ar, aid in matched:
+        if not aid:
+            continue
+        res = set_agent_hidden(aid, bool(hide))
+        if res.get("ok"):
+            done.append(f"«{name_ar}»")
+            if not hide:  # Record 51: coming back to the floor = back at his desk
+                try:
+                    from zimil.ops.company import set_agent_place
+
+                    set_agent_place(aid, "desk")
+                except Exception:
+                    pass
+    if not done:
+        return {"command": "company_seat", "channel": channel,
+                "reply": "ما عرفتش أحدد المكتب المقصود — قولّي اسمه الكامل وأنا أعدّله فورًا."}
+    names_ar = "، ".join(done)
+    if hide:
+        reply = (f"✅ شيلت {names_ar} من أرضية الشركة مؤقتًا — المكتب اتقفل، لكن الوكيل وذاكرته وقواعده موجودين زي ما هم. "
+                 "قول «رجّعهم مكاتبهم» أو «رجّع <الاسم>» في أي وقت يرجع فورًا. (إضافة/حذف مكتب جديد كليًا محتاجة تعديل كود ونشر — قولّي وأنا أجهّزه.)")
+    else:
+        reply = f"✅ رجّعت {names_ar} لمكاتبهم في الشركة — موجودين دلوقتي على الأرضية الحية."
+    return {"command": "company_seat", "channel": channel,
+            "action": "hidden" if hide else "shown", "agents": done, "reply": reply}
+
+
+def _daily_learning_intent(s: str, *, db_path: Path, channel: str) -> dict[str, Any] | None:
+    """Record 51 (owner): daily learning + self-exams from verified
+    memory — «إيه درس النهارده؟»، «اختبر نفسك»، «جوابي: ١- … ٢- …».
+    Zero external models: every question and answer comes from
+    ZiMiL's own verified lessons (zimil/brain/daily_learning.py)."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    if not t:
+        return None
+    is_answers = bool(_re.search(r"جوابي|اجاباتي|اجابتي|ردي\s*:", t))
+    is_test = bool(_re.search(r"اختبر نفسك|اختبرني|امتحان|اختبار اليوم|اسئله النهارده|اسأل نفسك", t))
+    is_today = bool(_re.search(r"درس النهارده|درس اليوم|درس النهارده ايه|اتعلمت ايه|تعلمت ايه|ايه اللي اتعلمته", t))
+    if not (is_answers or is_test or is_today):
+        return None
+    try:
+        from zimil.brain import daily_learning as _dl
+        from zimil.memory.router_memory import MemoryStore
+
+        mem = MemoryStore(db_path=db_path)
+    except Exception:
+        return None
+    if is_answers:
+        tail = str(s or "")
+        m = _re.search(r"(?:جوابي|اجاباتي|اجابتي|ردي)\s*:\s*(.+)$", tail, _re.S)
+        body = m.group(1) if m else tail
+        parts = _re.split(r"(?:^|\s+)[١1]\s*[-.)]\s*|(?:\s+)[٢2]\s*[-.)]\s*|(?:\s+)[٣3]\s*[-.)]\s*", body)
+        parts = [x.strip() for x in parts if x and x.strip()]
+        if len(parts) < 3:
+            lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
+            if len(lines) > len(parts):
+                parts = lines
+        res = _dl.answer_test(parts[:3])
+        return {"command": "daily_exam", "channel": channel,
+                "score": res.get("score"), "reply": res["report_ar"]}
+    if is_test:
+        res = _dl.start_test(mem)
+        return {"command": "daily_exam", "channel": channel,
+                "found": bool(res.get("found")), "reply": res["report_ar"]}
+    res = _dl.today_report(mem)
+    return {"command": "daily_learning", "channel": channel,
+            "found": bool(res.get("found")), "reply": res["report_ar"]}
+
+
+def _company_place_intent(s: str, *, channel: str, is_owner: bool,
+                          voice_verified: bool | None,
+                          db_path: Path | None = None) -> dict[str, Any] | None:
+    """Record 51 (owner): live places in the 3D company — send an agent
+    (or his assistant) to the SANDBOX test-box, the rest corner, or back
+    to his desk by voice/chat: «ودّي كرومبو الساند بوكس عشان يجرب كذا»,
+    «دخّل مساعد المفتّش الشغل في الساند بوكس», «مين في الساند بوكس؟».
+    The 3D viewer walks him there and shows the reason above his head."""
+    import re as _re
+
+    t = _normalize_ar(str(s or ""))
+    if not t:
+        return None
+    to_sandbox = bool(_re.search(r"ساند\s*بوكس|بيئه اختباريه|بيئه تجريبيه", t))
+    to_rest = bool(_re.search(r"استراحه", t)) and bool(_re.search(r"ودي|ابعت|خلي|دخل|روح", t))
+    to_desk = bool(_re.search(r"رجع|رجعي|هات", t)) and bool(_re.search(r"مكتب|مكان", t))
+    who_inside = bool(_re.search(r"مين|م is|مين اللي", t) or t.startswith("مين")) and to_sandbox
+    if not (to_sandbox or to_rest or to_desk):
+        return None
+    if who_inside:
+        try:
+            from zimil.ops.company import snapshot as _snap
+
+            snap = _snap()
+            names = []
+            by_id = {e["id"]: e.get("name") or e["id"] for e in snap.get("employees") or []}
+            for aid in snap.get("sandbox_agents") or []:
+                names.append(by_id.get(aid, aid))
+            for aid in snap.get("sandbox_assistants") or []:
+                names.append("مساعد " + by_id.get(aid, aid))
+            reply = ("🧪 اللي في الساند بوكس دلوقتي: " + "، ".join(names)
+                     if names else
+                     "🧪 الساند بوكس فاضي دلوقتي — مفيش وكيل بيجرّب فيه حاجة حاليًا.")
+            return {"command": "company_place", "channel": channel, "reply": reply}
+        except Exception:
+            return None
+    if not is_owner:
+        return {"command": "company_place", "channel": channel,
+                "reply": "🔒 نقل الوكلاء بين المكاتب والساند بوكس للمالك بس — سجّل بحساب المالك وقولي «ودّي <الاسم> الساند بوكس»."}
+    if voice_verified is False:
+        return {"command": "company_place", "channel": channel,
+                "reply": "⛔ الصوت مش صوت المالك الموثّق — ما حرّكتش حد في الشركة. كلّمني بنفسك أو اكتب من حساب المالك."}
+    _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
+    if _gate53:
+        return {"command": "company_place", "channel": channel, "reply": _gate53}
+    # match primary/assistant by full name from harmony pairs
+    try:
+        from zimil.ops.harmony import pairs as _pairs
+
+        pair_list = _pairs()
+    except Exception:
+        return None
+    matched: list[tuple[str, str, bool]] = []  # (display, primary_id, is_assistant)
+    for pr in pair_list:
+        pid = str(pr.get("primary_id") or "")
+        pname = _normalize_ar(str(pr.get("primary_name") or ""))
+        aname = _normalize_ar(str(pr.get("assistant_name") or ""))
+        wants_assistant = ("مساعد" in t)
+        if aname and aname in t and pid:
+            matched.append((str(pr.get("assistant_name")), pid, True))
+        elif pname and pname in t and pid:
+            matched.append((str(pr.get("primary_name")), pid, wants_assistant))
+    if not matched:
+        return None
+    place = "sandbox" if to_sandbox else ("rest" if to_rest else "desk")
+    profile = ""
+    if place == "sandbox":
+        if any(w in t for w in ("تجرب", "تجارب", "محاولات")):
+            profile = "experiments"
+        elif any(w in t for w in ("وسائط", "تصميم", "صوره", "صوت")):
+            profile = "media"
+        elif any(w in t for w in ("ويب", "بحث", "نت")):
+            profile = "web"
+        else:
+            profile = "work"
+    reason = ""
+    m = _re.search(r"(?:عشان|علشان|عشان|لاجل|عشان|بسبب)\s+(.+)$", str(s or ""))
+    if m:
+        reason = m.group(1).strip()[:120]
+    from zimil.ops.company import set_agent_place
+
+    done: list[str] = []
+    for display, pid, is_asst in matched:
+        res = set_agent_place(pid, place, assistant=is_asst, profile=profile,
+                              reason_ar=reason)
+        if res.get("ok"):
+            done.append(display)
+    if not done:
+        return {"command": "company_place", "channel": channel,
+                "reply": "ما عرفتش أحدد مين يتحرك — قولّي اسمه وأنا أحرّكه فورًا في الشركة الحية."}
+    names_ar = "، ".join(f"«{d}»" for d in done)
+    if place == "sandbox":
+        reply = (f"✅ {names_ar} رايح الساند بوكس 🧪 — هتشوفه يدخل ويشتغل هناك لايف في المشهد ثلاثي الأبعاد، والسبب مكتوب فوق راسه. "
+                 "ولما يخلّص قول «رجّعه مكتبه» فيرجع مكانه.")
+    elif place == "rest":
+        reply = f"✅ {names_ar} رايح الاستراحة يرتاح — شوفه في المشهد الحي. قول «رجّعه مكتبه» وقت ما يرجع."
+    else:
+        reply = f"✅ {names_ar} راجع مكتبه دلوقتي — هتشوفه يمشي ويرجع مكانه في المشهد الحي."
+    return {"command": "company_place", "channel": channel, "action": place,
+            "profile": profile, "agents": done, "reply": reply}
+
+
+def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
+                    voice_verified: bool | None) -> dict[str, Any] | None:
+    """Record 52 (owner): the daily-brain + humanlike + sandbox-first
+    commands — «بحوث النهارده» (10 daily researches into verified
+    memory), «إيه الجديد على جيتهب» (recommendations with details,
+    owner approves/rejects), «وافق على إضافة X», «فعّل/اقفل منع
+    الإعلانات», live pronunciation/meaning corrections («قول X مش Y»),
+    «اسألني الأول» + vague-task auto-questions, «جرّب في الساند بوكس»,
+    «حلّل الكلام ده» (AI-tell analyst), «راجع المشروع كله», and the
+    live-users view «مين شغال على زميل دلوقتي»."""
+    import re as _re
+
+    raw = str(s or "")
+    t = _normalize_ar(raw)
+    if not t:
+        return None
+
+    def _lock(what: str) -> dict[str, Any] | None:
+        if not is_owner:
+            return {"command": "batch52", "channel": channel,
+                    "reply": f"🔒 {what} للمالك بس — سجّل بحساب المالك واطلبها تاني وهتتنفذ على طول."}
+        if voice_verified is False:
+            return {"command": "batch52", "channel": channel,
+                    "reply": f"⛔ الصوت مش صوت المالك الموثّق — ما نفّذتش {what}. كلّمني بنفسك أو اكتب من حساب المالك."}
+        # Record 53: voice self-edits also wait for the FULL voiceprint.
+        _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
+        if _gate53:
+            return {"command": "batch52", "channel": channel, "reply": _gate53}
+        return None
+
+    def _mem():
+        from zimil.memory.router_memory import MemoryStore
+
+        return MemoryStore(db_path=db_path)
+
+    # --- live corrections: learn the right pronunciation/meaning now ---
+    try:
+        from zimil.voice.corrections import learn_correction, parse_correction_request
+
+        parsed = parse_correction_request(raw)
+    except Exception:
+        parsed = None
+    if parsed and parsed.get("correct") and parsed.get("wrong"):
+        locked = _lock("تعليم التصحيحات لزميل")
+        if locked:
+            return locked
+        try:
+            r = learn_correction(parsed["wrong"], parsed["correct"], mem=_mem())
+            return {"command": "voice_correction", "channel": channel,
+                    "reply": r.get("report_ar") or r.get("error_ar") or "اتحفظ التصحيح."}
+        except Exception:
+            return None
+
+    # --- ad blocker toggle ---
+    if "منع الاعلانات" in t or "منع الإعلانات" in t or (
+            "اعلانات" in t and _re.search(r"فعل|اقفل|شغل|وقف|عطل|حاله|ازاي|كيف|امنع", t)):
+        from zimil.ops import adblock as _adblock
+
+        if _re.search(r"ازاي|كيف|طريقه", t) and not _re.search(r"فعل|شغل|اقفل|وقف", t):
+            return {"command": "adblock", "channel": channel, "reply": _adblock.guide_ar()}
+        if _re.search(r"اقفل|وقف|عطل|الغي|الغاء", t):
+            locked = _lock("التحكم في منع الإعلانات")
+            if locked:
+                return locked
+            st = _adblock.set_enabled(False)
+            return {"command": "adblock", "channel": channel, "reply": "🔕 منع الإعلانات اتقفل — الإعلانات هترجع في طبقات زميل." if not st["enabled"] else st["report_ar"]}
+        if _re.search(r"فعل|شغل|افتح|امنع", t):
+            locked = _lock("التحكم في منع الإعلانات")
+            if locked:
+                return locked
+            st = _adblock.set_enabled(True)
+            return {"command": "adblock", "channel": channel,
+                    "reply": "🔕 منع الإعلانات اشتغل — مفيش إعلانات في المواقع والفيديو جوه زميل طول ما هو متفعل."}
+        st = _adblock.status()
+        return {"command": "adblock", "channel": channel,
+                "reply": st["report_ar"] + "\n" + st["guide_ar"]}
+
+    # --- daily research x10 ---
+    is_research = bool(_re.search(r"بحوث النهارده|بحوث اليوم|عشر بحوث|ابحث النهارده|ابحثلي النهارده|بحوثك النهارده", t))
+    if is_research:
+        locked = _lock("تشغيل بحوث النهارده")
+        if locked:
+            return locked
+        try:
+            from zimil.brain import research_watch as _rw
+
+            r = _rw.auto_research_today(_mem())
+            today = _rw.today_research()
+            done_topics = "، ".join(s2["topic_ar"] for s2 in today["slots"] if s2["status"] == "done") or "لسه"
+            return {"command": "daily_research", "channel": channel,
+                    "reply": r["report_ar"] + f"\nاتحفظ في الذاكرة الموثقة وفيد الامتحانات: {done_topics}"}
+        except Exception:
+            return None
+
+    # --- GitHub watch: recommendations first, owner decides ---
+    is_github = bool(_re.search(r"الجديد على جيتهب|رشح.*اضاف|رشحلي|اضافات جديده|مهارات جديده|ايه الجديد.*git", t))
+    if is_github:
+        locked = _lock("مسح جيتهب وترشيح الإضافات")
+        if locked:
+            return locked
+        try:
+            from zimil.brain import research_watch as _rw2
+
+            w = _rw2.github_watch()
+            lines = [w["report_ar"]]
+            for c in w["candidates"][:5]:
+                lines.append(f"• {c['name']} ⭐{c['stars']} — {c['why_ar']}\n  {c['url']}")
+            lines.append("وافق على إضافة <الاسم> وأنا أحطها احتياطي، أو ارفض إضافة <الاسم> فتتشال. مفيش تفعيل تلقائي.")
+            return {"command": "github_watch", "channel": channel, "reply": "\n".join(lines)}
+        except Exception:
+            return None
+
+    m_ok = _re.search(r"وافق على (?:اضافه|إضافة|اداه|أداه)?\s*(.+)$", raw.strip())
+    if m_ok:
+        locked = _lock("الموافقة على الإضافات الاحتياطية")
+        if locked:
+            return locked
+        try:
+            from zimil.brain import research_watch as _rw3
+
+            r = _rw3.review_recommendation(m_ok.group(1).strip(), True)
+            return {"command": "reserve_review", "channel": channel, "reply": r["report_ar"]}
+        except Exception:
+            return None
+    m_no = _re.search(r"ارفض (?:اضافه|إضافة|اداه|أداه)?\s*(.+)$", raw.strip())
+    if m_no:
+        locked = _lock("رفض الإضافات المرشحة")
+        if locked:
+            return locked
+        try:
+            from zimil.brain import research_watch as _rw4
+
+            r = _rw4.review_recommendation(m_no.group(1).strip(), False)
+            return {"command": "reserve_review", "channel": channel, "reply": r["report_ar"]}
+        except Exception:
+            return None
+    if _re.search(r"الاضافات الاحتياطيه|احتياطياتك|عندك احتياطي", t):
+        try:
+            from zimil.brain import research_watch as _rw5
+
+            reserves = [r for r in _rw5.list_recommendations() if r.get("status") in ("reserve", "active")]
+            cands = [r for r in _rw5.list_recommendations() if r.get("status") == "candidate"]
+            reply = ("📦 الاحتياطيات الجاهزة (بتتفعّل بس عند الحاجة): "
+                     + ("، ".join(r["name"] for r in reserves) or "لسه مفيش") + "\n"
+                     + f"ومرشحات مستنية موافقتك: {len(cands)} — قولي «إيه الجديد على جيتهب» أورهملك بالتفاصيل البسيطة.")
+            return {"command": "reserves", "channel": channel, "reply": reply}
+        except Exception:
+            return None
+
+    # --- whole-project review ---
+    if _re.search(r"راجع المشروع كله|راجع المشروع كامل|مراجعه المشروع كله", t):
+        locked = _lock("مراجعة المشروع الشاملة")
+        if locked:
+            return locked
+        try:
+            from zimil.ops.project_review import review_project
+
+            rep = review_project()
+            return {"command": "project_review", "channel": channel, "reply": rep["report_ar"]}
+        except Exception:
+            return None
+
+    # --- live users view ---
+    if _re.search(r"مين شغال على زميل|المستخدمين لايف|مين بيستخدم زميل|الناس اللي بتستخدم", t):
+        locked = _lock("متابعة المستخدمين لايف")
+        if locked:
+            return locked
+        try:
+            from zimil.ops.usage_watch import live_summary
+
+            ssum = live_summary()
+            lines = [ssum["report_ar"]]
+            for u in ssum["users"][:8]:
+                lines.append(f"• {u['user_name']} — {'شغال دلوقتي' if u['active_now'] else 'آخر ظهور ' + u['last_seen_ar']} — "
+                             f"مهام {u['tasks_total']} — مدة متشافة {u['minutes_seen']} د — "
+                             f"{'، '.join(u['places_ar']) or 'مكان غير معروف'}")
+            return {"command": "usage_live", "channel": channel, "reply": "\n".join(lines)}
+        except Exception:
+            return None
+
+    # --- humanlike analyst ---
+    is_humanlike = bool(_re.search(r"حلل الكلام|ظبط الكلام|علامات الذكاء الاصطناعي|باين ان ده ذكاء اصطناعي|حلّل الكلام", t))
+    if is_humanlike:
+        body = raw
+        for marker in ("الكلام ده:", "الكلام:", "النص ده:", "النص:"):
+            if marker in body:
+                body = body.split(marker, 1)[1].strip()
+                break
+        if len(body) < 25 or body == raw.strip():
+            return {"command": "humanlike", "channel": channel,
+                    "reply": "ابعتلي النص بعد «حلّل الكلام ده:» وأنا أقولك درجته البشرية والعلامات الآلية وأظبطهولك."}
+        try:
+            from zimil.brain.humanlike import humanize
+
+            h = humanize(body)
+            tells = "؛ ".join(tl["tell_ar"] for tl in h["tells_before"][:5]) or "مفيش علامات واضحة"
+            return {"command": "humanlike", "channel": channel,
+                    "reply": (f"درجة النص البشرية قبل التظبيط: {h['score_before']}/100 ({h['verdict_before_ar']})\n"
+                              f"العلامات: {tells}\nبعد التظبيط: {h['score_after']}/100\n———\n{h['revised_text'][:1400]}")}
+        except Exception:
+            return None
+
+    # --- sandbox-first pipeline (explicit) ---
+    is_pipeline = bool(_re.search(r"جرب في الساند بوكس|جرّب في الساند بوكس|شغل في الساند بوكس|نفذ في الساند بوكس|جربها في البئه|بيئه اختباريه الاول", t))
+    if is_pipeline:
+        task_tail = _re.sub(r"^(?:.*?(?:ساند بوكس|بيئه اختباريه الاول)[:\s]*)+", "", raw.strip())
+        task_txt = task_tail.strip(" :،") or raw
+        try:
+            from zimil.ops.task_pipeline import run_pipeline
+
+            r = run_pipeline(task_txt, requester_ar="المالك" if is_owner else "مستخدم")
+            return {"command": "task_pipeline", "channel": channel,
+                    "ready_to_deliver": bool(r.get("ready_to_deliver")), "reply": r["report_ar"]}
+        except Exception:
+            return None
+
+    # --- ask-first: explicit or a vague build request ---
+    kind_req = bool(_re.search(r"^(عايز|عاوز|نفسي|اعمل|ابني|جهز|صمم|عايزني)", t)) and not _re.search(r"ازاي|كيف|اشرح|ايه هو", t)
+    explicit_ask = bool(_re.search(r"اسألني الاول|اسالني الاول|اسأل الاول|قبل ما تبدا اسأل", t))
+    if explicit_ask or kind_req:
+        try:
+            from zimil.brain.task_intake import intake_card
+
+            card = intake_card(raw)
+            if explicit_ask or (card["task_kind"] in ("video", "site", "app", "game", "image", "design", "code", "security")
+                                and not card["ready_to_execute"]):
+                qs = "\n".join(f"• {q['q_ar']}" for q in card["questions"])
+                return {"command": "task_intake", "channel": channel, "task_kind_ar": card["task_kind_ar"],
+                        "reply": (f"تمام، قبل ما أبدأ لازم أفهم المطلوب بالحرف — دي أسئلتي الموجهة عن «{card['task_kind_ar']}»:\n{qs}\n"
+                                  "جاوبني عليها (أو ابعت «إجاباتي: …») وأنا أكّد معاك النقط وبعدين أنفّذ في الساند بوكس وأراجع بعين بشرية قبل التسليم.")}
+        except Exception:
+            return None
+    return None
+
+
+def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
+                    voice_verified: bool | None = None) -> dict[str, Any] | None:
+    """Record 53 (owner): «المقرّ» HQ, users, creature linguist, daily
+    model watch, daily design review, reverse-engineering track."""
+    text = str(s or "")
+    low = text.lower()
+
+    # Record 54 (owner strict rule): verified owner hands ZiMiL a key
+    # or password in chat -> saved to .env silently, never echoed.
+    try:
+        from zimil.ops.secret_intake import handle_owner_handover as _secret54
+
+        _sec54 = _secret54(text, is_owner=is_owner, channel=channel)
+        if _sec54 is not None:
+            _sec54 = dict(_sec54)
+            _sec54["channel"] = channel
+            return _sec54
+    except Exception:
+        pass
+
+    def _out(cmd: str, reply: str) -> dict[str, Any]:
+        return {"command": cmd, "channel": channel, "reply": reply}
+
+    # --- «المقرّ» HQ page (owner-only, hidden from regular users) ---
+    hq_hit = ("المقر" in text and any(w in text for w in (
+        "افتح", "صفحة", "روح", "دخول", "دخّلني", "زر", "هات", "المقرّ"))) \
+        or text.strip() in ("المقر", "المقرّ", "المقر الرئيسي")
+    if hq_hit:
+        if not is_owner:
+            return _out("hq_open",
+                        "«المقرّ» مكان خاص بالمالك ومخفي عن المستخدمين العاديين — لو أنت المالك سجّل دخولك بحساب المالك الأول.")
+        return _out("hq_open",
+                    "🏠 «المقرّ» جاهز: افتح صفحة /hq من نفس الجهاز (نفس تسجيل دخول المالك) — "
+                    "هتلاقي النبض الحي والموظفين والمستخدمين والتقارير اليومية وكل الإعدادات في مكان واحد.")
+
+    # --- users list (owner-only summary; full detail inside «المقرّ») ---
+    if any(w in text for w in ("المستخدمين", "المستخدمون", "حسابات المستخدمين", "مين مسجل", "المسجلين")):
+        if not is_owner:
+            return _out("hq_users", "قائمة المستخدمين للمالك فقط — وتفاصيلها الكاملة جوه «المقرّ».")
+        try:
+            from zimil.ops.hq_state import enriched_users
+
+            users = enriched_users(db_path)
+            lines = [f"👥 المستخدمون المسجلون: {len(users)} حساب (كلمات المرور مخفية دايمًا ••••••••):"]
+            for u in users[:12]:
+                lines.append(f"• {u.get('display_name') or u.get('username')} "
+                             f"({u.get('role')}) — انضم: {u.get('created_at') or '—'} — "
+                             f"آخر ظهور: {u.get('last_seen_label') or '—'} — "
+                             f"طلبات موثقة: {u.get('tasks')}")
+            lines.append("التفاصيل الكاملة (إيميل/آخر طلبات/إجراءات زميل) في «المقرّ» ← المستخدمون.")
+            return _out("hq_users", "\n".join(lines))
+        except Exception as exc:
+            return _out("hq_users", f"ما قدرتش أجيب قائمة المستخدمين دلوقتي ({str(exc)[:120]}) — جرّب من صفحة «المقرّ».")
+
+    # --- creature linguist («لغوي الكائنات») ---
+    animal_words = ("قطة", "كلب", "عصفور", "طائر", "طيور", "بومة", "حصان", "بقرة",
+                    "ضفدع", "دلفين", "أسد", "سمكة", "حيوان", "كائنات", "ببغاء", "لغة الكائنات")
+    animal_hit = any(w in text for w in animal_words) and any(
+        w in text for w in ("حلّل", "حلل", "تحليل", "معنى", "يعني", "لغة", "صوت", "أصوات", "نداء"))
+    if "لغة الكائنات" in text or "لغوي الكائنات" in text or "كائنتجي" in text:
+        animal_hit = True
+    if animal_hit:
+        import re as _re
+
+        url_m = _re.search(r"https?://\S+", text)
+        path_m = _re.search(r"[\w\-./]+\.(?:mp3|wav|ogg|m4a|mp4|webm)\b", text)
+        if "جلسة" in text or "تقرير" in text and "يوم" in text:
+            try:
+                from zimil.memory.router_memory import MemoryStore
+                from zimil.ops.animal_sounds import daily_animal_session
+
+                sess = daily_animal_session(MemoryStore(db_path=db_path))
+                return _out("animal_daily", str(sess.get("report_ar") or "تمت جلسة الكائنات."))
+            except Exception as exc:
+                return _out("animal_daily", f"جلسة الكائنات وقفت عند: {str(exc)[:160]} — جرّب تاني أو من «المقرّ».")
+        source = (url_m.group(0) if url_m else (path_m.group(0) if path_m else ""))
+        try:
+            from zimil.memory.router_memory import MemoryStore
+            from zimil.ops.animal_sounds import analyze_clip, profile_for
+
+            if source:
+                mem = MemoryStore(db_path=db_path)
+                res = analyze_clip(source, species_hint=text, context_ar=text, mem=mem)
+                return _out("animal_analyze", str(res.get("report_ar") or res.get("error_ar") or "حلّلت الصوت."))
+            prof = profile_for(text)
+            if prof:
+                lines = [f"🐾 «{prof['species_ar']}» ({prof['kind_ar']}) — أصواته المعروفة: {'، '.join(prof['sounds_ar'])}."]
+                for mm in prof["meanings"]:
+                    lines.append(f"• {mm['sound_ar']}: {mm['meaning_ar']} (ثقة: {mm['confidence_ar']})")
+                lines.append("ابعتهالي مقطع صوت حقيقي (رابط أو ملف) وهحلّله بالتفصيل — سبيكتروغرام وسلسلة رد فعل وثقة مكتوبة، من غير تخمين.")
+                return _out("animal_profile", "\n".join(lines))
+            return _out("animal_analyze",
+                        "🐾 أقدر أحلّل أي صوت حقيقي لكائن: ابعته رابط مباشر لملف صوت/فيديو أو اسمه مع اسم الكائن، "
+                        "وهقولك معناه المحتمل بثقة مكتوبة وسلسلة رد الفعل — من غير ما أخمّن اللي مش متأكد منه.")
+        except Exception as exc:
+            return _out("animal_analyze", f"التحليل وقف عند: {str(exc)[:160]}")
+
+    # --- daily model watch (owner-only report) ---
+    if any(w in text for w in ("مراقبة الموديلات", "تقرير الموديلات", "موديلات زميل", "تقاعد الموديلات")):
+        if not is_owner:
+            return _out("model_watch", "تقرير الموديلات للمالك فقط.")
+        try:
+            from zimil.brain.model_watch import build_report
+
+            rep = build_report(db_path=db_path)
+            return _out("model_watch", str(rep.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("model_watch", f"مراقبة الموديلات تعثّرت: {str(exc)[:160]}")
+
+    # --- daily design review (owner) ---
+    if "مراجعة التصميم" in text or "تصميم اليوم" in text:
+        if not is_owner:
+            return _out("design_daily", "المراجعة اليومية للتصميم للمالك فقط.")
+        try:
+            from zimil.ops.design_daily import daily_design_review
+
+            rev = daily_design_review(force=("أعد" in text or "من جديد" in text))
+            return _out("design_daily", str(rev.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("design_daily", f"مراجعة التصميم تعثّرت: {str(exc)[:160]}")
+
+    # --- reverse-engineering learning track (defensive, owner) ---
+    if "هندسة عكسية" in text or "الهندسة العكسية" in text or "عكس الهندسة" in text:
+        if not is_owner:
+            return _out("reveng_track", "مسار التعلم ده للمالك فقط.")
+        try:
+            import datetime as _dt
+
+            from zimil.brain.research_watch import topic_pool_for
+
+            pool = topic_pool_for(_dt.date.today())
+            mine = [t for t in pool if t["area_ar"] == "أمن سيبراني"]
+            lines = ["🛡️ مسار الهندسة العكسية الدفاعية (فهم وحماية وتوافق فقط — من غير أي تخريب):",
+                     "• بيتدرّب أسبوعيًا: تخصص دوّار + بحث موثق + اختبار + تقرير للمالك.",
+                     "• موضوعات أمنية النهارده من جدول البحث: " + ("، ".join(t["topic_ar"] for t in mine) or "— (بتتجدول بالتناوب)")]
+            return _out("reveng_track", "\n".join(lines))
+        except Exception as exc:
+            return _out("reveng_track", f"مسار الهندسة العكسية تعثّر: {str(exc)[:160]}")
+
+    # --- Record 54: 6+6 study cycle (owner) ---
+    if any(w in text for w in ("خطة المذاكرة", "دورة المذاكرة", "المذاكرة اليوم")):
+        if not is_owner:
+            return _out("study_cycle", "خطة المذاكرة والأبحاث للمالك فقط.")
+        try:
+            from zimil.brain.study_cycle import run_daily_cycle
+
+            _mem54 = None
+            try:
+                from zimil.memory.router_memory import MemoryStore
+
+                _mem54 = MemoryStore(db_path=db_path)
+            except Exception:
+                _mem54 = None
+            cyc = run_daily_cycle(_mem54)
+            return _out("study_cycle", str(cyc.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("study_cycle", f"دورة المذاكرة تعثّرت: {str(exc)[:160]}")
+
+    # --- Record 54: install the real-screenshot browser (owner command only) ---
+    if any(w in text for w in ("نزّل متصفح الفحص", "نزل متصفح الفحص", "ثبّت كروميوم", "نزّل كروميوم", "ثبت كروميوم")):
+        if not is_owner:
+            return _out("browser_install", "تثبيت الأدوات بأمر المالك فقط.")
+        try:
+            from zimil.ops.browser_install import install_browser
+
+            inst = install_browser()
+            return _out("browser_install", str(inst.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("browser_install", f"تثبيت متصفح الفحص تعثّر: {str(exc)[:160]}")
+
+    # --- Record 54: YouTube studio (owner) ---
+    if any(w in text for w in ("هوكات", "خطة قناتي", "خطة القناة", "رد على كومنت",
+                                "حلل أداء", "تحليل فيديو", "صوت قناتي", "بيانات قناتي",
+                                "عناوين فيديو", "قصات شورتس")):
+        if not is_owner:
+            return _out("youtube_studio", "استوديو يوتيوب للمالك فقط.")
+        try:
+            from zimil.ops import youtube_studio as _yt54
+
+            if "خطة قناتي" in text or "خطة القناة" in text:
+                _topics54 = [x.strip() for x in text.split(":", 1)[1].split("،")] if ":" in text else []
+                if not _topics54 or not any(_topics54):
+                    import datetime as _dt54
+
+                    from zimil.brain.research_watch import topic_pool_for as _tpool54
+
+                    _topics54 = [t["topic_ar"] for t in _tpool54(_dt54.date.today())[:4]]
+                return _out("youtube_plan", str(_yt54.weekly_plan(_topics54).get("report_ar") or ""))
+            if "رد على كومنت" in text:
+                _c54 = text.split("رد على كومنت", 1)[1].lstrip(" :：")
+                return _out("youtube_reply", str(_yt54.reply_draft(_c54).get("report_ar") or ""))
+            if "حلل أداء" in text or "تحليل فيديو" in text:
+                _a54 = text.split(":", 1)[1] if ":" in text else text
+                return _out("youtube_retention", str(_yt54.retention_notes(_a54).get("report_ar") or ""))
+            if "قصات شورتس" in text:
+                _t54 = text.split(":", 1)[1] if ":" in text else ""
+                return _out("youtube_shorts", str(_yt54.shorts_plan(_t54).get("report_ar") or _yt54.shorts_plan(_t54).get("error_ar") or ""))
+            if "صوت قناتي" in text or "بيانات قناتي" in text:
+                _st54 = _yt54.status()
+                return _out("youtube_profile",
+                            f"🎬 قناتك: «{_st54.get('channel_name_ar') or 'بلا اسم'}» — "
+                            f"صوت محفوظ: {'أيوه' if _st54.get('has_voice') else 'لسه'} — "
+                            f"هوكات محفوظة: {_st54.get('saved_hooks')} — مسودات: {_st54.get('drafts')}")
+            if "عناوين فيديو" in text:
+                _topic54 = text.split(":", 1)[1].strip() if ":" in text else text.replace("عناوين فيديو", "").strip(" :عن")
+                return _out("youtube_titles", str(_yt54.title_variants(_topic54).get("report_ar") or ""))
+            _topic54 = text.split(":", 1)[1].strip() if ":" in text else text
+            for _sep54 in ("عن فيديو", "لفيديو عن", "عن"):
+                if _sep54 in _topic54:
+                    _topic54 = _topic54.split(_sep54)[-1].strip()
+                    break
+            return _out("youtube_hooks", str(_yt54.hook_ideas(_topic54).get("report_ar") or _yt54.hook_ideas(_topic54).get("error_ar") or ""))
+        except Exception as exc:
+            return _out("youtube_studio", f"استوديو يوتيوب تعثّر: {str(exc)[:160]}")
+
+    # --- Record 55 (owner): voice blends, self-proposals, blind exams,
+    # site readiness, catalog audit, project hygiene ---
+    if any(w in text for w in ("صوت جديد", "اصنع صوت", "ابني صوت", "اخلط أصوات", "أصوات مبنية", "أصواتك المبنية", "أصوات زميل")):
+        if not is_owner:
+            return _out("voice_blend", "بناء الأصوات الجديدة للمالك فقط.")
+        try:
+            from zimil.ops import voice_blend as _vb55
+
+            if any(w in text for w in ("أصوات مبنية", "أصواتك المبنية", "أصوات زميل")) and "اصنع" not in text and "ابني" not in text:
+                return _out("voice_blends_list", str(_vb55.list_blends().get("report_ar") or ""))
+            _body55 = text.split(":", 1)[1].strip() if ":" in text else text
+            _parts55 = [x.strip() for x in _body55.split("|")]
+            _name55 = _parts55[0] if _parts55 and _parts55[0] not in ("", text) else ""
+            if not _name55:
+                return _out("voice_blend_help",
+                            "🎙️ اصنع صوت جديد بالصيغة: «اصنع صوت جديد: الاسم | ذكر/أنثى | الشخصية | المزاج (مرح/قوي/هادي)» — أصوات مبنية أصلية من أصوات زميل، مش تقليد لحد.")
+            _gender55 = next((x for x in _parts55[1:] if x in ("ذكر", "أنثى")), "")
+            _persona55 = next((x for x in _parts55[1:] if x not in ("ذكر", "أنثى")), "")
+            _bases55 = _vb55.suggest_bases(_gender55 or "ذكر", _persona55)
+            _got55 = _vb55.create_blend(_name55, _gender55, _bases55, persona_ar=_persona55)
+            return _out("voice_blend_new", str(_got55.get("report_ar") or _got55.get("error_ar") or ""))
+        except Exception as exc:
+            return _out("voice_blend", f"بناء الصوت تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("محتاج ايه", "محتاج إيه", "اقتراحاتك لنفسك", "اقترحاتك", "اقتراحات زميل", "نزّل متصفح", "نزل متصفح")):
+        if not is_owner:
+            return _out("self_proposals", "اقتراحات زميل لنفسه للمالك فقط.")
+        try:
+            from zimil.ops import self_proposals as _sp55
+
+            if "متصفح" in text:
+                _r55 = _sp55.act("browser_eye", "execute")
+                return _out("self_proposal_browser", str(_r55.get("report_ar") or ""))
+            _st55 = _sp55.status()
+            return _out("self_proposals", str(_st55.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("self_proposals", f"اقتراحات زميل تعثّرت: {str(exc)[:160]}")
+
+    if any(w in text for w in ("امتحان أعمى", "امتحانات أعمى", "الامتحان الأعمى", "نتائج الامتحانات", "امتحان الوكلاء")):
+        if not is_owner:
+            return _out("blind_exams", "نتائج الامتحانات العمياء للمالك فقط.")
+        try:
+            from zimil.brain.blind_exams import exam_status as _ex55
+            from zimil.brain.blind_exams import run_exams as _runex55
+
+            _force55 = "شغّل" in text or "اعمل" in text
+            _res55 = _runex55(db_path, force=_force55)
+            return _out("blind_exams", str(_res55.get("report_ar") or _ex55().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("blind_exams", f"الامتحانات العمياء تعثّرت: {str(exc)[:160]}")
+
+    if "جاهزية الموقع" in text or "جاهزية موقعي" in text:
+        _url55 = ""
+        for _tok55 in text.split():
+            if _tok55.startswith(("http://", "https://")):
+                _url55 = _tok55.strip(" ،.")
+                break
+        if not _url55:
+            return _out("site_readiness", "🌐 ابعت لينك الموقع كده: «فحص جاهزية الموقع: https://...» وأنا أفحص الـ١٥ نقطة.")
+        try:
+            from zimil.ops.site_readiness import check_url as _sr55
+
+            _got55 = _sr55(_url55)
+            return _out("site_readiness", str(_got55.get("report_ar") or _got55.get("error_ar") or ""))
+        except Exception as exc:
+            return _out("site_readiness", f"فحص الجاهزية تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("دقق الأدوات", "تدقيق الأدوات", "دقّق الأدوات", "دقق القواعد", "تدقيق شامل")):
+        if not is_owner:
+            return _out("catalog_audit", "تدقيق الأدوات والقواعد للمالك فقط.")
+        try:
+            from zimil.ops.catalog_audit import run_audit as _ca55
+
+            _got55 = _ca55(db_path, force=("أعد" in text or "جديد" in text))
+            return _out("catalog_audit", str(_got55.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("catalog_audit", f"التدقيق تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("نظافة المشروع", "تقرير النظافة", "نضّف المشروع", "نظف المشروع")):
+        if not is_owner:
+            return _out("project_hygiene", "تقرير نظافة المشروع للمالك فقط.")
+        try:
+            from zimil.ops.project_hygiene import daily_hygiene as _ph55
+
+            _got55 = _ph55()
+            return _out("project_hygiene", str(_got55.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("project_hygiene", f"نظافة المشروع تعثّرت: {str(exc)[:160]}")
+
+    # --- Record 56 (owner): night digest 23:30, focus mode, vault ---
+    if any(w in text for w in ("تقرير الليل", "ملخص النهارده", "ملخص اليوم")):
+        if not is_owner:
+            return _out("night_digest", "تقرير الليل للمالك فقط.")
+        try:
+            from zimil.ops.night_digest import run_if_due as _nd56
+            from zimil.ops.night_digest import status as _nds56
+
+            _got56 = _nd56(db_path)
+            _rep56 = str(_got56.get("report_ar") or (_nds56().get("report_ar") or ""))
+            return _out("night_digest", _rep56 or "🌙 تقرير الليل بيتجهز ١١:٣٠ بالليل — ولو حابب تشوفه دلوقتي قولي «اعمل تقرير الليل دلوقتي».")
+        except Exception as exc:
+            return _out("night_digest", f"تقرير الليل تعثّر: {str(exc)[:160]}")
+
+    # --- Record 57 (owner): monthly digest, comment audit, languages ---
+    if "التقرير الشهري" in text:
+        if not is_owner:
+            return _out("monthly_digest", "التقرير الشهري للمالك فقط.")
+        try:
+            from zimil.ops.monthly_digest import build_monthly_digest as _md57
+
+            return _out("monthly_digest", str(_md57().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("monthly_digest", f"التقرير الشهري تعثّر: {str(exc)[:160]}")
+
+    if "افحص التعليقات" in text or "فحص التعليقات" in text:
+        if not is_owner:
+            return _out("comment_audit", "فحص التعليقات للمالك فقط.")
+        try:
+            from zimil.ops.comment_audit import propose_cleanup as _ca57
+
+            return _out("comment_audit", str(_ca57().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("comment_audit", f"فحص التعليقات تعثّر: {str(exc)[:160]}")
+
+    if "اللغات المتاحة" in text or "لغات البرمجة عندك" in text or "كل اللغات" in text:
+        try:
+            from zimil.ops.lang_runner import available_languages as _al57
+
+            return _out("languages", str(_al57().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("languages", f"فحص اللغات تعثّر: {str(exc)[:160]}")
+
+    if "اعمل تقرير الليل" in text or "جهّز تقرير الليل" in text:
+        if not is_owner:
+            return _out("night_digest_now", "تقرير الليل للمالك فقط.")
+        try:
+            from zimil.ops.night_digest import build_digest as _bd56
+
+            return _out("night_digest_now", str(_bd56(db_path).get("report_ar") or ""))
+        except Exception as exc:
+            return _out("night_digest_now", f"تجهيز التقرير تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("وضع التركيز", "ساعات هادية")):
+        if not is_owner:
+            return _out("focus_mode", "إعدادات وضع التركيز للمالك فقط.")
+        try:
+            from zimil.ops.night_digest import focus_status as _fs56
+            from zimil.ops.night_digest import set_focus as _sf56
+
+            if "اقفل" in text or "عطّل" in text or "اوقف" in text:
+                return _out("focus_mode", str(_sf56(False).get("report_ar") or ""))
+            if "فعّل" in text or "شغّل" in text or "فعل" in text:
+                return _out("focus_mode", str(_sf56(True).get("report_ar") or ""))
+            return _out("focus_mode", str(_fs56().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("focus_mode", f"وضع التركيز تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("نظّف المرفقات", "نظف المرفقات", "تنظيف الخزنة", "خزنة المرفقات")):
+        if not is_owner:
+            return _out("attachment_vault", "خزنة المرفقات للمالك فقط.")
+        try:
+            from zimil.ops.attachment_vault import status as _vs56
+            from zimil.ops.attachment_vault import weekly_cleanup as _wc56
+
+            if "نظّف" in text or "نظف" in text or "تنظيف" in text:
+                return _out("attachment_cleanup", str(_wc56(force=True).get("report_ar") or ""))
+            return _out("attachment_vault", str(_vs56().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("attachment_vault", f"خزنة المرفقات تعثّرت: {str(exc)[:160]}")
+
+    # --- Record 54: video production line (owner) ---
+    if any(w in text for w in ("خط إنتاج فيديو", "فيديو جديد", "سجل شخصية", "شخصية جديدة",
+                                "دفتر المشاهد", "مرجع الشخصيات")):
+        if not is_owner:
+            return _out("video_pipeline", "خط إنتاج الفيديو للمالك فقط.")
+        try:
+            from zimil.ops import video_pipeline as _vp54
+
+            if "دفتر المشاهد" in text or "مرجع الشخصيات" in text:
+                return _out("video_ledger", _vp54.scene_ledger_ar())
+            if "سجل شخصية" in text or "شخصية جديدة" in text:
+                _body54 = text.split(":", 1)[1].strip() if ":" in text else text
+                _parts54 = [x.strip() for x in _body54.split("|")]
+                _nm54 = _parts54[0] if _parts54 else ""
+                _add54 = _vp54.add_character(_nm54,
+                                             _parts54[1] if len(_parts54) > 1 else "",
+                                             _parts54[2] if len(_parts54) > 2 else "",
+                                             _parts54[3] if len(_parts54) > 3 else "")
+                return _out("video_character", str(_add54.get("report_ar") or _add54.get("error_ar") or ""))
+            _topic54 = text.split(":", 1)[1].strip() if ":" in text else text
+            _plan54 = _vp54.plan_video(_topic54)
+            return _out("video_plan", str(_plan54.get("report_ar") or _plan54.get("error_ar") or ""))
+        except Exception as exc:
+            return _out("video_pipeline", f"خط إنتاج الفيديو تعثّر: {str(exc)[:160]}")
+    return None
+
+
 def handle_unified_command(
     text: str,
     *,
@@ -204,8 +1363,63 @@ def handle_unified_command(
     user_id: str = "owner",
     is_owner: bool = False,
     voice_verified: bool | None = None,
+    session_key: str = "",
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
+
+    # Record 52 (owner): live usage watch — every unified command is an
+    # observable event in the HQ («المقرّ») live-users view. Guarded:
+    # recording never breaks command handling.
+    try:
+        from zimil.ops.usage_watch import record_event as _record_usage
+
+        from zimil.ops.secret_intake import scrub_text as _scrub53
+
+        _record_usage(str(user_id or "owner"), "", kind="chat", detail_ar=_scrub53(s)[:160])
+    except Exception:
+        pass
+
+    # Record 48 (owner): rules/lessons Q&A + immediate edit from ANY channel
+    # (chat / voice / live / Telegram owner) — sensitive spots stay in their
+    # own places, everything else answers where the owner asks.
+    _rc = _rules_chat_intent(s, db_path=db_path, channel=channel,
+                             is_owner=is_owner, voice_verified=voice_verified,
+                             session_key=session_key, user_id=user_id)
+    if _rc is not None:
+        return _rc
+
+    # Record 49: company voice routing from anywhere (incl. far wake).
+    _cg = _company_gather_intent(s, channel=channel, is_owner=is_owner,
+                                 voice_verified=voice_verified, db_path=db_path)
+    if _cg is not None:
+        return _cg
+
+    # Record 50: live company seat edits + answer-from-own-memory.
+    _seat = _company_seat_intent(s, channel=channel, is_owner=is_owner,
+                                 voice_verified=voice_verified, db_path=db_path)
+    if _seat is not None:
+        return _seat
+    _place = _company_place_intent(s, channel=channel, is_owner=is_owner,
+                                   voice_verified=voice_verified, db_path=db_path)
+    if _place is not None:
+        return _place
+    _dl51 = _daily_learning_intent(s, db_path=db_path, channel=channel)
+    if _dl51 is not None:
+        return _dl51
+    # Record 52: daily research/GitHub reserves, ad-block, corrections,
+    # ask-first intake, sandbox pipeline, humanlike, project review,
+    # live users.
+    _b52 = _batch52_intent(s, db_path=db_path, channel=channel,
+                           is_owner=is_owner, voice_verified=voice_verified)
+    if _b52 is not None:
+        return _b52
+    _b53 = _batch53_intent(s, db_path=db_path, channel=channel,
+                           is_owner=is_owner, voice_verified=voice_verified)
+    if _b53 is not None:
+        return _b53
+    _kb = _knowledge_only_intent(s, db_path=db_path, channel=channel)
+    if _kb is not None:
+        return _kb
 
     # Guest / lent-phone restriction mode (the owner record 17): owner turns it on
     # or off from ANY of his channels (Telegram owner chat = remote control);
@@ -225,6 +1439,9 @@ def handle_unified_command(
                 "channel": channel,
                 "reply": "⛔ الصوت مش صوت المالك — ما نفّذتش وضع الضيف. فعّل بصمة صوتك في ZiMiL أو نفّذ من حساب المالك.",
             }
+        _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path, str(user_id or ""))
+        if _gate53:
+            return {"command": "guest_mode", "channel": channel, "reply": _gate53}
         if guest_phrase == "off":
             guest_dict = None  # explicit cancel always wins
         from zimil.ops.auth import AuthStore
@@ -380,7 +1597,7 @@ def handle_unified_command(
                 "• /arena — رتب الوكلاء والمكافأة والعقاب (للمالك فقط).\n"
                 "• /clean — معاينة وتنظيف الملفات القديمة بموافقتك (للمالك فقط).\n"
                 "• /trends [EG|SA|US|tech] — الترندات وما يبحث عنه الناس (بإشراف فتّاش).\n"
-                "• /wake <جملة> — اختبار ذكاء النداء الصارم («رد يا زميل» أو «بقول لك يا زميل» فقط).\n"
+                "• /wake <جملة> — اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط).\n"
                 "• /ads <المنتج | المنصة | الهدف> — استوديو حملة إعلانية كاملة.\n"
                 "• /build <website|game|app|tool> | <الاسم> — بناء موقع/لعبة/تطبيق جاهز.\n"
                 "• /apk — رابط تنزيل وتحديث تطبيق ZiMiL للأندرويد دائماً.\n"
@@ -633,7 +1850,7 @@ def handle_unified_command(
 
     if cmd == "/wake":
         if not arg:
-            return {"command": "wake", "channel": channel, "reply": "مثال: /wake رد يا زميل افتح الكاميرا\nأو جرّب: /wake بقول لك يا زميل"}
+            return {"command": "wake", "channel": channel, "reply": "مثال: /wake بقولك يا زميل افتح الكاميرا\nأو جرّب: /wake بقولك يا زميل"}
         from zimil.voice.wake_intent import check_wake_intent
         w = check_wake_intent(arg, db_path=db_path, user_id=user_id)
         status = f"هيرد ({w['mode']}): {w['ack_reply']}" if w["should_reply"] else "هيفضل ساكت (مش موجه لـ ZiMiL)"

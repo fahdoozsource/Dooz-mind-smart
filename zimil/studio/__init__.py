@@ -1,1 +1,1 @@
-"""zimil.studio — see zimil/STRUCTURE.md (Record 32h restructure)."""
+"""zimil.studio — canonical zimil.* layout (Record 32h restructure; root files are compat shims)."""

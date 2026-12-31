@@ -48,4 +48,27 @@ jobs:
       - name: Unit tests (-W error::ResourceWarning)
         env:
           GEMINI_API_KEY: fake_live_key_termux_sim
-        run: python3 -W error::ResourceWarning -m unittest discover -s tests -q
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -q 2>&1 | tee ci-tests.log; test ${PIPESTATUS[0]} -eq 0
+      - name: Upload test log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-test-log
+          path: ci-tests.log
+          retention-days: 7
+
+      - name: Surface failure summary (visible in annotations)
+        if: failure()
+        run: |
+          echo "::error::CI tests failed — full log is in the ci-test-log artifact."
+          grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -20 || true
+          {
+            echo "## CI test failure"
+            echo '```'
+            grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -30 || true
+            tail -40 ci-tests.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::---CI-FAIL-DETAIL---"
+          grep -E "^(FAIL|ERROR):" ci-tests.log | head -5 | while IFS= read -r line; do echo "::error::$line"; done || true
+          grep -E "AssertionError|ResourceWarning" ci-tests.log | head -5 | while IFS= read -r line; do echo "::error::$line"; done || true

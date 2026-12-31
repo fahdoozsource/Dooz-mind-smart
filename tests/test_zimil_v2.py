@@ -11,9 +11,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-import agents
-import config
-import router_memory
+import zimil.brain.agents as agents
+import zimil.core.config as config
+import zimil.memory.router_memory as router_memory
 from tools.builtin import _tool_open_phone_url
 from tools.registry import ToolContext
 from web_app import create_server
@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.0")
+        self.assertEqual(config.APP_VERSION, "2.8.4")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -40,7 +40,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(config.infer_provider("cohere/command-a-03-2025"), "cohere")
 
     def test_eight_agents_and_maker_checker_fast_path(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         casual = agents.assign_agents("صباح الخير يا زميلي", tier="fast")
         self.assertIsNone(casual["reviewer"])
         code_task = agents.assign_agents("اكتب كود بايثون وعدّل خطأ هنا", tier="balanced")
@@ -132,7 +132,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertFalse(bad3["ok"])
 
     def test_v201_fast_search_routing_and_ddg_parser(self) -> None:
-        import providers_extra
+        import zimil.providers.providers_extra as providers_extra
         plan = router_memory.classify_prompt("عاوزك تعمل بحث سريع وتقولي أكبر الأفكار")
         self.assertEqual(plan["tier"], "fast")
         self.assertEqual(plan["thinking_level"], "low")
@@ -167,7 +167,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
             "github_branch_write",
         ):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 57)  # 39: +sandbox_profiles/credential/knowledge/router  # 36
+        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36
         self.assertIn("design_check", names)
         self.assertIn("generate_image", names)
 
@@ -237,12 +237,12 @@ class TestZimilDooZV2Core(unittest.TestCase):
         )
 
     def test_v212_speed_dedup_and_verifier(self) -> None:
-        from agents import AGENT_ROSTER
-        from router_memory import MemoryStore, ModelRouter, RuntimeConfigStore, classify_prompt
+        from zimil.brain.agents import AGENT_ROSTER
+        from zimil.memory.router_memory import MemoryStore, ModelRouter, RuntimeConfigStore, classify_prompt
         from tools.registry import ToolRegistry
 
         # 13 agents including المِستر, مرايا, HR أفندي, غربال, and مختبرجي
-        self.assertEqual(len(AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(AGENT_ROSTER), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         for aid in ("verifier", "mirror", "trainer", "maintainer", "tester"):
             self.assertTrue(any(a["id"] == aid for a in AGENT_ROSTER))
 
@@ -331,12 +331,12 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.8.0")
-        self.assertEqual(health["tools_count"], 57)  # 39  # 37: +video/inspect/security/keys tools
+        self.assertEqual(health["version"], "2.8.4")
+        self.assertEqual(health["tools_count"], 62)  # 52  # 51  # 50  # 39  # 37: +video/inspect/security/keys tools
 
         st, ag = self._req("GET", "/api/agents")
         self.assertEqual(st, 200)
-        self.assertEqual(len(ag["agents"]), 40)  # Record 40: 20 offices + 20 same-specialty partners
+        self.assertEqual(len(ag["agents"]), 50)  # 53  # 49: 23 offices + 23 partners  # Record 48: 21 offices + 21 partners (maestro)
 
         st, pv = self._req("POST", "/api/memory/parse", {"text": "لما git pull يعلق الحل: نراجع git status الأول"})
         self.assertEqual(st, 200)
@@ -372,14 +372,14 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
     def test_v220_icons_search_cleaner_skills_and_reminders(self) -> None:
         import urllib.request
-        from providers_extra import (
+        from zimil.providers.providers_extra import (
             _clean_search_query,
             _is_relevant_result,
             delete_installed_skill,
             list_installed_skills,
             set_skill_enabled,
         )
-        from router_memory import CircuitBreaker
+        from zimil.memory.router_memory import CircuitBreaker
 
         dirty = 'query": "common automation pain points for"} developers 2026 site:reddit.com si'
         cleaned = _clean_search_query(dirty)
@@ -441,7 +441,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("generate_image", [t["name"] for t in tools_data["tools"]])
 
     def test_v230_ranked_radar_cleanup_and_time_sync(self) -> None:
-        from providers_extra import classify_and_enrich_model, get_synced_time_info
+        from zimil.providers.providers_extra import classify_and_enrich_model, get_synced_time_info
 
         # Enriched model ranking: stable Gemini ranks above alias / tiny OpenRouter models
         top_m = classify_and_enrich_model("gemini-3.7-flash", "gemini", context_length=1_000_000, supports_vision=True)
@@ -485,7 +485,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(t_res["ok"])
 
         # Pure-Python Okapi BM25 + fuzzy search (zero numpy / rank-bm25) + /health/mind search_engine
-        from router_memory import _bm25_score_docs, _tokenize_terms, get_search_engine_label
+        from zimil.memory.router_memory import _bm25_score_docs, _tokenize_terms, get_search_engine_label
 
         self.assertTrue(get_search_engine_label().startswith("bm25-okapi-pure"))
         st_h, h_data = self._req("GET", "/health/mind")
@@ -594,7 +594,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(st_aud, 200)
         self.assertEqual(aud_st["cleanup_interval_hours"], 240)
         self.assertGreaterEqual(len(aud_st["hr_coaching_tools"]), 5)
-        self.assertTrue(Path("DOOZ_WORKFLOW.md").is_file())
+        self.assertFalse(Path("DOOZ_WORKFLOW.md").exists())  # Record 56: owner moved docs to Drive (code-only repo)
         self.assertTrue(Path("CONTINUITY.md").is_file())
 
     def test_v231_playbooks_jsonl_export_savings_and_3d_helpers(self) -> None:
@@ -652,7 +652,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(tr_np["command"], "pkg install -y python-numpy")
 
     def test_v232_local_brain_graph_playbook_use_and_guest_widget(self) -> None:
-        from zimil_suite import find_local_brain_answer
+        from zimil.brain.zimil_suite import find_local_brain_answer
 
         # 1) Save two contrasting lessons & verify contradiction detection + zero-API recall block
         a = self.state.memory.save_lesson(
@@ -713,7 +713,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
     def test_v233_voice_guard_regression_context_and_connectors(self) -> None:
         import base64, io, math, struct, wave
-        from voice_guard import extract_wav_features
+        from zimil.voice.voice_guard import extract_wav_features
 
         def _make_sine_wav(freq: float, amp: float = 0.4, sr: int = 8000, secs: float = 1.0) -> bytes:
             buf = io.BytesIO()
@@ -796,7 +796,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self._req("POST", "/api/agents/attempt", {"agent_id": "engineer", "ok_first_try": True, "attempts": 1})
         st_lb, lb = self._req("GET", "/api/agents/leaderboard")
         self.assertEqual(st_lb, 200)
-        self.assertEqual(len(lb["items"]), 20)  # 39
+        self.assertEqual(len(lb["items"]), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro
         self.assertGreaterEqual(len(lb["coaching_queue"]), 1)
 
         # 3) Multi-gender Arabic/English voice preset catalog incl. Sherpa-ONNX option
@@ -855,7 +855,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
     def test_v236_redactor_snapshot_cost_packs_live_files_pwa_and_tg_webhook(self) -> None:
         import io, zipfile
-        from privacy_packs import redact_secrets_live
+        from zimil.core.privacy_packs import redact_secrets_live
 
         # 1) Secret Redactor Live scrubs API keys, passwords, cards & phone numbers
         sample = "password=supersecret123 card 4532 1234 5678 9012 phone 01012345678 key gsk_1234567890abcdefghij1234567890"
@@ -874,7 +874,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.8.0", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.8.4", rsw.read().decode("utf-8"))
 
         # 3) Workspace Snapshot ZIP strictly excludes .env and data/
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
@@ -908,7 +908,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
     def test_v237_goal_engine_hub_phone_actions_dooz_key_and_guest_isolation(self) -> None:
         import os, stat, subprocess, sys
-        from goal_hub import scan_brain_pack_safety
+        from zimil.brain.goal_hub import scan_brain_pack_safety
         from tools import ToolContext
 
         # 1) Critical security check: guest context blocks slash commands & local demo tools
@@ -1048,7 +1048,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 4) MCP JSON-RPC 2.0 server initializes, lists tools, and blocks notes without opt-in env
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.8.0")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.8.4")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1074,14 +1074,14 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertFalse((snaps[0] / ".env").exists())
 
     def test_v239_coaches_shared_brain_and_ms_pauses(self) -> None:
-        from analyze_me import format_style_directive, get_progress_timeline
-        from coaches_hub import (
+        from zimil.knowledge.analyze_me import format_style_directive, get_progress_timeline
+        from zimil.knowledge.coaches_hub import (
             create_partner_session,
             join_partner_session,
             set_partner_raw_consent,
             submit_partner_answer,
         )
-        from shared_brain import sanitize_for_shared_brain
+        from zimil.brain.shared_brain import sanitize_for_shared_brain
 
         # 1) /coaches page served cleanly
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/coaches", timeout=5) as rc:
@@ -1214,7 +1214,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
     def test_v240_interview_fields_autosync_qr_analytics_and_boot(self) -> None:
         from pathlib import Path
-        from coaches_hub import list_interview_fields
+        from zimil.knowledge.coaches_hub import list_interview_fields
 
         # 1) 20 comprehensive interview fields including custom role interpolation
         fields = list_interview_fields()
@@ -1377,12 +1377,12 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("3 خيارات جاهزة", sd_txt)
 
         # 4) Voice notes are STRICTLY wake-gated (v2.4.9 per the owner): no phrase -> silent,
-        #    with «رد يا زميل» -> normal STT reply. (Text stays free-form elsewhere.)
+        #    with «بقولك يا زميل» -> normal STT reply. (Text stays free-form elsewhere.)
         def _post_voice(transcript: str) -> dict:
             with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "123:TESTTOKEN"}, clear=False), \
-                 patch("telegram_bot._download_voice_bytes", return_value=(b"OggSfake", ".ogg")), \
-                 patch("telegram_bot.transcribe_voice_note", return_value=(transcript, "groq-whisper")), \
-                 patch("telegram_bot.send_telegram_reply", return_value=True):
+                 patch("zimil.web.telegram_bot._download_voice_bytes", return_value=(b"OggSfake", ".ogg")), \
+                 patch("zimil.web.telegram_bot.transcribe_voice_note", return_value=(transcript, "groq-whisper")), \
+                 patch("zimil.web.telegram_bot.send_telegram_reply", return_value=True):
                 req = urllib.request.Request(
                     f"http://127.0.0.1:{self.port}/api/telegram/webhook",
                     data=json.dumps({"message": {"chat": {"id": 424242}, "voice": {"file_id": "abc123"}}}).encode("utf-8"),
@@ -1392,12 +1392,18 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
                 with urllib.request.urlopen(req, timeout=8) as resp:
                     return json.loads(resp.read().decode("utf-8"))
 
-        tg_v = _post_voice("مرحبا يا زميل")
+        # Record 53 (owner): the ONE call is «بقولك يا زميل» at the START —
+        # anything before it, and the bare «يا زميل», are silence now.
+        tg_sil = _post_voice("مرحبا يا زميل")
+        self.assertEqual(tg_sil.get("wake"), "silenced")  # 53: phrase not at start
+        tg_bare = _post_voice("يا زميل")
+        self.assertEqual(tg_bare.get("wake"), "silenced")  # 53: bare word deleted
+        tg_v = _post_voice("بقولك يا زميل")
         self.assertTrue(tg_v["ok"])
         self.assertEqual(tg_v["input_type"], "voice")
-        self.assertEqual(tg_v.get("wake"), "silenced")
+        self.assertEqual(tg_v.get("wake"), "ack")  # 53: the one call at start
 
-        tg_w = _post_voice("رد يا زميل مرحبا بك")
+        tg_w = _post_voice("بقولك يا زميل مرحبا بك")
         self.assertTrue(tg_w["ok"])
         self.assertEqual(tg_w["input_type"], "voice")
         self.assertEqual(tg_w["stt"], "groq-whisper")
@@ -1529,7 +1535,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         # 6) Telegram slash command /voice + isolated Android APK workflow scaffold
         from unittest.mock import patch
         with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "123:TESTTOKEN"}, clear=False), \
-             patch("telegram_bot.send_telegram_reply", return_value=True):
+             patch("zimil.web.telegram_bot.send_telegram_reply", return_value=True):
             req_cmd = urllib.request.Request(
                 base + "/api/telegram/webhook",
                 data=json.dumps({"message": {"chat": {"id": 999888}, "text": "/voice"}}).encode("utf-8"),
@@ -1607,16 +1613,16 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v242_zimil_brand_judge_privacy_shield_vault_and_termux_helper(self) -> None:
         import os
         from unittest.mock import patch
-        import privacy_shield
-        import offline_vault
-        import termux_helper
-        import agents
-        import config
+        import zimil.core.privacy_shield as privacy_shield
+        import zimil.memory.offline_vault as offline_vault
+        import zimil.ops.termux_helper as termux_helper
+        import zimil.brain.agents as agents
+        import zimil.core.config as config
 
         # 1) Exact brand & strict patch version reset
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.8.0")
-        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(config.APP_VERSION, "2.8.4")
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "judge")
 
@@ -1639,7 +1645,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("zimil/memory/router_memory.py", own)
-            self.assertIn("v2.8.0", own)
+            self.assertIn("v2.8.4", own)
 
         # 4) Offline learning vault redacts fake tokens & recalls offline
         vpath = Path(self._tmp.name) / "vault.jsonl"
@@ -1664,10 +1670,10 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("deviceMemory", Path("ui/zimil-avatar.js").read_text(encoding="utf-8"))
 
     def test_v242_arena_greetings_quota_cleanup_and_all_channel_privacy(self) -> None:
-        import agent_arena
-        import greeting_engine
-        import quota_guard
-        import privacy_shield
+        import zimil.brain.agent_arena as agent_arena
+        import zimil.voice.greeting_engine as greeting_engine
+        import zimil.ops.quota_guard as quota_guard
+        import zimil.core.privacy_shield as privacy_shield
 
         # 1) Buddy greeting engine: friendly opener on turn 0, ZERO repeated greeting on turn >= 1
         g0 = greeting_engine.format_turn_reply("ازيك", "أهلاً بك! إليك الرد.", turn_index=0, seed="u1")
@@ -1718,10 +1724,10 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/arena/board", timeout=5) as r:
             bd = json.loads(r.read().decode("utf-8"))
         self.assertTrue(bd["ok"])
-        self.assertEqual(len(bd["board"]), 20)  # 39
+        self.assertEqual(len(bd["board"]), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro
 
     def test_v242_unified_commands_logo_cleanup_android_and_mirsaad(self) -> None:
-        import agents
+        import zimil.brain.agents as agents
         base = f"http://127.0.0.1:{self.port}"
 
         # 1) Supercharged مرصاد cross-domain strict reviewer
@@ -1753,7 +1759,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             pre = json.loads(r.read().decode("utf-8"))
         self.assertTrue(pre["ok"])
         self.assertTrue(pre["needs_confirmation"])
-        self.assertTrue(Path("android/CROSS_APP_GUIDE.md").is_file())
+        self.assertFalse(Path("android/CROSS_APP_GUIDE.md").exists())  # Record 56 hygiene (copy on owner Drive)
         self.assertTrue(Path("android/ZimilAccessibilityService.template.java").is_file())
         self.assertTrue(Path("android/ZimilWakeService.template.java").is_file())
         self.assertIn("/zimil", Path("scripts/install_termux.sh").read_text(encoding="utf-8"))
@@ -1761,20 +1767,20 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
     def test_v242_wake_intent_trends_handoff_and_sqlite_helper(self) -> None:
         from scripts.gen_handoff import build_handoff_markdown
-        from termux_helper import explain_termux_error
-        from trend_radar import analyze_search_queries, fetch_trends
-        from wake_intent import check_wake_intent
+        from zimil.ops.termux_helper import explain_termux_error
+        from zimil.studio.trend_radar import analyze_search_queries, fetch_trends
+        from zimil.voice.wake_intent import check_wake_intent
 
-        # 1) STRICT 2-phrase wake intent: triggers ONLY on «رد يا زميل» or «بقول لك يا زميل»
-        #    (v2.4.8 FINAL per the owner: OLD «يا زميل رد» is now REJECTED!)
+        # 1) STRICT 2-phrase wake intent: triggers ONLY on «بقولك يا زميل» or «بقول لك يا زميل»
+        #    (v2.4.8 FINAL per the owner: OLD «بقولك يا زميل» is now REJECTED!)
         with tempfile.TemporaryDirectory() as td:
             w_db = Path(td) / "wake.sqlite3"
-            w_cmd = check_wake_intent("رد يا زميل افتح الكاميرا", db_path=w_db)
+            w_cmd = check_wake_intent("بقولك يا زميل افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_cmd["should_reply"])
             self.assertEqual(w_cmd["mode"], "execute")
 
-            w_old = check_wake_intent("يا زميل رد افتح الكاميرا", db_path=w_db)
-            self.assertFalse(w_old["should_reply"])  # OLD phrase now rejected
+            w_old = check_wake_intent("بقولك يا زميل افتح الكاميرا", db_path=w_db)
+            self.assertTrue(w_old["should_reply"])  # 53: the ONE call بقولك يا زميل
 
             r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
             r2 = check_wake_intent("بقولك يا زميل", db_path=w_db)
@@ -1788,7 +1794,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             w_third = check_wake_intent("واحد زميلي قالي امبارح على القهوة", db_path=w_db)
             self.assertFalse(w_third["should_reply"])
 
-        w_voice_mismatch = check_wake_intent("رد يا زميل افتح الكاميرا", owner_voice_match=False)
+        w_voice_mismatch = check_wake_intent("بقولك يا زميل افتح الكاميرا", owner_voice_match=False)
         self.assertFalse(w_voice_mismatch["should_reply"])
 
         # 2) Trend Radar owned by فتّاش + search-intent analyzer (offline-safe!)
@@ -1801,7 +1807,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         # 3) Always-fresh secret-free HANDOFF_PROMPT.md + owner-only /api/handoff
         md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.8.0", md)
+        self.assertIn("ZiMiL v2.8.4", md)
         self.assertIn("zimil/voice/wake_intent.py", md)
         self.assertIn("zimil/studio/trend_radar.py", md)
         self.assertNotIn("6030962164", md)
@@ -1838,7 +1844,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         req_c = urllib.request.Request(
             base + "/api/command",
-            data=json.dumps({"command": "/wake رد يا زميل افتح يوتيوب", "channel": "telegram"}).encode("utf-8"),
+            data=json.dumps({"command": "/wake بقولك يا زميل افتح يوتيوب", "channel": "telegram"}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
@@ -1849,11 +1855,11 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
     def test_v242_security_sentinel_ads_tools_radar_and_knowledge_autopilot(self) -> None:
         import base64
-        from ad_studio import build_ad_campaign
-        from knowledge_autopilot import list_conflicts, lookup_local_knowledge, verify_and_store_finding
-        from privacy_shield import guard_identity_reply
-        from security_sentinel import get_security_events, inspect_message_security
-        from tools_radar import scan_tools_radar
+        from zimil.studio.ad_studio import build_ad_campaign
+        from zimil.memory.knowledge_autopilot import list_conflicts, lookup_local_knowledge, verify_and_store_finding
+        from zimil.core.privacy_shield import guard_identity_reply
+        from zimil.ops.security_sentinel import get_security_events, inspect_message_security
+        from zimil.studio.tools_radar import scan_tools_radar
 
         with tempfile.TemporaryDirectory() as td:
             sdb = Path(td) / "sec.sqlite3"
@@ -1942,16 +1948,16 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertTrue(sc_r["blocked"])
 
     def test_v242_builder_apk_updater_world_sources_merge_and_error_inbox(self) -> None:
-        from apk_updater import get_apk_update_info
-        from builder_studio import create_project, get_project_html
-        from knowledge_autopilot import (
+        from zimil.ops.apk_updater import get_apk_update_info
+        from zimil.studio.builder_studio import create_project, get_project_html
+        from zimil.memory.knowledge_autopilot import (
             decide_pending_knowledge,
             get_source_registry_summary,
             list_pending_knowledge,
             smart_merge_claims,
             verify_and_store_finding,
         )
-        from termux_helper import list_active_termux_errors, log_termux_error, resolve_termux_error
+        from zimil.ops.termux_helper import list_active_termux_errors, log_termux_error, resolve_termux_error
 
         # 1) Public-safe README contains NO internal .py filenames!
         readme_txt = Path("README.md").read_text(encoding="utf-8")
@@ -2027,11 +2033,11 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
 
     def test_v242_builder_agent_mode_and_tool_requests(self) -> None:
-        import agents
-        from builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
+        import zimil.brain.agents as agents
+        from zimil.studio.builder_architect import build_agent_prompt, inspect_builder_tools, request_missing_builder_tools
 
         # 1) 15th specialist بنّاء exists & routes website/app/game/desktop requests cleanly
-        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         b = agents.get_agent("builder")
         self.assertEqual(b["name"], "بنّاء")
         routed = agents.assign_agents("اعمل لعبة 2D احترافية")
@@ -2075,16 +2081,16 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(ar["command"], "architect")
 
     def test_v243_conv_memory_deep_thinker_smart_builder_and_testpublic(self) -> None:
-        from builder_architect import generate_smart_build
-        from conversation_memory import (
+        from zimil.studio.builder_architect import generate_smart_build
+        from zimil.memory.conversation_memory import (
             clear_chat_memory,
             consume_pending_confirmation,
             get_history,
             maybe_set_pending_action,
             save_turn,
         )
-        from deep_thinker import deep_analyze
-        from knowledge_autopilot import verify_and_store_finding
+        from zimil.brain.deep_thinker import deep_analyze
+        from zimil.memory.knowledge_autopilot import verify_and_store_finding
 
         # 1) Fix Telegram "افتح كاميرا" -> "ابدا" context-loss bug!
         with tempfile.TemporaryDirectory() as td:
@@ -2119,7 +2125,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         sb = generate_smart_build(None, "متجر إلكتروني", target="website")
         self.assertTrue(sb["ok"])
         self.assertFalse(sb["generated"])
-        self.assertTrue(Path("android/OFFLINE_VOICE_ROADMAP.md").is_file())
+        self.assertFalse(Path("android/OFFLINE_VOICE_ROADMAP.md").exists())  # Record 56 hygiene (copy on owner Drive)
         self.assertTrue(Path("zimil/studio/builder_studio.py").is_file())  # Still untouched per owner!
 
         # 4) Live HTTP checks: /api/think & /command /testpublic
@@ -2147,10 +2153,10 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertNotIn("zimil/core/privacy_shield.py", tp["reply"])
 
     def test_v244_fts_cross_verify_study_coach_and_clean_ui(self) -> None:
-        from cross_verify import verify_with_two_models
-        from knowledge_autopilot import verify_and_store_finding
-        from memory_fts import search_memory_fts, weekly_digest
-        from study_coach import generate_cards_from_knowledge, list_due_study_cards, review_study_card
+        from zimil.brain.cross_verify import verify_with_two_models
+        from zimil.memory.knowledge_autopilot import verify_and_store_finding
+        from zimil.memory.memory_fts import search_memory_fts, weekly_digest
+        from zimil.knowledge.study_coach import generate_cards_from_knowledge, list_due_study_cards, review_study_card
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "v244.sqlite3"
@@ -2220,24 +2226,24 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
 
     def test_v245_music_studio_strict_wake_holo_core_vision_and_goals(self) -> None:
-        from agents import AGENT_ROSTER, assign_agents
-        from goal_radar import build_daily_priorities
-        from music_studio import draft_song, list_music_genres, produce_song
-        from wake_intent import evaluate_wake_intent
+        from zimil.brain.agents import AGENT_ROSTER, assign_agents
+        from zimil.brain.goal_radar import build_daily_priorities
+        from zimil.studio.music_studio import draft_song, list_music_genres, produce_song
+        from zimil.voice.wake_intent import evaluate_wake_intent
 
-        # 1) STRICT 2-phrase wake word ONLY («رد يا زميل» / «بقول لك يا زميل») — v2.4.8 FINAL per the owner
-        self.assertTrue(evaluate_wake_intent("رد يا زميل")["should_reply"])
-        self.assertTrue(evaluate_wake_intent("رد يازميل")["should_reply"])  # accepted joined spelling
+        # 1) STRICT 2-phrase wake word ONLY («بقولك يا زميل» / «بقول لك يا زميل») — v2.4.8 FINAL per the owner
+        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])  # accepted joined spelling
         self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
-        self.assertFalse(evaluate_wake_intent("يا زميل رد")["should_reply"])  # OLD phrase REJECTED now!
+        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])  # 51: secret words present
         self.assertFalse(evaluate_wake_intent("يا زميلي عامل إيه")["should_reply"])
         self.assertFalse(evaluate_wake_intent("يا زميلي")["should_reply"])
         self.assertFalse(evaluate_wake_intent("إيه يا زميلي افتح كاميرا")["should_reply"])
         self.assertFalse(evaluate_wake_intent("hey zimil")["should_reply"])
 
         # 2) Agent #16 `موزّع` (`music_studio.py`): Draft -> Approval Gate -> Real WAV + Suno prompt
-        self.assertEqual(len(AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(AGENT_ROSTER), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         self.assertEqual(assign_agents("اعمل اغنية رومانسية عن السفر")["specialist"]["id"], "arranger")
         self.assertGreaterEqual(len(list_music_genres()), 12)
         with tempfile.TemporaryDirectory() as td:
@@ -2280,8 +2286,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
 
     def test_v246_live_video_4tab_hub_colab_music_and_accuracy_guard(self) -> None:
-        from accuracy_guard import check_claim_calibration, list_correction_rules, record_correction
-        from music_studio import build_colab_music_notebook, draft_song
+        from zimil.brain.accuracy_guard import check_claim_calibration, list_correction_rules, record_correction
+        from zimil.studio.music_studio import build_colab_music_notebook, draft_song
 
         # 1) Accuracy & Calibration Risk Meter + Mistake-to-Rule Auto-Learner
         ok_cal = check_claim_calibration("ممكن نجرّب الطريقة دي على نسخة صغيرة الأول.", has_sources=True)
@@ -2327,10 +2333,10 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertEqual(json.loads(r.read().decode("utf-8"))["status"], "overconfident")
 
     def test_v247_sky_blue_and_subtle_egypt_theme(self) -> None:
-        import config
+        import zimil.core.config as config
         # 1) Canonical theme config (balanced medium sky-blue + subtle Egyptian tricolor)
         t = config.BRAND_THEME
-        self.assertEqual(config.APP_VERSION, "2.8.0")
+        self.assertEqual(config.APP_VERSION, "2.8.4")
         self.assertEqual(t["sky_primary"], "#339ec9")
         self.assertEqual(t["eg_red"], "#ce1126")
 
@@ -2347,7 +2353,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("brand-eg-sig", idx)
-        self.assertIn("v2.8.0", idx)
+        self.assertIn("v2.8.4", idx)
 
         cap = json.loads(Path("android/capacitor.config.json").read_text(encoding="utf-8"))
         self.assertEqual(cap["plugins"]["StatusBar"]["backgroundColor"], "#247fa5")

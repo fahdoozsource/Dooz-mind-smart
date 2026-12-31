@@ -16,7 +16,7 @@ class TestPhraseLockout36(unittest.TestCase):
     def _store(self, td: str):
         from zimil.ops.auth import AuthStore
 
-        return AuthStore(db_path=Path(td) / "auth.sqlite3")
+        return AuthStore(db_path=Path(td) / "zimil.ops.auth.sqlite3")
 
     def test_trailing_space_no_longer_locks_out(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -127,7 +127,7 @@ class TestAgentModels36(unittest.TestCase):
         from zimil.core.config import AGENT_MODEL_PREFERENCES, agent_model_preference
 
         ids = {a["id"] for a in AGENT_ROSTER}
-        self.assertEqual(len(ids), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(ids), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         for aid in ids:
             self.assertIn(aid, AGENT_MODEL_PREFERENCES, aid)
             self.assertTrue(agent_model_preference(aid), aid)
@@ -231,7 +231,7 @@ class TestMediaCapsAndFirecrawl36(unittest.TestCase):
 
         reg = ToolRegistry(); register_builtin_tools(reg)
         names = [(x.get("name") if isinstance(x, dict) else x.name) for x in reg.list_tools()]
-        self.assertEqual(len(names), 57)  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
         self.assertIn("firecrawl_scrape", names)
 
 
@@ -241,7 +241,7 @@ class TestWiringAndSweep36(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 27)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("فرعاً معزولاً" in t for t in titles))  # 38: rule 17 replaced by branch model
 

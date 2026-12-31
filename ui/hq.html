@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>المقرّ — ZiMiL</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--txt:#e6edf3;--mut:#8b949e;--acc:#58a6ff;--ok:#3fb950;--warn:#d29922}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--txt)}
+  header{position:sticky;top:0;z-index:5;background:#0d1117ee;border-bottom:1px solid var(--line);padding:10px 14px}
+  h1{font-size:20px;margin:0 0 8px}
+  .pulse{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px}
+  .chip b{color:var(--acc)}
+  main{padding:14px;display:grid;gap:14px;max-width:1100px;margin:0 auto}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  h2{font-size:16px;margin:0 0 10px}
+  .mut{color:var(--mut);font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:top}
+  th{color:var(--mut);font-weight:600}
+  pre{white-space:pre-wrap;font-family:inherit;font-size:13px;margin:0}
+  button{background:#21262d;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px}
+  button:hover{border-color:var(--acc)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+  .emp{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+  .locked{max-width:520px;margin:12vh auto;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px}
+</style>
+</head>
+<body>
+<header>
+  <h1>المقرّ — غرفة تحكم المالك</h1>
+  <div class="pulse" id="pulse"><span class="chip">جارٍ الاتصال بالمقرّ…</span></div>
+</header>
+<main id="main" hidden>
+  <section>
+    <h2>المستخدمون</h2>
+    <div style="overflow-x:auto"><table id="usersTbl">
+      <thead><tr><th>الاسم</th><th>الإيميل</th><th>كلمة المرور</th><th>انضم</th><th>آخر ظهور</th><th>طلبات</th><th>آخر طلبات</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="mut">كلمات المرور محفوظة مشفّرة ومخفية دايمًا — حتى من المالك نفسه.</p>
+  </section>
+  <section>
+    <h2>قناة يوتيوب — الاستوديو الخاص</h2>
+    <pre id="ytBox">…</pre>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="ytHooksBtn">هوكات لفكرة جديدة</button>
+      <button type="button" id="ytPlanBtn">خطة أسبوع القناة</button>
+      <button type="button" id="vpLedgerBtn">دفتر المشاهد والشخصيات</button>
+    </div>
+  </section>
+  <section><h2>الموظفون والساند بوكس</h2><div class="grid" id="staff"></div></section>
+  <section><h2>البحث والاختبارات والتقارير اليومية</h2><pre id="dailyReports">…</pre></section>
+  <section id="hq-study"><h2>📚 مذاكرة وتدريب — خطة النهارده وأزرار التحكم</h2>
+    <div class="row">
+      <button type="button" id="stPlanBtn">خطة النهارده</button>
+      <button type="button" id="stRunBtn">شغّل دورة النهارده</button>
+      <button type="button" id="stAddBtn">ضيف موضوع</button>
+      <button type="button" id="stDelBtn">احذف موضوع من النهارده</button>
+    </div>
+    <pre id="studyBox">…</pre>
+  </section>
+  <section><h2>🔎 إشراف زميل على نفسه — النظافة والاقتراحات والتدقيق والامتحانات</h2>
+    <div class="row">
+      <button type="button" id="spListBtn">اقتراحات زميل لنفسه</button>
+      <button type="button" id="spDoBtn">نفّذ المعلّقة</button>
+      <button type="button" id="spRejectBtn">ارفض المعلّقة</button>
+      <button type="button" id="exRunBtn">شغّل الامتحان الأعمى</button>
+    </div>
+    <pre id="oversightBox">…</pre>
+  </section>
+  <section><h2>بوابة بصمة الصوت</h2><pre id="voiceGate">…</pre></section>
+  <section><h2>سجل التعديلات</h2><pre id="changelog">…</pre></section>
+  <section>
+    <h2>روابط سريعة</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" onclick="location.href='/'">الرئيسية والإعدادات</button>
+      <button type="button" id="refreshBtn">تحديث المقرّ</button>
+    </div>
+    <p class="mut">الإعدادات الكاملة والقواعد والأدوات موجودة برضه في الواجهة الرئيسية — المقرّ سطح ثانٍ بنفس البيانات.</p>
+  </section>
+  <section id="hq-selfedit-pw"><h2>🔐 كلمة سر تعديل النفس (بالتكتابة)</h2>
+    <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح/جلسة دخول</b> — وطالما إنت داخل الجلسة مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
+    <div style="display:grid;gap:8px;max-width:480px">
+      <label>كلمة السر الحالية (للتغيير) <input type="password" id="seCur" autocomplete="current-password"></label>
+      <label>كلمة سر جديدة <input type="password" id="seNew" autocomplete="new-password"></label>
+      <label>افتح للجلسة دي — اكتب كلمة السر <input type="password" id="seUnlock" autocomplete="current-password"></label>
+      <label>كود الاسترجاع (لو نسيتها) <input type="text" id="seCode" inputmode="numeric" autocomplete="one-time-code"></label>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="seSetBtn">حفظ / تغيير كلمة السر</button>
+      <button type="button" id="seUnlockBtn">افتح للجلسة دي</button>
+      <button type="button" id="seLockBtn">اقفل التعديل</button>
+      <button type="button" id="seResetBtn">نسيتها — ابعت الكود لإيميلي</button>
+      <button type="button" id="seResetGoBtn">استرجع بالكود وكلمة جديدة</button>
+    </div>
+    <pre id="seOut">…</pre>
+  </section>
+</main>
+<div class="locked" id="locked" hidden>
+  <h2>المقرّ مقفول</h2>
+  <p>«المقرّ» للمالك فقط ومخفي عن المستخدمين العاديين. سجّل دخولك بحساب المالك في ZiMiL ثم ارجع هنا.</p>
+  <button type="button" onclick="location.href='/'">الرجوع للرئيسية</button>
+</div>
+<script>
+(function(){
+  "use strict";
+  var KEY = "zimil-hq-cache-v1";
+  function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+  function render(d){
+    if(!d || !d.ok) return;
+    var p = d.pulse || {};
+    document.getElementById("pulse").innerHTML =
+      '<span class="chip">نشطون الآن <b>'+esc(p.active_now)+'</b></span>'+
+      '<span class="chip">مستخدمون <b>'+esc(p.users_registered)+'</b></span>'+
+      '<span class="chip">موظفون <b>'+esc(p.staff)+'</b></span>'+
+      '<span class="chip">تصميم اليوم <b>'+esc((d.design_daily||{}).score)+'/100</b></span>';
+    var tb = document.querySelector("#usersTbl tbody"); tb.innerHTML = "";
+    (d.users||[]).forEach(function(u){
+      var last = (u.last_requests||[]).map(function(r){return esc(r.detail_ar||r.kind||"");}).join("<br>");
+      var tr = document.createElement("tr");
+      tr.innerHTML = "<td>"+esc(u.display_name)+"<br><span class='mut'>"+esc(u.role)+"</span></td>"+
+        "<td>"+esc(u.email||"—")+"</td><td>••••••••</td><td>"+esc(u.joined_label)+"</td>"+
+        "<td>"+esc(u.last_seen_label)+"</td><td>"+esc(u.tasks)+"</td><td>"+last+"</td>";
+      tb.appendChild(tr);
+    });
+    var staff = document.getElementById("staff"); staff.innerHTML = "";
+    ((d.company||{}).employees||[]).forEach(function(e){
+      var div = document.createElement("div"); div.className = "emp";
+      div.innerHTML = "<b>"+esc(e.icon||"")+" "+esc(e.name)+"</b><br><span class='mut'>"+esc(e.office||"")+
+        " — "+esc(e.place_ar||e.place||"")+" — نقاط: "+esc(e.score==null?"—":e.score)+"</span>";
+      staff.appendChild(div);
+    });
+    var lines = [];
+    if(d.research) lines.push("البحث اليومي: مكتمل "+esc(d.research.today_done)+"/"+esc(d.research.today_total)+" — تنبيهات بانتظارك: "+esc(d.research.alerts_unseen));
+    if(d.daily_learning) lines.push("التعلم اليومي والاختبارات: "+esc(JSON.stringify(d.daily_learning).slice(0,220)));
+    if(d.model_watch && d.model_watch.last_report_ar) lines.push("\n"+esc(d.model_watch.last_report_ar));
+    if(d.design_daily && d.design_daily.report_ar) lines.push("\n"+esc(d.design_daily.report_ar));
+    if(d.animal && d.animal.last_report_ar) lines.push("\n"+esc(d.animal.last_report_ar));
+    document.getElementById("dailyReports").textContent = lines.join("\n") || "لا تقارير بعد — هتتولد تلقائيًا عند أول فتح للمالك.";
+    var vg = d.voice_gate || {};
+    var yt = d.youtube || {};
+    var ytLines = ["القناة: «" + (yt.channel_name_ar || "بلا اسم") + "» — صوت محفوظ: " + (yt.has_voice ? "أيوه" : "لسه") +
+      " — هوكات: " + (yt.saved_hooks || 0) + " — مسودات ردود: " + (yt.drafts || 0)];
+    (yt.weekly_plan || []).forEach(function(p){ ytLines.push("• " + p.day_ar + ": " + p.kind_ar + " — " + p.topic_ar); });
+    if (d.study_cycle && d.study_cycle.report_ar) ytLines.push("\n" + d.study_cycle.report_ar);
+    if (d.video_pipeline) ytLines.push("\n🎬 خط الفيديو: شخصيات " + (d.video_pipeline.characters || 0) + " — مشاهد " + (d.video_pipeline.scenes || 0) + " — مشاريع " + (d.video_pipeline.projects || 0));
+    if (d.browser_eye) ytLines.push("👁️ متصفح الفحص: " + (d.browser_eye.found ? ("موجود (" + d.browser_eye.path + ")") : "مش موجود — " + (d.browser_eye.proposal_ar || "")));
+    document.getElementById("ytBox").textContent = ytLines.join("\n");
+    var ovLines = [];
+    if (d.hygiene && d.hygiene.report_ar) ovLines.push(d.hygiene.report_ar);
+    if (d.proposals) ovLines.push("💡 اقتراحات معلّقة: " + (d.proposals.pending||0) + " — " + (d.proposals.report_ar||""));
+    if (d.catalog) ovLines.push("🔍 تدقيق الأدوات: " + (d.catalog.tools_total||0) + " أداة (" + (d.catalog.tools_strong||0) + " مرشحة بقوة) — القواعد: " + (d.catalog.rules_total||0));
+    if (d.exams && d.exams.report_ar) ovLines.push(d.exams.report_ar);
+    if (d.night_digest && d.night_digest.report_ar) ovLines.push("🌙 آخر تقرير ليل:\n" + d.night_digest.report_ar);
+    if (d.night_digest && d.night_digest.focus) ovLines.push(d.night_digest.focus.report_ar || "");
+    if (d.vault && d.vault.report_ar) ovLines.push(d.vault.report_ar);
+    if (d.snapshots && d.snapshots.report_ar) ovLines.push(d.snapshots.report_ar);
+    document.getElementById("oversightBox").textContent = ovLines.join("\n\n") || "لسه مفيش بيانات إشراف — هتتولد مع أول دورة يومية.";
+    var stPlan = d.study_cycle || {};
+    document.getElementById("studyBox").textContent = stPlan.report_ar || "خطة النهارده بـ٦+٦ ساعات لكل مسار — اضغط «خطة النهارده» للتفاصيل.";
+    document.getElementById("voiceGate").textContent = (vg.ready ? "مفعّلة للمالك الموثّق فقط ✅ " : "غير مفعّلة بعد — ") + (vg.note_ar||"") +
+      "\n🎚️ الدرجات: " + (vg.percent||0) + "% — " + (vg.minutes||0) + "/" + (vg.target_minutes||120) + " دقيقة (المتبقي " + (vg.remaining_minutes||120) + ") — حالات مغطاة: " + ((vg.covered_moods||[]).join("، ") || "لسه") + " — ناقص: " + ((vg.missing_moods||[]).join("، ") || "مفيش") +
+      "\n" + (vg.wizard_ar||"");
+    document.getElementById("changelog").textContent = (d.changelog||[]).join("\n");
+    document.getElementById("main").hidden = false;
+    try{ localStorage.setItem(KEY, JSON.stringify(d)); }catch(e){}
+  }
+  function load(){
+    fetch("/api/hq/state", {headers:{"Accept":"application/json"}})
+      .then(function(r){
+        if(r.status === 403){ document.getElementById("locked").hidden = false; document.getElementById("main").hidden = true; throw new Error("locked"); }
+        return r.json();
+      })
+      .then(render)
+      .catch(function(e){ if(e.message !== "locked"){ /* keep cached view */ } });
+  }
+  try{ var cached = localStorage.getItem(KEY); if(cached) render(JSON.parse(cached)); }catch(e){}
+  function ytPost(body){
+    return fetch("/api/hq/youtube", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if(d && d.result && d.result.report_ar) alert(d.result.report_ar); load(); })
+      .catch(function(){ alert("طلب الاستوديو ما كملش — جرّب تاني"); });
+  }
+  document.getElementById("ytHooksBtn").addEventListener("click", function(){
+    var t = prompt("فكرة الفيديو عن إيه؟", ""); if(t) ytPost({action:"hooks", topic_ar:t});
+  });
+  document.getElementById("ytPlanBtn").addEventListener("click", function(){
+    ytPost({action:"weekly_plan", topics:[]});
+  });
+  document.getElementById("vpLedgerBtn").addEventListener("click", function(){
+    fetch("/api/hq/state", {headers:{"Accept":"application/json"}}).then(function(r){ return r.json(); })
+      .then(function(d){ alert(((d.video_pipeline || {}).ledger_ar) || "الدفتر فاضي"); load(); })
+      .catch(function(){ alert("ما قدرتش أجيب الدفتر — جرّب تاني"); });
+  });
+  function studyPost(body){
+    return fetch("/api/hq/study", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(dd){ if(dd && dd.plan){ var tr=(dd.plan.tracks||[]).map(function(t){ return "• "+t.name_ar+" — "+t.topic_ar; }).join("\n"); alert("📚 خطة "+(dd.plan.date||"")+"\n"+tr); } load(); })
+      .catch(function(){ alert("طلب المذاكرة ما كملش — جرّب تاني"); });
+  }
+  document.getElementById("stPlanBtn").addEventListener("click", function(){ studyPost({action:"view"}); });
+  document.getElementById("stRunBtn").addEventListener("click", function(){ studyPost({action:"run"}); });
+  document.getElementById("stAddBtn").addEventListener("click", function(){ var t = prompt("الموضوع الجديد اللي يتحط في خطة النهارده؟", ""); if(t) studyPost({action:"add_topic", topic_ar:t}); });
+  document.getElementById("stDelBtn").addEventListener("click", function(){ var t = prompt("اسم الموضوع بالحرف لشيله من خطة النهارده؟", ""); if(t) studyPost({action:"remove_topic", topic_ar:t}); });
+
+  function spPost(body){
+    return fetch("/api/hq/self-proposals", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(dd){ if(dd && dd.report_ar) alert(dd.report_ar); load(); })
+      .catch(function(){ alert("طلب الاقتراحات ما كملش — جرّب تاني"); });
+  }
+  document.getElementById("spListBtn").addEventListener("click", function(){
+    fetch("/api/hq/self-proposals", {headers:{"Accept":"application/json"}}).then(function(r){ return r.json(); })
+      .then(function(dd){ alert((dd && dd.report_ar) || "مفيش اقتراحات"); })
+      .catch(function(){ alert("ما قدرتش أجيب الاقتراحات — جرّب تاني"); });
+  });
+  document.getElementById("spDoBtn").addEventListener("click", function(){
+    var k = prompt("مفتاح الاقتراح (browser_eye / ffmpeg / markitdown)؟", "browser_eye"); if(k) spPost({key:k, action:"execute"});
+  });
+  document.getElementById("spRejectBtn").addEventListener("click", function(){
+    var k = prompt("مفتاح الاقتراح اللي يترفض ويتخزن؟", ""); if(k) spPost({key:k, action:"reject"});
+  });
+  document.getElementById("exRunBtn").addEventListener("click", function(){
+    fetch("/api/hq/state", {headers:{"Accept":"application/json"}}).then(function(r){ return r.json(); })
+      .then(function(dd){ alert(((dd.exams||{}).report_ar) || "الامتحان بيشتغل كل ٣ أيام تلقائيًا — آخر نتيجة في صندوق الإشراف فوق."); })
+      .catch(function(){ alert("ما قدرتش أجيب نتيجة الامتحان — جرّب تاني"); });
+  });
+  // Record 57: self-edit password (set / unlock-once-per-session / lock / reset-by-code)
+  function sePost(path, body){
+    return fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})})
+      .then(function(r){ return r.json(); })
+      .then(function(dd){
+        var out = (dd && (dd.report_ar || dd.error_ar || dd.error)) || "تم.";
+        var el = document.getElementById("seOut");
+        if(el) el.textContent = out + (dd && dd.pending_reply ? "\n\nالأمر المعلّق اتنفذ:\n" + dd.pending_reply : "");
+        return dd;
+      })
+      .catch(function(){ var el = document.getElementById("seOut"); if(el) el.textContent = "الطلب ما كملش — جرّب تاني."; });
+  }
+  document.getElementById("seSetBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/set", {current_password: document.getElementById("seCur").value, new_password: document.getElementById("seNew").value});
+  });
+  document.getElementById("seUnlockBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/unlock", {password: document.getElementById("seUnlock").value});
+  });
+  document.getElementById("seLockBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/lock", {});
+  });
+  document.getElementById("seResetBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/reset-request", {});
+  });
+  document.getElementById("seResetGoBtn").addEventListener("click", function(){
+    sePost("/api/selfedit/reset-confirm", {code: document.getElementById("seCode").value, new_password: document.getElementById("seNew").value});
+  });
+  document.getElementById("refreshBtn").addEventListener("click", load);
+  load();
+})();
+</script>
+</body>
+</html>

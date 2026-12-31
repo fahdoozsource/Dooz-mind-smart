@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agent import is_dangerous_command
-from router_memory import clean_text_for_tts
+from zimil.brain.agent import is_dangerous_command
+from zimil.memory.router_memory import clean_text_for_tts
 from tools import ToolContext, ToolRegistry, build_default_registry
 from tools.builtin import parse_github_ref, safe_calc
 
@@ -194,7 +194,7 @@ def handler(args, ctx):
             self.assertNotIn("node_modules/pkg/index.js", paths)
 
     def test_save_env_key_allowlist_and_update(self) -> None:
-        import config
+        import zimil.core.config as config
 
         with tempfile.TemporaryDirectory() as tmp:
             env_path = Path(tmp) / ".env"

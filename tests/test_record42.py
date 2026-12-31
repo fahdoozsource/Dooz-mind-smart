@@ -123,7 +123,7 @@ class TestRulesEditing42(_TmpFilesCase):
         from zimil.web.rules_guard import RulesStore
 
         store = RulesStore(db_path=Path(self._tmp.name) / "rules2.sqlite3")
-        self.assertEqual(store.ensure_defaults(), 27)
+        self.assertEqual(store.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed
         bodies = " ".join(str(r.get("body") or "") for r in store.list_rules())
         titles = " ".join(str(r.get("title") or "") for r in store.list_rules())
         self.assertIn("كل مهمة", bodies)
@@ -229,8 +229,8 @@ class TestAfarWake42(unittest.TestCase):
         from zimil.ops.afar_wake import match_wake
 
         self.assertTrue(match_wake("بقولك يا زميل اسمعني"))
-        self.assertTrue(match_wake("رد يا زميل"))
-        self.assertTrue(match_wake("يا زميل"))
+        self.assertTrue(match_wake("بقولك يا زميل"))
+        self.assertFalse(match_wake("يا زميل"))  # 53: bare word deleted as a wake
         self.assertFalse(match_wake("النهاردة الجو حلو"))
         self.assertFalse(match_wake(""))
 

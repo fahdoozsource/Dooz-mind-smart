@@ -4,6 +4,19 @@
 
 `ZiMiL` (يُكتب دائماً `ZiMiL`) مساعد ذكي محلي أولاً (Local-First): يشتغل بالكامل على جهازك (موبايل أندرويد عبر Termux)، بهوية وذاكرة ثابتة، وفريق داخلي من الوكلاء المتخصصين لكل مجال. واجهاتك الأربع — **الويب، تيليجرام، تطبيق الأندرويد، وتيرمكس** — تتزامن بنفس الأوامر؛ وأسرارك لا تغادر جهازك أبداً.
 
+---
+
+## 🇬🇧 English
+
+**ZiMiL** is a personal Arabic-first AI assistant that runs locally on your Android phone (via Termux): persistent memory and identity, a team of specialized agents, voice wake-word control, tasks, smart research, and a live 3D company HQ where every agent works visibly on its desk. One brain across the web app, Telegram, the Android app, and Termux — your data never leaves your device.
+
+- 💬 Chat + voice (wake word, live pronunciation learning, spoken replies)
+- 🧠 Memory that learns daily (verified lessons, exams, research)
+- 🏢 A live agent company — 46 agents with desks, targets, scores, promotions and penalties
+- 🛡️ Safety first: encrypted secrets, ad-block toggle, ethical-defense security checks
+
+> Full feature details and changelog are documented in Arabic below.
+
 ## ما الجديد في هذا الإصدار
 
 **٢٠٢٦-١٢-٢٨ (Batch 37) — هدوء في التبديل، حماية من تسريب الأدوات، أزرار حيّة، حفظ الصوت، وكيل فيديو، فحص شامل وأمني، منظم مفاتيح، والصوت المصري الخاص بزميل:** أخطاء المزودين العابرة (ازدحام ومهلات وانقطاع اتصال) بقت تتعالج في الخفاء بإعادة محاولة سريعة وتظهر لك بخطوة هادئة «المحرك مشغول لحظياً — إعادة محاولة سريعة» من غير كروت أخطاء مخيفة، ولا يظهر خطأ صريح إلا لو كل المحركات وقفت فعلاً. وزميل بقى يستخرج أي استدعاء أداة مهما اختلفت صيغته وينفّذه، وأي بقايا نصية لأي استدعاء بتتشال من الرد النهائي قبل ما توصلك — صفر نص خام لأي أداة في المحادثة أبداً. وتبويبات مركز زميل والأزرار العليا (المنطق والأدوات، الكوتش والعقل، الأرشيفنجي، الصيّاد، آخر نسخة Drive) اتصلحت جذرياً مربوطة بشكل آمن مع معالجة أخطاء وزر إعادة محاولة ومقاسات موحدة على الموبايل والكمبيوتر والأندرويد من غير أي فيض نصي، وروابط المصادر في بطاقات الذاكرة بتتعرض مفكوكة الترميز وملفوفة جوه البطاقة. وتحت شرح الدفعة ٣٦ كما هو:

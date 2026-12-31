@@ -20,6 +20,7 @@ _PROVIDER_ENV = {
     "mistral": ("MISTRAL_API_KEY", "احتياطي ذكي وسريع"),
     "cohere": ("COHERE_API_KEY", "قوي في البحث وإعادة الترتيب"),
     "cloudflare": ("CLOUDFLARE_API_TOKEN", "نفق + Workers AI + Edge"),
+    "nvidia": ("NVIDIA_API_KEY", "Nemotron وLlama وQwen عبر Nvidia NIM — قوية وسريعة"),
 }
 
 

@@ -36,20 +36,16 @@ public class ZimilBubbleShortcutActivity extends Activity {
                 startService(new Intent(this, ZimilBubbleService.class));
             } catch (Exception ignored) {
             }
-            // Record 32g: if voice wake was left on, resume listening too —
-            // calling «رد يا زميل» then works even before touching the bubble.
+            // Record 51 (owner): NO toggle anywhere — the secret-word wake
+            // starts listening BY ITSELF as soon as the mic permission is
+            // granted, here and from every other entry point (app open,
+            // boot, unlock). The bubble menu keeps only an emergency OFF.
             try {
-                boolean wakeOn = getSharedPreferences("zimil_prefs", MODE_PRIVATE)
-                        .getBoolean("wake_enabled", false);
                 boolean mic = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
                         || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                                 == PackageManager.PERMISSION_GRANTED;
-                if (wakeOn && mic) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        startForegroundService(new Intent(this, ZimilWakeService.class));
-                    } else {
-                        startService(new Intent(this, ZimilWakeService.class));
-                    }
+                if (mic) {
+                    ZimilWakeService.startFromApp(this);
                 }
             } catch (Exception ignored) {
             }

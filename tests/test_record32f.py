@@ -31,13 +31,13 @@ class TestVersionRule(unittest.TestCase):
     def test_version_unified_everywhere(self) -> None:
         bump = _load_bump()
         spots = bump.collect_versions()
-        self.assertEqual(spots["config"], "2.8.0")
+        self.assertEqual(spots["config"], "2.8.4")
         for name, val in spots.items():
-            self.assertEqual(val, "2.8.0", f"version drift at {name}: {val}")
+            self.assertEqual(val, "2.8.4", f"version drift at {name}: {val}")
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.0", sw)
+        self.assertIn("zimil-v2.8.4", sw)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("?v=2.8.0", idx)
+        self.assertIn("?v=2.8.4", idx)
         self.assertNotIn("?v=2.6.0", idx)
         self.assertNotIn("?v=2.6.11", idx)
 
@@ -45,7 +45,7 @@ class TestVersionRule(unittest.TestCase):
 class TestNewStrictRules(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from rules_guard import RulesStore
+        from zimil.web.rules_guard import RulesStore
 
         self.rules = RulesStore(db_path=str(Path(self.tmp.name) / "mem.sqlite3"))
 
@@ -53,7 +53,7 @@ class TestNewStrictRules(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_with_new_rules(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 27)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)  # idempotent
         titles = " || ".join(str(r.get("title") or "") for r in self.rules.list_rules())
         self.assertIn("فحص التعريفات المكررة", titles)
@@ -69,7 +69,7 @@ class TestNewStrictRules(unittest.TestCase):
 class TestMasterKnowledgeSeeds(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from router_memory import MemoryStore
+        from zimil.memory.router_memory import MemoryStore
 
         self.memory = MemoryStore(db_path=Path(self.tmp.name) / "mem.sqlite3", md_log_path=Path(self.tmp.name) / "d.md")
 
@@ -111,7 +111,7 @@ class TestDigestLessonPayload(unittest.TestCase):
         }
 
     def test_payload_dated_and_short_named(self) -> None:
-        from digest_reports import digest_lesson_payload
+        from zimil.web.digest_reports import digest_lesson_payload
 
         import datetime as _dt
 
@@ -123,8 +123,8 @@ class TestDigestLessonPayload(unittest.TestCase):
         self.assertIn("project-digest", pay["tags"])
 
     def test_distinct_periods_both_save(self) -> None:
-        from digest_reports import digest_lesson_payload
-        from router_memory import MemoryStore
+        from zimil.web.digest_reports import digest_lesson_payload
+        from zimil.memory.router_memory import MemoryStore
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -143,7 +143,7 @@ class TestDigestLessonPayload(unittest.TestCase):
 
 class TestAgentRenames(unittest.TestCase):
     def test_new_english_ids(self) -> None:
-        from agents import AGENT_ROSTER
+        from zimil.brain.agents import AGENT_ROSTER
 
         ids = [a["id"] for a in AGENT_ROSTER]
         self.assertEqual(
@@ -151,7 +151,8 @@ class TestAgentRenames(unittest.TestCase):
             ["captain", "officer", "watcher", "engineer", "seeker", "selfmind",
              "painter", "guardian", "bridge", "verifier", "mirror", "trainer",
              "maintainer", "tester", "judge", "builder", "arranger", "archivist",
-             "gamedesigner", "hrevaluator"],  # 39
+             "gamedesigner", "hrevaluator", "maestro", "krombo", "designauditor",
+             "humaneditor", "animalinguist"],  # 39 +48 maestro +53
         )
         self.assertNotIn("bashmodeer", ids)
         by_id = {a["id"]: a for a in AGENT_ROSTER}

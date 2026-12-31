@@ -237,7 +237,7 @@ class TestVideoAndTools37(unittest.TestCase):
         names = {str(t.get("name") or "") for t in reg.list_tools()}
         for expected in ("video_research", "self_inspect", "security_scan", "key_status"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 57)  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
 
     def test_owner_gates(self) -> None:
         from tools.builtin import _tool_key_status, _tool_security_scan, _tool_self_inspect
@@ -251,7 +251,7 @@ class TestVideoAndTools37(unittest.TestCase):
 
 class TestVoiceAndSeeds37(unittest.TestCase):
     def test_egyptian_tts_styles(self) -> None:
-        from zimil.core import config
+        from zimil.core import config as config
 
         self.assertIn("egyptian_authentic", config.DEFAULT_TTS_STYLES)
         self.assertIn("zimil_voice", config.DEFAULT_TTS_STYLES)

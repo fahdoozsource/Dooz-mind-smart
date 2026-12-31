@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import agents
-from rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
-from tool_catalog import ToolProposalsStore, catalog_install_fields, install_proposal
+import zimil.brain.agents as agents
+from zimil.web.rules_guard import RULE_CATEGORIES, OwnerNotifyStore, ReportsStore, RulesStore, suggest_category
+from zimil.studio.tool_catalog import ToolProposalsStore, catalog_install_fields, install_proposal
 from tools.builtin import register_builtin_tools
 from tools.registry import ToolContext, ToolRegistry
 
@@ -24,7 +24,7 @@ class TestZabitAgent(unittest.TestCase):
         officer = [a for a in agents.AGENT_ROSTER if a.get("id") == "officer"]
         self.assertEqual(len(officer), 1)
         self.assertEqual(officer[0].get("name"), "الظابط")
-        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
 
     def test_rules_request_routes_to_zabit(self) -> None:
         plan = agents.assign_agents("راجع القواعد وشوف مين خالف القاعدة")
@@ -200,7 +200,7 @@ class TestFiveTools(unittest.TestCase):
 
 class TestCleanReplyAndOwnerChatBlock(unittest.TestCase):
     def test_clean_reply_strips_control_chars(self) -> None:
-        from router_memory import _clean_reply_text
+        from zimil.memory.router_memory import _clean_reply_text
 
         dirty = "أهلاً\x00 زميل\x07\nسطر جديد\tتبويب"
         clean = _clean_reply_text(dirty)
@@ -210,7 +210,7 @@ class TestCleanReplyAndOwnerChatBlock(unittest.TestCase):
         self.assertIn("أهلاً", clean)
 
     def test_private_owner_block_teach_back(self) -> None:
-        from router_memory import PRIVATE_OWNER_BLOCK
+        from zimil.memory.router_memory import PRIVATE_OWNER_BLOCK
 
         self.assertIn("فهمت إيه", PRIVATE_OWNER_BLOCK)
         self.assertIn("موافق", PRIVATE_OWNER_BLOCK)
@@ -229,7 +229,7 @@ class TestRulesAudienceAndStrictSeed(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_seed_once_and_for_everyone(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 27)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         seeded = [r for r in self.rules.list_rules() if "التوثيق الفوري" in (r.get("title") or "")]
         self.assertEqual(len(seeded), 1)

@@ -31,10 +31,10 @@ def _bump_module():
 
 
 class TestVersionRule43(unittest.TestCase):
-    def test_current_version_is_280(self):
+    def test_current_version_is_281(self):
         from zimil.core.config import APP_VERSION
 
-        self.assertEqual(APP_VERSION, "2.8.0")
+        self.assertEqual(APP_VERSION, "2.8.4")
 
     def test_valid_version_gate(self):
         bump = _bump_module()
@@ -58,7 +58,7 @@ class TestVersionRule43(unittest.TestCase):
             capture_output=True, text=True, timeout=60,
         )
         self.assertEqual(proc.returncode, 2)
-        self.assertIn("single-digit", proc.stdout + proc.stderr)
+        self.assertIn("FIRST", proc.stdout + proc.stderr)
 
     def test_seed_carries_explicit_example(self):
         from zimil.web.rules_guard import RulesStore

@@ -82,7 +82,7 @@ class _SecurityGateServerCase(unittest.TestCase):
 
 class TestSecurityGate(_SecurityGateServerCase):
     def test_fts5_detection_matches_sqlite(self) -> None:
-        from router_text_utils import get_search_engine_label, has_sqlite_fts5
+        from zimil.core.router_text_utils import get_search_engine_label, has_sqlite_fts5
 
         try:
             conn = sqlite3.connect(":memory:")
@@ -141,7 +141,7 @@ class TestSecurityGate(_SecurityGateServerCase):
         self.assertFalse(_payload.get("mail_sent"))
 
     def test_assistant_name_chosen_once_per_account(self) -> None:
-        from auth import ASSISTANT_NAMES, SESSION_COOKIE_NAME
+        from zimil.ops.auth import ASSISTANT_NAMES, SESSION_COOKIE_NAME
 
         self.assertEqual(ASSISTANT_NAMES, ("ZiMiL", "ZiMiLK DoOoZ"))
         status, text, _ = self._setup_owner()
@@ -192,7 +192,7 @@ class TestSecurityGate(_SecurityGateServerCase):
         self.assertEqual(self.state.auth.assistant_name(user2["id"]), "ZiMiLK DoOoZ")
 
     def test_offline_pack_requires_login_and_carries_lessons(self) -> None:
-        from auth import SESSION_COOKIE_NAME
+        from zimil.ops.auth import SESSION_COOKIE_NAME
 
         status, text, _ = self._setup_owner()
         self.assertEqual(status, 200, text)
@@ -217,7 +217,7 @@ class TestSecurityGate(_SecurityGateServerCase):
         self.assertIn("WiFi drops at night", titles)
 
     def test_voice_enroll_open_to_regular_user_own_account(self) -> None:
-        from auth import SESSION_COOKIE_NAME
+        from zimil.ops.auth import SESSION_COOKIE_NAME
 
         status, text, _ = self._setup_owner()
         self.assertEqual(status, 200, text)

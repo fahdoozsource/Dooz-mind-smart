@@ -1,0 +1,701 @@
+// TEMPLATE (Record 53, Java edition) — ZiMiL Live overlay «زميل لايف».
+// The owner's rule: the floating live voice lives INSIDE the ZiMiL APK
+// only (no separate floating-ball app). Phase 1 (this template):
+//   - a draggable floating orb (WindowManager overlay, vector-drawn
+//     circle — no emoji icons) that collapses to a ball while the
+//     conversation keeps going
+//   - mic start/stop via the system SpeechRecognizer (ar-EG), every
+//     result posted to the local server POST /api/command with
+//     voice_command=true (browser/native speech-to-text CANNOT verify a
+//     voiceprint, so the Record-53 self-edit voiceprint gate refuses
+//     self-modifying commands from this channel by design)
+//   - speaker toggle (TTS) + transcript toggle
+//   - red drop zone shown ONLY while dragging; dropping the orb there
+//     ends the live session
+//   - Record 54 phase 2: «شاشة» launches the SYSTEM capture consent
+//     (fresh approval every time — Android's own rule) then streams
+//     JPEG frames to the loopback server; «＋» opens the system file
+//     picker and uploads the picked file (<=20MB) to the same server.
+// Battery-safe: the orb pulse runs only while listening, recognizer
+// restarts back off, everything stops on destroy.
+package ai.zimil.app;
+
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.graphics.Bitmap;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
+
+public class ZimilLiveOverlay extends Service {
+
+    private static final int NOTIF_ID = 53;
+    private static final String CHANNEL_ID = "zimil_live";
+    private static final String BASE = "http://127.0.0.1:8080";
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private WindowManager wm;
+    private View orbView;
+    private View panelView;
+    private View dropView;
+    private TextView statusView;
+    private TextView transcriptView;
+    private WindowManager.LayoutParams orbParams;
+    private SpeechRecognizer recognizer;
+    private TextToSpeech tts;
+    private volatile boolean listening;
+    private boolean speakerOn = true;
+    private boolean transcriptOn = true;
+    private boolean destroyed;
+    private volatile int pulseGen;
+    private float downX;
+    private float downY;
+    private int startX;
+    private int startY;
+    private boolean dragging;
+    // Record 54 phase 2: consented screen capture (owner approves each time)
+    private MediaProjection projection;
+    private VirtualDisplay vDisplay;
+    private ImageReader screenReader;
+    private volatile long lastFrameMs;
+
+    public static void startFromApp(Context ctx) {
+        try {
+            if (ctx == null) {
+                return;
+            }
+            if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            Intent i = new Intent(ctx, ZimilLiveOverlay.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(i);
+            } else {
+                ctx.startService(i);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void stopFromApp(Context ctx) {
+        try {
+            if (ctx != null) {
+                ctx.stopService(new Intent(ctx, ZimilLiveOverlay.class));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int dp(int v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics());
+    }
+
+    private GradientDrawable circle(int fill, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(fill);
+        if (stroke != 0) {
+            g.setStroke(dp(2), stroke);
+        }
+        return g;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        createChannel();
+        startForegroundWithNotif();
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        buildViews();
+        initTts();
+        startListening();
+    }
+
+    private void createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL_ID,
+                    "زميل لايف", NotificationManager.IMPORTANCE_LOW);
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.createNotificationChannel(ch);
+            }
+        }
+    }
+
+    private void startForegroundWithNotif() {
+        Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, CHANNEL_ID)
+                : new Notification.Builder(this);
+        Notification n = b.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle("زميل لايف شغال")
+                .setContentText("كرة عائمة داخل تطبيق ZiMiL — اسحبها لأسفل للإنهاء")
+                .build();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        } else {
+            startForeground(NOTIF_ID, n);
+        }
+    }
+
+    private int overlayType() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+    }
+
+    private void buildViews() {
+        // --- drop zone (only while dragging) ---
+        dropView = new View(this);
+        dropView.setBackgroundColor(0xCCB91C1C);
+        WindowManager.LayoutParams dropLp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, dp(96),
+                overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT);
+        dropLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        dropLp.y = dp(24);
+        dropView.setVisibility(View.GONE);
+        try {
+            wm.addView(dropView, dropLp);
+        } catch (Exception ignored) {
+        }
+
+        // --- orb (the collapsed ball) ---
+        TextView orb = new TextView(this);
+        orb.setBackground(circle(0xFF0284C7, 0xFF7DD3FC));
+        orb.setTextColor(Color.WHITE);
+        orb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        orb.setGravity(Gravity.CENTER);
+        orb.setText("لايف");
+        orbView = orb;
+        orbParams = new WindowManager.LayoutParams(dp(64), dp(64), overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT);
+        orbParams.gravity = Gravity.TOP | Gravity.START;
+        orbParams.x = dp(16);
+        orbParams.y = dp(160);
+        attachDrag(orb);
+        orb.setOnClickListener(v -> togglePanel());
+        try {
+            wm.addView(orb, orbParams);
+        } catch (Exception ignored) {
+        }
+        buildPanel();
+    }
+
+    private void attachDrag(final View v) {
+        v.setOnTouchListener((view, ev) -> {
+            switch (ev.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = ev.getRawX();
+                    downY = ev.getRawY();
+                    startX = orbParams.x;
+                    startY = orbParams.y;
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    int dx = (int) (ev.getRawX() - downX);
+                    int dy = (int) (ev.getRawY() - downY);
+                    if (Math.abs(dx) + Math.abs(dy) > dp(8)) {
+                        dragging = true;
+                        if (dropView != null) {
+                            dropView.setVisibility(View.VISIBLE);
+                        }
+                    }
+                    orbParams.x = startX + dx;
+                    orbParams.y = startY + dy;
+                    try {
+                        wm.updateViewLayout(v, orbParams);
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    boolean overDrop = ev.getRawY() > getResources().getDisplayMetrics().heightPixels - dp(150);
+                    if (dropView != null) {
+                        dropView.setVisibility(View.GONE);
+                    }
+                    if (dragging && overDrop) {
+                        stopSelf();
+                    }
+                    dragging = false;
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private Button pill(String label, View.OnClickListener cb) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(999));
+        g.setColor(0xFF1F2937);
+        g.setStroke(dp(1), 0xFF38BDF8);
+        b.setBackground(g);
+        b.setMinHeight(dp(46));
+        b.setOnClickListener(cb);
+        return b;
+    }
+
+    private void buildPanel() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable pg = new GradientDrawable();
+        pg.setCornerRadius(dp(20));
+        pg.setColor(0xF1082436);
+        pg.setStroke(dp(1), 0xFF38BDF8);
+        panel.setBackground(pg);
+        int pad = dp(12);
+        panel.setPadding(pad, pad, pad, pad);
+
+        statusView = new TextView(this);
+        statusView.setTextColor(0xFFBAE6FD);
+        statusView.setText("زميل لايف جاهز — اتكلم…");
+        panel.addView(statusView);
+
+        transcriptView = new TextView(this);
+        transcriptView.setTextColor(Color.WHITE);
+        transcriptView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        transcriptView.setVisibility(View.VISIBLE);
+        panel.addView(transcriptView);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(pill("✕ إنهاء", v -> stopSelf()));
+        row.addView(pill("ميك", v -> {
+            if (listening) {
+                stopListening();
+            } else {
+                startListening();
+            }
+        }));
+        row.addView(pill("مكبر", v -> {
+            speakerOn = !speakerOn;
+            toast(speakerOn ? "المكبر: شغال" : "المكبر: صامت");
+        }));
+        row.addView(pill("نص", v -> {
+            transcriptOn = !transcriptOn;
+            transcriptView.setVisibility(transcriptOn ? View.VISIBLE : View.GONE);
+        }));
+        row.addView(pill("شاشة", v -> launchShare("screen")));
+        row.addView(pill("＋", v -> launchShare("attach")));
+        panel.addView(row);
+        panelView = panel;
+
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        lp.y = dp(12);
+        panel.setVisibility(View.GONE);
+        try {
+            wm.addView(panel, lp);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void togglePanel() {
+        if (panelView == null) {
+            return;
+        }
+        panelView.setVisibility(panelView.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+    }
+
+    private void toast(String msg) {
+        main.post(() -> {
+            try {
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void setStatus(final String s) {
+        main.post(() -> {
+            if (statusView != null) {
+                statusView.setText(s);
+            }
+        });
+    }
+
+    private void appendTranscript(final String line) {
+        main.post(() -> {
+            if (transcriptView == null) {
+                return;
+            }
+            String cur = transcriptView.getText().toString();
+            String next = cur.isEmpty() ? line : cur + "\n" + line;
+            if (next.length() > 4000) {
+                next = next.substring(next.length() - 4000);
+            }
+            transcriptView.setText(next);
+            if (!transcriptOn) {
+                transcriptView.setVisibility(View.GONE);
+            }
+        });
+    }
+
+    private void initTts() {
+        try {
+            tts = new TextToSpeech(this, status -> {
+                if (status == TextToSpeech.SUCCESS && tts != null) {
+                    tts.setLanguage(new Locale("ar", "EG"));
+                }
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void speak(final String text) {
+        if (!speakerOn || tts == null || text == null || text.isEmpty()) {
+            return;
+        }
+        main.post(() -> {
+            try {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "zimil-live");
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private synchronized void startListening() {
+        if (destroyed || listening) {
+            return;
+        }
+        main.post(() -> {
+            try {
+                if (recognizer == null) {
+                    recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                    recognizer.setRecognitionListener(new RecognitionListener() {
+                        @Override public void onReadyForSpeech(Bundle p) { setStatus("بسمعك…"); pulse(true); }
+                        @Override public void onBeginningOfSpeech() { }
+                        @Override public void onRmsChanged(float r) { }
+                        @Override public void onBufferReceived(byte[] b) { }
+                        @Override public void onEndOfSpeech() { pulse(false); }
+                        @Override public void onError(int e) {
+                            pulse(false);
+                            listening = false;
+                            main.postDelayed(ZimilLiveOverlay.this::startListening, 2000);
+                        }
+                        @Override public void onResults(Bundle r) {
+                            listening = false;
+                            pulse(false);
+                            ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                            String text = (m != null && !m.isEmpty()) ? m.get(0) : "";
+                            if (text != null && !text.trim().isEmpty()) {
+                                appendTranscript("أنت: " + text.trim());
+                                sendToZimil(text.trim());
+                            } else {
+                                main.postDelayed(ZimilLiveOverlay.this::startListening, 800);
+                            }
+                        }
+                        @Override public void onPartialResults(Bundle p) { }
+                        @Override public void onEvent(int t, Bundle b) { }
+                    });
+                }
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+                recognizer.startListening(intent);
+                listening = true;
+            } catch (Exception e) {
+                listening = false;
+                toast("التعرف الصوتي مش متاح هنا — جرّب من الواجهة نفسها");
+            }
+        });
+    }
+
+    private void stopListening() {
+        listening = false;
+        pulse(false);
+        main.post(() -> {
+            try {
+                if (recognizer != null) {
+                    recognizer.stopListening();
+                }
+            } catch (Exception ignored) {
+            }
+            setStatus("الميك مقفول — دوس «ميك» للاستمرار");
+        });
+    }
+
+    private void pulse(boolean on) {
+        final int gen = ++pulseGen;
+        if (!on) {
+            main.post(() -> {
+                if (orbView != null) {
+                    orbView.setScaleX(1f);
+                    orbView.setScaleY(1f);
+                }
+            });
+            return;
+        }
+        main.post(() -> pulseStep(gen));
+    }
+
+    private void pulseStep(int gen) {
+        if (destroyed || gen != pulseGen || !listening) {
+            return;
+        }
+        if (orbView != null) {
+            float s = orbView.getScaleX() > 1.05f ? 1.0f : 1.12f;
+            orbView.setScaleX(s);
+            orbView.setScaleY(s);
+        }
+        main.postDelayed(() -> pulseStep(gen), 160);
+    }
+
+    private void sendToZimil(final String text) {
+        setStatus("بفكّر…");
+        new Thread(() -> {
+            JSONObject payload = new JSONObject();
+            try {
+                payload.put("command", text);
+                payload.put("channel", "live");
+                // Native STT cannot verify a voiceprint: the server-side
+                // Record-53 gate keeps self-modifying commands refused.
+                payload.put("voice_command", true);
+            } catch (Exception ignored) {
+            }
+            JSONObject resp = postJson(BASE + "/api/command", payload);
+            String reply = "";
+            try {
+                if (resp != null) {
+                    reply = resp.optString("reply", "");
+                }
+            } catch (Exception ignored) {
+            }
+            if (reply.isEmpty()) {
+                reply = "ما وصلنيش رد من السيرفر المحلي — اتأكد إن ZiMiL شغال على الجهاز.";
+            }
+            appendTranscript("زميل: " + reply);
+            speak(reply);
+            setStatus("بسمعك…");
+            main.postDelayed(ZimilLiveOverlay.this::startListening, 600);
+        }).start();
+    }
+
+    private JSONObject postJson(String urlStr, JSONObject payload) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(8000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            OutputStream os = conn.getOutputStream();
+            os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+            os.close();
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return null;
+            }
+            BufferedReader br = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) {
+                sb.append(line);
+            }
+            br.close();
+            return new JSONObject(sb.toString());
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        try {
+            if (intent != null && "screen".equals(intent.getStringExtra("mode"))) {
+                int rc = intent.getIntExtra("result_code", 0);
+                Intent data = intent.getParcelableExtra("data");
+                if (data != null) {
+                    startScreenShare(rc, data);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return START_STICKY;
+    }
+
+    private void launchShare(String mode) {
+        try {
+            Intent i = new Intent(this, ZimilShareActivity.class);
+            i.putExtra("mode", mode);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            toast("ما قدرتش أفتح — جرّب تاني");
+        }
+    }
+
+    private void startScreenShare(int resultCode, Intent data) {
+        main.post(() -> {
+            try {
+                MediaProjectionManager mpm = (MediaProjectionManager)
+                        getSystemService(MEDIA_PROJECTION_SERVICE);
+                projection = mpm.getMediaProjection(resultCode, data);
+                final int w = 720;
+                final int h = 1280;
+                screenReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
+                screenReader.setOnImageAvailableListener(r -> {
+                    Image img = null;
+                    try {
+                        img = r.acquireLatestImage();
+                        if (img == null) {
+                            return;
+                        }
+                        long now = System.currentTimeMillis();
+                        if (now - lastFrameMs < 2500) {
+                            return;
+                        }
+                        lastFrameMs = now;
+                        Image.Plane plane = img.getPlanes()[0];
+                        Bitmap bmp = Bitmap.createBitmap(img.getWidth(), img.getHeight(),
+                                Bitmap.Config.ARGB_8888);
+                        bmp.copyPixelsFromBuffer(plane.getBuffer());
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 70, baos);
+                        final String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                        new Thread(() -> {
+                            JSONObject pl = new JSONObject();
+                            try {
+                                pl.put("image_b64", b64);
+                            } catch (Exception ignored) {
+                            }
+                            JSONObject resp = postJson(BASE + "/api/screen/frame", pl);
+                            boolean ok = resp != null && resp.optBoolean("ok");
+                            setStatus(ok ? "الشاشة بتتبعت لزميل…" : "تعذّر إرسال لقطة الشاشة");
+                        }).start();
+                    } catch (Exception ignored) {
+                    } finally {
+                        if (img != null) {
+                            img.close();
+                        }
+                    }
+                }, main);
+                vDisplay = projection.createVirtualDisplay("zimil-live-screen", w, h, 160,
+                        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                        screenReader.getSurface(), null, main);
+                setStatus("مشاركة الشاشة شغالة — لقطات بتتبعت لزميل");
+                appendTranscript("زميل: مشاركة الشاشة بدأت — اسحب الكرة لأسفل للإنهاء.");
+            } catch (Exception e) {
+                toast("مشاركة الشاشة ما بدأتش — جرّب تاني ووافق على طلب النظام");
+            }
+        });
+    }
+
+    private void stopScreenShare() {
+        try {
+            if (vDisplay != null) {
+                vDisplay.release();
+                vDisplay = null;
+            }
+            if (screenReader != null) {
+                screenReader.close();
+                screenReader = null;
+            }
+            if (projection != null) {
+                projection.stop();
+                projection = null;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        destroyed = true;
+        stopScreenShare();
+        pulseGen++;
+        try {
+            if (recognizer != null) {
+                recognizer.destroy();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (tts != null) {
+                tts.stop();
+                tts.shutdown();
+            }
+        } catch (Exception ignored) {
+        }
+        if (wm != null) {
+            for (View v : new View[]{orbView, panelView, dropView}) {
+                try {
+                    if (v != null && v.isAttachedToWindow()) {
+                        wm.removeView(v);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}

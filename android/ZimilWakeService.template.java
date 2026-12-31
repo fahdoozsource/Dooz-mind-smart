@@ -1,6 +1,6 @@
 // TEMPLATE (Record 32g, Java edition) — ZiMiL Wake Service «النداء الصوتي».
 // Hands-free voice wake: a microphone foreground service that listens for
-// the owner calling ZiMiL by voice («رد يا زميل» / «بقول لك يا زميل») —
+// the owner calling ZiMiL by voice («بقولك يا زميل» / «بقول لك يا زميل») —
 // without touching anything. Every transcript goes to the local server
 // (POST /api/wake/check), which is the single source of truth: casual
 // friend-talk («إنت فين يا زميلي») stays completely silent. On a real wake:
@@ -73,6 +73,40 @@ public class ZimilWakeService extends Service {
         return null;
     }
 
+    /** Record 51 (owner): NO-BUTTON autostart — the secret-word wake
+     *  («بقولك يا زميل») begins listening by itself whenever
+     *  the app opens, the device boots, or the bubble runs, as long as
+     *  the microphone permission is granted. Android 12+ may refuse a
+     *  background microphone foreground-service start; that attempt is
+     *  caught here and retried at the next foreground moment. */
+    public static void startFromApp(Context ctx) {
+        try {
+            if (ctx == null) {
+                return;
+            }
+            if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            Intent i = new Intent(ctx, ZimilWakeService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(i);
+            } else {
+                ctx.startService(i);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void stopFromApp(Context ctx) {
+        try {
+            if (ctx != null) {
+                ctx.stopService(new Intent(ctx, ZimilWakeService.class));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     private boolean hasMicPermission() {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
                 || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -93,7 +127,7 @@ public class ZimilWakeService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "الاستماع للنداء الصوتي", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("زميل بيسمع نداءك الصوتي «رد يا زميل»");
+            ch.setDescription("زميل بيسمع كلمتك السرية «بقولك يا زميل»");
             if (nm != null) {
                 nm.createNotificationChannel(ch);
             }
@@ -104,7 +138,7 @@ public class ZimilWakeService extends Service {
         return builder
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("زميل سامعك 👂")
-                .setContentText("قول «رد يا زميل» أو «بقولك يا زميل» في أي وقت")
+                .setContentText("قول «بقولك يا زميل» في أي وقت — سامعك من غير ما تدوس حاجة")
                 .setContentIntent(null)
                 .build();
     }

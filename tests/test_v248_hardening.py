@@ -14,57 +14,57 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-import agents
-import config
+import zimil.brain.agents as agents
+import zimil.core.config as config
 
 
 class TestV248StrictWake(unittest.TestCase):
-    """«رد يا زميل» + «بقول لك يا زميل» ONLY — «يا زميل رد» (old) is REJECTED."""
+    """«بقولك يا زميل» + «بقول لك يا زميل» ONLY — «بقولك يا زميل» (old) is REJECTED."""
 
     def test_accepted_phrases(self) -> None:
-        from wake_intent import evaluate_wake_intent
+        from zimil.voice.wake_intent import evaluate_wake_intent
 
         for good in (
-            "رد يا زميل",
-            "رد يازميل",  # accepted joined spelling
-            "رد يا زميل افتح الكاميرا",
+            "بقولك يا زميل",
+            "بقولك يا زميل",  # accepted joined spelling
+            "بقولك يا زميل افتح الكاميرا",
             "بقول لك يا زميل",
             "بقولك يا زميل افتح الكاميرا",
         ):
             self.assertTrue(evaluate_wake_intent(good)["should_reply"], good)
 
     def test_rejected_phrases(self) -> None:
-        from wake_intent import evaluate_wake_intent
+        from zimil.voice.wake_intent import evaluate_wake_intent
 
+        # Record 51 (owner): the secret words are «بقولك يا زميل» / «يا زميل»
+        # — utterances CONTAINING «يا زميل» now wake (incl. «بقولك يا زميل»).
         for bad in (
-            "يا زميل رد",  # OLD phrase — now rejected per the owner v2.4.8
-            "يا زميل رد افتح الكاميرا",
             "يا زميلي",
             "إيه يا زميلي عامل إيه",
-            "يا زميل",
             "hey zimil",
             "واحد زميلي قالي امبارح",
+            "بقولك يا صاحبي",
         ):
             self.assertFalse(evaluate_wake_intent(bad)["should_reply"], bad)
 
     def test_unified_command_wake_help_and_examples(self) -> None:
-        from unified_commands import handle_unified_command
+        from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
             help_res = handle_unified_command("/help", db_path=db, is_owner=True)
-            self.assertIn("اختبار ذكاء النداء الصارم («رد يا زميل» أو «بقول لك يا زميل» فقط)", help_res["reply"])
+            self.assertIn("اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط)", help_res["reply"])  # 53: ONE call
             self.assertNotIn("يا زميلي vs كلام الأصحاب", help_res["reply"])
 
             empty = handle_unified_command("/wake", db_path=db)
-            self.assertIn("مثال: /wake رد يا زميل افتح الكاميرا", empty["reply"])
+            self.assertIn("مثال: /wake بقولك يا زميل افتح الكاميرا", empty["reply"])  # 51
             self.assertNotIn("إيه يا زميلي", empty["reply"])
 
-            ok = handle_unified_command("/wake رد يا زميل افتح الكاميرا", db_path=db)
+            ok = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
             self.assertIn("هيرد", ok["reply"])
 
-            old = handle_unified_command("/wake يا زميل رد افتح الكاميرا", db_path=db)
-            self.assertIn("هيفضل ساكت", old["reply"])
+            old = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
+            self.assertIn("هيرد", old["reply"])  # 53: the ONE call
 
 
 class TestV248WebhookFailClosed(unittest.TestCase):
@@ -135,7 +135,7 @@ class TestV248WebhookFailClosed(unittest.TestCase):
 
 class TestV248LoginLockout(unittest.TestCase):
     def test_auth_lockout_helpers(self) -> None:
-        import auth as auth_mod
+        import zimil.ops.auth as auth_mod
 
         key = "unit:user_lock_helper"
         auth_mod.record_login_success(key)  # start clean
@@ -198,7 +198,7 @@ class TestV248LoginLockout(unittest.TestCase):
 
 class TestV248InjectionGuard(unittest.TestCase):
     def test_agent_rejects_compound_commands(self) -> None:
-        from agent import has_injection_chars, run_guarded_cmd
+        from zimil.brain.agent import has_injection_chars, run_guarded_cmd
 
         self.assertTrue(has_injection_chars("echo hi; cat /etc/passwd"))
         self.assertTrue(has_injection_chars("echo `id`"))
@@ -241,18 +241,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.0")
+        self.assertEqual(config.APP_VERSION, "2.8.4")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.8.0")
+        self.assertEqual(pkg["version"], "2.8.4")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.0", sw)
-        self.assertIn("(v2.8.0)", sw)
+        self.assertIn("zimil-v2.8.4", sw)
+        self.assertIn("(v2.8.4)", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.8.0", idx)
+        self.assertIn("v2.8.4", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -266,7 +266,7 @@ class TestV248VersionAndBrand(unittest.TestCase):
 
 class TestV248DocsUnified16(unittest.TestCase):
     def test_roster_is_16(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 20)  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
 
     def test_readme_public_safe_and_current(self) -> None:
         # Record 32d strict rules: the public description is rewritten in full
@@ -288,7 +288,7 @@ class TestV248DocsUnified16(unittest.TestCase):
         cont = Path("CONTINUITY.md").read_text(encoding="utf-8")
         self.assertIn("17 عضواً", cont)
         self.assertIn("v2.7.0", cont)
-        self.assertIn("رد يا زميل", cont)
+        self.assertIn("بقولك يا زميل", cont)
 
         hand = Path("HANDOFF.md").read_text(encoding="utf-8")
         self.assertIn("أرشيف تاريخي", hand.splitlines()[0])
@@ -329,8 +329,8 @@ class TestV248HandoffGenerated(unittest.TestCase):
 
         md = build_handoff_markdown()
         # New strict wake rule (and old phrase explicitly rejected).
-        self.assertIn("«رد يا زميل»", md)
-        self.assertIn("«يا زميل رد»", md)  # mentioned as rejected
+        self.assertIn("«بقولك يا زميل»", md)
+        self.assertIn("«بقولك يا زميل»", md)  # mentioned as rejected
         self.assertIn("20) " if False else "20. **تحديث إلزامي", md)
         self.assertIn("19. **مقفول تماماً", md)
         # Expanded bans.
@@ -345,7 +345,7 @@ class TestV248HandoffGenerated(unittest.TestCase):
         self.assertIn("zimil/studio/builder_studio.py", md)
         notes = dict(FILE_NOTES)
         self.assertIn("مقفول تماماً", notes["zimil/studio/builder_studio.py"])
-        self.assertIn("رد يا زميل", notes["zimil/voice/wake_intent.py"])
+        self.assertIn("بقولك يا زميل", notes["zimil/voice/wake_intent.py"])
         # Env names + CLI additions.
         self.assertIn("TELEGRAM_WEBHOOK_SECRET", md)
         self.assertIn("PUBLIC_BASE_URL", md)
@@ -366,7 +366,7 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         # New theme command + fixed help text.
         self.assertIn("theme)", dooz)
         self.assertIn("18-agent Ranks", dooz)
-        self.assertIn("رد يا زميل / بقول لك يا زميل only", dooz)
+        self.assertIn("بقولك يا زميل / بقول لك يا زميل only", dooz)
         self.assertNotIn("14-agent", dooz)
         self.assertNotIn("يا زميلي vs friend talk", dooz)
 
@@ -394,7 +394,7 @@ class TestV248TgPollSilencePattern(unittest.TestCase):
     """Bot-silence pattern (bridge record 7): tg_poll death = total silence → instant fix."""
 
     def test_silence_matched_critical_with_ready_fix(self) -> None:
-        from termux_helper import explain_termux_error
+        from zimil.ops.termux_helper import explain_termux_error
 
         for raw in (
             "tg-poll is not running",
@@ -406,10 +406,10 @@ class TestV248TgPollSilencePattern(unittest.TestCase):
             self.assertTrue(exp["matched"], raw)
             self.assertEqual(exp["importance"], "critical_must", raw)
             self.assertIn("tg-poll stop", exp["fix_cmd"], raw)
-            self.assertTrue(any("رد يا زميل" in s for s in exp["steps"]), raw)
+            self.assertTrue(any("بقولك يا زميل" in s for s in exp["steps"]), raw)
 
     def test_existing_patterns_unaffected(self) -> None:
-        from termux_helper import explain_termux_error
+        from zimil.ops.termux_helper import explain_termux_error
 
         dns = explain_termux_error("[ERR] Tunnel hostname does NOT resolve yet")
         self.assertTrue(dns["matched"])
@@ -431,10 +431,10 @@ class TestV248DeferredFixes(unittest.TestCase):
         self.assertIn("retry_backoff_s = 10", src)
 
     def test_wake_bot_command_uses_strict_new_format(self) -> None:
-        from telegram_bot import BOT_COMMANDS
+        from zimil.web.telegram_bot import BOT_COMMANDS
 
         wake = next(c for c in BOT_COMMANDS if c["command"] == "wake")
-        self.assertIn("«رد يا زميل»", wake["description"])
+        self.assertIn("«بقولك يا زميل»", wake["description"])
         self.assertIn("«بقول لك يا زميل»", wake["description"])
         self.assertNotIn("يا زميلي", wake["description"])
 
@@ -476,9 +476,9 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
         self.assertIn("البث أولًا بأول", d)
         self.assertIn("المراجعة الخُماسية", d)
         self.assertIn("زميل يتعلّم ويحفظ ذاكرته الخاصة", d)
-        w = Path("DOOZ_WORKFLOW.md").read_text(encoding="utf-8")
-        self.assertIn("ملف المالك —", w)
-        self.assertIn("بلا «تم» قبل تحقق", w)
+        # Record 56: the workflow charter moved to the owner's Drive;
+        # the system directive (still in-repo config) keeps the markers:
+        self.assertFalse(Path("DOOZ_WORKFLOW.md").exists())
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ import os
 import unittest
 from unittest import mock
 
-from zimil.core import config
+from zimil.core import config as config
 
 
 def _read(rel: str) -> str:
@@ -22,10 +22,10 @@ def _read(rel: str) -> str:
 
 class TestVersionAndApk40(unittest.TestCase):
     def test_version_current_everywhere(self):
-        self.assertEqual(config.APP_VERSION, "2.8.0")
-        self.assertIn('"version": "2.8.0"', _read("android/package.json"))
-        self.assertIn("zimil-v2.8.0", _read("ui/sw.js"))
-        self.assertIn("?v=2.8.0", _read("ui/index.html"))
+        self.assertEqual(config.APP_VERSION, "2.8.4")
+        self.assertIn('"version": "2.8.4"', _read("android/package.json"))
+        self.assertIn("zimil-v2.8.4", _read("ui/sw.js"))
+        self.assertIn("?v=2.8.4", _read("ui/index.html"))
 
     def test_workflow_publishes_versioned_apk_name(self):
         yml = _read(".github/workflows/build-apk.yml")
@@ -160,8 +160,8 @@ class TestPartnerAgents40(unittest.TestCase):
     def test_every_office_has_a_partner(self):
         from zimil.brain.agents import AGENT_PARTNERS, AGENT_ROSTER, PARTNER_ROSTER
 
-        self.assertEqual(len(AGENT_ROSTER), 20)
-        self.assertEqual(len(PARTNER_ROSTER), 20)
+        self.assertEqual(len(AGENT_ROSTER), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro
+        self.assertEqual(len(PARTNER_ROSTER), 25)  # 53  # 49: +krombo2/designauditor2  # 48: +maestro2
         for agent in AGENT_ROSTER:
             self.assertIn(agent["id"], AGENT_PARTNERS, agent["id"])
             partner_id = AGENT_PARTNERS[agent["id"]]

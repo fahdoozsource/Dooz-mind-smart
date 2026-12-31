@@ -81,9 +81,12 @@ jobs:
           mkdir -p android/app/src/main/java/ai/zimil/app android/app/src/main/res/xml
           cp ZimilAccessibilityService.template.java android/app/src/main/java/ai/zimil/app/ZimilAccessibilityService.java
           cp ZimilWakeService.template.java android/app/src/main/java/ai/zimil/app/ZimilWakeService.java
+          cp ZimilBootReceiver.template.java android/app/src/main/java/ai/zimil/app/ZimilBootReceiver.java
           cp zimil_accessibility_service.xml android/app/src/main/res/xml/zimil_accessibility_service.xml
           cp ZimilBubbleService.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleService.java
           cp ZimilBubbleShortcutActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleShortcutActivity.java
+          if [ -f ZimilLiveOverlay.template.java ]; then cp ZimilLiveOverlay.template.java android/app/src/main/java/ai/zimil/app/ZimilLiveOverlay.java; fi
+          if [ -f ZimilShareActivity.template.java ]; then cp ZimilShareActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilShareActivity.java; fi
           python3 - <<'PY'
           import pathlib
           mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
@@ -98,6 +101,7 @@ jobs:
               "android.permission.FOREGROUND_SERVICE_MICROPHONE",
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.SYSTEM_ALERT_WINDOW",
+              "android.permission.RECEIVE_BOOT_COMPLETED",
           ]
           block = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms)
           block += '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
@@ -123,6 +127,25 @@ jobs:
               android:exported="false"
               android:foregroundServiceType="microphone" />
           <service
+              android:name=".ZimilLiveOverlay"
+              android:exported="false"
+              android:foregroundServiceType="microphone" />
+          <activity
+              android:name=".ZimilShareActivity"
+              android:exported="false"
+              android:theme="@android:style/Theme.Translucent.NoTitleBar"
+              android:excludeFromRecents="true" />
+          <receiver
+              android:name=".ZimilBootReceiver"
+              android:exported="true">
+              <intent-filter>
+                  <action android:name="android.intent.action.BOOT_COMPLETED" />
+                  <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                  <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                  <action android:name="android.intent.action.USER_PRESENT" />
+              </intent-filter>
+          </receiver>
+          <service
               android:name=".ZimilBubbleService"
               android:exported="false" />
           <activity
@@ -147,6 +170,25 @@ jobs:
           s = s.replace("</application>", services + "</application>", 1)
           mp.write_text(s, encoding="utf-8")
           print("[OK] AndroidManifest patched with ZiMiL permissions + services")
+          PY
+          # Record 51 (owner): NO toggle — opening the app starts the
+          # secret-word wake service by itself (mic permission permitting).
+          python3 - <<'PY'
+          import pathlib
+          mp2 = pathlib.Path("android/app/src/main/java/ai/zimil/app/MainActivity.java")
+          if mp2.exists():
+              s2 = mp2.read_text(encoding="utf-8")
+              hook = "        try { ZimilWakeService.startFromApp(this); } catch (Exception ignored) { }"
+              hook += "\n        try { ZimilLiveOverlay.startFromApp(this); } catch (Exception ignored) { }"
+              if "ZimilWakeService.startFromApp" not in s2 and "super.onCreate(savedInstanceState);" in s2:
+                  s2 = s2.replace("super.onCreate(savedInstanceState);",
+                                  "super.onCreate(savedInstanceState);\n" + hook, 1)
+                  mp2.write_text(s2, encoding="utf-8")
+                  print("[OK] MainActivity autostarts the secret-word wake service")
+              else:
+                  print("[INFO] MainActivity wake hook already present or pattern changed — boot receiver + bubble shortcut still autostart it")
+          else:
+              print("[INFO] MainActivity.java not found — boot receiver + bubble shortcut still autostart the wake service")
           PY
           python3 ../scripts/generate_android_icons.py
           cd android

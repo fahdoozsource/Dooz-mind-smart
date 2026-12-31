@@ -31,11 +31,23 @@ class TestDocsScrubbedAndCurrent(unittest.TestCase):
         self.assertIn("إيقاف", readme)
 
     def test_workflow_has_new_strict_rules(self) -> None:
-        w = Path("DOOZ_WORKFLOW.md").read_text(encoding="utf-8")
+        # Record 56: DOOZ_WORKFLOW.md moved to the owner's Drive (code-only
+        # repo); its rules now live as strict seeds in rules_guard. The
+        # seed titles carry the same commitments:
+        from zimil.web.rules_guard import RulesStore as _RS56
+
+        import tempfile as _tf56
+
+        with _tf56.TemporaryDirectory() as _td56:
+            _store56 = _RS56(Path(_td56) / "m.db")
+            _store56.ensure_defaults()
+            _titles56 = " ".join((r.get("title") or "") + " " + (r.get("body") or "")
+                                 for r in _store56.list_rules())
+        w = _titles56
         self.assertNotIn("فهد", w)
         self.assertIn("يُعاد كتابته كاملاً مع كل تعديل", w)
-        self.assertIn("القواعد الجديدة بموافقة المالك أولاً", w)
-        self.assertIn("ممنوع ذكر الاسم الشخصي أو البنية الداخلية", w)
+        self.assertIn("أي قاعدة جديدة بموافقة المالك أولاً", w)
+        self.assertIn("ممنوع ذكر اسم المالك أو البنية الداخلية", w)
 
     def test_system_directive_clean(self) -> None:
         directive = Path("system_directive.txt").read_text(encoding="utf-8")
@@ -110,7 +122,7 @@ class TestTtsSegments(unittest.TestCase):
 class TestNewStrictRuleSeeds(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        from rules_guard import RulesStore
+        from zimil.web.rules_guard import RulesStore
 
         self.rules = RulesStore(db_path=str(Path(self.tmp.name) / "mem.sqlite3"))
 
@@ -118,7 +130,7 @@ class TestNewStrictRuleSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_four_seeds_idempotent_and_audience(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 27)  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +no-notes-in-repo/five-rounds/secrets seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         titles = {str(r.get("title") or "") for r in self.rules.list_rules()}
         self.assertIn("قاعدة صارمة: الوصف العام يُعاد كتابته كاملاً مع كل تعديل", titles)

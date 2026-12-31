@@ -22,7 +22,11 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.8.4"
+# Record 44 (owner strict rule): the owner's name is «دووز / DooZ» —
+# ZiMiL knows him by this name everywhere (greetings, wake flow, reports).
+OWNER_NAME = "DooZ"
+OWNER_NAME_AR = "دووز"
 
 # Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
 BRAND_THEME = {
@@ -193,6 +197,36 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "نموذج عميق مجاني عبر OpenRouter (:free)",
     },
+    # Record 53 (owner): Nvidia NIM direct — his own NVIDIA_API_KEY pool
+    # (base + _2 + _3…). OpenAI-compatible at integrate.api.nvidia.com.
+    {
+        "id": "nvidia/nemotron-3-ultra-550b-a55b",
+        "provider": "nvidia",
+        "label": "Nemotron 3 Ultra (Nvidia NIM)",
+        "tier": "deep",
+        "description": "عقل Nvidia الأقوى مباشرة بمفاتيحك (NIM) — استدلال عميق ومراجعة",
+    },
+    {
+        "id": "meta/llama-3.3-70b-instruct",
+        "provider": "nvidia",
+        "label": "Llama 3.3 70B (Nvidia NIM)",
+        "tier": "balanced",
+        "description": "متزن وسريع عبر Nvidia NIM بمفاتيحك",
+    },
+    {
+        "id": "qwen/qwen2.5-coder-32b-instruct",
+        "provider": "nvidia",
+        "label": "Qwen2.5 Coder 32B (Nvidia NIM)",
+        "tier": "balanced",
+        "description": "متخصص كود عبر Nvidia NIM بمفاتيحك",
+    },
+    {
+        "id": "deepseek-ai/deepseek-v3.1",
+        "provider": "nvidia",
+        "label": "DeepSeek V3.1 (Nvidia NIM)",
+        "tier": "deep",
+        "description": "DeepSeek القوي عبر Nvidia NIM بمفاتيحك — كود واستدلال",
+    },
     # Record 38 (owner asked for the newest free coding minds): the strongest
     # legitimate free coding models reachable with the existing OpenRouter
     # key — Qwen3-Coder free + DeepSeek Reasoner free. (Claude models have no
@@ -203,6 +237,24 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "label": "Qwen3 Coder (:free)",
         "tier": "deep",
         "description": "أقوى موديل كود مجاني عبر OpenRouter (:free) — بديل قوي لأي نموذج كود مدفوع",
+    },
+    # Record 50 (owner): Alibaba Qwen running LOCALLY via Ollama — free
+    # forever on your own machine, no key, no internet once downloaded.
+    # Needs Ollama running and reachable (OLLAMA_BASE_URL); on a phone
+    # Termux it is typically too heavy — on a computer it shines.
+    {
+        "id": "ollama/qwen2.5:3b",
+        "provider": "ollama",
+        "label": "Qwen 2.5 3B محلي (Ollama)",
+        "tier": "balanced",
+        "description": "Qwen علي بابا المحلي الخفيف عبر Ollama — مجاني للأبد على جهازك ومن غير نت (لو Ollama شغال محليًا)",
+    },
+    {
+        "id": "ollama/qwen2.5:7b",
+        "provider": "ollama",
+        "label": "Qwen 2.5 7B محلي (Ollama)",
+        "tier": "deep",
+        "description": "Qwen علي بابا المحلي الأقوى عبر Ollama — خصوصية كاملة وعمل أوفلاين على كمبيوترك",
     },
     {
         "id": "deepseek/deepseek-reasoner:free",
@@ -309,11 +361,19 @@ DEFAULT_TTS_MODELS: list[dict[str, str]] = [
     {"id": "gemini-3.8-flash-lite-tts", "label": "Gemini 3.8 Flash-Lite TTS (سريع)"},
 ]
 DEFAULT_TTS_VOICES: list[dict[str, str]] = [
+    # Record 48 (owner): the MAIN voice is male (ZiMiL) + a palette of
+    # freshly labeled tones — masculine and feminine — he can pick from.
+    # محرك الأصوات السحابي يقدّم أصوات جاهزة؛ الإنشاء الجديد الحقيقي
+    # (نموذج صوت مخصص) مرحلة لاحقة بموافقة المالك — دي نبرات مختارة ومسماة.
+    {"id": "Charon", "label": "Charon — صوت الرجل الأساسي: عميق ورصين وثابت (صوت زميل الرئيسي)"},
+    {"id": "Puck", "label": "Puck — رجل حيوي وسريع النبرة"},
+    {"id": "Fenrir", "label": "Fenrir — رجل قوي وحماسي"},
+    {"id": "Orus", "label": "Orus — رجل هادئ وواثق"},
     {"id": "Kore", "label": "Kore — صوت متوازن وواضح"},
     {"id": "Aoede", "label": "Aoede — صوت هادئ ومريح"},
     {"id": "Zephyr", "label": "Zephyr — صوت حديث ومشرق"},
-    {"id": "Charon", "label": "Charon — صوت عميق ورصين"},
-    {"id": "Puck", "label": "Puck — صوت حيوي وسريع"},
+    {"id": "Leda", "label": "Leda — صوت أنثوي دافئ"},
+    {"id": "Autonoe", "label": "Autonoe — صوت أنثوي واضح"},
 ]
 DEFAULT_TTS_STYLES: dict[str, str] = {
     "msa_modern": "Speak in clear, natural, modern Modern Standard Arabic like a polished helpful AI assistant. Steady pace, crisp pronunciation, warm tone.",
@@ -327,7 +387,11 @@ DEFAULT_TTS_STYLES: dict[str, str] = {
     # Record 37: ZiMiL's own signature voice identity — warm Egyptian
     # assistant persona voice (engine stays cloud TTS until the dedicated
     # own-voice model of phase 2; identity, style and lexicon are ZiMiL's).
-    "zimil_voice": "You are ZiMiL, a warm Egyptian AI assistant with his OWN signature voice: speak Egyptian dialect (مصري) naturally and confidently like a smart Cairene friend, friendly and calm, clear crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person, this is your own original voice.",
+    "zimil_voice": "You are ZiMiL, a warm Egyptian AI assistant with his OWN signature MASCULINE voice (the main voice): speak Egyptian dialect (مصري) naturally and confidently like a smart Cairene man, friendly and calm, clear crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person, this is your own original voice.",
+    # Record 48 (owner): a feminine ZiMiL-team tone — also an original
+    # persona voice, never an imitation of any real woman/person.
+    "zimil_voice_f": "You are a feminine member of the ZiMiL assistant team with her OWN original voice: speak Egyptian dialect (مصري) warmly and clearly like a smart Cairene woman, friendly and confident, crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person.",
+    "zimil_voice_youth": "You are ZiMiL with a younger, livelier masculine tone: Egyptian dialect (مصري), quick friendly Cairene energy, clear crisp pronunciation, warm and smiling — an original voice, never imitating any real person.",
 }
 
 VALID_THINKING_LEVELS = ("minimal", "low", "medium", "high")
@@ -674,6 +738,11 @@ AGENT_MODEL_PREFERENCES: dict[str, str] = {
     "archivist": "cohere/command-a-03-2025",
     "gamedesigner": "mistral/codestral-latest",
     "hrevaluator": "deepseek-reasoner",
+    "maestro": "gemini-4-hydrogen",  # Record 48: second captain — same tier as captain
+    "krombo": "deepseek-reasoner",  # Record 49: weekly inspector — deep verification
+    "designauditor": "gemini-3.8-flash",  # Record 49: design reviewer — same eye as painter
+    "humaneditor": "gemini-3.8-flash",  # Record 53: human editor — same text eye as painter
+    "animalinguist": "groq/qwen/qwen3.8-27b",  # Record 53: creature linguist — fast pattern ear like seeker
 }
 
 

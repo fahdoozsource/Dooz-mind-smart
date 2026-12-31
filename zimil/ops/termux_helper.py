@@ -34,7 +34,7 @@ _PATTERNS: list[tuple[tuple[str, ...], str, str, list[str], str, str, int]] = [
         [
             "أعد تشغيل الاستلام: dooz tg-poll stop ثم dooz tg-poll start",
             "تأكد بالحالة: dooz tg-poll status — لازم يقولك شغّالة في الخلفية",
-            "اختبر في تيليجرام: ابعت «رد يا زميل» وتأكد إن البوت رد فوراً",
+            "اختبر في تيليجرام: ابعت «بقولك يا زميل» وتأكد إن البوت رد فوراً",
         ],
         "dooz tg-poll stop && dooz tg-poll start && dooz tg-poll status",
         "critical_must",

@@ -1,0 +1,228 @@
+"""Record 53 (owner): voiceprint self-edit gate (defined but inactive
+until the 120-minute enrollment completes); roster seats for the human
+editor + creature linguist (25 primaries + 25 partners); the creature
+ear (real sounds only, honest confidence); daily model-catalog watch;
+daily design review; «المقرّ» HQ state with masked passwords; batch-53
+chat intents; giant-file split step 1 (tools registry unchanged)."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from zimil.brain.agents import AGENT_ROSTER, PARTNER_ROSTER, partner_for
+
+
+class TestRoster53(unittest.TestCase):
+    def test_new_seats(self):
+        ids = [a["id"] for a in AGENT_ROSTER]
+        self.assertEqual(len(ids), 25)
+        self.assertIn("humaneditor", ids)
+        self.assertIn("animalinguist", ids)
+        titles = {a["name"] for a in AGENT_ROSTER}
+        self.assertIn("البشري", titles)  # 55: owner picked the short names
+        self.assertIn("كائنتجي", titles)  # 55
+        self.assertEqual(len(PARTNER_ROSTER), 25)
+        self.assertEqual(partner_for("animalinguist")["id"], "animalinguist2")
+        self.assertEqual(partner_for("humaneditor")["id"], "humaneditor2")
+
+    def test_company_snapshot_counts_new_seats(self):
+        from zimil.ops.company import snapshot
+
+        snap = snapshot()
+        self.assertEqual(snap["total"], 25)
+        self.assertEqual(snap["hq_name_ar"], "المقرّ")
+
+
+class TestVoiceGate53(unittest.TestCase):
+    def test_unverified_voice_blocked_everywhere(self):
+        from zimil.web.unified_commands import handle_unified_command
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "mem.sqlite3"
+            # stranger voice (even claiming owner) cannot add a rule
+            r = handle_unified_command(
+                "ضيف قاعدة جديدة: ممنوع اللمس من غير موافقة",
+                db_path=db, channel="afar-wake", user_id="owner",
+                is_owner=True, voice_verified=False)
+            self.assertIsNotNone(r)
+            self.assertIn("⛔", r["reply"] + r.get("reply_ar", ""))
+            # voice channel without verification (None) also blocked
+            r2 = handle_unified_command(
+                "ضيف قاعدة جديدة: ممنوع اللمس من غير موافقة",
+                db_path=db, channel="live", user_id="owner",
+                is_owner=True, voice_verified=None)
+            self.assertIsNotNone(r2)
+            self.assertIn("⛔", r2["reply"])
+            # plain text chat by the owner still works (voiceprint gate
+            # only guards VOICE channels + non-owner accounts)
+            r3 = handle_unified_command(
+                "ضيف قاعدة جديدة: القهوة الصبح بدري",
+                db_path=db, channel="web", user_id="owner",
+                is_owner=True, voice_verified=None)
+            self.assertIsNotNone(r3)
+            self.assertNotIn("⛔", r3["reply"])
+
+    def test_gate_helper_rules(self):
+        from zimil.voice.selfedit_gate import refusal_ar, voiceprint_fully_ready
+        from zimil.web.unified_commands import _VOICE_CHANNELS_53
+        from zimil.voice.voice_guard import VoiceProfileStore
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "mem.sqlite3"
+            store = VoiceProfileStore(db_path=db)
+            ready, _st = voiceprint_fully_ready(store)
+            self.assertFalse(ready)
+            self.assertIn("afar-wake", _VOICE_CHANNELS_53)
+            self.assertIn("بصمة", refusal_ar(ready))
+
+
+class TestCreatureEar53(unittest.TestCase):
+    def test_profile_and_clip_analysis(self):
+        from zimil.ops.animal_sounds import analyze_clip, profile_for
+
+        self.assertEqual(profile_for("سمعت قطة بتنونو")["species_ar"], "قطة")
+
+        def fake_runner(cmd):
+            return {"ok": True,
+                    "output_ar": "duration=2.5\ncodec_type=audio\nmean_volume: -20.0 dB\nmax_volume: -3.0 dB"}
+
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "cat.wav"
+            f.write_bytes(b"RIFFxxxx")
+            r = analyze_clip(str(f), species_hint="صوت قطة", runner=fake_runner)
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["species_ar"], "قطة")
+            self.assertIn("خرخرة", r["report_ar"])
+            self.assertIn("ثقة", r["report_ar"])
+
+    def test_daily_session_with_fake_library(self):
+        from zimil.ops.animal_sounds import daily_animal_session
+
+        payload = {"query": {"pages": {"1": {
+            "title": "File:Cat purr.ogg",
+            "imageinfo": [{"url": "https://example.com/cat.ogg",
+                           "mime": "audio/ogg", "duration": 3.0}],
+        }}}}
+        fetches = []
+
+        def fake_fetcher(url, timeout=25):
+            fetches.append(url)
+            if "commons" in url:
+                return json.dumps(payload).encode("utf-8")
+            return b"OggS-fake-audio-bytes"
+
+        def fake_runner(cmd):
+            return {"ok": True, "output_ar": "duration=3.0\ncodec_type=audio"}
+
+        r = daily_animal_session(mem=None, fetcher=fake_fetcher, runner=fake_runner)
+        self.assertTrue(r["ok"])
+        self.assertIn("تقرير", r["report_ar"])
+        self.assertGreaterEqual(r["library_count"], 1)
+
+    def test_no_file_no_invention(self):
+        from zimil.ops.animal_sounds import analyze_clip
+
+        r = analyze_clip("")
+        self.assertFalse(r["ok"])
+
+
+class TestModelWatch53(unittest.TestCase):
+    def test_report_flags_missing_upstream(self):
+        from zimil.brain.model_watch import build_report
+
+        def fake(url, timeout=20):
+            return b'{"data":[{"id":"openai/gpt-5"}]}'
+
+        r = build_report(fetcher=fake)
+        self.assertTrue(r["ok"])
+        self.assertGreater(len(r["missing_upstream"]), 0)
+        self.assertIn("تقرير مراقبة الموديلات", r["report_ar"])
+
+
+class TestDesignDaily53(unittest.TestCase):
+    def test_daily_review_cached(self):
+        from zimil.ops.design_daily import daily_design_review
+
+        first = daily_design_review(force=True)
+        self.assertTrue(first["ok"])
+        self.assertEqual(first["score"], 100)
+        second = daily_design_review()
+        self.assertTrue(second.get("cached"))
+
+
+class TestHqState53(unittest.TestCase):
+    def test_enriched_users_password_masked(self):
+        from zimil.ops.auth import AuthStore
+        from zimil.ops.hq_state import enriched_users
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "mem.sqlite3"
+            store = AuthStore(db_path=db)
+            store.create_user("sara", "secret-pass-123", "سارة", email="sara@example.com")
+            users = enriched_users(db)
+            self.assertEqual(len(users), 1)
+            u = users[0]
+            self.assertEqual(u["password_ar"], "••••••••")
+            self.assertNotIn("secret-pass-123", json.dumps(u, ensure_ascii=False))
+            self.assertEqual(u["email"], "sara@example.com")
+
+    def test_hq_state_shape(self):
+        from unittest.mock import patch
+
+        from zimil.ops.hq_state import build_hq_state
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "mem.sqlite3"
+            with patch("zimil.ops.hq_state._ensure_daily", return_value={}):
+                st = build_hq_state(db)
+            self.assertTrue(st["ok"])
+            self.assertIn("pulse", st)
+            self.assertIn("users", st)
+            self.assertIn("changelog", st)
+            self.assertEqual(st["pulse"]["staff"], 25)
+
+
+class TestBatch53Intents53(unittest.TestCase):
+    def _call(self, text, **kw):
+        from zimil.web.unified_commands import handle_unified_command
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "mem.sqlite3"
+            args = dict(db_path=db, channel="web", user_id="owner", is_owner=True)
+            args.update(kw)
+            return handle_unified_command(text, **args)
+
+    def test_hq_hidden_from_regular_users(self):
+        r = self._call("افتح المقرّ", user_id="someone", is_owner=False)
+        self.assertIsNotNone(r)
+        self.assertEqual(r["command"], "hq_open")
+        self.assertIn("مخفي", r["reply"])
+
+    def test_hq_owner_gets_link(self):
+        r = self._call("افتح المقرّ")
+        self.assertIsNotNone(r)
+        self.assertIn("/hq", r["reply"])
+
+    def test_animal_profile_answer(self):
+        r = self._call("معنى صوت القطة الخرخرة")
+        self.assertIsNotNone(r)
+        self.assertIn("قطة", r["reply"])
+
+    def test_model_watch_owner_only(self):
+        r = self._call("مراقبة الموديلات", user_id="someone", is_owner=False)
+        self.assertIsNotNone(r)
+        self.assertIn("للمالك فقط", r["reply"])
+
+
+class TestGiantSplit53(unittest.TestCase):
+    def test_registry_unchanged_after_split(self):
+        from tools.builtin import register_builtin_tools
+        from tools.registry import ToolRegistry
+
+        reg = ToolRegistry()
+        register_builtin_tools(reg)
+        self.assertEqual(len(reg._tools), 62)
+
+
+if __name__ == "__main__":
+    unittest.main()
