@@ -30,3 +30,5 @@ allowed_external/
 *.sqlite
 *.sqlite3
 *.db
+*.agekey
+*.age
