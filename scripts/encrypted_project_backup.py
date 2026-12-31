@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -27,7 +28,7 @@ EXCLUDED_DIRS = {
 }
 EXCLUDED_SUFFIXES = {
     ".log", ".tmp", ".bak", ".pem", ".key", ".p12", ".pfx", ".jks",
-    ".keystore", ".agekey", ".age",
+    ".keystore", ".agekey", ".age", ".env", ".token", ".credentials", ".secret",
 }
 SQLITE_SUFFIXES = {".sqlite", ".sqlite3", ".db"}
 SECRET_FILE_NAMES = {"platform_keys.json", "server.log"}
@@ -93,12 +94,16 @@ def iter_backup_files(root: Path, data_dir: Path) -> list[tuple[Path, str]]:
 
 def _sqlite_snapshot(path: Path) -> bytes:
     uri = path.resolve().as_uri() + "?mode=ro"
-    with sqlite3.connect(uri, uri=True) as source:
-        with sqlite3.connect(":memory:") as snapshot:
-            source.backup(snapshot)
-            if not hasattr(snapshot, "serialize"):
-                raise RuntimeError("Python SQLite serialize() is required for safe in-memory backup.")
-            return snapshot.serialize()
+    source = sqlite3.connect(uri, uri=True)
+    snapshot = sqlite3.connect(":memory:")
+    try:
+        source.backup(snapshot)
+        if not hasattr(snapshot, "serialize"):
+            raise RuntimeError("Python SQLite serialize() is required for safe in-memory backup.")
+        return snapshot.serialize()
+    finally:
+        snapshot.close()
+        source.close()
 
 
 def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, Any]:
@@ -175,7 +180,7 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
     if not isinstance(records, list) or len(records) != int(manifest.get("file_count") or -1):
         raise ValueError("Backup manifest file list is invalid.")
     expected = {str(item.get("path") or "") for item in records if isinstance(item, dict)}
-    if expected != (set(names) - {"backup_manifest.json"}):
+    if len(expected) != len(records) or expected != (set(names) - {"backup_manifest.json"}):
         raise ValueError("Backup contents do not match the manifest.")
     verified_databases = 0
     verified_bytes = 0
@@ -186,23 +191,55 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
         if not isinstance(item, dict):
             raise ValueError("Backup manifest entry is invalid.")
         name = str(item.get("path") or "")
-        raw = zf.read(name)
-        digest = hashlib.sha256(raw).hexdigest()
-        if digest != item.get("sha256") or len(raw) != int(item.get("size") or -1):
-            raise ValueError(f"Backup integrity check failed for {name}.")
-        verified_bytes += len(raw)
-        if str(item.get("kind")) == "sqlite_snapshot":
-            with sqlite3.connect(":memory:") as db:
-                db.deserialize(raw)
-                result = db.execute("PRAGMA quick_check").fetchone()
-                if not result or str(result[0]).lower() != "ok":
-                    raise ValueError(f"SQLite integrity check failed for {name}.")
-            verified_databases += 1
-        if extract_to is not None:
-            target = extract_to.joinpath(*PurePosixPath(name).parts)
+        posix_name = PurePosixPath(name)
+        if (
+            posix_name.name in SECRET_FILE_NAMES
+            or posix_name.name == ".env"
+            or posix_name.name.startswith("credentials")
+            or "allowed_external" in posix_name.parts
+            or "backups" in posix_name.parts
+        ):
+            raise ValueError(f"Backup contains a prohibited secret or recursive-backup path: {name}.")
+        digest = hashlib.sha256()
+        size = 0
+        is_database = str(item.get("kind")) == "sqlite_snapshot"
+        target = extract_to.joinpath(*posix_name.parts) if extract_to is not None else None
+        if target is not None:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(raw)
+            output = target.open("wb")
+        else:
+            output = None
+        try:
+            if is_database:
+                raw = zf.read(name)
+                digest.update(raw)
+                size = len(raw)
+                if output is not None:
+                    output.write(raw)
+                with sqlite3.connect(":memory:") as db:
+                    db.deserialize(raw)
+                    result = db.execute("PRAGMA quick_check").fetchone()
+                    if not result or str(result[0]).lower() != "ok":
+                        raise ValueError(f"SQLite integrity check failed for {name}.")
+                verified_databases += 1
+            else:
+                with zf.open(name, "r") as source:
+                    while True:
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+                        size += len(chunk)
+                        if output is not None:
+                            output.write(chunk)
+        finally:
+            if output is not None:
+                output.close()
+        if digest.hexdigest() != item.get("sha256") or size != int(item.get("size") or -1):
+            raise ValueError(f"Backup integrity check failed for {name}.")
+        if target is not None:
             os.chmod(target, 0o600)
+        verified_bytes += size
     return {
         "ok": True,
         "verified_files": len(records),
@@ -235,7 +272,7 @@ def create_encrypted_backup(root: Path, data_dir: Path, output_dir: Path, recipi
     output_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(output_dir, 0o700)
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    output = output_dir / f"zimil-project-{stamp}.zip.age"
+    output = output_dir / f"zimil-project-{stamp}-{secrets.token_hex(3)}.zip.age"
     with output.open("xb") as encrypted:
         os.chmod(output, 0o600)
         process = subprocess.Popen(
