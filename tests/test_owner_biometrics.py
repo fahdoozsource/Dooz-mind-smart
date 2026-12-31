@@ -269,7 +269,7 @@ class TestOwnerModePhrases(unittest.TestCase):
             store = AuthStore(db)
             owner = store.setup_owner("owner", "pw-12345")
             owner_id = str(owner["id"])
-            store.set_owner_passphrase("recognize-123")
+            store.set_owner_passphrase_local("recognize-123")
             store.bind_owner_device("phone-fp")
             old_session = store.create_session_for_user(owner_id)
             faces = FaceProfileStore(db)
