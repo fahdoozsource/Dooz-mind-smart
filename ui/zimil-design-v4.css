@@ -261,3 +261,124 @@ body:has(.back) .back{display:inline-flex;padding:11px 16px;border:1px solid var
   body:has(#pane-logic) .tabs .tab{flex:0 0 auto}
 }
 @media(prefers-reduced-motion:reduce){.pane{animation:none!important}}
+
+
+/* ── Owner HQ: command-deck composition (visual only) ──────────────────────
+   Scope is limited to the existing owner dashboard. No controls or data
+   regions are hidden, reordered, or behaviorally changed. */
+body:has(#usersTbl){
+  --hq-bg:#070d18;--hq-panel:rgba(15,26,44,.94);--hq-line:rgba(139,174,218,.17);
+  background:
+    radial-gradient(ellipse 54rem 28rem at 82% -12%,rgba(93,118,255,.16),transparent 68%),
+    radial-gradient(ellipse 38rem 26rem at 4% 18%,rgba(54,208,218,.08),transparent 72%),
+    var(--hq-bg)!important;
+  color:var(--z4-copy)!important;
+}
+body:has(#usersTbl)>header{
+  position:sticky;top:0;z-index:30;
+  padding:clamp(14px,2vw,22px) clamp(14px,3vw,30px)!important;
+  background:rgba(7,13,24,.86)!important;
+  border-bottom:1px solid var(--hq-line)!important;
+  box-shadow:0 14px 42px rgba(0,0,0,.22);
+  backdrop-filter:blur(22px) saturate(145%);
+}
+body:has(#usersTbl)>header h1{
+  display:flex;align-items:center;gap:12px;
+  margin:0 0 12px!important;font-size:clamp(1.2rem,2.2vw,1.75rem);
+  font-weight:800;letter-spacing:-.035em;
+}
+body:has(#usersTbl)>header h1:before{
+  content:"";width:10px;height:10px;flex:0 0 10px;border-radius:50%;
+  background:var(--z4-mint);box-shadow:0 0 0 5px rgba(111,224,183,.11),0 0 22px rgba(111,224,183,.55);
+}
+body:has(#usersTbl) .pulse{gap:8px}
+body:has(#usersTbl) .chip{
+  display:inline-flex;align-items:center;gap:7px;
+  min-height:34px;padding:6px 12px!important;
+  color:var(--z4-muted)!important;background:rgba(18,31,51,.84)!important;
+  border:1px solid var(--hq-line)!important;border-radius:999px!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.035);
+}
+body:has(#usersTbl) .chip b{color:var(--z4-cyan)!important;font-variant-numeric:tabular-nums}
+body:has(#usersTbl)>main{
+  width:min(100%,1440px);max-width:1440px;
+  padding:clamp(12px,2vw,24px)!important;gap:16px!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:start;
+}
+body:has(#usersTbl)>main>section{
+  min-width:0;padding:clamp(14px,1.8vw,22px)!important;
+  color:var(--z4-copy)!important;
+  background:linear-gradient(148deg,rgba(19,34,56,.96),rgba(10,19,34,.97))!important;
+  border:1px solid var(--hq-line)!important;border-radius:20px!important;
+  box-shadow:0 14px 36px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.035);
+  transition:border-color .2s ease,transform .2s ease,box-shadow .2s ease;
+}
+body:has(#usersTbl)>main>section:hover{
+  border-color:rgba(102,217,232,.28)!important;
+  box-shadow:0 18px 44px rgba(0,0,0,.24),0 0 0 1px rgba(102,217,232,.035);
+}
+body:has(#usersTbl)>main>section:first-child,
+body:has(#usersTbl)>main>section:nth-child(3),
+body:has(#usersTbl)>main>section#hq-study,
+body:has(#usersTbl)>main>section#hq-selfedit-pw{grid-column:1/-1}
+body:has(#usersTbl) h2{
+  display:flex;align-items:center;gap:9px;
+  margin:0 0 14px!important;padding-bottom:11px;
+  border-bottom:1px solid var(--hq-line);
+  font-size:clamp(1rem,1.35vw,1.15rem)!important;font-weight:750;
+}
+body:has(#usersTbl) table{min-width:680px;color:var(--z4-copy)}
+body:has(#usersTbl) th{color:var(--z4-muted)!important;background:rgba(255,255,255,.025)}
+body:has(#usersTbl) td,body:has(#usersTbl) th{padding:10px 12px!important;border-color:var(--hq-line)!important}
+body:has(#usersTbl) .emp{
+  min-width:0;padding:13px 14px!important;
+  background:rgba(7,15,28,.52);border:1px solid var(--hq-line)!important;
+  border-radius:14px!important;line-height:1.55;
+}
+body:has(#usersTbl) button{
+  min-height:40px;padding:9px 14px!important;
+  color:var(--z4-copy)!important;
+  background:linear-gradient(145deg,rgba(31,53,82,.92),rgba(17,31,51,.96))!important;
+  border:1px solid rgba(139,174,218,.22)!important;border-radius:11px!important;
+  font-weight:650;cursor:pointer;
+}
+body:has(#usersTbl) button:hover{
+  border-color:rgba(102,217,232,.55)!important;
+  background:linear-gradient(145deg,rgba(35,69,99,.96),rgba(20,39,63,.98))!important;
+}
+body:has(#usersTbl) button:focus-visible,
+body:has(#usersTbl) input:focus-visible{
+  outline:2px solid var(--z4-cyan)!important;outline-offset:3px;
+}
+body:has(#usersTbl) input{
+  width:100%;max-width:100%;min-height:42px;padding:9px 11px!important;
+  color:var(--z4-copy)!important;background:rgba(5,12,24,.72)!important;
+  border:1px solid var(--hq-line)!important;border-radius:10px!important;
+}
+body:has(#usersTbl) pre{
+  max-width:100%;padding:12px 14px!important;
+  color:#dce8fa!important;background:rgba(4,10,20,.58)!important;
+  border:1px solid rgba(139,174,218,.12);border-radius:12px;
+  line-height:1.7;overflow-wrap:anywhere;
+}
+body:has(#usersTbl) .mut{color:var(--z4-muted)!important}
+body:has(#usersTbl) .locked{
+  width:min(calc(100% - 28px),520px);padding:28px!important;
+  background:linear-gradient(145deg,#14233a,#0c1729)!important;
+  border:1px solid var(--hq-line)!important;border-radius:22px!important;
+  box-shadow:var(--z4-shadow-3);
+}
+@media(max-width:760px){
+  body:has(#usersTbl)>main{grid-template-columns:minmax(0,1fr)!important}
+  body:has(#usersTbl)>main>section,
+  body:has(#usersTbl)>main>section:first-child,
+  body:has(#usersTbl)>main>section:nth-child(3),
+  body:has(#usersTbl)>main>section#hq-study,
+  body:has(#usersTbl)>main>section#hq-selfedit-pw{grid-column:1}
+  body:has(#usersTbl) .grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+  body:has(#usersTbl)>header{padding-top:calc(12px + env(safe-area-inset-top))!important}
+}
+@media(prefers-reduced-motion:reduce){
+  body:has(#usersTbl)>main>section{transition:none}
+}
