@@ -31,6 +31,16 @@ class TestPrivacyFirewall39(unittest.TestCase):
         self.assertIn("نص عادي", clean)
         self.assertTrue(found)
 
+    def test_scrub_removes_full_personal_paths(self):
+        paths = "/home/alice/projects/client/secret.env and " + r"C:\\Users\\Alice\\Documents\\client\\secret.txt"
+        clean, found = scrub_outbound(paths)
+        self.assertNotIn("alice", clean.lower())
+        self.assertNotIn("client", clean.lower())
+        self.assertNotIn("secret.env", clean.lower())
+        self.assertNotIn("documents", clean.lower())
+        self.assertGreaterEqual(found.get("personal_path", 0), 1)
+        self.assertGreaterEqual(found.get("windows_personal_path", 0), 1)
+
     def test_args_contain_secret_deep(self):
         self.assertTrue(args_contain_secret({"a": {"b": [_fake_key()]}}))
         self.assertFalse(args_contain_secret({"q": "ما هو الطقس غداً في القاهرة"}))
