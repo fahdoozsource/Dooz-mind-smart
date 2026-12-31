@@ -172,13 +172,32 @@ jobs:
           mp2 = pathlib.Path("android/app/src/main/java/ai/zimil/app/MainActivity.java")
           if mp2.exists():
               s2 = mp2.read_text(encoding="utf-8")
-              hook = "        try { ZimilWakeService.startFromApp(this); } catch (Exception ignored) { }"
-              hook += "\n        try { getBridge().getWebView().addJavascriptInterface(new ZimilNative(this), \"ZimilNative\"); } catch (Exception ignored) { }"
+              hook = """        if (android.os.Build.VERSION.SDK_INT >= 23
+                      && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                          != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                  requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101);
+              } else {
+                  try { ZimilWakeService.startFromApp(this); } catch (Exception ignored) { }
+              }"""
+              hook += "\\n        try { getBridge().getWebView().addJavascriptInterface(new ZimilNative(this), \\"ZimilNative\\"); } catch (Exception ignored) { }"
               if "ZimilWakeService.startFromApp" not in s2 and "super.onCreate(savedInstanceState);" in s2:
                   s2 = s2.replace("super.onCreate(savedInstanceState);",
-                                  "super.onCreate(savedInstanceState);\n" + hook, 1)
+                                  "super.onCreate(savedInstanceState);\\n" + hook, 1)
+                  if "onRequestPermissionsResult" not in s2:
+                      callback = """
+              @Override
+              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+                  if (requestCode == 5101 && grantResults.length > 0
+                          && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                      ZimilWakeService.startFromApp(this);
+                  }
+              }
+              """
+                      insert_at = s2.rfind("}")
+                      s2 = s2[:insert_at] + callback + s2[insert_at:]
                   mp2.write_text(s2, encoding="utf-8")
-                  print("[OK] MainActivity autostarts the secret-word wake service")
+                  print("[OK] MainActivity requests microphone permission and starts local wake service")
               else:
                   print("[INFO] MainActivity wake hook already present or pattern changed — open ZiMiL in foreground to resume wake listening")
           else:
