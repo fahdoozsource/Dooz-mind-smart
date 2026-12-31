@@ -498,25 +498,41 @@
   loadMatrices();
 })();
 
-  if (document.getElementById('daily-goals-out')) {
+  (function initDailyGoals() {
     const dailyGoalsOut = document.getElementById('daily-goals-out');
-    api('/api/goals/daily').then((d) => {
-      if (!d || !d.ok) {
-        dailyGoalsOut.textContent = (d && d.error) || 'تعذر تحميل الأولويات اليومية.';
-        return;
-      }
-      const priorities = Array.isArray(d.priorities) ? d.priorities : [];
-      if (!priorities.length) {
-        dailyGoalsOut.textContent = 'لا توجد أولويات يومية محفوظة حالياً.';
-        return;
-      }
-      dailyGoalsOut.innerHTML = priorities.map((p) =>
-        `<div class="item"><div><strong>[${esc(p.kind)}] ${esc(p.title)}</strong><div class="muted">${esc(p.detail)}</div></div></div>`
-      ).join('');
-    }).catch(() => {
-      dailyGoalsOut.textContent = 'تعذر الاتصال بخدمة الأولويات اليومية. حاول مرة أخرى.';
-    });
-  }
+    if (!dailyGoalsOut) return;
+    fetch('/api/goals/daily', { headers: { 'Content-Type': 'application/json' } })
+      .then((response) => response.json())
+      .then((d) => {
+        if (!d || !d.ok) {
+          dailyGoalsOut.textContent = (d && d.error) || 'تعذر تحميل الأولويات اليومية.';
+          return;
+        }
+        const priorities = Array.isArray(d.priorities) ? d.priorities : [];
+        if (!priorities.length) {
+          dailyGoalsOut.textContent = 'لا توجد أولويات يومية محفوظة حالياً.';
+          return;
+        }
+        const fragment = document.createDocumentFragment();
+        priorities.forEach((p) => {
+          const item = document.createElement('div');
+          item.className = 'item';
+          const content = document.createElement('div');
+          const title = document.createElement('strong');
+          title.textContent = '[' + String(p.kind ?? '') + '] ' + String(p.title ?? '');
+          const detail = document.createElement('div');
+          detail.className = 'muted';
+          detail.textContent = String(p.detail ?? '');
+          content.append(title, detail);
+          item.append(content);
+          fragment.append(item);
+        });
+        dailyGoalsOut.replaceChildren(fragment);
+      })
+      .catch(() => {
+        dailyGoalsOut.textContent = 'تعذر الاتصال بخدمة الأولويات اليومية. حاول مرة أخرى.';
+      });
+  })();
 
   // v2.4.7: Clean 4-Tab Hub Grouping (replaces crowded 8-pill wrap!)
   (function initFourTabs() {
