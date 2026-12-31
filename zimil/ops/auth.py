@@ -844,32 +844,6 @@ class AuthStore:
         self._binding_set("phrase_hash", hash_password(p))
         return {"ok": True}
 
-    def set_recovery_email_checked(self, owner_id: str, current_password: str, email: str) -> dict[str, Any]:
-        """Store the owner's recovery Gmail after verifying the current password.
-
-        Used ONLY as a reset channel (a short-lived code is mailed there); the
-        address itself lives in the server-side owner_binding table, never on devices.
-        """
-        import re as _re
-
-        addr = str(email or "").strip().lower()
-        if not _re.match(r"^[^@\s]{3,}@[^@\s]{3,}\.[^@\s]{2,}$", addr):
-            raise ValueError("صيغة الإيميل غير صحيحة.")
-        with _AUTH_LOCK:
-            with contextlib.closing(_connect(self.db_path)) as conn:
-                row = conn.execute(
-                    "SELECT password_hash FROM auth_users WHERE id = ? AND role = 'owner'", (owner_id,)
-                ).fetchone()
-            if not row:
-                raise PermissionError("حساب المالك غير موجود.")
-            if not verify_password(str(current_password or ""), row["password_hash"]):
-                raise PermissionError("كلمة المرور الحالية غير صحيحة.")
-        self._binding_set("recovery_email", addr)
-        return {"ok": True, "email": addr}
-
-    def recovery_email(self) -> str:
-        return self._binding_get("recovery_email").strip().lower()
-
     def verify_owner_passphrase(self, phrase: str) -> bool:
         stored = self._binding_get("phrase_hash")
         if not stored:
@@ -949,36 +923,3 @@ class AuthStore:
             except Exception:
                 pass
         return {"ok": True, "username": str(owner["username"])}
-
-    def reset_owner_account(self) -> dict[str, Any]:
-        """Wipe the owner account + its sessions + device/passphrase bindings (regular users kept).
-
-        Biometric references (face vectors, voice samples, open challenges) are
-        wiped too — everything owner-related lives only on this server and dies
-        with the account; a fresh owner starts with a clean biometric slate.
-        """
-        with _AUTH_LOCK:
-            with contextlib.closing(_connect(self.db_path)) as conn:
-                row = conn.execute("SELECT id FROM auth_users WHERE role = 'owner' LIMIT 1").fetchone()
-                if not row:
-                    return {"ok": False, "error": "لا يوجد حساب مالك لمسحه."}
-                owner_id = str(row["id"])
-                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (row["id"],))
-                conn.execute("DELETE FROM auth_users WHERE id = ?", (row["id"],))
-                conn.execute("CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
-                conn.execute("DELETE FROM owner_binding")
-                conn.commit()
-        for _oid in {owner_id, "owner"}:
-            try:
-                from zimil.voice.owner_biometrics import FaceProfileStore
-
-                FaceProfileStore(self.db_path).wipe_owner(_oid)
-            except Exception:
-                pass
-            try:
-                from zimil.voice.voice_guard import VoiceProfileStore
-
-                VoiceProfileStore(self.db_path).clear_owner(_oid)
-            except Exception:
-                pass
-        return {"ok": True}
