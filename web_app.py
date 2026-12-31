@@ -2917,7 +2917,8 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/voice/primer":
                 # Interim transcripts can reveal private owner intent and
                 # trigger operational cache warmers; keep this route owner-only.
-                if not self._resolve_actor().get("is_owner"):
+                actor = self._resolve_actor()
+                if not actor.get("is_owner"):
                     self._send_json({"ok": False, "error": "تحليل الصوت أثناء الكلام للمالك فقط."}, 403)
                     return
                 from zimil.voice.voice_fast import prime as _prime56
@@ -2925,7 +2926,7 @@ def make_handler(app_state: DoozAppState):
                 partial = str(body.get("text") or "").strip()
                 if len(partial) > 1200:
                     partial = partial[:1200]
-                self._send_json(_prime56(partial))
+                self._send_json(_prime56(partial, owner_id=str(actor.get("user_id") or "owner")))
                 return
 
             if path == "/api/ui-snapshots/capture":
