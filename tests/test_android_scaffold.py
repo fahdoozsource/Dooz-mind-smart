@@ -157,6 +157,8 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         self.assertIn("projection.registerCallback(projectionCallback, main)", overlay)
         self.assertIn("public void onStop()", overlay)
         self.assertIn("AtomicBoolean frameSending", overlay)
+        self.assertIn("AtomicLong screenSession", overlay)
+        self.assertIn("sessionId != screenSession.get()", overlay)
         self.assertIn("bmp.recycle()", overlay)
         self.assertIn("screenSharing = false", overlay)
 
