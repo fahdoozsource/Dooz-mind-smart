@@ -34,9 +34,9 @@ body.hq-dashboard main>section{
   box-shadow:0 14px 38px rgba(0,0,0,.17);transition:border-color .2s ease,transform .2s ease,box-shadow .2s ease;
 }
 body.hq-dashboard main>section:hover{border-color:var(--hq-line-hot);box-shadow:0 18px 44px rgba(0,0,0,.23)}
-body.hq-dashboard main>section:first-child,body.hq-dashboard main>section:has(#staff),
-body.hq-dashboard main>section:has(#dailyReports),body.hq-dashboard main>section:has(#hq-study),
-body.hq-dashboard main>section:has(#hq-selfedit-pw){grid-column:1/-1}
+body.hq-dashboard main>section:nth-of-type(1),body.hq-dashboard main>section:nth-of-type(4),
+body.hq-dashboard main>section:nth-of-type(5),body.hq-dashboard main>section:nth-of-type(6),
+body.hq-dashboard main>section:nth-of-type(11){grid-column:1/-1}
 body.hq-dashboard main>section h2{
   display:flex;align-items:center;gap:9px;margin:0 0 14px;padding-bottom:10px;
   border-bottom:1px solid rgba(153,190,225,.12);font-size:clamp(15px,1.5vw,18px);
