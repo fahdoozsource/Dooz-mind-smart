@@ -275,7 +275,7 @@ public class ZimilLiveOverlay extends Service {
         // on top) — tap outside collapses the conversation to the
         // ball while it keeps running underneath.
         backdropView = new View(this);
-        backdropView.setBackgroundColor(Color.TRANSLUCENT);
+        backdropView.setBackgroundColor(Color.TRANSPARENT);
         WindowManager.LayoutParams bdLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT, overlayType(),
