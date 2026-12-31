@@ -250,7 +250,13 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                     if response is None or response.status != 200:
                         raise RuntimeError(f"authenticated owner HQ failed at {w}px")
                     page.locator("#hq-immersive").wait_for(state="visible", timeout=5000)
-                    page.wait_for_timeout(1800)
+                    page.wait_for_function(
+                        "() => { const loading = document.querySelector('#hq-immersive .hq3d-loading'); return !!loading && loading.hidden; }",
+                        timeout=20000,
+                    )
+                    scene_mode = page.evaluate(
+                        "() => document.querySelector('#hq-immersive .hq3d-canvas')?.hidden ? 'fallback' : 'webgl'"
+                    )
                     shot = out / f"zimil-hq-owner-{w}w.png"
                     page.screenshot(path=str(shot), full_page=True)
                     overflow = page.evaluate(OVERFLOW_JS)
@@ -260,6 +266,7 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                             "width": w,
                             "screenshot": str(shot),
                             "backend": "playwright",
+                            "scene_mode": scene_mode,
                             "innerWidth": overflow.get("innerWidth"),
                             "scrollWidth": overflow.get("scrollWidth"),
                             "offenders": overflow.get("offenders", []),
