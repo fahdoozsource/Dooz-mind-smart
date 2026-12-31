@@ -37,6 +37,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_WIDTHS = (360, 390, 430)
+PAGE_PATHS = (("home", "/"), ("hub", "/hub"), ("analyze-me", "/analyze-me"),
+              ("coaches", "/coaches"), ("logic-lab", "/logic-lab"),
+              ("terms", "/terms"), ("hq", "/hq"))
 CHROME_CANDIDATES = (
     "google-chrome",
     "google-chrome-stable",
@@ -173,21 +176,26 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
             page = browser.new_page()
             for w in widths:
                 page.set_viewport_size({"width": w, "height": 844})
-                page.goto(base_url, wait_until="load", timeout=20000)
-                page.wait_for_timeout(700)
-                shot = out / f"zimil-{w}w.png"
-                page.screenshot(path=str(shot), full_page=True)
-                overflow = page.evaluate(OVERFLOW_JS)
-                results.append(
-                    {
-                        "width": w,
-                        "screenshot": str(shot),
-                        "backend": "playwright",
-                        "innerWidth": overflow.get("innerWidth"),
-                        "scrollWidth": overflow.get("scrollWidth"),
-                        "offenders": overflow.get("offenders", []),
-                    }
-                )
+                for slug, route in PAGE_PATHS:
+                    url = base_url.rstrip("/") + route
+                    page.goto(url, wait_until="load", timeout=20000)
+                    page.wait_for_timeout(700)
+                    shot_name = f"zimil-{w}w.png" if slug == "home" else f"zimil-{slug}-{w}w.png"
+                    shot = out / shot_name
+                    page.screenshot(path=str(shot), full_page=True)
+                    overflow = page.evaluate(OVERFLOW_JS)
+                    results.append(
+                        {
+                            "page": slug,
+                            "route": route,
+                            "width": w,
+                            "screenshot": str(shot),
+                            "backend": "playwright",
+                            "innerWidth": overflow.get("innerWidth"),
+                            "scrollWidth": overflow.get("scrollWidth"),
+                            "offenders": overflow.get("offenders", []),
+                        }
+                    )
         finally:
             browser.close()
     return results
@@ -196,30 +204,34 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
 def capture_binary(chrome: str, base_url: str, widths: tuple[int, ...], out: Path) -> list[dict]:
     results: list[dict] = []
     for w in widths:
-        shot = out / f"zimil-{w}w.png"
-        cmd = [
-            chrome,
-            "--headless=new",
-            "--no-sandbox",
-            "--disable-gpu",
-            "--hide-scrollbars",
-            f"--window-size={w},844",
-            f"--screenshot={shot}",
-            "--virtual-time-budget=10000",
-            base_url,
-        ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        ok = shot.is_file() and shot.stat().st_size > 0
-        results.append(
-            {
-                "width": w,
-                "screenshot": str(shot),
-                "backend": "binary",
-                "captured": ok,
-                "overflow": "skipped (CLI screenshot backend cannot measure layout; use playwright for measurement)",
-                "stderr_tail": (proc.stderr or "")[-300:] if not ok else "",
-            }
-        )
+        for slug, route in PAGE_PATHS:
+            shot_name = f"zimil-{w}w.png" if slug == "home" else f"zimil-{slug}-{w}w.png"
+            shot = out / shot_name
+            cmd = [
+                chrome,
+                "--headless=new",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--hide-scrollbars",
+                f"--window-size={w},844",
+                f"--screenshot={shot}",
+                "--virtual-time-budget=10000",
+                base_url.rstrip("/") + route,
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+            ok = shot.is_file() and shot.stat().st_size > 0
+            results.append(
+                {
+                    "page": slug,
+                    "route": route,
+                    "width": w,
+                    "screenshot": str(shot),
+                    "backend": "binary",
+                    "captured": ok,
+                    "overflow": "skipped (CLI screenshot backend cannot measure layout; use playwright for measurement)",
+                    "stderr_tail": (proc.stderr or "")[-300:] if not ok else "",
+                }
+            )
     return results
 
 
