@@ -24,6 +24,7 @@ _ISOLATED_ENV = {
     "OLLAMA_BASE_URL": "",
     "DOOZ_ACCESS_TOKEN": "",
     "GITHUB_TOKEN": "",
+    "ZIMIL_TRUSTED_PROXY_CIDRS": "127.0.0.1/32",
 }
 
 
@@ -182,6 +183,25 @@ class TestWebAppServer(unittest.TestCase):
             expected_type = "text/css" if asset.endswith(".css") else "application/javascript"
             self.assertIn(expected_type, asset_headers.get("Content-Type", ""), asset)
             self.assertTrue(asset_body, asset)
+
+    def test_login_throttle_uses_trusted_proxy_client_ip(self) -> None:
+        headers = {"CF-Ray": "test-ray", "CF-Connecting-IP": "198.51.100.7"}
+        for index in range(15):
+            status, _, _ = self._req(
+                "/api/auth/login",
+                "POST",
+                {"username": f"missing-user-{index}", "password": "invalid-password"},
+                headers=headers,
+            )
+            self.assertEqual(status, 401)
+        self.assertTrue(self.state.auth.login_locked("ipuser:198.51.100.7", max_failures=15))
+        status, _, _ = self._req(
+            "/api/auth/login",
+            "POST",
+            {"username": "another-missing-user", "password": "invalid-password"},
+            headers=headers,
+        )
+        self.assertEqual(status, 429)
 
     def test_chat_lifecycle_and_sse_stream(self) -> None:
         status, raw, _ = self._req("/chat", "POST", {"prompt": "/calc 2**3**2"})
