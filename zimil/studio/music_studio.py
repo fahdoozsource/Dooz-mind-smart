@@ -66,8 +66,11 @@ def _ensure_table(conn: sqlite3.Connection) -> None:
         "id TEXT PRIMARY KEY, idea TEXT NOT NULL, genre TEXT NOT NULL, dialect TEXT NOT NULL, "
         "lyrics TEXT NOT NULL, plan_text TEXT NOT NULL, suno_prompt TEXT NOT NULL, "
         "status TEXT NOT NULL DEFAULT 'awaiting_approval', wav_path TEXT DEFAULT '', "
-        "ts TEXT DEFAULT (datetime('now')))"
+        "user_id TEXT NOT NULL DEFAULT 'owner', ts TEXT DEFAULT (datetime('now')))"
     )
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(music_projects)")}
+    if "user_id" not in columns:
+        conn.execute("ALTER TABLE music_projects ADD COLUMN user_id TEXT NOT NULL DEFAULT 'owner'")
 
 
 def draft_song(
@@ -78,6 +81,7 @@ def draft_song(
     dialect: str = "egyptian",
     router: Any = None,
     ctx: Any = None,
+    user_id: str = "owner",
 ) -> dict[str, Any]:
     """Stage 1: Write lyrics + musical arrangement + production plan & WAIT for approval!"""
     clean_idea = str(idea or "").strip()
@@ -140,9 +144,9 @@ def draft_song(
     try:
         _ensure_table(conn)
         conn.execute(
-            "INSERT INTO music_projects(id, idea, genre, dialect, lyrics, plan_text, suno_prompt, status) "
-            "VALUES(?,?,?,?,?,?,?,'awaiting_approval')",
-            (pid, clean_idea[:240], gkey, dial_lbl, lyrics, plan_text, suno_prompt),
+            "INSERT INTO music_projects(id, idea, genre, dialect, lyrics, plan_text, suno_prompt, status, user_id) "
+            "VALUES(?,?,?,?,?,?,?,'awaiting_approval',?)",
+            (pid, clean_idea[:240], gkey, dial_lbl, lyrics, plan_text, suno_prompt, str(user_id or "owner")),
         )
         conn.commit()
     finally:
@@ -197,7 +201,10 @@ def _synthesize_preview_wav(out_path: Path, ginfo: dict[str, Any], duration_sec:
         wf.writeframes(bytes(frames))
 
 
-def produce_song(db_path: Path, project_id: str, *, out_dir: Path | None = None, approved: bool = True) -> dict[str, Any]:
+def produce_song(
+    db_path: Path, project_id: str, *, out_dir: Path | None = None,
+    approved: bool = True, user_id: str = "owner",
+) -> dict[str, Any]:
     """Stage 2: Produce real offline WAV melody/beat preview ONLY after explicit approval!"""
     if not approved:
         return {"ok": False, "error": "لا يتم الإنتاج قبل موافقتك الصريحة على الكلمات والتوزيع."}
@@ -206,8 +213,8 @@ def produce_song(db_path: Path, project_id: str, *, out_dir: Path | None = None,
     try:
         _ensure_table(conn)
         row = conn.execute(
-            "SELECT id, genre, dialect, lyrics, suno_prompt FROM music_projects WHERE id=?",
-            (str(project_id or "").strip(),),
+            "SELECT id, genre, dialect, lyrics, suno_prompt FROM music_projects WHERE id=? AND user_id=?",
+            (str(project_id or "").strip(), str(user_id or "")),
         ).fetchone()
     finally:
         conn.close()
@@ -223,7 +230,10 @@ def produce_song(db_path: Path, project_id: str, *, out_dir: Path | None = None,
 
     conn = sqlite3.connect(str(db_path), timeout=5)
     try:
-        conn.execute("UPDATE music_projects SET status='produced', wav_path=? WHERE id=?", (str(wav_file), pid))
+        conn.execute(
+            "UPDATE music_projects SET status='produced', wav_path=? WHERE id=? AND user_id=?",
+            (str(wav_file), pid, str(user_id or "")),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -247,11 +257,37 @@ def produce_song(db_path: Path, project_id: str, *, out_dir: Path | None = None,
     }
 
 
+def get_music_audio_path(db_path: Path, project_id: str, *, user_id: str = "owner") -> Path | None:
+    """Resolve an audio preview only when the requesting account owns the song."""
+    conn = None
+    try:
+        conn = sqlite3.connect(str(db_path), timeout=5)
+        _ensure_table(conn)
+        row = conn.execute(
+            "SELECT wav_path, status FROM music_projects WHERE id=? AND user_id=?",
+            (str(project_id or "").strip(), str(user_id or "")),
+        ).fetchone()
+        if not row or str(row[1]) != "produced":
+            return None
+        candidate = Path(str(row[0] or "")).resolve()
+        allowed_dir = (db_path.parent / "music_previews").resolve()
+        if allowed_dir not in candidate.parents or not candidate.is_file():
+            return None
+        return candidate
+    except Exception:
+        return None
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def list_music_genres() -> list[dict[str, Any]]:
     return [{"id": k, "label": v["label"], "bpm": v["bpm"], "scale": v["scale"]} for k, v in MUSIC_GENRES.items()]
 
 
-def build_colab_music_notebook(db_path: Path, project_id: str) -> dict[str, Any]:
+def build_colab_music_notebook(
+    db_path: Path, project_id: str, *, user_id: str = "owner",
+) -> dict[str, Any]:
     """Generate a real downloadable `.ipynb` Colab T4 GPU notebook for ACE-Step/YuE vocals (0 MB on Termux!)."""
     import json as _json
 
@@ -260,8 +296,8 @@ def build_colab_music_notebook(db_path: Path, project_id: str) -> dict[str, Any]
     try:
         _ensure_table(conn)
         row = conn.execute(
-            "SELECT id, idea, genre, dialect, lyrics, suno_prompt FROM music_projects WHERE id=?",
-            (str(project_id or "").strip(),),
+            "SELECT id, idea, genre, dialect, lyrics, suno_prompt FROM music_projects WHERE id=? AND user_id=?",
+            (str(project_id or "").strip(), str(user_id or "")),
         ).fetchone()
     finally:
         conn.close()

@@ -22,7 +22,10 @@ from zimil.brain.cross_verify import verify_with_two_models
 from zimil.brain.deep_thinker import deep_analyze
 from zimil.brain.goal_radar import build_daily_priorities
 from zimil.memory.memory_fts import search_memory_fts, weekly_digest
-from zimil.studio.music_studio import build_colab_music_notebook, draft_song, list_music_genres, produce_song
+from zimil.studio.music_studio import (
+    build_colab_music_notebook, draft_song, get_music_audio_path,
+    list_music_genres, produce_song,
+)
 from zimil.knowledge.study_coach import generate_cards_from_knowledge, list_due_study_cards, review_study_card
 from zimil.memory.knowledge_autopilot import (
     decide_pending_knowledge,
@@ -175,6 +178,9 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/ads/list":
+        if not uid or uid in ("guest", "guest-widget"):
+            handler._send_json({"ok": True, "campaigns": []})
+            return True
         handler._send_json({"ok": True, "campaigns": list_ad_campaigns(db_path, user_id=uid)})
         return True
 
@@ -213,15 +219,24 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/memory/fts":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
+            return True
         q = (query.get("q") or [""])[0]
         handler._send_json(search_memory_fts(db_path, q, vault_path=db_path.parent / "learning_vault.jsonl"))
         return True
 
     if path == "/api/memory/weekly":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
+            return True
         handler._send_json(weekly_digest(db_path, vault_path=db_path.parent / "learning_vault.jsonl"))
         return True
 
     if path == "/api/study/cards":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
+            return True
         handler._send_json({"ok": True, "cards": list_due_study_cards(db_path)})
         return True
 
@@ -230,16 +245,21 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/music/audio":
+        if not uid or uid in ("guest", "guest-widget"):
+            handler._send_json({"ok": False, "error": "سجّل دخولك لفتح ملفاتك الصوتية."}, 401)
+            return True
         sid = re.sub(r"[^a-zA-Z0-9_]", "", (query.get("id") or [""])[0])
-        wav_file = (db_path.parent / "music_previews" / f"{sid}.wav").resolve()
-        allowed_dir = (db_path.parent / "music_previews").resolve()
-        if not sid or allowed_dir not in wav_file.parents or not wav_file.is_file():
+        wav_file = get_music_audio_path(db_path, sid, user_id=uid)
+        if not wav_file:
             handler._send_json({"ok": False, "error": "ملف الصوت غير موجود."}, 404)
             return True
         handler._send_bytes(wav_file.read_bytes(), "audio/wav")
         return True
 
     if path == "/api/goals/daily":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
+            return True
         handler._send_json(build_daily_priorities(db_path))
         return True
 
@@ -249,13 +269,19 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/accuracy/rules":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
+            return True
         handler._send_json({"ok": True, "rules": list_correction_rules(db_path)})
         return True
 
     if path == "/api/music/colab-notebook":
+        if not uid or uid in ("guest", "guest-widget"):
+            handler._send_json({"ok": False, "error": "سجّل دخولك لفتح ملفاتك."}, 401)
+            return True
         sid = re.sub(r"[^a-zA-Z0-9_]", "", (query.get("id") or [""])[0])
         try:
-            res = build_colab_music_notebook(db_path, sid)
+            res = build_colab_music_notebook(db_path, sid, user_id=uid)
             payload = json.dumps(res["notebook"], ensure_ascii=False, indent=2).encode("utf-8")
             handler._send_bytes(
                 payload,
@@ -267,15 +293,21 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/build/list":
+        if not uid or uid in ("guest", "guest-widget"):
+            handler._send_json({"ok": False, "error": "سجّل دخولك بحسابك لحفظ المشاريع والملفات الخاصة."}, 401)
+            return True
         handler._send_json({"ok": True, "projects": list_projects(db_path, user_id=uid)})
         return True
 
     if path == "/api/build/download":
+        if not uid or uid in ("guest", "guest-widget"):
+            handler._send_json({"ok": False, "error": "سجّل دخولك بحسابك لحفظ المشاريع والملفات الخاصة."}, 401)
+            return True
         try:
             pid = int((query.get("id") or ["0"])[0])
         except ValueError:
             pid = 0
-        got = get_project_html(db_path, pid)
+        got = get_project_html(db_path, pid, user_id=uid)
         if not got:
             handler._send_json({"ok": False, "error": "المشروع غير موجود."}, 404)
             return True
@@ -347,7 +379,7 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             **inspect_message_security(
                 str(body.get("text") or ""),
                 db_path=db_path,
-                user_id=str(body.get("user_id") or uid),
+                user_id=(str(body.get("user_id") or uid) if is_owner else uid),
                 channel=str(body.get("channel") or "web"),
                 is_owner=bool(body.get("simulate_public") is not True and is_owner),
             ),
@@ -363,7 +395,7 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 goal=str(body.get("goal") or "رسائل واتساب ومبيعات"),
                 tone=str(body.get("tone") or "مصري ودي ومقنع"),
                 offer=str(body.get("offer") or ""),
-                db_path=db_path,
+                db_path=(db_path if uid not in ("", "guest", "guest-widget") else None),
                 user_id=uid,
             )
             handler._send_json(pack)
@@ -416,11 +448,17 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/study/generate":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
+            return True
         handler._send_json(generate_cards_from_knowledge(db_path, limit=int(body.get("limit") or 10)))
         return True
 
     if path == "/api/study/review":
-        handler._send_json(review_study_card(db_path, int(body.get("card_id") or 0), bool(body.get("remembered"))))
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
+            return True
+        handler._send_json(review_study_card(db_path, int(body.get("card_id") or 0), bool(body.get("remembered")))
         return True
 
     if path == "/api/verify/dual":
@@ -435,6 +473,9 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/accuracy/correct":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المعلومات دي خاصة بالمالك فقط."}, 403)
+            return True
         try:
             res = record_correction(
                 db_path,
@@ -448,6 +489,9 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/music/draft":
+        if not uid or uid in ("guest", "guest-widget"):
+            handler._send_json({"ok": False, "error": "سجّل دخولك لحفظ مسوداتك."}, 401)
+            return True
         try:
             from tools.registry import ToolContext
             ctx = ToolContext(
@@ -466,6 +510,7 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 dialect=str(body.get("dialect") or "egyptian"),
                 router=app_state.router if ctx else None,
                 ctx=ctx,
+                user_id=uid,
             )
             handler._send_json(res)
         except ValueError as exc:
@@ -473,10 +518,14 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/music/produce":
+        if not uid or uid in ("guest", "guest-widget"):
+            handler._send_json({"ok": False, "error": "سجّل دخولك لإنتاج ملفاتك."}, 401)
+            return True
         res = produce_song(
             db_path,
             str(body.get("id") or ""),
             approved=bool(body.get("approved", False)),
+            user_id=uid,
         )
         handler._send_json(res, 200 if res.get("ok") else 400)
         return True
@@ -546,6 +595,9 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/build/create":
+        if not uid or uid in ("guest", "guest-widget"):
+            handler._send_json({"ok": False, "error": "سجّل دخولك بحسابك لحفظ المشاريع والملفات الخاصة."}, 401)
+            return True
         try:
             proj = create_project(
                 db_path,

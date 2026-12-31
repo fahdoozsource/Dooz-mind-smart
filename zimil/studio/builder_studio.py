@@ -236,12 +236,16 @@ def list_projects(db_path: Path, user_id: str = "owner", limit: int = 12) -> lis
             conn.close()
 
 
-def get_project_html(db_path: Path, project_id: int) -> tuple[str, str] | None:
+def get_project_html(db_path: Path, project_id: int, user_id: str = "owner") -> tuple[str, str] | None:
+    """Return a generated project only to its owning account."""
     conn = None
     try:
         conn = sqlite3.connect(str(db_path), timeout=5)
         _ensure_table(conn)
-        row = conn.execute("SELECT title, html_code FROM builder_projects WHERE id = ?", (int(project_id),)).fetchone()
+        row = conn.execute(
+            "SELECT title, html_code FROM builder_projects WHERE id = ? AND user_id = ?",
+            (int(project_id), str(user_id or "")),
+        ).fetchone()
         return (str(row[0]), str(row[1])) if row else None
     except Exception:
         return None
