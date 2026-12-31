@@ -246,13 +246,21 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
             if owner_hq:
                 # This mode is restricted by main() to the throwaway local
                 # server. Never bootstrap an owner on a caller-supplied URL.
-                setup = page.request.post(
-                    base_url.rstrip("/") + "/api/auth/setup",
-                    data={"username": "ui-shot-owner", "password": "UiShot-owner-2026!"},
-                    timeout=10000,
+                setup = page.evaluate(
+                    """async () => {
+                        const response = await fetch("/api/auth/setup", {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({
+                                username: "ui-shot-owner",
+                                password: "UiShot-owner-2026!"
+                            })
+                        });
+                        return {status: response.status, body: await response.json()};
+                    }"""
                 )
-                if setup.status != 200:
-                    raise RuntimeError(f"isolated owner setup failed: HTTP {setup.status}")
+                if setup["status"] != 200:
+                    raise RuntimeError(f"isolated owner setup failed: HTTP {setup['status']}")
                 for w in widths:
                     page.set_viewport_size({"width": w, "height": 844})
                     hq_console_errors: list[str] = []
