@@ -1,7 +1,7 @@
 """ZiMiL STRICT Wake-Word Filter (`wake_intent.py`).
 
 EXACT OWNER DIRECTIVE (Record 53 — ONE secret call only):
-- Accept **ONLY** **«بقولك يا زميل»**
+- Accept **ONLY** **«بقولك يازميل»**
   (minor spacing tolerated: «بقول لك يا زميل» — the same two words).
 - The call «بقولك يا زميل» must START the utterance (alone or
   after «بقولك»); anything without them — «يا زميلي», casual friend-talk —
@@ -31,7 +31,7 @@ WAKE_REPLIES_EN: tuple[str, ...] = (
 )
 
 STRICT_WAKE_PHRASES: tuple[str, ...] = (
-    "بقولك يا زميل",
+    "بقولك يازميل",
 )
 
 _TASHKEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
@@ -131,6 +131,6 @@ def check_wake_intent(
     owner_voice_match: bool | None = None,
     **_ignored: Any,
 ) -> dict[str, Any]:
-    """Back-compatible wrapper enforcing the strict 2-phrase wake rule."""
+    """Back-compatible wrapper enforcing the single exact wake phrase rule."""
     v_ok = is_owner_voice if is_owner_voice is not None else owner_voice_match
     return evaluate_wake_intent(text, db_path=db_path, owner_voice_ok=v_ok)
