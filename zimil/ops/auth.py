@@ -907,7 +907,7 @@ class AuthStore:
                     "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
                 )
                 conn.execute(
-                    "UPDATE owner_binding SET v = '' WHERE k IN ('phrase_hash', 'device_fp')"
+                    "UPDATE owner_binding SET v = '' WHERE k IN ('phrase_hash', 'device_fp', 'recovery_email')"
                 )
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
                 conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
