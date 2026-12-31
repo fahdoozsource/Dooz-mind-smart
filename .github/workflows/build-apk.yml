@@ -75,6 +75,7 @@ jobs:
           if [ -f ZimilLiveOverlay.template.java ]; then cp ZimilLiveOverlay.template.java android/app/src/main/java/ai/zimil/app/ZimilLiveOverlay.java; fi
           if [ -f ZimilNative.template.java ]; then cp ZimilNative.template.java android/app/src/main/java/ai/zimil/app/ZimilNative.java; fi
           if [ -f ZimilShareActivity.template.java ]; then cp ZimilShareActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilShareActivity.java; fi
+          python3 ../scripts/configure_android_build.py --config capacitor.config.json --java-dir android/app/src/main/java/ai/zimil/app
           python3 - <<'PY'
           import pathlib
           mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
@@ -130,7 +131,6 @@ jobs:
                   <action android:name="android.intent.action.BOOT_COMPLETED" />
                   <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                   <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                  <action android:name="android.intent.action.USER_PRESENT" />
               </intent-filter>
           </receiver>
           <service
@@ -165,8 +165,8 @@ jobs:
           mp.write_text(s, encoding="utf-8")
           print("[OK] AndroidManifest patched with ZiMiL permissions + services")
           PY
-          # Record 51 (owner): NO toggle — opening the app starts the
-          # secret-word wake service by itself (mic permission permitting).
+          # Record 51: wake listening starts only while the app is foregrounded;
+          # the user must reopen the app after reboot because Android restricts boot-time mic FGS starts.
           python3 - <<'PY'
           import pathlib
           mp2 = pathlib.Path("android/app/src/main/java/ai/zimil/app/MainActivity.java")
