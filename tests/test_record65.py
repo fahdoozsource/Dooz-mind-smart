@@ -1,0 +1,56 @@
+"""Record 65 — mainline voice correction and interim analysis wiring."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestWakePhrase65(unittest.TestCase):
+    def test_only_owner_phrase_and_asr_token_boundary(self):
+        from zimil.voice.wake_intent import evaluate_wake_intent
+        from zimil.ops.afar_wake import match_wake
+
+        for text in ("بقولك يازميل", "بقولك يا زميل", "بقولك يازميل افتح الكاميرا"):
+            self.assertTrue(evaluate_wake_intent(text)["should_reply"], text)
+            self.assertTrue(match_wake(text), text)
+
+        for text in ("بقول لك يا زميل", "يا زميل", "مساء الخير بقولك يازميل"):
+            self.assertFalse(evaluate_wake_intent(text)["should_reply"], text)
+            self.assertFalse(match_wake(text), text)
+
+
+class TestInterimVoice65(unittest.TestCase):
+    def test_partial_classifier_is_read_only_priming(self):
+        from zimil.voice.voice_fast import classify_partial
+
+        known = classify_partial("قولي الامتحانات الأعمى عملت ايه النهارده")
+        self.assertIn("الامتحانات", known["intent_ar"])
+        self.assertTrue(known["warms"])
+        unknown = classify_partial("كلام غير مرتبط بأي أداة معروفة")
+        self.assertEqual(unknown["intent_ar"], "")
+        self.assertEqual(unknown["warms"], [])
+
+    def test_primer_route_is_owner_only_and_bounded(self):
+        source = (ROOT / "web_app.py").read_text(encoding="utf-8")
+        route = source[source.index('if path == "/api/voice/primer":'):
+                       source.index('if path == "/api/ui-snapshots/capture":')]
+        self.assertIn('self._resolve_actor().get("is_owner")', route)
+        self.assertIn("partial = partial[:1200]", route)
+        self.assertIn("_prime56(partial)", route)
+
+    def test_browser_and_android_send_interim_only_to_primer(self):
+        app = (ROOT / "ui/app.js").read_text(encoding="utf-8")
+        overlay = (ROOT / "android/ZimilLiveOverlay.template.java").read_text(encoding="utf-8")
+        self.assertIn("recognition.interimResults = true", app)
+        self.assertIn("state.isOwner && hasInterim", app)
+        self.assertIn("/api/voice/primer", app)
+        self.assertIn("EXTRA_PARTIAL_RESULTS, true", overlay)
+        self.assertIn("primeVoicePartial(partial.get(0))", overlay)
+        self.assertIn("/api/voice/primer", overlay)
+        self.assertIn('payload.put("stream", true)', overlay)
+        # Only the final Android result is sent to the command executor.
+        self.assertIn("sendToZimil(text.trim())", overlay)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
