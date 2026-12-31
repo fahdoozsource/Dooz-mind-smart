@@ -71,16 +71,71 @@ def patch_native_server_urls(java_dir: Path, server_url: str) -> None:
         path.write_text(source, encoding="utf-8")
 
 
+def patch_main_activity(main_activity: Path) -> bool:
+    """Install the native bridge and permission-gated wake hook exactly once."""
+    path = main_activity
+    if not path.is_file():
+        raise FileNotFoundError(f"Generated MainActivity was not found: {path}")
+    source = path.read_text(encoding="utf-8")
+    marker = "// ZIMIL_NATIVE_WAKE_HOOK"
+    if marker in source:
+        return False
+    call = "super.onCreate(savedInstanceState);"
+    if call not in source:
+        raise ValueError("Generated MainActivity does not contain the expected onCreate super call.")
+    hook = """        // ZIMIL_NATIVE_WAKE_HOOK
+        try {
+            getBridge().getWebView().addJavascriptInterface(
+                    new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString()),
+                    "ZimilNative");
+        } catch (Exception ignored) {
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101);
+        } else {
+            try {
+                ZimilWakeService.startFromApp(this);
+            } catch (Exception ignored) {
+            }
+        }
+"""
+    source = source.replace(call, call + "\\n" + hook, 1)
+    if "onRequestPermissionsResult" not in source:
+        callback = """
+    // ZIMIL_WAKE_PERMISSION_CALLBACK
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 5101 && grantResults.length > 0
+                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            ZimilWakeService.startFromApp(this);
+        }
+    }
+"""
+        insert_at = source.rfind("}")
+        if insert_at < 0:
+            raise ValueError("Generated MainActivity has no class terminator.")
+        source = source[:insert_at] + callback + source[insert_at:]
+    path.write_text(source, encoding="utf-8")
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server-url", default="")
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--java-dir", type=Path)
+    parser.add_argument("--main-activity", type=Path)
     args = parser.parse_args(argv)
     try:
         normalized = configure_capacitor_config(args.config, args.server_url)
         if args.java_dir is not None:
             patch_native_server_urls(args.java_dir, normalized)
+        if args.main_activity is not None:
+            patched = patch_main_activity(args.main_activity)
+            print("[ANDROID] MainActivity native wake hook: " + ("installed" if patched else "already present"))
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         parser.exit(2, f"[ANDROID] {exc}\n")
     print("[ANDROID] Server URL: " + (normalized or "loopback default"))
