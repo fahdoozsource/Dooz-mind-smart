@@ -8,9 +8,17 @@ name: ZiMiL UI screenshots (phone widths)
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'ui/**'
+      - 'scripts/ui_shot.py'
+      - 'scripts/design_audit.py'
   push:
     branches:
       - main
+      - 'redesign/**'
     paths:
       - 'ui/**'
       - 'scripts/ui_shot.py'
