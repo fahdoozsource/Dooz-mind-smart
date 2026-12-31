@@ -192,7 +192,9 @@ class TestWebAppServer(unittest.TestCase):
         hq_status, hq_html, hq_headers = self._req("/hq")
         self.assertEqual(hq_status, 200)
         self.assertIn("no-store", hq_headers.get("Cache-Control", "").lower())
-        self.assertNotIn("localStorage", hq_html)
+        self.assertNotIn("localStorage.setItem", hq_html)
+        self.assertNotIn("localStorage.getItem", hq_html)
+        self.assertIn('localStorage.removeItem("zimil-hq-cache-v1")', hq_html)
         self.assertIn("if (url.pathname === '/hq' || url.pathname === '/hq/') return;", sw_body)
 
     def test_login_throttle_uses_trusted_proxy_client_ip(self) -> None:

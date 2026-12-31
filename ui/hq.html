@@ -120,6 +120,8 @@
 <script>
 (function(){
   "use strict";
+  // Remove the old persistent HQ snapshot written by earlier releases.
+  try { localStorage.removeItem("zimil-hq-cache-v1"); } catch (_) {}
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
   function render(d){
     if(!d || !d.ok) return;
