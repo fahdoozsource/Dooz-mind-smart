@@ -1646,7 +1646,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             w_old = check_wake_intent("بقولك يا زميل افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_old["should_reply"])
 
-            r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
+            r1 = check_wake_intent("بقولك يازميل", db_path=w_db)
             r2 = check_wake_intent("بقولك يا زميل", db_path=w_db)
             self.assertTrue(r1["should_reply"] and r2["should_reply"])
             self.assertNotEqual(r1["ack_reply"], r2["ack_reply"])
@@ -2059,7 +2059,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
-        self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("بقولك يازميل افتح الكاميرا")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
         self.assertFalse(evaluate_wake_intent("يا زميلي عامل إيه")["should_reply"])
