@@ -592,6 +592,18 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 )
                 self.assertEqual(status, 403, body)
                 self.assertIn("Termux", body.get("error", ""))
+
+                status, body, _ = req(
+                    "/api/selfedit/set",
+                    {"current_password": "owner-secret-1", "new_password": "web-change-pass-1"},
+                    cookie=cookie,
+                )
+                self.assertEqual(status, 403, body)
+                self.assertIn("Termux", body.get("error_ar", ""))
+
+                status, body, _ = req("/api/selfedit/reset-request", {}, cookie=cookie)
+                self.assertEqual(status, 403, body)
+                self.assertIn("Termux", body.get("error_ar", ""))
             finally:
                 server.shutdown()
                 server.server_close()
