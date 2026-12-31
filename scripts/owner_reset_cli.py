@@ -49,13 +49,13 @@ def _confirm(action: str, *, input_fn=input) -> bool:
 
 
 def _read_new_password(*, getpass_fn=getpass.getpass) -> str | None:
-    first = getpass_fn("New owner password (hidden): ")
-    second = getpass_fn("Repeat new owner password (hidden): ")
+    first = getpass_fn("اكتب كلمة مرور المالك الجديدة (مخفية): ")
+    second = getpass_fn("أعد كتابة كلمة المرور الجديدة (مخفية): ")
     if first != second:
-        print("[ERR] Passwords do not match.")
+        print("[ERR] كلمتا المرور غير متطابقتين.")
         return None
     if len(first) < 6:
-        print("[ERR] Password must be at least 6 characters.")
+        print("[ERR] كلمة المرور يجب أن تكون 6 أحرف على الأقل.")
         return None
     return first
 
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         print(f"[ERR] Recovery stopped before completion: {type(exc).__name__}: {exc}")
         return 1
-    print("[NEXT] Start ZiMiL with: dooz")
+    print("[NEXT] شغّل ZiMiL بالأمر: dooz")
     return 0
 
 
