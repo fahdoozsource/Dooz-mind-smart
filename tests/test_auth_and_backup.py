@@ -210,8 +210,11 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             self.assertTrue(store.has_owner())
             self.assertTrue(store.verify_owner_passphrase("owner-phrase-123"))
 
+            mode_token = store.create_session_for_user(owner["id"])
+            self.assertIsNotNone(store.get_session_user(mode_token))
             mode = store.reset_owner_mode_local()
             self.assertEqual(mode["username"], "owner")
+            self.assertIsNone(store.get_session_user(mode_token))
             self.assertTrue(store.has_owner())
             self.assertFalse(store.has_owner_passphrase())
             self.assertEqual(store.owner_device_fp(), "")
@@ -531,6 +534,43 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertIsNone(self.auth.authenticate("resetme@example.com", "old-pass-99"))
         self.assertIsNotNone(self.auth.authenticate("resetme@example.com", "new-pass-99"))
         self.assertTrue(self.auth.user_by_email("resetme@example.com")["email_verified"])
+
+    def test_owner_password_and_mode_reset_are_termux_only_over_http(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            server, thread, req = self._boot(td)
+            try:
+                status, body, cookies = req(
+                    "/api/auth/setup",
+                    {"username": "owner", "password": "owner-secret-1"},
+                )
+                self.assertEqual(status, 200, body)
+                self.assertTrue(body.get("is_owner"), body)
+                cookie = cookies[0].split(";")[0] if cookies else ""
+                self.assertTrue(cookie.startswith("dooz_session="), cookie)
+
+                status, body, _ = req("/api/auth/owner/reset", {"action": "reset"}, cookie=cookie)
+                self.assertEqual(status, 403, body)
+                self.assertIn("Termux", body.get("error", ""))
+
+                status, body, _ = req(
+                    "/api/auth/biometric/challenge",
+                    {"action": "owner_reset"},
+                    cookie=cookie,
+                )
+                self.assertEqual(status, 403, body)
+                self.assertIn("Termux", body.get("error", ""))
+
+                status, body, _ = req(
+                    "/api/auth/owner/update",
+                    {"new_password": "attacker-chosen-password"},
+                    cookie=cookie,
+                )
+                self.assertEqual(status, 403, body)
+                self.assertIn("Termux", body.get("error", ""))
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
 
     def test_http_register_without_smtp_stays_pending(self) -> None:
         with tempfile.TemporaryDirectory() as td:
