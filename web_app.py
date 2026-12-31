@@ -3948,11 +3948,10 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/owner/unbind":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "فك الارتباط متاح للمالك فقط."}, 403)
-                    return
-                app_state.auth.unbind_owner_device()
-                self._send_json({"ok": True, "message": "تم فك ارتباط الجهاز — يُطلب التعرف من أي جهاز عند الدخول القادم."})
+                self._send_json({
+                    "ok": False,
+                    "error": "إعادة ضبط ربط جهاز المالك تتم من Termux فقط: أوقف السيرفر بـ dooz stop ثم نفّذ dooz owner mode.",
+                }, 403)
                 return
 
             if path == "/api/auth/owner/update":
