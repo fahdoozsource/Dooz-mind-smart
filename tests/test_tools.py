@@ -187,6 +187,85 @@ class TestTools(unittest.TestCase):
         )
         self.assertTrue(allowed["ok"])
 
+    def test_file_edit_rejects_invalid_python_without_mutating_original(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "sample.py"
+            original = "VALUE = 1\\n"
+            target.write_text(original, encoding="utf-8")
+            with mock.patch.object(config, "BASE_DIR", root):
+                result = _tool_file_edit(
+                    {"path": "sample.py", "find": "VALUE = 1", "replace": "def broken(:"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("فحص الكود فشل", result["error"])
+            self.assertEqual(target.read_text(encoding="utf-8"), original)
+            self.assertEqual([p.name for p in root.iterdir()], ["sample.py"])
+
+    def test_file_edit_rejects_binary_file_without_mutating_original(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "payload.bin"
+            original = b"\\x00\\xffbinary"
+            target.write_bytes(original)
+            with mock.patch.object(config, "BASE_DIR", root):
+                result = _tool_file_edit(
+                    {"path": "payload.bin", "find": "binary", "replace": "text"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("ثنائياً", result["error"])
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_file_edit_replace_failure_preserves_original_and_cleans_temp(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "sample.txt"
+            original = "before\\n"
+            target.write_text(original, encoding="utf-8")
+            with mock.patch.object(config, "BASE_DIR", root), mock.patch(
+                "tools.builtin.os.replace", side_effect=OSError("replace failed")
+            ):
+                result = _tool_file_edit(
+                    {"path": "sample.txt", "find": "before", "replace": "after"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("الحفظ الذري", result["error"])
+            self.assertEqual(target.read_text(encoding="utf-8"), original)
+            self.assertEqual([p.name for p in root.iterdir()], ["sample.txt"])
+
+    def test_file_edit_success_preserves_mode_and_reports_verification(self) -> None:
+        import os
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "sample.py"
+            target.write_text("VALUE = 1\\n", encoding="utf-8")
+            target.chmod(0o640)
+            with mock.patch.object(config, "BASE_DIR", root):
+                result = _tool_file_edit(
+                    {"path": "sample.py", "find": "VALUE = 1", "replace": "VALUE = 2"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertTrue(result["ok"])
+            self.assertEqual(target.read_text(encoding="utf-8"), "VALUE = 2\\n")
+            self.assertEqual(os.stat(target).st_mode & 0o777, 0o640)
+            self.assertTrue(result["verify"]["ok"])
+            self.assertTrue(result["verify"]["verified"])
+
     def test_write_permission_gating(self) -> None:
         res_denied = self.registry.execute(
             "memory_save",
