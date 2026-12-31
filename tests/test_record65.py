@@ -204,7 +204,7 @@ class TestRecord65Version(unittest.TestCase):
     def test_version_2_9_2(self):
         from zimil.core import config
 
-        self.assertEqual(config.APP_VERSION, "2.9.3")
+        self.assertEqual(config.APP_VERSION, "2.9.4")
 
 
 if __name__ == "__main__":

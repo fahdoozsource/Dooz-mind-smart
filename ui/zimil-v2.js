@@ -36,6 +36,117 @@
         };
       }
 
+      // Record 67 (owner): a UI script error must never fail silently
+      // again ("all the hub buttons do nothing" on the phone with zero
+      // feedback). Surface the first error as the slim top toast,
+      // once per page load, with the message for diagnosis.
+      if (!window.__zimilUiTrap) {
+        window.__zimilUiTrap = true;
+        window.addEventListener('error', (ev) => {
+          if (window.__zimilUiErrShown) return;
+          window.__zimilUiErrShown = true;
+          try {
+            const msg = String((ev && ev.message) || 'خطأ غير معروف').slice(0, 90);
+            zToast('⚠️ حصل خطأ في الواجهة: ' + msg + ' — دوّن الرسالة دي وابعتهالي.');
+          } catch (_) {}
+        });
+      }
+
+      // Record 67: register the hub opener + tabs FIRST (function
+      // declarations hoist within this IIFE), so no later init error
+      // can ever leave every hub button dead. The registrations that
+      // used to sit by the training block were removed — keep them
+      // ONLY here.
+      try {
+        const _hubBtn67 = zEl('btn-zimil-hub');
+        if (_hubBtn67) _hubBtn67.onclick = () => { openZModal('modal-zimil-hub'); renderHubTab('agents'); };
+        const _hubTabs67 = document.getElementById('zimil-hub-tabs');
+        if (_hubTabs67) _hubTabs67.addEventListener('click', (ev) => {
+          const t = ev.target && ev.target.closest ? ev.target.closest('.zimil-tab[data-ztab]') : null;
+          if (t) renderHubTab(t.dataset.ztab);
+        });
+      } catch (_) {}
+
+      // Record 67 (owner): the app itself announces a waiting update
+      // (new commits on this branch, or new UI files served by a stale
+      // server process after a branch switch) — one tap runs the same
+      // `dooz update` (ff-pull + restart) from inside the page.
+      const _zUpdStrip = zEl('zimil-update-strip');
+      const _zUpdText = zEl('zimil-update-text');
+      const _zUpdBtn = zEl('zimil-update-btn');
+      const _zUpdX = zEl('zimil-update-x');
+      let _zUpdBusy = false;
+      function _zUpdShow(text) {
+        if (!_zUpdStrip || !_zUpdText) return;
+        _zUpdText.textContent = text;
+        _zUpdStrip.hidden = false;
+      }
+      function _zUpdHide() { if (_zUpdStrip) _zUpdStrip.hidden = true; }
+      async function _zUpdPollDone(deadline) {
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 3000));
+          try {
+            const d = await (await fetch('/api/update-check?force=1')).json();
+            if (d && d.ok && !d.update_available && !d.restart_needed) return true;
+          } catch (_) {}
+        }
+        return false;
+      }
+      async function _zUpdRun() {
+        if (_zUpdBusy) return;
+        _zUpdBusy = true;
+        if (_zUpdBtn) { _zUpdBtn.disabled = true; _zUpdBtn.textContent = 'جاري التحديث…'; }
+        _zUpdShow('جاري تحديث زميل من جوه التطبيق (نفس أمر dooz update بالظبط)…');
+        try {
+          const d = await (await fetch('/api/hq/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+          if (!d || !d.ok) {
+            _zUpdShow('⚠️ ' + ((d && d.error) || 'تعذّر بدء التحديث — حدّث من تيرمكس بأمر dooz update.'));
+            if (_zUpdBtn) { _zUpdBtn.disabled = false; _zUpdBtn.textContent = 'حاول تاني'; }
+            _zUpdBusy = false;
+            return;
+          }
+        } catch (_) {
+          // Expected: the restart drops this very connection mid-flight.
+          _zUpdShow('جاري إعادة تشغيل السيرفر… طبيعي الاتصال يقطع لحظة.');
+        }
+        const done = await _zUpdPollDone(Date.now() + 150000);
+        if (done) {
+          _zUpdHide();
+          zToast('✅ تم التحديث — بنعيد تحميل الصفحة…');
+          setTimeout(() => window.location.reload(), 800);
+        } else {
+          _zUpdShow('التحديث طول شوية — لو السيرفر رجع شغّل تحديث الصفحة، أو من تيرمكس: dooz update');
+          if (_zUpdBtn) { _zUpdBtn.disabled = false; _zUpdBtn.textContent = 'فحص تاني'; }
+          _zUpdBusy = false;
+        }
+      }
+      async function _zUpdCheck() {
+        if (_zUpdBusy) return;
+        try {
+          const r = await fetch('/api/update-check');
+          if (!r.ok) return; // guest session: owner-only endpoint, stay silent
+          const d = await r.json();
+          if (!d || !d.ok) return;
+          let dismissed = false;
+          try { dismissed = sessionStorage.getItem('zimilUpdateDismissed') === '1'; } catch (_) {}
+          if (dismissed) return;
+          if (d.update_available) {
+            _zUpdShow('🆕 فيه تحديث جديد لزميل على فرع «' + (d.branch || '') + '» — دوس «حدّث دلوقتي» وهحدثه من هنا.');
+          } else if (d.restart_needed) {
+            _zUpdShow('🔄 الواجهة الجديدة اتحمّلت والسيرفر لسه شغال بالقديم — دوس «حدّث دلوقتي» لإعادة تشغيله.');
+          } else {
+            _zUpdHide();
+          }
+        } catch (_) {}
+      }
+      if (_zUpdBtn) _zUpdBtn.addEventListener('click', _zUpdRun);
+      if (_zUpdX) _zUpdX.addEventListener('click', () => {
+        _zUpdHide();
+        try { sessionStorage.setItem('zimilUpdateDismissed', '1'); } catch (_) {}
+      });
+      _zUpdCheck();
+      setInterval(_zUpdCheck, 600000);
+
       function fmtSec(sec) {
         const s = Math.max(0, Math.floor(sec || 0));
         if (s >= 3600) return `${Math.floor(s / 3600)}س ${Math.floor((s % 3600) / 60)}د`;
@@ -2092,13 +2203,13 @@
         try {
           await Promise.race([
             attempt,
-            new Promise((_, rej) => setTimeout(() => rej(new Error('انتهت مهلة التحميل (25 ثانية)')), 25000)),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('انتهت مهلة التحميل (12 ثانية)')), 12000)),
           ]);
         } catch (e) {
           if (body) {
             body.innerHTML = `<div class="zimil-decision-item" style="text-align:center;padding:14px;">
               <div style="font-size:1rem;margin-bottom:6px;">⚠️ تعذّر تحميل هذا التبويب</div>
-              <div class="small-muted" style="margin-bottom:10px;">${esc(String((e && e.message) || e).slice(0, 140))}<br/>غالباً الشبكة بطيئة أو السيرفر مشغول لحظة — جرّب تاني وهتشتغل.</div>
+              <div class="small-muted" style="margin-bottom:10px;">${esc(String((e && e.message) || e).slice(0, 140))}<br/>غالباً الشبكة بطيئة أو السيرفر مشغول لحظة — جرّب تاني وهتشتغل. لو بيتكرر على طول: دوس زر «حدّث دلوقتي» في شريط التحديث اللي فوق، أو من تيرمكس: dooz update.</div>
               <button class="btn-primary" id="z37-retry" type="button">🔄 إعادة المحاولة</button></div>`;
             const rb = zEl('z37-retry');
             if (rb) rb.onclick = () => renderHubTab(tab);
@@ -2106,8 +2217,8 @@
         }
       }
 
-      const hubBtn = zEl('btn-zimil-hub');
-      if (hubBtn) hubBtn.onclick = () => { openZModal('modal-zimil-hub'); renderHubTab('agents'); };
+      // Record 67: hub opener registration moved to the top of this
+      // IIFE (fault isolation) — do not re-register it here.
       const _trainBtn = zEl('btn-training-open');
       if (_trainBtn) _trainBtn.onclick = () => { openZModal('modal-training'); _zRefreshTrainingStatus(); };
       const _trainRun = zEl('btn-training-run');
@@ -2311,11 +2422,8 @@
         } catch (_) { zToast('⚠️ تعذر التبديل — جرّب تاني.'); }
       };
       _zAfarSync();
-      const hubTabsBar = document.getElementById('zimil-hub-tabs');
-      if (hubTabsBar) hubTabsBar.addEventListener('click', (ev) => {
-        const t = ev.target && ev.target.closest ? ev.target.closest('.zimil-tab[data-ztab]') : null;
-        if (t) renderHubTab(t.dataset.ztab);
-      });
+      // Record 67: hub tabs delegation lives ONLY at the top of this
+      // IIFE now (fault isolation) — do not re-register it here.
       const driveLatestBtn = document.getElementById('btn-drive-latest');
       if (driveLatestBtn) driveLatestBtn.addEventListener('click', (ev) => {
         ev.preventDefault();

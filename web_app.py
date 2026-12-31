@@ -2069,6 +2069,23 @@ def make_handler(app_state: DoozAppState):
                 })
                 return
 
+            if path == "/api/update-check":
+                # Record 67 (owner): the app itself announces a waiting
+                # update (new commits on the branch, or a stale server
+                # process after a branch switch) — one tap then updates.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "فحص التحديثات للمالك فقط."}, 403)
+                    return
+                from zimil.core.config import BASE_DIR as _BD67
+                from zimil.ops import update_check as _uc67
+
+                _force67 = "1" in (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("force") or [])
+                try:
+                    self._send_json(_uc67.build_status(_BD67, force=_force67))
+                except Exception as _exc67:
+                    self._send_json({"ok": False, "error": f"تعذر فحص التحديث: {type(_exc67).__name__}: {str(_exc67)[:140]}"}, 500)
+                return
+
             if path == "/api/dev/terminal":
                 # Record 61: read-only developer terminal (owner only).
                 # Fixed allowlisted aliases only — no shell, no writes.
@@ -5860,6 +5877,23 @@ def make_handler(app_state: DoozAppState):
                     self._send_json(_da64())
                 except Exception as _exc64:
                     self._send_json({"ok": False, "error": f"فشل الفحص الشامل: {type(_exc64).__name__}: {str(_exc64)[:160]}"}, 500)
+                return
+
+            if path == "/api/hq/update":
+                # Record 67 (owner): one-tap update from inside the app.
+                # Spawns the exact same `dooz update` the owner runs in
+                # Termux (ff-pull current branch + restart server),
+                # detached so the restart cannot kill the spawn.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "التحديث من داخل التطبيق للمالك فقط."}, 403)
+                    return
+                from zimil.core.config import BASE_DIR as _BD67b
+                from zimil.ops import update_check as _uc67b
+
+                try:
+                    self._send_json(_uc67b.start_update(_BD67b))
+                except Exception as _exc67b:
+                    self._send_json({"ok": False, "error": f"تعذر بدء التحديث: {type(_exc67b).__name__}: {str(_exc67b)[:140]}"}, 500)
                 return
 
             if path == "/api/faults":
