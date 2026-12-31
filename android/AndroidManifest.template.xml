@@ -66,7 +66,7 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Record 51: start the wake service by itself (boot/update/unlock) -->
+        <!-- Record 51: boot receiver records a resume hint; the app must be opened to start microphone FGS. -->
         <receiver
             android:name=".ZimilBootReceiver"
             android:exported="true">
