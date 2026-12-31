@@ -1,5 +1,5 @@
 // TEMPLATE (Record 51, Java edition) — ZiMiL Boot Receiver.
-// Owner directive: the secret-word wake («بقولك يا زميل» فقط)
+// Owner directive: the secret-word wake («بقولك يازميل» فقط)
 // listens WITHOUT any button or toggle — the microphone service starts
 // by itself at BOOT_COMPLETED, after an app update, at QUICKBOOT, and
 // every time the owner unlocks the phone (USER_PRESENT). The service
