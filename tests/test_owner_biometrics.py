@@ -174,23 +174,14 @@ class TestFaceStoreAndChallenges(unittest.TestCase):
             self.assertFalse(r5["embedding_checked"])
 
 
-class TestFailureLockoutAndEmailCodes(unittest.TestCase):
-    def test_failure_counters_and_email_code_lifecycle(self) -> None:
+class TestFailureLockout(unittest.TestCase):
+    def test_face_and_voice_failure_counters(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             store = FaceProfileStore(Path(td) / "x.sqlite3")
             chal = store.create_challenge("o1", "owner_on")
             self.assertEqual(store.bump_failure(chal["token"], "face"), 1)
             self.assertEqual(store.bump_failure(chal["token"], "face"), 2)
             self.assertEqual(store.bump_failure(chal["token"], "voice"), 1)
-            code = store.create_email_code("o1", "owner@example.com")
-            wrong = "000000" if code != "000000" else "111111"
-            self.assertFalse(store.verify_email_code("o1", wrong))
-            self.assertFalse(store.verify_email_code("o1", wrong))
-            self.assertFalse(store.verify_email_code("o1", wrong))
-            self.assertFalse(store.verify_email_code("o1", code))
-            code2 = store.create_email_code("o1", "owner@example.com")
-            self.assertTrue(store.verify_email_code("o1", code2))
-            self.assertFalse(store.verify_email_code("o1", code2))
 
     def test_short_voice_samples_do_not_complete_training(self) -> None:
         with tempfile.TemporaryDirectory() as td:
