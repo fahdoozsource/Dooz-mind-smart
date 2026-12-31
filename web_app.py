@@ -5849,6 +5849,19 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(run_self_inspect())
                 return
 
+            if path == "/api/hq/deep-audit":
+                # Record 64: the built-in Claude-style deep audit.
+                if not is_owner:
+                    self._send_json({"error": "الفحص الشامل العميق للمالك فقط."}, 403)
+                    return
+                from zimil.ops.inspect_security import run_deep_audit as _da64
+
+                try:
+                    self._send_json(_da64())
+                except Exception as _exc64:
+                    self._send_json({"ok": False, "error": f"فشل الفحص الشامل: {type(_exc64).__name__}: {str(_exc64)[:160]}"}, 500)
+                return
+
             if path == "/api/faults":
                 if not is_owner:
                     self._send_json({"error": "مكان الأعطال متاح للمالك فقط."}, 403)

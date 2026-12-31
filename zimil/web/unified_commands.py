@@ -1505,6 +1505,47 @@ def _local_reminder_intent(s: str, *, db_path: Path, channel: str, is_owner: boo
     }
 
 
+def _deep_audit_intent(s: str, *, db_path: Path, channel: str, is_owner: bool) -> dict[str, Any] | None:
+    """Record 64 (owner): ZiMiL's own Claude-Code-style deep audit,
+    reachable from chat — "افحص المشروع" / "فحص شامل" / "عيوبك
+    ومميزاتك" runs the built-in audit and answers in Arabic. Owner
+    only; full detail lives in HQ (same endpoint)."""
+    if not is_owner:
+        return None
+    t = str(s or "")
+    trig = (
+        "فحص شامل" in t
+        or "افحص المشروع" in t
+        or "افحص الكود" in t
+        or "افحص زميل" in t
+        or "افحص نفسك" in t
+        or ("عيوب" in t and "مميزات" in t)
+    )
+    if not trig:
+        return None
+    try:
+        from zimil.ops.inspect_security import run_deep_audit
+
+        rep = run_deep_audit()
+    except Exception as exc:
+        return {"command": "deep-audit", "channel": channel, "reply": f"الفحص الشامل وقف عند خطأ: {type(exc).__name__}: {str(exc)[:140]}"}
+    lines = ["🔍 الفحص الشامل لمشروع زميل كله — بنفس أسلوب فحص كلود كود:", str(rep.get("summary_ar") or "")]
+    strs = rep.get("strengths_ar") or []
+    if strs:
+        lines.append("المميزات:")
+        lines.extend(f"✅ {x}" for x in strs[:5])
+    iss = rep.get("issues") or []
+    sev_ar = {"critical": "🔴 خطيرة", "high": "🟠 عالية", "medium": "🟡 متوسطة", "info": "⚪ معلومة"}
+    shown = [i for i in iss if i.get("severity") in ("critical", "high")]
+    med = [i for i in iss if i.get("severity") == "medium"][:5]
+    if shown or med:
+        lines.append("العيوب والمشاكل:")
+        for it in shown + med:
+            lines.append(f"{sev_ar.get(it.get('severity'), '')} {it.get('title_ar', '')}")
+    lines.append("التفاصيل الكاملة في مقرّ المالك ← قسم «فحص شامل زي كلود».")
+    return {"command": "deep-audit", "channel": channel, "reply": chr(10).join(lines)[:3400]}
+
+
 def handle_unified_command(
     text: str,
     *,
@@ -1568,6 +1609,9 @@ def handle_unified_command(
     _lr63 = _local_reminder_intent(s, db_path=db_path, channel=channel, is_owner=is_owner)
     if _lr63 is not None:
         return _lr63
+    _da64 = _deep_audit_intent(s, db_path=db_path, channel=channel, is_owner=is_owner)
+    if _da64 is not None:
+        return _da64
 
     guest_dict = detect_guest_dictation(s)
     guest_phrase = detect_guest_mode_phrase(s)

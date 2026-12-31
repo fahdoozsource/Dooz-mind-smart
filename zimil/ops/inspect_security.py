@@ -420,3 +420,234 @@ def run_security_scan(root: Path | None = None, *, auto_fix: bool = True) -> dic
         ],
         "note": "الإصلاح التلقائي محدود عمداً في العناصر الآمنة فقط (.gitignore/صلاحيات .env). الباقي تقرير للمالك — لا حذف ولا تدوير مفاتيح من غير قراره.",
     }
+
+
+def run_deep_audit(root: Path | None = None) -> dict[str, Any]:
+    """Record 64: a Claude-Code-style deep audit INSIDE ZiMiL itself —
+    the owner asked for ZiMiL to carry the same first-pass expertise:
+    find the vulnerabilities and the bugs, and say the strengths and
+    the weaknesses plainly. Strictly READ-ONLY and bounded:
+
+    1. static self-inspection (syntax, duplicate defs, dead code);
+    2. exposed-secrets scan (non-test files, placeholders skipped);
+    3. dangerous-sink inventory (shell=True/eval/pickle/...);
+    4. Dockerfile COPY coverage vs the packages web_app imports;
+    5. JS RUNTIME smoke (scripts/js_runtime_smoke.js fake-DOM load —
+       catches ReferenceErrors that syntax checks cannot);
+    6. endpoint-auth heuristic (routes with no owner check nearby);
+    7. git hygiene (tracked .env / CONTINUITY, uncommitted changes);
+    8. strengths inventory (test count, CI, version consistency).
+    """
+    import shutil as _shutil
+
+    root = Path(root) if root else repo_root()
+    issues: list[dict[str, Any]] = []
+    strengths: list[str] = []
+
+    def _issue(sev: str, title: str, detail: str, where: str = "") -> None:
+        issues.append({"severity": sev, "title_ar": title, "detail_ar": detail, "where": where})
+
+    # ---- 1) static self-inspection -------------------------------------
+    insp = run_self_inspect(root)
+    if insp.get("syntax_errors"):
+        _issue("critical", f"عندنا {len(insp['syntax_errors'])} خطأ صياغة في كود بايثون",
+               "الكود ده مش هيشتغل أصلًا — أولوية إصلاح فورية.", "; ".join(e["path"] for e in insp["syntax_errors"][:5]))
+    else:
+        strengths.append("كود بايثون سليم الصياغة بالكامل (فحص سطر بسطر).")
+    if insp.get("duplicate_definitions"):
+        _issue("high", f"عندنا {len(insp['duplicate_definitions'])} تعريف مكرر", "نفس الاسم معرّف أكثر من مرة — الثاني بيغطي على الأول وده مصدر أخطاء خفية.", "; ".join(d["path"] for d in insp["duplicate_definitions"][:5]))
+    for f in (insp.get("largest_files") or [])[:6]:
+        if f["lines"] > 4500:
+            _issue("medium", f"ملف ضخم: {f['path']} ({f['lines']} سطر)", "الملفات الكبيرة صعبة الصيانة ومراجعتها — جدولة تقسيمها على وحدات أصغر.", f["path"])
+    if insp.get("todo_count"):
+        _issue("info", f"عندنا {insp['todo_count']} علامة TODO/FIXME", "ديون تقنية متسجلة — راجعها دوريًا ونضّف اللي اتحل.", "")
+    dead_n = len(insp.get("dead_code_candidates") or [])
+    if dead_n > 15:
+        _issue("info", f"عندنا {dead_n} دالة مرشحة كود ميت", "معرّفة ومفيش مراجع ليها في المشروع — اتأكد منها قبل حذف أي حاجة (القرار للمالك).", "")
+
+    # ---- 2+3) secrets + dangerous sinks (non-test files) ---------------
+    def _rel_parts(p: Path) -> tuple[str, ...]:
+        try:
+            return p.relative_to(root).parts
+        except Exception:
+            return ()
+
+    text_files = [p for p in _iter_files(root, set(_TEXT_SUFFIXES)) if not (len(_rel_parts(p)) > 0 and _rel_parts(p)[0] == "tests")]
+    secret_hits: list[str] = []
+    for p in text_files:
+        txt = _read(p)
+        for rule_name, pat, sev in _SECRET_RULES:
+            for m in pat.finditer(txt):
+                frag = m.group(0).lower()
+                if any(h in frag for h in _PLACEHOLDER_HINTS):
+                    continue
+                rel = str(p.relative_to(root))
+                secret_hits.append(f"{rule_name} في {rel}")
+                break
+            if len(secret_hits) >= 20:
+                break
+        if len(secret_hits) >= 20:
+            break
+    if secret_hits:
+        _issue("critical", f"لقينا {len(secret_hits)} سرّ محتمل مكشوف في الكود", "؛ ".join(secret_hits[:8]) + " — لو حقيقي: دوّر المفتاح فورًا وبدّل اللي اتسرّب.", "")
+    else:
+        strengths.append("مفيش مفاتيح سرية مكشوفة في ملفات المشروع (فحص بأنماط المفاتيح المعروفة).")
+
+    py_texts = {p: _read(p) for p in text_files if p.suffix == ".py"}
+    sink_notes: list[str] = []
+    for sink in _DANGEROUS_SINKS:
+        where = [str(p.relative_to(root)) for p, t in py_texts.items() if sink in t]
+        if where:
+            sink_notes.append(f"{sink} في {len(where)} ملف ({'، '.join(where[:4])})")
+    if sink_notes:
+        _issue("info", "أماكن تنفيذ أوامر/كود ديناميكي في المشروع", "؛ ".join(sink_notes) + " — ده طبيعي لأدوات المالك، المهم كل واحدة وراها بوابة تحقق (مالك/جلسة).", "")
+
+    # ---- 4) Dockerfile COPY coverage ------------------------------------
+    dockerfile = root / "Dockerfile"
+    if not dockerfile.is_file():
+        _issue("high", "مفيش Dockerfile في المشروع", "التشغيل في حاويات مش هيشتغل من غيره.", "Dockerfile")
+    else:
+        dtext = dockerfile.read_text(encoding="utf-8", errors="ignore")
+        sources: set[str] = set()
+        for m in re.finditer(r"^\s*COPY\s+(.+?)\s+\S+\s*$", dtext, re.M):
+            for tok in m.group(1).split():
+                sources.add(tok.rstrip("/").split("/")[-1])
+        web_app_text = (root / "web_app.py").read_text(encoding="utf-8", errors="ignore") if (root / "web_app.py").is_file() else ""
+        pkgs = set()
+        for m in re.finditer(r"^\s*(?:from|import)\s+([A-Za-z_][\w]*)", web_app_text, re.M):
+            name = m.group(1)
+            if (root / name).is_dir():
+                pkgs.add(name)
+        missing_pkgs = sorted(pkgs - sources)
+        if missing_pkgs:
+            _issue("critical", "الـ Dockerfile مش بينسخ حزم مستوردة: " + "، ".join(missing_pkgs),
+                   "التشغيل في Docker هيقع بـ No module named — ضيف COPY للفولدرات الناقصة.", "Dockerfile")
+        elif pkgs:
+            strengths.append("الـ Dockerfile بينسخ كل الحزم اللي السيرفر بيستوردها.")
+        if "docker build" in (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8", errors="ignore"):
+            strengths.append("CI بيبني صورة Docker بجد كل مرة — أي كسر في الـ Dockerfile بيظهر فورًا.")
+
+    # ---- 5) JS runtime smoke --------------------------------------------
+    node = _shutil.which("node")
+    harness = root / "scripts" / "js_runtime_smoke.js"
+    core_js = [root / n for n in ("ui/app.js", "ui/zimil-v2.js", "ui/v250-hub.js", "ui/zimil-avatar.js", "ui/sw.js")]
+    core_js = [p for p in core_js if p.is_file()]
+    js_ok = 0
+    if node and harness.is_file() and core_js:
+        try:
+            proc = subprocess.run([node, str(harness), *[str(p) for p in core_js]],
+                                  cwd=str(root), capture_output=True, text=True, timeout=30)
+            for line in (proc.stdout or "").splitlines():
+                if line.startswith("RUNTIME-ERROR "):
+                    _issue("high", "خطأ تشغيل في ملف واجهة", line.split("::", 1)[-1].strip(), line.split()[1] if len(line.split()) > 1 else "")
+                elif line.startswith("OK "):
+                    js_ok += 1
+            if js_ok == len(core_js):
+                strengths.append(f"فحص تشغيل الواجهة: {js_ok} ملفات جافاسكريبت اتحمّلت من غير أخطاء وقت التشغيل (مش بس صياغة).")
+        except Exception as exc:
+            _issue("medium", "فحص تشغيل الجافاسكريبت ما كملش", f"{type(exc).__name__}: {str(exc)[:120]}", "")
+    elif core_js:
+        _issue("info", "فحص تشغيل الجافاسكريبت اتخطى", "node مش موجود على الجهاز — الفحص التشغيلي محتاج Node (في Termux: pkg install nodejs).", "")
+
+    # ---- 6) endpoint-auth heuristic --------------------------------------
+    candidates: list[str] = []
+    seen_paths: set[str] = set()
+    _skip_prefixes = ("/api/auth/", "/api/health", "/api/telegram", "/api/apk/latest")
+    for p in [root / "web_app.py", *sorted((root / "zimil" / "web").glob("*.py"))]:
+        if not p.is_file():
+            continue
+        lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
+        for i, line in enumerate(lines):
+            m = re.search(r'path == "(/api/[^"]+)"', line)
+            if not m:
+                continue
+            route = m.group(1)
+            if route in seen_paths or route.startswith(_skip_prefixes):
+                continue
+            seen_paths.add(route)
+            window = chr(10).join(lines[i:i + 14])
+            if not any(k in window for k in ("is_owner", "authenticated", "_guest_blocked", "actor[")):
+                candidates.append(route)
+    if candidates:
+        _issue("info", f"عندنا {len(candidates)} نقطة وصول من غير تحقق مالك صريح جنبها في الكود (قائمة مراجعة)",
+               "الخادم بيقفل غير المسجلين عمومًا (401)، فدي مش ثغرات مؤكدة — دي قائمة مراجعة بشرية لصلاحيات المالك تحديدًا: " + "، ".join(candidates[:14]), "")
+
+    # ---- 7) git hygiene ---------------------------------------------------
+    if _git_ls_files(root, ".env"):
+        _issue("critical", "ملف .env (المفاتيح) متتبّع في git!", "لو اترفع على GitHub فالمفاتيح اتسرّبت — دوّرها كلها فورًا.", ".env")
+    if _git_ls_files(root, "CONTINUITY.md"):
+        _issue("medium", "ملف CONTINUITY الداخلي لسه متتبّع في git", "ده دفتر شغل داخلي — الأصح يبقى محلي بس ومتجاهَل (Record 63).", "CONTINUITY.md")
+    try:
+        proc = subprocess.run(["git", "status", "--porcelain"], cwd=str(root), capture_output=True, text=True, timeout=15)
+        dirty = [ln for ln in (proc.stdout or "").splitlines() if ln.strip()]
+        if dirty:
+            _issue("info", f"عندنا {len(dirty)} تعديل لسه ما اتحفظش في git", "طبيعي أثناء الشغل — احفظ وادفع أول ما تخلص دفعة.", "")
+    except Exception:
+        pass
+
+    # ---- 8) strengths inventory ------------------------------------------
+    tests_dir = root / "tests"
+    test_count = 0
+    test_files = 0
+    if tests_dir.is_dir():
+        for p in tests_dir.glob("test_*.py"):
+            test_files += 1
+            try:
+                test_count += p.read_text(encoding="utf-8", errors="ignore").count("def test_")
+            except Exception:
+                pass
+    if test_count:
+        strengths.append(f"عندنا {test_count} اختبار آلي في {test_files} ملف — والـ CI بيشغّلهم على كل دفعة.")
+    wf_dir = root / ".github" / "workflows"
+    if wf_dir.is_dir() and list(wf_dir.glob("*.yml")):
+        strengths.append(f"عندنا {len(list(wf_dir.glob('*.yml')))} سير عمل CI (اختبارات + APK + لقطات واجهة).")
+
+    def _ver_from(path: Path, pattern: str) -> str:
+        try:
+            m = re.search(pattern, path.read_text(encoding="utf-8", errors="ignore"))
+            return m.group(1) if m else ""
+        except Exception:
+            return ""
+
+    v_cfg = _ver_from(root / "zimil" / "core" / "config.py", r'APP_VERSION\s*=\s*"([^"]+)"')
+    v_pkg = ""
+    try:
+        v_pkg = str(json.loads((root / "android" / "package.json").read_text(encoding="utf-8")).get("version") or "")
+    except Exception:
+        pass
+    if v_cfg and v_pkg and v_cfg == v_pkg:
+        strengths.append(f"رقم الإصدار موحّد في كل الأماكن: {v_cfg}.")
+    elif v_cfg and v_pkg:
+        _issue("medium", "أرقام الإصدار مش موحدة", f"config.py بيقول {v_cfg} وandroid/package.json بيقول {v_pkg} — شغّل scripts/bump_version.py.", "")
+
+    order = {"critical": 0, "high": 1, "medium": 2, "info": 3}
+    issues.sort(key=lambda it: order.get(it["severity"], 9))
+    counts = {"critical": 0, "high": 0, "medium": 0, "info": 0}
+    for it in issues:
+        counts[it["severity"]] = counts.get(it["severity"], 0) + 1
+    if counts["critical"]:
+        summary = f"الفحص الشامل: لازم تتصلّح فورًا — عندنا {counts['critical']} مشكلة خطيرة و{counts['high']} عالية قبل أي نشر."
+    elif counts["high"]:
+        summary = f"الفحص الشامل: مفيش خطير، بس عندنا {counts['high']} مشكلة عالية محتاجة إصلاح قبل النشر العام."
+    elif counts["medium"]:
+        summary = f"الفحص الشامل: المشروع سليم في الأساسيات — عندنا {counts['medium']} ملاحظة متوسطة للتحسين."
+    else:
+        summary = "الفحص الشامل: المشروع سليم — مفيش مشاكل خطيرة أو عالية، وباقي ملاحظات صيانة بسيطة بس."
+    return {
+        "ok": True,
+        "scanned_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "summary_ar": summary,
+        "strengths_ar": strengths,
+        "issues": issues,
+        "counts": counts,
+        "checks": {
+            "files_scanned": insp.get("files_scanned"),
+            "python_lines": insp.get("total_lines_python"),
+            "js_runtime_files": len(core_js),
+            "js_runtime_ok": js_ok,
+            "test_count": test_count,
+            "test_files": test_files,
+            "version": v_cfg,
+        },
+        "note": "فحص قراءة فقط — مش بيعدّل ولا بيحذف أي حاجة؛ الإصلاح قرار المالك.",
+    }

@@ -133,6 +133,13 @@
     </div>
     <pre id="voiceTestOut">لسه ما اتشغّلش.</pre>
   </section>
+  <section id="hq-deep-audit"><h2>🔍 فحص شامل زي كلود</h2>
+    <p class="mut">فحص عميق للمشروع كله من جوه زميل نفسه — نفس أسلوب فحص كلود المرجعي: أخطاء تشغيل الواجهة الفعلية، تغطية الـ Dockerfile، الأسرار المكشوفة، نقاط الوصول، وحجم الملفات — مع المميزات والعيوب مصنّفة بالخطورة. قراءة بس، مفيش أي تعديل تلقائي.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="deepAuditBtn">شغّل الفحص الشامل</button>
+    </div>
+    <pre id="deepAuditOut">لسه ما اتشغّلش.</pre>
+  </section>
 </main>
 <div class="locked" id="locked" hidden>
   <h2>المقرّ مقفول</h2>
@@ -351,6 +358,28 @@
         out.textContent = d.ok ? (d.label_ar + ":\n" + d.output) : ("❌ " + (d.error || ("HTTP " + r.status)));
       } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
     });
+  });
+  document.getElementById("deepAuditBtn").addEventListener("click", async function(){
+    var out = document.getElementById("deepAuditOut");
+    out.textContent = "بنفحص المشروع كله… (ممكن ياخد ثواني)";
+    try {
+      var r = await fetch("/api/hq/deep-audit", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      if (!d.ok) { out.textContent = "❌ " + (d.error || ("HTTP " + r.status)); return; }
+      var lines = [];
+      lines.push("📋 " + (d.summary_ar || ""));
+      lines.push("");
+      lines.push("المميزات:");
+      (d.strengths_ar || []).forEach(function(x){ lines.push("✅ " + x); });
+      lines.push("");
+      lines.push("العيوب والمشاكل:");
+      var sevAr = {critical:"🔴 خطيرة", high:"🟠 عالية", medium:"🟡 متوسطة", info:"⚪ معلومة"};
+      (d.issues || []).forEach(function(i){ lines.push((sevAr[i.severity] || i.severity) + " — " + i.title_ar + (i.where ? " (" + i.where + ")" : "")); if (i.detail_ar) lines.push("   " + i.detail_ar); });
+      var c = d.checks || {};
+      lines.push("");
+      lines.push("أرقام الفحص: " + (c.files_scanned||"?") + " ملف • " + (c.python_lines||"?") + " سطر بايثون • " + (c.test_count||"?") + " اختبار • تشغيل JS: " + (c.js_runtime_ok||0) + "/" + (c.js_runtime_files||0));
+      out.textContent = lines.join("\n");
+    } catch (e) { out.textContent = "❌ " + e.message; }
   });
   document.getElementById("voiceTestBtn").addEventListener("click", async function(){
     var out = document.getElementById("voiceTestOut");

@@ -41,9 +41,14 @@
         models: [],
         activeModel: '',
         voiceOut: false,
-        ttsModel: 'gemini-3.8-flash-tts',
-        ttsVoice: 'Kore',
-        ttsStyle: 'msa_modern',
+        // Record 64: empty string = the SERVER resolves from the
+        // owner's saved settings (single source of truth). These used
+        // to be hardcoded 'Kore'/'msa_modern' while the server default
+        // was Charon/'zimil_voice' — chat and live spoke in different
+        // voices mid-conversation.
+        ttsModel: '',
+        ttsVoice: '',
+        ttsStyle: '',
         ttsConfigured: false,
         githubRepo: '',
         githubUsername: '',
@@ -273,6 +278,9 @@
       }
 
       function stopSpeaking() {
+        // Record 64: chat speech always silences live speech first
+        // (one speech lock across both engines — no overlapping voices).
+        if (window.zimilStopLiveSpeech) { try { window.zimilStopLiveSpeech(); } catch (err) {} }
         ttsSeq += 1;
         if (typeof abortTtsSegs === 'function') { try { abortTtsSegs(); } catch (err) {} }
         if (activeAudio) {
@@ -300,19 +308,64 @@
         }
       }
 
-      function speakBrowserFallback(clean, btn, reqId) {
+      // Record 64: shared stop bridges between the chat and live
+      // speech engines (see stopSpeaking / zimil-v2 stopLiveSpeech).
+      window.zimilStopChatSpeech = function () { stopSpeaking(); };
+      window.zimilStopAllSpeech = function () {
+        if (window.__zimilStoppingAll) return;
+        window.__zimilStoppingAll = true;
+        try { stopSpeaking(); } catch (err) {}
+        try { if (window.zimilStopLiveSpeech) window.zimilStopLiveSpeech(); } catch (err) {}
+        window.__zimilStoppingAll = false;
+      };
+
+      // Record 64: pin ONE browser voice per style for the whole
+      // session (persisted by name across reloads). getVoices() is
+      // empty on early calls (voices load async) — the old code then
+      // fell back to the OS default voice (often female) and a real
+      // voice later: the mid-conversation gender switch.
+      let pinnedBrowserVoice = null;
+      let pinnedBrowserVoiceFor = null;
+      async function pickBrowserVoice(preferEgy) {
+        const key = preferEgy ? 'egy' : 'msa';
+        if (pinnedBrowserVoice && pinnedBrowserVoiceFor === key) return pinnedBrowserVoice;
+        let voices = [];
+        try { voices = window.speechSynthesis.getVoices() || []; } catch (err) {}
+        if (!voices.length) {
+          try {
+            await new Promise((res) => {
+              let done = false;
+              const finish = () => { if (!done) { done = true; res(); } };
+              window.speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
+              setTimeout(finish, 900);
+            });
+            voices = window.speechSynthesis.getVoices() || [];
+          } catch (err) {}
+        }
+        let savedName = null;
+        try { savedName = localStorage.getItem('zimil_browser_voice_' + key); } catch (err) {}
+        const byName = savedName ? voices.find((v) => v.name === savedName) : null;
+        const pick = byName || (preferEgy
+          ? (voices.find((v) => /ar[-_]?EG/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null)
+          : (voices.find((v) => /ar[-_]?SA/i.test(v.lang)) || voices.find((v) => /^ar(?![-_]?EG)/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null));
+        pinnedBrowserVoice = pick;
+        pinnedBrowserVoiceFor = key;
+        if (pick) { try { localStorage.setItem('zimil_browser_voice_' + key, pick.name); } catch (err) {} }
+        return pick;
+      }
+
+      async function speakBrowserFallback(clean, btn, reqId) {
         if (reqId !== undefined && reqId !== ttsSeq) return;
         if (!('speechSynthesis' in window)) {
           toast('النطق غير مدعوم في هذا المتصفح');
           return;
         }
-        const utt = new SpeechSynthesisUtterance(clean.slice(0, 700));
-        const voices = window.speechSynthesis.getVoices() || [];
         const preferEgy = state.ttsStyle === 'egyptian_soft';
-        utt.voice = preferEgy
-          ? (voices.find((v) => /ar[-_]?EG/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null)
-          : (voices.find((v) => /ar[-_]?SA/i.test(v.lang)) || voices.find((v) => /^ar(?![-_]?EG)/i.test(v.lang)) || voices.find((v) => /^ar/i.test(v.lang)) || null);
-        utt.lang = preferEgy ? 'ar-EG' : 'ar-SA';
+        const voice = await pickBrowserVoice(preferEgy);
+        if (reqId !== undefined && reqId !== ttsSeq) return;
+        const utt = new SpeechSynthesisUtterance(clean.slice(0, 700));
+        if (voice) utt.voice = voice;
+        utt.lang = voice && voice.lang ? voice.lang : (preferEgy ? 'ar-EG' : 'ar-SA');
         utt.rate = 0.98;
         utt.onend = () => { if (reqId === undefined || reqId === ttsSeq) stopSpeaking(); };
         utt.onerror = () => { if (reqId === undefined || reqId === ttsSeq) stopSpeaking(); };
@@ -458,6 +511,8 @@
       async function ttsSegPlayer() {
         if (ttsSegBusy) return;
         ttsSegBusy = true;
+        // Record 64: segmented chat speech silences live speech first.
+        if (window.zimilStopLiveSpeech) { try { window.zimilStopLiveSpeech(); } catch (err) {} }
         const mySeq = ttsSegSeq;
         try {
           while (ttsSegQueue.length && mySeq === ttsSegSeq) {
@@ -3176,16 +3231,16 @@
           el('set-directive').value = data.system_directive || '';
           el('set-directive').readOnly = !data.can_edit_directive;
           state.voiceOut = Boolean(data.voice_enabled);
-          state.ttsModel = data.tts_model || 'gemini-3.8-flash-tts';
-          state.ttsVoice = data.tts_voice || 'Kore';
-          state.ttsStyle = data.tts_style || 'msa_modern';
+          state.ttsModel = data.tts_model || '';
+          state.ttsVoice = data.tts_voice || '';
+          state.ttsStyle = data.tts_style || '';
           state.ttsConfigured = Boolean(data.tts_configured);
           state.githubRepo = data.github_repo || '';
           state.githubUsername = data.github_username || '';
           state.githubTokenSet = Boolean(data.github_token_configured);
-          el('set-tts-model').value = state.ttsModel;
-          el('set-tts-voice').value = state.ttsVoice;
-          el('set-tts-style').value = state.ttsStyle;
+          if (state.ttsModel) el('set-tts-model').value = state.ttsModel;
+          if (state.ttsVoice) el('set-tts-voice').value = state.ttsVoice;
+          if (state.ttsStyle) el('set-tts-style').value = state.ttsStyle;
           el('tts-status-badge').textContent = state.ttsConfigured ? 'صوت عصبي جاهز' : 'احتياطي متصفح';
           el('tts-status-badge').classList.toggle('ok', state.ttsConfigured);
           el('btn-tts').classList.toggle('active', state.voiceOut);

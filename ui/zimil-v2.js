@@ -3109,10 +3109,15 @@
         liveSpeaking = false;
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
         try { if (liveAudio) liveAudio.pause(); } catch (_) {}
+        try { if (liveAudioUrl) URL.revokeObjectURL(liveAudioUrl); } catch (_) {}
+        liveAudioUrl = null;
         try { liveSpeechId++; } catch (_) {}
         setLiveOrb('listening');
       }
+      // Record 64: cross-engine speech lock (chat <-> live).
+      window.zimilStopLiveSpeech = function () { stopLiveSpeech(); };
       let liveAudio = null;
+      let liveAudioUrl = null;
       let liveSpeechId = 0;
       function liveSpeechDone() {
         liveSpeaking = false;
@@ -3133,6 +3138,7 @@
       }
       function speakInSentences(text, id) {
         if (!window.speechSynthesis) { liveSpeechDone(); return; }
+        try { window.speechSynthesis.cancel(); } catch (_) {}
         const parts = text.match(/[^.!?؟\n]{1,180}[.!?؟\n]*/g) || [text];
         const lang = /[\u0600-\u06FF]/.test(text) ? 'ar-EG' : 'en-US';
         parts.forEach((part, i) => {
@@ -3146,6 +3152,10 @@
       async function speakLiveReply(replyTxt) {
         if (!liveActive) { liveSpeechDone(); return; }
         liveSpokenText = String(replyTxt || '');
+        // Record 64: never overlap — kill chat speech and any previous
+        // live speech before this reply starts speaking.
+        if (window.zimilStopChatSpeech) { try { window.zimilStopChatSpeech(); } catch (_) {} }
+        stopLiveSpeech();
         const id = ++liveSpeechId;
         try {
           const res = await fetch('/api/tts', {
@@ -3156,6 +3166,7 @@
           if (!res.ok) throw new Error('tts ' + res.status);
           const url = URL.createObjectURL(await res.blob());
           if (id !== liveSpeechId) return URL.revokeObjectURL(url);
+          liveAudioUrl = url;
           liveAudio = new Audio(url);
           liveAudio.onended = () => { URL.revokeObjectURL(url); if (id === liveSpeechId) liveSpeechDone(); };
           liveSpeechStarted();

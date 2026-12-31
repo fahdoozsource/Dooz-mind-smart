@@ -35,6 +35,9 @@ jobs:
       - name: node --check (core JS)
         run: node --check ui/app.js && node --check ui/sw.js && node --check ui/v250-hub.js && node --check ui/zimil-v2.js && node --check ui/zimil-avatar.js
 
+      - name: JS runtime smoke (fake-DOM load test)
+        run: node scripts/js_runtime_smoke.js ui/app.js ui/zimil-v2.js ui/v250-hub.js ui/zimil-avatar.js ui/sw.js
+
       - name: zimil_tree (must be zero [OTHER])
         run: |
           NO_COLOR=1 python3 scripts/zimil_tree.py > /tmp/tree.txt
