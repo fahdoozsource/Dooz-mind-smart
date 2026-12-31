@@ -88,7 +88,7 @@ root.querySelector("[data-hq3d-reset]").addEventListener("click",function(){zoom
 if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);else window.addEventListener("resize",resize);
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&renderer)resize();});
 function cleanup(){disposed=true;if(raf)cancelAnimationFrame(raf);if(renderer)renderer.dispose();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);}
-window.addEventListener("pagehide",cleanup,{once:true});
+window.addEventListener("pagehide",function(ev){if(!ev.persisted)cleanup();},{once:true});
 import("/three.module.min.js").then(function(mod){if(disposed)return;THREE=mod;build();raf=requestAnimationFrame(tick);}).catch(function(err){root.dataset.hq3dFallbackReason=String(err&&err.message||err||"unknown").slice(0,180);fallbackMode("تعذّر تحميل محرك 3D. لوحة المقر وبطاقات الموظفين تظل متاحة بالكامل.");});
 var staff=document.getElementById("staff");if(staff&&window.MutationObserver)new MutationObserver(function(){if(!scene)return;populatePeople();}).observe(staff,{childList:true,subtree:true});
 })();
