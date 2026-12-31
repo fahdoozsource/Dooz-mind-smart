@@ -2965,7 +2965,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive-project-now":
-                # The legacy endpoint must never reactivate the unencrypted archive.
+                # The old full-project archive is unencrypted and is not a valid recovery backup.
                 self._send_json(
                     {
                         "ok": False,
@@ -2974,22 +2974,6 @@ def make_handler(app_state: DoozAppState):
                     },
                     423,
                 )
-                return
-                # Drive now (background thread; HQ button). Owner only.
-                if not self._resolve_actor().get("is_owner"):
-                    self._send_json({"ok": False, "error": "نسخ المشروع الاحتياطي للمالك فقط."}, 403)
-                    return
-
-                def _drive_now61() -> None:
-                    try:
-                        from scripts.drive_backup import main as _dbm61
-
-                        _dbm61(["--quiet"])
-                    except Exception:
-                        pass
-
-                threading.Thread(target=_drive_now61, daemon=True, name="zimil-drive-now61").start()
-                self._send_json({"ok": True, "queued": True, "report_ar": "بدأت ترفع نسخة المشروع الكاملة على Drive في الخلفية — هتظهر في «حالة المشروع» بعد ما تخلص."})
                 return
 
             if path == "/api/bubble/action":
