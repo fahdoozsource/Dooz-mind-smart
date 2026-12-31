@@ -152,19 +152,31 @@ def choose_backend(requested: str, playwright_ok: bool, chrome_path: str | None)
     return None
 
 
-def start_local_server() -> tuple[object, str, Path]:
-    """Boot a throwaway ZiMiL server; returns (server, base_url, tempdir)."""
+def start_local_server() -> tuple[object, str, Path, str | None]:
+    """Boot a throwaway server in guest mode; returns server, URL, tempdir, prior token."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from web_app import create_server  # local import: heavy module
 
+    # A fresh database with no owner normally enters local-open owner mode.
+    # Set a disposable token so the unauthenticated /hq capture really tests
+    # the guest 403 boundary; the owner-HQ pass later logs in through setup.
+    previous_token = os.environ.get("DOOZ_ACCESS_TOKEN")
+    os.environ["DOOZ_ACCESS_TOKEN"] = "ui-shot-guest-boundary-token"
     tmp = Path(tempfile.mkdtemp(prefix="zimil-shot-"))
-    server, _state = create_server(host="127.0.0.1", port=0, data_dir=tmp, load_env=False)
+    try:
+        server, _state = create_server(host="127.0.0.1", port=0, data_dir=tmp, load_env=False)
+    except Exception:
+        if previous_token is None:
+            os.environ.pop("DOOZ_ACCESS_TOKEN", None)
+        else:
+            os.environ["DOOZ_ACCESS_TOKEN"] = previous_token
+        raise
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     time.sleep(0.3)
     port = server.server_address[1]
-    return server, f"http://127.0.0.1:{port}/", tmp
+    return server, f"http://127.0.0.1:{port}/", tmp, previous_token
 
 
 def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_hq: bool = False) -> list[dict]:
@@ -559,11 +571,14 @@ def main(argv: list[str] | None = None) -> int:
 
     server = None
     base_url = args.base_url
+    previous_access_token = None
+    restore_access_token = False
     try:
         if args.owner_hq and base_url:
             raise ValueError("--owner-hq is allowed only with the throwaway local server; omit --base-url")
         if not base_url:
-            server, base_url, _tmp = start_local_server()
+            server, base_url, _tmp, previous_access_token = start_local_server()
+            restore_access_token = True
         if backend == "playwright":
             results = capture_playwright(base_url, widths, out, owner_hq=args.owner_hq)
         else:
@@ -575,6 +590,11 @@ def main(argv: list[str] | None = None) -> int:
         if server is not None:
             server.shutdown()
             server.server_close()
+        if restore_access_token:
+            if previous_access_token is None:
+                os.environ.pop("DOOZ_ACCESS_TOKEN", None)
+            else:
+                os.environ["DOOZ_ACCESS_TOKEN"] = previous_access_token
 
 
     try:
