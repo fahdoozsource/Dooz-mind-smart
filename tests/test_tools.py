@@ -92,6 +92,13 @@ class TestTools(unittest.TestCase):
         self.assertIn("تنقية الخصوصية", result["error"])
         self.assertNotIn("must-not-escape", str(result))
 
+    def test_owner_tools_are_denied_by_default_context(self) -> None:
+        context = ToolContext()
+        self.assertEqual(context.user_role, "user")
+        result = self.registry.execute("project_review", {}, context)
+        self.assertFalse(result["ok"])
+        self.assertIn("للمالك فقط", result["error"])
+
     def test_write_permission_gating(self) -> None:
         res_denied = self.registry.execute(
             "memory_save",
