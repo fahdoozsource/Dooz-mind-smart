@@ -1950,6 +1950,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v242_builder_apk_updater_world_sources_merge_and_error_inbox(self) -> None:
         from zimil.ops.apk_updater import get_apk_update_info
         from zimil.studio.builder_studio import create_project, get_project_html
+        from zimil.studio.music_studio import draft_song, get_music_audio_path, produce_song
         from zimil.memory.knowledge_autopilot import (
             decide_pending_knowledge,
             get_source_registry_summary,
