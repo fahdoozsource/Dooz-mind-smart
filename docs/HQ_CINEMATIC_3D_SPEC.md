@@ -39,7 +39,7 @@ The owner HQ is intended to become an explorable, real-time-feeling 3D virtual h
 ## Current implementation — do not overclaim
 
 - `ui/hq.html` remains the owner-only operational dashboard. Its existing user, employee, report, training, oversight, voice, changelog, and account/session controls remain authoritative.
-- An isolated immersive stage is now integrated through `ui/hq-immersive.js` and `ui/hq-immersive.css`. It dynamically imports the pinned Three.js `0.170.0` module from jsDelivr, builds a procedural 3D office, and creates stylized procedural staff characters.
+- An isolated immersive stage is now integrated through `ui/hq-immersive.js` and `ui/hq-immersive.css`. It loads the pinned, locally bundled Three.js `0.170.0` module, builds a procedural 3D office, and creates stylized procedural staff characters.
 - Staff names and visible role/status details are sourced from the existing employee cards in the HQ DOM. The scene is a presentation layer; it does not independently prove that an agent is currently executing a real task.
 - Current character motion is procedural idle/work animation. It is **not** a complete library of walking, collaboration, presentation, or motion-capture clips, and it does not use licensed GLB human assets.
 - The current controls support pointer orbit/rotation, zoom, reset, and character selection. The accessible employee cards and dashboard controls remain available outside the canvas.
