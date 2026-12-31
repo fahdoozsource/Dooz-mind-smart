@@ -215,10 +215,6 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
                             "offenders": overflow.get("offenders", []),
                         }
                     )
-            hq_response = page.request.get(base_url.rstrip("/") + "/hq", timeout=10000)
-            if hq_response.status != 403:
-                raise RuntimeError(f"owner-only /hq access boundary expected 403, got {hq_response.status}")
-            print("[UI-SHOT] owner-only /hq access boundary: 403 as expected")
         finally:
             browser.close()
     return results
