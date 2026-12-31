@@ -56,6 +56,7 @@ public class ZimilWakeService extends Service {
     private static final String CHANNEL_ID = "zimil_wake";
     private static final String PREFS = "zimil_prefs";
     private static final String KEY_WAKE = "wake_enabled";
+    private static final String BASE_URL = "http://127.0.0.1:8080";
     private static final long TRIGGER_COOLDOWN_MS = 8000L;
     private static final long RESUME_AFTER_ACK_MS = 4500L;
 
@@ -75,10 +76,10 @@ public class ZimilWakeService extends Service {
 
     /** Record 51 (owner): NO-BUTTON autostart — the secret-word wake
      *  («بقولك يازميل») begins listening by itself whenever
-     *  the app opens, the device boots, or the bubble runs, as long as
-     *  the microphone permission is granted. Android 12+ may refuse a
-     *  background microphone foreground-service start; that attempt is
-     *  caught here and retried at the next foreground moment. */
+     *  the app opens or the user explicitly starts the bubble, as long as
+     *  microphone permission and on-device speech recognition are available.
+     *  The app must be opened again after a device reboot; background boot
+     *  broadcasts cannot reliably start a microphone foreground service. */
     public static void startFromApp(Context ctx) {
         try {
             if (ctx == null) {
@@ -307,7 +308,7 @@ public class ZimilWakeService extends Service {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                JSONObject resp = postJson("http://127.0.0.1:8080/api/wake/check",
+                JSONObject resp = postJson(BASE_URL + "/api/wake/check",
                         jsonPair("text", text));
                 if (resp == null || !resp.optBoolean("should_reply", false)) {
                     return; // silent — casual talk or no wake phrase
@@ -385,7 +386,7 @@ public class ZimilWakeService extends Service {
                     if (bytes != null && bytes.length > 0) {
                         String b64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
                         JSONObject resp = postJson(
-                                "http://127.0.0.1:8080/api/wake/verify-voice",
+                                BASE_URL + "/api/wake/verify-voice",
                                 jsonPair("audio_b64", b64));
                         if (resp != null) {
                             String verifiedDecision = resp.optString("decision", "");
@@ -464,7 +465,7 @@ public class ZimilWakeService extends Service {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                postJson("http://127.0.0.1:8080/api/bubble/action",
+                postJson(BASE_URL + "/api/bubble/action",
                         jsonPair("action", "live"));
             }
         }).start();
