@@ -23,12 +23,14 @@ class TestUiShot(unittest.TestCase):
         with self.assertRaises(ValueError):
             ui_shot.parse_widths("")
 
-    def test_phone_audit_covers_every_current_page(self) -> None:
-        ui_shot = _load_ui_shot()
-        routes = dict(ui_shot.PAGE_PATHS)
-        self.assertEqual(routes["home"], "/")
-        for page in ("hub", "analyze-me", "coaches", "logic-lab", "terms", "hq"):
-            self.assertIn(page, routes)
+    def test_phone_audit_covers_every_current_page_and_owner_hq(self) -> None:
+        source = (Path(__file__).resolve().parents[1] / "scripts" / "ui_shot.py").read_text(encoding="utf-8")
+        for route in ('("/", "home")', '("/hub", "hub")', '("/analyze-me", "analyze-me")',
+                      '("/coaches", "coaches")', '("/hq", "hq")',
+                      '("/logic-lab", "logic-lab")', '("/terms", "terms")'):
+            self.assertIn(route, source)
+        self.assertIn("--owner-hq", source)
+        self.assertIn("/api/auth/setup", source)
 
     def test_find_chrome(self) -> None:
         ui_shot = _load_ui_shot()
