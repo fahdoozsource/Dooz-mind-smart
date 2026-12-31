@@ -194,6 +194,53 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             usernames = [u["username"] for u in store.list_users()]
             self.assertIn("guest1", usernames)
 
+    def test_owner_mode_reset_is_atomic_across_auth_face_and_voice_stores(self) -> None:
+        import sqlite3
+
+        from zimil.voice.owner_biometrics import FaceProfileStore
+        from zimil.voice.voice_guard import VoiceProfileStore
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "owner-atomic.sqlite3"
+            store = AuthStore(db)
+            owner = store.setup_owner("owner", "pw-12345")
+            owner_id = str(owner["id"])
+            store.set_owner_passphrase_local("owner-phrase-123")
+            store.bind_owner_device("phone-fingerprint")
+            token = store.create_session_for_user(owner_id)
+            faces = FaceProfileStore(db)
+            faces.enroll_face(owner_id, [_frame(24), _frame(26)])
+            voices = VoiceProfileStore(db)
+            for mood in VALID_MOODS:
+                voices.enroll(_feats(), mood=mood, owner_id=owner_id)
+
+            with sqlite3.connect(str(db)) as conn:
+                conn.execute(
+                    "CREATE TRIGGER reject_voice_clear BEFORE DELETE ON voice_profiles "
+                    "BEGIN SELECT RAISE(ABORT, 'forced test failure'); END"
+                )
+                conn.commit()
+
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.reset_owner_mode_local()
+
+            # The failure must roll back every preceding delete/update.
+            self.assertTrue(store.has_owner_passphrase())
+            self.assertEqual(store.owner_device_fp(), "phone-fingerprint")
+            self.assertIsNotNone(store.get_session_user(token))
+            self.assertTrue(faces.has_face(owner_id))
+            self.assertTrue(voices.training_status(owner_id)["ready"])
+
+            with sqlite3.connect(str(db)) as conn:
+                conn.execute("DROP TRIGGER reject_voice_clear")
+                conn.commit()
+            store.reset_owner_mode_local()
+            self.assertFalse(store.has_owner_passphrase())
+            self.assertEqual(store.owner_device_fp(), "")
+            self.assertIsNone(store.get_session_user(token))
+            self.assertFalse(faces.has_face(owner_id))
+            self.assertFalse(voices.training_status(owner_id)["ready"])
+
     def test_termux_owner_recovery_keeps_account_and_revokes_sessions(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             store = AuthStore(Path(td) / "owner.sqlite3")
