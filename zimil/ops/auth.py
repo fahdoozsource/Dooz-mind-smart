@@ -908,6 +908,26 @@ class AuthStore:
                 conn.commit()
         return {"ok": True, "owner_id": owner_id, "username": str(row["username"])}
 
+    def _clear_owner_mode_state(self, conn: sqlite3.Connection, owner_id: str) -> None:
+        """Clear every owner recognition store inside the caller's transaction."""
+        candidates = {str(owner_id), "owner"}
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+        )
+        conn.execute(
+            "UPDATE owner_binding SET v = '' "
+            "WHERE k IN ('phrase_hash', 'device_fp', 'recovery_email')"
+        )
+        conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (str(owner_id),))
+        conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
+        for candidate in candidates:
+            conn.execute("DELETE FROM face_profiles WHERE owner_id = ?", (candidate,))
+            conn.execute("DELETE FROM face_embedder_refs WHERE owner_id = ?", (candidate,))
+            conn.execute("DELETE FROM biometric_challenges WHERE owner_id = ?", (candidate,))
+            conn.execute("DELETE FROM email_codes WHERE owner_id = ?", (candidate,))
+            conn.execute("DELETE FROM voice_profiles WHERE owner_id = ?", (candidate,))
+            conn.execute("DELETE FROM voice_settings WHERE owner_id = ?", (candidate,))
+
     def reset_owner_credentials_local(self, new_password: str) -> dict[str, Any]:
         """Atomically reset owner password and all owner-mode credentials locally."""
         pw_hash = hash_password(new_password)
@@ -921,7 +941,6 @@ class AuthStore:
 
         FaceProfileStore(self.db_path)
         VoiceProfileStore(self.db_path)
-        candidates = {owner_id, "owner"}
         username_key = "user:" + str(owner["username"] or "").strip().lower()
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
@@ -930,25 +949,11 @@ class AuthStore:
                     "UPDATE auth_users SET password_hash = ? WHERE id = ? AND role = 'owner'",
                     (pw_hash, owner_id),
                 )
-                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
                 conn.execute(
-                    "DELETE FROM auth_login_failures WHERE key IN (?, 'phrase:owner')",
+                    "DELETE FROM auth_login_failures WHERE key = ?",
                     (username_key,),
                 )
-                conn.execute(
-                    "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
-                )
-                conn.execute(
-                    "UPDATE owner_binding SET v = '' "
-                    "WHERE k IN ('phrase_hash', 'device_fp', 'recovery_email')"
-                )
-                for candidate in candidates:
-                    conn.execute("DELETE FROM face_profiles WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM face_embedder_refs WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM biometric_challenges WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM email_codes WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM voice_profiles WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM voice_settings WHERE owner_id = ?", (candidate,))
+                self._clear_owner_mode_state(conn, owner_id)
                 conn.commit()
         return {"ok": True, "owner_id": owner_id, "username": str(owner["username"])}
 
@@ -969,26 +974,10 @@ class AuthStore:
 
         FaceProfileStore(self.db_path)
         VoiceProfileStore(self.db_path)
-        candidates = {owner_id, "owner"}
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 conn.execute("BEGIN IMMEDIATE")
-                conn.execute(
-                    "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
-                )
-                conn.execute(
-                    "UPDATE owner_binding SET v = '' "
-                    "WHERE k IN ('phrase_hash', 'device_fp', 'recovery_email')"
-                )
-                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
-                conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
-                for candidate in candidates:
-                    conn.execute("DELETE FROM face_profiles WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM face_embedder_refs WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM biometric_challenges WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM email_codes WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM voice_profiles WHERE owner_id = ?", (candidate,))
-                    conn.execute("DELETE FROM voice_settings WHERE owner_id = ?", (candidate,))
+                self._clear_owner_mode_state(conn, owner_id)
                 conn.commit()
         return {"ok": True, "username": str(owner["username"])}
 
