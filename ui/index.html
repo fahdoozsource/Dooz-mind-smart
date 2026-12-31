@@ -619,11 +619,11 @@
           </div>
           <button class="btn-secondary" id="add-user-btn" type="button">إضافة مستخدم عادي</button>
           <details class="auth-adv-details" id="owner-edit-details">
-            <summary>تعديل اسم أو كلمة مرور المالك</summary>
+            <summary>تعديل اسم المالك (كلمة المرور من Termux)</summary>
             <div style="display:flex;flex-direction:column;gap:6px;">
               <input class="field-input" id="owner-cur-pass" type="password" placeholder="كلمة المرور الحالية (مطلوبة)" dir="ltr" autocomplete="current-password">
               <input class="field-input" id="owner-new-user" type="text" placeholder="اسم مستخدم جديد (اختياري)" dir="ltr" autocomplete="username">
-              <input class="field-input" id="owner-new-pass" type="password" placeholder="كلمة مرور جديدة (6 أحرف+، اختياري)" dir="ltr" autocomplete="new-password">
+              <p class="small-muted">لتغيير كلمة مرور المالك استخدم Termux: <span class="inline-code">dooz stop</span> ثم <span class="inline-code">dooz owner password</span>.</p>
               <button class="btn-primary" id="owner-update-btn" type="button">حفظ بيانات المالك</button>
               <div class="small-muted" id="owner-update-msg"></div>
             </div>
