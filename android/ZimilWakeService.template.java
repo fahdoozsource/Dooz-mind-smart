@@ -6,12 +6,10 @@
 // friend-talk («إنت فين يا زميلي») stays completely silent. On a real wake:
 // ZiMiL speaks an acknowledgment, posts a "live" bubble action so the UI
 // opens the live voice conversation, and launches the app.
-// Record 32h voiceprint gate: right after a wake phrase is heard, the
-// service records a short clip and asks the local server
-// (POST /api/wake/verify-voice) to compare it with the OWNER's enrolled
-// voiceprint. A stranger saying the phrase is silently ignored (decisions:
-// "owner" / other -> proceed; "not_owner" -> stay silent; "unavailable"
-// (no voiceprint enrolled yet) -> proceed).
+// Voiceprint gate: after a wake phrase is heard, the service records
+// a short clip and asks the configured ZiMiL server to compare it with
+// an enrolled voiceprint. Only "owner" or "user" decisions proceed;
+// "not_owner" and "unavailable" both fail closed.
 // The generated Capacitor project has no Kotlin plugin, so this is Java.
 package ai.zimil.app;
 
