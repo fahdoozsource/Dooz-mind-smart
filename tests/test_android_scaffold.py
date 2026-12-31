@@ -31,6 +31,7 @@ class TestAndroidBuildConfiguration(unittest.TestCase):
             patched = path.read_text(encoding="utf-8")
             self.assertIn("new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString())", patched)
             self.assertIn("requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101)", patched)
+            self.assertIn("requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5102)", patched)
             self.assertIn("ZIMIL_WAKE_PERMISSION_CALLBACK", patched)
             self.assertFalse(patch_main_activity(path))
             self.assertEqual(patched.count("ZIMIL_NATIVE_WAKE_HOOK"), 1)
