@@ -1673,50 +1673,19 @@ def handle_unified_command(
 
     mode_phrase = detect_owner_mode_phrase(s)
     if mode_phrase == "reset":
-        if channel == "telegram" and not is_owner:
+        if not is_owner:
             return {
                 "command": "owner_reset",
                 "channel": channel,
-                "reply": "إعادة تعيين وضع المالك من تيليجرام متاحة لرقم شات المالك فقط.",
-            }
-        if channel == "telegram" and is_owner:
-            from zimil.ops.auth import AuthStore
-
-            _store = AuthStore(db_path)
-            _orow = _store.get_owner()
-            _oid = str(_orow["id"]) if _orow else "owner"
-            try:
-                from zimil.voice.owner_biometrics import FaceProfileStore
-
-                _faces = FaceProfileStore(db_path)
-                _enrolled = _faces.has_face(_oid)
-            except Exception:
-                _faces, _enrolled = None, False
-            if _enrolled and _faces is not None:
-                _chal = _faces.create_challenge(_oid, "owner_reset", channel="telegram", chat_id=str(user_id))
-                return {
-                    "command": "owner_reset",
-                    "channel": channel,
-                    "action": "camera_required",
-                    "reply": (
-                        "♻️ إعادة تعيين وضع المالك: الكاميرا والصوت الأول (بيفتحوا لوحدهم في الويب)، وبعدين كود الإيميل، وبعدين تنفيذ الريست.\n"
-                        f"كود التأكيد (3 دقائق): {_chal['token']}\n"
-                        "افتح ZiMiL ← «وضع المالك» ← الصق الكود في «نسيت كل حاجة؟ إعادة تعيين حساب المالك» ← أكّد بالكاميرا والصوت ثم بكود الإيميل.\n"
-                        "(الكود سري — امسح الرسالة بعد الاستخدام.)"
-                    ),
-                }
-            return {
-                "command": "owner_reset",
-                "channel": channel,
-                "reply": "♻️ لإعادة تعيين حساب المالك اكتب: /ownerreset confirm",
+                "reply": "إعادة تعيين وضع المالك متاحة للمالك فقط؛ المالك فقط ينفّذها من Termux.",
             }
         return {
             "command": "owner_reset",
             "channel": channel,
-            "action": "open_owner_reset",
             "reply": (
-                "♻️ تمام يا المالك — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، "
-                "وبعدين كود الإيميل (لو محفوظ)، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت."
+                "🔒 إعادة تعيين وضع المالك تتم من Termux فقط بعد إيقاف السيرفر: dooz stop ثم dooz owner mode. "
+                "ولو عايز تغيّر كلمة مرور دخول المالك استخدم dooz owner password. "
+                "ولتعيين كلمة التعرف استخدم dooz owner phrase، ولإعادة ضبط الاثنين معاً استخدم dooz owner reset. حساب المالك وبياناتك ستظل محفوظة."
             ),
         }
     if mode_phrase == "off":
@@ -1924,68 +1893,27 @@ def handle_unified_command(
     if cmd == "/ownerreset":
         if not is_owner:
             return {"command": "ownerreset", "channel": channel, "reply": "الأمر متاح للمالك فقط."}
-        if "confirm" not in arg.lower() and "تأكيد" not in arg:
-            return {
-                "command": "ownerreset",
-                "channel": channel,
-                "reply": "⚠️ ده هيمسح حساب المالك بالكامل وجلساته وكلمة التعرف (حسابات المستخدمين تفضل). للتأكيد اكتب:\n/ownerreset confirm\nثم أنشئ حساباً جديداً بـ:\n/ownercreate USERNAME PASSWORD",
-            }
-        from zimil.ops.auth import AuthStore
-
-        store = AuthStore(db_path)
-        owner_row = store.get_owner()
-        owner_id = str(owner_row["id"]) if owner_row else "owner"
-        try:
-            from zimil.voice.owner_biometrics import FaceProfileStore
-
-            face_store = FaceProfileStore(db_path)
-            face_enrolled = face_store.has_face(owner_id)
-        except Exception:
-            face_store, face_enrolled = None, False
-        if face_enrolled and face_store is not None:
-            chal = face_store.create_challenge(
-                owner_id, "owner_reset", channel=channel, chat_id=str(user_id) if channel == "telegram" else ""
-            )
-            return {
-                "command": "ownerreset",
-                "channel": channel,
-                "action": "camera_required",
-                "reply_markup": _owner_webapp_markup() if channel == "telegram" else None,
-                "reply": (
-                    "📷 الريست هنا محتاج تأكيد الكاميرا+الصوت أولاً (حماية من الاحتيال).\n"
-                    f"كود التأكيد (3 دقائق): {chal['token']}\n"
-                    "اضغط زر «افتح كاميرا ZiMiL هنا» تحت أو افتح ZiMiL في الويب/التطبيق ← قول/اكتب «وضع المالك» ← أكّد بالكاميرا والصوت ← "
-                    "الصق الكود في «إعادة تعيين حساب المالك» وهيتنفّذ فوراً.\n"
-                    "(الكود ده سري — امسح الرسالة دي بعد الاستخدام.)"
-                ),
-            }
-        res = store.reset_owner_account()
-        if not res.get("ok"):
-            return {"command": "ownerreset", "channel": channel, "reply": str(res.get("error") or "تعذر المسح.")}
         return {
             "command": "ownerreset",
             "channel": channel,
-            "reply": "✅ تم مسح حساب المالك وجلساته وكلمة التعرف.\nأنشئ حساباً جديداً الآن:\n/ownercreate USERNAME PASSWORD\n(امسح رسالة البيانات من الشات بعد النجاح.)",
+            "reply": (
+                "🔒 استرداد حساب المالك أو كلمة مروره أو وضعه لم يعد متاحاً من الويب أو تيليجرام. "
+                "استخدم Termux بعد إيقاف السيرفر: dooz stop ثم أحد الأوامر:\\n"
+                "• dooz owner password — تغيير كلمة مرور دخول المالك\\n"
+                "• dooz owner phrase — تعيين أو تغيير كلمة التعرف\\n"
+                "• dooz owner mode — إعادة ضبط كلمة التعرف وبصمة الوجه والصوت\\n"
+                "• dooz owner reset — الاثنين معاً مع الاحتفاظ بحساب المالك وبياناتك."
+            ),
         }
 
     if cmd == "/ownercreate":
-        if not is_owner:
-            return {"command": "ownercreate", "channel": channel, "reply": "الأمر متاح للمالك فقط."}
-        parts = arg.split()
-        if len(parts) < 2:
-            return {"command": "ownercreate", "channel": channel, "reply": "الصيغة: /ownercreate USERNAME PASSWORD"}
-        from zimil.ops.auth import AuthStore
-        store = AuthStore(db_path)
-        if store.has_owner():
-            return {"command": "ownercreate", "channel": channel, "reply": "يوجد حساب مالك بالفعل — امسحه أولاً بـ /ownerreset confirm"}
-        try:
-            owner = store.setup_owner(parts[0], " ".join(parts[1:]))
-        except (ValueError, PermissionError) as exc:
-            return {"command": "ownercreate", "channel": channel, "reply": str(exc)}
         return {
             "command": "ownercreate",
             "channel": channel,
-            "reply": f"✅ تم إنشاء حساب المالك: {owner['username']}\nسجّل الدخول من الويب/التطبيق ثم عيّن كلمة التعرف من الإعدادات. (امسح رسالة البيانات.)",
+            "reply": (
+                "🔒 إنشاء أو استرداد حساب المالك يتم من الجهاز المحلي فقط، وليس من تيليجرام. "
+                "افتح ZiMiL على جهاز السيرفر لإعداد المالك لأول مرة. لا ترسل كلمة مرور المالك في رسالة."
+            ),
         }
 
     if cmd == "/arena":

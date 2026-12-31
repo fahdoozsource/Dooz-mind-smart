@@ -115,14 +115,6 @@ def _smtp_configured() -> bool:
     return bool((_os.environ.get("DOOZ_SMTP_USER") or "").strip() and (_os.environ.get("DOOZ_SMTP_PASS") or "").strip())
 
 
-def _owner_reset_email() -> str:
-    """Record 31: owner-account password reset codes go ONLY to the owner's
-    approved Gmail (the owner directive), configurable via ZIMIL_OWNER_EMAIL."""
-    import os as _os
-
-    return ((_os.environ.get("ZIMIL_OWNER_EMAIL") or "").strip().lower())
-
-
 def _zimil_auto_voice_mood(mood_raw: object, feats: object) -> str:
     """Record 31: no manual degree picker — classify each sample automatically."""
     m = str(mood_raw or "auto").strip().lower()
@@ -227,7 +219,7 @@ def _seed_master_knowledge(memory) -> int:
          "master-knowledge,owner-strict"),
         ("knowledge", "أخطاء واجهتنا وحلولها — سجل المشاكل الصعبة",
          "Record 32f: توثيق المشاكل التي واجهتنا وحلولها حتى لا تتكرر أبداً",
-         "1) دالة do_POST ميتة مكررة (2589 سطراً) في web_app.py — التعريف الأول لا يتنفّذ في بايثون فكانت التعديلات تضيع بصمت؛ الحل: حُذفت، وفحص F811 في CI، وقاعدة فحص التعريفات المكررة قبل تعديل أي ملف كبير. 2) انحراف رقم الإصدار (2.6.0 في الكود مقابل 2.6.11 في الواجهة)؛ الحل: توحيد 2.7.0 في كل مكان + سكرِبت bump_version بقاعدة الترحيل عند 9 + اختبار مانع للانحراف. 3) قفل دخول المالك: بريد الاسترداد من البيئة ZIMIL_OWNER_EMAIL فقط، وrestart عبر dooz restart تُفعّله. 4) لخبطة تعديلات متراكمة: علاجها قاعدة المراجعة الثلاثية ملفاً ملفاً وسطراً سطراً قبل وبعد كل تعديل.",
+         "1) دالة do_POST ميتة مكررة (2589 سطراً) في web_app.py — التعريف الأول لا يتنفّذ في بايثون فكانت التعديلات تضيع بصمت؛ الحل: حُذفت، وفحص F811 في CI، وقاعدة فحص التعريفات المكررة قبل تعديل أي ملف كبير. 2) انحراف رقم الإصدار (2.6.0 في الكود مقابل 2.6.11 في الواجهة)؛ الحل: توحيد 2.7.0 في كل مكان + سكرِبت bump_version بقاعدة الترحيل عند 9 + اختبار مانع للانحراف. 3) استرداد المالك: تغيير كلمة مرور حساب المالك ووضعه يتم محلياً من Termux فقط؛ لا توجد قناة بريدية لإعادة ضبط حساب المالك. 4) لخبطة تعديلات متراكمة: علاجها قاعدة المراجعة الثلاثية ملفاً ملفاً وسطراً سطراً قبل وبعد كل تعديل.",
          "master-knowledge,owner-strict"),
         ("knowledge", "خطة تطوير زميل والاقتراحات المعلقة",
          "Record 32f: اقتراحات المالك والمساعد وحالتها حتى لا يضيع شيء منها",
@@ -1448,15 +1440,6 @@ def make_handler(app_state: DoozAppState):
             face_needed, voice_needed, _vs = self._biometric_requirements(owner_id)
             chal = app_state.face.get_challenge(token or "")
             if not face_needed:
-                if action == "owner_reset" and app_state.auth.recovery_email():
-                    if (
-                        chal and not chal.get("expired") and not chal.get("consumed")
-                        and str(chal.get("action")) == action
-                        and str(chal.get("owner_id")) == str(owner_id)
-                        and chal.get("email_ok")
-                    ):
-                        return True, ""
-                    return False, "📧 الريست محتاج كود إيميل الاسترداد — اطلبه من خانة إعادة التعيين واكتبه."
                 return True, ""
             if not chal or chal.get("expired") or chal.get("consumed"):
                 return False, "📷 لازم تأكيد الكاميرا أولاً — الكاميرا بتفتح لوحدها، خليك قدامها ثانيتين."
@@ -1464,12 +1447,6 @@ def make_handler(app_state: DoozAppState):
                 return False, "تحدي التأكيد ده مش للعملية دي — ابدأ التأكيد من جديد."
             if not chal.get("face_ok"):
                 return False, "📷 بصمة وشك لسه مش متأكدة — أكّد بالكاميرا أولاً."
-            if action == "owner_reset":
-                if voice_needed and not chal.get("voice_ok") and not chal.get("email_ok"):
-                    return False, "🎙️ بصمة صوتك لسه مش متأكدة — جرّب تاني مع الكاميرا، أو كمّل بكود الإيميل."
-                if app_state.auth.recovery_email() and not chal.get("email_ok"):
-                    return False, "📧 باقي كود إيميل الاسترداد — اكتبه بعد الكاميرا والصوت."
-                return True, ""
             if voice_needed and not chal.get("voice_ok"):
                 return False, "🎙️ بصمة صوتك مطلوبة مع الكاميرا — قول أي حاجة بصوتك مرة واحدة."
             return True, ""
@@ -1797,7 +1774,6 @@ def make_handler(app_state: DoozAppState):
                         "voice_training_ready": bool(
                             app_state.voice.training_status(self._canonical_owner_id(actor.get("user_id") or "")).get("ready")
                         ) if actor.get("has_owner") else False,
-                        "recovery_email_set": bool(app_state.auth.recovery_email()) if actor.get("has_owner") else False,
                         "guest_mode": {
                             "active": bool(self._guest_mode_here()),
                             "allowed": (self._guest_mode_here() or {}).get("allowed") or [],
@@ -3147,8 +3123,8 @@ def make_handler(app_state: DoozAppState):
                                 _rc_role = str(_rc_user["role"] or "")  # type: ignore[index]
                             except Exception:
                                 _rc_role = ""
-                    if _rc_role == "owner" and _rc_email.strip().lower() != _owner_reset_email():
-                        self._send_json({"ok": False, "error": "استرداد كلمة مرور حساب المالك يتم فقط عبر إيميل المالك المعتمد المعرّف على السيرفر."}, 403)
+                    if _rc_role == "owner":
+                        self._send_json({"ok": False, "error": "استرداد كلمة مرور المالك يتم من Termux فقط: dooz owner password (أوقف السيرفر أولاً بـ dooz stop)."}, 403)
                         return
                 if not _smtp_configured():
                     self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
@@ -3179,6 +3155,10 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/auth/password-reset/confirm":
                 _rp_email = str(body.get("email") or "")
+                _rp_account = app_state.auth.user_by_email(_rp_email)
+                if _rp_account and str(_rp_account.get("role") or "") == "owner":
+                    self._send_json({"ok": False, "error": "استرداد كلمة مرور المالك يتم من Termux فقط: dooz owner password."}, 403)
+                    return
                 try:
                     _rp_ok = app_state.auth.reset_user_password_by_code(
                         _rp_email, str(body.get("code") or ""), str(body.get("password") or "")
@@ -3342,6 +3322,9 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/auth/biometric/challenge":
                 _action = str(body.get("action") or "owner_on")
+                if _action == "owner_reset":
+                    self._send_json({"ok": False, "error": "إعادة تعيين حساب المالك أو وضعه تتم من Termux فقط: dooz owner password أو dooz owner phrase أو dooz owner mode أو dooz owner reset."}, 403)
+                    return
                 if _action not in _BIO_VALID_ACTIONS:
                     self._send_json({"ok": False, "error": "إجراء غير معروف للتأكيد البيومتري."}, 400)
                     return
@@ -3483,77 +3466,11 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                 return
 
-            if path == "/api/auth/biometric/email/start":
-                _tok = str(body.get("token") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed") or str(_chal.get("action")) != "owner_reset":
-                    self._send_json({"ok": False, "error": "ابدأ إعادة التعيين الأول (وضع المالك ← نسيت كل حاجة) وبعدين اطلب كود الإيميل."}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                _stored_email = app_state.auth.recovery_email()
-                if not _stored_email:
-                    self._send_json({"ok": False, "error": "لسه مفيش إيميل استرداد محفوظ — احفظه من الإعدادات: «بصمة الوجه + الصوت» وبكلمة مرورك.", "camera_required": True}, 409)
-                    return
-                import os as _os
-
-                _smtp_user = (_os.environ.get("DOOZ_SMTP_USER") or "").strip()
-                _smtp_pass = (_os.environ.get("DOOZ_SMTP_PASS") or "").strip()
-                if not _smtp_user or not _smtp_pass:
-                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password).", "camera_required": True}, 503)
-                    return
-                if time.time() - app_state.face.last_email_code_at(_oid) < 60:
-                    self._send_json({"ok": False, "error": "استنى دقيقة قبل طلب كود جديد."}, 429)
-                    return
-                _code = app_state.face.create_email_code(_oid, _stored_email)
-                def _deliver_recovery() -> None:
-                    _zimil_send_smtp_email(
-                        _stored_email,
-                        "ZiMiL — كود إعادة تعيين حساب المالك",
-                        f"كود إعادة تعيين حساب المالك في ZiMiL هو: {_code}\n"
-                        "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتوش، تجاهل الرسالة (وغيّر كلمة مرور جيميلك لو حد غيرك طلبه).",
-                    )
-
-                threading.Thread(target=_deliver_recovery, daemon=True).start()
-                _mail_masked = (_stored_email[0] + "***@" + _stored_email.split("@", 1)[-1]) if "@" in _stored_email else "إيميلك"
-                self._send_json({"ok": True, "message": f"📧 الكود اتبعت على {_mail_masked} — صالح 10 دقائق."})
-                return
-
-            if path == "/api/auth/biometric/email/verify":
-                _tok = str(body.get("token") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed") or str(_chal.get("action")) != "owner_reset":
-                    self._send_json({"ok": False, "error": "ابدأ إعادة التعيين الأول وبعدين أكّد كود الإيميل."}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                if app_state.face.verify_email_code(_oid, str(body.get("code") or "")):
-                    app_state.face.mark_email(_tok)
-                    self._send_json({"ok": True, "email_ok": True, "message": "✅ الإيميل اتأكد — دوس «إعادة تعيين» وهيتنفّذ."})
-                    return
-                self._send_json({"ok": False, "error": "الكود غلط أو خلص — اكتب أحدث كود من إيميلك (3 محاولات كحد أقصى وبعدها الكود بيتلغي)."})
-                return
-
             if path == "/api/auth/owner/reset":
-                _tok = str(body.get("token") or body.get("code") or "")
-                _chal = app_state.face.get_challenge(_tok)
-                if not _chal or _chal.get("expired") or _chal.get("consumed"):
-                    self._send_json({"ok": False, "error": "التحدي خلص أو غلط — ابدأ من تيليجرام بـ /ownerreset تاني.", "camera_required": True}, 403)
-                    return
-                _oid = str(_chal.get("owner_id") or "owner")
-                _face_needed, _voice_needed, _vst = self._biometric_requirements(_oid)
-                _ok_bio, _err_bio = self._check_biometric_token(_oid, _tok, "owner_reset")
-                _telegram_bootstrap = (not _face_needed) and str(_chal.get("channel")) == "telegram"
-                if not _ok_bio or (not _face_needed and not _chal.get("email_ok") and not _telegram_bootstrap):
-                    self._send_json({
-                        "ok": False,
-                        "error": _err_bio or "لإعادة التعيين: أكّد بالكاميرا (+الصوت) أو بكود إيميل الاسترداد — أو ابدأ من تيليجرام بـ /ownerreset confirm.",
-                        "camera_required": True,
-                    }, 403)
-                    return
-                _res = app_state.auth.reset_owner_account()
-                if not _res.get("ok"):
-                    self._send_json({"ok": False, "error": str(_res.get("error") or "تعذر المسح.")}, 409)
-                    return
-                self._send_json({"ok": True, "message": "✅ تم مسح حساب المالك وكل بصماته من السيرفر. أنشئ حساباً جديداً من تيليجرام بـ /ownercreate أو من الجهاز المحلي."})
+                self._send_json({
+                    "ok": False,
+                    "error": "إعادة تعيين حساب المالك أو وضعه تتم محلياً من Termux فقط: dooz owner password أو dooz owner phrase أو dooz owner mode أو dooz owner reset.",
+                }, 403)
                 return
 
             actor = self._resolve_actor()
@@ -4030,58 +3947,19 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, **_mer})
                 return
 
-            if path == "/api/auth/owner/passphrase":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تعيين كلمة التعرف متاح للمالك فقط."}, 403)
-                    return
-                _bio_tok = str(body.get("biometric_token") or "")
-                _bio_ok, _bio_err = self._check_biometric_token(self._canonical_owner_id(uid), _bio_tok, "passphrase_set")
-                if not _bio_ok:
-                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
-                    return
-                try:
-                    app_state.auth.set_owner_passphrase_checked(
-                        uid, str(body.get("password") or ""), str(body.get("phrase") or "")
-                    )
-                except PermissionError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 403)
-                    return
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                app_state.auth.bind_owner_device(self._owner_device_fp())
-                self._consume_biometric(_bio_tok)
-                self._send_json({"ok": True, "message": "تم تعيين كلمة التعرف وربط هذا الجهاز."})
-                return
-
-            if path == "/api/auth/owner/email":
-                if not is_owner or uid == "owner" or not app_state.auth.has_owner():
-                    self._send_json({"ok": False, "error": "حفظ إيميل الاسترداد متاح لحساب المالك المسجل فقط."}, 403)
-                    return
-                try:
-                    _saved = app_state.auth.set_recovery_email_checked(
-                        uid, str(body.get("password") or ""), str(body.get("email") or "")
-                    )
-                except PermissionError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 403)
-                    return
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                self._send_json({"ok": True, "message": "اتحفظ إيميل الاسترداد على السيرفر ✓ — هيتبعت عليه كود عند إعادة التعيين فقط."})
-                return
-
             if path == "/api/auth/owner/unbind":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "فك الارتباط متاح للمالك فقط."}, 403)
-                    return
-                app_state.auth.unbind_owner_device()
-                self._send_json({"ok": True, "message": "تم فك ارتباط الجهاز — يُطلب التعرف من أي جهاز عند الدخول القادم."})
+                self._send_json({
+                    "ok": False,
+                    "error": "إعادة ضبط ربط جهاز المالك تتم من Termux فقط: أوقف السيرفر بـ dooz stop ثم نفّذ dooz owner mode.",
+                }, 403)
                 return
 
             if path == "/api/auth/owner/update":
                 if not is_owner or not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "تعديل بيانات المالك متاح لحساب المالك فقط."}, 403)
+                    return
+                if str(body.get("new_password") or ""):
+                    self._send_json({"ok": False, "error": "تغيير كلمة مرور المالك يتم من Termux فقط: dooz owner password."}, 403)
                     return
                 if uid == "owner":
                     self._send_json({"ok": False, "error": "سجّل دخولك بحساب المالك أولاً."}, 401)
@@ -4096,7 +3974,6 @@ def make_handler(app_state: DoozAppState):
                         owner_id=uid,
                         current_password=str(body.get("current_password") or ""),
                         new_username=str(body.get("new_username") or ""),
-                        new_password=str(body.get("new_password") or ""),
                         new_display_name=str(body.get("new_display_name") or ""),
                     )
                     self._consume_biometric(_bio_tok)

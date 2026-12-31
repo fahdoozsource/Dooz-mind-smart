@@ -48,6 +48,9 @@ jobs:
           fi
           echo "[OK] zimil_tree clean (0 [OTHER])."
 
+      - name: UI and design regression audit
+        run: python3 scripts/design_audit.py .
+
       - name: Unit tests (-W error::ResourceWarning)
         env:
           GEMINI_API_KEY: fake_live_key_termux_sim

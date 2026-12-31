@@ -58,11 +58,11 @@
   </header>
   <main>
     <div class="tabs">
-      <button class="tab active" data-tab="logic">🧠 المنطق والتفكير</button>
-      <button class="tab" data-tab="brief">☀️ الملخص اليومي</button>
-      <button class="tab" data-tab="ocr">🧾 قارئ الفواتير (OCR)</button>
-      <button class="tab" data-tab="ats">🎯 مقارنة CV بوظيفة</button>
-      <button class="tab" data-tab="favs">⭐ المفضلة أوفلاين</button>
+      <button type="button" class="tab active" data-tab="logic">🧠 المنطق والتفكير</button>
+      <button type="button" class="tab" data-tab="brief">☀️ الملخص اليومي</button>
+      <button type="button" class="tab" data-tab="ocr">🧾 قارئ الفواتير (OCR)</button>
+      <button type="button" class="tab" data-tab="ats">🎯 مقارنة CV بوظيفة</button>
+      <button type="button" class="tab" data-tab="favs">⭐ المفضلة أوفلاين</button>
     </div>
 
     <section id="pane-logic" class="pane">
@@ -70,7 +70,7 @@
         <h3>اسأل زميل يحلّل بعقله المنطقي</h3>
         <p class="muted">استنتاج حقيقي متعدد الخطوات من القواعد والحقائق + العقل المشترك الآمن، مع عرض خطوات التفكير والنواقص بصراحة.</p>
         <textarea id="logic-q" rows="3" placeholder="مثال: عندي موبايل فاصل ومش بيشحن بالشاحن أعمل إيه؟ أو: عندي قرار مستعجل ومحتاج أتصرف..."></textarea>
-        <button class="btn" id="btn-logic-run">حلّل واستنتج خطوة بخطوة</button>
+        <button type="button" class="btn" id="btn-logic-run">حلّل واستنتج خطوة بخطوة</button>
         <div id="logic-out" style="margin-top:12px;"></div>
       </div>
 
@@ -82,7 +82,7 @@
         </div>
         <textarea id="rule-conc" rows="2" placeholder="الاستنتاج المنطقي عند تحقق الشروط..."></textarea>
         <input id="rule-adv" placeholder="الخطوة العملية المقترحة (اختياري)" />
-        <button class="btn sec" id="btn-rule-add">فحص التعارض ثم حفظ القاعدة</button>
+        <button type="button" class="btn sec" id="btn-rule-add">فحص التعارض ثم حفظ القاعدة</button>
         <div id="rule-conflict-box" style="margin-top:8px;"></div>
       </div>
 
@@ -96,7 +96,7 @@
           <input id="edge-domain" placeholder="المجال (business / software / security / ...)" value="general" />
           <input id="edge-note" placeholder="ليه؟ (تفسير مختصر)" />
         </div>
-        <button class="btn sec" id="btn-edge-add">ربط السبب بالنتيجة</button>
+        <button type="button" class="btn sec" id="btn-edge-add">ربط السبب بالنتيجة</button>
         <div id="edge-list" style="margin-top:10px;"></div>
       </div>
 
@@ -114,7 +114,7 @@
     <section id="pane-brief" class="pane hidden">
       <div class="card">
         <h3>☀️ ملخصك اليومي في 30 ثانية</h3>
-        <button class="btn sec" id="btn-brief-refresh">تحديث الملخص</button>
+        <button type="button" class="btn sec" id="btn-brief-refresh">تحديث الملخص</button>
         <div id="brief-out" style="margin-top:10px;"></div>
       </div>
     </section>
@@ -129,7 +129,7 @@
           <option value="ara">عربي فقط</option>
           <option value="eng">إنجليزي فقط</option>
         </select>
-        <button class="btn" id="btn-ocr-run">اقرأ وحلّل الصورة</button>
+        <button type="button" class="btn" id="btn-ocr-run">اقرأ وحلّل الصورة</button>
         <div id="ocr-out" style="margin-top:12px;"></div>
       </div>
     </section>
@@ -147,7 +147,7 @@
             <textarea id="ats-cv" rows="7" placeholder="الصق خبراتك ومهاراتك هنا..."></textarea>
           </div>
         </div>
-        <button class="btn" id="btn-ats-run">احسب نسبة التطابق والكلمات الناقصة</button>
+        <button type="button" class="btn" id="btn-ats-run">احسب نسبة التطابق والكلمات الناقصة</button>
         <div id="ats-out" style="margin-top:12px;"></div>
       </div>
     </section>
@@ -160,7 +160,7 @@
           <input id="fav-tag" placeholder="وسم سريع (كود، شغل، فكرة، مرجع)" value="مرجع" />
         </div>
         <textarea id="fav-content" rows="3" placeholder="الإجابة أو الخطة أو الكود اللي عاوز ترجعله..."></textarea>
-        <button class="btn" id="btn-fav-add">حفظ في المفضلة</button>
+        <button type="button" class="btn" id="btn-fav-add">حفظ في المفضلة</button>
         <div id="fav-list" style="margin-top:12px;"></div>
       </div>
     </section>
@@ -197,7 +197,7 @@
             <div>إذن: ${esc(r.conclusion)}</div>
             ${r.advice ? `<div class="muted">← ${esc(r.advice)}</div>` : ''}
           </div>
-          ${r.is_system ? '<span class="pill">أساسية</span>' : `<button class="btn bad" onclick="delRule(${r.id})">حذف</button>`}
+          ${r.is_system ? '<span class="pill">أساسية</span>' : `<button type="button" class="btn bad" onclick="delRule(${r.id})">حذف</button>`}
         </div>
       `).join('');
     }
@@ -239,7 +239,7 @@
             <div class="muted">${esc(cf.recommendation_reason)}</div>
             ${(cf.options||[]).map(o => `<div class="muted">• ${esc(o.label)} (درجة: <strong>${o.score}</strong>) — ${esc(o.why)} ${o.choice===cf.recommended?'<span class="pill ok">الأفضل حالياً</span>':''}</div>`).join('')}
           </div>
-        `).join('') + `<button class="btn sec" onclick="submitRule(true)">احفظ الجديدة رغم الاختلاف</button>`;
+        `).join('') + `<button type="button" class="btn sec" onclick="submitRule(true)">احفظ الجديدة رغم الاختلاف</button>`;
         return;
       }
       cbox.innerHTML = '<span class="pill ok">تم الحفظ بدون تعارض ✓</span>';
@@ -336,7 +336,7 @@
       box.innerHTML = (d.items || []).length ? d.items.map(it => `
         <div class="item">
           <div><strong>${esc(it.title)}</strong> <span class="pill">${esc(it.tag)}</span><div>${esc(it.content)}</div></div>
-          <button class="btn bad" onclick="delFav(${it.id})">حذف</button>
+          <button type="button" class="btn bad" onclick="delFav(${it.id})">حذف</button>
         </div>
       `).join('') : '<p class="muted">لسه ما حفظتش حاجة في المفضلة.</p>';
     }

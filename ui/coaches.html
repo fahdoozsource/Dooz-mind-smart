@@ -225,8 +225,8 @@
             <strong>${esc(p.title)}</strong>
             <div class="row row-left">
               <span class="badge">${esc(p.invite_code)}</span>
-              <button class="btn" onclick="showPartnerQR('${esc(p.invite_code)}')">📲 رابط / QR</button>
-              <button class="btn" onclick="window.print()">🖨️ PDF</button>
+              <button type="button" class="btn" onclick="showPartnerQR('${esc(p.invite_code)}')">📲 رابط / QR</button>
+              <button type="button" class="btn" onclick="window.print()">🖨️ PDF</button>
             </div>
           </div>
           <div id="pqr-${esc(p.invite_code)}"></div>
@@ -235,7 +235,7 @@
             <div style="margin-top:6px;"><strong>السؤال:</strong> ${esc(p.next_question.question)}</div>
             <div class="row row-left" style="margin-top:6px;">
               <input id="pans-${esc(p.invite_code)}" placeholder="إجابتك..." style="flex:1;">
-              <button class="btn btn-primary" onclick="sendPartnerAns('${esc(p.invite_code)}')">إرسال</button>
+              <button type="button" class="btn btn-primary" onclick="sendPartnerAns('${esc(p.invite_code)}')">إرسال</button>
             </div>` : ''}
           <label class="muted" style="display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer;">
             <input type="checkbox" ${((p.role==='creator'?p.creator_share_raw:p.partner_share_raw)?'checked':'')} onchange="togglePartnerConsent('${esc(p.invite_code)}', this.checked)">
@@ -349,7 +349,7 @@
       el('hb-items').innerHTML = (d.habits || []).map((h) => `
         <div class="habit-item">
           <div><strong>${esc(h.label)}</strong><div class="muted">الأسبوع ده: ${h.week_count}/7 أيام</div></div>
-          <button class="btn ${h.done_today ? 'btn-live' : ''}" onclick="toggleHabit('${esc(h.id)}')">${h.done_today ? '✅ تم النهارده' : 'علّمها تم'}</button>
+          <button type="button" class="btn ${h.done_today ? 'btn-live' : ''}" onclick="toggleHabit('${esc(h.id)}')">${h.done_today ? '✅ تم النهارده' : 'علّمها تم'}</button>
         </div>`).join('');
     }
     window.toggleHabit = async (hid) => { await jpost('/api/coaches/habits/toggle', { habit_id: hid }); loadHabits(); };
@@ -371,8 +371,8 @@
           <div style="margin:4px 0;">ج: ${esc(e.answer)}</div>
           <div class="row row-left muted">
             <span>الوكيل: ${esc(e.source_agent)}</span>
-            ${e.status==='verified' ? `<button class="btn" onclick="voteShared(${e.id})">👍 مفيدة (${e.helpful_votes})</button>` : ''}
-            ${d.is_owner && e.status==='pending' ? `<button class="btn btn-live" onclick="reviewShared(${e.id},'approve')">✅ اعتماد</button><button class="btn" onclick="reviewShared(${e.id},'reject')">❌ رفض</button>` : ''}
+            ${e.status==='verified' ? `<button type="button" class="btn" onclick="voteShared(${e.id})">👍 مفيدة (${e.helpful_votes})</button>` : ''}
+            ${d.is_owner && e.status==='pending' ? `<button type="button" class="btn btn-live" onclick="reviewShared(${e.id},'approve')">✅ اعتماد</button><button type="button" class="btn" onclick="reviewShared(${e.id},'reject')">❌ رفض</button>` : ''}
           </div>
         </div>`).join('') || '<div class="muted">لا توجد نتائج مطابقة.</div>';
     }

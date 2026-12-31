@@ -1235,7 +1235,6 @@
         // the owner: the camera opens BY ITSELF — no capture button needed.
         setTimeout(() => { if (bioState.token && !bioState.busy) bioConfirmCamera(); }, 150);
       }
-      window.addEventListener('zimil:owner-reset', () => { bioStart('owner_reset'); });
       async function bioStart(action, presetToken) {
         bioState.action = action || 'owner_on';
         bioState.faceOk = false; bioState.voiceOk = false; bioState.emailOk = false;
@@ -1541,7 +1540,7 @@
         if (d.voice_ok) bioState.voiceOk = true;
         if (d.locked) {
           bioState.token = ''; bioState.faceOk = false; bioState.voiceOk = false;
-          bioStatus((d.lock_message || '⛔ اتقفل التحدي — ابدأ من جديد.') + (bioState.action === 'owner_reset' ? ' أو كمّل بكود الإيميل من خانة إعادة التعيين.' : ''));
+          bioStatus(d.lock_message || '⛔ اتقفل التحدي — ابدأ من جديد.');
           toast('⛔ محاولات صوت غلط كتير — ابدأ من جديد');
         } else if (r.ok && d.ok) {
           if (d.mode === 'enroll') {
@@ -1753,7 +1752,10 @@
           const d = await res.json();
           const provs = (d && d.providers) || {};
           const anyCfg = Object.values(provs).some((pp) => pp && pp.configured);
-          if (!anyCfg) card.style.display = '';
+          if (!anyCfg) {
+            card.style.display = '';
+            document.body.classList.add('zimil-setup-card-visible');
+          }
         } catch (_) {}
       }
       setTimeout(zimilSetupCardCheck, 1200);
@@ -1762,6 +1764,7 @@
         if (x) x.addEventListener('click', () => {
           const card = el('zimil-setup-card');
           if (card) card.style.display = 'none';
+          document.body.classList.remove('zimil-setup-card-visible');
           try { localStorage.setItem('zimil_setup_card_dismissed', '1'); } catch (_) {}
         });
         const r = el('zimil-setup-recheck');
@@ -1776,7 +1779,10 @@
             const anyCfg = Object.values(provs).some((pp) => pp && pp.configured);
             if (anyCfg) {
               if (txt) txt.textContent = '✅ المفتاح وصل — زميل جاهز يشتغل بالذكاء الحقيقي. أهلًا بيك!';
-              setTimeout(() => { if (card) card.style.display = 'none'; }, 4000);
+              setTimeout(() => {
+                if (card) card.style.display = 'none';
+                document.body.classList.remove('zimil-setup-card-visible');
+              }, 4000);
             } else if (txt) {
               txt.textContent = 'لسه مفيش مفتاح مضبوط. في Termux اكتب dooz key set GEMINI_API_KEY وحط المفتاح، وبعدين دوس الزر ده تاني.';
             }
@@ -2012,10 +2018,7 @@
             return;
           }
           if (ownerSwitch === 'reset') {
-            addMessageElement('model', '♻️ تمام يا زميل — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، وبعدين كود الإيميل، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت.');
-            openModal('modal-auth');
-            await bioStart('owner_reset');
-            const resetBtn = el('owner-reset-btn'); if (resetBtn) resetBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            addMessageElement('model', '🔒 كل بيانات اعتماد المالك تُدار من Termux فقط: أوقف السيرفر بالأمر dooz stop، ثم استخدم dooz owner password لكلمة مرور الدخول، وdooz owner phrase لكلمة التعرف، وdooz owner mode لإعادة ضبط الوجه والصوت وربط الجهاز، أو dooz owner reset لإعادة ضبط كلمة المرور والوضع معاً. حسابك وبياناتك ستظل محفوظة.');
             return;
           }
           addMessageElement('model', '🔑 تمام يا زميل — اكتب كلمة التعرف كتابةً، والكاميرا والمايك بيفتحوا مع بعض ويتأكدوا مع بعض، وهيتفعّل فوراً.');
@@ -3448,8 +3451,7 @@
           state.hasOwner = Boolean(d.has_owner);
           state.faceEnrolled = Boolean(d.biometric_face_enrolled);
           state.voiceReady = Boolean(d.voice_training_ready);
-          state.recoveryEmailSet = Boolean(d.recovery_email_set);
-          state.authMode = d.auth_mode || 'local_open';
+            state.authMode = d.auth_mode || 'local_open';
           state.isOwner = Boolean(d.is_owner);
           state.role = d.role || 'guest';
           state.currentUser = d.user || null;
@@ -3488,7 +3490,6 @@
               ? 'جهاز جديد — اكتب كلمة التعرف'
               : (d.passphrase_set ? 'كلمة التعرف معيّنة ✓' : 'كلمة التعرف غير معيّنة');
           }
-          if (el('owner-email-status') && d.recovery_email_set) el('owner-email-status').textContent = '📧 إيميل الاسترداد محفوظ على السيرفر ✓';
           state.guestMode = d.guest_mode || null;
           fillGuestSettings();
           applyGuestLock();
@@ -3596,30 +3597,6 @@
         toast('تم تفعيل حساب المالك بنجاح');
         await boot();
       };
-      el('owner-phrase-btn').onclick = async () => {
-        if (state.faceEnrolled && !(bioState.action === 'passphrase_set' && bioState.faceOk && bioState.token)) {
-          openModal('modal-auth');
-          await bioStart('passphrase_set');
-          toast('📷 أكّد بالكاميرا الأول وبعدين عيّن كلمة التعرف');
-          return;
-        }
-        if (bioState.voiceNeeded && !bioState.voiceOk) { toast('🎙️ سجّل صوتك مرة واحدة مع الكاميرا الأول'); return; }
-        const phrase = el('owner-phrase-input').value.trim();
-        const password = el('owner-phrase-pass').value;
-        const r = await apiFetch('/api/auth/owner/passphrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, phrase, biometric_token: bioState.token || '' }) });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d.ok) { toast(d.error || 'تعذر تعيين كلمة التعرف'); return; }
-        el('owner-phrase-input').value = '';
-        el('owner-phrase-pass').value = '';
-        toast('تم تعيين كلمة التعرف ✓');
-        await loadAuthStatus();
-      };
-      el('owner-unbind-btn').onclick = async () => {
-        const r = await apiFetch('/api/auth/owner/unbind', { method: 'POST' });
-        const d = await r.json().catch(() => ({}));
-        toast((d && d.message) || 'تم فك ارتباط الجهاز');
-        await loadAuthStatus();
-      };
       el('auth-phrase-btn').onclick = async () => {
         const phrase = el('auth-phrase-input').value.trim();
         const r = await fetch('/api/auth/owner/phrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phrase, biometric_token: bioState.token || '' }) });
@@ -3659,64 +3636,12 @@
         await bioStart('voice_train');
         toast(state.faceEnrolled ? '📷 أكّد بالكاميرا وبعدين كمّل درجات صوتك' : '📷 سجّل بصمة وشك الأول');
       };
-      if (el('owner-reset-btn')) el('owner-reset-btn').onclick = async () => {
-        const codeEl = el('owner-reset-code');
-        const code = codeEl ? codeEl.value.trim() : '';
-        if (bioState.action !== 'owner_reset' || (code && bioState.token !== code) || (!code && !bioState.token)) {
-          await bioStart('owner_reset', code || undefined);
-          toast('📷 أكّد بالكاميرا الأول وبعدين دوس إعادة التعيين تاني');
-          return;
-        }
-        if (bioState.faceEnrolled && !bioState.faceOk && !bioState.emailOk) { toast('📷 أكّد بالكاميرا أو بكود الإيميل الأول'); return; }
-        if (bioState.voiceNeeded && !bioState.voiceOk && !bioState.emailOk) { toast('🎙️ سجّل صوتك مرة واحدة كمان'); return; }
-        const r = await fetch('/api/auth/owner/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token }) });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d.ok) { toast(d.error || 'تعذر إعادة التعيين'); return; }
-        bioState.token = ''; bioState.faceOk = false; bioState.voiceOk = false; bioState.emailOk = false; bioStopCamera();
-        toast('✅ اتمسح حساب المالك وبصماته من السيرفر — أنشئ حساباً جديداً من تيليجرام /ownercreate');
-        closeAll();
-        await boot();
-      };
       if (el('guest-save-btn')) el('guest-save-btn').onclick = async () => {
         const isActive = Boolean(state.guestMode && state.guestMode.active);
         await startGuestToggleFlow(!isActive, guestAllowedFromBoxes());
       };
       if (el('guest-unlock-btn')) el('guest-unlock-btn').onclick = async () => {
         await startGuestToggleFlow(false, (state.guestMode && state.guestMode.allowed) || []);
-      };
-      if (el('owner-email-save-btn')) el('owner-email-save-btn').onclick = async () => {
-        const email = (el('owner-recovery-email-input')?.value || '').trim();
-        const password = el('owner-phrase-pass') ? el('owner-phrase-pass').value : '';
-        const stEl = el('owner-email-status');
-        if (!email) { if (stEl) stEl.textContent = 'اكتب الإيميل الأول.'; return; }
-        if (!password) { if (stEl) stEl.textContent = 'اكتب كلمة مرورك الحالية في حقل «كلمة مرور المالك (للتأكيد)» فوق الأول.'; return; }
-        const r = await apiFetch('/api/auth/owner/email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
-        const d = await r.json().catch(() => ({}));
-        if (r.ok && d.ok) {
-          state.recoveryEmailSet = true;
-          if (stEl) stEl.textContent = 'اتحفظ إيميل الاسترداد على السيرفر ✓';
-          toast('📧 اتحفظ إيميل الاسترداد');
-          const pp = el('owner-phrase-pass'); if (pp) pp.value = '';
-        } else if (stEl) stEl.textContent = d.error || 'تعذر الحفظ';
-      };
-      if (el('owner-email-start-btn')) el('owner-email-start-btn').onclick = async () => {
-        if (bioState.action !== 'owner_reset' || !bioState.token) await bioStart('owner_reset');
-        if (!bioState.token) return;
-        const r = await fetch('/api/auth/biometric/email/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token }) });
-        const d = await r.json().catch(() => ({}));
-        bioStatus(d.message || d.error || 'تعذر إرسال الكود');
-        if (r.ok && d.ok) toast('📧 الكود اتبعت على إيميلك');
-      };
-      if (el('owner-email-verify-btn')) el('owner-email-verify-btn').onclick = async () => {
-        const code = (el('owner-email-code')?.value || '').trim();
-        if (!bioState.token) { toast('ابدأ إعادة التعيين الأول'); return; }
-        const r = await fetch('/api/auth/biometric/email/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bioState.token, code }) });
-        const d = await r.json().catch(() => ({}));
-        if (r.ok && d.ok) {
-          bioState.emailOk = true;
-          bioStatus('✅ الإيميل اتأكد — دوس «إعادة تعيين» وهيتنفّذ.');
-          toast('✅ اتأكد الإيميل');
-        } else bioStatus(d.error || 'الكود غلط');
       };
       el('open-login-btn').onclick = () => openModal('modal-auth');
       el('logout-btn').onclick = async () => {
@@ -3992,10 +3917,9 @@ ${url}`;
         el('owner-update-btn').onclick = async () => {
           const curPass = el('owner-cur-pass').value;
           const newUser = el('owner-new-user').value.trim();
-          const newPass = el('owner-new-pass').value;
           const msgEl = el('owner-update-msg');
           if (!curPass) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب كلمة المرور الحالية أولاً.'; return; }
-          if (!newUser && !newPass) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب اسماً جديداً أو كلمة مرور جديدة.'; return; }
+          if (!newUser) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب اسم المستخدم الجديد.'; return; }
           if (state.faceEnrolled && !(bioState.action === 'owner_update' && bioState.faceOk && bioState.token)) {
             msgEl.style.color = 'var(--danger)';
             msgEl.textContent = '📷 لازم تأكيد الكاميرا الأول — افتح نافذة الدخول من زر «بصمة الوجه + الصوت» وأكّد.';
@@ -4007,13 +3931,12 @@ ${url}`;
           const r = await apiFetch('/api/auth/owner/update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ current_password: curPass, new_username: newUser, new_password: newPass, biometric_token: bioState.token || '' }),
+            body: JSON.stringify({ current_password: curPass, new_username: newUser, biometric_token: bioState.token || '' }),
           });
           const d = await r.json().catch(() => ({}));
           if (r.ok && d.ok) {
             el('owner-cur-pass').value = '';
             el('owner-new-user').value = '';
-            el('owner-new-pass').value = '';
             msgEl.style.color = 'var(--accent)';
             msgEl.textContent = 'تم تحديث بيانات المالك بنجاح ✓ (' + (d.user?.username || '') + ')';
             toast('تم تحديث بيانات المالك');
@@ -4163,29 +4086,37 @@ ${url}`;
 
       // Auth login (supports owner/user account OR legacy DOOZ_ACCESS_TOKEN)
       el('auth-submit-btn').onclick = async () => {
+        const submitBtn = el('auth-submit-btn');
         const username = el('auth-user-input').value.trim();
         const password = el('auth-pass-input').value;
         const token = el('auth-token-input').value.trim();
         const payload = username ? { username, password } : { token };
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok !== false) {
-          el('auth-err').textContent = '';
-          el('auth-pass-input').value = '';
-          el('auth-token-input').value = '';
-          closeAll();
-          await boot();
-        } else if (data.needs_verification) {
-          el('auth-err').textContent = '';
-          state.regEmail = data.email || username;
-          showRegisterStep2(state.regEmail);
-          toast('📧 حسابك لسّه محتاج تأكيد الإيميل بالكود — اكتبه هنا وهتدخل تلقائياً');
-        } else {
-          el('auth-err').textContent = data.error || 'بيانات الدخول غير صحيحة';
+        submitBtn.disabled = true;
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok !== false) {
+            el('auth-err').textContent = '';
+            el('auth-pass-input').value = '';
+            el('auth-token-input').value = '';
+            closeAll();
+            await boot();
+          } else if (data.needs_verification) {
+            el('auth-err').textContent = '';
+            state.regEmail = data.email || username;
+            showRegisterStep2(state.regEmail);
+            toast('📧 حسابك لسّه محتاج تأكيد الإيميل بالكود — اكتبه هنا وهتدخل تلقائياً');
+          } else {
+            el('auth-err').textContent = data.error || 'بيانات الدخول غير صحيحة';
+          }
+        } catch (_) {
+          el('auth-err').textContent = 'تعذر الاتصال بالسيرفر — تأكد من الاتصال وحاول مرة تانية.';
+        } finally {
+          submitBtn.disabled = false;
         }
       };
 

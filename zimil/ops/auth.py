@@ -81,19 +81,28 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    """Verify a password against a stored PBKDF2 hash using constant-time comparison."""
+    """Verify a bounded PBKDF2 hash; reject malformed or attacker-sized parameters."""
     try:
         scheme, rounds_s, salt_b64, dk_b64 = (stored_hash or "").split("$", 3)
         if scheme != "pbkdf2_sha256":
             return False
         rounds = int(rounds_s)
-        salt = base64.b64decode(salt_b64.encode("ascii"))
-        expected = base64.b64decode(dk_b64.encode("ascii"))
+        # Current hashes use 200k rounds. Keep a generous migration range while
+        # preventing corrupted DB values from causing unbounded CPU work.
+        if not 100_000 <= rounds <= 2_000_000:
+            return False
+        salt = base64.b64decode(salt_b64.encode("ascii"), validate=True)
+        expected = base64.b64decode(dk_b64.encode("ascii"), validate=True)
+        if len(salt) != 16 or len(expected) != hashlib.sha256().digest_size:
+            return False
     except Exception as exc:
         import logging
         logging.getLogger(__name__).debug("verify_password: malformed stored hash (%s)", type(exc).__name__)
         return False
-    actual = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"), salt, rounds)
+    try:
+        actual = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"), salt, rounds)
+    except (TypeError, ValueError, OverflowError):
+        return False
     return hmac.compare_digest(actual, expected)
 
 
@@ -283,10 +292,13 @@ class AuthStore:
         owner_id: str,
         current_password: str,
         new_username: str = "",
-        new_password: str = "",
         new_display_name: str = "",
     ) -> dict[str, Any]:
-        """Update the owner account credentials after verifying the current password."""
+        """Update the owner profile after verifying the current password.
+
+        Owner password changes are intentionally handled only by the local
+        Termux recovery command, never by this profile-update method.
+        """
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 row = conn.execute(
@@ -306,17 +318,14 @@ class AuthStore:
                     ).fetchone()
                     if clash:
                         raise ValueError("اسم المستخدم هذا مستخدم لحساب آخر بالفعل.")
-                pw_hash = row["password_hash"]
-                if new_password:
-                    pw_hash = hash_password(new_password)
                 disp = row["display_name"]
                 if (new_display_name or "").strip():
                     disp = new_display_name.strip()[:60]
                 elif (new_username or "").strip() and row["display_name"] == row["username"]:
                     disp = uname
                 conn.execute(
-                    "UPDATE auth_users SET username = ?, display_name = ?, password_hash = ? WHERE id = ?",
-                    (uname, disp, pw_hash, owner_id),
+                    "UPDATE auth_users SET username = ?, display_name = ? WHERE id = ?",
+                    (uname, disp, owner_id),
                 )
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
                 conn.commit()
@@ -384,8 +393,9 @@ class AuthStore:
         """Register a regular account from the email itself (the owner: «المستخدم
         نفسه يكتب إيميله» — the owner does not create accounts one by one).
         The email becomes the username; the account starts UNverified until
-        the emailed code is confirmed (or forever if SMTP is not configured —
-        login by email+password still works then, password reset does not).
+        the emailed code is confirmed. Login and password reset are blocked
+        until the address is verified; without configured SMTP, the account
+        remains pending until an administrator or supported flow verifies it.
         """
         addr = self._normalize_email(email)
         if not addr:
@@ -624,18 +634,33 @@ class AuthStore:
         return self.user_by_email(addr)
 
     def reset_user_password_by_code(self, email: str, code: str, new_password: str) -> bool:
-        """Password reset proven by the emailed code (also marks the email
-        verified — receiving the code proves ownership of the inbox)."""
+        """Reset a regular user's password by email code; owner is Termux-only."""
         addr = (email or "").strip().lower()
+        if not addr:
+            return False
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, role FROM auth_users WHERE email = ?", (addr,)
+                ).fetchone()
+                if not row or str(row["role"] or "") != "user":
+                    return False
         pw_hash = hash_password(new_password)
         if not self.verify_email_code(addr, code, "reset"):
             return False
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 cur = conn.execute(
-                    "UPDATE auth_users SET password_hash = ?, email_verified = 1 WHERE email = ?",
+                    "UPDATE auth_users SET password_hash = ?, email_verified = 1 WHERE email = ? AND role = 'user'",
                     (pw_hash, addr),
                 )
+                if cur.rowcount > 0:
+                    # A password reset is a credential-compromise recovery event:
+                    # invalidate every existing device/session before returning.
+                    conn.execute(
+                        "DELETE FROM auth_sessions WHERE user_id = (SELECT id FROM auth_users WHERE email = ?)",
+                        (addr,),
+                    )
                 conn.commit()
                 return cur.rowcount > 0
 
@@ -801,57 +826,28 @@ class AuthStore:
     def has_owner_passphrase(self) -> bool:
         return bool(self._binding_get("phrase_hash"))
 
-    def set_owner_passphrase(self, phrase: str) -> bool:
+    def _set_owner_passphrase(self, phrase: str) -> bool:
         p = _normalize_passphrase(phrase)
         if len(p) < 6:
             return False
         self._binding_set("phrase_hash", hash_password(p))
         return True
 
-    def set_owner_passphrase_checked(self, owner_id: str, current_password: str, phrase: str) -> dict[str, Any]:
-        """Set the recognition phrase after verifying the owner's current password."""
-        with _AUTH_LOCK:
-            row = None
-            with contextlib.closing(_connect(self.db_path)) as conn:
-                row = conn.execute(
-                    "SELECT id, password_hash FROM auth_users WHERE id = ? AND role = 'owner'",
-                    (owner_id,),
-                ).fetchone()
-            if not row:
-                raise PermissionError("حساب المالك غير موجود.")
-            if not verify_password(str(current_password or ""), row["password_hash"]):
-                raise PermissionError("كلمة المرور الحالية غير صحيحة.")
+    def set_owner_passphrase_local(self, phrase: str) -> dict[str, Any]:
+        """Set the owner's recognition phrase from the trusted local Termux console."""
         p = _normalize_passphrase(phrase)
         if len(p) < 6:
             raise ValueError("كلمة التعرف قصيرة جداً — ٦ أحرف على الأقل.")
-        self._binding_set("phrase_hash", hash_password(p))
-        return {"ok": True}
-
-    def set_recovery_email_checked(self, owner_id: str, current_password: str, email: str) -> dict[str, Any]:
-        """Store the owner's recovery Gmail after verifying the current password.
-
-        Used ONLY as a reset channel (a short-lived code is mailed there); the
-        address itself lives in the server-side owner_binding table, never on devices.
-        """
-        import re as _re
-
-        addr = str(email or "").strip().lower()
-        if not _re.match(r"^[^@\s]{3,}@[^@\s]{3,}\.[^@\s]{2,}$", addr):
-            raise ValueError("صيغة الإيميل غير صحيحة.")
+        owner = self.get_owner()
+        if not owner:
+            raise LookupError("لا يوجد حساب مالك لإعداد كلمة التعرف.")
+        self._set_owner_passphrase(p)
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
-                row = conn.execute(
-                    "SELECT password_hash FROM auth_users WHERE id = ? AND role = 'owner'", (owner_id,)
-                ).fetchone()
-            if not row:
-                raise PermissionError("حساب المالك غير موجود.")
-            if not verify_password(str(current_password or ""), row["password_hash"]):
-                raise PermissionError("كلمة المرور الحالية غير صحيحة.")
-        self._binding_set("recovery_email", addr)
-        return {"ok": True, "email": addr}
-
-    def recovery_email(self) -> str:
-        return self._binding_get("recovery_email").strip().lower()
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (str(owner["id"]),))
+                conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
+                conn.commit()
+        return {"ok": True, "username": str(owner["username"])}
 
     def verify_owner_passphrase(self, phrase: str) -> bool:
         stored = self._binding_get("phrase_hash")
@@ -877,35 +873,54 @@ class AuthStore:
                 ).fetchone()
         return dict(row) if row else None
 
-    def reset_owner_account(self) -> dict[str, Any]:
-        """Wipe the owner account + its sessions + device/passphrase bindings (regular users kept).
+    def reset_owner_password_local(self, new_password: str) -> dict[str, Any]:
+        """Reset the owner's password from the trusted local Termux console.
 
-        Biometric references (face vectors, voice samples, open challenges) are
-        wiped too — everything owner-related lives only on this server and dies
-        with the account; a fresh owner starts with a clean biometric slate.
+        Local OS access is the recovery factor; no password or reset token is
+        accepted over the web/Telegram API. All existing sessions are revoked.
         """
+        pw_hash = hash_password(new_password)
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
-                row = conn.execute("SELECT id FROM auth_users WHERE role = 'owner' LIMIT 1").fetchone()
+                row = conn.execute(
+                    "SELECT id, username FROM auth_users WHERE role = 'owner' LIMIT 1"
+                ).fetchone()
                 if not row:
-                    return {"ok": False, "error": "لا يوجد حساب مالك لمسحه."}
+                    raise LookupError("لا يوجد حساب مالك — أنشئه أول مرة من الجهاز المحلي.")
                 owner_id = str(row["id"])
-                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (row["id"],))
-                conn.execute("DELETE FROM auth_users WHERE id = ?", (row["id"],))
-                conn.execute("CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
-                conn.execute("DELETE FROM owner_binding")
+                conn.execute(
+                    "UPDATE auth_users SET password_hash = ? WHERE id = ? AND role = 'owner'",
+                    (pw_hash, owner_id),
+                )
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
+                conn.execute(
+                    "DELETE FROM auth_login_failures WHERE key = ?",
+                    ("user:" + str(row["username"] or "").strip().lower(),),
+                )
                 conn.commit()
-        for _oid in {owner_id, "owner"}:
-            try:
-                from zimil.voice.owner_biometrics import FaceProfileStore
+        return {"ok": True, "owner_id": owner_id, "username": str(row["username"])}
 
-                FaceProfileStore(self.db_path).wipe_owner(_oid)
-            except Exception:
-                pass
-            try:
-                from zimil.voice.voice_guard import VoiceProfileStore
+    def reset_owner_mode_local(self) -> dict[str, Any]:
+        """Clear owner recognition/device biometrics while preserving the account."""
+        owner = self.get_owner()
+        if not owner:
+            raise LookupError("لا يوجد حساب مالك لإعادة ضبط وضعه.")
+        owner_id = str(owner["id"])
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+                )
+                conn.execute(
+                    "UPDATE owner_binding SET v = '' WHERE k IN ('phrase_hash', 'device_fp', 'recovery_email')"
+                )
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
+                conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
+                conn.commit()
+        from zimil.voice.owner_biometrics import FaceProfileStore
+        from zimil.voice.voice_guard import VoiceProfileStore
 
-                VoiceProfileStore(self.db_path).clear_owner(_oid)
-            except Exception:
-                pass
-        return {"ok": True}
+        for candidate in {owner_id, "owner"}:
+            FaceProfileStore(self.db_path).wipe_owner(candidate)
+            VoiceProfileStore(self.db_path).clear_owner(candidate)
+        return {"ok": True, "username": str(owner["username"])}

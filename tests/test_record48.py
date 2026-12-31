@@ -37,11 +37,17 @@ class TestRulesChat48(unittest.TestCase):
 
         self._td = tempfile.TemporaryDirectory()
         self.db = Path(self._td.name) / "m.sqlite3"
+        from zimil.ops import selfedit_unlock as _seu
+
+        self._seu = _seu
+        self._old_pw_file = _seu._PW_FILE
+        _seu._PW_FILE = Path(self._td.name) / "selfedit-password-not-configured.json"
         self.store = RulesStore(self.db)
         self.store.create("الوكيل يروح مكتب زميله يطلب مساعدة",
                           title="زيارات الوكلاء", audience="owner")
 
     def tearDown(self):
+        self._seu._PW_FILE = self._old_pw_file
         self._td.cleanup()
 
     def test_query_edit_delete_from_chat(self):

@@ -148,8 +148,21 @@ case "$CMD" in
     bash scripts/stop.sh
     echo "[OK] Stopped Zimil server, tg-poll, cloudflared tunnel, watchdog & released wake-lock."
     ;;
-  rest|reset)
-    python3 scripts/owner_reset_cli.py "${2:-}" "${3:-}"
+  rest)
+    if [ "${2:-}" = "edit" ] && [ "${3:-}" = "chat" ]; then
+      python3 -m zimil.ops.selfedit_unlock
+    else
+      echo "[ERR] For owner recovery use: dooz owner password | phrase | mode | reset"
+      echo "[TIP] For text self-edit password use: dooz rest edit chat"
+      exit 1
+    fi
+    ;;
+  reset)
+    python3 scripts/owner_reset_cli.py reset
+    ;;
+  owner)
+    shift || true
+    python3 scripts/owner_reset_cli.py "$@"
     ;;
   eco)
     mkdir -p data
@@ -366,6 +379,10 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz panel        Start server and open the Arabic RTL web panel in Android browser
   dooz map          Show color-coded grouped map of Zimil project files
   dooz key          Quick safe .env key manager (set/gen/list/check - hidden input)
+  dooz owner password  Reset owner login password locally (hidden input; old sessions revoked)
+  dooz owner mode      Reset owner phrase/face/voice/device binding, keep account and password
+  dooz owner phrase    Set/change owner recognition phrase locally (hidden input)
+  dooz owner reset     Reset owner password + mode, keep owner account and all user data
   dooz mcp          Run Zimil stdio MCP server (for VS Code / Cursor)
   dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
@@ -409,19 +426,6 @@ EOF
     ;;
   fix)
     python3 scripts/selfcheck.py --fix
-    ;;
-  rest)
-    # Record 58 (owner): reset the TEXT self-edit password — easy form:
-    #   dooz rest edit chat
-    # Prints a 6-digit code on THIS Termux screen only (stored hashed);
-    # finish in HQ «أنا وزميل» with code + new password. Email/SMS paths
-    # also exist when configured in .env. Never Telegram.
-    if [ "${2:-}" = "edit" ] && [ "${3:-}" = "chat" ]; then
-      python3 -m zimil.ops.selfedit_unlock
-    else
-      echo "[ERR] Usage: dooz rest edit chat"
-      exit 1
-    fi
     ;;
   *)
     python3 -c "import sys, config; from zimil.ops.termux_helper import log_termux_error; log_termux_error(config.DB_PATH, 'zimil ' + sys.argv[1], 'Unknown command: ' + sys.argv[1])" "$CMD" >/dev/null 2>&1 || true

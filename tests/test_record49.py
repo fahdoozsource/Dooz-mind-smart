@@ -162,11 +162,18 @@ class TestAudienceByChat49(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "r.sqlite3"
             store = RulesStore(db_path=db)
-            row = store.create("نص قاعدة تجريبية للاختبار", title="قاعدة تجربة النماذج الذكية",
-                               category="اختبار", audience="all", source="test")
-            r = handle_unified_command(
-                "خلي القاعدة قاعدة تجربة النماذج الذكية تبقى للمستخدمين بس",
-                db_path=db, channel="test", is_owner=True)
+            from zimil.ops import selfedit_unlock as _seu
+
+            old_pw_file = _seu._PW_FILE
+            _seu._PW_FILE = Path(td) / "selfedit-password-not-configured.json"
+            try:
+                row = store.create("نص قاعدة تجريبية للاختبار", title="قاعدة تجربة النماذج الذكية",
+                                   category="اختبار", audience="all", source="test")
+                r = handle_unified_command(
+                    "خلي القاعدة قاعدة تجربة النماذج الذكية تبقى للمستخدمين بس",
+                    db_path=db, channel="test", is_owner=True)
+            finally:
+                _seu._PW_FILE = old_pw_file
             self.assertEqual(r.get("audience"), "users")
             self.assertEqual(r.get("action"), "audience_updated")
             self.assertIn("قاعدة تجريبية للاختبار",

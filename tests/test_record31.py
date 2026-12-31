@@ -4,7 +4,6 @@ tool lifecycle catalog. Fast sqlite/unit level only."""
 
 from __future__ import annotations
 
-import sqlite3
 import sys
 import tempfile
 import unittest
@@ -13,86 +12,78 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
-def _seed_auth_db(path: Path) -> None:
-    conn = sqlite3.connect(str(path))
-    conn.executescript(
-        """
-        CREATE TABLE auth_users (id TEXT PRIMARY KEY, username TEXT, email TEXT, role TEXT);
-        CREATE TABLE auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT);
-        CREATE TABLE auth_email_codes (email TEXT, code_hash TEXT);
-        CREATE TABLE auth_login_failures (key TEXT PRIMARY KEY, count INTEGER);
-        CREATE TABLE auth_bio_cooldowns (user_id TEXT);
-        CREATE TABLE owner_binding (k TEXT, v TEXT);
-        CREATE TABLE face_profiles (id INTEGER PRIMARY KEY, user_id TEXT);
-        CREATE TABLE biometric_challenges (id INTEGER PRIMARY KEY, user_id TEXT);
-        CREATE TABLE face_embedder_refs (id INTEGER PRIMARY KEY, user_id TEXT);
-        CREATE TABLE email_codes (email TEXT);
-        CREATE TABLE voice_profiles (id INTEGER PRIMARY KEY, owner_id TEXT);
-        CREATE TABLE lessons (id INTEGER PRIMARY KEY, body TEXT);
-        CREATE TABLE chats (id INTEGER PRIMARY KEY, body TEXT);
-        """
-    )
-    conn.execute(
-        "INSERT INTO auth_users VALUES ('u1','fahdooooz','owner@example.com','owner')"
-    )
-    conn.execute("INSERT INTO auth_sessions VALUES ('t1','u1')")
-    conn.execute("INSERT INTO auth_email_codes VALUES ('owner@example.com','h')")
-    conn.execute("INSERT INTO auth_login_failures VALUES ('u1', 3)")
-    conn.execute("INSERT INTO owner_binding VALUES ('device','u1')")
-    conn.execute("INSERT INTO face_profiles (user_id) VALUES ('u1')")
-    conn.execute("INSERT INTO biometric_challenges (user_id) VALUES ('u1')")
-    conn.execute("INSERT INTO voice_profiles (owner_id) VALUES ('u1')")
-    conn.execute("INSERT INTO lessons (body) VALUES ('درس مهم')")
-    conn.execute("INSERT INTO chats (body) VALUES ('محادثة مهمة')")
-    conn.commit()
-    conn.close()
-
-
 class TestOwnerResetCli(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = Path(self.tmp.name) / "mind.sqlite3"
-        _seed_auth_db(self.db)
+        from zimil.ops.auth import AuthStore
+
+        self.store = AuthStore(self.db)
+        self.owner = self.store.setup_owner("fahdoooz", "old-owner-pass-123")
+        self.store.bind_owner_device("phone-fp")
+        self.store.set_owner_passphrase_local("owner-phrase-123")
+        self.old_session = self.store.create_session_for_user(self.owner["id"])
+        self.store.create_user("member1", "member-pass-123")
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _count(self, table: str) -> int:
-        conn = sqlite3.connect(str(self.db))
-        try:
-            return int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
-        finally:
-            conn.close()
+    def test_password_reset_keeps_owner_and_revokes_sessions(self):
+        from scripts.owner_reset_cli import reset_owner_password
 
-    def test_account_only_wipe_keeps_biometrics_and_lessons(self):
-        from scripts.owner_reset_cli import wipe_account
+        result = reset_owner_password(self.db, "new-owner-pass-456")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["username"], "fahdoooz")
+        self.assertTrue(self.store.has_owner())
+        self.assertIsNone(self.store.get_session_user(self.old_session))
+        self.assertIsNone(self.store.authenticate("fahdoooz", "old-owner-pass-123"))
+        self.assertIsNotNone(self.store.authenticate("fahdoooz", "new-owner-pass-456"))
+        self.assertEqual(len(self.store.list_users()), 2)
 
-        s = wipe_account(self.db, "fahdooooz", full_owner=False)
-        self.assertTrue(s["account_deleted"])
-        self.assertEqual(self._count("auth_users"), 0)
-        self.assertEqual(self._count("auth_sessions"), 0)
-        self.assertEqual(self._count("auth_email_codes"), 0)
-        self.assertEqual(self._count("face_profiles"), 1)
-        self.assertEqual(self._count("lessons"), 1)
-        self.assertEqual(self._count("chats"), 1)
+    def test_phrase_change_is_local_and_revokes_sessions(self):
+        from scripts.owner_reset_cli import set_owner_phrase
 
-    def test_full_owner_wipe_clears_binding_and_biometrics(self):
-        from scripts.owner_reset_cli import wipe_account
+        result = set_owner_phrase(self.db, "new-owner-phrase-456")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["username"], "fahdoooz")
+        self.assertTrue(self.store.verify_owner_passphrase("new-owner-phrase-456"))
+        self.assertFalse(self.store.verify_owner_passphrase("owner-phrase-123"))
+        self.assertIsNone(self.store.get_session_user(self.old_session))
 
-        s = wipe_account(self.db, "owner@example.com", full_owner=True)
-        self.assertTrue(s["account_deleted"])
-        self.assertEqual(self._count("owner_binding"), 0)
-        self.assertEqual(self._count("face_profiles"), 0)
-        self.assertEqual(self._count("biometric_challenges"), 0)
-        self.assertEqual(self._count("voice_profiles"), 0)
-        self.assertEqual(self._count("lessons"), 1)
-        self.assertEqual(self._count("chats"), 1)
+    def test_mode_reset_keeps_password_and_owner_account(self):
+        from scripts.owner_reset_cli import reset_owner_mode
 
-    def test_unknown_user_raises(self):
-        from scripts.owner_reset_cli import wipe_account
+        result = reset_owner_mode(self.db)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["username"], "fahdoooz")
+        self.assertTrue(self.store.has_owner())
+        self.assertFalse(self.store.has_owner_passphrase())
+        self.assertEqual(self.store.owner_device_fp(), "")
+        self.assertIsNotNone(self.store.authenticate("fahdoooz", "old-owner-pass-123"))
+        self.assertEqual(len(self.store.list_users()), 2)
 
+    def test_unknown_owner_raises(self):
+        from scripts.owner_reset_cli import reset_owner_password
+
+        empty_db = Path(self.tmp.name) / "empty.sqlite3"
         with self.assertRaises(LookupError):
-            wipe_account(self.db, "nobody", full_owner=True)
+            reset_owner_password(empty_db, "new-owner-pass-456")
+
+    def test_server_stop_guard_falls_back_to_proc_and_fails_closed(self):
+        from unittest import mock
+
+        from scripts.owner_reset_cli import _server_running
+
+        proc = Path(self.tmp.name) / "proc"
+        process = proc / "1234"
+        process.mkdir(parents=True)
+        cmdline = process / "cmdline"
+        cmdline.write_bytes(b"python3\x00web_app.py\x00")
+        with mock.patch("scripts.owner_reset_cli.shutil.which", return_value=None):
+            self.assertTrue(_server_running(proc_root=proc))
+            cmdline.write_bytes(b"python3\x00other.py\x00")
+            self.assertFalse(_server_running(proc_root=proc))
+            self.assertTrue(_server_running(proc_root=proc / "unavailable"))
 
 
 class TestEmailCodeIntegrity(unittest.TestCase):
@@ -101,12 +92,13 @@ class TestEmailCodeIntegrity(unittest.TestCase):
         self.assertNotIn("unverified_no_smtp", src)
         self.assertIn("لن يتم أي تسجيل دخول قبل تأكيد الإيميل", src)
 
-    def test_unverified_login_gate_and_owner_reset_email(self):
+    def test_unverified_login_gate_and_termux_owner_recovery(self):
         auth_src = Path("zimil/ops/auth.py").read_text(encoding="utf-8")
         self.assertIn("EMAIL_UNVERIFIED", auth_src)
         web_src = Path("web_app.py").read_text(encoding="utf-8")
-        self.assertIn("_owner_reset_email", web_src)
-        self.assertIn("ZIMIL_OWNER_EMAIL", web_src)
+        self.assertNotIn("_owner_reset_email", web_src)
+        self.assertNotIn("ZIMIL_OWNER_EMAIL", web_src)
+        self.assertIn("Termux فقط", web_src)
         self.assertNotIn("fahdfarouk94@gmail.com", web_src)
 
 
