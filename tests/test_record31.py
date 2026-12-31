@@ -52,47 +52,48 @@ class TestOwnerResetCli(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = Path(self.tmp.name) / "mind.sqlite3"
-        _seed_auth_db(self.db)
+        from zimil.ops.auth import AuthStore
+
+        self.store = AuthStore(self.db)
+        self.owner = self.store.setup_owner("fahdoooz", "old-owner-pass-123")
+        self.store.bind_owner_device("phone-fp")
+        self.store.set_owner_passphrase("owner-phrase-123")
+        self.old_session = self.store.create_session_for_user(self.owner["id"])
+        self.store.create_user("member1", "member-pass-123")
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _count(self, table: str) -> int:
-        conn = sqlite3.connect(str(self.db))
-        try:
-            return int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
-        finally:
-            conn.close()
+    def test_password_reset_keeps_owner_and_revokes_sessions(self):
+        from scripts.owner_reset_cli import reset_owner_password
 
-    def test_account_only_wipe_keeps_biometrics_and_lessons(self):
-        from scripts.owner_reset_cli import wipe_account
+        result = reset_owner_password(self.db, "new-owner-pass-456")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["username"], "fahdoooz")
+        self.assertTrue(self.store.has_owner())
+        self.assertIsNone(self.store.get_session_user(self.old_session))
+        self.assertIsNone(self.store.authenticate("fahdoooz", "old-owner-pass-123"))
+        self.assertIsNotNone(self.store.authenticate("fahdoooz", "new-owner-pass-456"))
+        self.assertEqual(len(self.store.list_users()), 2)
 
-        s = wipe_account(self.db, "fahdooooz", full_owner=False)
-        self.assertTrue(s["account_deleted"])
-        self.assertEqual(self._count("auth_users"), 0)
-        self.assertEqual(self._count("auth_sessions"), 0)
-        self.assertEqual(self._count("auth_email_codes"), 0)
-        self.assertEqual(self._count("face_profiles"), 1)
-        self.assertEqual(self._count("lessons"), 1)
-        self.assertEqual(self._count("chats"), 1)
+    def test_mode_reset_keeps_password_and_owner_account(self):
+        from scripts.owner_reset_cli import reset_owner_mode
 
-    def test_full_owner_wipe_clears_binding_and_biometrics(self):
-        from scripts.owner_reset_cli import wipe_account
+        result = reset_owner_mode(self.db)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["username"], "fahdoooz")
+        self.assertTrue(self.store.has_owner())
+        self.assertFalse(self.store.has_owner_passphrase())
+        self.assertEqual(self.store.owner_device_fp(), "")
+        self.assertIsNotNone(self.store.authenticate("fahdoooz", "old-owner-pass-123"))
+        self.assertEqual(len(self.store.list_users()), 2)
 
-        s = wipe_account(self.db, "owner@example.com", full_owner=True)
-        self.assertTrue(s["account_deleted"])
-        self.assertEqual(self._count("owner_binding"), 0)
-        self.assertEqual(self._count("face_profiles"), 0)
-        self.assertEqual(self._count("biometric_challenges"), 0)
-        self.assertEqual(self._count("voice_profiles"), 0)
-        self.assertEqual(self._count("lessons"), 1)
-        self.assertEqual(self._count("chats"), 1)
+    def test_unknown_owner_raises(self):
+        from scripts.owner_reset_cli import reset_owner_password
 
-    def test_unknown_user_raises(self):
-        from scripts.owner_reset_cli import wipe_account
-
+        empty_db = Path(self.tmp.name) / "empty.sqlite3"
         with self.assertRaises(LookupError):
-            wipe_account(self.db, "nobody", full_owner=True)
+            reset_owner_password(empty_db, "new-owner-pass-456")
 
 
 class TestEmailCodeIntegrity(unittest.TestCase):
@@ -105,8 +106,9 @@ class TestEmailCodeIntegrity(unittest.TestCase):
         auth_src = Path("zimil/ops/auth.py").read_text(encoding="utf-8")
         self.assertIn("EMAIL_UNVERIFIED", auth_src)
         web_src = Path("web_app.py").read_text(encoding="utf-8")
-        self.assertIn("_owner_reset_email", web_src)
-        self.assertIn("ZIMIL_OWNER_EMAIL", web_src)
+        self.assertNotIn("_owner_reset_email", web_src)
+        self.assertNotIn("ZIMIL_OWNER_EMAIL", web_src)
+        self.assertIn("Termux فقط", web_src)
         self.assertNotIn("fahdfarouk94@gmail.com", web_src)
 
 
