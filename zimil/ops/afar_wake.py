@@ -44,9 +44,7 @@ _ENERGY_THRESHOLD = 0.012  # RMS: anything clearly audible
 _CLIP_SECONDS = 3
 _KEEP_CLIPS = 20
 
-# Record 51/52 (owner): the far ear accepts ONLY the two secret phrases
-# at the START of the utterance — «بقولك يا زميل» (spacing variant
-# «بقولك يا زميل» only — exactly like the server filter in
+# Owner-approved exact wake phrase only, matching the server filter in
 # zimil/voice/wake_intent.py. Every other wording (old variants deleted
 # entirely, code and all) is total silence; «يا زميلي» never wakes.
 _WAKE_PHRASES = ("بقولك يا زميل",)  # Record 53: ONE call only
