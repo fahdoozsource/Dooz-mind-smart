@@ -116,6 +116,7 @@ class TestAuthAndBackup(unittest.TestCase):
 
     def test_legacy_plaintext_drive_upload_is_disabled_by_default(self) -> None:
         with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": ""}):
+            self.assertFalse(backup.drive_status()["legacy_plaintext_upload_enabled"])
             with mock.patch("zimil.ops.backup._drive_get_access_token") as token:
                 with self.assertRaisesRegex(RuntimeError, "غير المشفرة"):
                     backup.drive_upload_backup(self.memory)
