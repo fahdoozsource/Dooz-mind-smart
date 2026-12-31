@@ -354,8 +354,10 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
                 cookie_a = cks[0].split(";")[0]
-
-                self.assertTrue(state.auth.set_owner_passphrase("salam2026"))
+                state.auth.set_owner_passphrase_local("salam2026")
+                st, body, cks = req("/api/auth/login", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
+                self.assertEqual(st, 200, body)
+                cookie_a = cks[0].split(";")[0]
 
                 st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie_a, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
