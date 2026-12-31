@@ -310,7 +310,9 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                         "() => document.querySelector('#hq-immersive .hq3d-canvas')?.hidden ? 'fallback' : 'webgl'"
                     )
                     scene_message = page.evaluate(
-                        "() => document.querySelector('#hq-immersive')?.dataset.hq3dFallbackReason || document.querySelector('#hq-immersive .hq3d-loading')?.textContent || ''"
+                        "() => { const root = document.querySelector('#hq-immersive'); "
+                        "const loading = root?.querySelector('.hq3d-loading'); "
+                        "return root?.dataset.hq3dFallbackReason || (loading && !loading.hidden ? loading.textContent : ''); }"
                     )
                     webgl_available = page.evaluate(
                         "() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); }"
