@@ -309,6 +309,9 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                     response = page.goto(base_url.rstrip("/") + "/hq", wait_until="load", timeout=20000)
                     if response is None or response.status != 200:
                         raise RuntimeError(f"authenticated owner HQ failed at {w}px")
+                    # The HQ shell is intentionally hidden until its authenticated data loads.
+                    # Wait for the parent dashboard before checking the immersive section.
+                    page.locator("#main").wait_for(state="visible", timeout=15000)
                     page.locator("#hq-immersive").wait_for(state="visible", timeout=5000)
                     if not page.locator(".hq3d-detail").evaluate("(el) => el.hidden"):
                         raise RuntimeError("HQ character detail panel must stay hidden until a character is selected")
