@@ -645,6 +645,13 @@ class AuthStore:
                     "UPDATE auth_users SET password_hash = ?, email_verified = 1 WHERE email = ?",
                     (pw_hash, addr),
                 )
+                if cur.rowcount > 0:
+                    # A password reset is a credential-compromise recovery event:
+                    # invalidate every existing device/session before returning.
+                    conn.execute(
+                        "DELETE FROM auth_sessions WHERE user_id = (SELECT id FROM auth_users WHERE email = ?)",
+                        (addr,),
+                    )
                 conn.commit()
                 return cur.rowcount > 0
 
