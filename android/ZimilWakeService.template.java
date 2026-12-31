@@ -1,6 +1,6 @@
 // TEMPLATE (Record 32g, Java edition) — ZiMiL Wake Service «النداء الصوتي».
 // Hands-free voice wake: a microphone foreground service that listens for
-// the owner calling ZiMiL by voice («بقولك يا زميل») —
+// the owner calling ZiMiL by voice («بقولك يازميل») —
 // without touching anything. Every transcript goes to the local server
 // (POST /api/wake/check), which is the single source of truth: casual
 // friend-talk («إنت فين يا زميلي») stays completely silent. On a real wake:
@@ -74,7 +74,7 @@ public class ZimilWakeService extends Service {
     }
 
     /** Record 51 (owner): NO-BUTTON autostart — the secret-word wake
-     *  («بقولك يا زميل») begins listening by itself whenever
+     *  («بقولك يازميل») begins listening by itself whenever
      *  the app opens, the device boots, or the bubble runs, as long as
      *  the microphone permission is granted. Android 12+ may refuse a
      *  background microphone foreground-service start; that attempt is
@@ -127,7 +127,7 @@ public class ZimilWakeService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "الاستماع للنداء الصوتي", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("زميل بيسمع كلمتك السرية «بقولك يا زميل»");
+            ch.setDescription("زميل بيسمع كلمتك السرية «بقولك يازميل»");
             if (nm != null) {
                 nm.createNotificationChannel(ch);
             }
@@ -138,7 +138,7 @@ public class ZimilWakeService extends Service {
         return builder
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("زميل سامعك 👂")
-                .setContentText("قول «بقولك يا زميل» في أي وقت — سامعك من غير ما تدوس حاجة")
+                .setContentText("قول «بقولك يازميل» في أي وقت — سامعك من غير ما تدوس حاجة")
                 .setContentIntent(null)
                 .build();
     }
