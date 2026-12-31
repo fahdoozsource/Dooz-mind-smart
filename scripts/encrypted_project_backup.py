@@ -129,7 +129,7 @@ def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, An
     if is_sqlite:
         raw = _sqlite_snapshot(source)
         zf.writestr(arcname, raw)
-        return {"path": arcname, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "kind": "sqlite_snapshot"}
+        return {"path": arcname, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "kind": "sqlite_snapshot", "mode": source.stat().st_mode & 0o777}
 
     before = source.stat()
     digest = hashlib.sha256()
@@ -145,7 +145,7 @@ def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, An
     after = source.stat()
     if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
         raise RuntimeError(f"File changed while backup was reading it: {arcname}")
-    return {"path": arcname, "size": size, "sha256": digest.hexdigest(), "kind": "file"}
+    return {"path": arcname, "size": size, "sha256": digest.hexdigest(), "kind": "file", "mode": before.st_mode & 0o777}
 
 
 def build_archive(target: BinaryIO, root: Path, data_dir: Path) -> dict[str, Any]:
@@ -264,7 +264,13 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
         if digest.hexdigest() != item.get("sha256") or size != int(item.get("size") or -1):
             raise ValueError(f"Backup integrity check failed for {name}.")
         if target is not None:
-            os.chmod(target, 0o600)
+            try:
+                requested_mode = int(item.get("mode", 0o600))
+            except (TypeError, ValueError):
+                raise ValueError(f"Backup file mode is invalid for {name}.")
+            if requested_mode < 0 or requested_mode > 0o777:
+                raise ValueError(f"Backup file mode is unsafe for {name}.")
+            os.chmod(target, requested_mode & 0o755)
         verified_bytes += size
     return {
         "ok": True,
