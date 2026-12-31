@@ -313,19 +313,6 @@
   document.getElementById("seResetGoBtn").addEventListener("click", function(){
     sePost("/api/selfedit/reset-confirm", {code: document.getElementById("seCode").value, new_password: document.getElementById("seNew").value});
   });
-  document.getElementById("driveTestBtn").addEventListener("click", async function(){
-    var out = document.getElementById("driveTestOut");
-    out.textContent = "بننزّل أحدث نسخة من Drive وبنفحصها…";
-    try {
-      var r = await fetch("/api/backups/drive-restore-test", {credentials:"same-origin"});
-      var d = await r.json().catch(function(){ return {}; });
-      if (d.ok) {
-        out.textContent = d.summary_ar + "\nالملف: " + (d.file_name||"") + "\nالحجم: " + d.size_mb + "MB | الملفات: " + d.entries + " | آخر تعديل: " + (d.modified_time||"؟");
-      } else {
-        out.textContent = "❌ " + (d.summary_ar || d.error || ("HTTP " + r.status));
-      }
-    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
-  });
   document.getElementById("projStatusBtn").addEventListener("click", async function(){
     var out = document.getElementById("projStatusOut");
     out.textContent = "بنقرا حالة المشروع…";
