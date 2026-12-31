@@ -77,13 +77,13 @@ def patch_main_activity(main_activity: Path) -> bool:
     if not path.is_file():
         raise FileNotFoundError(f"Generated MainActivity was not found: {path}")
     source = path.read_text(encoding="utf-8")
-    marker = "// ZIMIL_NATIVE_WAKE_HOOK"
-    if marker in source:
-        return False
+    changed = False
+    hook_marker = "// ZIMIL_NATIVE_WAKE_HOOK"
     call = "super.onCreate(savedInstanceState);"
-    if call not in source:
-        raise ValueError("Generated MainActivity does not contain the expected onCreate super call.")
-    hook = """        // ZIMIL_NATIVE_WAKE_HOOK
+    if hook_marker not in source:
+        if call not in source:
+            raise ValueError("Generated MainActivity does not contain the expected onCreate super call.")
+        hook = """        // ZIMIL_NATIVE_WAKE_HOOK
         try {
             getBridge().getWebView().addJavascriptInterface(
                     new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString()),
@@ -101,25 +101,42 @@ def patch_main_activity(main_activity: Path) -> bool:
             }
         }
 """
-    source = source.replace(call, call + "\n" + hook, 1)
-    if "onRequestPermissionsResult" not in source:
-        callback = """
-    // ZIMIL_WAKE_PERMISSION_CALLBACK
+        source = source.replace(call, call + "\\n" + hook, 1)
+        changed = True
+    callback_marker = "// ZIMIL_WAKE_PERMISSION_CALLBACK"
+    if callback_marker not in source:
+        callback_body = """        // ZIMIL_WAKE_PERMISSION_CALLBACK
+        if (requestCode == 5101 && grantResults.length > 0
+                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            ZimilWakeService.startFromApp(this);
+        }
+"""
+        method = re.search(
+            r"public\\s+void\\s+onRequestPermissionsResult\\s*\\([^)]*\\)\\s*\\{",
+            source,
+        )
+        if method:
+            source = source[:method.end()] + "\\n" + callback_body + source[method.end():]
+        else:
+            callback = """
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        // ZIMIL_WAKE_PERMISSION_CALLBACK
         if (requestCode == 5101 && grantResults.length > 0
                 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             ZimilWakeService.startFromApp(this);
         }
     }
 """
-        insert_at = source.rfind("}")
-        if insert_at < 0:
-            raise ValueError("Generated MainActivity has no class terminator.")
-        source = source[:insert_at] + callback + source[insert_at:]
-    path.write_text(source, encoding="utf-8")
-    return True
+            insert_at = source.rfind("}")
+            if insert_at < 0:
+                raise ValueError("Generated MainActivity has no class terminator.")
+            source = source[:insert_at] + callback + source[insert_at:]
+        changed = True
+    if changed:
+        path.write_text(source, encoding="utf-8")
+    return changed
 
 
 def main(argv: list[str] | None = None) -> int:
