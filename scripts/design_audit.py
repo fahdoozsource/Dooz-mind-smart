@@ -148,6 +148,12 @@ def audit_ui(root: Path) -> list[str]:
                 served_routes.update(re.findall(r"""["'](/[^"']+)["']""", route_block))
         for html_file in html_files:
             html_text = _read(html_file)
+            html_markup = re.sub(
+                r"<script\b[^>]*>[\s\S]*?</script\s*>|<style\b[^>]*>[\s\S]*?</style\s*>",
+                "",
+                html_text,
+                flags=re.I,
+            )
             for attr, raw_ref in re.findall(
                 r"""\b(href|src|poster|action)\s*=\s*["']([^"']+)["']""",
                 html_markup,
