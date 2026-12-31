@@ -73,6 +73,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -129,6 +130,7 @@ public class ZimilLiveOverlay extends Service {
     private volatile long lastFrameMs;
     private volatile boolean screenSharing;
     private final AtomicBoolean frameSending = new AtomicBoolean(false);
+    private final AtomicLong screenSession = new AtomicLong(0);
 
     public static void startFromApp(Context ctx) {
         try {
@@ -1008,6 +1010,7 @@ public class ZimilLiveOverlay extends Service {
                     }
                 };
                 projection.registerCallback(projectionCallback, main);
+                screenSession.incrementAndGet();
                 screenSharing = true;
                 final int w = 720;
                 final int h = 1280;
@@ -1017,6 +1020,7 @@ public class ZimilLiveOverlay extends Service {
                     Bitmap bmp = null;
                     ByteArrayOutputStream baos = null;
                     try {
+                        final long sessionId = screenSession.get();
                         if (!screenSharing) {
                             return;
                         }
@@ -1037,7 +1041,7 @@ public class ZimilLiveOverlay extends Service {
                         final String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                         new Thread(() -> {
                             try {
-                                if (!screenSharing) {
+                                if (!screenSharing || sessionId != screenSession.get()) {
                                     return;
                                 }
                                 JSONObject pl = new JSONObject();
@@ -1082,6 +1086,7 @@ public class ZimilLiveOverlay extends Service {
 
     private void stopScreenShare() {
         screenSharing = false;
+        screenSession.incrementAndGet();
         try {
             if (vDisplay != null) {
                 vDisplay.release();
