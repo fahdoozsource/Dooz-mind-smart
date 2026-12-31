@@ -197,8 +197,9 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
     def test_combined_owner_reset_is_atomic_across_auth_face_and_voice_stores(self) -> None:
         import sqlite3
 
+        from tests.test_owner_biometrics import _feats, _frame
         from zimil.voice.owner_biometrics import FaceProfileStore
-        from zimil.voice.voice_guard import VoiceProfileStore
+        from zimil.voice.voice_guard import VALID_MOODS, VoiceProfileStore
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "owner-atomic.sqlite3"
