@@ -39,7 +39,7 @@ public class ZimilShareActivity extends Activity {
     private static final int REQ_SCREEN = 5301;
     private static final int REQ_FILE = 5302;
     private static final String BASE = "http://127.0.0.1:8080";
-    private static final int MAX_ATTACH = 20 * 1024 * 1024;
+    private static final int MAX_ATTACH = 20 * 1024 * 1024; // legacy single-shot path only
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -124,44 +124,124 @@ public class ZimilShareActivity extends Activity {
         return name;
     }
 
-    private void uploadPicked(Uri uri) {
+    private long pickedSize(Uri uri) {
+        long size = -1;
         try {
+            Cursor c = getContentResolver().query(uri,
+                    new String[]{OpenableColumns.SIZE}, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                size = c.getLong(0);
+            }
+            if (c != null) {
+                c.close();
+            }
+        } catch (Exception ignored) {
+        }
+        if (size < 0) {
+            try {
+                android.os.ParcelFileDescriptor pfd =
+                        getContentResolver().openFileDescriptor(uri, "r");
+                if (pfd != null) {
+                    size = pfd.getStatSize();
+                    pfd.close();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return size;
+    }
+
+    private void uploadPicked(Uri uri) {
+        // Record 55: chunked upload up to 1GB (512KB raw pieces stay
+        // under the server's 1MB JSON cap; order is enforced server-side).
+        try {
+            long total = pickedSize(uri);
             InputStream in = getContentResolver().openInputStream(uri);
             if (in == null) {
                 toast("ما قدرتش أفتح الملف المختار");
                 finish();
                 return;
             }
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[65536];
-            int total = 0;
-            int r;
-            boolean tooBig = false;
-            while ((r = in.read(chunk)) != -1) {
-                total += r;
-                if (total > MAX_ATTACH) {
-                    tooBig = true;
-                    break;
+            if (total <= 0) {
+                // Size unknown from the provider: stream once into the
+                // legacy single-shot path only when it fits 20MB.
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk0 = new byte[65536];
+                int totalRead = 0;
+                int r0;
+                boolean tooBig = false;
+                while ((r0 = in.read(chunk0)) != -1) {
+                    totalRead += r0;
+                    if (totalRead > MAX_ATTACH) {
+                        tooBig = true;
+                        break;
+                    }
+                    buf.write(chunk0, 0, r0);
                 }
-                buf.write(chunk, 0, r);
-            }
-            in.close();
-            if (tooBig) {
-                toast("الملف أكبر من ٢٠ ميجا — اختار ملف أصغر");
+                in.close();
+                if (tooBig) {
+                    toast("حجم الملف مش معروف والملف كبير — اختار ملف من مزود بيعرض حجمه");
+                    finish();
+                    return;
+                }
+                JSONObject payload = new JSONObject();
+                payload.put("name", displayName(uri));
+                payload.put("data_b64", Base64.encodeToString(buf.toByteArray(), Base64.NO_WRAP));
+                JSONObject resp = postJson(BASE + "/api/attach/upload", payload);
+                toast(resp != null && resp.optBoolean("ok")
+                        ? "وصل المرفق لزميل: " + resp.optString("file", "")
+                        : "ما قدرتش أوصل المرفق — اتأكد إن ZiMiL شغال على الجهاز");
                 finish();
                 return;
             }
-            JSONObject payload = new JSONObject();
-            payload.put("name", displayName(uri));
-            payload.put("data_b64", Base64.encodeToString(buf.toByteArray(), Base64.NO_WRAP));
-            JSONObject resp = postJson(BASE + "/api/attach/upload", payload);
-            if (resp != null && resp.optBoolean("ok")) {
-                toast("وصل المرفق لزميل: " + resp.optString("file", ""));
-            } else {
-                toast("ما قدرتش أوصل المرفق للسيرفر المحلي — اتأكد إن ZiMiL شغال");
+            if (total > 1024L * 1024L * 1024L) {
+                in.close();
+                toast("الملف أكبر من ١ جيجا — الحد الأقصى للرفع ١ جيجا");
+                finish();
+                return;
             }
+            JSONObject begin = new JSONObject();
+            begin.put("name", displayName(uri));
+            begin.put("size", total);
+            JSONObject bResp = postJson(BASE + "/api/attach/begin", begin);
+            if (bResp == null || !bResp.optBoolean("ok")) {
+                in.close();
+                toast("السيرفر المحلي ما بدأش الرفع — اتأكد إن ZiMiL شغال");
+                finish();
+                return;
+            }
+            String uploadId = bResp.optString("upload_id", "");
+            byte[] chunk = new byte[512 * 1024];
+            long offset = 0;
+            int r;
+            boolean failed = false;
+            while ((r = in.read(chunk)) != -1) {
+                byte[] piece = new byte[r];
+                System.arraycopy(chunk, 0, piece, 0, r);
+                JSONObject pl = new JSONObject();
+                pl.put("upload_id", uploadId);
+                pl.put("offset", offset);
+                pl.put("data_b64", Base64.encodeToString(piece, Base64.NO_WRAP));
+                JSONObject cResp = postJson(BASE + "/api/attach/chunk", pl);
+                if (cResp == null || !cResp.optBoolean("ok")) {
+                    failed = true;
+                    break;
+                }
+                offset += r;
+            }
+            in.close();
+            if (failed) {
+                toast("الرفع وقف في النص — جرّب تاني (القطع اللي وصلت محفوظة في جلسة الرفع)");
+                finish();
+                return;
+            }
+            JSONObject fResp = postJson(BASE + "/api/attach/finish",
+                    new JSONObject().put("upload_id", uploadId));
+            toast(fResp != null && fResp.optBoolean("ok")
+                    ? "وصل المرفق كاملًا لزميل: " + fResp.optString("file", "")
+                    : "الملف وصل لكن الختم ما كملش — قولي وأنا أكمله");
         } catch (Exception e) {
-            toast("حصلت مشكلة أثناء إرسال المرفق");
+            toast("حصلت مشكلة أثناء رفع المرفق");
         }
         finish();
     }

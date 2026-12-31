@@ -124,6 +124,20 @@ def _ensure_daily(db_path: Path) -> dict[str, Any]:
     except Exception:
         done["animal_daily"] = False
     try:
+        from zimil.brain.blind_exams import run_if_due as _exams55
+
+        _exams55(Path(db_path))
+        done["blind_exams"] = True
+    except Exception:
+        done["blind_exams"] = False
+    try:
+        from zimil.ops.project_hygiene import daily_hygiene as _hyg55
+
+        _hyg55()
+        done["project_hygiene"] = True
+    except Exception:
+        done["project_hygiene"] = False
+    try:
         from zimil.brain.study_cycle import run_daily_cycle as _run_cycle54
 
         # day-cached inside the module; mem-free run keeps it light here
@@ -144,6 +158,13 @@ def _changelog(limit: int = 10) -> list[str]:
     except Exception:
         pass
     return ["— (سجل التعديلات يظهر من Git عند توفره)"]
+
+
+def _safe55(fn):  # Record 55: best-effort status, never breaks HQ
+    try:
+        return fn() or {}
+    except Exception:
+        return {}
 
 
 def build_hq_state(db_path: Path, app_state: Any = None) -> dict[str, Any]:
@@ -248,6 +269,13 @@ def build_hq_state(db_path: Path, app_state: Any = None) -> dict[str, Any]:
         browser_eye = _bi_status() or {}
     except Exception:
         pass
+    hygiene: dict[str, Any] = {}
+    try:
+        from zimil.ops.project_hygiene import status as _hyg_status55
+
+        hygiene = _hyg_status55() or {}
+    except Exception:
+        pass
     users = enriched_users(db_path)
     pulse = {
         "active_now": usage.get("active_now", 0),
@@ -272,6 +300,10 @@ def build_hq_state(db_path: Path, app_state: Any = None) -> dict[str, Any]:
         "youtube": youtube,
         "video_pipeline": video_pipeline,
         "browser_eye": browser_eye,
+        "hygiene": hygiene,
+        "exams": _safe55(lambda: __import__("zimil.brain.blind_exams", fromlist=["exam_status"]).exam_status()),
+        "proposals": _safe55(lambda: __import__("zimil.ops.self_proposals", fromlist=["status"]).status()),
+        "catalog": _safe55(lambda: __import__("zimil.ops.catalog_audit", fromlist=["status"]).status()),
         "voice_gate": voice_gate,
         "changelog": _changelog(),
         "sections_ar": [

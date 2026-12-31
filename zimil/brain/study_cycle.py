@@ -68,6 +68,27 @@ def _write(data: dict[str, Any]) -> None:
         pass
 
 
+def _overrides_for(day_iso: str) -> dict[str, Any]:
+    st = _read()
+    return dict(((st.get("overrides") or {}).get(day_iso)) or {})
+
+
+def set_override(day_iso: str, *, add_topics: list[str] | None = None,
+                 remove_topics: list[str] | None = None) -> dict[str, Any]:
+    """Owner edits today's plan (add/remove topics) — button-driven."""
+    st = _read()
+    ovs = dict(st.get("overrides") or {})
+    cur = dict(ovs.get(day_iso) or {})
+    if add_topics:
+        cur["added"] = sorted(set((cur.get("added") or []) + [str(t)[:90] for t in add_topics if str(t).strip()]))
+    if remove_topics:
+        cur["removed"] = sorted(set((cur.get("removed") or []) + [str(t)[:90] for t in remove_topics if str(t).strip()]))
+    ovs[day_iso] = cur
+    st["overrides"] = ovs
+    _write(st)
+    return {"ok": True, "overrides": cur}
+
+
 def today_plan(day: _dt.date | None = None) -> dict[str, Any]:
     """Today's deterministic 6+6 plan across all tracks."""
     d = day or _dt.date.today()
@@ -87,6 +108,22 @@ def today_plan(day: _dt.date | None = None) -> dict[str, Any]:
                            f"أسئلة مولّدة من مادة «{topic['topic_ar']}» نفسها بعد جمعها"),
             "topic_ar": topic["topic_ar"],
         })
+    # Record 55: owner overrides — added topics get their own track row,
+    # removed topics are dropped (button-controlled in «المقرّ»).
+    try:
+        ov = _overrides_for(d.isoformat())
+        removed = set(ov.get("removed") or [])
+        if removed:
+            tracks_out = [t for t in tracks_out if t["topic_ar"] not in removed]
+        for extra in (ov.get("added") or []):
+            tracks_out.append({
+                "track": "owner_added", "name_ar": "موضوع مضاف من المالك",
+                "agent_ar": "الباحث العام",
+                "block_a_ar": f"٦ ساعات بحث وفهم وتحليل: {extra}",
+                "block_b_ar": f"٦ ساعات اختبار وامتحان وتدريب: أسئلة من مادة «{extra}»",
+                "topic_ar": extra})
+    except Exception:
+        pass
     return {"date": d.isoformat(), "tracks": tracks_out,
             "rule_ar": ("لكل وكيل بيجمع معلومات: ٦ ساعات بحث وفهم وتحليل + "
                         "٦ ساعات اختبار وامتحان وتدريب على اللي جمعه — "

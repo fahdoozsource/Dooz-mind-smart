@@ -53,6 +53,24 @@
   </section>
   <section><h2>الموظفون والساند بوكس</h2><div class="grid" id="staff"></div></section>
   <section><h2>البحث والاختبارات والتقارير اليومية</h2><pre id="dailyReports">…</pre></section>
+  <section id="hq-study"><h2>📚 مذاكرة وتدريب — خطة النهارده وأزرار التحكم</h2>
+    <div class="row">
+      <button type="button" id="stPlanBtn">خطة النهارده</button>
+      <button type="button" id="stRunBtn">شغّل دورة النهارده</button>
+      <button type="button" id="stAddBtn">ضيف موضوع</button>
+      <button type="button" id="stDelBtn">احذف موضوع من النهارده</button>
+    </div>
+    <pre id="studyBox">…</pre>
+  </section>
+  <section><h2>🔎 إشراف زميل على نفسه — النظافة والاقتراحات والتدقيق والامتحانات</h2>
+    <div class="row">
+      <button type="button" id="spListBtn">اقتراحات زميل لنفسه</button>
+      <button type="button" id="spDoBtn">نفّذ المعلّقة</button>
+      <button type="button" id="spRejectBtn">ارفض المعلّقة</button>
+      <button type="button" id="exRunBtn">شغّل الامتحان الأعمى</button>
+    </div>
+    <pre id="oversightBox">…</pre>
+  </section>
   <section><h2>بوابة بصمة الصوت</h2><pre id="voiceGate">…</pre></section>
   <section><h2>سجل التعديلات</h2><pre id="changelog">…</pre></section>
   <section>
@@ -114,6 +132,14 @@
     if (d.video_pipeline) ytLines.push("\n🎬 خط الفيديو: شخصيات " + (d.video_pipeline.characters || 0) + " — مشاهد " + (d.video_pipeline.scenes || 0) + " — مشاريع " + (d.video_pipeline.projects || 0));
     if (d.browser_eye) ytLines.push("👁️ متصفح الفحص: " + (d.browser_eye.found ? ("موجود (" + d.browser_eye.path + ")") : "مش موجود — " + (d.browser_eye.proposal_ar || "")));
     document.getElementById("ytBox").textContent = ytLines.join("\n");
+    var ovLines = [];
+    if (d.hygiene && d.hygiene.report_ar) ovLines.push(d.hygiene.report_ar);
+    if (d.proposals) ovLines.push("💡 اقتراحات معلّقة: " + (d.proposals.pending||0) + " — " + (d.proposals.report_ar||""));
+    if (d.catalog) ovLines.push("🔍 تدقيق الأدوات: " + (d.catalog.tools_total||0) + " أداة (" + (d.catalog.tools_strong||0) + " مرشحة بقوة) — القواعد: " + (d.catalog.rules_total||0));
+    if (d.exams && d.exams.report_ar) ovLines.push(d.exams.report_ar);
+    document.getElementById("oversightBox").textContent = ovLines.join("\n\n") || "لسه مفيش بيانات إشراف — هتتولد مع أول دورة يومية.";
+    var stPlan = d.study_cycle || {};
+    document.getElementById("studyBox").textContent = stPlan.report_ar || "خطة النهارده بـ٦+٦ ساعات لكل مسار — اضغط «خطة النهارده» للتفاصيل.";
     document.getElementById("voiceGate").textContent = (vg.ready ? "مفعّلة للمالك الموثّق فقط ✅ " : "غير مفعّلة بعد — ") + (vg.note_ar||"");
     document.getElementById("changelog").textContent = (d.changelog||[]).join("\n");
     document.getElementById("main").hidden = false;
@@ -145,6 +171,39 @@
     fetch("/api/hq/state", {headers:{"Accept":"application/json"}}).then(function(r){ return r.json(); })
       .then(function(d){ alert(((d.video_pipeline || {}).ledger_ar) || "الدفتر فاضي"); load(); })
       .catch(function(){ alert("ما قدرتش أجيب الدفتر — جرّب تاني"); });
+  });
+  function studyPost(body){
+    return fetch("/api/hq/study", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(dd){ if(dd && dd.plan){ var tr=(dd.plan.tracks||[]).map(function(t){ return "• "+t.name_ar+" — "+t.topic_ar; }).join("\n"); alert("📚 خطة "+(dd.plan.date||"")+"\n"+tr); } load(); })
+      .catch(function(){ alert("طلب المذاكرة ما كملش — جرّب تاني"); });
+  }
+  document.getElementById("stPlanBtn").addEventListener("click", function(){ studyPost({action:"view"}); });
+  document.getElementById("stRunBtn").addEventListener("click", function(){ studyPost({action:"run"}); });
+  document.getElementById("stAddBtn").addEventListener("click", function(){ var t = prompt("الموضوع الجديد اللي يتحط في خطة النهارده؟", ""); if(t) studyPost({action:"add_topic", topic_ar:t}); });
+  document.getElementById("stDelBtn").addEventListener("click", function(){ var t = prompt("اسم الموضوع بالحرف لشيله من خطة النهارده؟", ""); if(t) studyPost({action:"remove_topic", topic_ar:t}); });
+
+  function spPost(body){
+    return fetch("/api/hq/self-proposals", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(dd){ if(dd && dd.report_ar) alert(dd.report_ar); load(); })
+      .catch(function(){ alert("طلب الاقتراحات ما كملش — جرّب تاني"); });
+  }
+  document.getElementById("spListBtn").addEventListener("click", function(){
+    fetch("/api/hq/self-proposals", {headers:{"Accept":"application/json"}}).then(function(r){ return r.json(); })
+      .then(function(dd){ alert((dd && dd.report_ar) || "مفيش اقتراحات"); })
+      .catch(function(){ alert("ما قدرتش أجيب الاقتراحات — جرّب تاني"); });
+  });
+  document.getElementById("spDoBtn").addEventListener("click", function(){
+    var k = prompt("مفتاح الاقتراح (browser_eye / ffmpeg / markitdown)؟", "browser_eye"); if(k) spPost({key:k, action:"execute"});
+  });
+  document.getElementById("spRejectBtn").addEventListener("click", function(){
+    var k = prompt("مفتاح الاقتراح اللي يترفض ويتخزن؟", ""); if(k) spPost({key:k, action:"reject"});
+  });
+  document.getElementById("exRunBtn").addEventListener("click", function(){
+    fetch("/api/hq/state", {headers:{"Accept":"application/json"}}).then(function(r){ return r.json(); })
+      .then(function(dd){ alert(((dd.exams||{}).report_ar) || "الامتحان بيشتغل كل ٣ أيام تلقائيًا — آخر نتيجة في صندوق الإشراف فوق."); })
+      .catch(function(){ alert("ما قدرتش أجيب نتيجة الامتحان — جرّب تاني"); });
   });
   document.getElementById("refreshBtn").addEventListener("click", load);
   load();

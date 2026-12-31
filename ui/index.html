@@ -114,6 +114,7 @@
           <option value="research">🔍 بحث عميق</option>
           <option value="practice">🎯 تدريب وتعلّم</option>
           <option value="media">🎬 صور وفيديو</option>
+          <option value="youtube">▶️ يوتيوب</option>
         </select>
         <select id="model-select" class="arena-pill-select" title="اختيار النموذج"></select>
         <button type="button" class="arena-live-btn" id="btn-vision-quick" title="كاميرا أو مشاركة الشاشة" style="background:rgba(51,158,201,0.14);border-color:rgba(51,158,201,0.4);color:#7dd3fc;">👁</button>
@@ -122,6 +123,7 @@
              permission); after that, saying «بقولك يا زميل» or «بقولك يا زميل»
              from anywhere opens the live chat hands-free. -->
         <button type="button" class="arena-live-btn" id="btn-wake-word" title="«كلمني» بيفتح المحادثة الصوتية المباشرة على طول. ولو مش عايز تدوس حاجة خالص: قول «بقولك يا زميل» أو «بقولك يا زميل» في أي وقت وزميل هيسمعك ويرد (محتاج إذن ميكروفون المتصفح مرة واحدة بس)">🎙️ كلمني</button>
+        <button type="button" class="arena-live-btn" id="btn-study-plan" title="خطة مذاكرة وتدريب النهارده (٦ ساعات بحث + ٦ ساعات اختبار لكل المسارات) — اضغط وهيفتح خطة النهارده">📚 مذاكرة وتدريب</button>
         <button type="button" class="arena-live-btn" id="btn-tools-visible" title="كل الأدوات في مكان واحد">🧰 الأدوات</button>
         <button type="button" class="arena-live-btn zimil-owner-only" id="btn-owner-bell" title="تنبيهات زميل ليك — لما يفكّر في حاجة وعايز يكلمك فيها">🔔<span id="zbell-badge" class="zbell-badge" style="display:none;"></span></button>
       </div>
@@ -195,6 +197,22 @@
         </div>
       </div>
       <!-- Inline Media Studio Panel (Image + Video MP4) -->
+      <div id="zimil-youtube-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(255,60,60,0.35);gap:7px;flex-direction:column;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:0.8rem;color:#fca5a5;">▶️ استوديو يوتيوب — قناتك وباقات الفيديو</strong>
+          <button type="button" id="zyt-close-panel" class="mini-btn">✕</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <input id="zyt-channel" class="field-input" style="flex:1;min-width:150px;padding:6px 8px;font-size:0.75rem;" placeholder="لينك قناتك أو اسمها (للتحليل)" dir="ltr">
+          <input id="zyt-audience" class="field-input" style="flex:1;min-width:150px;padding:6px 8px;font-size:0.75rem;" placeholder="جمهورك مين؟ (مثال: طلاب ثانوي مهتمين بالبرمجة)">
+          <button type="button" id="zyt-analyze-btn" class="mini-btn" style="background:rgba(255,60,60,0.18);border-color:rgba(255,60,60,0.45);">🔍 حلّل قناتي</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <input id="zyt-topic" class="field-input" style="flex:2;min-width:180px;padding:6px 8px;font-size:0.75rem;" placeholder="موضوع الفيديو الطويل (هيطلع الباقة الكاملة جاهزة)">
+          <button type="button" id="zyt-package-btn" class="mini-btn" style="background:rgba(255,60,60,0.18);border-color:rgba(255,60,60,0.45);">🎬 اعمل الباقة الكاملة</button>
+        </div>
+        <div id="zyt-out" class="small-muted" style="display:none;white-space:pre-wrap;line-height:1.7;font-size:0.78rem;"></div>
+      </div>
       <div id="zimil-media-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(192,132,252,0.34);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:0.8rem;color:#d8b4fe;">🎬 استوديو الصور والفيديو</strong>

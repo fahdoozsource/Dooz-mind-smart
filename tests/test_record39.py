@@ -198,7 +198,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 52)  # 54  # 52: +ask-first seed  # 50: +orthography seed  # 49: +learning seed
+        self.assertEqual(len(rules), 54)  # 55  # 54  # 52: +ask-first seed  # 50: +orthography seed  # 49: +learning seed
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")

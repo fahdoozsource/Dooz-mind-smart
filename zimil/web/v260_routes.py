@@ -56,6 +56,27 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json({"ok": True, **search_all_knowledge(db_path, uid, q)})
         return True
 
+    if path == "/api/hq/self-proposals":
+        # Record 55: ZiMiL's self-improvement proposals (owner decides).
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "اقتراحات زميل للمالك فقط."}, 403)
+            return True
+        from zimil.ops.self_proposals import status as _sp_status55
+
+        handler._send_json(_sp_status55())
+        return True
+
+    if path == "/api/hq/study":
+        # Record 55: today's 6+6 study plan (owner).
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "خطة المذاكرة للمالك فقط."}, 403)
+            return True
+        from zimil.brain.study_cycle import status as _sc55
+        from zimil.brain.study_cycle import today_plan as _plan55
+
+        handler._send_json({"ok": True, "plan": _plan55(), "status": _sc55()})
+        return True
+
     if path == "/api/hq/state":
         # Record 53: «المقرّ» HQ — owner-only, server-gated 403 to others.
         if not is_owner:
@@ -550,6 +571,35 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             handler._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
             return True
         handler._send_json(resolve_termux_error(db_path, int(body.get("id") or 0), str(body.get("status") or "resolved")))
+        return True
+
+    if path == "/api/hq/self-proposals":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "اقتراحات زميل للمالك فقط."}, 403)
+            return True
+        from zimil.ops.self_proposals import act as _sp_act55
+        from zimil.ops.self_proposals import status as _sp_stat55
+
+        _r55 = _sp_act55(str(body.get("key") or ""), str(body.get("action") or "execute"))
+        handler._send_json({**_r55, "status": _sp_stat55()})
+        return True
+
+    if path == "/api/hq/study":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "خطة المذاكرة للمالك فقط."}, 403)
+            return True
+        from zimil.brain.study_cycle import run_daily_cycle as _run55b
+        from zimil.brain.study_cycle import set_override as _ov55b
+        from zimil.brain.study_cycle import today_plan as _plan55b
+
+        _act55 = str(body.get("action") or "")
+        if _act55 == "add_topic":
+            _ov55b(_plan55b()["date"], add_topics=[str(body.get("topic_ar") or "")])
+        elif _act55 == "remove_topic":
+            _ov55b(_plan55b()["date"], remove_topics=[str(body.get("topic_ar") or "")])
+        elif _act55 == "run":
+            _run55b(None)
+        handler._send_json({"ok": True, "plan": _plan55b()})
         return True
 
     if path == "/api/hq/youtube":

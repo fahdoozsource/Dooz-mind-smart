@@ -60,11 +60,15 @@ def daily_design_review(*, force: bool = False, runner: Any = None) -> dict[str,
     score = int(audit.get("overall_score") or 0)
     shots_note = ""
     chromium = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
-    if chromium and runner is not None:
+    if chromium or runner is not None:
+        # Record 55 (owner): the design reviewer actually VIEWs the live
+        # UI whenever a browser exists here (real screenshots + structure).
         try:
             from zimil.ops.design_shots import capture_screenshots
 
-            shots = capture_screenshots(runner_fn=runner)
+            shots = capture_screenshots("http://127.0.0.1:8765/",
+                                        DATA_DIR / "design_shots",
+                                        runner_fn=runner)
             n = len(shots.get("shots") or []) if isinstance(shots, dict) else 0
             shots_note = f"لقطات حقيقية بمتصفح: {n} لقطة اتاخدت واتفحصت بصريًا."
         except Exception:

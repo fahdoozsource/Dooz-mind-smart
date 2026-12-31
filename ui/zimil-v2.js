@@ -2947,6 +2947,7 @@
       window._zimilMode = 'chat';
       const pPanel = zEl('zimil-practice-panel');
       const mPanel = zEl('zimil-media-panel');
+      const ytPanel = zEl('zimil-youtube-panel');
       const muPanel = zEl('zimil-music-panel');
       const modeSel = zEl('zmode-select');
       const applyZMode = (m) => {
@@ -2955,6 +2956,7 @@
         if (pPanel) pPanel.style.display = m === 'practice' ? 'flex' : 'none';
         if (mPanel) mPanel.style.display = m === 'media' ? 'flex' : 'none';
         if (muPanel) muPanel.style.display = m === 'music' ? 'flex' : 'none';
+        if (ytPanel) ytPanel.style.display = m === 'youtube' ? 'flex' : 'none';
         const pr = zEl('prompt');
         if (pr) pr.placeholder = m === 'agent'
           ? 'اكتب المهمة البرمجية أو البحثية العميقة للوكيل...'
@@ -2968,6 +2970,42 @@
       if (zEl('zp-close-panel')) zEl('zp-close-panel').onclick = () => applyZMode('chat');
       if (zEl('zm-close-panel')) zEl('zm-close-panel').onclick = () => applyZMode('chat');
       if (zEl('zmu-close-panel')) zEl('zmu-close-panel').onclick = () => applyZMode('chat');
+      if (zEl('zyt-close-panel')) zEl('zyt-close-panel').onclick = () => applyZMode('chat');
+
+      // Record 55: youtube tab actions (drafts only, owner + users).
+      const ytOut = () => zEl('zyt-out');
+      if (zEl('zyt-analyze-btn')) zEl('zyt-analyze-btn').onclick = async () => {
+        const out = ytOut(); if (!out) return;
+        out.style.display = 'block'; out.textContent = 'بيحلّل قناتك...';
+        try {
+          const r = await (await fetch('/api/youtube/analyze', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({channel_ar: zEl('zyt-channel')?.value || '', audience_ar: zEl('zyt-audience')?.value || ''})})).json();
+          out.textContent = r.ok ? (r.report_ar || '') : (r.error_ar || 'تعذّر التحليل');
+        } catch (e) { out.textContent = 'تعذّر الاتصال بالسيرفر.'; }
+      };
+      if (zEl('zyt-package-btn')) zEl('zyt-package-btn').onclick = async () => {
+        const out = ytOut(); if (!out) return;
+        const topic = (zEl('zyt-topic')?.value || '').trim();
+        if (!topic) { zToast('اكتب موضوع الفيديو الأول.'); return; }
+        out.style.display = 'block'; out.textContent = 'بيجهّز الباقة الكاملة...';
+        try {
+          const r = await (await fetch('/api/youtube/package', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({topic_ar: topic})})).json();
+          if (!r.ok) { out.textContent = r.error_ar || 'تعذّر تجهيز الباقة'; return; }
+          const shorts = (r.shorts || []).map((s) => `شورتس ${s.n}: ${s.idea_ar}\n${s.prompt_ar}`).join('\n\n');
+          out.textContent = [r.summary_ar || '', '— برومبت الفيديو الجاهز —', r.video_prompt_ar || '',
+            '— الوصف —', r.description_ar || '', '— برومبت البوستر —', r.poster_prompt_ar || '',
+            '— ٣ شورتس جاهزة —', shorts].join('\n');
+        } catch (e) { out.textContent = 'تعذّر الاتصال بالسيرفر.'; }
+      };
+
+      // Record 55 (owner): «مذاكرة وتدريب» — straight to today's plan.
+      if (zEl('btn-study-plan')) zEl('btn-study-plan').onclick = () => {
+        window.location.hash = 'hq-study';
+        const pr = zEl('prompt');
+        if (pr) { pr.value = 'خطة المذاكرة والتدريب النهارده إيه بالتفصيل؟'; pr.focus(); }
+        zToast('📚 خطة النهارده: اسأل زميل عنها، وفي «المقرّ» تقدر تضيف/تحذف مواضيع وتشغّل الدورة.');
+      };
 
       // Music Studio 2-stage flow (Draft & Approve -> Real WAV + Suno prompt!)
       let lastSongId = '';

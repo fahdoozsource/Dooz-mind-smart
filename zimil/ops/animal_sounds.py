@@ -1,4 +1,4 @@
-"""Record 53 (owner): «لغوي الكائنات» — the creature-language ear.
+"""Record 53 (owner): «كائنتجي» — the creature-language ear.
 
 The animal-linguist agent (+assistant) studies REAL animal/bird/fish
 sounds only (recorded libraries + real videos — never AI-generated
@@ -286,7 +286,7 @@ def analyze_clip(source: str, *, species_hint: str = "", context_ar: str = "",
     info = _probe_media(local, run) if local else {"ffmpeg": False}
     visuals = _spectrogram_and_frames(local, info, run) if local else {"frames": [], "spectrogram": ""}
     prof = profile_for(f"{species_hint} {context_ar} {src}")
-    lines = ["🐾 تحليل صوت حقيقي — «لغوي الكائنات»:", f"• {note_src}"]
+    lines = ["🐾 تحليل صوت حقيقي — «كائنتجي»:", f"• {note_src}"]
     if info.get("duration_s"):
         lines.append(f"• مدة الصوت: {info['duration_s']:.1f} ثانية.")
     if info.get("mean_volume_db") is not None:
@@ -396,7 +396,7 @@ def daily_animal_session(mem: Any = None, *, fetcher: Callable[[str], bytes] | N
             except Exception:
                 pass
     report = (
-        f"🐾 تقرير «لغوي الكائنات» — {day.isoformat()}\n"
+        f"🐾 تقرير «كائنتجي» — {day.isoformat()}\n"
         f"• مكتبة البحث (٦ ساعات): راجعت «{prof['species_ar']}» — لقيت {len(lib_hits)} تسجيل حقيقي جديد من المكتبات الموثقة، والمكتبة دلوقتي {len(items)} تسجيل. {saved}\n"
         f"• الساند بوكس (٦ ساعات): {clip_report.splitlines()[1] if len(clip_report.splitlines()) > 1 else 'حلّلت مقطع اليوم من المكتبة.'}\n"
         f"• {quiz}\n"

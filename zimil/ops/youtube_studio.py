@@ -224,3 +224,81 @@ def status() -> dict[str, Any]:
             "drafts": len(st.get("drafts") or []),
             "channel": ch, "weekly_plan": st.get("weekly_plan") or [],
             "last_drafts": (st.get("drafts") or [])[-3:]}
+
+
+def _tags_for(topic_ar: str) -> list[str]:
+    words = [w for w in re.findall(r"[\u0600-\u06FF]{3,}", str(topic_ar or ""))]
+    base = [w for w in words if w not in ("اللي", "ده", "دي", "عشان", "ازاي", "ليه", "ايه")]
+    tags = list(dict.fromkeys(base[:6]))
+    tags += ["يوتيوب", "محتوى عربي", "شرح مبسط"]
+    return tags[:10]
+
+
+def full_package(topic_ar: str, *, channel_name_ar: str = "") -> dict[str, Any]:
+    """Record 55 (owner): the COMPLETE ready-to-produce package for one
+    long video: generation prompt, description, titles, hashtags and a
+    poster prompt — plus three shorts with ready prompts."""
+    topic = str(topic_ar or "").strip()
+    if len(topic) < 3:
+        return {"ok": False, "error_ar": "اكتب موضوع الفيديو الأول."}
+    hooks = hook_ideas(topic, count=3).get("hooks") or []
+    titles = title_variants(topic).get("titles") or []
+    tags = _tags_for(topic)
+    ch = channel_name_ar or (_state().get("channel") or {}).get("name_ar", "")
+    video_prompt = (f"فيديو يوتيوب عربي ({ch or 'القناة'}) عن: {topic.strip(' .')}. "
+                    "افتح بهوك قوي في أول ٣ ثوانٍ (سؤال محيّر أو غلطة شائعة)، "
+                    "ثم شرح خطوة بخطوة بأمثلة من الحياة اليومية المصرية، "
+                    "وخاتمة فيها خلاصة عملية + دعوة ناعمة للاشتراك. "
+                    "إيقاع سريع، لقطات قريبة، ونصوص على الشاشة للعناوين المهمة فقط.")
+    description = (f"{topic.strip(' .')} — شرح مبسط وواضح من غير لف ودوران\n\n"
+                   "في الفيديو ده هتعرف:\n"
+                   + "\n".join(f"• {h}" for h in hooks)
+                   + "\n\nلو استفدت، اشترك وفعّل الجرس عشان يوصلك الجديد كل أسبوع.\n"
+                   + " ".join("#" + t.replace(" ", "_") for t in tags))
+    poster_prompt = (f"بوستر يوتيوب 16:9 عن «{topic}»: وجه معبّر قريب من الكاميرا، "
+                     "نص كبير واضح بخط عربي عريض (٣-٤ كلمات)، تباين ألوان قوي "
+                     "(أصفر على أسود أو أحمر على أبيض)، ومساحة فاضية على اليمين لشعار القناة. "
+                     "بدون صور ناس حقيقية مشهورة وبدون شعارات منصات.")
+    shorts = []
+    _angles55 = [topic, f"٣ أخطاء في {topic} بتكلفك كتير",
+                 f"السر ورا {topic} في ٣٠ ثانية", f"ليه {topic} بيبوظ من أول مرة؟"]
+    _seed55 = list(hooks) + [a for a in _angles55 if a not in hooks]
+    for i, h in enumerate(_seed55[:3], 1):
+        shorts.append({"n": i, "idea_ar": str(h),
+                       "prompt_ar": (f"شورتس عمودي ٩:١٦ (٣٠-٤٥ ثانية): «{h}» — "
+                                     "ابدأ بالسؤال في أول ثانية، إجابة واحدة مركزة، "
+                                     "خاتمة بسؤال للتعليقات. نص كبير على الشاشة طوال الوقت.")})
+    lines = [f"🎬 باقة الفيديو الكاملة عن: {topic}",
+             f"• العنوان المقترح: {(titles[0] if titles else topic)}",
+             f"• الهاشتاجات: {' '.join('#' + t.replace(' ', '_') for t in tags)}",
+             "• البرومبت الجاهز والوصف والبوستر والشورتس الثلاثة في الرد التفصيلي بالأسفل."]
+    return {"ok": True, "topic_ar": topic, "video_prompt_ar": video_prompt,
+            "description_ar": description, "titles": titles, "hashtags": tags,
+            "poster_prompt_ar": poster_prompt, "shorts": shorts,
+            "summary_ar": "\n".join(lines)}
+
+
+def analyze_channel(channel_ar: str, *, audience_ar: str = "") -> dict[str, Any]:
+    """Record 55: analyze a user's own channel link/name + audience notes
+    and propose content. Honest heuristic scope: works from what the
+    owner supplies (link/name + audience description) — it does not
+    claim to read YouTube Analytics it cannot access."""
+    ch = str(channel_ar or "").strip()
+    if len(ch) < 3:
+        return {"ok": False, "error_ar": "ابعت لينك قناتك أو اسمها الأول."}
+    aud = str(audience_ar or "").strip()
+    proposals = []
+    seeds = [aud[:60]] if aud else []
+    for seed in seeds or ["محتوى تعليمي مبسط بالعربي"]:
+        got = full_package(seed)
+        if got.get("ok"):
+            proposals.append({"topic_ar": seed, "title_ar": (got.get("titles") or [seed])[0]})
+    lines = [f"📺 تحليل القناة: {ch}",
+             f"• الجمهور المعلن: {aud or 'لسه مش متحدد — حدده عشان الاقتراحات تبقى أدق'}",
+             "• منهج التحليل الصادق: زميل بيشتغل من اللي بتبعته (اللينك/الاسم + وصف الجمهور + أي أرقام عندك) — مش بيقرأ تحليلات يوتيوب الداخلية.",
+             "• أنسب أنواع المحتوى للبداية: فيديو طويل أسبوعي بهوك قوي + سُورتس من نفس المادة + بوست مجتمع بسؤال."]
+    if proposals:
+        lines.append("• موضوعات مقترحة فورًا: " + "، ".join(p["title_ar"] for p in proposals))
+    lines.append("• خطوة تالية: اكتب موضوع الفيديو في التاب وهيطلع لك الباقة الكاملة (برومبت + وصف + بوستر + ٣ شورتس).")
+    return {"ok": True, "channel_ar": ch, "audience_ar": aud,
+            "proposals": proposals, "report_ar": "\n".join(lines)}

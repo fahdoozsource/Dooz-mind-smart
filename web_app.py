@@ -2166,6 +2166,18 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
+            if path in ("/api/youtube/package", "/api/youtube/analyze"):
+                # Record 55: the «يوتيوب» tab (owner + users) — drafts only.
+                from zimil.ops import youtube_studio as _yt55
+
+                if path == "/api/youtube/package":
+                    _r55 = _yt55.full_package(str(body.get("topic_ar") or ""))
+                else:
+                    _r55 = _yt55.analyze_channel(str(body.get("channel_ar") or ""),
+                                                 audience_ar=str(body.get("audience_ar") or ""))
+                self._send_json(_r55, 200 if _r55.get("ok") else 400)
+                return
+
             if path == "/api/chat/checkpoint":
                 # Record 32c: paused-task checkpoint for the active (or given) chat.
                 _cid = str((query.get("chat_id") or [""])[0])
@@ -2980,6 +2992,23 @@ def make_handler(app_state: DoozAppState):
                 except Exception:
                     _enrolled = _owner_enrolled
                 self._send_json({"ok": True, "decision": _dec, "score": _score, "matched_user": _matched_user, "voiceprint_enrolled": _enrolled, "owner_enrolled": _owner_enrolled})
+                return
+
+            if path in ("/api/attach/begin", "/api/attach/chunk", "/api/attach/finish"):
+                # Record 55: chunked attach uploads up to 1GB (loopback APK only).
+                if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
+                    self._send_json({"ok": False, "error": "من داخل جهاز ZiMiL فقط."}, 403)
+                    return
+                from zimil.ops import screen_share as _ss55
+
+                if path == "/api/attach/begin":
+                    _r55 = _ss55.begin_upload(body.get("name"), body.get("size"))
+                elif path == "/api/attach/chunk":
+                    _r55 = _ss55.append_chunk(body.get("upload_id"), body.get("offset"), body.get("data_b64"))
+                else:
+                    _r55 = _ss55.finish_upload(body.get("upload_id"))
+                self._send_json({k: _r55.get(k) for k in ("ok", "upload_id", "received", "size", "done", "file", "bytes", "error_ar") if k in _r55},
+                                200 if _r55.get("ok") else 400)
                 return
 
             if path in ("/api/screen/frame", "/api/attach/upload"):

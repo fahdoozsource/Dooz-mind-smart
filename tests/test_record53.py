@@ -19,8 +19,8 @@ class TestRoster53(unittest.TestCase):
         self.assertIn("humaneditor", ids)
         self.assertIn("animalinguist", ids)
         titles = {a["name"] for a in AGENT_ROSTER}
-        self.assertIn("المحرّر البشري", titles)
-        self.assertIn("لغوي الكائنات", titles)
+        self.assertIn("البشري", titles)  # 55: owner picked the short names
+        self.assertIn("كائنتجي", titles)  # 55
         self.assertEqual(len(PARTNER_ROSTER), 25)
         self.assertEqual(partner_for("animalinguist")["id"], "animalinguist2")
         self.assertEqual(partner_for("humaneditor")["id"], "humaneditor2")

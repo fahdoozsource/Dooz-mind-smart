@@ -1320,6 +1320,17 @@ def extract_document_bytes(filename: str, raw_bytes: bytes, max_chars: int = 800
         return {"ok": False, "error": "حجم الملف يتجاوز 20MB."}
 
     try:
+        # Record 55 (owner-approved): Microsoft MarkItDown first when
+        # installed (clean Markdown, far fewer tokens); falls through
+        # to the proven extractors below otherwise.
+        try:
+            from zimil.ops.doc_convert import convert_bytes as _md_convert55
+
+            _md55 = _md_convert55(filename, raw_bytes, max_chars=cap)
+            if _md55 is not None:
+                return _md55
+        except Exception:
+            pass
         if suffix == ".pdf":
             from pypdf import PdfReader  # type: ignore
 

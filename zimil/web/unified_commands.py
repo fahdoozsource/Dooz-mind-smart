@@ -989,7 +989,7 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
                     "ضفدع", "دلفين", "أسد", "سمكة", "حيوان", "كائنات", "ببغاء", "لغة الكائنات")
     animal_hit = any(w in text for w in animal_words) and any(
         w in text for w in ("حلّل", "حلل", "تحليل", "معنى", "يعني", "لغة", "صوت", "أصوات", "نداء"))
-    if "لغة الكائنات" in text or "لغوي الكائنات" in text:
+    if "لغة الكائنات" in text or "لغوي الكائنات" in text or "كائنتجي" in text:
         animal_hit = True
     if animal_hit:
         import re as _re
@@ -1144,6 +1144,95 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
             return _out("youtube_hooks", str(_yt54.hook_ideas(_topic54).get("report_ar") or _yt54.hook_ideas(_topic54).get("error_ar") or ""))
         except Exception as exc:
             return _out("youtube_studio", f"استوديو يوتيوب تعثّر: {str(exc)[:160]}")
+
+    # --- Record 55 (owner): voice blends, self-proposals, blind exams,
+    # site readiness, catalog audit, project hygiene ---
+    if any(w in text for w in ("صوت جديد", "اصنع صوت", "ابني صوت", "اخلط أصوات", "أصوات مبنية", "أصواتك المبنية", "أصوات زميل")):
+        if not is_owner:
+            return _out("voice_blend", "بناء الأصوات الجديدة للمالك فقط.")
+        try:
+            from zimil.ops import voice_blend as _vb55
+
+            if any(w in text for w in ("أصوات مبنية", "أصواتك المبنية", "أصوات زميل")) and "اصنع" not in text and "ابني" not in text:
+                return _out("voice_blends_list", str(_vb55.list_blends().get("report_ar") or ""))
+            _body55 = text.split(":", 1)[1].strip() if ":" in text else text
+            _parts55 = [x.strip() for x in _body55.split("|")]
+            _name55 = _parts55[0] if _parts55 and _parts55[0] not in ("", text) else ""
+            if not _name55:
+                return _out("voice_blend_help",
+                            "🎙️ اصنع صوت جديد بالصيغة: «اصنع صوت جديد: الاسم | ذكر/أنثى | الشخصية | المزاج (مرح/قوي/هادي)» — أصوات مبنية أصلية من أصوات زميل، مش تقليد لحد.")
+            _gender55 = next((x for x in _parts55[1:] if x in ("ذكر", "أنثى")), "")
+            _persona55 = next((x for x in _parts55[1:] if x not in ("ذكر", "أنثى")), "")
+            _bases55 = _vb55.suggest_bases(_gender55 or "ذكر", _persona55)
+            _got55 = _vb55.create_blend(_name55, _gender55, _bases55, persona_ar=_persona55)
+            return _out("voice_blend_new", str(_got55.get("report_ar") or _got55.get("error_ar") or ""))
+        except Exception as exc:
+            return _out("voice_blend", f"بناء الصوت تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("محتاج ايه", "محتاج إيه", "اقتراحاتك لنفسك", "اقترحاتك", "اقتراحات زميل", "نزّل متصفح", "نزل متصفح")):
+        if not is_owner:
+            return _out("self_proposals", "اقتراحات زميل لنفسه للمالك فقط.")
+        try:
+            from zimil.ops import self_proposals as _sp55
+
+            if "متصفح" in text:
+                _r55 = _sp55.act("browser_eye", "execute")
+                return _out("self_proposal_browser", str(_r55.get("report_ar") or ""))
+            _st55 = _sp55.status()
+            return _out("self_proposals", str(_st55.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("self_proposals", f"اقتراحات زميل تعثّرت: {str(exc)[:160]}")
+
+    if any(w in text for w in ("امتحان أعمى", "امتحانات أعمى", "الامتحان الأعمى", "نتائج الامتحانات", "امتحان الوكلاء")):
+        if not is_owner:
+            return _out("blind_exams", "نتائج الامتحانات العمياء للمالك فقط.")
+        try:
+            from zimil.brain.blind_exams import exam_status as _ex55
+            from zimil.brain.blind_exams import run_exams as _runex55
+
+            _force55 = "شغّل" in text or "اعمل" in text
+            _res55 = _runex55(db_path, force=_force55)
+            return _out("blind_exams", str(_res55.get("report_ar") or _ex55().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("blind_exams", f"الامتحانات العمياء تعثّرت: {str(exc)[:160]}")
+
+    if "جاهزية الموقع" in text or "جاهزية موقعي" in text:
+        _url55 = ""
+        for _tok55 in text.split():
+            if _tok55.startswith(("http://", "https://")):
+                _url55 = _tok55.strip(" ،.")
+                break
+        if not _url55:
+            return _out("site_readiness", "🌐 ابعت لينك الموقع كده: «فحص جاهزية الموقع: https://...» وأنا أفحص الـ١٥ نقطة.")
+        try:
+            from zimil.ops.site_readiness import check_url as _sr55
+
+            _got55 = _sr55(_url55)
+            return _out("site_readiness", str(_got55.get("report_ar") or _got55.get("error_ar") or ""))
+        except Exception as exc:
+            return _out("site_readiness", f"فحص الجاهزية تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("دقق الأدوات", "تدقيق الأدوات", "دقّق الأدوات", "دقق القواعد", "تدقيق شامل")):
+        if not is_owner:
+            return _out("catalog_audit", "تدقيق الأدوات والقواعد للمالك فقط.")
+        try:
+            from zimil.ops.catalog_audit import run_audit as _ca55
+
+            _got55 = _ca55(db_path, force=("أعد" in text or "جديد" in text))
+            return _out("catalog_audit", str(_got55.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("catalog_audit", f"التدقيق تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("نظافة المشروع", "تقرير النظافة", "نضّف المشروع", "نظف المشروع")):
+        if not is_owner:
+            return _out("project_hygiene", "تقرير نظافة المشروع للمالك فقط.")
+        try:
+            from zimil.ops.project_hygiene import daily_hygiene as _ph55
+
+            _got55 = _ph55()
+            return _out("project_hygiene", str(_got55.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("project_hygiene", f"نظافة المشروع تعثّرت: {str(exc)[:160]}")
 
     # --- Record 54: video production line (owner) ---
     if any(w in text for w in ("خط إنتاج فيديو", "فيديو جديد", "سجل شخصية", "شخصية جديدة",
