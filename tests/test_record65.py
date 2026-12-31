@@ -214,7 +214,7 @@ class TestRecord65AndroidOverlayVoice(unittest.TestCase):
     def test_android_does_not_reopen_microphone_while_fallback_speech_is_busy(self):
         ov = _read("android/ZimilLiveOverlay.template.java")
         relisten = ov[ov.index("private void scheduleRelisten"):
-                      ov.index("private byte[] postBytes")]
+                      ov.index("private int lastSentenceEnd")]
         self.assertIn("if (busy)", relisten)
         self.assertNotIn("tries < 10", relisten)
         self.assertIn("segPlaying || !segQueue.isEmpty()", relisten)
