@@ -604,6 +604,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         owner_cookie = (setup_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
         self.assertIn("dooz_session=", owner_cookie)
+        self.assertIn("Max-Age=21600", owner_cookie)
 
         status, hq_html, _ = self._req("/hq", headers={"Cookie": owner_cookie})
         self.assertEqual(status, 200)
