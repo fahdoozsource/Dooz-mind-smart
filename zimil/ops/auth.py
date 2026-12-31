@@ -826,7 +826,7 @@ class AuthStore:
     def has_owner_passphrase(self) -> bool:
         return bool(self._binding_get("phrase_hash"))
 
-    def set_owner_passphrase(self, phrase: str) -> bool:
+    def _set_owner_passphrase(self, phrase: str) -> bool:
         p = _normalize_passphrase(phrase)
         if len(p) < 6:
             return False
@@ -842,7 +842,7 @@ class AuthStore:
         owner = self.get_owner()
         if not owner:
             raise LookupError("لا يوجد حساب مالك لإعداد كلمة التعرف.")
-        self._binding_set("phrase_hash", phrase_hash)
+        self._set_owner_passphrase(p)
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (str(owner["id"]),))
