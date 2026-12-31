@@ -85,11 +85,12 @@ class TestAuthAndBackup(unittest.TestCase):
             self.auth.update_owner(owner["id"], "wrong-pass", new_username="owner2")
         with self.assertRaises(ValueError):
             self.auth.update_owner(owner["id"], "owner-secret-1", new_username="member1")
-        updated = self.auth.update_owner(owner["id"], "owner-secret-1", new_username="owner_new", new_password="new-owner-password")
+        updated = self.auth.update_owner(owner["id"], "owner-secret-1", new_username="owner_new")
         self.assertEqual(updated["username"], "owner_new")
         self.assertIsNone(self.auth.get_session_user(old_tok))
         self.assertIsNone(self.auth.authenticate("owner", "owner-secret-1"))
-        self.assertIsNotNone(self.auth.authenticate("owner_new", "new-owner-password"))
+        self.assertIsNotNone(self.auth.authenticate("owner_new", "owner-secret-1"))
+        self.assertIsNone(self.auth.authenticate("owner_new", "new-owner-password"))
 
         self.assertTrue(self.auth.delete_user(user["id"]))
 
