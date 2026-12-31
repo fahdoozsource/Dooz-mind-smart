@@ -200,6 +200,7 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
             required_assets = (
                 "/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js",
                 "/v250-hub.js", "/zimil-pages.css", "/zimil-design-v4.css",
+                "/zimil-aurora-v3.css", "/zimil-aurora-pages-v3.css",
                 "/hq-immersive.css", "/hq-immersive.js", "/three.module.min.js",
             )
             for asset in required_assets:
