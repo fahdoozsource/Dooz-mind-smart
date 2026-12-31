@@ -82,8 +82,6 @@ def patch_main_activity(main_activity: Path) -> bool:
     hook_marker = "// ZIMIL_NATIVE_WAKE_HOOK"
     call = "super.onCreate(savedInstanceState);"
     if hook_marker not in source:
-        if call not in source:
-            raise ValueError("Generated MainActivity does not contain the expected onCreate super call.")
         hook = """        // ZIMIL_NATIVE_WAKE_HOOK
         try {
             getBridge().getWebView().addJavascriptInterface(
@@ -102,7 +100,20 @@ def patch_main_activity(main_activity: Path) -> bool:
             }
         }
 """
-        source = source.replace(call, call + "\n" + hook, 1)
+        if call in source:
+            source = source.replace(call, call + "\n" + hook, 1)
+        else:
+            if re.search(r"onCreate\\s*\\(", source):
+                raise ValueError("Existing MainActivity onCreate could not be safely patched.")
+            class_open = re.search(r"class\\s+MainActivity\\b[^\\{]*\\{", source)
+            if not class_open:
+                raise ValueError("Generated MainActivity class declaration was not found.")
+            method = """\n    @Override
+    public void onCreate(android.os.Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+""" + hook + """    }
+"""
+            source = source[:class_open.end()] + method + source[class_open.end():]
         changed = True
     callback_marker = "// ZIMIL_WAKE_PERMISSION_CALLBACK"
     if callback_marker not in source:
