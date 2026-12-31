@@ -112,6 +112,26 @@ class TestToolProposals(unittest.TestCase):
         self.assertEqual(updated["status"], "failed")
         self.assertTrue(updated["result_ar"])
 
+    def test_pip_install_uses_shell_free_arguments(self) -> None:
+        p = self.props.create(name="safe-pip", kind="pip", install_cmd="pip install safe-package")
+        completed = mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch("zimil.studio.tool_catalog._sp.run", return_value=completed) as run:
+            updated = install_proposal(self.props, p, tools_dir=self.root / "tools")
+        self.assertEqual(updated["status"], "installed")
+        self.assertEqual(run.call_args.args[0], ["pip", "install", "safe-package"])
+        self.assertFalse(run.call_args.kwargs.get("shell", True))
+
+    def test_pip_install_shell_injection_is_rejected(self) -> None:
+        p = self.props.create(
+            name="unsafe-pip",
+            kind="pip",
+            install_cmd="pip install safe-package; touch /tmp/zimil-shell-injection",
+        )
+        with mock.patch("zimil.studio.tool_catalog._sp.run") as run:
+            updated = install_proposal(self.props, p, tools_dir=self.root / "tools")
+        self.assertEqual(updated["status"], "failed")
+        run.assert_not_called()
+
     def test_repo_without_url_fails_cleanly(self) -> None:
         p = self.props.create(name="no-url", kind="repo", source_url="")
         updated = install_proposal(self.props, p, tools_dir=self.root / "tools")
