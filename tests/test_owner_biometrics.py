@@ -261,7 +261,7 @@ class TestOwnerModePhrases(unittest.TestCase):
             gguest = handle_unified_command("وضع الضيف", db_path=db, channel="telegram", user_id="999", is_owner=False)
             self.assertIn("المالك فقط", gguest["reply"])
 
-    def test_ownerreset_waits_for_camera_when_face_enrolled(self) -> None:
+    def test_ownerreset_directs_to_termux_and_preserves_owner(self) -> None:
         from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
@@ -270,9 +270,9 @@ class TestOwnerModePhrases(unittest.TestCase):
             owner = store.setup_owner("owner", "pw-12345")
             FaceProfileStore(db).enroll_face(str(owner["id"]), [_frame(24), _frame(26)])
             res = handle_unified_command("/ownerreset confirm", db_path=db, channel="telegram", user_id="111", is_owner=True)
-            self.assertIn("الكاميرا", res["reply"])
-            self.assertIn("كود", res["reply"])
+            self.assertIn("Termux", res["reply"])
             self.assertTrue(AuthStore(db).has_owner())
+            self.assertTrue(FaceProfileStore(db).has_face(str(owner["id"])))
 
 
 class TestProviderKeysSafeDetection(unittest.TestCase):
@@ -603,40 +603,30 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 else:
                     os.environ[k] = v
 
-    def test_recovery_email_reset_channel(self) -> None:
+    def test_owner_password_reset_is_blocked_over_web(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             server, thread, req = self._boot(td)
             db = Path(td) / "mind_memory.sqlite3"
             try:
-                st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
+                st, body, _ = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
-                cookie = cks[0].split(";")[0]
-                st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie, ua="PhoneUA-A")
-                self.assertEqual(st, 200, body)
-                st, body, _ = req("/api/auth/owner/email", {"email": "owner@example.com", "password": "wrong-pw"}, cookie=cookie, ua="PhoneUA-A")
-                self.assertEqual(st, 403, body)
-                st, body, _ = req("/api/auth/owner/email", {"email": "owner@example.com", "password": "pw-12345"}, cookie=cookie, ua="PhoneUA-A")
-                self.assertEqual(st, 200, body)
-                self.assertEqual(AuthStore(db).recovery_email(), "owner@example.com")
+                store = AuthStore(db)
+                owner_id = str(store.get_owner()["id"])
                 st, body, _ = req("/api/auth/biometric/challenge", {"action": "owner_reset"}, ua="PcUA-B")
-                self.assertEqual(st, 200, body)
-                tok = body["token"]
-                st, body, _ = req("/api/auth/owner/reset", {"token": tok}, ua="PcUA-B")
                 self.assertEqual(st, 403, body)
-                owner_id = str(AuthStore(db).get_owner()["id"])
-                code = FaceProfileStore(db).create_email_code(owner_id, "owner@example.com")
-                st, body, _ = req("/api/auth/biometric/email/verify", {"token": tok, "code": "999999" if code != "999999" else "111111"}, ua="PcUA-B")
-                self.assertFalse(body.get("email_ok"))
-                st, body, _ = req("/api/auth/biometric/email/verify", {"token": tok, "code": code}, ua="PcUA-B")
-                self.assertTrue(body.get("email_ok"), body)
-                st, body, _ = req("/api/auth/owner/reset", {"token": tok}, ua="PcUA-B")
+                st, body, _ = req("/api/auth/owner/reset", {"token": "any-token"}, ua="PcUA-B")
                 self.assertEqual(st, 403, body)
-                st, body, _ = req("/api/auth/biometric/face/verify", {"token": tok, "frames": [_frame(25), _frame(27)]}, ua="PcUA-B")
-                self.assertTrue(body.get("face_ok"), body)
-                st, body, _ = req("/api/auth/owner/reset", {"token": tok}, ua="PcUA-B")
-                self.assertEqual(st, 200, body)
-                self.assertFalse(AuthStore(db).has_owner())
-                self.assertFalse(FaceProfileStore(db).has_face(owner_id))
+                st, body, _ = req("/api/auth/password-reset", {"email": "owner@example.com"}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+                st, body, _ = req(
+                    "/api/auth/password-reset/confirm",
+                    {"email": "owner@example.com", "code": "123456", "password": "new-pass-456"},
+                    ua="PcUA-B",
+                )
+                self.assertEqual(st, 403, body)
+                self.assertTrue(store.has_owner())
+                self.assertEqual(store.get_owner()["id"], owner_id)
+                self.assertIsNotNone(store.authenticate("owner", "pw-12345"))
             finally:
                 server.shutdown(); server.server_close(); thread.join(timeout=5)
 
