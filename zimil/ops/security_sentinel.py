@@ -171,7 +171,7 @@ def _log_event(db_path: Path | None, user_id: str, channel: str, category: str, 
         _ensure_table(conn)
         conn.execute(
             "INSERT INTO security_events(user_id, channel, category, risk_score, snippet, action) VALUES(?,?,?,?,?,?)",
-            (str(user_id)[:80], str(channel)[:32], category, int(score), str(snippet)[:160], action),
+            (str(user_id)[:80], str(channel)[:32], category, int(score), "[محتوى الرسالة محجوب للخصوصية]", action),
         )
         conn.commit()
     except Exception:

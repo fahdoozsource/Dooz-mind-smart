@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import zimil.core.config as config
-from web_app import create_server
+from web_app import _resolve_trusted_client_ip, create_server
 
 
 _ISOLATED_ENV = {
@@ -25,6 +25,32 @@ _ISOLATED_ENV = {
     "DOOZ_ACCESS_TOKEN": "",
     "GITHUB_TOKEN": "",
 }
+
+
+class TestTrustedProxyClientIp(unittest.TestCase):
+    def test_forwarded_ip_requires_an_allowlisted_proxy_peer(self) -> None:
+        # A public/direct client can spoof both Cloudflare headers; ignore them
+        # unless the actual TCP peer belongs to an explicitly trusted CIDR.
+        self.assertEqual(
+            _resolve_trusted_client_ip("203.0.113.10", "fake-ray", "198.51.100.7", ""),
+            "203.0.113.10",
+        )
+        self.assertEqual(
+            _resolve_trusted_client_ip("203.0.113.10", "fake-ray", "198.51.100.7", "10.0.0.0/8"),
+            "203.0.113.10",
+        )
+
+    def test_forwarded_ip_is_used_for_allowlisted_proxy(self) -> None:
+        self.assertEqual(
+            _resolve_trusted_client_ip("10.0.0.2", "cloudflare-ray", "198.51.100.7", "10.0.0.0/8"),
+            "198.51.100.7",
+        )
+
+    def test_invalid_forwarded_ip_falls_back_to_peer(self) -> None:
+        self.assertEqual(
+            _resolve_trusted_client_ip("10.0.0.2", "cloudflare-ray", "not-an-ip", "10.0.0.0/8"),
+            "10.0.0.2",
+        )
 
 
 class TestWebAppServer(unittest.TestCase):

@@ -169,6 +169,17 @@ def start_local_server() -> tuple[object, str, Path]:
 def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> list[dict]:
     from playwright.sync_api import sync_playwright  # type: ignore
 
+    # Public surfaces are captured individually; /hq is owner-only and is
+    # checked separately as a 403 boundary in the isolated unauthenticated run.
+    routes = (
+        ("/", "home"),
+        ("/hub", "hub"),
+        ("/analyze-me", "analyze-me"),
+        ("/coaches", "coaches"),
+        ("/hq", "hq"),
+        ("/logic-lab", "logic-lab"),
+        ("/terms", "terms"),
+    )
     results: list[dict] = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -176,53 +187,78 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
             page = browser.new_page()
             for w in widths:
                 page.set_viewport_size({"width": w, "height": 844})
-                page.goto(base_url, wait_until="load", timeout=20000)
-                page.wait_for_timeout(700)
-                shot = out / f"zimil-{w}w.png"
-                page.screenshot(path=str(shot), full_page=True)
-                overflow = page.evaluate(OVERFLOW_JS)
-                results.append(
-                    {
-                        "width": w,
-                        "screenshot": str(shot),
-                        "backend": "playwright",
-                        "innerWidth": overflow.get("innerWidth"),
-                        "scrollWidth": overflow.get("scrollWidth"),
-                        "offenders": overflow.get("offenders", []),
-                    }
-                )
+                for route, slug in routes:
+                    page.goto(base_url.rstrip("/") + route, wait_until="load", timeout=20000)
+                    page.wait_for_timeout(500)
+                    if route == "/":
+                        # The isolated first-run data directory can show the one-time
+                        # assistant-name choice. Dismiss it so the screenshot shows
+                        # the usable workspace rather than an onboarding overlay.
+                        name_choice = page.locator("#zimil-name-main")
+                        try:
+                            name_choice.wait_for(state="visible", timeout=3000)
+                            name_choice.click(timeout=2000)
+                            page.wait_for_timeout(500)
+                        except Exception:
+                            # Returning/authenticated sessions have no name prompt.
+                            pass
+                    shot = out / f"zimil-{slug}-{w}w.png"
+                    page.screenshot(path=str(shot), full_page=True)
+                    overflow = page.evaluate(OVERFLOW_JS)
+                    results.append(
+                        {
+                            "route": route,
+                            "width": w,
+                            "screenshot": str(shot),
+                            "backend": "playwright",
+                            "innerWidth": overflow.get("innerWidth"),
+                            "scrollWidth": overflow.get("scrollWidth"),
+                            "offenders": overflow.get("offenders", []),
+                        }
+                    )
         finally:
             browser.close()
     return results
 
 
 def capture_binary(chrome: str, base_url: str, widths: tuple[int, ...], out: Path) -> list[dict]:
+    routes = (
+        ("/", "home"),
+        ("/hub", "hub"),
+        ("/analyze-me", "analyze-me"),
+        ("/coaches", "coaches"),
+        ("/hq", "hq"),
+        ("/logic-lab", "logic-lab"),
+        ("/terms", "terms"),
+    )
     results: list[dict] = []
     for w in widths:
-        shot = out / f"zimil-{w}w.png"
-        cmd = [
-            chrome,
-            "--headless=new",
-            "--no-sandbox",
-            "--disable-gpu",
-            "--hide-scrollbars",
-            f"--window-size={w},844",
-            f"--screenshot={shot}",
-            "--virtual-time-budget=10000",
-            base_url,
-        ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        ok = shot.is_file() and shot.stat().st_size > 0
-        results.append(
-            {
-                "width": w,
-                "screenshot": str(shot),
-                "backend": "binary",
-                "captured": ok,
-                "overflow": "skipped (CLI screenshot backend cannot measure layout; use playwright for measurement)",
-                "stderr_tail": (proc.stderr or "")[-300:] if not ok else "",
-            }
-        )
+        for route, slug in routes:
+            shot = out / f"zimil-{slug}-{w}w.png"
+            cmd = [
+                chrome,
+                "--headless=new",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--hide-scrollbars",
+                f"--window-size={w},844",
+                f"--screenshot={shot}",
+                "--virtual-time-budget=10000",
+                base_url.rstrip("/") + route,
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+            ok = shot.is_file() and shot.stat().st_size > 0
+            results.append(
+                {
+                    "route": route,
+                    "width": w,
+                    "screenshot": str(shot),
+                    "backend": "binary",
+                    "captured": ok,
+                    "overflow": "skipped (CLI screenshot backend cannot measure layout; use playwright for measurement)",
+                    "stderr_tail": (proc.stderr or "")[-300:] if not ok else "",
+                }
+            )
     return results
 
 

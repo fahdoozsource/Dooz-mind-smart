@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import hmac
 import base64
 import json
@@ -103,6 +104,48 @@ from zimil.studio.tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, 
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
+
+
+def _resolve_trusted_client_ip(
+    peer_ip: str,
+    cf_ray: str,
+    cf_connecting_ip: str,
+    trusted_proxy_cidrs: str,
+) -> str:
+    """Use Cloudflare's client IP only when the socket peer is an allowlisted proxy.
+
+    Forwarded headers are attacker-controlled on a directly exposed origin.
+    Configure ZIMIL_TRUSTED_PROXY_CIDRS with the exact reverse-proxy CIDRs;
+    an empty setting deliberately trusts no forwarded client-IP headers.
+    """
+    peer = str(peer_ip or "").strip()
+    if not peer or not str(cf_ray or "").strip() or not str(cf_connecting_ip or "").strip():
+        return peer
+    try:
+        peer_addr = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+    if getattr(peer_addr, "ipv4_mapped", None):
+        peer_addr = peer_addr.ipv4_mapped
+    for raw_cidr in str(trusted_proxy_cidrs or "").split(","):
+        cidr = raw_cidr.strip()
+        if not cidr:
+            continue
+        try:
+            network = ipaddress.ip_network(cidr, strict=False)
+        except ValueError:
+            continue
+        candidate = peer_addr
+        if candidate.version != network.version and getattr(candidate, "ipv4_mapped", None):
+            candidate = candidate.ipv4_mapped
+        if candidate.version != network.version or candidate not in network:
+            continue
+        try:
+            forwarded = ipaddress.ip_address(str(cf_connecting_ip).strip())
+        except ValueError:
+            return peer
+        return str(forwarded)
+    return peer
 
 
 def _smtp_configured() -> bool:
@@ -1465,13 +1508,13 @@ def make_handler(app_state: DoozAppState):
             return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={30 * 86400}{secure_flag}"
 
         def _trusted_client_ip(self) -> str:
-            # Record 26: CF-Connecting-IP is trusted only when CF-Ray is also
-            # present (the Cloudflare edge sets it on every proxied request).
-            # A directly exposed server must not let callers spoof their IP
-            # to dodge rate limits / cooldown keys.
-            if self.headers.get("CF-Ray") and self.headers.get("CF-Connecting-IP"):
-                return str(self.headers.get("CF-Connecting-IP")).strip()
-            return str(self.client_address[0] if self.client_address else "") or ""
+            peer = str(self.client_address[0] if self.client_address else "") or ""
+            return _resolve_trusted_client_ip(
+                peer,
+                self.headers.get("CF-Ray") or "",
+                self.headers.get("CF-Connecting-IP") or "",
+                os.environ.get("ZIMIL_TRUSTED_PROXY_CIDRS", ""),
+            )
 
         def _owner_device_fp(self) -> str:
             ua = (self.headers.get("User-Agent") or "").strip()

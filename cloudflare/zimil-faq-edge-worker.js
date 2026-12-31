@@ -48,11 +48,17 @@ export default {
       `${url.origin}/__zimil_faq_cache?q=${encodeURIComponent(norm)}`,
       { method: "GET" }
     );
+    // Shared edge caching is opt-in: guest prompts can contain personal text,
+    // and this worker cannot reliably distinguish public FAQs from private input.
+    // Enable only for a dedicated public-FAQ endpoint with no user-specific context.
+    const cacheEnabled = String(env.FAQ_CACHE_ENABLED || "").trim() === "1";
     const cache = caches.default;
-    const cached = await cache.match(cacheKey);
-    if (cached) {
-      const hitData = await cached.json();
-      return jsonResp({ ...hitData, edge_cache: true }, 200, env);
+    if (cacheEnabled) {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const hitData = await cached.json();
+        return jsonResp({ ...hitData, edge_cache: true }, 200, env);
+      }
     }
 
     const target = String(env.ZIMIL_GUEST_URL || "").trim();
@@ -84,9 +90,9 @@ export default {
         source: String(data.source || "zimil"),
         edge_cache: false,
       };
-      // Cache verified public answers for 6 hours (adjust FAQ_CACHE_TTL if needed)
+      // Cache only after an explicit owner opt-in; see FAQ_CACHE_ENABLED.
       const ttl = Number(env.FAQ_CACHE_TTL || 21600);
-      if (payload.ok && payload.reply) {
+      if (cacheEnabled && payload.ok && payload.reply) {
         ctx.waitUntil(
           cache.put(
             cacheKey,

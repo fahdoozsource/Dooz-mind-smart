@@ -1,0 +1,72 @@
+/* ZiMiL redesign foundation — additive tokens and safe component primitives.
+   This file is intentionally not wired into pages until the full selector/behavior audit
+   is complete. Keep all behavior and existing IDs untouched. */
+:root {
+  --zm-bg: #080f1b;
+  --zm-bg-elevated: #0b1626;
+  --zm-panel: #101e31;
+  --zm-panel-raised: #14263c;
+  --zm-panel-hover: #1a304a;
+  --zm-border: rgba(148, 180, 211, .16);
+  --zm-border-strong: rgba(125, 190, 224, .30);
+  --zm-text: #edf5ff;
+  --zm-text-muted: #9aacc2;
+  --zm-text-subtle: #71859e;
+  --zm-accent: #55c4ee;
+  --zm-accent-strong: #269bcf;
+  --zm-accent-soft: rgba(67, 185, 231, .12);
+  --zm-success: #4bd6a0;
+  --zm-warning: #f4c66b;
+  --zm-danger: #ff7d88;
+  --zm-info: #83b9ff;
+  --zm-radius-sm: 9px;
+  --zm-radius-control: 12px;
+  --zm-radius-card: 17px;
+  --zm-radius-overlay: 22px;
+  --zm-shadow-panel: 0 12px 30px rgba(0, 0, 0, .22);
+  --zm-shadow-float: 0 22px 60px rgba(0, 0, 0, .38);
+  --zm-focus: 0 0 0 3px rgba(85, 196, 238, .28);
+  --zm-space-1: 4px;
+  --zm-space-2: 8px;
+  --zm-space-3: 12px;
+  --zm-space-4: 16px;
+  --zm-space-5: 20px;
+  --zm-space-6: 24px;
+  --zm-space-8: 32px;
+  --zm-motion-fast: 140ms ease;
+  --zm-motion-normal: 190ms ease;
+  --zm-content-width: 1240px;
+}
+
+/* Opt-in primitives: apply only after each component's existing behavior is audited. */
+.zm-surface {
+  background: var(--zm-panel);
+  border: 1px solid var(--zm-border);
+  border-radius: var(--zm-radius-card);
+  box-shadow: var(--zm-shadow-panel);
+}
+.zm-surface-raised {
+  background: var(--zm-panel-raised);
+  border: 1px solid var(--zm-border-strong);
+  border-radius: var(--zm-radius-card);
+}
+.zm-focusable:focus-visible {
+  outline: none;
+  box-shadow: var(--zm-focus);
+}
+.zm-muted { color: var(--zm-text-muted); }
+.zm-eyebrow {
+  color: var(--zm-text-subtle);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zm-motion, .zm-motion * {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

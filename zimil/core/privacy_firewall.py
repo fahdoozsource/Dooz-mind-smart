@@ -1,20 +1,19 @@
-"""Record 39 (owner strict privacy law): nothing sensitive about the
-project, the owner, or users may ever leave this device to an external
-model/platform/tool.  This firewall scrubs outbound text (chat payloads,
-tool arguments, tool results headed back to a model) BEFORE it leaves:
+"""Pattern-based outbound privacy scrubber (Record 39).
 
-- secret shapes (managed keys, tokens, private keys, JWTs, passwords in
-  assignments, connection strings with credentials) -> replaced;
-- personal absolute paths (/home/<name>/, C:\\Users\\<name>) -> redacted;
-- email addresses -> redacted;
-- .env *assignments* (KEY=value lines) -> redacted;
-- owner-defined denylist terms (ZIMIL_PRIVACY_DENYLIST) -> redacted.
+This firewall detects and redacts specific high-confidence secret/PII
+patterns in chat payloads, tool arguments, and tool results before those
+strings are sent onward. It is a defence-in-depth filter, NOT a guarantee
+that every sensitive detail is detected or that prompts stay on-device:
+when an external model/provider is selected, the remaining prompt content
+is sent to that provider.
 
-Findings are logged WITHOUT any original content (kinds + counts only)
-and surfaced to the owner as an urgent notification when hard secrets
-are blocked, so a leak attempt is visible immediately.  General coding
-help the owner explicitly requests still works — code, questions and
-task text pass through; only secrets/PII/infra identifiers are cut.
+- managed keys, tokens, private keys, JWTs, credential assignments, and
+  credential-bearing connection strings are replaced;
+- personal absolute paths and email addresses are redacted;
+- .env-style assignments and owner-defined denylist terms are redacted.
+
+Findings are logged as kinds/counts only, without original content.
+General coding help still works; only the patterns listed above are cut.
 """
 
 from __future__ import annotations
