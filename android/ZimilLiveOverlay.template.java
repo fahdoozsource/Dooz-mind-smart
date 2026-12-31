@@ -37,6 +37,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -108,8 +109,13 @@ public class ZimilLiveOverlay extends Service {
             if (ctx == null) {
                 return;
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
+                Toast.makeText(ctx, "فعّل صلاحية «العرض فوق التطبيقات» لزميل أولاً", Toast.LENGTH_LONG).show();
+                return;
+            }
             if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
+                Toast.makeText(ctx, "فعّل صلاحية الميكروفون لبدء المحادثة الصوتية", Toast.LENGTH_LONG).show();
                 return;
             }
             Intent i = new Intent(ctx, ZimilLiveOverlay.class);
@@ -449,6 +455,9 @@ public class ZimilLiveOverlay extends Service {
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                         RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
+                // Prefer the installed on-device recognizer; Android may still
+                // route through a network-backed service when offline STT is unavailable.
+                intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
                 recognizer.startListening(intent);
                 listening = true;
