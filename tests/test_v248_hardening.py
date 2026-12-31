@@ -26,8 +26,6 @@ class TestV248StrictWake(unittest.TestCase):
 
         for good in (
             "بقولك يا زميل",
-            "بقولك يا زميل",  # accepted joined spelling
-            "بقولك يا زميل افتح الكاميرا",
             "بقولك يا زميل افتح الكاميرا",
         ):
             self.assertTrue(evaluate_wake_intent(good)["should_reply"], good)
@@ -435,7 +433,6 @@ class TestV248DeferredFixes(unittest.TestCase):
         from zimil.web.telegram_bot import BOT_COMMANDS
 
         wake = next(c for c in BOT_COMMANDS if c["command"] == "wake")
-        self.assertIn("«بقولك يا زميل»", wake["description"])
         self.assertIn("«بقولك يا زميل»", wake["description"])
         self.assertNotIn("بقول لك يا زميل", wake["description"])
         self.assertNotIn("يا زميلي", wake["description"])
