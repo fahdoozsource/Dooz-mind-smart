@@ -147,17 +147,17 @@ class TestCompanySeats50(unittest.TestCase):
 
     def test_hide_show_seat_keeps_everything_else(self):
         snap0 = self.comp.snapshot()
-        self.assertEqual(snap0["total"], 23)
+        self.assertEqual(snap0["total"], 25)  # 53: +humaneditor/animalinguist
         r = self.comp.set_agent_hidden("krombo", True)
         self.assertTrue(r["ok"])
         snap1 = self.comp.snapshot()
-        self.assertEqual(snap1["total"], 22)
+        self.assertEqual(snap1["total"], 24)  # 53: 25-1 hidden
         self.assertEqual(snap1["hidden_offices"], ["krombo"])
         self.assertNotIn("krombo", {e["id"] for e in snap1["employees"]})
         # unknown agent cannot be hidden
         self.assertFalse(self.comp.set_agent_hidden("nobody", True)["ok"])
         self.comp.set_agent_hidden("krombo", False)
-        self.assertEqual(self.comp.snapshot()["total"], 23)
+        self.assertEqual(self.comp.snapshot()["total"], 25)  # 53
 
     def test_seat_by_chat_gates(self):
         from zimil.web.unified_commands import _company_seat_intent

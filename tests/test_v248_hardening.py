@@ -266,7 +266,7 @@ class TestV248VersionAndBrand(unittest.TestCase):
 
 class TestV248DocsUnified16(unittest.TestCase):
     def test_roster_is_16(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 23)  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
 
     def test_readme_public_safe_and_current(self) -> None:
         # Record 32d strict rules: the public description is rewritten in full

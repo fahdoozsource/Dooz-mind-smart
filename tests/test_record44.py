@@ -210,8 +210,8 @@ class TestCompany44(unittest.TestCase):
 
     def test_twenty_employees_honest_start(self):
         snap = self.company.snapshot()
-        self.assertEqual(snap["total"], 23)  # Record 49: +krombo/designauditor
-        self.assertEqual(len({e["desk"] for e in snap["employees"]}), 23)  # 49
+        self.assertEqual(snap["total"], 25)  # 53  # Record 49: +krombo/designauditor
+        self.assertEqual(len({e["desk"] for e in snap["employees"]}), 25)  # 53  # 49
         for e in snap["employees"]:
             self.assertIn("مهام", e["target_ar"])
             self.assertIsNone(e["score"])  # never invented

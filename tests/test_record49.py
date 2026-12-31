@@ -16,8 +16,8 @@ class TestKromboAndDesignReviewer49(unittest.TestCase):
                                         PARTNER_ROSTER, get_agent)
         from zimil.core.config import AGENT_MODEL_PREFERENCES
 
-        self.assertEqual(len(AGENT_ROSTER), 23)
-        self.assertEqual(len(PARTNER_ROSTER), 23)
+        self.assertEqual(len(AGENT_ROSTER), 25)  # 53
+        self.assertEqual(len(PARTNER_ROSTER), 25)  # 53
         self.assertEqual(get_agent("krombo")["name"], "المفتّش كرومبو")
         self.assertEqual(get_agent("krombo2")["name"], "مساعد المفتّش كرومبو")
         self.assertEqual(get_agent("designauditor")["name"], "مراجع التصميم")
@@ -31,7 +31,7 @@ class TestKromboAndDesignReviewer49(unittest.TestCase):
         from zimil.ops import harmony as h
 
         ps = h.pairs()
-        self.assertEqual(h.total_agents(), 46)
+        self.assertEqual(h.total_agents(), 50)  # 53
         for pid in ("krombo", "designauditor"):
             pair = next(p for p in ps if p["primary_id"] == pid)
             self.assertEqual(pair["zone_ar"], "المجموعة د", pid)
@@ -216,7 +216,14 @@ class TestCompanyGatherByVoice49(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             fake = SimpleNamespace(
                 memory=SimpleNamespace(db_path=Path(td) / "m.db"))
-            reply = _reply_for(fake, "اجمعلي القبطان والمفتّش كرومبو بقاعة الاجتماعات")
+            # Record 53 gate: far-ear commands need the verified owner
+            # voice + a completed 120-minute voiceprint.
+            from unittest.mock import patch as _patch53
+
+            with _patch53("zimil.voice.selfedit_gate.voiceprint_fully_ready",
+                          return_value=(True, {})):
+                reply = _reply_for(fake, "اجمعلي القبطان والمفتّش كرومبو بقاعة الاجتماعات",
+                                   voice_verified=True)
         self.assertIn("القبطان", reply)
         self.assertIn("اجتماعات", reply)
 

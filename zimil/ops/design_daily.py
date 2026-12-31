@@ -1,0 +1,98 @@
+"""Record 53 (owner): the design reviewer's DAILY periodic review.
+
+Once a day (first owner activity triggers it; also on demand) the
+design reviewer re-checks ZiMiL's own design everywhere — sizes,
+colors, buttons, layout, organization, graphic-design rules — plus
+the freshness of its classified reference library. Real screenshots
+run when a Chromium binary is available (server/CI side); without it
+the structural audit still runs in full and says so honestly.
+
+Stored as the day's design report (المقرّ shows it). Findings that
+need fixes are reported with proposed fixes — applying design changes
+still waits for the owner (design-preservation rule, Record 49).
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import shutil
+import time
+from pathlib import Path
+from typing import Any
+
+from zimil.core.config import DATA_DIR
+
+_STATE_FILE = DATA_DIR / "design_daily.json"
+
+
+def _read() -> dict[str, Any]:
+    try:
+        return json.loads(_STATE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _write(data: dict[str, Any]) -> None:
+    try:
+        _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _STATE_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _today() -> str:
+    return _dt.date.today().isoformat()
+
+
+def daily_design_review(*, force: bool = False, runner: Any = None) -> dict[str, Any]:
+    """Today's full design review (cached per day unless forced)."""
+    today = _today()
+    state = _read()
+    if not force and state.get("date") == today and state.get("report_ar"):
+        return {"ok": True, "cached": True, "date": today,
+                "score": state.get("score"), "report_ar": state["report_ar"]}
+
+    from zimil.ops.design_audit import audit_design
+    from zimil.ops.design_reference import validate_library
+
+    audit = audit_design()
+    lib_errors = validate_library()
+    score = int(audit.get("overall_score") or 0)
+    shots_note = ""
+    chromium = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
+    if chromium and runner is not None:
+        try:
+            from zimil.ops.design_shots import capture_screenshots
+
+            shots = capture_screenshots(runner_fn=runner)
+            n = len(shots.get("shots") or []) if isinstance(shots, dict) else 0
+            shots_note = f"لقطات حقيقية بمتصفح: {n} لقطة اتاخدت واتفحصت بصريًا."
+        except Exception:
+            shots_note = "اللقطات الحقيقية تعذّرت — الفحص البنائي الكامل اتعمل."
+    elif chromium:
+        shots_note = "Chromium موجود — اللقطات الحقيقية هتتاخد في جولة CI القادمة (أو بطلبك «لقطات التصميم»)."
+    else:
+        shots_note = ("من غير Chromium على الجهاز ده اللقطات الحقيقية مش متاحة هنا — "
+                      "الفحص البنائي الكامل شغال دايمًا، واللقطات بتتعمل على سيرفر/CI.")
+
+    lines = [
+        f"📐 المراجعة اليومية للتصميم — {today} (مراجع التصميم): النتيجة {score}/100.",
+        f"• الفحص البنائي: {audit.get('verdict_ar') or 'تم'}"
+        + (" — المكتبة المرجعية سليمة بلا أخطاء" if not lib_errors
+           else f" — أخطاء مكتبة: {len(lib_errors)} (تفاصيلها في تقرير المراجعة الكامل)"),
+        f"• {shots_note}",
+        "• أي إصلاح مقترح بيستنى موافقتك قبل التنفيذ — قاعدة حفظ التصميم بدقة فوق الكل.",
+    ]
+    report = "\n".join(lines)
+    state = {"date": today, "ts": time.time(), "score": score,
+             "audit": {k: audit.get(k) for k in ("overall_score", "verdict_ar")},
+             "library_errors": lib_errors, "report_ar": report}
+    _write(state)
+    return {"ok": True, "cached": False, "date": today, "score": score,
+            "report_ar": report, "audit": audit}
+
+
+def status() -> dict[str, Any]:
+    st = _read()
+    return {"ok": True, "date": st.get("date", ""), "score": st.get("score"),
+            "report_ar": str(st.get("report_ar") or "")[:800]}

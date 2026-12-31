@@ -151,7 +151,8 @@ class TestAgentRenames(unittest.TestCase):
             ["captain", "officer", "watcher", "engineer", "seeker", "selfmind",
              "painter", "guardian", "bridge", "verifier", "mirror", "trainer",
              "maintainer", "tester", "judge", "builder", "arranger", "archivist",
-             "gamedesigner", "hrevaluator", "maestro", "krombo", "designauditor"],  # 39 +48 maestro
+             "gamedesigner", "hrevaluator", "maestro", "krombo", "designauditor",
+             "humaneditor", "animalinguist"],  # 39 +48 maestro +53
         )
         self.assertNotIn("bashmodeer", ids)
         by_id = {a["id"]: a for a in AGENT_ROSTER}

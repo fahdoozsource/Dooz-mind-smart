@@ -275,7 +275,7 @@ class TestAgentsVoiceRouter39(unittest.TestCase):
     def test_roster_20_and_dispatch(self):
         from zimil.brain.agents import AGENT_ROSTER, assign_agents
 
-        self.assertEqual(len(AGENT_ROSTER), 23)  # 49: +krombo/designauditor  # 48: +maestro
+        self.assertEqual(len(AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
         self.assertEqual(assign_agents("اعمل لعبة بمراحل وتحكم كويس")["specialist"]["id"], "gamedesigner")
         self.assertEqual(assign_agents("تقييم أداء الوكلاء ومساءلة المخطئ")["specialist"]["id"], "hrevaluator")
 

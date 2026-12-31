@@ -741,6 +741,8 @@ AGENT_MODEL_PREFERENCES: dict[str, str] = {
     "maestro": "gemini-4-hydrogen",  # Record 48: second captain — same tier as captain
     "krombo": "deepseek-reasoner",  # Record 49: weekly inspector — deep verification
     "designauditor": "gemini-3.8-flash",  # Record 49: design reviewer — same eye as painter
+    "humaneditor": "gemini-3.8-flash",  # Record 53: human editor — same text eye as painter
+    "animalinguist": "groq/qwen/qwen3.8-27b",  # Record 53: creature linguist — fast pattern ear like seeker
 }
 
 

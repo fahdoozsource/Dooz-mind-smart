@@ -185,9 +185,9 @@ class TestSecondCaptain48(unittest.TestCase):
     def test_maestro_pair_and_zones(self):
         from zimil.ops import harmony as h
 
-        self.assertEqual(h.total_agents(), 46)  # 49: 23 offices x2
+        self.assertEqual(h.total_agents(), 50)  # 53: 25 offices x2
         ps = h.pairs()
-        self.assertEqual(len(ps), 23)  # 49: +krombo/designauditor
+        self.assertEqual(len(ps), 25)  # 53: +humaneditor/animalinguist
         cap = next(p for p in ps if p["primary_id"] == "captain")
         mae = next(p for p in ps if p["primary_id"] == "maestro")
         self.assertIn("مساعد", mae["assistant_name"])

@@ -612,6 +612,14 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                     vstore = VoiceProfileStore(db)
                     vstore.enroll(extract_wav_features(owner_wav), mood="normal", label="test", owner_id=owner_id)
                     vstore.set_lock(True, 0.9, owner_id=owner_id)
+                    # Record 53 gate: completed voiceprint assumed here so
+                    # the verified-owner-voice guest flow is exercised.
+                    from unittest.mock import patch as _patch53b
+
+                    _gate53b = _patch53b(
+                        "zimil.voice.selfedit_gate.voiceprint_fully_ready",
+                        return_value=(True, {}))
+                    _gate53b.start()
                     payload = {"message": {"chat": {"id": 555}, "voice": {"file_id": "fake-file"}}}
                     st, body, _ = req("/api/telegram/webhook", payload)
                     self.assertEqual(st, 200, body)
@@ -628,6 +636,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                     self.assertEqual(body.get("guest_voice"), "refused", body)
                     self.assertTrue(any("مش صوت المالك" in s for s in sent), sent)
                     self.assertFalse(store.get_guest_mode()["enabled"])
+                    _gate53b.stop()
                 finally:
                     server.shutdown(); server.server_close(); thread.join(timeout=5)
         finally:

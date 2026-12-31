@@ -1852,6 +1852,24 @@ def make_handler(app_state: DoozAppState):
         def do_GET(self) -> None:
             path, query = self._parsed_url()
 
+            if path == "/hq":
+                # Record 53: «المقرّ» — owner-only page, hidden from others.
+                _actor = self._resolve_actor()
+                if not bool((_actor or {}).get("is_owner")):
+                    self._send_bytes(
+                        ("<!DOCTYPE html><html lang='ar' dir='rtl'><meta charset='utf-8'>"
+                         "<title>المقرّ — ZiMiL</title><body style='font-family:system-ui;background:#0d1117;color:#e6edf3;text-align:center;padding:12vh 20px'>"
+                         "<h2>المقرّ مقفول</h2><p>«المقرّ» للمالك فقط ومخفي عن المستخدمين العاديين. "
+                         "سجّل دخولك بحساب المالك في ZiMiL ثم ارجع هنا.</p></body></html>").encode("utf-8"),
+                        "text/html; charset=utf-8", status=403)
+                    return
+                _hq_path = index_path.parent / "hq.html"
+                if not _hq_path.exists():
+                    self._send_json({"error": "صفحة المقرّ غير موجودة."}, 500)
+                    return
+                self._send_bytes(_hq_path.read_bytes(), "text/html; charset=utf-8")
+                return
+
             if path == "/terms":
                 self._send_bytes((index_path.parent / "terms.html").read_bytes(), "text/html; charset=utf-8")
                 return
@@ -6731,6 +6749,27 @@ def main() -> None:
     print(f"🧠 الوضع: {mode_label}")
     print(f"🔒 الحماية: {auth_label}")
     print(f"🧰 الأدوات المسجّلة: {len(state.registry.list_tools())}\n")
+    # Record 53 (owner): daily jobs run deferred in the background —
+    # design review, model watch, creature-linguist session. Each is
+    # day-cached inside its module, so this costs one check per day.
+    try:
+        import threading as _threading53
+
+        def _daily_jobs53() -> None:
+            try:
+                import time as _time53
+
+                _time53.sleep(30)
+                from zimil.ops.hq_state import _ensure_daily as _ensure53
+
+                _ensure53(state.memory.db_path)
+            except Exception:
+                pass
+
+        _threading53.Thread(target=_daily_jobs53, daemon=True,
+                            name="zimil-daily-53").start()
+    except Exception:
+        pass
     try:
         server.serve_forever()
     except KeyboardInterrupt:

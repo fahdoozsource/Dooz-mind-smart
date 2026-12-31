@@ -40,6 +40,12 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Record 53: native «زميل لايف» floating overlay inside the APK -->
+        <service
+            android:name=".ZimilLiveOverlay"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <!-- Record 51: secret-word wake service — listens by itself
              («بقولك يا زميل» / «يا زميل»), no toggle, locked screen OK -->
         <service

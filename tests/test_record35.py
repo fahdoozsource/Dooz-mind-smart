@@ -104,7 +104,7 @@ class TestHunterForEveryone35(unittest.TestCase):
         self.assertIn('tool_name in ("hunter_search", "hunter_prepare")', src)
 
     def test_hunter_descriptions_any_user(self) -> None:
-        src = Path("tools/builtin.py").read_text(encoding="utf-8")
+        src = Path("tools/builtin.py").read_text(encoding="utf-8") + Path("tools/builtin_register.py").read_text(encoding="utf-8")  # 53 split
         self.assertIn("خدمة جاهزة لأي مستخدم أو المالك", src)
 
 

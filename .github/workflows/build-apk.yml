@@ -85,6 +85,7 @@ jobs:
           cp zimil_accessibility_service.xml android/app/src/main/res/xml/zimil_accessibility_service.xml
           cp ZimilBubbleService.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleService.java
           cp ZimilBubbleShortcutActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleShortcutActivity.java
+          if [ -f ZimilLiveOverlay.template.java ]; then cp ZimilLiveOverlay.template.java android/app/src/main/java/ai/zimil/app/ZimilLiveOverlay.java; fi
           python3 - <<'PY'
           import pathlib
           mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
@@ -122,6 +123,10 @@ jobs:
           </service>
           <service
               android:name=".ZimilWakeService"
+              android:exported="false"
+              android:foregroundServiceType="microphone" />
+          <service
+              android:name=".ZimilLiveOverlay"
               android:exported="false"
               android:foregroundServiceType="microphone" />
           <receiver
@@ -168,6 +173,7 @@ jobs:
           if mp2.exists():
               s2 = mp2.read_text(encoding="utf-8")
               hook = "        try { ZimilWakeService.startFromApp(this); } catch (Exception ignored) { }"
+              hook += "\n        try { ZimilLiveOverlay.startFromApp(this); } catch (Exception ignored) { }"
               if "ZimilWakeService.startFromApp" not in s2 and "super.onCreate(savedInstanceState);" in s2:
                   s2 = s2.replace("super.onCreate(savedInstanceState);",
                                   "super.onCreate(savedInstanceState);\n" + hook, 1)

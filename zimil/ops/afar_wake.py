@@ -289,7 +289,7 @@ def _speak(text: str) -> bool:
         return False
 
 
-def _reply_for(app_state: Any, heard: str) -> str:
+def _reply_for(app_state: Any, heard: str, voice_verified: bool | None = None) -> str:
     """Generate the far-away reply through the normal router (owner ctx).
     Falls back to a kind local line when no model answers."""
     # Record 49 (owner): commands heard from afar go through the SAME
@@ -301,7 +301,7 @@ def _reply_for(app_state: Any, heard: str) -> str:
 
         _cmd = handle_unified_command(
             heard, db_path=app_state.memory.db_path, channel="afar-wake",
-            user_id="owner", is_owner=True, voice_verified=None)
+            user_id="owner", is_owner=True, voice_verified=voice_verified)
         if _cmd and _cmd.get("reply"):
             return str(_cmd["reply"])[:400]
     except Exception:
@@ -363,7 +363,8 @@ def _record_clip() -> Path | None:
         return None
 
 
-def _flow_events(app_state: Any, events: list[dict[str, Any]], event: dict[str, Any]) -> None:
+def _flow_events(app_state: Any, events: list[dict[str, Any]], event: dict[str, Any],
+                 clips: list | None = None) -> None:
     """Record 44: act on WakeFlow events — wake-only + silence greets the
     caller by name (دووز); wake + command answers once the owner falls
     silent (he finished speaking). No voice note spam: one greeting or
@@ -386,7 +387,23 @@ def _flow_events(app_state: Any, events: list[dict[str, Any]], event: dict[str, 
             heard = str(ev.get("text") or "")
             if not heard:
                 continue
-            reply = _reply_for(app_state, heard)
+            # Record 53 (owner, strict): verify THIS utterance's speaker
+            # from its own recorded clips — self-editing voice commands
+            # (rules/settings/…) only run for the verified owner voice
+            # after the full 120-minute voiceprint (unified gate).
+            _verified53 = None
+            try:
+                from zimil.voice.selfedit_gate import speaker_is_owner_from_clip
+
+                _db53 = app_state.memory.db_path
+                _verified53 = False
+                for _c53 in (clips or []):
+                    if speaker_is_owner_from_clip(_c53, _db53):
+                        _verified53 = True
+                        break
+            except Exception:
+                _verified53 = None
+            reply = _reply_for(app_state, heard, voice_verified=_verified53)
             event["wake_command"] = heard[:200]
             event["reply"] = reply[:300]
             _push_event(event)
@@ -424,9 +441,12 @@ def _loop() -> None:
         if energy < _ENERGY_THRESHOLD:
             clip.unlink(missing_ok=True)  # silence: nothing kept — but the flow notices it
             if app_state is not None and flow.state != "idle":
+                _uclips = list(_STATE.get("utterance_clips") or [])
                 _flow_events(app_state, flow.tick(time.time()),
                              {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "energy": round(energy, 4),
-                              "clip": clip.name, "transcript": ""})
+                              "clip": clip.name, "transcript": ""}, _uclips)
+                if flow.state == "idle":
+                    _STATE["utterance_clips"] = []
             continue
         _prune_clips()
         transcript = _transcribe_offline(clip)
@@ -436,7 +456,11 @@ def _loop() -> None:
         if app_state is None:
             continue
         if transcript and (flow.state != "idle" or match_wake(transcript)):
-            _flow_events(app_state, flow.feed(transcript, time.time()), event)
+            _uclips = _STATE.setdefault("utterance_clips", [])
+            _uclips.append(str(clip))  # Record 53: keep this utterance's audio for speaker verification
+            _flow_events(app_state, flow.feed(transcript, time.time()), event, list(_uclips))
+            if flow.state == "idle":
+                _uclips.clear()
         elif transcript:
             _notify(app_state, "📡 سمعت صوت من بعيد", f"المقطع اتحفظ ({clip.name}) — النص: «{transcript[:200]}»")
         else:

@@ -24,7 +24,7 @@ class TestZabitAgent(unittest.TestCase):
         officer = [a for a in agents.AGENT_ROSTER if a.get("id") == "officer"]
         self.assertEqual(len(officer), 1)
         self.assertEqual(officer[0].get("name"), "الظابط")
-        self.assertEqual(len(agents.AGENT_ROSTER), 23)  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
 
     def test_rules_request_routes_to_zabit(self) -> None:
         plan = agents.assign_agents("راجع القواعد وشوف مين خالف القاعدة")

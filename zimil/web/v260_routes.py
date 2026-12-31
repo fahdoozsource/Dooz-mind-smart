@@ -56,6 +56,25 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json({"ok": True, **search_all_knowledge(db_path, uid, q)})
         return True
 
+    if path == "/api/hq/state":
+        # Record 53: «المقرّ» HQ — owner-only, server-gated 403 to others.
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المقرّ للمالك فقط."}, 403)
+            return True
+        from zimil.ops.hq_state import build_hq_state
+
+        handler._send_json(build_hq_state(db_path, app_state))
+        return True
+
+    if path == "/api/hq/users":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "المستخدمون للمالك فقط."}, 403)
+            return True
+        from zimil.ops.hq_state import enriched_users
+
+        handler._send_json({"ok": True, "users": enriched_users(db_path)})
+        return True
+
     if path == "/api/router/plan":
         q = (query.get("q") or [""])[0]
         handler._send_json({"ok": True, **choose_provider_plan(db_path, q)})
@@ -540,6 +559,9 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             channel=str(body.get("channel") or "web"),
             user_id=uid,
             is_owner=is_owner,
+            # Record 53: browser speech-to-text carries no verifiable
+            # voice — flag it so self-editing voice commands stay gated.
+            voice_verified=False if body.get("voice_command") else None,
         )
         if cmd_res is None:
             handler._send_json({"ok": False, "error": "هذا ليس أمر / معروف. جرّب /help"}, 400)

@@ -90,7 +90,7 @@ class TestPrimaryAssistantSemantics41(unittest.TestCase):
         # [primary, assistant] when the office has one.
         from zimil.brain.agents import PARTNER_ROSTER, get_agent, pick_partner
 
-        self.assertEqual(len(PARTNER_ROSTER), 23)  # 49: +krombo2/designauditor2  # 48: +maestro2
+        self.assertEqual(len(PARTNER_ROSTER), 25)  # 53  # 49: +krombo2/designauditor2  # 48: +maestro2
         for partner in PARTNER_ROSTER:
             self.assertTrue(partner["name"].startswith("مساعد "), partner["name"])
         self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer", "engineer2"])

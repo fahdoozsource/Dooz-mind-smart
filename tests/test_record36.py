@@ -127,7 +127,7 @@ class TestAgentModels36(unittest.TestCase):
         from zimil.core.config import AGENT_MODEL_PREFERENCES, agent_model_preference
 
         ids = {a["id"] for a in AGENT_ROSTER}
-        self.assertEqual(len(ids), 23)  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(ids), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
         for aid in ids:
             self.assertIn(aid, AGENT_MODEL_PREFERENCES, aid)
             self.assertTrue(agent_model_preference(aid), aid)
