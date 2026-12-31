@@ -52,8 +52,8 @@ class TestAuthAndBackup(unittest.TestCase):
     def test_password_verification_rejects_malformed_or_unbounded_hashes(self) -> None:
         valid = hash_password("strong-pass-99")
         _scheme, _rounds, salt, digest = valid.split("$", 3)
-        self.assertFalse(verify_password("strong-pass-99", f"pbkdf2_sha256$999999999$\${salt}$\${digest}"))
-        self.assertFalse(verify_password("strong-pass-99", f"pbkdf2_sha256$1$\${salt}$\${digest}"))
+        self.assertFalse(verify_password("strong-pass-99", f"pbkdf2_sha256$999999999$${salt}$${digest}"))
+        self.assertFalse(verify_password("strong-pass-99", f"pbkdf2_sha256$1$${salt}$${digest}"))
         self.assertFalse(verify_password("strong-pass-99", "pbkdf2_sha256$200000$YQ==$Yg=="))
         self.assertFalse(verify_password("strong-pass-99", "pbkdf2_sha256$200000$%%%$%%%"))
 
