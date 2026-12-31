@@ -998,7 +998,7 @@ public class ZimilLiveOverlay extends Service {
             final byte[] audio = postBytes(BASE + "/api/tts", seg);
             main.post(() -> {
                 if (gen != segGen) {
-                    finishSeg();
+                    finishSeg(gen);
                     return;
                 }
                 if (audio == null || audio.length == 0) {
@@ -1007,7 +1007,7 @@ public class ZimilLiveOverlay extends Service {
                         segQueue.addFirst(seg);
                         segPlaying = false;
                     }
-                    drainSegsNatively();
+                    drainSegsNatively(gen);
                     return;
                 }
                 playSegAudio(seg, audio, gen);
@@ -1029,8 +1029,7 @@ public class ZimilLiveOverlay extends Service {
             }
             segPlayer.setOnCompletionListener(mp -> {
                 releaseSegPlayer();
-                setOrbMode(MODE_LISTENING);
-                finishSeg();
+                finishSeg(gen);
             });
             segPlayer.setOnErrorListener((mp, what, extra) -> {
                 releaseSegPlayer();
@@ -1040,9 +1039,9 @@ public class ZimilLiveOverlay extends Service {
                         segQueue.addFirst(seg);
                         segPlaying = false;
                     }
-                    drainSegsNatively();
+                    drainSegsNatively(gen);
                 } else {
-                    finishSeg();
+                    finishSeg(gen);
                 }
                 return true;
             });
@@ -1057,9 +1056,9 @@ public class ZimilLiveOverlay extends Service {
                     segQueue.addFirst(seg);
                     segPlaying = false;
                 }
-                drainSegsNatively();
+                drainSegsNatively(gen);
             } else {
-                finishSeg();
+                finishSeg(gen);
             }
         }
     }
