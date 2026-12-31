@@ -19,17 +19,15 @@ import zimil.core.config as config
 
 
 class TestV248StrictWake(unittest.TestCase):
-    """«بقولك يا زميل» + «بقول لك يا زميل» ONLY — «بقولك يا زميل» (old) is REJECTED."""
+    """Only the owner-approved wake phrase «بقولك يازميل» is accepted."""
 
     def test_accepted_phrases(self) -> None:
         from zimil.voice.wake_intent import evaluate_wake_intent
 
         for good in (
-            "بقولك يا زميل",
-            "بقولك يا زميل",
-            "بقولك يا زميل افتح الكاميرا",
-            "بقول لك يا زميل",
-            "بقولك يا زميل افتح الكاميرا",
+            "بقولك يازميل",
+            "بقولك يازميل",
+            "بقولك يازميل افتح الكاميرا",
         ):
             self.assertTrue(evaluate_wake_intent(good)["should_reply"], good)
 
@@ -42,6 +40,7 @@ class TestV248StrictWake(unittest.TestCase):
             "hey zimil",
             "واحد زميلي قالي امبارح",
             "بقولك يا صاحبي",
+            "بقول لك يا زميل",
         ):
             self.assertFalse(evaluate_wake_intent(bad)["should_reply"], bad)
 
@@ -51,7 +50,7 @@ class TestV248StrictWake(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
             help_res = handle_unified_command("/help", db_path=db, is_owner=True)
-            self.assertIn("اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط)", help_res["reply"])
+            self.assertIn("اختبار ذكاء النداء الصارم («بقولك يازميل» فقط)", help_res["reply"])
             self.assertNotIn("يا زميلي vs كلام الأصحاب", help_res["reply"])
 
             empty = handle_unified_command("/wake", db_path=db)
