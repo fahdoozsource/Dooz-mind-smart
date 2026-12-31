@@ -34,7 +34,8 @@ class TestInterimVoice65(unittest.TestCase):
         source = (ROOT / "web_app.py").read_text(encoding="utf-8")
         route = source[source.index('if path == "/api/voice/primer":'):
                        source.index('if path == "/api/ui-snapshots/capture":')]
-        self.assertIn('self._resolve_actor().get("is_owner")', route)
+        self.assertIn("actor = self._resolve_actor()", route)
+        self.assertIn('if not actor.get("is_owner")', route)
         self.assertIn("partial = partial[:1200]", route)
         self.assertIn("_prime56(partial, owner_id=", route)
 
