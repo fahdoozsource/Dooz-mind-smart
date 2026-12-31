@@ -240,7 +240,7 @@ class TestOwnerModePhrases(unittest.TestCase):
             web = handle_unified_command("شغل وضع المالك", db_path=db, channel="web", user_id="guest", is_owner=False)
             self.assertEqual(web["action"], "open_owner_phrase")
             rst_guest = handle_unified_command("اعاده تعيين وضع المالك", db_path=db, channel="web", user_id="guest", is_owner=False)
-            self.assertIn("المالك فقط", rst_guest["reply"])
+            self.assertIn("للمالك فقط", rst_guest["reply"])
             rst_owner = handle_unified_command("اعاده تعيين وضع المالك", db_path=db, channel="telegram", user_id="111", is_owner=True)
             self.assertIn("Termux", rst_owner["reply"])
             self.assertIn("dooz owner mode", rst_owner["reply"])
