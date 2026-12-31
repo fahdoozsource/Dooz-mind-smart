@@ -44,7 +44,7 @@ _ENERGY_THRESHOLD = 0.012
 _CLIP_SECONDS = 3
 _KEEP_CLIPS = 20
 
-_WAKE_PHRASES = ("بقولك يا زميل", "بقول لك يا زميل")
+_WAKE_PHRASES = ("بقولك يازميل",)
 
 
 def _norm(text: str) -> str:
@@ -92,7 +92,7 @@ def greeting_for(name_ar: str = "") -> str:
 def _wake_remainder(norm_text: str) -> tuple[str, str] | None:
     """(phrase, remainder) if the text contains a wake call, else None.
 
-    Longest secret phrase first («بقولك يا زميل» before the «يا زميل»
+    Longest secret phrase first («بقولك يازميل» before the «يا زميل»
     inside it), at the START of the utterance only, whole words
     («يا زميلي» never matches)."""
     for phrase in WAKE_PHRASES_ORDERED:
