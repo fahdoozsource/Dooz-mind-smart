@@ -268,20 +268,40 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                 for w in widths:
                     page.set_viewport_size({"width": w, "height": 844})
                     hq_console_errors: list[str] = []
+                    hq_page_errors: list[str] = []
+                    hq_state_responses: list[int] = []
                     def _capture_hq_console(msg: Any) -> None:
                         if msg.type == "error":
                             hq_console_errors.append(msg.text[:500])
+                    def _capture_hq_page_error(exc: Any) -> None:
+                        hq_page_errors.append(str(exc)[:500])
+                    def _capture_hq_response(resp: Any) -> None:
+                        if resp.url.endswith("/api/hq/state"):
+                            hq_state_responses.append(int(resp.status))
                     page.on("console", _capture_hq_console)
+                    page.on("pageerror", _capture_hq_page_error)
+                    page.on("response", _capture_hq_response)
                     response = page.goto(base_url.rstrip("/") + "/hq", wait_until="load", timeout=20000)
                     if response is None or response.status != 200:
                         raise RuntimeError(f"authenticated owner HQ failed at {w}px")
                     # The HQ page loads its owner-only state asynchronously; wait
                     # for the authenticated main panel, not merely the HTTP shell.
                     # A slow SQLite/ops snapshot must not be mistaken for a hidden UI.
-                    page.wait_for_function(
-                        "() => { const main = document.querySelector('#main'); const locked = document.querySelector('#locked'); return (main && !main.hidden) || (locked && !locked.hidden); }",
-                        timeout=20000,
-                    )
+                    try:
+                        page.wait_for_function(
+                            "() => { const main = document.querySelector('#main'); const locked = document.querySelector('#locked'); return (main && !main.hidden) || (locked && !locked.hidden); }",
+                            timeout=30000,
+                        )
+                    except Exception as exc:
+                        dom_state = page.evaluate(
+                            "() => ({mainHidden: document.querySelector('#main')?.hidden ?? null, lockedHidden: document.querySelector('#locked')?.hidden ?? null})"
+                        )
+                        raise RuntimeError(
+                            f"HQ state did not render at {w}px: api_statuses={hq_state_responses}, "
+                            f"page_errors={hq_page_errors}, console_errors={hq_console_errors}, dom={dom_state}"
+                        ) from exc
+                    page.remove_listener("response", _capture_hq_response)
+                    page.remove_listener("pageerror", _capture_hq_page_error)
                     if page.locator("#locked").is_visible():
                         raise RuntimeError(f"HQ state API rejected the owner session at {w}px")
                     page.locator("#hq-immersive").wait_for(state="visible", timeout=5000)
