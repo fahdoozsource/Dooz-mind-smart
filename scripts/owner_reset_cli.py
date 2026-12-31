@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[OK] اتعيّنت كلمة التعرف للمالك: {result['username']} — الجلسات القديمة اتلغت.")
         if action in ("mode", "reset"):
             result = store.reset_owner_mode_local()
-            print(f"[OK] اتعملت إعادة ضبط وضع المالك: {result['username']} — سجّل كلمة التعرف والوجه والصوت من جديد.")
+            print(f"[OK] اتعملت إعادة ضبط وضع المالك: {result['username']} — عيّن كلمة التعرف بالأمر dooz owner phrase، ثم سجّل الوجه والصوت من جديد.")
     except LookupError as exc:
         print(f"[ERR] {exc}")
         return 2
