@@ -3934,10 +3934,9 @@ ${url}`;
         el('owner-update-btn').onclick = async () => {
           const curPass = el('owner-cur-pass').value;
           const newUser = el('owner-new-user').value.trim();
-          const newPass = el('owner-new-pass').value;
           const msgEl = el('owner-update-msg');
           if (!curPass) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب كلمة المرور الحالية أولاً.'; return; }
-          if (!newUser && !newPass) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب اسماً جديداً أو كلمة مرور جديدة.'; return; }
+          if (!newUser) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'اكتب اسم المستخدم الجديد.'; return; }
           if (state.faceEnrolled && !(bioState.action === 'owner_update' && bioState.faceOk && bioState.token)) {
             msgEl.style.color = 'var(--danger)';
             msgEl.textContent = '📷 لازم تأكيد الكاميرا الأول — افتح نافذة الدخول من زر «بصمة الوجه + الصوت» وأكّد.';
@@ -3949,13 +3948,12 @@ ${url}`;
           const r = await apiFetch('/api/auth/owner/update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ current_password: curPass, new_username: newUser, new_password: newPass, biometric_token: bioState.token || '' }),
+            body: JSON.stringify({ current_password: curPass, new_username: newUser, biometric_token: bioState.token || '' }),
           });
           const d = await r.json().catch(() => ({}));
           if (r.ok && d.ok) {
             el('owner-cur-pass').value = '';
             el('owner-new-user').value = '';
-            el('owner-new-pass').value = '';
             msgEl.style.color = 'var(--accent)';
             msgEl.textContent = 'تم تحديث بيانات المالك بنجاح ✓ (' + (d.user?.username || '') + ')';
             toast('تم تحديث بيانات المالك');
