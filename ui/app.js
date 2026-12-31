@@ -1156,7 +1156,7 @@
       function detectOwnerModeText(t) {
         let probe = normalizeOwnerSwitchText(t);
         if (!probe) return null;
-        for (const pre of ['بقولك يازميل ', 'بقولك يازميل ']) {
+        for (const pre of ['بقولك يازميل ', 'بقولك يا زميل ']) {
           if (probe.startsWith(pre)) { probe = probe.slice(pre.length).trim(); break; }
         }
         const offs = ['وضع مستخدم', 'وضع المستخدم', 'ارجع وضع مستخدم', 'رجعني وضع مستخدم', 'الغاء وضع المالك', 'خروج من وضع المالك', 'شيل وضع المالك', 'user mode'];
