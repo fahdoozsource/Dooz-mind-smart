@@ -129,6 +129,18 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         self.assertFalse(config["server"]["cleartext"])
         self.assertFalse(config["android"]["allowMixedContent"])
 
+    def test_screen_share_declares_and_uses_media_projection_foreground_service(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        manifest = (root / "android" / "AndroidManifest.template.xml").read_text(encoding="utf-8")
+        workflow = (root / ".github" / "workflows" / "build-apk.yml").read_text(encoding="utf-8")
+        overlay = (root / "android" / "ZimilLiveOverlay.template.java").read_text(encoding="utf-8")
+        self.assertIn("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", manifest)
+        self.assertIn('android:foregroundServiceType="microphone|mediaProjection"', manifest)
+        self.assertIn("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", workflow)
+        self.assertIn("FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION", overlay)
+        self.assertIn("projection.registerCallback(projectionCallback, main)", overlay)
+        self.assertIn("public void onStop()", overlay)
+
     def test_native_api_clients_forward_session_cookie_and_device_user_agent(self) -> None:
         root = Path(__file__).resolve().parents[1]
         for filename in (
