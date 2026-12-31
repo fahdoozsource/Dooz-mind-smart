@@ -894,6 +894,57 @@ class AuthStore:
                 ).fetchone()
         return dict(row) if row else None
 
+    def reset_owner_password_local(self, new_password: str) -> dict[str, Any]:
+        """Reset the owner's password from the trusted local Termux console.
+
+        Local OS access is the recovery factor; no password or reset token is
+        accepted over the web/Telegram API. All existing sessions are revoked.
+        """
+        pw_hash = hash_password(new_password)
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, username FROM auth_users WHERE role = 'owner' LIMIT 1"
+                ).fetchone()
+                if not row:
+                    raise LookupError("لا يوجد حساب مالك — أنشئه أول مرة من الجهاز المحلي.")
+                owner_id = str(row["id"])
+                conn.execute(
+                    "UPDATE auth_users SET password_hash = ? WHERE id = ? AND role = 'owner'",
+                    (pw_hash, owner_id),
+                )
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
+                conn.commit()
+        return {"ok": True, "owner_id": owner_id, "username": str(row["username"])}
+
+    def reset_owner_mode_local(self) -> dict[str, Any]:
+        """Clear owner recognition/device biometrics while preserving the account."""
+        owner = self.get_owner()
+        if not owner:
+            raise LookupError("لا يوجد حساب مالك لإعادة ضبط وضعه.")
+        owner_id = str(owner["id"])
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+                )
+                conn.execute(
+                    "UPDATE owner_binding SET v = '' WHERE k IN ('phrase_hash', 'device_fp')"
+                )
+                conn.commit()
+        for candidate in {owner_id, "owner"}:
+            try:
+                from zimil.voice.owner_biometrics import FaceProfileStore
+                FaceProfileStore(self.db_path).wipe_owner(candidate)
+            except Exception:
+                pass
+            try:
+                from zimil.voice.voice_guard import VoiceProfileStore
+                VoiceProfileStore(self.db_path).clear_owner(candidate)
+            except Exception:
+                pass
+        return {"ok": True, "username": str(owner["username"])}
+
     def reset_owner_account(self) -> dict[str, Any]:
         """Wipe the owner account + its sessions + device/passphrase bindings (regular users kept).
 
