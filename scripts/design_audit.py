@@ -90,6 +90,23 @@ def audit_ui(root: Path) -> list[str]:
     if not ui.is_dir():
         return [f"ui directory not found under {root}"]
 
+    index_html = _read(ui / "index.html")
+    if not index_html:
+        issues.append("ui/index.html is missing or unreadable")
+    else:
+        html_ids = re.findall(r"""\bid=["']([^"']+)["']""", index_html)
+        seen_ids: set[str] = set()
+        duplicate_ids: set[str] = set()
+        for html_id in html_ids:
+            if html_id in seen_ids:
+                duplicate_ids.add(html_id)
+            seen_ids.add(html_id)
+        if duplicate_ids:
+            issues.append("duplicate HTML ids: " + ", ".join(sorted(duplicate_ids)))
+        for number, attrs in enumerate(re.findall(r"<button\\b([^>]*)>", index_html, re.I), 1):
+            if not re.search(r"""\\btype\\s*=""", attrs, re.I):
+                issues.append(f"button #{number} has no explicit type; it may submit a surrounding form accidentally")
+
     app_js = _read(ui / "app.js")
     if not app_js:
         issues.append("ui/app.js is missing or unreadable")
