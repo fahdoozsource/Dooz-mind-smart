@@ -49,6 +49,14 @@ class TestAuthAndBackup(unittest.TestCase):
         with self.assertRaises(ValueError):
             hash_password("123")
 
+    def test_password_verification_rejects_malformed_or_unbounded_hashes(self) -> None:
+        valid = hash_password("strong-pass-99")
+        _scheme, _rounds, salt, digest = valid.split("$", 3)
+        self.assertFalse(verify_password("strong-pass-99", f"pbkdf2_sha256$999999999$\${salt}$\${digest}"))
+        self.assertFalse(verify_password("strong-pass-99", f"pbkdf2_sha256$1$\${salt}$\${digest}"))
+        self.assertFalse(verify_password("strong-pass-99", "pbkdf2_sha256$200000$YQ==$Yg=="))
+        self.assertFalse(verify_password("strong-pass-99", "pbkdf2_sha256$200000$%%%$%%%"))
+
     def test_owner_and_user_lifecycle(self) -> None:
         self.assertFalse(self.auth.has_owner())
         owner = self.auth.setup_owner("owner", "owner-secret-1", "المالك")
