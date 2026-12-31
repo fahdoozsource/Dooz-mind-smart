@@ -101,7 +101,7 @@ def patch_main_activity(main_activity: Path) -> bool:
             }
         }
 """
-        source = source.replace(call, call + "\\n" + hook, 1)
+        source = source.replace(call, call + "\n" + hook, 1)
         changed = True
     callback_marker = "// ZIMIL_WAKE_PERMISSION_CALLBACK"
     if callback_marker not in source:
@@ -112,11 +112,11 @@ def patch_main_activity(main_activity: Path) -> bool:
         }
 """
         method = re.search(
-            r"public\\s+void\\s+onRequestPermissionsResult\\s*\\([^)]*\\)\\s*\\{",
+            r"public\s+void\s+onRequestPermissionsResult\s*\([^)]*\)\s*\{",
             source,
         )
         if method:
-            source = source[:method.end()] + "\\n" + callback_body + source[method.end():]
+            source = source[:method.end()] + "\n" + callback_body + source[method.end():]
         else:
             callback = """
     @Override
