@@ -269,9 +269,16 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
                 self.assertTrue(body.get("device_challenge"))
 
                 # Owner recognition phrases are set locally from Termux,
-                # never through the web API. Seed the local state for this
-                # device-challenge flow, then assert the legacy web setter is absent.
+                # never through the web API. Local phrase changes revoke old
+                # sessions, so log in again before checking the legacy route.
                 state.auth.set_owner_passphrase_local("salam2026")
+                st, body, cookies = req(
+                    "/api/auth/login",
+                    {"username": "owner", "password": "pw-12345"},
+                    ua="PhoneUA-A",
+                )
+                self.assertEqual(st, 200, body)
+                cookie = cookies[0].split(";")[0] if cookies else ""
                 st, body, _ = req(
                     "/api/auth/owner/passphrase",
                     {"password": "pw-12345", "phrase": "web-must-not-set"},
