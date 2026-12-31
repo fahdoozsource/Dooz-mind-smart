@@ -3186,6 +3186,9 @@ class ModelRouter:
             tier="deep" if thinking_level == "high" else ("balanced" if thinking_level == "medium" else "fast"),
             has_media=False,
         )
+        # Keep result metadata defined for every role; only owner contexts
+        # receive the internal agent roster.
+        team_list: list[dict[str, Any]] = []
         if getattr(ctx, "user_role", "") == "owner":
             team_list = [agent_plan["manager"]]
             if agent_plan["specialist"]["id"] != agent_plan["manager"]["id"]:
