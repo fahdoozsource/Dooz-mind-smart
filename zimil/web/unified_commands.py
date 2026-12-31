@@ -1937,23 +1937,13 @@ def handle_unified_command(
         }
 
     if cmd == "/ownercreate":
-        if not is_owner:
-            return {"command": "ownercreate", "channel": channel, "reply": "الأمر متاح للمالك فقط."}
-        parts = arg.split()
-        if len(parts) < 2:
-            return {"command": "ownercreate", "channel": channel, "reply": "الصيغة: /ownercreate USERNAME PASSWORD"}
-        from zimil.ops.auth import AuthStore
-        store = AuthStore(db_path)
-        if store.has_owner():
-            return {"command": "ownercreate", "channel": channel, "reply": "يوجد حساب مالك بالفعل — امسحه أولاً بـ /ownerreset confirm"}
-        try:
-            owner = store.setup_owner(parts[0], " ".join(parts[1:]))
-        except (ValueError, PermissionError) as exc:
-            return {"command": "ownercreate", "channel": channel, "reply": str(exc)}
         return {
             "command": "ownercreate",
             "channel": channel,
-            "reply": f"✅ تم إنشاء حساب المالك: {owner['username']}\nسجّل الدخول من الويب/التطبيق ثم عيّن كلمة التعرف من الإعدادات. (امسح رسالة البيانات.)",
+            "reply": (
+                "🔒 إنشاء أو استرداد حساب المالك يتم من الجهاز المحلي فقط، وليس من تيليجرام. "
+                "افتح ZiMiL على جهاز السيرفر لإعداد المالك لأول مرة. لا ترسل كلمة مرور المالك في رسالة."
+            ),
         }
 
     if cmd == "/arena":
