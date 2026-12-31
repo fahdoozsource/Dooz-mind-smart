@@ -64,7 +64,7 @@ def detect_guest_mode_phrase(text: Any) -> str | None:
     probe = _normalize_ar(text)
     if not probe:
         return None
-    for pre in ("بقول لك يا زميل ", "بقولك يا زميل "):
+    for pre in ("بقولك يازميل ", "بقولك يازميل "):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -131,7 +131,7 @@ def detect_guest_dictation(text: Any) -> dict[str, Any] | None:
     probe = _normalize_ar(text)
     if not probe:
         return None
-    for pre in ("بقول لك يا زميل ", "بقولك يا زميل "):
+    for pre in ("بقولك يازميل ", "بقولك يا زميل "):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -159,7 +159,7 @@ def detect_owner_mode_phrase(text: str) -> str | None:
 
     Returns 'on' / 'off' / None. 'off' phrases are checked FIRST because
     «الغاء وضع المالك» contains «وضع المالك». The short wake prefix
-    («بقولك يا زميل») is tolerated; long ordinary chat is left alone.
+    («بقولك يازميل») is tolerated; long ordinary chat is left alone.
     """
     norm = _normalize_ar(text)
     if not norm:
