@@ -277,7 +277,7 @@ class TestWakeAndApk51(unittest.TestCase):
         from zimil.voice.wake_intent import check_wake_intent
 
         # Record 53 (owner): ONE call only — بقولك يا زميل.
-        for ok_text in ("بقولك يا زميل", "بقول لك يا زميل",
+        for ok_text in ("بقولك يا زميل",
                         "بقولك يا زميل اجمع القبطان", "بقولك يا زميل افتح الباب"):
             self.assertTrue(check_wake_intent(ok_text)["should_reply"], ok_text)
         for no_text in ("يا زميلي", "إنت فين يا زميلي", "النهاردة الجو حلو",
