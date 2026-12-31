@@ -34,6 +34,7 @@ class TestEncryptedProjectBackup(unittest.TestCase):
         (root / "allowed_external").mkdir()
         (root / "allowed_external" / "vault.json").write_text("secret-vault\n", encoding="utf-8")
         (data / "platform_keys.json").write_text('{"key_hashes": []}\n', encoding="utf-8")
+        (data / "api_keys.json").write_text('{"OPENAI_API_KEY": "must-not-be-backed-up"}\n', encoding="utf-8")
         (data / "runtime_config.json").write_text('{"theme": "dark"}\n', encoding="utf-8")
         (data / "chats_history.json").write_text('{"items": []}\n', encoding="utf-8")
         (data / "server.log").write_text("private log\n", encoding="utf-8")
@@ -58,6 +59,7 @@ class TestEncryptedProjectBackup(unittest.TestCase):
             self.assertNotIn("private.key", names)
             self.assertNotIn("allowed_external/vault.json", names)
             self.assertNotIn("data/platform_keys.json", names)
+            self.assertNotIn("data/api_keys.json", names)
             self.assertNotIn("data/server.log", names)
             self.assertNotIn("data/backups/old.zip", names)
 
