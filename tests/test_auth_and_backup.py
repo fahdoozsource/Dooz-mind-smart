@@ -194,6 +194,30 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             self.assertTrue(store.reset_owner_account()["ok"])
             self.assertFalse(store.has_owner())
 
+    def test_termux_owner_recovery_keeps_account_and_revokes_sessions(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = AuthStore(Path(td) / "owner.sqlite3")
+            owner = store.setup_owner("owner", "old-pass-123")
+            store.bind_owner_device("phone-fingerprint")
+            self.assertTrue(store.set_owner_passphrase("owner-phrase-123"))
+            old_token = store.create_session_for_user(owner["id"])
+            self.assertIsNotNone(store.get_session_user(old_token))
+
+            changed = store.reset_owner_password_local("new-pass-456")
+            self.assertEqual(changed["username"], "owner")
+            self.assertIsNone(store.get_session_user(old_token))
+            self.assertIsNone(store.authenticate("owner", "old-pass-123"))
+            self.assertIsNotNone(store.authenticate("owner", "new-pass-456"))
+            self.assertTrue(store.has_owner())
+            self.assertTrue(store.verify_owner_passphrase("owner-phrase-123"))
+
+            mode = store.reset_owner_mode_local()
+            self.assertEqual(mode["username"], "owner")
+            self.assertTrue(store.has_owner())
+            self.assertFalse(store.has_owner_passphrase())
+            self.assertEqual(store.owner_device_fp(), "")
+            self.assertIsNotNone(store.authenticate("owner", "new-pass-456"))
+
     def test_owner_session_device_challenge_over_http(self) -> None:
         import threading
         import urllib.error
@@ -267,28 +291,22 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=5)
 
-    def test_owner_chat_reset_and_recreate_commands(self) -> None:
+    def test_owner_recovery_commands_are_termux_only(self) -> None:
         from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
-            ref = handle_unified_command("/ownerreset", db_path=db, channel="telegram", user_id="999", is_owner=False)
-            self.assertIn("للمالك فقط", ref["reply"])
-            warn = handle_unified_command("/ownerreset", db_path=db, channel="telegram", user_id="999", is_owner=True)
-            self.assertIn("confirm", warn["reply"])
-            AuthStore(db).setup_owner("owner", "pw-12345")
-            done = handle_unified_command(
-                "/ownerreset confirm", db_path=db, channel="telegram", user_id="999", is_owner=True
-            )
-            self.assertIn("تم مسح", done["reply"])
-            self.assertFalse(AuthStore(db).has_owner())
-            made = handle_unified_command(
-                "/ownercreate owner2 pw-67890", db_path=db, channel="telegram", user_id="999", is_owner=True
-            )
-            self.assertIn("تم إنشاء", made["reply"])
             store = AuthStore(db)
+            store.setup_owner("owner", "pw-12345")
+            denied = handle_unified_command("/ownerreset confirm", db_path=db, channel="telegram", user_id="111", is_owner=True)
+            self.assertIn("Termux", denied["reply"])
             self.assertTrue(store.has_owner())
-            self.assertEqual(store.get_owner()["username"], "owner2")
+            made = handle_unified_command(
+                "/ownercreate owner2 pw-67890", db_path=db, channel="telegram", user_id="111", is_owner=True
+            )
+            self.assertIn("الجهاز المحلي", made["reply"])
+            self.assertTrue(store.has_owner())
+            self.assertEqual(store.get_owner()["username"], "owner")
 
 
 class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
