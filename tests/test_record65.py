@@ -38,6 +38,38 @@ class TestInterimVoice65(unittest.TestCase):
         self.assertIn("partial = partial[:1200]", route)
         self.assertIn("_prime56(partial)", route)
 
+    def test_explicit_research_prefetch_is_owner_scoped_and_reused(self):
+        from unittest import mock
+        from tools.builtin import _tool_web_search
+        from tools.registry import ToolContext
+        from zimil.voice import voice_fast
+
+        voice_fast._clear_research_cache()
+        phrase = "بقولك يازميل ابحث عن أحدث أخبار OpenAI ونماذج الذكاء الاصطناعي"
+        query = voice_fast._extract_research_query(phrase)
+        self.assertIn("OpenAI", query)
+        self.assertGreaterEqual(len(query.split()), 3)
+
+        with mock.patch(
+            "zimil.providers.providers_extra.safe_web_search",
+            return_value={"ok": True, "results": [{"title": "prefetched result"}]},
+        ) as search:
+            voice_fast._run_research_prefetch(query, "owner-record65")
+            owner_result = _tool_web_search(
+                {"query": query},
+                ToolContext(user_id="owner-record65", user_role="owner"),
+            )
+            self.assertTrue(owner_result.get("prefetched"))
+            search.assert_not_called()
+
+            guest_result = _tool_web_search(
+                {"query": query},
+                ToolContext(user_id="guest-record65", user_role="user"),
+            )
+            self.assertFalse(guest_result.get("prefetched", False))
+            search.assert_called_once()
+        voice_fast._clear_research_cache()
+
     def test_visual_assets_are_whitelisted_by_the_static_server(self):
         source = (ROOT / "web_app.py").read_text(encoding="utf-8")
         for asset in ("zimil-design-v4.css", "zimil-aurora-v3.css",
