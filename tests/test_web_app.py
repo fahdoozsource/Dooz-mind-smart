@@ -177,6 +177,7 @@ class TestWebAppServer(unittest.TestCase):
             "/zimil-design-v4.css",
             "/hq-immersive.css",
             "/hq-immersive.js",
+            "/three.module.min.js",
         ):
             asset_status, asset_body, asset_headers = self._req(asset)
             self.assertEqual(asset_status, 200, asset)
@@ -186,7 +187,7 @@ class TestWebAppServer(unittest.TestCase):
 
         sw_status, sw_body, _ = self._req("/sw.js")
         self.assertEqual(sw_status, 200)
-        for asset in ("/zimil-pages.css", "/zimil-design-v4.css", "/hq-immersive.css", "/hq-immersive.js"):
+        for asset in ("/zimil-pages.css", "/zimil-design-v4.css", "/hq-immersive.css", "/hq-immersive.js", "/three.module.min.js"):
             self.assertIn(f"'{asset}'", sw_body)
 
     def test_login_throttle_uses_trusted_proxy_client_ip(self) -> None:
