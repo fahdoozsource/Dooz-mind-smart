@@ -69,6 +69,22 @@ class TestOwnerResetCli(unittest.TestCase):
         with self.assertRaises(LookupError):
             reset_owner_password(empty_db, "new-owner-pass-456")
 
+    def test_server_stop_guard_falls_back_to_proc_and_fails_closed(self):
+        from unittest import mock
+
+        from scripts.owner_reset_cli import _server_running
+
+        proc = Path(self.tmp.name) / "proc"
+        process = proc / "1234"
+        process.mkdir(parents=True)
+        cmdline = process / "cmdline"
+        cmdline.write_bytes(b"python3\\x00web_app.py\\x00")
+        with mock.patch("scripts.owner_reset_cli.shutil.which", return_value=None):
+            self.assertTrue(_server_running(proc_root=proc))
+            cmdline.write_bytes(b"python3\\x00other.py\\x00")
+            self.assertFalse(_server_running(proc_root=proc))
+            self.assertTrue(_server_running(proc_root=proc / "unavailable"))
+
 
 class TestEmailCodeIntegrity(unittest.TestCase):
     def test_register_never_issues_unverified_session(self):
