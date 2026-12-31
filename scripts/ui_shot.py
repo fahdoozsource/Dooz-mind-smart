@@ -182,7 +182,15 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
     )
     results: list[dict] = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(
+            args=[
+                "--enable-webgl",
+                "--ignore-gpu-blocklist",
+                "--use-gl=angle",
+                "--use-angle=swiftshader",
+                "--enable-unsafe-swiftshader",
+            ]
+        )
         try:
             page = browser.new_page()
             # Verify the real server exposes every stylesheet/script used by
