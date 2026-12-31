@@ -194,7 +194,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             usernames = [u["username"] for u in store.list_users()]
             self.assertIn("guest1", usernames)
 
-    def test_owner_mode_reset_is_atomic_across_auth_face_and_voice_stores(self) -> None:
+    def test_combined_owner_reset_is_atomic_across_auth_face_and_voice_stores(self) -> None:
         import sqlite3
 
         from zimil.voice.owner_biometrics import FaceProfileStore
@@ -222,12 +222,14 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
                 conn.commit()
 
             with self.assertRaises(sqlite3.IntegrityError):
-                store.reset_owner_mode_local()
+                store.reset_owner_credentials_local("new-owner-pass-456")
 
             # The failure must roll back every preceding delete/update.
             self.assertTrue(store.has_owner_passphrase())
             self.assertEqual(store.owner_device_fp(), "phone-fingerprint")
             self.assertIsNotNone(store.get_session_user(token))
+            self.assertIsNotNone(store.authenticate("owner", "pw-12345"))
+            self.assertIsNone(store.authenticate("owner", "new-owner-pass-456"))
             self.assertTrue(faces.has_face(owner_id))
             self.assertTrue(voices.training_status(owner_id)["ready"])
 
@@ -238,6 +240,8 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             self.assertFalse(store.has_owner_passphrase())
             self.assertEqual(store.owner_device_fp(), "")
             self.assertIsNone(store.get_session_user(token))
+            self.assertIsNone(store.authenticate("owner", "pw-12345"))
+            self.assertIsNotNone(store.authenticate("owner", "new-owner-pass-456"))
             self.assertFalse(faces.has_face(owner_id))
             self.assertFalse(voices.training_status(owner_id)["ready"])
 
