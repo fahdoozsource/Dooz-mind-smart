@@ -230,6 +230,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     config.load_env()
+    if os.environ.get("DOOZ_ENABLE_PROJECT_BACKUP", "").strip() != "1":
+        if not args.quiet:
+            print("[DRIVE] النسخ الكامل للمشروع متوقف افتراضياً لحين اعتماد النسخة المشفرة واختبار الاستعادة.")
+        return 2
     status = drive_status()
     if not status.get("configured"):
         if not args.quiet:
