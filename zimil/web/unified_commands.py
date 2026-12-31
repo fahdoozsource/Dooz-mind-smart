@@ -65,7 +65,7 @@ def detect_guest_mode_phrase(text: Any) -> str | None:
     probe = _normalize_ar(text)
     if not probe:
         return None
-    for pre in ("بقولك يا زميل ",):
+    for pre in ("بقولك يازميل ",):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -136,7 +136,7 @@ def detect_guest_dictation(text: Any) -> dict[str, Any] | None:
     probe = _normalize_ar(text)
     if not probe:
         return None
-    for pre in ("بقولك يا زميل ",):
+    for pre in ("بقولك يازميل ",):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -164,13 +164,13 @@ def detect_owner_mode_phrase(text: str) -> str | None:
 
     Returns 'on' / 'off' / None. 'off' phrases are checked FIRST because
     «الغاء وضع المالك» contains «وضع المالك». The short wake prefix
-    («بقولك يا زميل») is tolerated; long ordinary chat is left alone.
+    («بقولك يازميل») is tolerated; long ordinary chat is left alone.
     """
     norm = _normalize_ar(text)
     if not norm:
         return None
     probe = norm
-    for pre in ("بقولك يا زميل ",):
+    for pre in ("بقولك يازميل ",):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -1597,7 +1597,7 @@ def handle_unified_command(
                 "• /arena — رتب الوكلاء والمكافأة والعقاب (للمالك فقط).\n"
                 "• /clean — معاينة وتنظيف الملفات القديمة بموافقتك (للمالك فقط).\n"
                 "• /trends [EG|SA|US|tech] — الترندات وما يبحث عنه الناس (بإشراف فتّاش).\n"
-                "• /wake <جملة> — اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط).\n"
+                "• /wake <جملة> — اختبار ذكاء النداء الصارم («بقولك يازميل» فقط).\n"
                 "• /ads <المنتج | المنصة | الهدف> — استوديو حملة إعلانية كاملة.\n"
                 "• /build <website|game|app|tool> | <الاسم> — بناء موقع/لعبة/تطبيق جاهز.\n"
                 "• /apk — رابط تنزيل وتحديث تطبيق ZiMiL للأندرويد دائماً.\n"
@@ -1850,7 +1850,7 @@ def handle_unified_command(
 
     if cmd == "/wake":
         if not arg:
-            return {"command": "wake", "channel": channel, "reply": "مثال: /wake بقولك يا زميل افتح الكاميرا\nأو جرّب: /wake بقولك يا زميل"}
+            return {"command": "wake", "channel": channel, "reply": "مثال: /wake بقولك يازميل افتح الكاميرا\nأو جرّب: /wake بقولك يازميل"}
         from zimil.voice.wake_intent import check_wake_intent
         w = check_wake_intent(arg, db_path=db_path, user_id=user_id)
         status = f"هيرد ({w['mode']}): {w['ack_reply']}" if w["should_reply"] else "هيفضل ساكت (مش موجه لـ ZiMiL)"
