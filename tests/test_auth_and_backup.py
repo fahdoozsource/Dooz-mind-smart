@@ -500,12 +500,15 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertFalse(self.auth.verify_email_code("codes@example.com", code2, "register"))
 
     def test_password_reset_by_email_code(self) -> None:
-        self.auth.create_self_user("resetme@example.com", "old-pass-99")
+        user = self.auth.create_self_user("resetme@example.com", "old-pass-99")
+        old_session = self.auth.create_session_for_user(user["id"])
+        self.assertIsNotNone(self.auth.get_session_user(old_session))
         code = self.auth.issue_email_code("resetme@example.com", "reset")
         self.assertFalse(self.auth.reset_user_password_by_code("resetme@example.com", "000000", "new-pass-99"))
         with self.assertRaises(ValueError):
             self.auth.reset_user_password_by_code("resetme@example.com", code, "123")  # too short — code kept
         self.assertTrue(self.auth.reset_user_password_by_code("resetme@example.com", code, "new-pass-99"))
+        self.assertIsNone(self.auth.get_session_user(old_session), "password reset must revoke pre-existing sessions")
         self.assertIsNone(self.auth.authenticate("resetme@example.com", "old-pass-99"))
         self.assertIsNotNone(self.auth.authenticate("resetme@example.com", "new-pass-99"))
         # receiving the reset code proved ownership of the inbox
