@@ -297,7 +297,7 @@
   }
   function seShowTermuxRecovery(){
     var out = document.getElementById("seOut");
-    if(out) out.textContent = "على Termux أوقف السيرفر بالأمر dooz stop، ثم نفّذ dooz rest edit chat. انسخ كود الاسترجاع الظاهر على شاشة Termux، واكتب هنا الكود وكلمة السر الجديدة، ثم اضغط «استرجع بالكود وكلمة جديدة».";
+    if(out) out.textContent = "افتح Termux في مجلد المشروع ونفّذ dooz rest edit chat (مش محتاج توقف السيرفر). انسخ كود الاسترجاع الظاهر على شاشة Termux، واكتب هنا الكود وكلمة السر الجديدة، ثم اضغط «استرجع بالكود وكلمة جديدة».";
   }
   document.getElementById("seSetBtn").addEventListener("click", seShowTermuxRecovery);
   document.getElementById("seUnlockBtn").addEventListener("click", function(){
