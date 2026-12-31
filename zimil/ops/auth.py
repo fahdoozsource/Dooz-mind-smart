@@ -841,9 +841,17 @@ class AuthStore:
         owner = self.get_owner()
         if not owner:
             raise LookupError("لا يوجد حساب مالك لإعداد كلمة التعرف.")
-        self._set_owner_passphrase(p)
+        phrase_hash = hash_password(p)
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+                )
+                conn.execute(
+                    "INSERT INTO owner_binding(k, v) VALUES('phrase_hash', ?) "
+                    "ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                    (phrase_hash,),
+                )
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (str(owner["id"]),))
                 conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
                 conn.commit()
@@ -901,26 +909,42 @@ class AuthStore:
         return {"ok": True, "owner_id": owner_id, "username": str(row["username"])}
 
     def reset_owner_mode_local(self) -> dict[str, Any]:
-        """Clear owner recognition/device biometrics while preserving the account."""
+        """Atomically clear owner recognition/device data while preserving the account.
+
+        Initialize biometric schemas first, then clear every owner-mode store
+        in one SQLite transaction. A failure in any delete rolls back the
+        phrase, sessions, face and voice changes together.
+        """
         owner = self.get_owner()
         if not owner:
             raise LookupError("لا يوجد حساب مالك لإعادة ضبط وضعه.")
         owner_id = str(owner["id"])
+
+        from zimil.voice.owner_biometrics import FaceProfileStore
+        from zimil.voice.voice_guard import VoiceProfileStore
+
+        FaceProfileStore(self.db_path)
+        VoiceProfileStore(self.db_path)
+        candidates = {owner_id, "owner"}
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
                     "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
                 )
                 conn.execute(
-                    "UPDATE owner_binding SET v = '' WHERE k IN ('phrase_hash', 'device_fp', 'recovery_email')"
+                    "UPDATE owner_binding SET v = '' "
+                    "WHERE k IN ('phrase_hash', 'device_fp', 'recovery_email')"
                 )
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
                 conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
+                for candidate in candidates:
+                    conn.execute("DELETE FROM face_profiles WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM face_embedder_refs WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM biometric_challenges WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM email_codes WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM voice_profiles WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM voice_settings WHERE owner_id = ?", (candidate,))
                 conn.commit()
-        from zimil.voice.owner_biometrics import FaceProfileStore
-        from zimil.voice.voice_guard import VoiceProfileStore
-
-        for candidate in {owner_id, "owner"}:
-            FaceProfileStore(self.db_path).wipe_owner(candidate)
-            VoiceProfileStore(self.db_path).clear_owner(candidate)
         return {"ok": True, "username": str(owner["username"])}
+
