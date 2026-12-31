@@ -185,6 +185,23 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
         browser = pw.chromium.launch()
         try:
             page = browser.new_page()
+            # Verify the real server exposes every stylesheet/script used by
+            # the pages, including the owner-only HQ assets (whose page itself
+            # is intentionally 403 in this unauthenticated screenshot run).
+            required_assets = (
+                "/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js",
+                "/v250-hub.js", "/zimil-pages.css", "/zimil-design-v4.css",
+                "/hq-immersive.css", "/hq-immersive.js",
+            )
+            for asset in required_assets:
+                response = page.request.get(base_url.rstrip("/") + asset, timeout=10000)
+                expected = "text/css" if asset.endswith(".css") else "javascript"
+                content_type = response.headers.get("content-type", "")
+                if not response.ok or expected not in content_type:
+                    raise RuntimeError(
+                        f"UI asset failed: {asset} status={response.status} "
+                        f"content-type={content_type!r}"
+                    )
             for w in widths:
                 page.set_viewport_size({"width": w, "height": 844})
                 for route, slug in routes:
