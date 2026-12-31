@@ -358,21 +358,14 @@
             + '<button type="button" id="zdh-dismiss" class="btn-secondary" style="padding:7px 12px;white-space:nowrap;">إلغاء</button>';
           document.body.appendChild(b);
           try { localStorage.setItem(KEY, JSON.stringify({ id: item.id, at: Date.now() })); } catch (_) {}
-          const done = async (act) => {
+          const done = async () => {
             hideBanner();
             try {
-              if (act === 'upload') {
-                zToast('📤 بنرفع نسخة Drive جديدة دلوقتي…');
-                const r = await (await fetch('/api/backups/drive/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json().catch(() => ({}));
-                if (r && (r.ok || r.file_id)) zToast('✅ اترفعت نسخة Drive جديدة: ' + (r.name || '') + (r.version ? ' (v' + String(r.version).padStart(3, '0') + ')' : ''));
-                else zToast((r && r.error) || 'تعذر الرفع — جرّب من قسم النسخ الاحتياطي');
-              }
               await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(item.id) }) }).catch(() => {});
             } catch (_) {}
             try { localStorage.removeItem(KEY); } catch (_) {}
           };
-          const up = b.querySelector('#zdh-upload'); if (up) up.onclick = () => done('upload');
-          const dis = b.querySelector('#zdh-dismiss'); if (dis) dis.onclick = () => done('dismiss');
+          const dis = b.querySelector('#zdh-dismiss'); if (dis) dis.onclick = done;
           setTimeout(hideBanner, 25000);
           try {
             if ('Notification' in window && Notification.permission === 'granted') {
