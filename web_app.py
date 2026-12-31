@@ -2879,9 +2879,16 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/wake/verify-voice":
-                if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
-                    self._send_json({"ok": False, "error": "التحقق الصوتي من داخل الجهاز فقط."}, 403)
-                    return
+                # Loopback clients may use the local wake gate directly. Remote
+                # native clients must present a valid ZiMiL session cookie.
+                if not self._is_direct_local():
+                    _wake_actor = self._resolve_actor()
+                    if not _wake_actor.get("authenticated"):
+                        self._send_json(
+                            {"ok": False, "error": "التحقق الصوتي يتطلب جلسة ZiMiL مسجلة."},
+                            403,
+                        )
+                        return
                 _owner_id = self._canonical_owner_id()
                 _dec, _score, _matched_user = _verify_any_voice_b64(app_state, _owner_id, str(body.get("audio_b64") or ""))
                 _enrolled = False
