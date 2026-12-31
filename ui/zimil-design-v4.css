@@ -663,3 +663,59 @@ body.arena-clean #zimil-avatar-stage{
 @media(prefers-reduced-motion:reduce){
   body.arena-clean .welcome-card::before{animation:none!important}
 }
+
+
+/* Mobile header correction — keep every existing control; prevent brand/meta overlap. */
+@media(max-width:440px){
+  body.arena-clean header.arena-header{
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:6px;
+    min-height:54px;
+    padding:calc(7px + env(safe-area-inset-top)) 7px 7px;
+  }
+  body.arena-clean header.arena-header .head-group:first-child{
+    display:flex;
+    flex:1 1 auto;
+    min-width:0;
+    gap:5px;
+  }
+  body.arena-clean header.arena-header .head-group:last-child{
+    display:flex;
+    flex:0 0 auto;
+    gap:4px;
+  }
+  body.arena-clean header.arena-header .brand-wrap{flex:1 1 auto;min-width:0;gap:5px}
+  body.arena-clean header.arena-header .brand-icon{width:27px;height:27px;flex:0 0 27px}
+  body.arena-clean header.arena-header .brand-text{flex:0 1 76px;min-width:0;max-width:76px}
+  body.arena-clean header.arena-header .brand-name{display:block;max-width:76px;font-size:.78rem;line-height:1.15}
+  body.arena-clean header.arena-header .mode-pill{
+    display:flex;
+    max-width:76px;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    font-size:.58rem;
+    line-height:1.2;
+  }
+  body.arena-clean header.arena-header .icon-btn{
+    width:34px;
+    min-width:34px;
+    height:34px;
+    padding:0;
+    flex:0 0 34px;
+    border-radius:10px;
+  }
+  body.arena-clean header.arena-header #btn-new-chat{font-size:.68rem}
+}
+@media(max-width:380px){
+  body.arena-clean header.arena-header{gap:4px;padding-inline:5px}
+  body.arena-clean header.arena-header .head-group:first-child{gap:3px}
+  body.arena-clean header.arena-header .head-group:last-child{gap:3px}
+  body.arena-clean header.arena-header .brand-text{flex-basis:62px;max-width:62px}
+  body.arena-clean header.arena-header .brand-name,
+  body.arena-clean header.arena-header .mode-pill{max-width:62px}
+  body.arena-clean header.arena-header .icon-btn{width:32px;min-width:32px;height:32px;flex-basis:32px}
+}
