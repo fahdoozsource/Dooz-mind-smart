@@ -13,8 +13,13 @@ public class ZimilNative {
 
     private final Context ctx;
 
-    public ZimilNative(Context ctx) {
+    public ZimilNative(Context ctx, String webUserAgent) {
         this.ctx = ctx.getApplicationContext();
+        try {
+            this.ctx.getSharedPreferences("zimil_native", Context.MODE_PRIVATE)
+                    .edit().putString("web_user_agent", webUserAgent == null ? "" : webUserAgent).apply();
+        } catch (Exception ignored) {
+        }
     }
 
     @JavascriptInterface
