@@ -3,7 +3,7 @@ agents (primaries AND assistants) walk desk→sandbox→desk with the
 reason above their heads, watched/interacted live; long-press
 drag-to-move furniture with persisted layout; per-part Sculta export
 (--scene) so the viewer can really address persons; the secret-word
-wake unified on the server («بقولك يا زميل» only — Record 53); the APK
+wake unified on the server («بقولك يازميل» only — Record 53); the APK
 wake service autostarts with NO toggle (boot/unlock/app-open/bubble);
 daily learning + self-exams from verified memory with a fast cache."""
 import tempfile
