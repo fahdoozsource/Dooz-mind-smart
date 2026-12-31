@@ -24,11 +24,11 @@ DEFAULT_IDENTITY = Path.home() / ".config" / "zimil" / "backup.agekey"
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache",
     ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".gradle", "build", "dist",
-    "allowed_external", ".uploads", ".ssh", "secrets", "vault",
+    "allowed_external", ".uploads", ".ssh", "secrets", "secret", "vault", "credentials", "tokens",
 }
 EXCLUDED_SUFFIXES = {
     ".log", ".tmp", ".bak", ".pem", ".key", ".p12", ".pfx", ".jks",
-    ".keystore", ".agekey", ".age", ".env", ".token", ".credentials", ".secret",
+    ".keystore", ".agekey", ".age", ".env", ".token", ".credentials", ".secret", ".p8", ".der", ".asc",
 }
 SQLITE_SUFFIXES = {".sqlite", ".sqlite3", ".db"}
 SECRET_FILE_NAMES = {"platform_keys.json", "server.log", "api_keys.json", "provider_keys.json", "secrets.json", "private_key.json", "tokens.json", "token.json"}
@@ -195,8 +195,10 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
         if (
             posix_name.name in SECRET_FILE_NAMES
             or posix_name.name == ".env"
+            or (posix_name.name.startswith(".env.") and posix_name.name != ".env.example")
             or posix_name.name.startswith("credentials")
-            or "allowed_external" in posix_name.parts
+            or posix_name.suffix.lower() in EXCLUDED_SUFFIXES
+            or any(part in EXCLUDED_DIRS for part in posix_name.parts)
             or "backups" in posix_name.parts
         ):
             raise ValueError(f"Backup contains a prohibited secret or recursive-backup path: {name}.")
