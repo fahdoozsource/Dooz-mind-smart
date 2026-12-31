@@ -31,22 +31,25 @@ box(scene,.85,.56,.055,screen,x,.1+1.35,z-.26);box(scene,.9,.035,.08,mat(0x2ac8e
 cylinder(scene,.32,.34,.09,mat(0x1b3448),x,1.02,z+.68);
 }
 function makePerson(person,index,x,z){
-var g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
-var skin=mat([0xd6a17f,0xb77c5b,0xe0b99a,0x98664f][index%4],.78,0),hair=mat([0x172333,0x30251f,0x1c1d28][index%3]),shirt=mat([0x22a6c5,0x566de0,0x8a64d6,0x1b927e][index%4],.52,.15),pants=mat(0x20334c,.7,0.08);
-var torso=new THREE.Group();torso.position.y=1.25;g.add(torso);
-var body=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.48,5,10),shirt);body.castShadow=true;torso.add(body);
-sphere(torso,.205,skin,0,.56,0);sphere(torso,.212,hair,0,.69,-.025).scale.set(1,.58,1);
-var neck=cylinder(torso,.075,.08,.13,skin,0,.32,0);
-function limb(px,py,pz,len,material){var pivot=new THREE.Group();pivot.position.set(px,py,pz);torso.add(pivot);var bone=cylinder(pivot,.075,.09,len,material,0,-len/2,0);sphere(pivot,.085,material,0,-len,0);return pivot;}
-var armL=limb(-.31,.35,0,.43,skin),armR=limb(.31,.35,0,.43,skin);
-var sleeveL=cylinder(armL,.095,.08,.23,shirt,0,-.12,0),sleeveR=cylinder(armR,.095,.08,.23,shirt,0,-.12,0);
-var legL=new THREE.Group(),legR=new THREE.Group();legL.position.set(-.13,.84,0);legR.position.set(.13,.84,0);g.add(legL,legR);
-cylinder(legL,.11,.12,.62,pants,0,-.31,0);cylinder(legR,.11,.12,.62,pants,0,-.31,0);
-sphere(legL,.12,mat(0x101c2c),0,-.62,.08).scale.set(1,.48,1);sphere(legR,.12,mat(0x101c2c),0,-.62,.08).scale.set(1,.48,1);
-var badge=box(torso,.12,.1,.025,mat(0x9cf4ff,.25,.2,0x2cc7ed),.12,.45,.235);badge.castShadow=false;
-g.userData={person:person,arms:[armL,armR],legs:[legL,legR],phase:index*.8,deskX:x,deskZ:z};
-var hit=sphere(g,.34,mat(0xffffff,.9),0,1.25,0);hit.material.transparent=true;hit.material.opacity=0;hit.userData.agent=g;
-agents.push(g);return g;
+ var g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ var skin=mat([0xd7a17f,0xb97b5d,0xe2b99a,0x98644e,0xc98d70,0xe8c1a2][index%6],.78,0),hair=mat([0x172333,0x30251f,0x1c1d28,0x4b3026,0x222a36][index%5],.72,0),shirt=mat([0x22a6c5,0x566de0,0x8a64d6,0x1b927e,0xc47a42,0x3978a8][index%6],.48,.12),pants=mat([0x20334c,0x27334b,0x25283c,0x263b3c][index%4],.7,.06),trim=mat([0x9cf4ff,0xf0c879,0xd6c8ff,0x83e6c1][index%4],.32,.35),dark=mat(0x111d2c,.68,0),white=mat(0xf1f6fa,.3,0),iris=mat([0x315f78,0x493a2b,0x315b4c,0x4c416f][index%4],.32,0);
+ var torso=new THREE.Group();torso.position.y=1.27;g.add(torso);
+ var body=new THREE.Mesh(new THREE.CapsuleGeometry(.285,.48,6,14),shirt);body.castShadow=true;torso.add(body);
+ if(index%3!==1){var jacket=box(torso,.48,.52,.13,mat([0x173b55,0x293858,0x3a2b52,0x17473f][index%4],.55,.12),0,.02,.19);jacket.castShadow=true;var lapelL=new THREE.Mesh(new THREE.ConeGeometry(.12,.35,3),trim);lapelL.position.set(-.105,.22,.285);lapelL.rotation.z=-.28;lapelL.rotation.x=.28;torso.add(lapelL);var lapelR=lapelL.clone();lapelR.position.x=.105;lapelR.rotation.z=.28;torso.add(lapelR);}else{cylinder(torso,.12,.17,.12,trim,0,.3,.02);box(torso,.055,.28,.025,trim,0,.08,.29);}
+ cylinder(torso,.075,.085,.15,skin,0,.38,0);
+ var head=new THREE.Group();head.position.set(0,.62,.015);torso.add(head);
+ sphere(head,.205,skin,0,0,0).scale.set(.9,1.12,.88);sphere(head,.07,skin,-.205,-.025,0);sphere(head,.07,skin,.205,-.025,0);sphere(head,.211,hair,0,.125,-.035).scale.set(1.02,.58,.94);
+ if(index%4===0)sphere(head,.16,hair,-.12,.055,.105).scale.set(.7,.42,.7);else if(index%4===1)sphere(head,.12,hair,.12,.12,.04).scale.set(1.15,.42,.9);else if(index%4===2){sphere(head,.08,hair,-.17,.02,.015);sphere(head,.08,hair,.17,.02,.015);}else sphere(head,.17,hair,0,.16,-.015).scale.set(1.05,.34,.95);
+ [-.075,.075].forEach(function(ex){sphere(head,.037,white,ex,.015,.176);sphere(head,.018,iris,ex,.012,.207);sphere(head,.008,dark,ex,.012,.222);box(head,.072,.018,.025,hair,ex,.07,.17);});
+ sphere(head,.027,skin,0,-.045,.19);box(head,.075,.012,.014,mat(0x784b4b),0,-.105,.174);
+ if(index%4===0){[-.075,.075].forEach(function(ex){var frame=new THREE.Mesh(new THREE.TorusGeometry(.052,.008,6,16),trim);frame.position.set(ex,.015,.205);head.add(frame);});box(head,.14,.012,.012,trim,0,.015,.2);}else if(index%4===1){var band=new THREE.Mesh(new THREE.TorusGeometry(.225,.018,7,28,Math.PI),trim);band.position.set(0,.02,-.015);band.rotation.x=.1;head.add(band);sphere(head,.045,trim,-.22,-.035,0);}
+ function arm(px){var pivot=new THREE.Group();pivot.position.set(px,.36,.015);torso.add(pivot);cylinder(pivot,.105,.085,.28,shirt,0,-.14,0);var fore=new THREE.Group();fore.position.y=-.27;pivot.add(fore);cylinder(fore,.075,.065,.25,skin,0,-.12,.01);sphere(fore,.075,skin,0,-.27,.015);return{upper:pivot,lower:fore};}
+ var armL=arm(-.32),armR=arm(.32);
+ function leg(px){var hip=new THREE.Group();hip.position.set(px,-.02,0);g.add(hip);cylinder(hip,.12,.105,.38,pants,0,-.19,0);var knee=new THREE.Group();knee.position.y=-.38;hip.add(knee);cylinder(knee,.095,.105,.36,pants,0,-.18,0);box(knee,.19,.095,.34,dark,0,-.39,.075);return{hip:hip,knee:knee};}
+ var legL=leg(-.14),legR=leg(.14);
+ if(index%4===2){box(torso,.19,.27,.035,mat(0x152a40),.36,.03,.08);box(torso,.16,.23,.012,mat(0x49c9e8,.3,.1,0x087caa),.36,.03,.105);}else if(index%4===3){box(torso,.105,.12,.025,trim,.16,.31,.245);}
+ g.userData={person:person,arms:[armL.upper,armR.upper],forearms:[armL.lower,armR.lower],legs:[legL.hip,legR.hip],knees:[legL.knee,legR.knee],phase:index*.83,style:index%4};
+ var hit=sphere(g,.36,mat(0xffffff,.9),0,1.25,0);hit.material.transparent=true;hit.material.opacity=0;hit.userData.agent=g;agents.push(g);return g;
 }
 function populatePeople(){
 agents.forEach(function(g){scene.remove(g);g.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(function(m){m.dispose();});else o.material.dispose();}});});agents=[];
@@ -72,7 +75,7 @@ updateCamera();resize();fallback.hidden=true;canvas.hidden=false;loading.hidden=
 }
 function updateCamera(){var target=new THREE.Vector3(0,1,0);camera.position.set(target.x+zoom*Math.sin(azimuth)*Math.cos(elevation),target.y+zoom*Math.sin(elevation),target.z+zoom*Math.cos(azimuth)*Math.cos(elevation));camera.lookAt(target);}
 function resize(){if(!renderer||!stage)return;var w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
-function tick(t){if(disposed||!renderer)return;raf=requestAnimationFrame(tick);if(document.hidden)return;if(reduced&&t-last<500)return;last=t;agents.forEach(function(g){var p=g.userData.phase+t*.001;g.userData.arms[0].rotation.x=Math.sin(p*1.4)*.24-.2;g.userData.arms[1].rotation.x=Math.cos(p*1.3)*.2-.2;g.userData.legs[0].rotation.x=Math.sin(p*.7)*.035;g.userData.legs[1].rotation.x=-Math.sin(p*.7)*.035;});scene.children.forEach(function(o){if(o.geometry&&o.geometry.type==="IcosahedronGeometry")o.rotation.y=t*.00018;});renderer.render(scene,camera);}
+function tick(t){if(disposed||!renderer)return;raf=requestAnimationFrame(tick);if(document.hidden)return;if(reduced&&t-last<500)return;last=t;agents.forEach(function(g){var p=g.userData.phase+t*.001,style=g.userData.style;g.userData.arms[0].rotation.x=Math.sin(p*(style===1?1.1:1.45))*(style===2?.12:.25)-.18;g.userData.arms[1].rotation.x=Math.cos(p*(style===3?1.1:1.35))*(style===2?.1:.23)-.2;g.userData.arms[0].rotation.z=-.08+Math.sin(p*.7)*.045;g.userData.arms[1].rotation.z=.08+Math.cos(p*.8)*.045;g.userData.forearms[0].rotation.x=-.25+Math.sin(p*1.8)*.18;g.userData.forearms[1].rotation.x=-.25+Math.cos(p*1.7)*.18;g.userData.legs[0].rotation.x=Math.sin(p*.75)*.025;g.userData.legs[1].rotation.x=-Math.sin(p*.75)*.025;g.userData.knees[0].rotation.x=Math.max(0,Math.sin(p*.75))*.035;g.userData.knees[1].rotation.x=Math.max(0,-Math.sin(p*.75))*.035;});scene.children.forEach(function(o){if(o.geometry&&o.geometry.type==="IcosahedronGeometry")o.rotation.y=t*.00018;});renderer.render(scene,camera);}
 function pick(ev){var r=canvas.getBoundingClientRect();mouse.x=((ev.clientX-r.left)/r.width)*2-1;mouse.y=-((ev.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(mouse,camera);var hits=raycaster.intersectObjects(agents,true);for(var i=0;i<hits.length;i++){var a=hits[i].object;while(a&&!a.userData.agent)a=a.parent;if(a&&a.userData.agent){showDetail(a.userData.agent.userData.person);return;}}}
 function down(e){drag={x:e.clientX,y:e.clientY,az:azimuth,el:elevation};canvas.setPointerCapture(e.pointerId);}
 function move(e){if(!drag)return;azimuth=drag.az-(e.clientX-drag.x)*.006;elevation=Math.max(.25,Math.min(1.25,drag.el+(e.clientY-drag.y)*.004));updateCamera();}
