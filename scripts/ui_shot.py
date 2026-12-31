@@ -272,7 +272,7 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                         "() => document.querySelector('#hq-immersive .hq3d-canvas')?.hidden ? 'fallback' : 'webgl'"
                     )
                     scene_message = page.evaluate(
-                        "() => document.querySelector('#hq-immersive .hq3d-loading')?.textContent || ''"
+                        "() => document.querySelector('#hq-immersive')?.dataset.hq3dFallbackReason || document.querySelector('#hq-immersive .hq3d-loading')?.textContent || ''"
                     )
                     page.remove_listener("console", _capture_hq_console)
                     shot = out / f"zimil-hq-owner-{w}w.png"
