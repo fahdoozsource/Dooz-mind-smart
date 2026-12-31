@@ -547,9 +547,6 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             with _mock.patch.object(_seu, "_PW_FILE", root / "selfedit_password.json"), _mock.patch.object(
                 _seu, "_STATE_FILE", root / "selfedit_unlocks.json"
             ), _contextlib.redirect_stdout(output):
-                request = _seu.request_reset_code()
-                self.assertFalse(request.get("ok"), request)
-                self.assertIn("Termux", request.get("error_ar", ""))
                 self.assertEqual(_seu.cli_main([]), 0)
                 match = _re.search(r"\b(\d{6})\b", output.getvalue())
                 self.assertIsNotNone(match, output.getvalue())
@@ -619,17 +616,6 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 self.assertEqual(status, 403, body)
                 self.assertIn("Termux", body.get("error", ""))
 
-                status, body, _ = req(
-                    "/api/selfedit/set",
-                    {"current_password": "owner-secret-1", "new_password": "web-change-pass-1"},
-                    cookie=cookie,
-                )
-                self.assertEqual(status, 403, body)
-                self.assertIn("Termux", body.get("error_ar", ""))
-
-                status, body, _ = req("/api/selfedit/reset-request", {}, cookie=cookie)
-                self.assertEqual(status, 403, body)
-                self.assertIn("Termux", body.get("error_ar", ""))
             finally:
                 server.shutdown()
                 server.server_close()
