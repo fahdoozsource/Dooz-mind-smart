@@ -274,7 +274,12 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                     scene_message = page.evaluate(
                         "() => document.querySelector('#hq-immersive')?.dataset.hq3dFallbackReason || document.querySelector('#hq-immersive .hq3d-loading')?.textContent || ''"
                     )
+                    webgl_available = page.evaluate(
+                        "() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); }"
+                    )
                     page.remove_listener("console", _capture_hq_console)
+                    if webgl_available and scene_mode != "webgl":
+                        raise RuntimeError(f"WebGL is available but HQ scene fell back at {w}px: {scene_message}")
                     shot = out / f"zimil-hq-owner-{w}w.png"
                     page.screenshot(path=str(shot), full_page=True)
                     overflow = page.evaluate(OVERFLOW_JS)
