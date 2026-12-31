@@ -168,6 +168,21 @@ class TestWebAppServer(unittest.TestCase):
         self.assertNotIn("activeAudio.src = '';", app_js_src)
         self.assertIn("ttsSeq", app_js_src)
 
+        # Regression: every stylesheet/script linked by the standalone pages and
+        # owner HQ must be served by the live web_app handler, not just by a
+        # static screenshot server.
+        for asset in (
+            "/zimil-pages.css",
+            "/zimil-design-v4.css",
+            "/hq-immersive.css",
+            "/hq-immersive.js",
+        ):
+            asset_status, asset_body, asset_headers = self._req(asset)
+            self.assertEqual(asset_status, 200, asset)
+            expected_type = "text/css" if asset.endswith(".css") else "application/javascript"
+            self.assertIn(expected_type, asset_headers.get("Content-Type", ""), asset)
+            self.assertTrue(asset_body, asset)
+
     def test_chat_lifecycle_and_sse_stream(self) -> None:
         status, raw, _ = self._req("/chat", "POST", {"prompt": "/calc 2**3**2"})
         self.assertEqual(status, 200)
