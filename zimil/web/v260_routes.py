@@ -791,24 +791,52 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 user_role="owner" if is_owner else "user",
             )
             emit("stage", {"state": "reviewing"})
+            _delta_count61 = {"n": 0}
             guarded = guard_identity_reply(prompt, uid, db_path, is_owner=is_owner)
             if guarded is not None:
                 reply = guarded
                 src = "privacy-shield"
                 ms = 0
             else:
-                res = app_state.router.generate([{"role": "user", "content": prompt}], prompt, ctx, allow_cache=True)
+                # Record 61 (owner): TRUE token streaming for the
+                # owner — deltas are emitted as the provider generates
+                # them, and step/thinking events forward live too.
+                # Guests keep the collected path: their reply is
+                # privacy-enforced first, then sliced into deltas, so
+                # raw model text never reaches a public surface.
+                def _on_delta61(text: str) -> None:
+                    if text:
+                        _delta_count61["n"] += 1
+                        emit("delta", {"text": text})
+
+                def _on_event61(ev: str, data: dict[str, Any]) -> None:
+                    if ev in ("step", "thinking"):
+                        emit(ev, data)
+
+                if is_owner:
+                    emit("stage", {"state": "writing"})
+                res = app_state.router.generate(
+                    [{"role": "user", "content": prompt}], prompt, ctx,
+                    allow_cache=True, event_cb=_on_event61,
+                    stream_cb=_on_delta61 if is_owner else None,
+                )
                 ms = int((time.time() - t0) * 1000)
                 src = str(res.get("source") or res.get("model") or route_plan["primary"]).split(":")[0]
                 record_provider_call(db_path, src, ok=True, latency_ms=ms)
                 reply = enforce_public_privacy(str(res.get("reply") or ""), is_owner=is_owner)
 
-            emit("stage", {"state": "writing"})
-            words = reply.split(" ")
-            step = max(1, min(6, len(words) // 16 or 1))
-            for i in range(0, len(words), step):
-                chunk = " ".join(words[i:i + step]) + (" " if i + step < len(words) else "")
-                emit("delta", {"text": chunk})
+            if not is_owner or _delta_count61["n"] == 0:
+                # Guests: privacy-enforced reply sliced into deltas.
+                # Owner with ZERO live deltas (local/demo or cached
+                # reply that never entered the model loop): slice the
+                # final reply the same way so the bubble still fills.
+                if not is_owner:
+                    emit("stage", {"state": "writing"})
+                words = reply.split(" ")
+                step = max(1, min(6, len(words) // 16 or 1))
+                for i in range(0, len(words), step):
+                    chunk = " ".join(words[i:i + step]) + (" " if i + step < len(words) else "")
+                    emit("delta", {"text": chunk})
 
             ev_res = evaluate_reply(prompt, reply)
             emit("eval", ev_res)

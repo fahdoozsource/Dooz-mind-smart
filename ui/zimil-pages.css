@@ -1,6 +1,10 @@
+/* Record 61: design tokens are SINGLE-SOURCED from ui/app.css :root
+   (dark) + body.z-light (light). This hub page loads standalone, so
+   it mirrors those exact values here — change tokens in app.css and
+   mirror them here (drift was: --text/--muted had diverged). */
 :root {
   --bg: #08131d; --panel: #0d1d2b; --panel-2: #12273a; --surface: #17324a;
-  --border: #214866; --text: #f1f5f9; --muted: #94a3b8;
+  --border: #214866; --text: #edf7fc; --muted: #9ac3d8;
   --accent: #1b5bb5; --accent-2: #2e7cd6; --accent-dark: #0d3a75;
   --ok: #34d399; --warn: #fbbf24; --danger: #f87171; --radius: 14px;
 }

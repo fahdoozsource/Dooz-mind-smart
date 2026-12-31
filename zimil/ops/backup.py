@@ -601,3 +601,123 @@ def drive_project_restore_test(timeout: int = 60) -> dict[str, Any]:
             else f"❌ الاختبار فشل — تالف: {bad or '—'} | ناقص: {'، '.join(missing) or '—'}"
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# Record 61 (owner suggestions): project-backup freshness, the weekly
+# automatic Drive restore test, and the 7-day staleness alert. The
+# project-zip upload (scripts/drive_backup.py) records its outcome
+# here; the HQ "شامل" section reads it; a maintenance thread calls
+# maybe_weekly_restore_test() + check_drive_backup_staleness().
+# ---------------------------------------------------------------------------
+
+_PROJECT_META_NAME = "drive_project_meta.json"
+_WEEKLY_TEST_NAME = "drive_weekly_test.json"
+_DRIVE_ALERT_NAME = "drive_alert_state.json"
+_PROJECT_STALE_DAYS = 7.0
+_WEEKLY_TEST_SECONDS = 7 * 86400
+
+
+def _read_json_file(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_json_file(path: Path, data: dict[str, Any]) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _project_meta_path(backups_dir: Path | None = None) -> Path:
+    return (backups_dir or config.get_backups_dir()) / _PROJECT_META_NAME
+
+
+def record_project_backup(ok: bool, detail: str = "", backups_dir: Path | None = None) -> dict[str, Any]:
+    """Record the outcome of the latest full-project Drive upload."""
+    rec = {"at": time.time(), "ok": bool(ok), "detail_ar": str(detail)[:200]}
+    _write_json_file(_project_meta_path(backups_dir), rec)
+    return rec
+
+
+def project_backup_status(backups_dir: Path | None = None) -> dict[str, Any]:
+    """Freshness of the newest full-project Drive backup (Record 61):
+    stale when the last upload failed, never ran, or is >7 days old."""
+    rec = _read_json_file(_project_meta_path(backups_dir))
+    at = float(rec.get("at") or 0) if rec else 0.0
+    age_days = round((time.time() - at) / 86400.0, 1) if at else None
+    stale = bool((not rec) or (not rec.get("ok")) or (age_days is not None and age_days > _PROJECT_STALE_DAYS))
+    if not rec:
+        summary = "لسه ما اترفعتش نسخة مشروع كاملة على Drive — ارفع واحدة من زر «نسخ احتياطي دلوقتي»."
+    elif not rec.get("ok"):
+        summary = f"آخر محاولة رفع نسخة مشروع فشلت: {rec.get('detail_ar') or '؟'}"
+    elif stale:
+        summary = f"نسخة المشروع الأخيرة على Drive من {age_days} يوم — عدّى أسبوع، جدّدها."
+    else:
+        summary = f"نسخة المشروع على Drive حديثة (من {age_days} يوم)."
+    return {"last": rec or None, "age_days": age_days, "stale": stale, "summary_ar": summary}
+
+
+def _weekly_test_path(backups_dir: Path | None = None) -> Path:
+    return (backups_dir or config.get_backups_dir()) / _WEEKLY_TEST_NAME
+
+
+def weekly_restore_test_state(backups_dir: Path | None = None) -> dict[str, Any] | None:
+    rec = _read_json_file(_weekly_test_path(backups_dir))
+    return rec or None
+
+
+def maybe_weekly_restore_test(backups_dir: Path | None = None) -> dict[str, Any]:
+    """Once a week (Record 61 suggestion 5): prove the newest Drive
+    project backup still restores; alert the owner only on failure."""
+    state = weekly_restore_test_state(backups_dir)
+    now = time.time()
+    if state and float(state.get("at") or 0) and (now - float(state["at"])) < _WEEKLY_TEST_SECONDS:
+        return {"skipped": True, "state": state}
+    if not drive_status().get("configured"):
+        return {"skipped": True, "reason_ar": "Google Drive مش مضبوط — الاختبار الأسبوعي متوقف."}
+    result: dict[str, Any] = {"at": now, "ok": False, "summary_ar": "", "file_name": ""}
+    try:
+        res = drive_project_restore_test(timeout=60)
+        result["ok"] = bool(res.get("ok"))
+        result["summary_ar"] = str(res.get("summary_ar") or "")
+        result["file_name"] = str(res.get("file_name") or "")
+    except Exception as exc:
+        result["summary_ar"] = f"فشل الاختبار: {type(exc).__name__}: {str(exc)[:160]}"
+    _write_json_file(_weekly_test_path(backups_dir), result)
+    if not result["ok"]:
+        try:
+            from zimil.ops.usage_watch import record_event
+
+            record_event("owner", "", kind="drive_restore_test",
+                         detail_ar=f"اختبار الاستعادة الأسبوعي من Drive فشل: {result['summary_ar'][:180]}")
+        except Exception:
+            pass
+    return result
+
+
+def check_drive_backup_staleness(backups_dir: Path | None = None) -> dict[str, Any]:
+    """Record 61 suggestion 2: alert the owner (once per day) when the
+    newest full-project Drive backup is missing/failed/older than a
+    week — so there is never a silent gap if the phone is lost."""
+    st = project_backup_status(backups_dir)
+    if not st["stale"]:
+        return st
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    alert_path = (backups_dir or config.get_backups_dir()) / _DRIVE_ALERT_NAME
+    alert = _read_json_file(alert_path)
+    if alert.get("last_stale_day") != today:
+        _write_json_file(alert_path, {"last_stale_day": today})
+        try:
+            from zimil.ops.usage_watch import record_event
+
+            record_event("owner", "", kind="drive_stale", detail_ar=str(st["summary_ar"]))
+        except Exception:
+            pass
+        st["alerted_now"] = True
+    return st

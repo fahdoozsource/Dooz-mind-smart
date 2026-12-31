@@ -31,13 +31,13 @@ class TestVersionRule(unittest.TestCase):
     def test_version_unified_everywhere(self) -> None:
         bump = _load_bump()
         spots = bump.collect_versions()
-        self.assertEqual(spots["config"], "2.8.7")
+        self.assertEqual(spots["config"], "2.8.8")
         for name, val in spots.items():
-            self.assertEqual(val, "2.8.7", f"version drift at {name}: {val}")
+            self.assertEqual(val, "2.8.8", f"version drift at {name}: {val}")
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.7", sw)
+        self.assertIn("zimil-v2.8.8", sw)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("?v=2.8.7", idx)
+        self.assertIn("?v=2.8.8", idx)
         self.assertNotIn("?v=2.6.0", idx)
         self.assertNotIn("?v=2.6.11", idx)
 

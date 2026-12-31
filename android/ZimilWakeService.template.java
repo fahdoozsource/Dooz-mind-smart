@@ -336,13 +336,14 @@ public class ZimilWakeService extends Service {
         postBubbleLive();
         openApp();
         Toast.makeText(this, "👂 سمعتك! زميل معاك…", Toast.LENGTH_SHORT).show();
-        main.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                pausedForAck = false;
-                startListening();
-            }
-        }, RESUME_AFTER_ACK_MS);
+        // Record 61 (owner): calling ZiMiL from afar starts the LIVE
+        // conversation itself — the ball appears over the current app
+        // and owns the microphone (startLive stops this wake service;
+        // wake listening resumes at next app open/boot). The ball
+        // exists ONLY for the live session: ending it (✕ button /
+        // drag to the red zone / stop) removes it completely, and it
+        // never autostarts on app open or boot.
+        try { ZimilLiveOverlay.startLive(this); } catch (Exception ignored) { }
     }
 
     private void recordClipThenVerify(final String ack) {

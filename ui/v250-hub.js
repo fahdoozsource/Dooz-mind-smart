@@ -481,7 +481,7 @@
     if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
   }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.8.7');
+    const d = await api('/api/apk/latest?client_version=2.8.8');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;

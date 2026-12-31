@@ -22,7 +22,7 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.8.7"
+APP_VERSION = "2.8.8"
 OWNER_NAME = "DooZ"
 OWNER_NAME_AR = "دووز"
 

@@ -84,7 +84,7 @@ class TestRecord60SelfcheckTriggers(unittest.TestCase):
         import scripts.selfcheck as sc
 
         fake = [{"name_ar": "فحص", "level": "ok", "detail_ar": "تمام"}]
-        with mock.patch.object(sc, "run_checks", return_value=(fake, "2.8.7")):
+        with mock.patch.object(sc, "run_checks", return_value=(fake, "2.8.8")):
             res = sc.run_auto_check("بدء تشغيل السيرفر")
         self.assertTrue(res["ok"])
         self.assertIn("بدء تشغيل السيرفر", res["summary_ar"])

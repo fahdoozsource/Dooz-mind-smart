@@ -46,6 +46,9 @@ from zimil.core.router_text_utils import (
 from zimil.providers.router_providers import (
     CircuitBreaker,
     _call_anthropic,
+    _stream_anthropic,
+    _stream_gemini,
+    _stream_openai_compatible,
     _call_gemini,
     _call_openai_compatible,
     _extract_tool_call,
@@ -2226,6 +2229,51 @@ def evaluate_lesson_quality(lesson: dict[str, Any], flags: list[str] | None = No
     }
 
 
+class _DeltaEmitter:
+    """Record 61 (true token streaming): forwards streamed pieces to
+    the UI callback with two safety rules.
+
+    1) Hold-back: the last 48 chars stay buffered until more text
+       arrives (flush() releases them at the end) — a tool marker can
+       never be half-sent to the user.
+    2) Tool suppression: if a <<TOOL>> marker appears, only the text
+       BEFORE it is forwarded (the model's preamble, e.g. "هبحث لك…")
+       and everything from the marker on is swallowed — tool syntax
+       is internal and must never reach the chat bubble.
+    """
+
+    _TAIL = 48
+
+    def __init__(self, cb):
+        self.cb = cb
+        self.buf = ""
+        self.emitted = 0
+        self.suppressed = False
+
+    def feed(self, chunk: str) -> None:
+        if self.suppressed or not chunk:
+            return
+        self.buf += chunk
+        cut = self.buf.find("<<", self.emitted)
+        if cut >= 0:
+            if cut > self.emitted:
+                self.cb(self.buf[self.emitted:cut])
+                self.emitted = cut
+            self.suppressed = True
+            return
+        safe = len(self.buf) - self._TAIL
+        if safe > self.emitted:
+            self.cb(self.buf[self.emitted:safe])
+            self.emitted = safe
+
+    def flush(self) -> None:
+        if self.suppressed:
+            return
+        if self.emitted < len(self.buf):
+            self.cb(self.buf[self.emitted:])
+            self.emitted = len(self.buf)
+
+
 class ModelRouter:
     """Orchestrates slash commands, memory recall, tools, caching, failover, and streaming."""
 
@@ -2854,9 +2902,23 @@ class ModelRouter:
         system_prompt: str,
         thinking_level: str,
         include_thoughts: bool = True,
+        on_delta: Any = None,
     ) -> tuple[str, str]:
         provider = config.infer_provider(model_id)
         timeout = config.get_request_timeout()
+        if on_delta is not None:
+            # Record 61: true token streaming. Providers that stream
+            # forward each piece as it is generated; the collected-only
+            # providers (cloudflare/mistral/cohere) emit once at the end.
+            if provider == "gemini":
+                return _stream_gemini(
+                    model_id, messages, system_prompt, thinking_level, timeout,
+                    include_thoughts, on_delta,
+                )
+            if provider == "anthropic":
+                return _stream_anthropic(model_id, messages, system_prompt, timeout, on_delta), ""
+            if provider in ("openai", "groq", "openrouter", "ollama", "deepseek", "nvidia"):
+                return _stream_openai_compatible(provider, model_id, messages, system_prompt, timeout, on_delta), ""
         if provider == "gemini":
             return _call_gemini(
                 model_id, messages, system_prompt, thinking_level, timeout, include_thoughts=include_thoughts
@@ -2868,14 +2930,20 @@ class ModelRouter:
         if provider == "cloudflare":
             from zimil.providers.providers_extra import call_cloudflare_text
             txt, _ = call_cloudflare_text(model_id, messages, system_prompt, timeout)
+            if on_delta is not None and txt:
+                on_delta(txt)
             return txt, ""
         if provider == "mistral":
             from zimil.providers.providers_extra import call_mistral_text
             txt, _ = call_mistral_text(model_id, messages, system_prompt, timeout)
+            if on_delta is not None and txt:
+                on_delta(txt)
             return txt, ""
         if provider == "cohere":
             from zimil.providers.providers_extra import call_cohere_text
             txt, _ = call_cohere_text(model_id, messages, system_prompt, timeout)
+            if on_delta is not None and txt:
+                on_delta(txt)
             return txt, ""
         raise RuntimeError(f"مزود غير مدعوم: {provider}")
 
@@ -2929,6 +2997,7 @@ class ModelRouter:
         ctx: ToolContext,
         allow_cache: bool = True,
         event_cb: Callable[[str, dict[str, Any]], None] | None = None,
+        stream_cb: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         """Run slash commands, live step/thinking emission, tools, cache, retry/jitter, breaker, and usage logging."""
         started = time.time()
@@ -3245,9 +3314,18 @@ class ModelRouter:
                             model_step_detail(_is_owner_ctx, model_id, step_idx),
                         )
                         step_thinking = "medium" if (step_idx > 0 and thinking_level == "high") else thinking_level
+                        # Record 61: true token streaming — pieces flow
+                        # to stream_cb through the hold-back emitter
+                        # (tool syntax is suppressed, tail flushed).
+                        _emitter61 = _DeltaEmitter(stream_cb) if stream_cb is not None else None
+                        _inv_kw61: dict[str, Any] = {"include_thoughts": include_thoughts}
+                        if _emitter61 is not None:
+                            _inv_kw61["on_delta"] = _emitter61.feed
                         raw_reply, step_thought = self._invoke_model_once(
-                            model_id, working_messages, system_prompt, step_thinking, include_thoughts=include_thoughts
+                            model_id, working_messages, system_prompt, step_thinking, **_inv_kw61
                         )
+                        if _emitter61 is not None:
+                            _emitter61.flush()
                         last_u = getattr(_USAGE_TLS, "last", None)
                         if isinstance(last_u, dict):
                             agg_usage["input_tokens"] += int(last_u.get("input_tokens") or 0)

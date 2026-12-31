@@ -235,18 +235,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.7")
+        self.assertEqual(config.APP_VERSION, "2.8.8")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.8.7")
+        self.assertEqual(pkg["version"], "2.8.8")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.7", sw)
-        self.assertIn("CACHE_NAME = 'zimil-v2.8.7'", sw)
+        self.assertIn("zimil-v2.8.8", sw)
+        self.assertIn("CACHE_NAME = 'zimil-v2.8.8'", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.8.7", idx)
+        self.assertIn("v2.8.8", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -413,7 +413,9 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
     """v2.4.9: voice-only wake gating + telegram voice replies + owner directive (bridge records 8-9)."""
 
     def test_webhook_voice_gated_by_strict_wake_only(self) -> None:
-        src = Path("web_app.py").read_text(encoding="utf-8")
+        # Record 61 split: the webhook flow now lives in
+        # zimil/web/telegram_webhook.py (web_app keeps the call site).
+        src = Path("zimil/web/telegram_webhook.py").read_text(encoding="utf-8")
         i_cmd = src.find("handle_bot_command(txt_tg")
         self.assertIn("_verify_owner_voice_b64", src[:i_cmd])
         i_gate = src.find('if parsed_tg.get("input_type") == "voice":', i_cmd)
@@ -424,7 +426,8 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
         self.assertIn('"wake": "silenced"', src)
 
     def test_telegram_voice_reply_wiring(self) -> None:
-        src = Path("web_app.py").read_text(encoding="utf-8")
+        # Record 61 split (see above).
+        src = Path("zimil/web/telegram_webhook.py").read_text(encoding="utf-8")
         self.assertIn("send_telegram_voice_bytes(", src)
         self.assertIn('prefs_tg["voice_reply"]', src)
         self.assertIn('"voice_sent": sent_voice_tg', src)

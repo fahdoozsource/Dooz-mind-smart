@@ -43,6 +43,8 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.webkit.CookieManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.graphics.Bitmap;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -104,6 +106,7 @@ public class ZimilLiveOverlay extends Service {
     private GradientDrawable orbIdleBg;
     private GradientDrawable orbListenBg;
     private GradientDrawable orbSpeakBg;
+    private ToneGenerator toneGen;
     public static volatile boolean running;
     private boolean speakerOn = true;
     private boolean transcriptOn = true;
@@ -477,6 +480,21 @@ public class ZimilLiveOverlay extends Service {
         });
     }
 
+    // Record 61 (owner): short audible cues — the owner tells by ear
+    // (without looking at the screen) when ZiMiL starts hearing him
+    // and when he finished speaking. Short and quiet on purpose.
+    private void beep(final int tone) {
+        main.post(() -> {
+            try {
+                if (toneGen == null) {
+                    toneGen = new ToneGenerator(AudioManager.STREAM_MUSIC, 35);
+                }
+                toneGen.startTone(tone, 120);
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
     private void toast(String msg) {
         main.post(() -> {
             try {
@@ -524,6 +542,7 @@ public class ZimilLiveOverlay extends Service {
                             pulse(true);
                         }
                         @Override public void onDone(String id) {
+                            beep(ToneGenerator.TONE_PROP_ACK);
                             if (orbMode == MODE_SPEAKING) {
                                 setOrbMode(MODE_LISTENING);
                             }
@@ -561,7 +580,7 @@ public class ZimilLiveOverlay extends Service {
                 if (recognizer == null) {
                     recognizer = SpeechRecognizer.createSpeechRecognizer(this);
                     recognizer.setRecognitionListener(new RecognitionListener() {
-                        @Override public void onReadyForSpeech(Bundle p) { setStatus("بسمعك…"); setOrbMode(MODE_LISTENING); pulse(true); }
+                        @Override public void onReadyForSpeech(Bundle p) { setStatus("بسمعك…"); setOrbMode(MODE_LISTENING); pulse(true); beep(ToneGenerator.TONE_PROP_BEEP); }
                         @Override public void onBeginningOfSpeech() { }
                         @Override public void onRmsChanged(float r) {
                             // Record 60 (Claude spec): the orb follows
@@ -848,6 +867,13 @@ public class ZimilLiveOverlay extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        try {
+            if (toneGen != null) {
+                toneGen.release();
+                toneGen = null;
+            }
+        } catch (Exception ignored) {
+        }
         destroyed = true;
         stopScreenShare();
         pulseGen++;

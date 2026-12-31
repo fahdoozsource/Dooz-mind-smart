@@ -29,7 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from zimil.core import config as config  # noqa: E402
-from zimil.ops.backup import _drive_get_access_token, drive_status  # noqa: E402
+from zimil.ops.backup import _drive_get_access_token, drive_status, record_project_backup  # noqa: E402
 
 _SKIP_DIRS = {".git", "__pycache__", ".ruff_cache", "node_modules", ".venv", "venv",
               "data", "dist", "build", "out", "target", ".cache", ".pytest_cache"}
@@ -222,9 +222,17 @@ def main(argv: list[str] | None = None) -> int:
         created = _upload(token, folder_id, f"{_NAME_PREFIX}{stamp}.zip", zip_path.read_bytes())
         _cleanup_old(token, folder_id)
         print(f"[DRIVE] ✅ اترفعت نسخة المشروع على Drive ({count} ملف، {size} بايت) — {created.get('name') or ''}")
+        try:
+            record_project_backup(True, str(created.get("name") or ""))
+        except Exception:
+            pass
         return 0
     except Exception as exc:
         print(f"[DRIVE] ⚠️ النسخ الاحتياطي على Drive فشل: {type(exc).__name__}: {str(exc)[:160]}")
+        try:
+            record_project_backup(False, f"{type(exc).__name__}: {str(exc)[:160]}")
+        except Exception:
+            pass
         return 0
     finally:
         try:

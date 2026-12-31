@@ -105,6 +105,26 @@
     </div>
     <pre id="driveTestOut">لسه ما اتشغّلش.</pre>
   </section>
+  <section id="hq-project-status"><h2>🧭 حالة المشروع الشاملة</h2>
+    <p class="mut">صورة واحدة بعربي واضح: آخر فحص ذاتي (بيشتغل عند كل تشغيل سيرفر ورجوع شبكة)، حداثة نسخة المشروع على Drive، وآخر اختبار استعادة أسبوعي تلقائي.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="projStatusBtn">حدّث حالة المشروع</button>
+      <button type="button" id="driveNowBtn">ارفع نسخة مشروع على Drive دلوقتي</button>
+    </div>
+    <pre id="projStatusOut">دوس «حدّث حالة المشروع».</pre>
+  </section>
+  <section id="hq-dev-terminal"><h2>⌨️ طرفية المطوّر (قراءة فقط)</h2>
+    <p class="mut">أوامر فحص ثابتة ومقفولة — مفيش كتابة ولا تنفيذ حر، تقارير بس: إيه بيحصل جوه المشروع دلوقتي.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px" id="devTermBtns">
+      <button type="button" data-cmd="status">حالة Git</button>
+      <button type="button" data-cmd="log">آخر التعديلات</button>
+      <button type="button" data-cmd="check">آخر فحص ذاتي</button>
+      <button type="button" data-cmd="disk">مساحة الجهاز</button>
+      <button type="button" data-cmd="version">الإصدار والبيئة</button>
+      <button type="button" data-cmd="drive">حالة Drive</button>
+    </div>
+    <pre id="devTermOut">اختار أمر من فوق.</pre>
+  </section>
 </main>
 <div class="locked" id="locked" hidden>
   <h2>المقرّ مقفول</h2>
@@ -276,6 +296,53 @@
         out.textContent = "❌ " + (d.summary_ar || d.error || ("HTTP " + r.status));
       }
     } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+  });
+  document.getElementById("projStatusBtn").addEventListener("click", async function(){
+    var out = document.getElementById("projStatusOut");
+    out.textContent = "بنقرا حالة المشروع…";
+    try {
+      var r = await fetch("/api/hq/project-status", {credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      if (!d.ok) { out.textContent = "❌ " + (d.error || ("HTTP " + r.status)); return; }
+      var lines = [];
+      var sc = d.selfcheck;
+      if (sc) {
+        lines.push("🩺 آخر فحص ذاتي: " + (sc.summary_ar || "—"));
+        (sc.results || []).forEach(function(row){
+          var icon = row.level === "fail" ? "❌" : (row.level === "warn" ? "⚠️" : "✅");
+          lines.push(icon + " " + row.name_ar + ": " + row.detail_ar);
+        });
+      } else {
+        lines.push("🩺 لسه ما فيش تقرير فحص ذاتي (بيشتغل عند تشغيل السيرفر ورجوع الشبكة).");
+      }
+      var dp = d.drive_project || {};
+      lines.push((dp.stale ? "💾" : "✅") + " نسخة المشروع على Drive: " + (dp.summary_ar || "—"));
+      var wt = d.weekly_test;
+      lines.push("🧪 اختبار الاستعادة الأسبوعي: " + (wt ? ((wt.ok ? "✅ " : "❌ ") + (wt.summary_ar || "")) : "لسه ما اشتغلش — هيشتغل تلقائيًا في الخلفية."));
+      lines.push("☁️ Drive مضبوط: " + (d.drive && d.drive.configured ? "أيوه" : "لأ — ظبّط مفاتيح Drive الأول"));
+      out.textContent = lines.join("\n");
+    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+  });
+  document.getElementById("driveNowBtn").addEventListener("click", async function(){
+    var out = document.getElementById("projStatusOut");
+    out.textContent = "بنرفع نسخة المشروع الكاملة على Drive في الخلفية…";
+    try {
+      var r = await fetch("/api/backups/drive-project-now", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      out.textContent = d.ok ? ("☁️ " + (d.report_ar || "بدأ الرفع.")) : ("❌ " + (d.error || ("HTTP " + r.status)));
+    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+  });
+  document.querySelectorAll("#devTermBtns button[data-cmd]").forEach(function(btn){
+    btn.addEventListener("click", async function(){
+      var out = document.getElementById("devTermOut");
+      var cmd = btn.getAttribute("data-cmd");
+      out.textContent = "بننفّذ «" + cmd + "» (قراءة بس)…";
+      try {
+        var r = await fetch("/api/dev/terminal?cmd=" + encodeURIComponent(cmd), {credentials:"same-origin"});
+        var d = await r.json().catch(function(){ return {}; });
+        out.textContent = d.ok ? (d.label_ar + ":\n" + d.output) : ("❌ " + (d.error || ("HTTP " + r.status)));
+      } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+    });
   });
   document.getElementById("refreshBtn").addEventListener("click", load);
   load();

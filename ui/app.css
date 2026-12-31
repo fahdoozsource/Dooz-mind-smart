@@ -4,8 +4,8 @@
       --panel-2: #12273a;
       --surface: #17324a;
       --border: #214866;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --text: #edf7fc;
+      --muted: #9ac3d8;
       --accent: #1b5bb5;
       --accent-2: #2e7cd6;
       --accent-dark: #0d3a75;
@@ -557,7 +557,7 @@
     }
     .send-btn:disabled {
       background: #334155;
-      color: #94a3b8;
+      color: #9ac3d8;
       cursor: not-allowed;
     }
 
@@ -1405,7 +1405,7 @@
       border-radius: 12px;
       border: 1px solid transparent;
       background: rgba(30,41,59,0.55);
-      color: #f1f5f9;
+      color: #edf7fc;
       font-size: 0.88rem;
       cursor: pointer;
       text-align: right;
@@ -1433,7 +1433,7 @@
       border-radius: 12px;
       background: rgba(30,41,59,0.68);
       border: 1px solid rgba(148,163,184,0.22);
-      color: #f1f5f9;
+      color: #edf7fc;
       font-size: 0.79rem;
       cursor: pointer;
       text-align: right;
@@ -1554,7 +1554,7 @@
       border-radius: 14px;
       border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
       background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), rgba(30,41,59,0.72));
-      color: #f1f5f9;
+      color: #edf7fc;
       font-size: 0.88rem;
       font-weight: 700;
       cursor: pointer;
@@ -1578,7 +1578,7 @@
       color: #cbd5e1;
       max-width: 92%;
     }
-    .zimil-checkin .zc-q { color: #94a3b8; margin-inline-end: 2px; }
+    .zimil-checkin .zc-q { color: #9ac3d8; margin-inline-end: 2px; }
     .zimil-checkin button {
       background: rgba(30, 41, 59, 0.85);
       color: #e2e8f0;
@@ -1600,7 +1600,7 @@
     .zimil-checkin .zc-tweak input {
       flex: 1;
       background: #08131d;
-      color: #f1f5f9;
+      color: #edf7fc;
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 8px;
       padding: 5px 8px;
@@ -1893,6 +1893,11 @@ body.arena-clean #zimil-stage .za-ctrl { display: none !important; }
 .hub-4tab-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
 .hub-4tab-bar .tab { text-align: center; padding: 8px 4px; font-size: 12px; border-radius: 10px; }
 
+/* Record 61: SINGLE SOURCE for all design tokens (colors, surfaces,
+   borders, accents). Dark values here; light values in body.z-light
+   below. Every page/button/popup reads var(--…) from here — rebrand
+   by editing these values once (ui/zimil-pages.css mirrors this
+   block for the standalone hub page). */
 :root {
   --bg: #08131d;
   --panel: #0d1d2b;

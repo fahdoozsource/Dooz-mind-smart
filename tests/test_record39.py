@@ -312,7 +312,7 @@ class TestWakeOnlyUi39(unittest.TestCase):
         self.assertIn("zimil-fading", css)
 
     def test_version_current(self):
-        self.assertEqual(config.APP_VERSION, "2.8.7")
+        self.assertEqual(config.APP_VERSION, "2.8.8")
 
 
 if __name__ == "__main__":

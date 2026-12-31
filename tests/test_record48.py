@@ -26,7 +26,8 @@ class TestCiGitStatus48(unittest.TestCase):
 
 class TestTelegramWrite48(unittest.TestCase):
     def test_owner_telegram_can_write(self):
-        src = Path("web_app.py").read_text(encoding="utf-8")
+        # Record 61 split: telegram webhook lives in its own module.
+        src = Path("zimil/web/telegram_webhook.py").read_text(encoding="utf-8")
         self.assertIn("allow_write=bool(tg_is_owner)", src)
 
 
