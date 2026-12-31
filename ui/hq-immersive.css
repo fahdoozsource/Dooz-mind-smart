@@ -32,7 +32,7 @@
 #hq-immersive .hq3d-name{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;border:1px solid rgba(125,216,245,.25);border-radius:20px;background:rgba(5,17,31,.86);color:#effaff;font-size:11px}
 #hq-immersive .hq3d-agent[aria-pressed=true] .hq3d-name{background:#087b9b;border-color:#7be4f7}
 #hq-immersive .hq3d-agent[aria-pressed=true] .hq3d-person{filter:drop-shadow(0 0 13px #58dfff)}
-#hq-immersive .hq3d-detail{position:absolute;z-index:5;left:14px;bottom:14px;max-width:min(340px,calc(100% - 28px));padding:12px 15px;border:1px solid rgba(121,214,246,.25);border-radius:15px;background:rgba(5,16,30,.9);backdrop-filter:blur(18px);color:#dceefa}
+#hq-immersive .hq3d-detail[hidden]{display:none}#hq-immersive .hq3d-detail{position:absolute;z-index:5;left:14px;bottom:14px;max-width:min(340px,calc(100% - 28px));padding:12px 15px;border:1px solid rgba(121,214,246,.25);border-radius:15px;background:rgba(5,16,30,.9);backdrop-filter:blur(18px);color:#dceefa}
 #hq-immersive .hq3d-detail strong{display:block;color:#fff;margin-bottom:3px}
 #hq-immersive .hq3d-foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid rgba(154,208,255,.12);color:#8eaac2;font-size:11px}
 @keyframes hq3d-idle{0%,100%{transform:translateY(0) rotateY(-3deg)}50%{transform:translateY(-4px) rotateY(3deg)}}
