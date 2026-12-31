@@ -7,7 +7,7 @@
 - universal task guard (pre-check/audience, post-check, fix before telling);
 - the company: 20 employees with targets, live tasks, honest evaluation,
   promotions and penalties;
-- «بقولك يا زميل» wake flow: wake-only + silence → greeting by name,
+- «بقولك يازميل» wake flow: wake-only + silence → greeting by name,
   wake + command → collected until silence;
 - screen-video steps: watch, extract ordered steps, execute with approval;
 - reply styles (5 Egyptian choices) + language switch (precise i18n);
@@ -259,7 +259,7 @@ class TestWakeFlow44(unittest.TestCase):
         from zimil.ops.afar_wake import WakeFlow
 
         flow = WakeFlow(wake_timeout=4.0, silence_end=1.5)
-        events = flow.feed("بقول لك يا زميل خش شوف لي الأخبار", now=100.0)
+        events = flow.feed("بقولك يا زميل خش شوف لي الأخبار", now=100.0)
         self.assertEqual(events[0]["type"], "collecting")
         self.assertEqual(flow.tick(101.0), [])
         events = flow.tick(102.0)
