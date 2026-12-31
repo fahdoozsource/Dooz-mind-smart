@@ -247,8 +247,8 @@ def register_all(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="terminal_exec",
-            description="تنفيذ أمر طرفي واحد داخل Termux (للقراءة/التشخيص أساساً) — للمالك فقط وبموافقته، مع قائمة منع للأوامر الخطرة ومهلة 30 ثانية.",
-            permission="workspace_write",
+            description="تنفيذ أمر طرفي واحد داخل Termux من CLI فقط وبعد تأكيد يدوي صريح، مع منع الأوامر المركّبة والخطرة ومهلة 30 ثانية.",
+            permission="shell_confirm",
             parameters={"command": "الأمر المراد تنفيذه"},
             handler=_tool_terminal_exec,
         )
