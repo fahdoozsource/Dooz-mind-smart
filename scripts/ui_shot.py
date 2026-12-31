@@ -184,9 +184,21 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
                     shot = out / shot_name
                     page.screenshot(path=str(shot), full_page=True)
                     overflow = page.evaluate(OVERFLOW_JS)
+                    header_metrics = page.evaluate("""() => Object.fromEntries(
+                      ["btn-chats", "btn-preview-user", "btn-new-chat", "btn-theme-toggle", "btn-top-menu"]
+                        .map(id => {
+                          const el = document.getElementById(id);
+                          if (!el) return [id, null];
+                          const r = el.getBoundingClientRect();
+                          const s = getComputedStyle(el);
+                          return [id, {width: Math.round(r.width), height: Math.round(r.height),
+                            display: s.display, fontSize: s.fontSize}];
+                        })
+                    )""")
                     results.append(
                         {
                             "page": slug,
+                            "headerMetrics": header_metrics,
                             "route": route,
                             "width": w,
                             "screenshot": str(shot),
