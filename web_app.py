@@ -3999,7 +3999,6 @@ def make_handler(app_state: DoozAppState):
                         owner_id=uid,
                         current_password=str(body.get("current_password") or ""),
                         new_username=str(body.get("new_username") or ""),
-                        new_password=str(body.get("new_password") or ""),
                         new_display_name=str(body.get("new_display_name") or ""),
                     )
                     self._consume_biometric(_bio_tok)
