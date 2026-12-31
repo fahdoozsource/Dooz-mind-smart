@@ -2,13 +2,13 @@
 
 > **رفيقك الذكي بالعربي.** مساعد ذكاء اصطناعي عربي شخصيّ: بيعرفك ويفتكّر، بيفكّر ويتحقق، بيشتغل وهو بيشرح لك خطوة خطوة، وبيساعدك تتعلم وتنجز — وبينام على موبايلك بعيداً عن سرور الشركات الكبيرة.
 
-`ZiMiL` (يُكتب دائماً `ZiMiL`) مساعد ذكي محلي أولاً (Local-First): يشتغل بالكامل على جهازك (موبايل أندرويد عبر Termux)، بهوية وذاكرة ثابتة، وفريق داخلي من الوكلاء المتخصصين لكل مجال. واجهاتك الأربع — **الويب، تيليجرام، تطبيق الأندرويد، وتيرمكس** — تتزامن بنفس الأوامر؛ وأسرارك لا تغادر جهازك أبداً.
+`ZiMiL` (يُكتب دائماً `ZiMiL`) مساعد ذكي محلي أولاً (Local-First): يشتغل بالكامل على جهازك (موبايل أندرويد عبر Termux)، بهوية وذاكرة ثابتة، وفريق داخلي من الوكلاء المتخصصين لكل مجال. واجهاتك الأربع — **الويب، تيليجرام، تطبيق الأندرويد، وتيرمكس** — تتكامل بنفس الأوامر. زميل Local-First، لكن عند اختيار مزوّد ذكاء اصطناعي خارجي تُرسل له الرسائل والملفات اللازمة لمعالجة الطلب، وقد تُخزَّن بيانات التشغيل على الجهاز أو الخادم الذي تستضيف عليه زميل؛ راجع إعدادات الاستضافة والمزوّد قبل إدخال بيانات حساسة.
 
 ---
 
 ## 🇬🇧 English
 
-**ZiMiL** is a personal Arabic-first AI assistant that runs locally on your Android phone (via Termux): persistent memory and identity, a team of specialized agents, voice wake-word control, tasks, smart research, and a live 3D company HQ where every agent works visibly on its desk. One brain across the web app, Telegram, the Android app, and Termux — your data never leaves your device.
+**ZiMiL** is a personal Arabic-first AI assistant that runs locally on your Android phone (via Termux): persistent memory and identity, a team of specialized agents, voice wake-word control, tasks, smart research, and a live 3D company HQ where every agent works visibly on its desk. One brain across the web app, Telegram, the Android app, and Termux. ZiMiL is local-first, not a promise that data never leaves the device: when an external AI provider is selected, the prompts and required attachments are sent to that provider, and runtime data may reside on the host where ZiMiL is deployed. Review hosting and provider settings before entering sensitive information.
 
 - 💬 Chat + voice (wake word, live pronunciation learning, spoken replies)
 - 🧠 Memory that learns daily (verified lessons, exams, research)
