@@ -580,3 +580,86 @@ body:has(.wrap) .back{
 @media(prefers-reduced-motion:reduce){
   #company3d-pane button{transition:none!important}
 }
+
+
+/* ── Visual polish pass: richer atmosphere + clearer mobile hierarchy ──────
+   Presentation-only: no DOM, IDs, controls, routes, or event bindings change. */
+body:not(.arena-clean){
+  background:
+    radial-gradient(ellipse 42rem 28rem at 92% -8%,rgba(112,126,255,.14),transparent 68%),
+    radial-gradient(ellipse 34rem 25rem at 2% 24%,rgba(45,205,218,.075),transparent 72%),
+    linear-gradient(rgba(120,160,210,.022) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(120,160,210,.022) 1px,transparent 1px),
+    var(--z4-ink);
+  background-size:auto,auto,34px 34px,34px 34px,auto;
+  background-attachment:fixed;
+}
+body.arena-clean .welcome-card{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-height:190px;
+  padding:clamp(24px,4vw,38px);
+  background:
+    radial-gradient(ellipse 18rem 12rem at 8% 8%,rgba(122,156,255,.17),transparent 72%),
+    radial-gradient(ellipse 20rem 13rem at 92% 100%,rgba(102,217,232,.11),transparent 70%),
+    linear-gradient(145deg,rgba(22,37,62,.97),rgba(9,17,33,.98));
+}
+body.arena-clean .welcome-card::before{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset-inline-start:-42px;
+  top:-72px;
+  width:190px;
+  aspect-ratio:1;
+  border:1px solid rgba(102,217,232,.18);
+  border-radius:50%;
+  background:
+    radial-gradient(circle at 50% 50%,rgba(102,217,232,.22) 0 4%,transparent 5% 24%,rgba(122,156,255,.10) 25% 26%,transparent 27% 47%,rgba(102,217,232,.12) 48% 49%,transparent 50%),
+    radial-gradient(circle at 50% 50%,rgba(102,217,232,.10),transparent 68%);
+  box-shadow:0 0 54px rgba(102,217,232,.08),inset 0 0 34px rgba(122,156,255,.06);
+  pointer-events:none;
+}
+body.arena-clean .welcome-card::after{
+  content:"";
+  position:absolute;
+  inset:0 12% auto;
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(102,217,232,.65),rgba(180,154,255,.5),transparent);
+  pointer-events:none;
+}
+body.arena-clean .welcome-card h1{position:relative;text-shadow:0 2px 24px rgba(102,217,232,.12)}
+body.arena-clean .quick-btn{
+  box-shadow:inset 0 1px rgba(255,255,255,.035),0 5px 14px rgba(0,0,0,.10);
+}
+body.arena-clean .quick-btn:focus-visible{border-color:var(--z4-cyan)}
+body.arena-clean #zimil-avatar-stage{
+  max-width:210px!important;
+  margin:6px auto 2px!important;
+  padding:7px 13px!important;
+  border-color:rgba(102,217,232,.24)!important;
+  background:
+    radial-gradient(circle at 50% 0,rgba(102,217,232,.12),transparent 70%),
+    linear-gradient(145deg,rgba(15,25,44,.78),rgba(8,20,36,.55))!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.035)!important;
+}
+@media(max-width:440px){
+  body.arena-clean header.arena-header{gap:4px;padding-inline:8px}
+  body.arena-clean header .head-group{gap:4px}
+  body.arena-clean header .icon-btn{width:36px;min-width:36px;height:36px;padding-inline:5px}
+  body.arena-clean .brand-wrap{gap:5px}
+  body.arena-clean .brand-text{flex:0 1 66px;min-width:0}
+  body.arena-clean .brand-name{font-size:.78rem}
+  body.arena-clean .mode-pill{font-size:.62rem}
+  body.arena-clean .welcome-card{min-height:0;margin:10px auto 8px;padding:21px 15px 17px;border-radius:21px}
+  body.arena-clean .welcome-card::before{width:145px;inset-inline-start:-48px;top:-58px}
+  body.arena-clean .welcome-card h1{font-size:1.13rem}
+  body.arena-clean .welcome-card p{font-size:.82rem;line-height:1.72}
+  body.arena-clean .quick-grid{gap:7px}
+  body.arena-clean .quick-btn{min-height:37px;padding:7px 10px;font-size:.74rem}
+  body.arena-clean #zimil-avatar-stage{max-width:188px!important;padding:5px 10px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  body.arena-clean .welcome-card::before{animation:none!important}
+}
