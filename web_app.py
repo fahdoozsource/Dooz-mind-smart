@@ -1720,7 +1720,12 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": "v250-hub.html missing"}, 404)
                 return
 
-            if path in ("/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js", "/v250-hub.js"):
+            if path in (
+                "/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js", "/v250-hub.js",
+                "/zimil-pages.css", "/zimil-design-v4.css", "/zimil-aurora-v3.css",
+                "/zimil-aurora-pages-v3.css", "/hq-immersive.css", "/hq-immersive.js",
+                "/three.module.min.js",
+            ):
                 asset_path = index_path.parent / path.lstrip("/")
                 if asset_path.is_file():
                     ctype = "text/css; charset=utf-8" if path.endswith(".css") else "application/javascript; charset=utf-8"
