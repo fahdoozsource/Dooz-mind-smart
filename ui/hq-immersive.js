@@ -3,7 +3,7 @@
 "use strict";
 var root=document.getElementById("hq-immersive");if(!root)return;
 var stage=root.querySelector(".hq3d-stage"),canvas=root.querySelector(".hq3d-canvas"),fallback=root.querySelector(".hq3d-fallback"),loading=root.querySelector(".hq3d-loading"),detail=root.querySelector(".hq3d-detail");
-var THREE=null,renderer=null,scene=null,camera=null,raf=0,disposed=false,zoom=15,azimuth=.72,elevation=.78,drag=null,agents=[],raycaster,mouse,selected=null,last=0;
+var THREE=null,renderer=null,scene=null,camera=null,raf=0,disposed=false,zoom=15,azimuth=.72,elevation=.78,drag=null,agents=[],deskCount=0,raycaster,mouse,selected=null,last=0;
 var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function staffData(){return Array.prototype.slice.call(document.querySelectorAll("#staff .emp")).map(function(n){return{name:(n.querySelector("b")||n).textContent.trim(),meta:(n.querySelector(".mut")||{}).textContent||""};}).filter(function(x){return x.name;}).slice(0,18);}
 function showDetail(p){selected=p;detail.textContent="";var b=document.createElement("strong"),s=document.createElement("span");b.textContent=p.name;s.textContent=p.meta||"لا توجد تفاصيل إضافية متاحة في بطاقة الموظف الحالية.";detail.appendChild(b);detail.appendChild(s);}
