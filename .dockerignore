@@ -18,3 +18,15 @@ node_modules/
 *.bak
 *.tmp
 .server.pid
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*service-account*.json
+credentials*.json
+allowed_external/
+*.sqlite
+*.sqlite3
+*.db
