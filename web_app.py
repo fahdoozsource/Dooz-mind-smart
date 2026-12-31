@@ -3323,7 +3323,7 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/auth/biometric/challenge":
                 _action = str(body.get("action") or "owner_on")
                 if _action == "owner_reset":
-                    self._send_json({"ok": False, "error": "إعادة تعيين حساب المالك أو وضعه تتم من Termux فقط: dooz owner reset أو dooz owner mode."}, 403)
+                    self._send_json({"ok": False, "error": "إعادة تعيين حساب المالك أو وضعه تتم من Termux فقط: dooz owner password أو dooz owner phrase أو dooz owner mode أو dooz owner reset."}, 403)
                     return
                 if _action not in _BIO_VALID_ACTIONS:
                     self._send_json({"ok": False, "error": "إجراء غير معروف للتأكيد البيومتري."}, 400)
@@ -3469,7 +3469,7 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/auth/owner/reset":
                 self._send_json({
                     "ok": False,
-                    "error": "إعادة تعيين حساب المالك أو وضعه تتم محلياً من Termux فقط: dooz owner password أو dooz owner mode أو dooz owner reset.",
+                    "error": "إعادة تعيين حساب المالك أو وضعه تتم محلياً من Termux فقط: dooz owner password أو dooz owner phrase أو dooz owner mode أو dooz owner reset.",
                 }, 403)
                 return
 
