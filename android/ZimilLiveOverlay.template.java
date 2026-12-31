@@ -907,6 +907,14 @@ public class ZimilLiveOverlay extends Service {
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             try {
+                String ua = getSharedPreferences("zimil_native", MODE_PRIVATE)
+                        .getString("web_user_agent", "");
+                if (ua != null && !ua.isEmpty()) {
+                    conn.setRequestProperty("User-Agent", ua);
+                }
+            } catch (Exception ignored) {
+            }
+            try {
                 String cookies = CookieManager.getInstance().getCookie(BASE);
                 if (cookies != null && !cookies.isEmpty()) {
                     conn.setRequestProperty("Cookie", cookies);
