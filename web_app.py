@@ -2089,6 +2089,24 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, **_tout61})
                 return
 
+            if path == "/api/voice/selftest-status":
+                # Record 62 (owner): "جرّب الصوت" quick status — the
+                # browser side tests mic + speaker locally; this only
+                # reports whether a voiceprint is enrolled (read-only).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "اختبار الصوت للمالك فقط."}, 403)
+                    return
+                try:
+                    _samples62 = app_state.voice.list_samples(uid)
+                except Exception:
+                    _samples62 = []
+                self._send_json({
+                    "ok": True,
+                    "enrolled": bool(_samples62),
+                    "samples": len(_samples62),
+                })
+                return
+
             if path == "/api/usage":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "لوحة الاستهلاك والتكلفة متاحة للمالك فقط."}, 403)

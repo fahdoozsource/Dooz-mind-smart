@@ -609,6 +609,76 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/command":
+        # Record 62 (owner): live streaming for the Android overlay.
+        # The native live ball posts {stream: true} (owner only):
+        # unified intents still run first (same semantics + voice
+        # gate); when no intent matches, the reply is generated with
+        # TRUE token streaming and sent as SSE deltas so the overlay
+        # can start speaking sentence-by-sentence while ZiMiL writes.
+        # Plain JSON clients are completely unchanged.
+        if bool(body.get("stream")) and is_owner:
+            _cmd_text62 = str(body.get("command") or body.get("text") or "")
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            handler.send_header("Cache-Control", "no-cache")
+            handler.send_header("X-Accel-Buffering", "no")
+            handler.end_headers()
+
+            def _emit62(ev: str, data: dict[str, Any]) -> None:
+                handler.wfile.write(_sse_packet(ev, data))
+                handler.wfile.flush()
+
+            try:
+                _emit62("stage", {"state": "thinking"})
+                _res62 = handle_unified_command(
+                    _cmd_text62,
+                    db_path=db_path,
+                    channel=str(body.get("channel") or "live"),
+                    user_id=uid,
+                    is_owner=is_owner,
+                    voice_verified=False if body.get("voice_command") else None,
+                    session_key=str(body.get("open_id") or session_key),
+                    surface=(str(body.get("surface") or "")
+                             or ("ownerchat" if str(body.get("chat_id") or "").startswith("owner-") else "web")),
+                )
+                if _res62 is not None:
+                    _rep62 = str(_res62.get("reply") or "")
+                    if _rep62:
+                        _emit62("delta", {"text": _rep62})
+                    _emit62("done", {"ok": True, **_res62})
+                    return True
+                from tools.registry import ToolContext as _TC62
+
+                _ctx62 = _TC62(
+                    source="web-stream", allow_write=False,
+                    memory_api=app_state.memory if is_owner else None,
+                    chats_api=None, session_repo="", user_id=uid,
+                    user_role="owner" if is_owner else "user",
+                )
+
+                def _delta62(text: str) -> None:
+                    if text:
+                        _emit62("delta", {"text": text})
+
+                _gres62 = app_state.router.generate(
+                    [{"role": "user", "content": _cmd_text62}], _cmd_text62, _ctx62,
+                    allow_cache=True, stream_cb=_delta62,
+                )
+                _greply62 = enforce_public_privacy(str(_gres62.get("reply") or ""), is_owner=is_owner)
+                _emit62("done", {
+                    "ok": True, "command": "live-chat",
+                    "channel": str(body.get("channel") or "live"),
+                    "reply": _greply62,
+                    "source": str(_gres62.get("source") or ""),
+                })
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:
+                try:
+                    _emit62("error", {"error": str(exc)})
+                except Exception:
+                    pass
+            return True
         cmd_res = handle_unified_command(
             str(body.get("command") or body.get("text") or ""),
             db_path=db_path,

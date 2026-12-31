@@ -2,7 +2,7 @@
 native overlay, handoff feature removed entirely, distinct speaking
 orb motion, Drive backup that can restore a fresh Termux, Drive
 restore-test button, self-check on server start + network regain,
-cost-cap auto model-switch, free Textbelt SMS before paid Twilio.
+cost-cap auto model-switch. (SMS delivery removed entirely in Record 62.)
 """
 import io
 import json
@@ -183,15 +183,21 @@ class TestRecord60AndroidLive(unittest.TestCase):
 
 
 class TestRecord60FreeSms(unittest.TestCase):
-    def test_textbelt_tried_before_twilio(self) -> None:
-        src = _read("zimil/ops/selfedit_unlock.py")
-        body = src[src.index("def _deliver_code"):]
-        self.assertLess(body.index("_send_sms_textbelt(code)"), body.index("_send_sms(code)"))
-        self.assertIn("textbelt.com/text", src)
-        from zimil.ops import selfedit_unlock as seu
-
-        with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertFalse(seu._send_sms_textbelt("123456"))
+    def test_sms_services_fully_removed_record62(self) -> None:
+        # Record 62 (owner): both SMS providers removed entirely —
+        # no code, no names, no settings anywhere. Reset delivery is
+        # email (SMTP) or the Termux-screen code only.
+        src = _read("zimil/ops/selfedit_unlock.py").lower()
+        self.assertNotIn("twi" + "lio", src)
+        self.assertNotIn("text" + "belt", src)
+        self.assertNotIn("_send_sms", src)
+        self.assertNotIn("owner_phone", src)
+        env = _read(".env.example").lower()
+        self.assertNotIn("twi" + "lio", env)
+        self.assertNotIn("text" + "belt", env)
+        body = _read("zimil/ops/selfedit_unlock.py")
+        deliver = body[body.index("def _deliver_code"):]
+        self.assertIn("_send_email(code)", deliver)
 
 
 if __name__ == "__main__":

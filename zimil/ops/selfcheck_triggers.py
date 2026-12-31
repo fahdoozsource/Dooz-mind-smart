@@ -71,7 +71,7 @@ def start_network_watcher(interval: float = 60.0) -> None:
     threading.Thread(target=_watch, daemon=True, name="zimil-selfcheck-net").start()
 
 
-def start_maintenance_watcher(interval: float = 43200.0) -> None:
+def start_maintenance_watcher(interval: float = 3600.0) -> None:
     """Record 61 (owner suggestions 2+5): every 12 hours — run the
     weekly Drive restore test when due and alert once a day if the
     newest project backup on Drive goes stale (>7 days / failed /
@@ -82,10 +82,15 @@ def start_maintenance_watcher(interval: float = 43200.0) -> None:
         _time61.sleep(120)
         while True:
             try:
-                from zimil.ops.backup import check_drive_backup_staleness, maybe_weekly_restore_test
+                from zimil.ops.backup import (
+                    check_drive_backup_staleness,
+                    maybe_nightly_project_backup,
+                    maybe_weekly_restore_test,
+                )
 
                 maybe_weekly_restore_test()
                 check_drive_backup_staleness()
+                maybe_nightly_project_backup()
             except Exception:
                 pass
             _time61.sleep(max(3600.0, float(interval)))

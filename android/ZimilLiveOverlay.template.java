@@ -691,36 +691,136 @@ public class ZimilLiveOverlay extends Service {
         main.postDelayed(() -> pulseStep(gen), delay);
     }
 
+    // Record 62 (owner): TRUE live streaming. The overlay asks the
+    // command endpoint for SSE (stream:true): unified intents still
+    // run server-side first (same semantics + voice gate), and plain
+    // conversation streams token-by-token — each complete sentence
+    // is spoken AS IT LANDS (analysis while speaking), instead of
+    // waiting for the whole reply. Before this, plain speech hit a
+    // commands-only endpoint and often got no reply at all.
     private void sendToZimil(final String text) {
         setStatus("بفكّر…");
         setOrbMode(MODE_THINKING);
         pulse(true);
         new Thread(() -> {
-            JSONObject payload = new JSONObject();
+            StringBuilder accum = new StringBuilder();
+            StringBuilder unspoken = new StringBuilder();
+            String finalReply = null;
+            boolean firstSeg = true;
+            HttpURLConnection conn = null;
             try {
+                JSONObject payload = new JSONObject();
                 payload.put("command", text);
                 payload.put("channel", "live");
                 // Native STT cannot verify a voiceprint: the server-side
                 // Record-53 gate keeps self-modifying commands refused.
                 payload.put("voice_command", true);
-            } catch (Exception ignored) {
-            }
-            JSONObject resp = postJson(BASE + "/api/command", payload);
-            String reply = "";
-            try {
-                if (resp != null) {
-                    reply = resp.optString("reply", "");
+                payload.put("stream", true);
+                conn = (HttpURLConnection) new URL(BASE + "/api/command").openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(120000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setRequestProperty("Accept", "text/event-stream");
+                try {
+                    String cookies = CookieManager.getInstance().getCookie(BASE);
+                    if (cookies != null && !cookies.isEmpty()) {
+                        conn.setRequestProperty("Cookie", cookies);
+                    }
+                } catch (Exception ignored) {
                 }
+                OutputStream os = conn.getOutputStream();
+                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                os.close();
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    throw new Exception("http " + code);
+                }
+                BufferedReader br = new BufferedReader(
+                        new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+                String ev = "";
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.startsWith("event:")) {
+                        ev = line.substring(6).trim();
+                        continue;
+                    }
+                    if (!line.startsWith("data:")) {
+                        continue;
+                    }
+                    String data = line.substring(5).trim();
+                    if (data.isEmpty()) {
+                        continue;
+                    }
+                    JSONObject obj = new JSONObject(data);
+                    if ("delta".equals(ev)) {
+                        String piece = obj.optString("text", "");
+                        if (!piece.isEmpty()) {
+                            accum.append(piece);
+                            unspoken.append(piece);
+                            int cut = lastSentenceEnd(unspoken);
+                            if (cut <= 0 && unspoken.length() > 160) {
+                                cut = unspoken.length();
+                            }
+                            if (cut > 0) {
+                                speakSegment(unspoken.substring(0, cut).trim(), firstSeg);
+                                firstSeg = false;
+                                unspoken.delete(0, cut);
+                            }
+                        }
+                    } else if ("done".equals(ev)) {
+                        finalReply = obj.optString("reply", "");
+                    } else if ("error".equals(ev)) {
+                        finalReply = "";
+                        break;
+                    }
+                    ev = "";
+                }
+                br.close();
             } catch (Exception ignored) {
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
             }
-            if (reply.isEmpty()) {
-                reply = "ما وصلنيش رد من السيرفر المحلي — اتأكد إن ZiMiL شغال على الجهاز.";
+            if (finalReply == null || finalReply.isEmpty()) {
+                finalReply = accum.toString();
             }
-            appendTranscript("زميل: " + reply);
-            speak(reply);
+            if (finalReply.isEmpty()) {
+                finalReply = "ما وصلنيش رد من السيرفر المحلي — اتأكد إن ZiMiL شغال على الجهاز.";
+            }
+            String tail = unspoken.toString().trim();
+            if (!tail.isEmpty()) {
+                speakSegment(tail, firstSeg);
+            }
+            appendTranscript("زميل: " + finalReply);
             setStatus("بسمعك…");
             main.postDelayed(ZimilLiveOverlay.this::startListening, 600);
         }).start();
+    }
+
+    private void speakSegment(final String text, final boolean flush) {
+        if (!speakerOn || tts == null || text == null || text.isEmpty()) {
+            return;
+        }
+        main.post(() -> {
+            try {
+                tts.speak(text, flush ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD,
+                        null, "zimil-live-seg");
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private int lastSentenceEnd(StringBuilder b) {
+        for (int i = b.length() - 1; i >= 0; i--) {
+            char c = b.charAt(i);
+            if (c == '.' || c == '!' || c == '؟' || c == '?' || c == '\n' || c == '…') {
+                return i + 1;
+            }
+        }
+        return 0;
     }
 
     private JSONObject postJson(String urlStr, JSONObject payload) {

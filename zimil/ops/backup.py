@@ -638,11 +638,41 @@ def _project_meta_path(backups_dir: Path | None = None) -> Path:
     return (backups_dir or config.get_backups_dir()) / _PROJECT_META_NAME
 
 
-def record_project_backup(ok: bool, detail: str = "", backups_dir: Path | None = None) -> dict[str, Any]:
-    """Record the outcome of the latest full-project Drive upload."""
-    rec = {"at": time.time(), "ok": bool(ok), "detail_ar": str(detail)[:200]}
-    _write_json_file(_project_meta_path(backups_dir), rec)
+def record_project_backup(
+    ok: bool,
+    detail: str = "",
+    backups_dir: Path | None = None,
+    fingerprint: str | None = None,
+    result: str = "uploaded",
+) -> dict[str, Any]:
+    """Record the outcome of the latest full-project Drive upload.
+
+    Record 62 (owner): the nightly backup is SMART — when the
+    project fingerprint is unchanged since the last upload, the
+    upload is skipped (result="skipped_unchanged") and the original
+    upload time/name are preserved, so freshness stays honest: a
+    skipped check means the Drive copy IS the current project.
+    """
+    path = _project_meta_path(backups_dir)
+    prev = _read_json_file(path)
+    now = time.time()
+    rec: dict[str, Any] = {
+        "at": float(prev.get("at") or now) if result == "skipped_unchanged" else now,
+        "ok": bool(ok),
+        "detail_ar": str(detail)[:200] or str(prev.get("detail_ar") or ""),
+        "last_checked_at": now,
+        "result": result,
+    }
+    fp = fingerprint if fingerprint is not None else str(prev.get("fingerprint") or "")
+    if fp:
+        rec["fingerprint"] = fp
+    _write_json_file(path, rec)
     return rec
+
+
+def project_fingerprint(backups_dir: Path | None = None) -> str:
+    """Fingerprint stored with the last successful project upload."""
+    return str(_read_json_file(_project_meta_path(backups_dir)).get("fingerprint") or "")
 
 
 def project_backup_status(backups_dir: Path | None = None) -> dict[str, Any]:
@@ -651,11 +681,16 @@ def project_backup_status(backups_dir: Path | None = None) -> dict[str, Any]:
     rec = _read_json_file(_project_meta_path(backups_dir))
     at = float(rec.get("at") or 0) if rec else 0.0
     age_days = round((time.time() - at) / 86400.0, 1) if at else None
-    stale = bool((not rec) or (not rec.get("ok")) or (age_days is not None and age_days > _PROJECT_STALE_DAYS))
+    unchanged = bool(rec and rec.get("ok") and rec.get("result") == "skipped_unchanged")
+    stale = bool((not rec) or (not rec.get("ok"))) or (
+        not unchanged and age_days is not None and age_days > _PROJECT_STALE_DAYS
+    )
     if not rec:
         summary = "لسه ما اترفعتش نسخة مشروع كاملة على Drive — ارفع واحدة من زر «نسخ احتياطي دلوقتي»."
     elif not rec.get("ok"):
         summary = f"آخر محاولة رفع نسخة مشروع فشلت: {rec.get('detail_ar') or '؟'}"
+    elif unchanged:
+        summary = "النسخة اللي على Drive هي أحدث نسخة من المشروع — الفحص الليلي لقاها من غير تغيير فاتخطّى الرفع (مفيش نسخة مكررة)."
     elif stale:
         summary = f"نسخة المشروع الأخيرة على Drive من {age_days} يوم — عدّى أسبوع، جدّدها."
     else:
@@ -721,3 +756,35 @@ def check_drive_backup_staleness(backups_dir: Path | None = None) -> dict[str, A
             pass
         st["alerted_now"] = True
     return st
+
+
+_NIGHTLY_STATE_NAME = "drive_nightly_state.json"
+
+
+def maybe_nightly_project_backup(backups_dir: Path | None = None) -> dict[str, Any]:
+    """Record 62 (owner): the before-bed nightly project backup.
+
+    Runs once a day around 03:00 local time when the server is up.
+    Smart-skip: drive_backup.main(--if-changed) hashes the project
+    and uploads ONLY when something actually changed since the last
+    upload — no duplicate copies on quiet days, and the usual
+    keep-newest-3 cleanup still applies to real uploads.
+    """
+    import time as _time62
+
+    lt = _time62.localtime()
+    if lt.tm_hour != 3:
+        return {"skipped": True, "reason_ar": "مش وقت النسخة الليلية (03:00)."}
+    state_path = (backups_dir or config.get_backups_dir()) / _NIGHTLY_STATE_NAME
+    state = _read_json_file(state_path)
+    today = _time62.strftime("%Y-%m-%d", lt)
+    if state.get("last_day") == today:
+        return {"skipped": True, "reason_ar": "النسخة الليلية اشتغلت النهاردة خلاص."}
+    _write_json_file(state_path, {"last_day": today, "at": time.time()})
+    try:
+        from scripts.drive_backup import main as _db_main62
+
+        rc = _db_main62(["--quiet", "--if-changed"])
+        return {"ran": True, "rc": rc}
+    except Exception as exc:
+        return {"ran": True, "ok": False, "error_ar": f"{type(exc).__name__}: {str(exc)[:160]}"}

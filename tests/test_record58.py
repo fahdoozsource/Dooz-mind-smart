@@ -102,7 +102,7 @@ class TestIdleLockAndReset(_PwPatch58):
 
         from zimil.ops import selfedit_unlock as su
 
-        src = inspect.getsource(su._send_email) + inspect.getsource(su._send_sms) + inspect.getsource(su._deliver_code)
+        src = inspect.getsource(su._send_email) + inspect.getsource(su._deliver_code)
         low = src.lower()
         self.assertNotIn("api.telegram.org", low)
         self.assertNotIn("telegram_bot_token", low)
@@ -113,16 +113,18 @@ class TestIdleLockAndReset(_PwPatch58):
         self.assertFalse(r["ok"])
         self.assertIn("dooz rest edit chat", r["error_ar"])
 
-    def test_sms_path_when_email_absent(self):
-        orig_e, orig_s = self.su._send_email, self.su._send_sms
-        self.su._send_email = lambda code: False
-        self.su._send_sms = lambda code: True
+    def test_email_path_when_configured(self):
+        # Record 62 (owner): both SMS providers are GONE — reset codes
+        # go by email only (SMTP), or print on the Termux screen.
+        orig_e = self.su._send_email
+        self.assertFalse(hasattr(self.su, "_send_sms"))
+        self.su._send_email = lambda code: True
         try:
             r = self.su.request_reset_code()
             self.assertTrue(r["ok"], r)
-            self.assertEqual(r["sent_via"], "sms")
+            self.assertEqual(r["sent_via"], "email")
         finally:
-            self.su._send_email, self.su._send_sms = orig_e, orig_s
+            self.su._send_email = orig_e
 
     def test_termux_cli_prints_working_code(self):
         buf = io.StringIO()

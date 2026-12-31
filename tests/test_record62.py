@@ -1,0 +1,126 @@
+"""Record 62 — live-voice streaming, SMS providers removal, HQ
+voice test button, smart nightly Drive backup, re-audit."""
+import json
+import os
+import pathlib
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+os.environ.setdefault("DOOZ_DATA_DIR", tempfile.mkdtemp(prefix="dooz-r62-"))
+
+
+def _read(rel):
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
+class TestRecord62LiveStreaming(unittest.TestCase):
+    def test_command_route_accepts_stream(self):
+        routes = _read("zimil/web/v260_routes.py")
+        self.assertIn('"live-chat"', routes)
+        self.assertIn('body.get("stream")', routes)
+
+    def test_overlay_reads_sse_and_speaks_sentences(self):
+        ov = _read("android/ZimilLiveOverlay.template.java")
+        self.assertIn("stream:true", ov)
+        self.assertIn("speakSegment", ov)
+        self.assertIn("lastSentenceEnd", ov)
+
+    def test_live_gate_intact(self):
+        routes = _read("zimil/web/v260_routes.py")
+        self.assertIn("handle_unified_command", routes)  # gates first
+
+
+class TestRecord62SmsProvidersGone(unittest.TestCase):
+    def _names(self):
+        return ["twi" + "lio", "text" + "belt"]
+
+    def test_no_provider_traces_anywhere(self):
+        for rel in ("zimil/ops/selfedit_unlock.py", ".env.example"):
+            src = _read(rel)
+            low = src.lower()
+            for n in self._names():
+                self.assertNotIn(n, low, rel)
+
+    def test_email_path_remains(self):
+        src = _read("zimil/ops/selfedit_unlock.py")
+        self.assertIn("smtp", src.lower())
+        self.assertIn("_deliver_code", src)
+
+
+class TestRecord62SmartNightlyBackup(unittest.TestCase):
+    def test_fingerprint_skip_and_upload(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("db62", ROOT / "scripts/drive_backup.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        from zimil.ops.backup import project_fingerprint, record_project_backup
+
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            (td / "a.txt").write_text("hello", encoding="utf-8")
+            fp1 = m._fingerprint(td, [td / "a.txt"])
+            record_project_backup(True, "name.zip", backups_dir=td, fingerprint=fp1)
+            self.assertEqual(project_fingerprint(td), fp1)
+            rec = record_project_backup(True, "", backups_dir=td, fingerprint=fp1, result="skipped_unchanged")
+            self.assertEqual(rec["result"], "skipped_unchanged")
+            self.assertEqual(rec["detail_ar"], "name.zip")  # original upload kept
+            (td / "a.txt").write_text("changed", encoding="utf-8")
+            fp2 = m._fingerprint(td, [td / "a.txt"])
+            self.assertNotEqual(fp1, fp2)
+
+    def test_skip_keeps_fresh_status(self):
+        from zimil.ops.backup import project_backup_status, record_project_backup
+
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            record_project_backup(True, "up.zip", backups_dir=td, fingerprint="f" * 64)
+            record_project_backup(True, "", backups_dir=td, fingerprint="f" * 64, result="skipped_unchanged")
+            st = project_backup_status(td)
+            self.assertFalse(st["stale"])
+            self.assertIn("مفيش نسخة مكررة", st["summary_ar"])
+
+    def test_nightly_runner_only_at_3am(self):
+        from zimil.ops.backup import maybe_nightly_project_backup
+
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch("time.localtime") as lt:
+                lt.return_value.tm_hour = 14
+                out = maybe_nightly_project_backup(pathlib.Path(td))
+            self.assertTrue(out.get("skipped"))
+
+    def test_drive_script_flag(self):
+        self.assertIn("--if-changed", _read("scripts/drive_backup.py"))
+
+
+class TestRecord62VoiceTestButton(unittest.TestCase):
+    def test_hq_has_button_and_js(self):
+        hq = _read("ui/hq.html")
+        self.assertIn("جرّب الصوت", hq)
+        self.assertIn("voiceTestBtn", hq)
+        self.assertIn("getUserMedia", hq)
+
+    def test_owner_only_endpoint(self):
+        src = _read("web_app.py")
+        self.assertIn("selftest-status", src)
+
+
+class TestRecord62Reaudit(unittest.TestCase):
+    def test_design_tokens_single_source(self):
+        css = _read("ui/app.css")
+        self.assertIn("#edf7fc", css)
+        self.assertIn("#9ac3d8", css)
+        pages = _read("ui/zimil-pages.css")
+        self.assertIn("#edf7fc", pages)
+        self.assertIn("#9ac3d8", pages)
+
+    def test_both_http_bridges_survive(self):
+        src = _read("web_app.py")
+        self.assertIn("def do_POST", src)
+        self.assertIn("def do_GET", src)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

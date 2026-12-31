@@ -239,70 +239,17 @@ def _send_email(code: str) -> bool:
         return False
 
 
-def _send_sms(code: str) -> bool:
-    """SMS to the owner's phone via Twilio env (never Telegram — Record 58)."""
-    sid = _env("TWILIO_ACCOUNT_SID", "DOOZ_TWILIO_ACCOUNT_SID")
-    tok = _env("TWILIO_AUTH_TOKEN", "DOOZ_TWILIO_AUTH_TOKEN")
-    frm = _env("TWILIO_FROM_NUMBER", "DOOZ_TWILIO_FROM_NUMBER")
-    to = _env("OWNER_PHONE", "DOOZ_OWNER_PHONE")
-    if not (sid and tok and frm and to):
-        return False
-    try:
-        import base64 as _b64
-        import urllib.parse as _up
-
-        data = _up.urlencode({"From": frm, "To": to,
-                              "Body": f"ZiMiL reset code: {code} (valid 10 min)"}).encode()
-        req = urllib.request.Request(
-            f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
-            data=data, method="POST",
-            headers={"Authorization": "Basic " + _b64.b64encode(f"{sid}:{tok}".encode()).decode(),
-                     "Content-Type": "application/x-www-form-urlencoded"})
-        urllib.request.urlopen(req, timeout=20).read()
-        return True
-    except Exception:
-        return False
-
-
-def _send_sms_textbelt(code: str) -> bool:
-    """Record 60 (owner): the FREE SMS path, tried before paid Twilio.
-
-    Textbelt's shared public key sends one free SMS a day with no
-    signup and no card (free tier is aimed at US numbers; a paid
-    Textbelt key in DOOZ_TEXTBELT_API_KEY lifts the limit). Any
-    failure — quota gone, network down, non-US number rejected —
-    returns False so delivery falls through to Twilio and finally
-    to the Termux-screen code, which always works offline.
-    """
-    to = _env("OWNER_PHONE", "DOOZ_OWNER_PHONE")
-    if not to:
-        return False
-    key = _env("TEXTBELT_API_KEY", "DOOZ_TEXTBELT_API_KEY") or "textbelt"
-    try:
-        import urllib.parse as _up
-
-        data = _up.urlencode({
-            "phone": to,
-            "message": f"ZiMiL reset code: {code} (valid 10 min)",
-            "key": key,
-        }).encode()
-        req = urllib.request.Request("https://textbelt.com/text", data=data, method="POST")
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
-        return bool(payload.get("success"))
-    except Exception:
-        return False
-
-
 def _deliver_code(code: str) -> str:
-    """Out-of-band delivery ONLY: owner email (SMTP) or owner phone (SMS).
-    Record 58 (owner): Telegram is OUT of password reset — Gmail or phone."""
+    """Out-of-band delivery ONLY: owner email (SMTP).
+
+    Record 58 (owner): Telegram is OUT of password reset.
+    Record 62 (owner): SMS delivery was removed ENTIRELY — every
+    trace, name and setting. The fallback when email is not
+    configured is the Termux-screen code (`dooz rest edit chat`),
+    which needs no network and no setup.
+    """
     if _send_email(code):
         return "email"
-    if _send_sms_textbelt(code):
-        return "sms"
-    if _send_sms(code):
-        return "sms"
     return ""
 
 
@@ -317,11 +264,11 @@ def request_reset_code() -> dict[str, Any]:
         st = _read(_STATE_FILE)
         st.pop("reset_code", None)
         _write(_STATE_FILE, st)
-        return {"ok": False, "error_ar": ("ما قدرتش أبعت الكود: الإيميل والهاتف مش متظبطين في .env. "
-                                          "ظبّط OWNER_RESET_EMAIL + إعدادات SMTP، أو OWNER_PHONE (بيتبعت SMS مجاني عن طريق Textbelt، ولو عايز Twilio المدفوع حط مفاتيحه) — "
-                                          "أو الأسهل: اكتب «dooz rest edit chat» في Termux وهيطلع لك الكود على الشاشة عندك.")}
+        return {"ok": False, "error_ar": ("ما قدرتش أبعت الكود للإيميل: إعدادات الإيميل مش مظبوطة في .env. "
+                                          "ظبّط OWNER_RESET_EMAIL + إعدادات SMTP — "
+                                          "أو الأسهل والأسرع: اكتب «dooz rest edit chat» في Termux وهيطلع لك الكود على الشاشة عندك (من غير نت ولا إعدادات).")}
     return {"ok": True, "sent_via": via,
-            "report_ar": f"📩 الكود اتبعت {'للإيميل' if via == 'email' else 'برساله لهاتفك'} — حطه في خانة الكود مع كلمة السر الجديدة (صالح ١٠ دقائق)."}
+            "report_ar": "📩 الكود اتبعت للإيميل — حطه في خانة الكود مع كلمة السر الجديدة (صالح ١٠ دقائق)."}
 
 
 def confirm_reset(code: str, new_pw: str) -> dict[str, Any]:

@@ -125,6 +125,13 @@
     </div>
     <pre id="devTermOut">اختار أمر من فوق.</pre>
   </section>
+  <section id="hq-voice-test"><h2>🎙️ جرّب الصوت</h2>
+    <p class="mut">اختبار سريع في مكان واحد: الميك (هيقيس مستواه ١.٥ ثانية — اتكلم وقت الاختبار)، السماعة (هينطق جملة قصيرة)، وبصمة الصوت (متسجلة ولا لأ).</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="voiceTestBtn">شغّل اختبار الصوت</button>
+    </div>
+    <pre id="voiceTestOut">لسه ما اتشغّلش.</pre>
+  </section>
 </main>
 <div class="locked" id="locked" hidden>
   <h2>المقرّ مقفول</h2>
@@ -343,6 +350,50 @@
         out.textContent = d.ok ? (d.label_ar + ":\n" + d.output) : ("❌ " + (d.error || ("HTTP " + r.status)));
       } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
     });
+  });
+  document.getElementById("voiceTestBtn").addEventListener("click", async function(){
+    var out = document.getElementById("voiceTestOut");
+    var lines = [];
+    out.textContent = "بنختبر الميك… اتكلم دلوقتي (١.٥ ثانية).";
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ac = new AC();
+      var srcNode = ac.createMediaStreamSource(stream);
+      var an = ac.createAnalyser();
+      an.fftSize = 512;
+      srcNode.connect(an);
+      var data = new Uint8Array(an.frequencyBinCount);
+      var peak = 0;
+      var t0 = Date.now();
+      await new Promise(function(res){
+        (function tick(){
+          an.getByteTimeDomainData(data);
+          for (var i = 0; i < data.length; i++) { var v = Math.abs(data[i] - 128) / 128; if (v > peak) peak = v; }
+          if (Date.now() - t0 < 1500) setTimeout(tick, 120); else res();
+        })();
+      });
+      stream.getTracks().forEach(function(t){ t.stop(); });
+      if (ac.close) ac.close();
+      lines.push(peak > 0.02 ? "✅ الميك شغال — وصلني صوتك (المستوى " + Math.round(peak * 100) + "٪)" : "⚠️ الميك وصل بس ما سمعتش حاجة في الوقت ده — اتكلم وقت الاختبار وجرّب تاني.");
+    } catch (e) { lines.push("❌ الميك: " + e.message); }
+    try {
+      if ("speechSynthesis" in window) {
+        var u = new SpeechSynthesisUtterance("زميل جاهز. الصوت والسماعة شغالين.");
+        u.lang = "ar-EG";
+        window.speechSynthesis.speak(u);
+        lines.push("✅ السماعة: اتكلّمت بصوت الجهاز — لو سمعتني الجملة يبقى كل حاجة تمام.");
+      } else {
+        lines.push("⚠️ المتصفح ده مش بيدعم نطق الصوت — جرّب من تطبيق ZiMiL.");
+      }
+    } catch (e) { lines.push("❌ السماعة: " + e.message); }
+    try {
+      var r = await fetch("/api/voice/selftest-status", {credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      if (d.ok) lines.push(d.enrolled ? ("✅ بصمة الصوت: متسجلة (" + d.samples + " عينة) — البوابة الصوتية جاهزة.") : "⚠️ بصمة الصوت: لسه ما اتسجلتش — سجّلها من إعدادات الصوت في الواجهة الرئيسية.");
+      else lines.push("❌ بصمة الصوت: " + (d.error || ("HTTP " + r.status)));
+    } catch (e) { lines.push("❌ بصمة الصوت: " + e.message); }
+    out.textContent = lines.join("\n");
   });
   document.getElementById("refreshBtn").addEventListener("click", load);
   load();

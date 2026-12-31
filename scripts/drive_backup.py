@@ -13,6 +13,7 @@ and are never printed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import datetime
 import json
 import os
@@ -29,7 +30,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from zimil.core import config as config  # noqa: E402
-from zimil.ops.backup import _drive_get_access_token, drive_status, record_project_backup  # noqa: E402
+from zimil.ops.backup import _drive_get_access_token, drive_status, project_fingerprint, record_project_backup  # noqa: E402
 
 _SKIP_DIRS = {".git", "__pycache__", ".ruff_cache", "node_modules", ".venv", "venv",
               "data", "dist", "build", "out", "target", ".cache", ".pytest_cache"}
@@ -140,8 +141,30 @@ def _restore_guide() -> str:
 """
 
 
-def _build_zip(root: Path, out: Path) -> tuple[int, int]:
-    files = _collect_files(root)
+def _fingerprint(root: Path, files: list[Path]) -> str:
+    """Record 62: content fingerprint of the whole project snapshot
+    (relative path + size + SHA-256 of every file). The nightly
+    backup compares it with the last upload: unchanged = skip, so
+    quiet days never pile up duplicate copies on Drive."""
+    h = hashlib.sha256()
+    for f in files:
+        rel = f.relative_to(root).as_posix()
+        h.update(rel.encode("utf-8"))
+        h.update(b"\0")
+        try:
+            h.update(str(f.stat().st_size).encode("ascii"))
+            with f.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                    h.update(chunk)
+        except OSError:
+            h.update(b"<unreadable>")
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def _build_zip(root: Path, out: Path, files: list[Path] | None = None) -> tuple[int, int]:
+    if files is None:
+        files = _collect_files(root)
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("zimil-bootstrap/setup.sh", _setup_script())
@@ -203,6 +226,7 @@ def _cleanup_old(token: str, folder_id: str, keep: int = 3) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Upload a fresh ZiMiL project backup zip to Google Drive.")
     ap.add_argument("--quiet", action="store_true", help="stay silent when Drive keys are not configured")
+    ap.add_argument("--if-changed", action="store_true", help="skip the upload when the project fingerprint matches the last uploaded one (nightly smart backup)")
     args = ap.parse_args(argv)
 
     config.load_env()
@@ -216,14 +240,21 @@ def main(argv: list[str] | None = None) -> int:
     stamp = datetime.date.today().isoformat()
     zip_path = config.get_backups_dir() / f"zimil-project-{stamp}.zip"
     try:
-        count, size = _build_zip(root, zip_path)
+        files = _collect_files(root)
+        fp = _fingerprint(root, files)
+        if args.if_changed and fp and fp == project_fingerprint():
+            record_project_backup(True, "", fingerprint=fp, result="skipped_unchanged")
+            if not args.quiet:
+                print("[DRIVE] النسخة الليلية: المشروع مفيش فيه تغيير من آخر نسخة على Drive — اتخطت (مفيش نسخة مكررة).")
+            return 0
+        count, size = _build_zip(root, zip_path, files)
         token = _drive_get_access_token(timeout=30)
         folder_id = str(config.get_google_drive_config().get("folder_id") or "")
         created = _upload(token, folder_id, f"{_NAME_PREFIX}{stamp}.zip", zip_path.read_bytes())
         _cleanup_old(token, folder_id)
         print(f"[DRIVE] ✅ اترفعت نسخة المشروع على Drive ({count} ملف، {size} بايت) — {created.get('name') or ''}")
         try:
-            record_project_backup(True, str(created.get("name") or ""))
+            record_project_backup(True, str(created.get("name") or ""), fingerprint=fp)
         except Exception:
             pass
         return 0
