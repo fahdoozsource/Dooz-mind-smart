@@ -3947,30 +3947,6 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, **_mer})
                 return
 
-            if path == "/api/auth/owner/passphrase":
-                if not is_owner:
-                    self._send_json({"ok": False, "error": "تعيين كلمة التعرف متاح للمالك فقط."}, 403)
-                    return
-                _bio_tok = str(body.get("biometric_token") or "")
-                _bio_ok, _bio_err = self._check_biometric_token(self._canonical_owner_id(uid), _bio_tok, "passphrase_set")
-                if not _bio_ok:
-                    self._send_json({"ok": False, "error": _bio_err, "camera_required": True}, 403)
-                    return
-                try:
-                    app_state.auth.set_owner_passphrase_checked(
-                        uid, str(body.get("password") or ""), str(body.get("phrase") or "")
-                    )
-                except PermissionError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 403)
-                    return
-                except ValueError as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 400)
-                    return
-                app_state.auth.bind_owner_device(self._owner_device_fp())
-                self._consume_biometric(_bio_tok)
-                self._send_json({"ok": True, "message": "تم تعيين كلمة التعرف وربط هذا الجهاز."})
-                return
-
             if path == "/api/auth/owner/unbind":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "فك الارتباط متاح للمالك فقط."}, 403)
