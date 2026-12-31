@@ -76,7 +76,7 @@ class TestEmailCodeIntegrity(unittest.TestCase):
         self.assertNotIn("unverified_no_smtp", src)
         self.assertIn("لن يتم أي تسجيل دخول قبل تأكيد الإيميل", src)
 
-    def test_unverified_login_gate_and_owner_reset_email(self):
+    def test_unverified_login_gate_and_termux_owner_recovery(self):
         auth_src = Path("zimil/ops/auth.py").read_text(encoding="utf-8")
         self.assertIn("EMAIL_UNVERIFIED", auth_src)
         web_src = Path("web_app.py").read_text(encoding="utf-8")
