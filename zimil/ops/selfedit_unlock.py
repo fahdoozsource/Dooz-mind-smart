@@ -10,10 +10,11 @@ Storage: pbkdf2_hmac (200k rounds, random salt) — the password is
 NEVER stored in plain text or logged. Unlock state is keyed by a
 hash of the session token, so it dies with the session. Failed
 attempts lock the key for 60s after 5 tries. Forgotten password:
-a 6-digit reset code is delivered OUT-OF-BAND (owner email via
-SMTP env, or the owner's phone by SMS) — never shown in chat/HQ — then a
-new password is set. Voice channels are UNAFFECTED: voice self-edits
-still require the verified voiceprint (this gate is text-only).
+a 6-digit reset code is generated locally by `dooz rest edit chat`
+and printed on the owner's Termux screen. The owner enters that code
+with the new password in HQ; web/email reset requests are disabled.
+Voice channels are UNAFFECTED: voice self-edits still require the
+verified voiceprint (this gate is text-only).
 """
 from __future__ import annotations
 
