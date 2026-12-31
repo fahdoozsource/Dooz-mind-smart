@@ -254,6 +254,11 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                     raise RuntimeError(f"isolated owner setup failed: HTTP {setup.status}")
                 for w in widths:
                     page.set_viewport_size({"width": w, "height": 844})
+                    hq_console_errors: list[str] = []
+                    def _capture_hq_console(msg: Any) -> None:
+                        if msg.type == "error":
+                            hq_console_errors.append(msg.text[:500])
+                    page.on("console", _capture_hq_console)
                     response = page.goto(base_url.rstrip("/") + "/hq", wait_until="load", timeout=20000)
                     if response is None or response.status != 200:
                         raise RuntimeError(f"authenticated owner HQ failed at {w}px")
@@ -265,6 +270,10 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                     scene_mode = page.evaluate(
                         "() => document.querySelector('#hq-immersive .hq3d-canvas')?.hidden ? 'fallback' : 'webgl'"
                     )
+                    scene_message = page.evaluate(
+                        "() => document.querySelector('#hq-immersive .hq3d-loading')?.textContent || ''"
+                    )
+                    page.remove_listener("console", _capture_hq_console)
                     shot = out / f"zimil-hq-owner-{w}w.png"
                     page.screenshot(path=str(shot), full_page=True)
                     overflow = page.evaluate(OVERFLOW_JS)
@@ -275,6 +284,8 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                             "screenshot": str(shot),
                             "backend": "playwright",
                             "scene_mode": scene_mode,
+                            "scene_message": scene_message,
+                            "console_errors": hq_console_errors,
                             "innerWidth": overflow.get("innerWidth"),
                             "scrollWidth": overflow.get("scrollWidth"),
                             "offenders": overflow.get("offenders", []),
