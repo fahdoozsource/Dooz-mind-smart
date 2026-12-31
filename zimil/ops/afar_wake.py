@@ -98,7 +98,7 @@ def _wake_remainder(norm_text: str) -> tuple[str, str] | None:
     («يا زميلي» never matches)."""
     for phrase in WAKE_PHRASES_ORDERED:
         if phrase == "بقولك يازميل":
-            matched = re.match(r"^بقولك\\s*يا\\s*زميل(?=\\s|$)", norm_text)
+            matched = re.match(r"^بقولك\s*يا\s*زميل(?=\s|$)", norm_text)
             if matched:
                 rest = norm_text[matched.end():].strip(" ،.:-—")
                 return phrase, rest
