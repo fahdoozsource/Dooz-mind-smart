@@ -174,12 +174,13 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
     def test_passphrase_binding_and_local_mode_reset_preserve_accounts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             store = AuthStore(Path(td) / "zimil.ops.auth.sqlite3")
-            self.assertFalse(store.set_owner_passphrase("abc"))
-            self.assertTrue(store.set_owner_passphrase("salam2026"))
+            owner = store.setup_owner("owner", "pw-12345")
+            with self.assertRaises(ValueError):
+                store.set_owner_passphrase_local("abc")
+            store.set_owner_passphrase_local("salam2026")
             self.assertTrue(store.has_owner_passphrase())
             self.assertTrue(store.verify_owner_passphrase("salam2026"))
             self.assertFalse(store.verify_owner_passphrase("wrong-phrase"))
-            owner = store.setup_owner("owner", "pw-12345")
             store.bind_owner_device("fp-phone")
             self.assertEqual(store.owner_device_fp(), "fp-phone")
             store.create_user("guest1", "pw-12345")
@@ -198,7 +199,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             store = AuthStore(Path(td) / "owner.sqlite3")
             owner = store.setup_owner("owner", "old-pass-123")
             store.bind_owner_device("phone-fingerprint")
-            self.assertTrue(store.set_owner_passphrase("owner-phrase-123"))
+            store.set_owner_passphrase_local("owner-phrase-123")
             old_token = store.create_session_for_user(owner["id"])
             self.assertIsNotNone(store.get_session_user(old_token))
 
