@@ -74,7 +74,7 @@ def _pick_next_reply(db_path: Path | None) -> str:
 
 def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_ok: bool | None = None) -> dict[str, Any]:
     """Return `should_reply=True` ONLY when the utterance STARTS with
-    «بقولك يا زميل» (or its spacing variant «بقول لك يا زميل»)."""
+    «بقولك يازميل» (ASR may separate «يا» and «زميل», but not «بقولك»)."""
     norm = normalize_wake_text(text)
     if not norm:
         return {
@@ -118,7 +118,7 @@ def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_
         "matched_phrase": "",
         "ack_reply": "",
         "command_tail": "",
-        "reasons": ["مرفوض — العبارات السرية المسموحة فقط: «بقولك يا زميل» أو «يا زميل»"],
+        "reasons": ["مرفوض — العبارات السرية المسموحة فقط: «بقولك يازميل» فقط"],
         "allowed_phrases": list(STRICT_WAKE_PHRASES),
     }
 
