@@ -502,3 +502,81 @@ body:has(.wrap) .back{
 @media(prefers-reduced-motion:reduce){
   body:has(.wrap) *,body:has(.tabs) *{scroll-behavior:auto!important;transition:none!important}
 }
+
+
+/* ── Living company 3D workspace: viewer and control deck ──────────────── */
+#company3d-pane{
+  margin-top:16px!important;padding:clamp(14px,2vw,22px)!important;
+  color:var(--z4-copy)!important;
+  background:
+    radial-gradient(ellipse at 92% 0%,rgba(125,104,255,.12),transparent 48%),
+    linear-gradient(145deg,rgba(16,29,49,.97),rgba(8,16,30,.98))!important;
+  border:1px solid rgba(142,161,225,.22)!important;border-radius:22px!important;
+  box-shadow:0 18px 48px rgba(0,0,0,.26),inset 0 1px rgba(255,255,255,.04);
+}
+#company3d-pane>strong{
+  display:inline-flex;align-items:center;gap:8px;
+  margin-bottom:8px;color:#e9f4ff;font-size:1.05rem;font-weight:800;
+}
+#company3d-pane .small-muted{color:#a8b8d1!important}
+#company3d-pane button{
+  min-height:40px;margin:5px 4px 5px 0!important;padding:8px 13px!important;
+  border:1px solid rgba(139,174,218,.24)!important;border-radius:11px!important;
+  color:#eaf4ff!important;background:linear-gradient(145deg,rgba(31,51,80,.95),rgba(17,30,50,.98))!important;
+  font-weight:650;white-space:normal;
+}
+#company3d-pane button.btn-primary{
+  color:#071522!important;background:linear-gradient(125deg,#71dce9,#8daaff 65%,#b99cff)!important;
+  border-color:transparent!important;box-shadow:0 8px 20px rgba(91,157,224,.16);
+}
+#company3d-pane button:hover{border-color:rgba(102,217,232,.62)!important;filter:brightness(1.08)}
+#company3d-pane button:focus-visible,
+#company3d-pane input:focus-visible,
+#company3d-pane select:focus-visible{
+  outline:2px solid var(--z4-cyan)!important;outline-offset:3px;
+}
+#company3d-pane #z45-order-txt,
+#company3d-pane #z45-design-txt,
+#company3d-pane #z45-visit-target{
+  min-height:42px;max-width:100%;padding:9px 12px!important;
+  color:var(--z4-copy)!important;background:rgba(4,11,22,.78)!important;
+  border:1px solid var(--z4-line)!important;border-radius:11px!important;
+}
+#company3d-pane #company3d-note{
+  display:block;margin-top:12px;padding:10px 12px;
+  border:1px solid rgba(102,217,232,.16);border-radius:12px;
+  background:rgba(7,17,31,.62);line-height:1.65;
+}
+#company3d-pane #company3d-requests,
+#company3d-pane #company3d-harmony,
+#company3d-pane #company3d-tour{
+  padding:9px 11px;border-radius:12px;background:rgba(5,12,24,.48);
+  border:1px solid rgba(139,174,218,.12);
+}
+#company3d-pane #company3d-viewer{
+  height:clamp(340px,54vw,620px)!important;min-height:320px;
+  margin-top:14px;border:1px solid rgba(116,153,215,.24);
+  border-radius:18px!important;
+  background:
+    radial-gradient(ellipse at 50% 8%,rgba(73,112,180,.22),transparent 60%),
+    #07101d!important;
+  box-shadow:inset 0 0 48px rgba(0,0,0,.28),0 14px 36px rgba(0,0,0,.2);
+  touch-action:pan-y;
+}
+#company3d-pane #company3d-viewer canvas{
+  display:block;width:100%!important;height:100%!important;outline:none;
+}
+#company3d-pane #company3d-poster{
+  max-height:620px;object-fit:contain;margin-top:14px!important;
+  border:1px solid rgba(116,153,215,.24);border-radius:18px!important;
+  background:#07101d;box-shadow:0 14px 36px rgba(0,0,0,.2);
+}
+@media(max-width:640px){
+  #company3d-pane{padding:12px!important;border-radius:17px!important}
+  #company3d-pane button{min-height:42px;margin:4px 2px!important;padding:9px 10px!important}
+  #company3d-pane #company3d-viewer{height:360px!important;min-height:300px}
+  #company3d-pane #z45-visit-target{width:100%!important;display:block!important;margin-top:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  #company3d-pane button{transition:none!important}
+}
