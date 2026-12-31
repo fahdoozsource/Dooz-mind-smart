@@ -758,8 +758,6 @@ def check_drive_backup_staleness(backups_dir: Path | None = None) -> dict[str, A
     return st
 
 
-_NIGHTLY_STATE_NAME = "drive_nightly_state.json"
-
 
 def maybe_nightly_project_backup(backups_dir: Path | None = None) -> dict[str, Any]:
     """Legacy full-project backup is retired until the encrypted flow is approved."""
