@@ -31,8 +31,8 @@ from zimil.ops.backup import _drive_get_access_token, drive_status  # noqa: E402
 
 _SKIP_DIRS = {".git", "__pycache__", ".ruff_cache", "node_modules", ".venv", "venv",
               "data", "dist", "build", "out", "target", ".cache", ".pytest_cache",
-              "allowed_external"}
-_SKIP_SUFFIXES = (".pyc", ".sqlite3", ".db", ".apk", ".jks", ".keystore", ".pem", ".key", ".p12", ".pfx")
+              "allowed_external", ".arena-reports"}
+_SKIP_SUFFIXES = (".pyc", ".sqlite3", ".db", ".apk", ".jks", ".keystore", ".pem", ".key", ".p12", ".pfx", ".sqlite3-wal", ".sqlite3-shm", ".db-wal", ".db-shm", ".log", ".tmp", ".bak")
 _NAME_PREFIX = "ZiMiL — نسخة المشروع الكاملة — "
 
 
@@ -55,6 +55,8 @@ def _collect_files(root: Path) -> list[Path]:
                 or (low.startswith(".env.") and low != ".env.example")
                 or low.endswith(".env")
                 or low == ".envrc"
+                or low in {"chats_history.json", "dooz_runtime_config.json", ".server.pid"}
+                or ".bak" in low
                 or low == "keystore.b64.txt"
                 or (low.startswith("credentials") and low.endswith(".json"))
                 or (("service-account" in low or "service_account" in low) and low.endswith(".json"))
