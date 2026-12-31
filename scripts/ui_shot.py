@@ -270,6 +270,16 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                         "() => { const loading = document.querySelector('#hq-immersive .hq3d-loading'); return !!loading && loading.hidden; }",
                         timeout=20000,
                     )
+                    # The scene marks the loading panel hidden immediately after building the
+                    # WebGL scene, just before the first animation frame. Wait for two
+                    # frames so screenshots capture rendered pixels, not the empty canvas.
+                    page.evaluate(
+                        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+                    )
+                    page.wait_for_function(
+                        "() => { const c = document.querySelector('#hq-immersive .hq3d-canvas'); return !!c && !c.hidden && c.width > 0 && c.height > 0; }",
+                        timeout=5000,
+                    )
                     scene_mode = page.evaluate(
                         "() => document.querySelector('#hq-immersive .hq3d-canvas')?.hidden ? 'fallback' : 'webgl'"
                     )
