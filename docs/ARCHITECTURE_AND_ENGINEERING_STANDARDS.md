@@ -49,7 +49,7 @@ The diagram is a conceptual overview. Individual features can enter through dedi
 - `zimil/voice/`: speech, wake intent, voice correction, and biometric verification.
 - `zimil/knowledge/`: subject-specific learning and coaching features.
 - `zimil/studio/`: tool catalog and content/build studios.
-- `tools/registry.py`: central tool registration, permission checks, privacy checks, and plugin loading.
+- `tools/registry.py`: central tool registration, permission checks, privacy checks, and plugin loading. External Python plugins are off by default; enabling them requires a local owner opt-in, and plugin manifests default to owner-only audience.
 - `tools/builtin_register.py` + `tools/builtin.py`: built-in tool metadata/handlers. The current test suite asserts 62 built-in registrations; update that assertion and this count together if the registry changes.
 - `ui/`: browser UI, styles, service worker, HQ dashboard and shared client scripts.
 - `android/`: Android/Capacitor templates and native service integrations.
