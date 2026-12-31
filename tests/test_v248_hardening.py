@@ -19,14 +19,15 @@ import zimil.core.config as config
 
 
 class TestV248StrictWake(unittest.TestCase):
-    """Only the exact wake phrase «بقولك يا زميل» is accepted."""
+    """Only the exact wake phrase «بقولك يازميل» is accepted."""
 
     def test_accepted_phrases(self) -> None:
         from zimil.voice.wake_intent import evaluate_wake_intent
 
         for good in (
-            "بقولك يا زميل",
-            "بقولك يا زميل افتح الكاميرا",
+            "بقولك يازميل",
+            "بقولك يازميل",
+            "بقولك يازميل افتح الكاميرا",
         ):
             self.assertTrue(evaluate_wake_intent(good)["should_reply"], good)
 
@@ -35,7 +36,7 @@ class TestV248StrictWake(unittest.TestCase):
     def test_rejected_phrases(self) -> None:
         from zimil.voice.wake_intent import evaluate_wake_intent
 
-        # Record 51 (owner): the secret words are «بقولك يا زميل» / «يا زميل»
+        # Record 51 (owner): the secret words are «بقولك يازميل» / «يا زميل»
         # — utterances CONTAINING «يا زميل» now wake (incl. «بقولك يا زميل»).
         for bad in (
             "يا زميلي",
