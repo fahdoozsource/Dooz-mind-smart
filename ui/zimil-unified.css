@@ -1,0 +1,62 @@
+/* ZiMiL unified visual layer — additive styling only.
+   No selectors hide functional UI; no behavior, IDs, routes, or event wiring are changed. */
+:root {
+  --zm-bg:#07111e; --zm-panel:#0d1b2c; --zm-panel-2:#12243a; --zm-surface:#172d46;
+  --zm-border:rgba(151,184,215,.17); --zm-border-strong:rgba(85,196,238,.38);
+  --zm-text:#edf5ff; --zm-muted:#9aacc2; --zm-accent:#55c4ee; --zm-accent-2:#83d8f5;
+  --zm-ok:#4bd6a0; --zm-warn:#f4c66b; --zm-danger:#ff7d88;
+  --zm-r-sm:9px; --zm-r-md:13px; --zm-r-lg:18px;
+  --zm-shadow:0 12px 32px rgba(0,0,0,.22);
+}
+:where(body) {
+  color:var(--zm-text);
+  background-color:var(--zm-bg);
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+  line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+}
+:where(a) { text-underline-offset:3px; }
+:where(button,input,textarea,select) { font:inherit; }
+:where(button,a,input,textarea,select,[tabindex]):focus-visible {
+  outline:2px solid var(--zm-accent);
+  outline-offset:2px;
+}
+:where(input,textarea,select) {
+  accent-color:var(--zm-accent);
+}
+:where(button) { -webkit-tap-highlight-color:transparent; }
+:where(.card,.mini,.item,.tg-box,.qbox,.step,.pane-card) {
+  border-color:var(--zm-border);
+}
+:where(.card,.mini,.item,.tg-box) {
+  box-shadow:0 8px 24px rgba(0,0,0,.12);
+}
+:where(.muted,.small-muted) { color:var(--zm-muted); }
+:where(h1,h2,h3,h4) { letter-spacing:-.012em; line-height:1.42; }
+:where(pre,code,textarea[dir="ltr"],input[dir="ltr"]) {
+  overflow-wrap:anywhere;
+}
+:where(table) { border-collapse:separate; border-spacing:0; }
+:where(th,td) { border-color:var(--zm-border); }
+:where(.btn,.btn-primary,.btn-secondary,.mini-btn,button.btn,button.tab,.tab) {
+  transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+:where(.btn,.btn-primary,.btn-secondary,button.btn):active { transform:translateY(1px); }
+:where(.btn-primary,button.btn:not(.sec):not(.bad):not(.secondary)) {
+  box-shadow:0 5px 16px rgba(38,155,207,.16);
+}
+:where(.card) { border-radius:var(--zm-r-lg); }
+:where(input,textarea,select) { border-radius:var(--zm-r-md); }
+:where(.tab.active,.btn-primary) { filter:saturate(1.05); }
+:where(header) { backdrop-filter:blur(14px); }
+:where(nav a) { text-decoration:none; }
+:where(nav a:hover) { color:var(--zm-accent-2); }
+@media (max-width:640px) {
+  :where(main) { padding-inline:12px; }
+  :where(.card) { border-radius:15px; }
+  :where(button,.btn,.btn-primary,.btn-secondary,.mini-btn) { touch-action:manipulation; }
+  :where(input,textarea,select) { max-width:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
