@@ -24,8 +24,8 @@ class ToolContext:
     status_fn: Callable[[], dict[str, Any]] | None = None
     chat_id: str | None = None
     session_repo: str = ""
-    user_id: str = "owner"
-    user_role: str = "owner"
+    user_id: str = ""
+    user_role: str = "user"
     event_cb: Callable[[str, dict[str, Any]], None] | None = None
     assistant_name: str = ""
     notify_fn: Callable[[str, str, str], Any] | None = None
