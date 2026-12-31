@@ -4073,6 +4073,9 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner or not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "تعديل بيانات المالك متاح لحساب المالك فقط."}, 403)
                     return
+                if str(body.get("new_password") or ""):
+                    self._send_json({"ok": False, "error": "تغيير كلمة مرور المالك يتم من Termux فقط: dooz owner password."}, 403)
+                    return
                 if uid == "owner":
                     self._send_json({"ok": False, "error": "سجّل دخولك بحساب المالك أولاً."}, 401)
                     return
