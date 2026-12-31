@@ -88,6 +88,7 @@ jobs:
               "android.permission.MODIFY_AUDIO_SETTINGS",
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.SYSTEM_ALERT_WINDOW",
               "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -118,7 +119,7 @@ jobs:
           <service
               android:name=".ZimilLiveOverlay"
               android:exported="false"
-              android:foregroundServiceType="microphone" />
+              android:foregroundServiceType="microphone|mediaProjection" />
           <activity
               android:name=".ZimilShareActivity"
               android:exported="false"
