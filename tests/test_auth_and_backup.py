@@ -230,7 +230,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
         from web_app import create_server
 
         with tempfile.TemporaryDirectory() as td:
-            server, _state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+            server, state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
             port = server.server_address[1]
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -268,14 +268,17 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
                 self.assertFalse(body.get("authenticated"))
                 self.assertTrue(body.get("device_challenge"))
 
+                # Owner recognition phrases are set locally from Termux,
+                # never through the web API. Seed the local state for this
+                # device-challenge flow, then assert the legacy web setter is absent.
+                state.auth.set_owner_passphrase_local("salam2026")
                 st, body, _ = req(
                     "/api/auth/owner/passphrase",
-                    {"password": "pw-12345", "phrase": "salam2026"},
+                    {"password": "pw-12345", "phrase": "web-must-not-set"},
                     cookie=cookie,
                     ua="PhoneUA-A",
                 )
-                self.assertEqual(st, 200, body)
-                self.assertTrue(body.get("ok"))
+                self.assertEqual(st, 404, body)
 
                 st, body, _ = req("/api/auth/owner/phrase", {"phrase": "nope99"}, ua="PcUA-B")
                 self.assertEqual(st, 401)
