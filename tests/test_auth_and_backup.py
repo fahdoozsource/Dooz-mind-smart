@@ -170,7 +170,7 @@ class TestAuthAndBackup(unittest.TestCase):
 class TestOwnerPhraseAndDevice(unittest.TestCase):
     """Owner recognition phrase + device binding + chat reset (owner-everywhere spec)."""
 
-    def test_passphrase_binding_and_reset_lifecycle(self) -> None:
+    def test_passphrase_binding_and_local_mode_reset_preserve_accounts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             store = AuthStore(Path(td) / "zimil.ops.auth.sqlite3")
             self.assertFalse(store.set_owner_passphrase("abc"))
@@ -178,21 +178,19 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
             self.assertTrue(store.has_owner_passphrase())
             self.assertTrue(store.verify_owner_passphrase("salam2026"))
             self.assertFalse(store.verify_owner_passphrase("wrong-phrase"))
-            store.setup_owner("owner", "pw-12345")
+            owner = store.setup_owner("owner", "pw-12345")
             store.bind_owner_device("fp-phone")
             self.assertEqual(store.owner_device_fp(), "fp-phone")
             store.create_user("guest1", "pw-12345")
-            res = store.reset_owner_account()
+            res = store.reset_owner_mode_local()
             self.assertTrue(res["ok"])
-            self.assertFalse(store.has_owner())
+            self.assertTrue(store.has_owner())
+            self.assertEqual(store.get_owner()["id"], owner["id"])
             self.assertEqual(store.owner_device_fp(), "")
             self.assertFalse(store.has_owner_passphrase())
+            self.assertIsNotNone(store.authenticate("owner", "pw-12345"))
             usernames = [u["username"] for u in store.list_users()]
             self.assertIn("guest1", usernames)
-            store.setup_owner("owner-new", "pw-67890")
-            self.assertTrue(store.has_owner())
-            self.assertTrue(store.reset_owner_account()["ok"])
-            self.assertFalse(store.has_owner())
 
     def test_termux_owner_recovery_keeps_account_and_revokes_sessions(self) -> None:
         with tempfile.TemporaryDirectory() as td:
