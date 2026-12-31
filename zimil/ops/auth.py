@@ -908,6 +908,50 @@ class AuthStore:
                 conn.commit()
         return {"ok": True, "owner_id": owner_id, "username": str(row["username"])}
 
+    def reset_owner_credentials_local(self, new_password: str) -> dict[str, Any]:
+        """Atomically reset owner password and all owner-mode credentials locally."""
+        pw_hash = hash_password(new_password)
+        owner = self.get_owner()
+        if not owner:
+            raise LookupError("لا يوجد حساب مالك لإعادة ضبط بياناته.")
+        owner_id = str(owner["id"])
+
+        from zimil.voice.owner_biometrics import FaceProfileStore
+        from zimil.voice.voice_guard import VoiceProfileStore
+
+        FaceProfileStore(self.db_path)
+        VoiceProfileStore(self.db_path)
+        candidates = {owner_id, "owner"}
+        username_key = "user:" + str(owner["username"] or "").strip().lower()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute(
+                    "UPDATE auth_users SET password_hash = ? WHERE id = ? AND role = 'owner'",
+                    (pw_hash, owner_id),
+                )
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
+                conn.execute(
+                    "DELETE FROM auth_login_failures WHERE key IN (?, 'phrase:owner')",
+                    (username_key,),
+                )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS owner_binding (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+                )
+                conn.execute(
+                    "UPDATE owner_binding SET v = '' "
+                    "WHERE k IN ('phrase_hash', 'device_fp', 'recovery_email')"
+                )
+                for candidate in candidates:
+                    conn.execute("DELETE FROM face_profiles WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM face_embedder_refs WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM biometric_challenges WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM email_codes WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM voice_profiles WHERE owner_id = ?", (candidate,))
+                    conn.execute("DELETE FROM voice_settings WHERE owner_id = ?", (candidate,))
+                conn.commit()
+        return {"ok": True, "owner_id": owner_id, "username": str(owner["username"])}
+
     def reset_owner_mode_local(self) -> dict[str, Any]:
         """Atomically clear owner recognition/device data while preserving the account.
 
