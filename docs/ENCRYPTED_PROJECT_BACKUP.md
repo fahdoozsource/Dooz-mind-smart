@@ -6,6 +6,8 @@
 
 ## التشفير ومفتاح الاستعادة
 
+يتطلب المسار تثبيت أداة `age` و`age-keygen` في Termux والتحقق من وجودهما قبل الاستخدام. اختبارات CI تثبت إنشاء مفتاح مؤقت وتشفير نسخة واختبار فكها واستعادتها في بيئة مؤقتة.
+
 يستخدم المسار الجديد أداة `age` بتشفير موثّق. يتم إنشاء زوج مفاتيح منفصل:
 
 - المفتاح العام `age1...` يستخدم للتشفير، ويمكن وضعه في `DOOZ_BACKUP_RECIPIENT`.
@@ -14,7 +16,7 @@
 إنشاء هوية استعادة محلية:
 
 ```bash
-python3 scripts/encrypted_project_backup.py --init-key
+dooz backup-encrypted --init-key
 ```
 
 الأمر يطبع المفتاح العام فقط. لا يطبع المفتاح الخاص.
@@ -39,7 +41,7 @@ python3 scripts/encrypted_project_backup.py --init-key
 ```bash
 export DOOZ_ENABLE_ENCRYPTED_PROJECT_BACKUP=1
 export DOOZ_BACKUP_RECIPIENT='age1...'
-python3 scripts/encrypted_project_backup.py --create
+dooz backup-encrypted --create
 ```
 
 ينشئ الملف المشفّر في `data/backups/encrypted/` بصلاحيات محلية مقيدة. لا يتم رفعه تلقائياً.
@@ -47,14 +49,14 @@ python3 scripts/encrypted_project_backup.py --create
 للرفع، يجب أن يكون `DOOZ_RCLONE_REMOTE` اسماً لـ rclone remote من النوع `crypt`، ثم يضاف الخيار الصريح `--upload`:
 
 ```bash
-python3 scripts/encrypted_project_backup.py --create --upload
+dooz backup-encrypted --create --upload
 ```
 
 ## اختبار الاستعادة
 
 ```bash
 export DOOZ_BACKUP_IDENTITY="$HOME/.config/zimil/backup.agekey"
-python3 scripts/encrypted_project_backup.py --restore-test data/backups/encrypted/zimil-project-....zip.age
+dooz backup-encrypted --restore-test data/backups/encrypted/zimil-project-....zip.age
 ```
 
 الاختبار يفك التشفير إلى ملف مؤقت، ويتحقق من manifest وSHA-256 لكل ملف، ويستخرج إلى مجلد مؤقت، وينفذ `PRAGMA quick_check` على قواعد SQLite. لا يستبدل بيانات التشغيل الحية.
