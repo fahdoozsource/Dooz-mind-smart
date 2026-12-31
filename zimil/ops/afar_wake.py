@@ -63,7 +63,7 @@ def _wake_at_start(norm_text: str, phrase: str) -> bool:
     if phrase == "بقولك يازميل":
         # Speech-to-text may insert a token boundary between «يا» and «زميل».
         # The «بقولك» token itself must remain joined; «بقول لك» is rejected.
-        return re.match(r"^بقولك\\s*يا\\s*زميل(?=\\s|$)", norm_text) is not None
+        return re.match(r"^بقولك\s*يا\s*زميل(?=\s|$)", norm_text) is not None
     return False
 
 
