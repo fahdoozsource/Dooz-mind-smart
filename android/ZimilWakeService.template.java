@@ -41,6 +41,8 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -345,7 +347,7 @@ public class ZimilWakeService extends Service {
         // Record 61 (owner): calling ZiMiL from afar starts the LIVE
         // conversation itself — the ball appears over the current app
         // and owns the microphone (startLive stops this wake service;
-        // wake listening resumes at next app open/boot). The ball
+        // wake listening resumes after the app is opened again). The ball
         // exists ONLY for the live session: ending it (✕ button /
         // drag to the red zone / stop) removes it completely, and it
         // never autostarts on app open or boot.
@@ -358,8 +360,9 @@ public class ZimilWakeService extends Service {
             public void run() {
                 String decision = "unavailable";
                 MediaRecorder recorder = null;
+                File clip = new File(getCacheDir(), "zimil_wake_clip.m4a");
+                byte[] audioBytes = null;
                 try {
-                    File clip = new File(getCacheDir(), "zimil_wake_clip.m4a");
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         recorder = new MediaRecorder(ZimilWakeService.this);
                     } else {
@@ -381,12 +384,14 @@ public class ZimilWakeService extends Service {
                     }
                     recorder.release();
                     recorder = null;
-                    byte[] bytes = readAll(clip);
-                    if (bytes != null && bytes.length > 0) {
-                        String b64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
+                    audioBytes = readAll(clip);
+                    if (audioBytes != null && audioBytes.length > 0) {
+                        String b64 = Base64.encodeToString(audioBytes, Base64.NO_WRAP);
                         JSONObject resp = postJson(
                                 BASE_URL + "/api/wake/verify-voice",
                                 jsonPair("audio_b64", b64));
+                        java.util.Arrays.fill(audioBytes, (byte) 0);
+                        audioBytes = null;
                         if (resp != null) {
                             String verifiedDecision = resp.optString("decision", "");
                             if ("owner".equals(verifiedDecision) || "user".equals(verifiedDecision)) {
@@ -404,6 +409,15 @@ public class ZimilWakeService extends Service {
                             recorder.release();
                         }
                     } catch (Exception ignored) {
+                    }
+                    try {
+                        if (clip.exists()) {
+                            clip.delete();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    if (audioBytes != null) {
+                        java.util.Arrays.fill(audioBytes, (byte) 0);
                     }
                 }
                 final String verdict = decision;
@@ -432,21 +446,20 @@ public class ZimilWakeService extends Service {
     }
 
     private byte[] readAll(File f) {
-        try {
-            FileInputStream fis = new FileInputStream(f);
-            byte[] buf = new byte[(int) Math.min(f.length(), 2_000_000L)];
-            int read = fis.read(buf);
-            fis.close();
-            if (read <= 0) {
-                return null;
+        try (FileInputStream fis = new FileInputStream(f);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = fis.read(buffer)) != -1) {
+                total += read;
+                if (total > 2_000_000) {
+                    return null;
+                }
+                out.write(buffer, 0, read);
             }
-            if (read == buf.length) {
-                return buf;
-            }
-            byte[] out = new byte[read];
-            System.arraycopy(buf, 0, out, 0, read);
-            return out;
-        } catch (Exception ignored) {
+            return total > 0 ? out.toByteArray() : null;
+        } catch (IOException ignored) {
             return null;
         }
     }
