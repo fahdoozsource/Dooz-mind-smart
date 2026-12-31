@@ -3868,6 +3868,8 @@ ${url}`;
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       let recognition = null;
       let listening = false;
+      let voicePrimerTimer = null;
+      let lastPrimedTranscript = '';
       el('btn-mic').onclick = () => {
         if (!SR) {
           toast('المايك يحتاج Chrome على رابط آمن أو 127.0.0.1');
@@ -3877,6 +3879,7 @@ ${url}`;
           recognition.stop();
           return;
         }
+        lastPrimedTranscript = '';
         recognition = new SR();
         recognition.lang = 'ar-EG';
         recognition.interimResults = true;
@@ -3887,11 +3890,30 @@ ${url}`;
         };
         recognition.onresult = (ev) => {
           let transcript = '';
-          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          let hasInterim = false;
+          // resultIndex marks only the changed suffix; rebuild the full utterance.
+          for (let i = 0; i < ev.results.length; i++) {
             transcript += ev.results[i][0].transcript;
+            if (!ev.results[i].isFinal) hasInterim = true;
           }
           promptInput.value = transcript;
           autoGrow();
+
+          // Owner-only, debounced, read-only priming while the user speaks.
+          // Partial text never runs tools or sends a final answer.
+          if (state.isOwner && hasInterim && transcript.trim().length >= 3 &&
+              transcript !== lastPrimedTranscript) {
+            lastPrimedTranscript = transcript;
+            if (voicePrimerTimer) clearTimeout(voicePrimerTimer);
+            const partial = transcript;
+            voicePrimerTimer = setTimeout(() => {
+              apiFetch('/api/voice/primer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: partial }),
+              }).catch(() => {});
+            }, 260);
+          }
         };
         recognition.onerror = () => {
           toast('تعذر التقاط الصوت — تأكد من إذن المايك');
