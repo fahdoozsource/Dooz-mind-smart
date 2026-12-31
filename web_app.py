@@ -3611,7 +3611,7 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/auth/login":
                 # Support username/password accounts AND legacy DOOZ_ACCESS_TOKEN login.
-                _client_ip = str(self.client_address[0] or "unknown")
+                _client_ip = self._trusted_client_ip() or "unknown"
                 if body.get("username") or body.get("password"):
                     _uname_key = "user:" + str(body.get("username") or "").strip().lower()
                     _ip_key = "ipuser:" + _client_ip
