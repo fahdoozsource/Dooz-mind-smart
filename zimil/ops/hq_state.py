@@ -233,8 +233,24 @@ def build_hq_state(db_path: Path, app_state: Any = None) -> dict[str, Any]:
         voice = getattr(app_state, "voice", None)
         if voice is not None and hasattr(voice, "learning_status"):
             ls = voice.learning_status() or {}
+            _mins = float(ls.get("minutes") or 0)
+            _covered = list(ls.get("covered_moods") or [])
+            _required = list(ls.get("required_moods") or [])
+            _missing = [m for m in _required if m not in _covered]
             voice_gate = {"ready": bool(ls.get("ready")),
                           "quality_seconds": ls.get("quality_seconds"),
+                          "minutes": _mins,
+                          "target_minutes": ls.get("target_minutes") or 120,
+                          "percent": ls.get("percent") or 0,
+                          "remaining_minutes": max(0.0, round(120 - _mins, 1)),
+                          "covered_moods": _covered,
+                          "missing_moods": _missing,
+                          "wizard_ar": "\n".join([
+                              "🎙️ معالج بصمة الصوت — خطواتك:",
+                              "١) كلّم زميل بصوتك الحقيقي في «المباشر» أو بالودن البعيدة (الاستيقاظ) — التسجيلات بتتعلّم لوحدها.",
+                              "٢) سجّل في كل حالات مزاجك: عادي، فرحان، زعلان، متحمس، تعبان — كل حالة ليها درجة.",
+                              "٣) الكمال = ١٢٠ دقيقة جودة + الخمس حالات. لما الدرجة توصل ١٠٠٪ هقولك بنفسي.",
+                          ]),
                           "note_ar": ("بصمة الصوت مكتملة — أوامر تعديل النفس بالصوت مفعّلة للمالك الموثّق فقط"
                                       if ls.get("ready") else
                                       "بصمة الصوت لم تكتمل بعد — أوامر التعديل الصوتية معرّفة لكن غير مفعّلة")}

@@ -140,7 +140,9 @@
     document.getElementById("oversightBox").textContent = ovLines.join("\n\n") || "لسه مفيش بيانات إشراف — هتتولد مع أول دورة يومية.";
     var stPlan = d.study_cycle || {};
     document.getElementById("studyBox").textContent = stPlan.report_ar || "خطة النهارده بـ٦+٦ ساعات لكل مسار — اضغط «خطة النهارده» للتفاصيل.";
-    document.getElementById("voiceGate").textContent = (vg.ready ? "مفعّلة للمالك الموثّق فقط ✅ " : "غير مفعّلة بعد — ") + (vg.note_ar||"");
+    document.getElementById("voiceGate").textContent = (vg.ready ? "مفعّلة للمالك الموثّق فقط ✅ " : "غير مفعّلة بعد — ") + (vg.note_ar||"") +
+      "\n🎚️ الدرجات: " + (vg.percent||0) + "% — " + (vg.minutes||0) + "/" + (vg.target_minutes||120) + " دقيقة (المتبقي " + (vg.remaining_minutes||120) + ") — حالات مغطاة: " + ((vg.covered_moods||[]).join("، ") || "لسه") + " — ناقص: " + ((vg.missing_moods||[]).join("، ") || "مفيش") +
+      "\n" + (vg.wizard_ar||"");
     document.getElementById("changelog").textContent = (d.changelog||[]).join("\n");
     document.getElementById("main").hidden = false;
     try{ localStorage.setItem(KEY, JSON.stringify(d)); }catch(e){}
