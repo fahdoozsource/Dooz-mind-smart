@@ -64,7 +64,7 @@ def detect_guest_mode_phrase(text: Any) -> str | None:
     probe = _normalize_ar(text)
     if not probe:
         return None
-    for pre in ("بقولك يازميل ", "بقولك يازميل "):
+    for pre in ("بقولك يازميل ", "بقولك يا زميل "):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
@@ -165,7 +165,7 @@ def detect_owner_mode_phrase(text: str) -> str | None:
     if not norm:
         return None
     probe = norm
-    for pre in ("بقول لك يا زميل ", "بقولك يا زميل "):
+    for pre in ("بقولك يا زميل ", "بقولك يا زميل "):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
