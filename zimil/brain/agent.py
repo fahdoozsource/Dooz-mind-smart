@@ -87,7 +87,7 @@ def main() -> int:
     runtime_cfg = RuntimeConfigStore()
     registry = build_default_registry(disabled_names=runtime_cfg.get().get("disabled_tools"))
     router = ModelRouter(memory, runtime_cfg, registry)
-    ctx = ToolContext(source="cli", allow_write=True, memory_api=memory)
+    ctx = ToolContext(source="cli", allow_write=True, memory_api=memory, user_id="owner", user_role="owner")
 
     mode = "الذكاء الحي" if config.has_live_provider() else "وضع المعاينة المحلي"
     print(f"{config.APP_NAME} v{config.APP_VERSION} (CLI) — {mode}")
