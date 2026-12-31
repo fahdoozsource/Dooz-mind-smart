@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ZiMiL UI screenshot harness (record 29) — "ZiMiL's eyes" before delivery.
+"""ZiMiL UI screenshot harness — all public pages plus authenticated owner HQ 3D.
 
 Captures the real UI at phone widths (360 / 390 / 430) and, with the
 Playwright backend, also measures actual horizontal overflow in the rendered
