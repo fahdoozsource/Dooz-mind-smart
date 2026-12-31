@@ -54,3 +54,11 @@ keystore.b64.txt
 
 # Internal agent working memory — local only, never published (Record 63)
 CONTINUITY.md
+
+# Private credentials and signing material
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
