@@ -603,9 +603,10 @@ class TestWebAppServer(unittest.TestCase):
         # Owner vs User auth setup & strict isolation
         status, setup_raw, setup_hdrs = self._req("/api/auth/setup", "POST", {"username": "owner", "password": "owner-password-1"})
         self.assertEqual(status, 200)
-        owner_cookie = (setup_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
+        owner_cookie_header = setup_hdrs.get("Set-Cookie") or ""
+        owner_cookie = owner_cookie_header.split(";", 1)[0]
         self.assertIn("dooz_session=", owner_cookie)
-        self.assertIn("Max-Age=21600", owner_cookie)
+        self.assertIn("Max-Age=21600", owner_cookie_header)
 
         status, hq_html, _ = self._req("/hq", headers={"Cookie": owner_cookie})
         self.assertEqual(status, 200)
