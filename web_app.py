@@ -4372,6 +4372,15 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
+                if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() != "1":
+                    self._send_json(
+                        {
+                            "ok": False,
+                            "error": "رفع النسخ القديمة غير المشفرة متوقف؛ استخدم مسار النسخ المشفر.",
+                        },
+                        423,
+                    )
+                    return
                 try:
                     res = backup.drive_upload_backup(app_state.memory)
                     self._send_json(res)
