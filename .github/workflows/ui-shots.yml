@@ -20,6 +20,7 @@ on:
     branches:
       - main
       - 'redesign/**'
+      - 'work/ui-*'
     paths:
       - 'ui/**'
       - 'scripts/ui_shot.py'
