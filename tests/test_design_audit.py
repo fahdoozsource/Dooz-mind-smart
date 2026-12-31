@@ -63,6 +63,29 @@ class TestDesignAudit(unittest.TestCase):
             self.assertIn("unserved local href reference '/missing.css'", joined)
             self.assertIn("extra.html: duplicate HTML ids: duplicate", joined)
 
+    def test_legacy_plaintext_backup_controls_must_be_disabled(self) -> None:
+        audit = _load_audit()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ui = root / "ui"
+            ui.mkdir()
+            (ui / "index.html").write_text(
+                '<button id="bak-drive-btn" type="button">upload</button>\n',
+                encoding="utf-8",
+            )
+            (ui / "hq.html").write_text(
+                '<button id="driveTestBtn" type="button" disabled>test</button>\n',
+                encoding="utf-8",
+            )
+            (ui / "app.js").write_text(
+                "fetch('/api/backups/drive/upload')\n",
+                encoding="utf-8",
+            )
+            problems = audit.audit_ui(root)
+            joined = "\n".join(problems)
+            self.assertIn("bak-drive-btn", joined)
+            self.assertIn("retired plaintext backup route", joined)
+
     def test_layout_and_retry_regressions_are_detected(self) -> None:
         audit = _load_audit()
         with tempfile.TemporaryDirectory() as td:
