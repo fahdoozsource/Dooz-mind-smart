@@ -303,8 +303,12 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                         "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
                     )
                     page.wait_for_function(
-                        "() => { const c = document.querySelector('#hq-immersive .hq3d-canvas'); return !!c && !c.hidden && c.width > 0 && c.height > 0; }",
-                        timeout=5000,
+                        "() => { const root = document.querySelector('#hq-immersive'); "
+                        "const canvas = root?.querySelector('.hq3d-canvas'); "
+                        "const fallback = root?.querySelector('.hq3d-fallback'); "
+                        "return (!!canvas && !canvas.hidden && canvas.width > 0 && canvas.height > 0) "
+                        "|| (!!fallback && !fallback.hidden); }",
+                        timeout=10000,
                     )
                     scene_mode = page.evaluate(
                         "() => document.querySelector('#hq-immersive .hq3d-canvas')?.hidden ? 'fallback' : 'webgl'"
@@ -337,6 +341,53 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                             "offenders": overflow.get("offenders", []),
                         }
                     )
+
+                # Force WebGL context creation to fail in a separate page to
+                # exercise the real 2D/HTML fallback even on GPU-capable CI.
+                fallback_page = context.new_page()
+                fallback_page.set_viewport_size({"width": 390, "height": 844})
+                fallback_page.add_init_script(
+                    """() => {
+                        const original = HTMLCanvasElement.prototype.getContext;
+                        HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+                            if (["webgl", "webgl2", "experimental-webgl"].includes(String(type).toLowerCase())) {
+                                return null;
+                            }
+                            return original.call(this, type, ...args);
+                        };
+                    }"""
+                )
+                fallback_response = fallback_page.goto(
+                    base_url.rstrip("/") + "/hq", wait_until="load", timeout=20000
+                )
+                if fallback_response is None or fallback_response.status != 200:
+                    raise RuntimeError("authenticated HQ fallback page failed to load")
+                fallback_page.wait_for_function(
+                    "() => { const root = document.querySelector('#hq-immersive'); "
+                    "const canvas = root?.querySelector('.hq3d-canvas'); "
+                    "const fallback = root?.querySelector('.hq3d-fallback'); "
+                    "const loading = root?.querySelector('.hq3d-loading'); "
+                    "return !!root && !!canvas && !!fallback && !!loading "
+                    "&& canvas.hidden && !fallback.hidden && loading.hidden; }",
+                    timeout=15000,
+                )
+                fallback_shot = out / "zimil-hq-owner-fallback-390w.png"
+                fallback_page.screenshot(path=str(fallback_shot), full_page=True)
+                fallback_overflow = fallback_page.evaluate(OVERFLOW_JS)
+                results.append(
+                    {
+                        "route": "/hq-owner-fallback",
+                        "width": 390,
+                        "screenshot": str(fallback_shot),
+                        "backend": "playwright",
+                        "scene_mode": "fallback",
+                        "scene_message": fallback_page.locator(".hq3d-loading").text_content() or "",
+                        "innerWidth": fallback_overflow.get("innerWidth"),
+                        "scrollWidth": fallback_overflow.get("scrollWidth"),
+                        "offenders": fallback_overflow.get("offenders", []),
+                    }
+                )
+                fallback_page.close()
         finally:
             browser.close()
     return results
