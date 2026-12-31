@@ -4,6 +4,7 @@
 var root=document.getElementById("hq-immersive");if(!root)return;
 var stage=root.querySelector(".hq3d-stage"),canvas=root.querySelector(".hq3d-canvas"),fallback=root.querySelector(".hq3d-fallback"),loading=root.querySelector(".hq3d-loading"),detail=root.querySelector(".hq3d-detail");
 var THREE=null,renderer=null,scene=null,camera=null,raf=0,disposed=false,zoom=15,azimuth=.72,elevation=.78,drag=null,agents=[],deskCount=0,raycaster,mouse,selected=null,last=0;
+var resizeObserver=null,staffObserver=null,visibilityHandler=null,pagehideHandler=null,wheelHandler=null,pointerCancelHandler=null,zoomInButton=null,zoomOutButton=null,resetButton=null;
 var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function staffData(){return Array.prototype.slice.call(document.querySelectorAll("#staff .emp")).map(function(n){return{name:(n.querySelector("b")||n).textContent.trim(),meta:(n.querySelector(".mut")||{}).textContent||""};}).filter(function(x){return x.name;}).slice(0,18);}
 function showDetail(p){selected=p;detail.hidden=false;detail.textContent="";var b=document.createElement("strong"),s=document.createElement("span");b.textContent=p.name;s.textContent=p.meta||"لا توجد تفاصيل إضافية متاحة في بطاقة الموظف الحالية.";detail.appendChild(b);detail.appendChild(s);}
@@ -56,6 +57,7 @@ agents.forEach(function(g){scene.remove(g);g.traverse(function(o){if(o.geometry)
 var people=staffData();if(!people.length)people=[{name:"فريق زميل",meta:"بانتظار بيانات الموظفين"}];
 people.forEach(function(p,i){var coords=[[-6.4,-3.5],[3.2,-3.5],[-6.2,3.4],[3.4,3.5]][i%4],row=Math.floor(i/4),x=coords[0]+(i%2)*1.5,z=coords[1]+row*.85;if(i>=deskCount)makeDesk(x,z,i);makePerson(p,i,x,z+.72);});
 deskCount=Math.max(deskCount,people.length);
+if(reduced&&renderer&&camera)renderer.render(scene,camera);
 }
 function addLights(){scene.add(new THREE.HemisphereLight(0xb9e8ff,0x0a1325,2.1));var key=new THREE.DirectionalLight(0xc5eaff,3.2);key.position.set(-7,12,8);key.castShadow=true;key.shadow.mapSize.set(1024,1024);scene.add(key);var rim=new THREE.PointLight(0x27c9f0,42,24);rim.position.set(0,5,-4);scene.add(rim);var violet=new THREE.PointLight(0x966bff,32,18);violet.position.set(7,4,5);scene.add(violet);}
 function build(){
@@ -73,22 +75,55 @@ populatePeople();
 var rail=mat(0x21445b,.38,.55);for(var i=0;i<4;i++){var x=-8.7+i*5.8;box(scene,.06,.9,.06,rail,x,.42,-7.55);box(scene,5.5,.05,.06,rail,x+2.7,.82,-7.55);}
 updateCamera();resize();fallback.hidden=true;canvas.hidden=false;loading.hidden=true;
 }
-function updateCamera(){var target=new THREE.Vector3(0,1,0);camera.position.set(target.x+zoom*Math.sin(azimuth)*Math.cos(elevation),target.y+zoom*Math.sin(elevation),target.z+zoom*Math.cos(azimuth)*Math.cos(elevation));camera.lookAt(target);}
-function resize(){if(!renderer||!stage)return;var w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
-function tick(t){if(disposed||!renderer)return;raf=requestAnimationFrame(tick);if(document.hidden)return;if(reduced&&t-last<500)return;last=t;agents.forEach(function(g){var p=g.userData.phase+t*.001,style=g.userData.style;g.userData.arms[0].rotation.x=Math.sin(p*(style===1?1.1:1.45))*(style===2?.12:.25)-.18;g.userData.arms[1].rotation.x=Math.cos(p*(style===3?1.1:1.35))*(style===2?.1:.23)-.2;g.userData.arms[0].rotation.z=-.08+Math.sin(p*.7)*.045;g.userData.arms[1].rotation.z=.08+Math.cos(p*.8)*.045;g.userData.forearms[0].rotation.x=-.25+Math.sin(p*1.8)*.18;g.userData.forearms[1].rotation.x=-.25+Math.cos(p*1.7)*.18;g.userData.legs[0].rotation.x=Math.sin(p*.75)*.025;g.userData.legs[1].rotation.x=-Math.sin(p*.75)*.025;g.userData.knees[0].rotation.x=Math.max(0,Math.sin(p*.75))*.035;g.userData.knees[1].rotation.x=Math.max(0,-Math.sin(p*.75))*.035;});scene.children.forEach(function(o){if(o.geometry&&o.geometry.type==="IcosahedronGeometry")o.rotation.y=t*.00018;});renderer.render(scene,camera);}
+function updateCamera(){var target=new THREE.Vector3(0,1,0);camera.position.set(target.x+zoom*Math.sin(azimuth)*Math.cos(elevation),target.y+zoom*Math.sin(elevation),target.z+zoom*Math.cos(azimuth)*Math.cos(elevation));camera.lookAt(target);if(reduced&&renderer)renderer.render(scene,camera);}
+function resize(){if(!renderer||!stage)return;var w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(reduced)renderer.render(scene,camera);}
+function tick(t){if(disposed||!renderer)return;if(document.hidden){raf=0;return;}if(reduced){renderer.render(scene,camera);raf=0;return;}raf=requestAnimationFrame(t);last=t;agents.forEach(function(g){var p=g.userData.phase+t*.001,style=g.userData.style;g.userData.arms[0].rotation.x=Math.sin(p*(style===1?1.1:1.45))*(style===2?.12:.25)-.18;g.userData.arms[1].rotation.x=Math.cos(p*(style===3?1.1:1.35))*(style===2?.1:.23)-.2;g.userData.arms[0].rotation.z=-.08+Math.sin(p*.7)*.045;g.userData.arms[1].rotation.z=.08+Math.cos(p*.8)*.045;g.userData.forearms[0].rotation.x=-.25+Math.sin(p*1.8)*.18;g.userData.forearms[1].rotation.x=-.25+Math.cos(p*1.7)*.18;g.userData.legs[0].rotation.x=Math.sin(p*.75)*.025;g.userData.legs[1].rotation.x=-Math.sin(p*.75)*.025;g.userData.knees[0].rotation.x=Math.max(0,Math.sin(p*.75))*.035;g.userData.knees[1].rotation.x=Math.max(0,-Math.sin(p*.75))*.035;});scene.children.forEach(function(o){if(o.geometry&&o.geometry.type==="IcosahedronGeometry")o.rotation.y=t*.00018;});renderer.render(scene,camera);}
 function pick(ev){var r=canvas.getBoundingClientRect();mouse.x=((ev.clientX-r.left)/r.width)*2-1;mouse.y=-((ev.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(mouse,camera);var hits=raycaster.intersectObjects(agents,true);for(var i=0;i<hits.length;i++){var a=hits[i].object;while(a&&!a.userData.agent)a=a.parent;if(a&&a.userData.agent){showDetail(a.userData.agent.userData.person);return;}}}
 function down(e){drag={x:e.clientX,y:e.clientY,az:azimuth,el:elevation};canvas.setPointerCapture(e.pointerId);}
 function move(e){if(!drag)return;azimuth=drag.az-(e.clientX-drag.x)*.006;elevation=Math.max(.25,Math.min(1.25,drag.el+(e.clientY-drag.y)*.004));updateCamera();}
 function up(e){if(!drag)return;var moved=Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y);drag=null;if(moved<7)pick(e);}
-canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);canvas.addEventListener("pointercancel",function(){drag=null;});
-canvas.addEventListener("wheel",function(e){e.preventDefault();zoom=Math.max(9,Math.min(24,zoom+e.deltaY*.012));updateCamera();},{passive:false});
-root.querySelector("[data-hq3d-zoom-in]").addEventListener("click",function(){zoom=Math.max(9,zoom-1.4);updateCamera();});
-root.querySelector("[data-hq3d-zoom-out]").addEventListener("click",function(){zoom=Math.min(24,zoom+1.4);updateCamera();});
-root.querySelector("[data-hq3d-reset]").addEventListener("click",function(){zoom=15;azimuth=.72;elevation=.78;updateCamera();});
-if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);else window.addEventListener("resize",resize);
-document.addEventListener("visibilitychange",function(){if(!document.hidden&&renderer)resize();});
-function cleanup(){disposed=true;if(raf)cancelAnimationFrame(raf);if(renderer)renderer.dispose();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);}
-window.addEventListener("pagehide",function(ev){if(!ev.persisted)cleanup();},{once:true});
-import("/three.module.min.js").then(function(mod){if(disposed)return;THREE=mod;build();raf=requestAnimationFrame(tick);}).catch(function(err){root.dataset.hq3dFallbackReason=String(err&&err.message||err||"unknown").slice(0,180);fallbackMode("تعذّر تحميل محرك 3D. لوحة المقر وبطاقات الموظفين تظل متاحة بالكامل.");});
-var staff=document.getElementById("staff");if(staff&&window.MutationObserver)new MutationObserver(function(){if(!scene)return;populatePeople();}).observe(staff,{childList:true,subtree:true});
+function cancelPointer(){drag=null;}
+function onWheel(e){e.preventDefault();zoom=Math.max(9,Math.min(24,zoom+e.deltaY*.012));updateCamera();}
+function onZoomIn(){zoom=Math.max(9,zoom-1.4);updateCamera();}
+function onZoomOut(){zoom=Math.min(24,zoom+1.4);updateCamera();}
+function onReset(){zoom=15;azimuth=.72;elevation=.78;updateCamera();}
+canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);
+pointerCancelHandler=cancelPointer;canvas.addEventListener("pointercancel",pointerCancelHandler);
+wheelHandler=onWheel;canvas.addEventListener("wheel",wheelHandler,{passive:false});
+zoomInButton=root.querySelector("[data-hq3d-zoom-in]");zoomOutButton=root.querySelector("[data-hq3d-zoom-out]");resetButton=root.querySelector("[data-hq3d-reset]");
+if(zoomInButton)zoomInButton.addEventListener("click",onZoomIn);
+if(zoomOutButton)zoomOutButton.addEventListener("click",onZoomOut);
+if(resetButton)resetButton.addEventListener("click",onReset);
+if(window.ResizeObserver){resizeObserver=new ResizeObserver(resize);resizeObserver.observe(stage);}else window.addEventListener("resize",resize);
+visibilityHandler=function(){if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;return;}if(renderer&&!disposed){resize();if(!reduced&&!raf)raf=requestAnimationFrame(tick);}};
+document.addEventListener("visibilitychange",visibilityHandler);
+function cleanup(){
+ if(disposed)return;disposed=true;
+ if(raf)cancelAnimationFrame(raf);raf=0;
+ if(resizeObserver)resizeObserver.disconnect();
+ if(staffObserver)staffObserver.disconnect();
+ if(visibilityHandler)document.removeEventListener("visibilitychange",visibilityHandler);
+ if(pagehideHandler)window.removeEventListener("pagehide",pagehideHandler);
+ canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);
+ canvas.removeEventListener("pointerup",up);
+ if(pointerCancelHandler)canvas.removeEventListener("pointercancel",pointerCancelHandler);
+ if(wheelHandler)canvas.removeEventListener("wheel",wheelHandler);
+ if(zoomInButton)zoomInButton.removeEventListener("click",onZoomIn);
+ if(zoomOutButton)zoomOutButton.removeEventListener("click",onZoomOut);
+ if(resetButton)resetButton.removeEventListener("click",onReset);
+ window.removeEventListener("resize",resize);
+ if(scene)scene.traverse(function(o){
+  if(o.geometry)o.geometry.dispose();
+  if(o.material){var list=Array.isArray(o.material)?o.material:[o.material];list.forEach(function(m){
+   Object.keys(m).forEach(function(k){var value=m[k];if(value&&value.isTexture)value.dispose();});
+   m.dispose();
+  });}
+ });
+ if(renderer){renderer.dispose();if(renderer.forceContextLoss)renderer.forceContextLoss();renderer=null;}
+ scene=null;camera=null;agents=[];selected=null;
+}
+pagehideHandler=function(ev){if(!ev.persisted)cleanup();};
+window.addEventListener("pagehide",pagehideHandler);
+import("/three.module.min.js").then(function(mod){if(disposed)return;THREE=mod;build();raf=requestAnimationFrame(tick);}).catch(function(err){cleanup();root.dataset.hq3dFallbackReason=String(err&&err.message||err||"unknown").slice(0,180);fallbackMode("تعذّر تحميل محرك 3D. لوحة المقر وبطاقات الموظفين تظل متاحة بالكامل.");});
+var staff=document.getElementById("staff");if(staff&&window.MutationObserver){staffObserver=new MutationObserver(function(){if(!scene)return;populatePeople();});staffObserver.observe(staff,{childList:true,subtree:true});}
 })();
