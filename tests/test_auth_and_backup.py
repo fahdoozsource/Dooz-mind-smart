@@ -513,6 +513,26 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             conn.commit()
         self.assertFalse(self.auth.verify_email_code("codes@example.com", code2, "register"))
 
+    def test_owner_password_cannot_be_reset_by_email_code(self) -> None:
+        import sqlite3 as _sqlite3
+
+        owner = self.auth.setup_owner("owner", "owner-secret-1")
+        with _sqlite3.connect(str(self.db_path)) as conn:
+            conn.execute(
+                "UPDATE auth_users SET email = ?, email_verified = 1 WHERE id = ?",
+                ("owner-recovery@example.com", owner["id"]),
+            )
+            conn.commit()
+
+        code = self.auth.issue_email_code("owner-recovery@example.com", "reset")
+        self.assertFalse(
+            self.auth.reset_user_password_by_code(
+                "owner-recovery@example.com", code, "attacker-new-pass-1"
+            )
+        )
+        self.assertIsNotNone(self.auth.authenticate("owner", "owner-secret-1"))
+        self.assertIsNone(self.auth.authenticate("owner", "attacker-new-pass-1"))
+
     def test_password_reset_by_email_code(self) -> None:
         self.auth.create_self_user("resetme@example.com", "old-pass-99")
         # Password reset is only available to verified email accounts. Verify
