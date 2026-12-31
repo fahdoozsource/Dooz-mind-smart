@@ -38,6 +38,13 @@ class TestInterimVoice65(unittest.TestCase):
         self.assertIn("partial = partial[:1200]", route)
         self.assertIn("_prime56(partial)", route)
 
+    def test_visual_assets_are_whitelisted_by_the_static_server(self):
+        source = (ROOT / "web_app.py").read_text(encoding="utf-8")
+        for asset in ("zimil-design-v4.css", "zimil-aurora-v3.css",
+                      "zimil-aurora-pages-v3.css", "hq-immersive.css",
+                      "hq-immersive.js", "three.module.min.js"):
+            self.assertIn(asset, source)
+
     def test_browser_and_android_send_interim_only_to_primer(self):
         app = (ROOT / "ui/app.js").read_text(encoding="utf-8")
         overlay = (ROOT / "android/ZimilLiveOverlay.template.java").read_text(encoding="utf-8")
