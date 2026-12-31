@@ -12,7 +12,6 @@ itself are swallowed, and runs are throttled to at most one per
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import time
 
@@ -83,34 +82,14 @@ def start_network_watcher(interval: float = 60.0) -> None:
 
 
 def start_maintenance_watcher(interval: float = 3600.0) -> None:
-    """Record 61 (owner suggestions 2+5): every 12 hours — run the
-    weekly Drive restore test when due and alert once a day if the
-    newest project backup on Drive goes stale (>7 days / failed /
-    never). Quiet and best-effort by design."""
-    import time as _time61
+    """Keep legacy full-project Drive automation disabled.
 
-    def _maint() -> None:
-        _time61.sleep(120)
-        while True:
-            try:
-                from zimil.ops.backup import (
-                    check_drive_backup_staleness,
-                    maybe_nightly_project_backup,
-                    maybe_weekly_restore_test,
-                )
-
-                # Full-project Drive backup/restore automation is opt-in only.
-                # Keep it disabled until the owner explicitly enables the encrypted
-                # backup workflow after reviewing its recovery key and restore test.
-                if os.environ.get("DOOZ_ENABLE_PROJECT_BACKUP", "").strip() == "1":
-                    maybe_weekly_restore_test()
-                    check_drive_backup_staleness()
-                    maybe_nightly_project_backup()
-            except Exception as exc:
-                _LOG.error(
-                    "Maintenance watcher iteration failed (%s)",
-                    type(exc).__name__,
-                )
-            _time61.sleep(max(3600.0, float(interval)))
-
-    threading.Thread(target=_maint, daemon=True, name="zimil-maint-61").start()
+    The previous path creates an unencrypted source archive and is not
+    suitable for the owner's recovery requirements. This compatibility
+    entry point intentionally starts no background task; it can be
+    replaced only by the separately reviewed encrypted implementation.
+    """
+    _LOG.info(
+        "Full-project Drive automation is disabled pending encrypted backup implementation and owner approval."
+    )
+    return None
