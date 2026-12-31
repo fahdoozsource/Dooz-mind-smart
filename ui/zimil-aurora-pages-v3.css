@@ -111,3 +111,52 @@ body:has(.back) .back{display:inline-flex;align-items:center;gap:8px;padding:10p
  .arena-clean #chat-box .msg-row.user .msg-bubble{padding:10px 12px;border-radius:16px 16px 5px 16px}
  .arena-clean #chat-box .msg-bubble p{line-height:1.76}
 }
+
+
+/* Hub organization: tool families stay discoverable without one endless stack. */
+.hub-tool-group {
+  margin: 12px 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border, #214866);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(24, 62, 92, .42), rgba(10, 25, 40, .72));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+}
+.hub-tool-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--text, #edf7fc);
+  font-weight: 800;
+  font-size: .95rem;
+}
+.hub-tool-group > summary::-webkit-details-marker { display: none; }
+.hub-tool-group > summary::after {
+  content: "⌄";
+  flex: 0 0 auto;
+  color: var(--accent-2, #2e7cd6);
+  font-size: 1.2rem;
+  transition: transform .18s ease;
+}
+.hub-tool-group[open] > summary::after { transform: rotate(180deg); }
+.hub-tool-group > summary span {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid rgba(75, 158, 221, .32);
+  border-radius: 999px;
+  color: var(--muted, #9ac3d8);
+  background: rgba(20, 73, 115, .25);
+  font-size: .68rem;
+  font-weight: 650;
+}
+.hub-tool-group > .card { margin-top: 10px; }
+@media (max-width: 420px) {
+  .hub-tool-group { padding: 8px; border-radius: 13px; }
+  .hub-tool-group > summary { font-size: .86rem; min-height: 36px; }
+  .hub-tool-group > summary span { font-size: .62rem; padding: 2px 6px; }
+}
