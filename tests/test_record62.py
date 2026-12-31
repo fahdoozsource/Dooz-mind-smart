@@ -103,6 +103,13 @@ class TestRecord62SmartNightlyBackup(unittest.TestCase):
         self.assertIn("allowed_external/", dockerignore)
         self.assertIn("data/", dockerignore)
 
+    def test_termux_cli_exposes_encrypted_backup_and_does_not_launch_legacy_upload(self):
+        script = _read("scripts/dooz.sh")
+        self.assertIn("backup-encrypted", script)
+        self.assertIn("encrypted_project_backup.py", script)
+        self.assertNotIn("nohup python3 scripts/drive_backup.py --quiet", script)
+        self.assertIn("Legacy plaintext full-project backup is retired", script)
+
     def test_memory_backup_refuses_plaintext_rclone_remote(self):
         script = _read("scripts/daily_backup_rclone.sh")
         self.assertIn("umask 077", script)
