@@ -1673,50 +1673,19 @@ def handle_unified_command(
 
     mode_phrase = detect_owner_mode_phrase(s)
     if mode_phrase == "reset":
-        if channel == "telegram" and not is_owner:
+        if not is_owner:
             return {
                 "command": "owner_reset",
                 "channel": channel,
-                "reply": "إعادة تعيين وضع المالك من تيليجرام متاحة لرقم شات المالك فقط.",
-            }
-        if channel == "telegram" and is_owner:
-            from zimil.ops.auth import AuthStore
-
-            _store = AuthStore(db_path)
-            _orow = _store.get_owner()
-            _oid = str(_orow["id"]) if _orow else "owner"
-            try:
-                from zimil.voice.owner_biometrics import FaceProfileStore
-
-                _faces = FaceProfileStore(db_path)
-                _enrolled = _faces.has_face(_oid)
-            except Exception:
-                _faces, _enrolled = None, False
-            if _enrolled and _faces is not None:
-                _chal = _faces.create_challenge(_oid, "owner_reset", channel="telegram", chat_id=str(user_id))
-                return {
-                    "command": "owner_reset",
-                    "channel": channel,
-                    "action": "camera_required",
-                    "reply": (
-                        "♻️ إعادة تعيين وضع المالك: الكاميرا والصوت الأول (بيفتحوا لوحدهم في الويب)، وبعدين كود الإيميل، وبعدين تنفيذ الريست.\n"
-                        f"كود التأكيد (3 دقائق): {_chal['token']}\n"
-                        "افتح ZiMiL ← «وضع المالك» ← الصق الكود في «نسيت كل حاجة؟ إعادة تعيين حساب المالك» ← أكّد بالكاميرا والصوت ثم بكود الإيميل.\n"
-                        "(الكود سري — امسح الرسالة بعد الاستخدام.)"
-                    ),
-                }
-            return {
-                "command": "owner_reset",
-                "channel": channel,
-                "reply": "♻️ لإعادة تعيين حساب المالك اكتب: /ownerreset confirm",
+                "reply": "إعادة تعيين وضع المالك متاحة للمالك فقط.",
             }
         return {
             "command": "owner_reset",
             "channel": channel,
-            "action": "open_owner_reset",
             "reply": (
-                "♻️ تمام يا المالك — إعادة تعيين وضع المالك ورا بعض: الكاميرا والصوت الأول (بيفتحوا لوحدهم)، "
-                "وبعدين كود الإيميل (لو محفوظ)، وبعدين التنفيذ. افتح خانة إعادة التعيين تحت."
+                "🔒 إعادة تعيين وضع المالك تتم من Termux فقط بعد إيقاف السيرفر: dooz stop ثم dooz owner mode. "
+                "ولو عايز تغيّر كلمة مرور دخول المالك استخدم dooz owner password. "
+                "ولإعادة ضبط الاثنين معاً استخدم dooz owner reset. حساب المالك وبياناتك ستظل محفوظة."
             ),
         }
     if mode_phrase == "off":
