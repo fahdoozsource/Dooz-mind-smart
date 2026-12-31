@@ -94,17 +94,22 @@ class TestRecord62SmartNightlyBackup(unittest.TestCase):
     def test_drive_script_flag(self):
         self.assertIn("--if-changed", _read("scripts/drive_backup.py"))
 
-    def test_full_project_backup_is_disabled_without_owner_opt_in(self):
+    def test_legacy_unencrypted_full_project_backup_cannot_be_reenabled(self):
         import importlib.util
 
-        spec = importlib.util.spec_from_file_location("db62_optin", ROOT / "scripts/drive_backup.py")
+        spec = importlib.util.spec_from_file_location("db62_retired", ROOT / "scripts/drive_backup.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        with mock.patch.dict(os.environ, {"DOOZ_ENABLE_PROJECT_BACKUP": ""}):
-            self.assertEqual(module.main(["--quiet"]), 2)
+        for flag in ("", "1", "true"):
+            with mock.patch.dict(os.environ, {"DOOZ_ENABLE_PROJECT_BACKUP": flag}):
+                self.assertEqual(module.main(["--quiet"]), 2)
         watcher = _read("zimil/ops/selfcheck_triggers.py")
-        self.assertIn('DOOZ_ENABLE_PROJECT_BACKUP', watcher)
-        self.assertIn('== "1"', watcher)
+        self.assertNotIn("DOOZ_ENABLE_PROJECT_BACKUP", watcher)
+        self.assertIn("starts no background task", watcher)
+        web = _read("web_app.py")
+        route = web.split('if path == "/api/backups/drive-project-now":', 1)[1].split('if path == ', 1)[0]
+        self.assertIn("disabled", route)
+        self.assertIn("423", route)
 
 
 class TestRecord62SelfcheckDiagnostics(unittest.TestCase):
