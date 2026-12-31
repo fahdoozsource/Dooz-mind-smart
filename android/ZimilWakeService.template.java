@@ -1,6 +1,6 @@
 // TEMPLATE (Record 32g, Java edition) — ZiMiL Wake Service «النداء الصوتي».
 // Hands-free voice wake: a microphone foreground service that listens for
-// the owner calling ZiMiL by voice («بقولك يا زميل» / «بقول لك يا زميل») —
+// the owner calling ZiMiL by voice («بقولك يازميل» فقط) —
 // without touching anything. Every transcript goes to the local server
 // (POST /api/wake/check), which is the single source of truth: casual
 // friend-talk («إنت فين يا زميلي») stays completely silent. On a real wake:
@@ -74,7 +74,7 @@ public class ZimilWakeService extends Service {
     }
 
     /** Record 51 (owner): NO-BUTTON autostart — the secret-word wake
-     *  («بقولك يا زميل») begins listening by itself whenever
+     *  («بقولك يازميل») begins listening by itself whenever
      *  the app opens, the device boots, or the bubble runs, as long as
      *  the microphone permission is granted. Android 12+ may refuse a
      *  background microphone foreground-service start; that attempt is
