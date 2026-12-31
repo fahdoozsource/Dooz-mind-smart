@@ -97,7 +97,12 @@ def _wake_remainder(norm_text: str) -> tuple[str, str] | None:
     inside it), at the START of the utterance only, whole words
     («يا زميلي» never matches)."""
     for phrase in WAKE_PHRASES_ORDERED:
-        if _wake_at_start(norm_text, phrase):
+        if phrase == "بقولك يازميل":
+            matched = re.match(r"^بقولك\\s*يا\\s*زميل(?=\\s|$)", norm_text)
+            if matched:
+                rest = norm_text[matched.end():].strip(" ،.:-—")
+                return phrase, rest
+        elif _wake_at_start(norm_text, phrase):
             rest = norm_text[len(phrase):].strip(" ،.:-—")
             return phrase, rest
     return None
