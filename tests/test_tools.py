@@ -87,6 +87,11 @@ def handler(args, ctx):
         self.assertFalse(blocked["ok"])
         self.assertIn("CLI", blocked["error"])
 
+        cli_read_only = ToolContext(source="cli", allow_write=False, user_role="owner")
+        no_write = self.registry.execute("terminal_exec", {"command": "echo safe"}, cli_read_only)
+        self.assertFalse(no_write["ok"])
+        self.assertIn("صلاحية كتابة", no_write["error"])
+
         cli_ctx = ToolContext(source="cli", allow_write=True, user_role="owner")
         with mock.patch("builtins.input", return_value="n"):
             cancelled = self.registry.execute("terminal_exec", {"command": "echo safe"}, cli_ctx)
