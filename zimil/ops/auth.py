@@ -81,19 +81,28 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    """Verify a password against a stored PBKDF2 hash using constant-time comparison."""
+    """Verify a bounded PBKDF2 hash; reject malformed or attacker-sized parameters."""
     try:
         scheme, rounds_s, salt_b64, dk_b64 = (stored_hash or "").split("$", 3)
         if scheme != "pbkdf2_sha256":
             return False
         rounds = int(rounds_s)
-        salt = base64.b64decode(salt_b64.encode("ascii"))
-        expected = base64.b64decode(dk_b64.encode("ascii"))
+        # Current hashes use 200k rounds. Keep a generous migration range while
+        # preventing corrupted DB values from causing unbounded CPU work.
+        if not 100_000 <= rounds <= 2_000_000:
+            return False
+        salt = base64.b64decode(salt_b64.encode("ascii"), validate=True)
+        expected = base64.b64decode(dk_b64.encode("ascii"), validate=True)
+        if len(salt) != 16 or len(expected) != hashlib.sha256().digest_size:
+            return False
     except Exception as exc:
         import logging
         logging.getLogger(__name__).debug("verify_password: malformed stored hash (%s)", type(exc).__name__)
         return False
-    actual = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"), salt, rounds)
+    try:
+        actual = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"), salt, rounds)
+    except (TypeError, ValueError, OverflowError):
+        return False
     return hmac.compare_digest(actual, expected)
 
 
