@@ -1010,6 +1010,9 @@ public class ZimilLiveOverlay extends Service {
                     }
                 };
                 projection.registerCallback(projectionCallback, main);
+                if (projection == null) {
+                    throw new IllegalStateException("Screen projection stopped before capture started.");
+                }
                 screenSession.incrementAndGet();
                 screenSharing = true;
                 final int w = 720;
