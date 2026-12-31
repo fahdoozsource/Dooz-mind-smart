@@ -114,6 +114,13 @@ class TestAuthAndBackup(unittest.TestCase):
         self.assertEqual(self.memory.stats()["candidates"], 1)
         self.assertEqual(self.memory.stats()["verified"], 0)
 
+    def test_legacy_plaintext_drive_upload_is_disabled_by_default(self) -> None:
+        with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": ""}):
+            with mock.patch("zimil.ops.backup._drive_get_access_token") as token:
+                with self.assertRaisesRegex(RuntimeError, "غير المشفرة"):
+                    backup.drive_upload_backup(self.memory)
+                token.assert_not_called()
+
     def test_google_drive_backup_mocked(self) -> None:
         self.memory.save_lesson("github", "درس سحابي", "سبب", "حل", status="verified")
         env = {
@@ -121,6 +128,7 @@ class TestAuthAndBackup(unittest.TestCase):
             "GOOGLE_DRIVE_CLIENT_SECRET": "csec",
             "GOOGLE_DRIVE_REFRESH_TOKEN": "rtok",
             "GOOGLE_DRIVE_FOLDER_ID": "folder123",
+            "DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": "1",
         }
         with mock.patch.dict("os.environ", env, clear=False):
             self.assertTrue(backup.drive_status()["configured"])
