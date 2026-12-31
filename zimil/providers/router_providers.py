@@ -541,6 +541,45 @@ def synthesize_tts_gemini(
     )
 
 
+def _tts_audio_from_generate_content(data: dict[str, Any]) -> bytes | None:
+    """Record 65: WAV bytes from a generateContent response (candidates)."""
+    candidates = data.get("candidates") or []
+    parts = (((candidates[0].get("content") or {}).get("parts")) if candidates else None) or []
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        inline = part.get("inlineData") or part.get("inline_data")
+        if inline and inline.get("data"):
+            try:
+                return base64.b64decode(inline["data"])
+            except Exception:
+                return None
+    return None
+
+
+def _tts_audio_from_interactions(data: dict[str, Any]) -> bytes | None:
+    """Record 65: WAV bytes from an Interactions API response.
+
+    Official docs: raw REST audio lives in steps[].content[].data
+    (the SDK exposes the same bytes as interaction.output_audio)."""
+    out = data.get("output_audio") or data.get("outputAudio") or {}
+    if isinstance(out, dict) and out.get("data"):
+        try:
+            return base64.b64decode(out["data"])
+        except Exception:
+            pass
+    for step in data.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        for item in step.get("content") or []:
+            if isinstance(item, dict) and item.get("data"):
+                try:
+                    return base64.b64decode(item["data"])
+                except Exception:
+                    return None
+    return None
+
+
 def _synthesize_tts_gemini_with_key(
     api_key: str,
     text: str,
@@ -549,7 +588,16 @@ def _synthesize_tts_gemini_with_key(
     style_key: str = "zimil_voice",
     timeout: int = 30,
 ) -> tuple[bytes, str, dict[str, str]]:
-    """Synthesize modern neural Arabic speech via Gemini 3.8 TTS REST API (returns WAV bytes)."""
+    """Record 65: Gemini 3.8 TTS over the documented v1beta shapes.
+
+    The pre-R65 payload sent speechConfig.voiceConfig.voice — a shape
+    Google does not document for these models — so every request was
+    rejected and the UI silently fell back to the browser's robotic
+    built-in voice (owner report: 'old-model voice'). Now the
+    documented generateContent shape (flat voiceName + languageCode)
+    is tried first, then the Interactions API (speech_config:
+    [{voice}] with speech_metadata annotations). Unary responses from
+    both paths are complete WAV files."""
     if not api_key:
         raise RuntimeError("مفتاح GEMINI_API_KEY غير مضبوط؛ سيتم استخدام صوت المتصفح الاحتياطي.")
 
@@ -563,7 +611,11 @@ def _synthesize_tts_gemini_with_key(
     use_voice = voice if voice in valid_voices else config.DEFAULT_TTS_VOICES[0]["id"]
     style_prompt = config.DEFAULT_TTS_STYLES.get(style_key, config.DEFAULT_TTS_STYLES["zimil_voice"])
 
-    payload = {
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+    meta = {"model": use_model, "voice": use_voice, "style": style_key}
+    errors: list[str] = []
+
+    payload_gc = {
         "contents": [
             {
                 "role": "user",
@@ -577,35 +629,59 @@ def _synthesize_tts_gemini_with_key(
         ],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "voice": use_voice,
-                }
-            },
+            "speechConfig": {"voiceName": use_voice, "languageCode": "ar-EG"},
         },
     }
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{use_model}:generateContent"
-    data = _http_post_json(
-        url,
-        payload,
-        {"Content-Type": "application/json", "x-goog-api-key": api_key},
-        timeout=timeout,
-    )
-    candidates = data.get("candidates") or []
-    parts = (((candidates[0].get("content") or {}).get("parts")) if candidates else None) or []
-    inline = None
-    for part in parts:
-        if isinstance(part, dict):
-            inline = part.get("inlineData") or part.get("inline_data")
-            if inline and inline.get("data"):
-                break
-    if not inline or not inline.get("data"):
-        raise RuntimeError("لم يُرجع مزود الصوت ملفاً صوتياً.")
+    try:
+        data = _http_post_json(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{use_model}:generateContent",
+            payload_gc,
+            headers,
+            timeout=timeout,
+        )
+        audio = _tts_audio_from_generate_content(data)
+        if audio:
+            return audio, "audio/wav", meta
+        errors.append("generateContent returned no audio")
+    except Exception as exc:
+        errors.append(f"generateContent: {exc}")
 
-    mime = str(inline.get("mimeType") or inline.get("mime_type") or "audio/wav")
-    audio_bytes = base64.b64decode(inline["data"])
-    return audio_bytes, mime, {"model": use_model, "voice": use_voice, "style": style_key}
+    payload_ix = {
+        "model": use_model,
+        "input": [
+            {
+                "type": "user_input",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": cleaned,
+                        "annotations": [
+                            {"type": "speech_metadata", "style": style_prompt}
+                        ],
+                    }
+                ],
+            }
+        ],
+        "response_format": {"type": "audio"},
+        "generation_config": {
+            "speech_config": [{"voice": use_voice, "language_code": "ar-EG"}]
+        },
+    }
+    try:
+        data = _http_post_json(
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            payload_ix,
+            headers,
+            timeout=timeout,
+        )
+        audio = _tts_audio_from_interactions(data)
+        if audio:
+            return audio, "audio/wav", meta
+        errors.append("interactions returned no audio")
+    except Exception as exc:
+        errors.append(f"interactions: {exc}")
 
+    raise RuntimeError("تعذر توليد الصوت العصبي: " + " | ".join(errors))
 
 def _extract_tool_call(text: str) -> dict[str, Any] | None:
     """Record 37: brace-balanced, spelling-tolerant tool-call extraction.
