@@ -3567,12 +3567,6 @@
         toast(r.ok ? 'تم إنشاء نسخة احتياطية محلية' : 'تعذر إنشاء النسخة');
         if (r.ok) loadBackups();
       };
-      el('bak-drive-btn').onclick = async () => {
-        const r = await apiFetch('/api/backups/drive/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-        const d = await r.json().catch(() => ({}));
-        toast(r.ok ? ('تم الرفع لـ Drive: ' + (d.name || '')) : (d.error || 'تعذر الرفع لـ Drive'));
-        if (r.ok) loadBackups();
-      };
       if (el('bak-drive-latest-btn')) el('bak-drive-latest-btn').onclick = async () => {
         if (window.zimilDriveLatest) { await window.zimilDriveLatest(); }
         else toast('جرّب تاني بعد تحديث الصفحة');
