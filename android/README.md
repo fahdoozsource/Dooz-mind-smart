@@ -19,6 +19,8 @@ The current APK workflow starts both `ZimilWakeService` and `ZimilLiveOverlay` f
 
 Screen sharing uses Android's MediaProjection consent flow and requires fresh system approval; selected frames are sent to the loopback server. File sharing uses the Android picker and uploads to the local ZiMiL server. If the server is configured to use an external AI provider, content subsequently sent for processing may leave the device.
 
+The live overlay sends recognized transcript text—not raw microphone audio—to `/api/command` on `127.0.0.1`. The server permits this unauthenticated native path only from loopback when `channel=live` and `voice_command=true`, and always processes it as a non-owner actor. Owner-only actions and voice-gated self-edits remain blocked on this path.
+
 ## Build
 
 Run `.github/workflows/build-apk.yml` manually or create a `v*-apk` tag. The workflow validates the templates, generates the Capacitor Android project, builds a debug APK, and optionally signs a release APK when the `ZIMIL_KEYSTORE_*` GitHub Secrets are configured. Without those signing secrets, the artifact is debug-signed and is not a Play Store release build.
