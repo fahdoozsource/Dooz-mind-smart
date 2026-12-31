@@ -153,3 +153,22 @@ body.arena-clean {
   .arena-clean .arena-live-btn { flex:0 0 auto; }
   .arena-clean .composer-inner { border-radius:17px; }
 }
+
+/* Keep the brand and header actions readable on narrow phones. */
+@media (max-width:440px) {
+  body.arena-clean header.arena-header { gap:6px; padding-inline:8px; }
+  body.arena-clean header .head-group { gap:5px; }
+  body.arena-clean header .head-group:last-child { gap:4px; }
+  body.arena-clean header .icon-btn {
+    width:32px; min-width:32px; height:32px; padding-inline:5px;
+    border-radius:10px;
+  }
+  body.arena-clean .brand-wrap { gap:5px; }
+  body.arena-clean .brand-icon { width:24px; height:24px; }
+  body.arena-clean .brand-name { max-width:72px; font-size:.8rem; }
+  body.arena-clean .mode-pill { gap:3px; font-size:.6rem; }
+}
+@media (max-width:380px) {
+  body.arena-clean .mode-pill { display:none; }
+  body.arena-clean .brand-name { max-width:64px; }
+}
