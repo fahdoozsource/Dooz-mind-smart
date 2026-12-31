@@ -173,7 +173,7 @@ jobs:
           if mp2.exists():
               s2 = mp2.read_text(encoding="utf-8")
               hook = "        try { ZimilWakeService.startFromApp(this); } catch (Exception ignored) { }"
-              hook += "\n        try { getBridge().getWebView().addJavascriptInterface(new ZimilNative(), \"ZimilNative\"); } catch (Exception ignored) { }"
+              hook += "\n        try { getBridge().getWebView().addJavascriptInterface(new ZimilNative(this), \"ZimilNative\"); } catch (Exception ignored) { }"
               if "ZimilWakeService.startFromApp" not in s2 and "super.onCreate(savedInstanceState);" in s2:
                   s2 = s2.replace("super.onCreate(savedInstanceState);",
                                   "super.onCreate(savedInstanceState);\n" + hook, 1)
