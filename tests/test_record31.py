@@ -4,48 +4,12 @@ tool lifecycle catalog. Fast sqlite/unit level only."""
 
 from __future__ import annotations
 
-import sqlite3
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-
-def _seed_auth_db(path: Path) -> None:
-    conn = sqlite3.connect(str(path))
-    conn.executescript(
-        """
-        CREATE TABLE auth_users (id TEXT PRIMARY KEY, username TEXT, email TEXT, role TEXT);
-        CREATE TABLE auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT);
-        CREATE TABLE auth_email_codes (email TEXT, code_hash TEXT);
-        CREATE TABLE auth_login_failures (key TEXT PRIMARY KEY, count INTEGER);
-        CREATE TABLE auth_bio_cooldowns (user_id TEXT);
-        CREATE TABLE owner_binding (k TEXT, v TEXT);
-        CREATE TABLE face_profiles (id INTEGER PRIMARY KEY, user_id TEXT);
-        CREATE TABLE biometric_challenges (id INTEGER PRIMARY KEY, user_id TEXT);
-        CREATE TABLE face_embedder_refs (id INTEGER PRIMARY KEY, user_id TEXT);
-        CREATE TABLE email_codes (email TEXT);
-        CREATE TABLE voice_profiles (id INTEGER PRIMARY KEY, owner_id TEXT);
-        CREATE TABLE lessons (id INTEGER PRIMARY KEY, body TEXT);
-        CREATE TABLE chats (id INTEGER PRIMARY KEY, body TEXT);
-        """
-    )
-    conn.execute(
-        "INSERT INTO auth_users VALUES ('u1','fahdooooz','owner@example.com','owner')"
-    )
-    conn.execute("INSERT INTO auth_sessions VALUES ('t1','u1')")
-    conn.execute("INSERT INTO auth_email_codes VALUES ('owner@example.com','h')")
-    conn.execute("INSERT INTO auth_login_failures VALUES ('u1', 3)")
-    conn.execute("INSERT INTO owner_binding VALUES ('device','u1')")
-    conn.execute("INSERT INTO face_profiles (user_id) VALUES ('u1')")
-    conn.execute("INSERT INTO biometric_challenges (user_id) VALUES ('u1')")
-    conn.execute("INSERT INTO voice_profiles (owner_id) VALUES ('u1')")
-    conn.execute("INSERT INTO lessons (body) VALUES ('درس مهم')")
-    conn.execute("INSERT INTO chats (body) VALUES ('محادثة مهمة')")
-    conn.commit()
-    conn.close()
 
 
 class TestOwnerResetCli(unittest.TestCase):
