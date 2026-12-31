@@ -125,9 +125,16 @@ def handler(args, ctx):
                 encoding="utf-8",
             )
             reg = ToolRegistry()
-            count = reg.load_plugins(plugin_dir)
+            with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": ""}):
+                self.assertEqual(reg.load_plugins(plugin_dir), 0)
+                self.assertIsNone(reg.get("echo_test"))
+            with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": "1"}):
+                count = reg.load_plugins(plugin_dir)
             self.assertEqual(count, 1)
-            res = reg.execute("echo_test", {"text": "مرحبا"})
+            self.assertEqual(reg.get("echo_test").audience, "owner")
+            denied = reg.execute("echo_test", {"text": "مرحبا"}, ToolContext(user_role="user"))
+            self.assertFalse(denied["ok"])
+            res = reg.execute("echo_test", {"text": "مرحبا"}, ToolContext(user_role="owner"))
             self.assertTrue(res["ok"])
             self.assertEqual(res["echo"], "مرحبا")
 
