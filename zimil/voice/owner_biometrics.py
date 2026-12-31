@@ -1,20 +1,15 @@
 """Owner face-confirmation engine (`owner_biometrics.py`) — camera-first gate.
 
-Design (the owner directive, development record 12 — December 2026):
+Design (owner biometric verification):
 - ZERO heavy/native dependencies (pure Python stdlib, runs on Termux & low-RAM phones).
 - The browser downscales the live selfie to a small grayscale vector (48x48);
-  the heavy lifting is one cosine similarity on the server — fast, no lag, no uploads
-  of full photos. Reference vectors live ONLY in the server database (never on devices).
+  reference vectors live ONLY in the server database (never on devices).
 - Liveness-lite: verification needs TWO frames taken ~0.7s apart and requires real
   motion between them, so a single static photo held to the camera fails.
-- Every sensitive switch (owner mode ON, resetting the password/passphrase,
-  wiping the owner account) first opens a short-lived challenge; the camera
-  check marks it, and only then may the operation proceed. Challenges are
-  single-use, expire in 3 minutes, and their tokens are stored hashed.
+- Biometric challenges protect owner-mode activation and enrollment. Owner password
+  and owner-mode recovery are local Termux operations, not web/Telegram actions.
 
-Honest scope note: this is a lightweight on-device matcher (like `voice_guard.py`),
-tuned to stop casual impersonation (a look-alike, a still photo, a borrowed phone).
-It is not bank-grade face recognition.
+Honest scope note: this is a lightweight matcher, not bank-grade face recognition.
 """
 
 from __future__ import annotations
@@ -41,7 +36,7 @@ MAX_FAILURES = 3
 EMAIL_CODE_TTL_SECONDS = 600
 EMAIL_CODE_COOLDOWN_SECONDS = 60
 
-VALID_ACTIONS = ("owner_on", "passphrase_set", "owner_update", "owner_reset", "voice_train")
+VALID_ACTIONS = ("owner_on", "passphrase_set", "owner_update", "voice_train")
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
