@@ -762,29 +762,9 @@ _NIGHTLY_STATE_NAME = "drive_nightly_state.json"
 
 
 def maybe_nightly_project_backup(backups_dir: Path | None = None) -> dict[str, Any]:
-    """Record 62 (owner): the before-bed nightly project backup.
-
-    Runs once a day around 03:00 local time when the server is up.
-    Smart-skip: drive_backup.main(--if-changed) hashes the project
-    and uploads ONLY when something actually changed since the last
-    upload — no duplicate copies on quiet days, and the usual
-    keep-newest-3 cleanup still applies to real uploads.
-    """
-    import time as _time62
-
-    lt = _time62.localtime()
-    if lt.tm_hour != 3:
-        return {"skipped": True, "reason_ar": "مش وقت النسخة الليلية (03:00)."}
-    state_path = (backups_dir or config.get_backups_dir()) / _NIGHTLY_STATE_NAME
-    state = _read_json_file(state_path)
-    today = _time62.strftime("%Y-%m-%d", lt)
-    if state.get("last_day") == today:
-        return {"skipped": True, "reason_ar": "النسخة الليلية اشتغلت النهاردة خلاص."}
-    _write_json_file(state_path, {"last_day": today, "at": time.time()})
-    try:
-        from scripts.drive_backup import main as _db_main62
-
-        rc = _db_main62(["--quiet", "--if-changed"])
-        return {"ran": True, "rc": rc}
-    except Exception as exc:
-        return {"ran": True, "ok": False, "error_ar": f"{type(exc).__name__}: {str(exc)[:160]}"}
+    """Legacy full-project backup is retired until the encrypted flow is approved."""
+    return {
+        "skipped": True,
+        "disabled": True,
+        "reason_ar": "النسخ الكامل القديم غير المشفر متوقف؛ النسخة المشفرة لم تُنفّذ أو تُعتمد بعد.",
+    }
