@@ -19,12 +19,12 @@ class TestAndroidBuildConfiguration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "MainActivity.java"
             path.write_text(
-                "package ai.zimil.app;\\n"
-                "public class MainActivity extends BridgeActivity {\\n"
-                "  public void onCreate(Bundle savedInstanceState) {\\n"
-                "    super.onCreate(savedInstanceState);\\n"
-                "  }\\n"
-                "}\\n",
+                "package ai.zimil.app;\n"
+                "public class MainActivity extends BridgeActivity {\n"
+                "  public void onCreate(Bundle savedInstanceState) {\n"
+                "    super.onCreate(savedInstanceState);\n"
+                "  }\n"
+                "}\n",
                 encoding="utf-8",
             )
             self.assertTrue(patch_main_activity(path))
@@ -39,12 +39,12 @@ class TestAndroidBuildConfiguration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "MainActivity.java"
             path.write_text(
-                "public class MainActivity extends BridgeActivity {\\n"
-                "  public void onCreate(Bundle savedInstanceState) { super.onCreate(savedInstanceState); }\\n"
-                "  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {\\n"
-                "    super.onRequestPermissionsResult(requestCode, permissions, grantResults);\\n"
-                "  }\\n"
-                "}\\n",
+                "public class MainActivity extends BridgeActivity {\n"
+                "  public void onCreate(Bundle savedInstanceState) { super.onCreate(savedInstanceState); }\n"
+                "  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {\n"
+                "    super.onRequestPermissionsResult(requestCode, permissions, grantResults);\n"
+                "  }\n"
+                "}\n",
                 encoding="utf-8",
             )
             self.assertTrue(patch_main_activity(path))
