@@ -9,8 +9,9 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Record 51: self-starting secret-word wake after reboot/update/unlock -->
+    <!-- Record 51: wake listening starts after the user opens the app and grants microphone permission. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <queries>
@@ -57,10 +58,9 @@
         <service
             android:name=".ZimilLiveOverlay"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|mediaProjection" />
 
-        <!-- Record 51: secret-word wake service — listens by itself
-             («بقولك يازميل» فقط), no toggle, locked screen OK -->
+        <!-- Record 51: on-device wake listener; works while locked after foreground start. -->
         <service
             android:name=".ZimilWakeService"
             android:exported="false"
