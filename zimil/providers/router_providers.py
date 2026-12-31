@@ -42,6 +42,8 @@ _PROVIDER_ENV_BASES = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
+    # Record 53 (owner): Nvidia NIM key pool (NVIDIA_API_KEY, _2, _3…).
+    "nvidia": "NVIDIA_API_KEY",
     # Record 38 (owner key audit): Mistral/Cohere/Cloudflare/Firecrawl pools
     # join the organizer too (base + _2 + _3…, masked, never shown raw).
     "mistral": "MISTRAL_API_KEY",
@@ -423,6 +425,12 @@ def _call_openai_compatible(
         env_base = "DEEPSEEK_API_KEY"
         base_url = (os.environ.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").strip().rstrip("/")
         clean_model = model_id.removeprefix("deepseek-direct/")
+    elif provider == "nvidia":
+        # Record 53 (owner): Nvidia NIM — OpenAI-compatible endpoint
+        # (integrate.api.nvidia.com). Model ids keep their full NIM
+        # path (e.g. meta/llama-3.3-70b-instruct) — no prefix strip.
+        env_base = "NVIDIA_API_KEY"
+        base_url = (os.environ.get("NVIDIA_BASE_URL") or "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
     else:
         base_url = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip().rstrip("/")
 

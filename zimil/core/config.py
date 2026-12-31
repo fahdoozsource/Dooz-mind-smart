@@ -197,6 +197,36 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "نموذج عميق مجاني عبر OpenRouter (:free)",
     },
+    # Record 53 (owner): Nvidia NIM direct — his own NVIDIA_API_KEY pool
+    # (base + _2 + _3…). OpenAI-compatible at integrate.api.nvidia.com.
+    {
+        "id": "nvidia/nemotron-3-ultra-550b-a55b",
+        "provider": "nvidia",
+        "label": "Nemotron 3 Ultra (Nvidia NIM)",
+        "tier": "deep",
+        "description": "عقل Nvidia الأقوى مباشرة بمفاتيحك (NIM) — استدلال عميق ومراجعة",
+    },
+    {
+        "id": "meta/llama-3.3-70b-instruct",
+        "provider": "nvidia",
+        "label": "Llama 3.3 70B (Nvidia NIM)",
+        "tier": "balanced",
+        "description": "متزن وسريع عبر Nvidia NIM بمفاتيحك",
+    },
+    {
+        "id": "qwen/qwen2.5-coder-32b-instruct",
+        "provider": "nvidia",
+        "label": "Qwen2.5 Coder 32B (Nvidia NIM)",
+        "tier": "balanced",
+        "description": "متخصص كود عبر Nvidia NIM بمفاتيحك",
+    },
+    {
+        "id": "deepseek-ai/deepseek-v3.1",
+        "provider": "nvidia",
+        "label": "DeepSeek V3.1 (Nvidia NIM)",
+        "tier": "deep",
+        "description": "DeepSeek القوي عبر Nvidia NIM بمفاتيحك — كود واستدلال",
+    },
     # Record 38 (owner asked for the newest free coding minds): the strongest
     # legitimate free coding models reachable with the existing OpenRouter
     # key — Qwen3-Coder free + DeepSeek Reasoner free. (Claude models have no

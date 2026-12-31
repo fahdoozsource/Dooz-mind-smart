@@ -1392,14 +1392,16 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
                 with urllib.request.urlopen(req, timeout=8) as resp:
                     return json.loads(resp.read().decode("utf-8"))
 
-        # Record 52 (owner): the secret phrase must START the utterance —
-        # «مرحبا يا زميل» is now silence; bare «يا زميل» acks.
+        # Record 53 (owner): the ONE call is «بقولك يا زميل» at the START —
+        # anything before it, and the bare «يا زميل», are silence now.
         tg_sil = _post_voice("مرحبا يا زميل")
-        self.assertEqual(tg_sil.get("wake"), "silenced")  # 52: phrase not at start
-        tg_v = _post_voice("يا زميل")
+        self.assertEqual(tg_sil.get("wake"), "silenced")  # 53: phrase not at start
+        tg_bare = _post_voice("يا زميل")
+        self.assertEqual(tg_bare.get("wake"), "silenced")  # 53: bare word deleted
+        tg_v = _post_voice("بقولك يا زميل")
         self.assertTrue(tg_v["ok"])
         self.assertEqual(tg_v["input_type"], "voice")
-        self.assertEqual(tg_v.get("wake"), "ack")  # 52: secret phrase at start
+        self.assertEqual(tg_v.get("wake"), "ack")  # 53: the one call at start
 
         tg_w = _post_voice("بقولك يا زميل مرحبا بك")
         self.assertTrue(tg_w["ok"])
@@ -1778,7 +1780,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             self.assertEqual(w_cmd["mode"], "execute")
 
             w_old = check_wake_intent("بقولك يا زميل افتح الكاميرا", db_path=w_db)
-            self.assertTrue(w_old["should_reply"])  # 51: contains the secret words «يا زميل»
+            self.assertTrue(w_old["should_reply"])  # 53: the ONE call بقولك يا زميل
 
             r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
             r2 = check_wake_intent("بقولك يا زميل", db_path=w_db)

@@ -3,7 +3,7 @@ agents (primaries AND assistants) walk desk→sandbox→desk with the
 reason above their heads, watched/interacted live; long-press
 drag-to-move furniture with persisted layout; per-part Sculta export
 (--scene) so the viewer can really address persons; the secret-word
-wake unified on the server («بقولك يا زميل»/«يا زميل» only); the APK
+wake unified on the server («بقولك يا زميل» only — Record 53); the APK
 wake service autostarts with NO toggle (boot/unlock/app-open/bubble);
 daily learning + self-exams from verified memory with a fast cache."""
 import tempfile
@@ -276,11 +276,13 @@ class TestWakeAndApk51(unittest.TestCase):
     def test_server_secret_phrases_only(self):
         from zimil.voice.wake_intent import check_wake_intent
 
-        for ok_text in ("بقولك يا زميل", "يا زميل", "بقول لك يا زميل",
-                        "بقولك يا زميل اجمع القبطان", "يا زميل اعمل كذا"):
+        # Record 53 (owner): ONE call only — بقولك يا زميل.
+        for ok_text in ("بقولك يا زميل", "بقول لك يا زميل",
+                        "بقولك يا زميل اجمع القبطان", "بقولك يا زميل افتح الباب"):
             self.assertTrue(check_wake_intent(ok_text)["should_reply"], ok_text)
         for no_text in ("يا زميلي", "إنت فين يا زميلي", "النهاردة الجو حلو",
-                        "بقولك يا صاحبي", "زميل"):
+                        "بقولك يا صاحبي", "زميل", "يا زميل",
+                        "يا زميل اعمل كذا", "يا زميل افتح الباب"):
             self.assertFalse(check_wake_intent(no_text)["should_reply"], no_text)
         # Record 52 (owner): anything BEFORE the secret phrase = no wake
         # (old standalone variants deleted entirely — built by concat so
@@ -290,28 +292,26 @@ class TestWakeAndApk51(unittest.TestCase):
         for no_text in (_old1, _old1 + " افتح الباب",
                         "ألو بقولك يا زميل", "اسمعني يا زميل اعمل كذا"):
             self.assertFalse(check_wake_intent(no_text)["should_reply"], no_text)
-        # The old reversed wording now parses ONLY as the secret phrase
-        # «يا زميل» + a request starting with that verb — never as its
-        # own wake phrase (matched_phrase is the secret phrase itself).
+        # Record 53: the old reversed wording starts with the BARE
+        # «يا زميل» — no longer a wake at all, pure silence.
         _r52 = check_wake_intent(_old2 + " على السؤال")
-        self.assertTrue(_r52["should_reply"])
-        self.assertEqual(_r52["matched_phrase"], "يا زميل")
-        self.assertIn("السؤال", _r52["command_tail"])
+        self.assertFalse(_r52["should_reply"])
 
     def test_far_ear_secret_phrases_only(self):
-        # Record 51 tail + 52 tightening: the FAR EAR (afar_wake) mirrors
-        # the server — only «بقولك يا زميل» / «يا زميل» at the START of
+        # Record 51 tail + 52 tightening + 53 purification: the FAR EAR
+        # (afar_wake) mirrors the server — only «بقولك يا زميل» at the START of
         # the utterance wake it (whole words); anything before the
         # phrase = silence, and «يا زميلي» never wakes.
         from zimil.ops.afar_wake import WakeFlow, match_wake
 
-        for ok_text in ("بقولك يا زميل", "بقول لك يا زميل", "يا زميل",
+        for ok_text in ("بقولك يا زميل", "بقول لك يا زميل",
                         "بقولك يا زميل اجمع القبطان",
-                        "يا زميل افتح الباب"):
+                        "بقولك يا زميل افتح الباب"):
             self.assertTrue(match_wake(ok_text), ok_text)
         _old52 = "رد " + "يا زميل"
         for no_text in ("يا زميلي", "إنت فين يا زميلي", "النهاردة الجو حلو",
-                        "بقولك يا صاحبي", "زميل", "", _old52,
+                        "بقولك يا صاحبي", "زميل", "", "يا زميل",
+                        "يا زميل افتح الباب", _old52,
                         _old52 + " افتح الباب", "ألو بقولك يا زميل"):
             self.assertFalse(match_wake(no_text), no_text)
         flow = WakeFlow(silence_end=1.5)

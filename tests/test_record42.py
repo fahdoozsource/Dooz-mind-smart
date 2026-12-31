@@ -230,7 +230,7 @@ class TestAfarWake42(unittest.TestCase):
 
         self.assertTrue(match_wake("بقولك يا زميل اسمعني"))
         self.assertTrue(match_wake("بقولك يا زميل"))
-        self.assertTrue(match_wake("يا زميل"))
+        self.assertFalse(match_wake("يا زميل"))  # 53: bare word deleted as a wake
         self.assertFalse(match_wake("النهاردة الجو حلو"))
         self.assertFalse(match_wake(""))
 

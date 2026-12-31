@@ -53,7 +53,7 @@ class TestV248StrictWake(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
             help_res = handle_unified_command("/help", db_path=db, is_owner=True)
-            self.assertIn("اختبار ذكاء النداء الصارم («بقولك يا زميل» أو «يا زميل» فقط)", help_res["reply"])  # 51: secret phrases
+            self.assertIn("اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط)", help_res["reply"])  # 53: ONE call
             self.assertNotIn("يا زميلي vs كلام الأصحاب", help_res["reply"])
 
             empty = handle_unified_command("/wake", db_path=db)
@@ -64,7 +64,7 @@ class TestV248StrictWake(unittest.TestCase):
             self.assertIn("هيرد", ok["reply"])
 
             old = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
-            self.assertIn("هيرد", old["reply"])  # 51: contains the secret words «يا زميل»
+            self.assertIn("هيرد", old["reply"])  # 53: the ONE call
 
 
 class TestV248WebhookFailClosed(unittest.TestCase):

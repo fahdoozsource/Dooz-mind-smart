@@ -3489,7 +3489,7 @@
             // whole once he finishes speaking.
             const _said44 = finalTxt.trim();
             const _norm44 = _said44.replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[.,!?؟،:؛]/g, ' ');
-            const _wakeRe44 = /^\s*(بقول\s*ل?ك\s+يا\s*زميل|يا\s*زميل)(?=\s|$)/;
+            const _wakeRe44 = /^\s*(بقول\s*ل?ك\s+يا\s*زميل)(?=\s|$)/;
             const _wakeOnly44 = _wakeRe44.test(_norm44) && _norm44.replace(_wakeRe44, ' ').trim().length < 2;
             if (_wakeOnly44 && typeof window._z44WakeOnly === 'function') {
               window._z44WakeOnly(_said44);
@@ -3832,7 +3832,7 @@
           let tt = '';
           for (let i = (e.resultIndex || 0); i < e.results.length; i++) { tt += ' ' + e.results[i][0].transcript; }
           const n = String(tt).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه');
-          if (/^\s*(بقول\s*ل?ك\s+يا\s*زميل|يا\s*زميل)(?=[\s.,!?؟،]|$)/.test(n)) {
+          if (/^\s*(بقول\s*ل?ك\s+يا\s*زميل)(?=[\s.,!?؟،]|$)/.test(n)) {
             stopWakeWord();
             wakeVoiceGate();
           }
@@ -4638,12 +4638,12 @@
           _z47refreshDevices();
         };
       }
-      // Record 49 (owner): hands-free wake word — say «يا زميل» with NO
+      // Record 49 (owner): hands-free wake word — say «بقولك يا زميل» with NO
       // button and NO touch, then the next phrase is the command. The
       // browser page must stay open with mic permission (OS limits);
       // the screen-off case is covered by the server far ear (afar).
       // Record 50 (owner, strict): ONLY the secret words wake ZiMiL —
-      // «بقولك يا زميل» or «يا زميل». Anything else: total silence.
+      // «بقولك يا زميل» ONLY. Anything else: total silence.
       // After the wake word he keeps collecting until ~1.5s of silence,
       // then executes; wake-word alone → «تحت أمرك» and keeps listening.
       let _z47wakeOn = false, _z47wakeRec = null, _z47wakeBuf = '', _z47wakeArmed = false, _z47wakeTimer = null;
@@ -4651,7 +4651,7 @@
         _z47wakeTimer = null;
         const txt = _z47wakeBuf.trim(); _z47wakeBuf = '';
         if (!_z47wakeOn || !txt) return;
-        const m = txt.match(/^\s*(بقول\s*ل?ك\s+يا\s*زميل|يا\s*زميل)(?=[\s.,!?؟،]|$)/);
+        const m = txt.match(/^\s*(بقول\s*ل?ك\s+يا\s*زميل)(?=[\s.,!?؟،]|$)/);
         if (m) {
           const rest = txt.slice(m[0].length).trim();
           if (rest.length > 1) { _z47wakeArmed = false; _z47voiceParse(rest, zEl('z47-voice-out')); }
@@ -4689,7 +4689,7 @@
           _z47wakeBuf = ''; _z47wakeArmed = false;
           if (_z47wakeTimer) { clearTimeout(_z47wakeTimer); _z47wakeTimer = null; }
           _z47wakeStart(SR);
-          zToast('سامعك دلوقتي.. قول «يا زميل» وبعدها أمرك من غير ما تلمس حاجة.');
+          zToast('سامعك دلوقتي.. قول «بقولك يا زميل» وبعدها أمرك من غير ما تلمس حاجة.');
         } else {
           _z47wakeBuf = ''; _z47wakeArmed = false;
           if (_z47wakeTimer) { clearTimeout(_z47wakeTimer); _z47wakeTimer = null; }

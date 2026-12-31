@@ -49,7 +49,7 @@ _KEEP_CLIPS = 20
 # «بقول لك يا زميل») and «يا زميل» — exactly like the server filter in
 # zimil/voice/wake_intent.py. Every other wording (old variants deleted
 # entirely, code and all) is total silence; «يا زميلي» never wakes.
-_WAKE_PHRASES = ("بقولك يا زميل", "بقول لك يا زميل", "يا زميل")
+_WAKE_PHRASES = ("بقولك يا زميل", "بقول لك يا زميل")  # Record 53: ONE call only
 
 
 def _norm(text: str) -> str:

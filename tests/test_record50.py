@@ -40,7 +40,7 @@ class TestWakeStrict50(unittest.TestCase):
         from zimil.ops.afar_wake import WakeFlow
 
         flow = WakeFlow(wake_timeout=4.0, silence_end=1.5)
-        flow.feed("يا زميل", 200.0)
+        flow.feed("بقولك يا زميل", 200.0)  # 53: the ONE call
         self.assertEqual(flow.tick(202.0), [])
         ev = flow.tick(204.5)
         self.assertEqual(ev[0]["type"], "greeting_needed")
