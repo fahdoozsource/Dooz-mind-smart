@@ -594,6 +594,8 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         ext = str(body.get("ext") or ".webm").lower().strip()
         if not ext.startswith("."):
             ext = "." + ext
+        if ext == ".wave":
+            ext = ".wav"
         if ext not in {".ogg", ".oga", ".opus", ".webm", ".wav", ".mp3", ".m4a"}:
             ext = ".webm"
         allow_cloud = body.get("allow_cloud") is True

@@ -7,8 +7,8 @@ nothing leaves the device. It is deliberately honest:
 
 - `offline_status()` reports exactly what is missing (vosk package, model
   directory, ffmpeg) with the install hints — never fakes availability.
-- `offline_transcribe()` returns ("", "none") when anything is missing, so
-  callers fall through to the existing cloud STT chain.
+- `offline_transcribe()` returns ("", "none") when anything is missing; callers
+  decide explicitly whether to allow a cloud STT fallback.
 
 Setup on the phone (one-time, needs internet once):
     pip install vosk
@@ -107,6 +107,8 @@ def _load_model(model_dir: Path):
 
 def _to_wav16k(audio_bytes: bytes, ext: str) -> bytes | None:
     ext = (ext or "").lower().lstrip(".")
+    if ext == "wave":
+        ext = "wav"
     if ext not in {"ogg", "oga", "opus", "webm", "wav", "mp3", "m4a"}:
         ext = "ogg"
     if ext == "wav" and audio_bytes[:4] == b"RIFF":

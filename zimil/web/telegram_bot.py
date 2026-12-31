@@ -211,6 +211,8 @@ def transcribe_voice_note(
     ext = str(ext or ".ogg").lower().strip()
     if not ext.startswith("."):
         ext = "." + ext
+    if ext == ".wave":
+        ext = ".wav"
     if ext not in {".ogg", ".oga", ".opus", ".webm", ".wav", ".mp3", ".m4a"}:
         ext = ".ogg"
     # Record 32h: local on-device Arabic STT FIRST (airplane mode + privacy —
