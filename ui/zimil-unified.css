@@ -165,7 +165,7 @@ body.arena-clean {
   }
   body.arena-clean .brand-wrap { gap:5px; }
   body.arena-clean .brand-icon { width:24px; height:24px; }
-  body.arena-clean .brand-text { flex:0 0 auto; min-width:48px; }
+  body.arena-clean .brand-text { flex:0 0 70px; min-width:70px; }
   body.arena-clean .brand-name {
     max-width:none; overflow:visible; text-overflow:clip; font-size:.8rem;
   }
@@ -173,5 +173,6 @@ body.arena-clean {
 }
 @media (max-width:380px) {
   body.arena-clean .mode-pill { display:none; }
-  body.arena-clean .brand-name { max-width:64px; }
+  body.arena-clean .brand-text { flex-basis:62px; min-width:62px; }
+  body.arena-clean .brand-name { max-width:none; }
 }
