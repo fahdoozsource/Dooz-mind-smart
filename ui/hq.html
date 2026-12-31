@@ -42,6 +42,15 @@
     </table></div>
     <p class="mut">كلمات المرور محفوظة مشفّرة ومخفية دايمًا — حتى من المالك نفسه.</p>
   </section>
+  <section>
+    <h2>قناة يوتيوب — الاستوديو الخاص</h2>
+    <pre id="ytBox">…</pre>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="ytHooksBtn">هوكات لفكرة جديدة</button>
+      <button type="button" id="ytPlanBtn">خطة أسبوع القناة</button>
+      <button type="button" id="vpLedgerBtn">دفتر المشاهد والشخصيات</button>
+    </div>
+  </section>
   <section><h2>الموظفون والساند بوكس</h2><div class="grid" id="staff"></div></section>
   <section><h2>البحث والاختبارات والتقارير اليومية</h2><pre id="dailyReports">…</pre></section>
   <section><h2>بوابة بصمة الصوت</h2><pre id="voiceGate">…</pre></section>
@@ -97,6 +106,14 @@
     if(d.animal && d.animal.last_report_ar) lines.push("\n"+esc(d.animal.last_report_ar));
     document.getElementById("dailyReports").textContent = lines.join("\n") || "لا تقارير بعد — هتتولد تلقائيًا عند أول فتح للمالك.";
     var vg = d.voice_gate || {};
+    var yt = d.youtube || {};
+    var ytLines = ["القناة: «" + (yt.channel_name_ar || "بلا اسم") + "» — صوت محفوظ: " + (yt.has_voice ? "أيوه" : "لسه") +
+      " — هوكات: " + (yt.saved_hooks || 0) + " — مسودات ردود: " + (yt.drafts || 0)];
+    (yt.weekly_plan || []).forEach(function(p){ ytLines.push("• " + p.day_ar + ": " + p.kind_ar + " — " + p.topic_ar); });
+    if (d.study_cycle && d.study_cycle.report_ar) ytLines.push("\n" + d.study_cycle.report_ar);
+    if (d.video_pipeline) ytLines.push("\n🎬 خط الفيديو: شخصيات " + (d.video_pipeline.characters || 0) + " — مشاهد " + (d.video_pipeline.scenes || 0) + " — مشاريع " + (d.video_pipeline.projects || 0));
+    if (d.browser_eye) ytLines.push("👁️ متصفح الفحص: " + (d.browser_eye.found ? ("موجود (" + d.browser_eye.path + ")") : "مش موجود — " + (d.browser_eye.proposal_ar || "")));
+    document.getElementById("ytBox").textContent = ytLines.join("\n");
     document.getElementById("voiceGate").textContent = (vg.ready ? "مفعّلة للمالك الموثّق فقط ✅ " : "غير مفعّلة بعد — ") + (vg.note_ar||"");
     document.getElementById("changelog").textContent = (d.changelog||[]).join("\n");
     document.getElementById("main").hidden = false;
@@ -112,6 +129,23 @@
       .catch(function(e){ if(e.message !== "locked"){ /* keep cached view */ } });
   }
   try{ var cached = localStorage.getItem(KEY); if(cached) render(JSON.parse(cached)); }catch(e){}
+  function ytPost(body){
+    return fetch("/api/hq/youtube", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if(d && d.result && d.result.report_ar) alert(d.result.report_ar); load(); })
+      .catch(function(){ alert("طلب الاستوديو ما كملش — جرّب تاني"); });
+  }
+  document.getElementById("ytHooksBtn").addEventListener("click", function(){
+    var t = prompt("فكرة الفيديو عن إيه؟", ""); if(t) ytPost({action:"hooks", topic_ar:t});
+  });
+  document.getElementById("ytPlanBtn").addEventListener("click", function(){
+    ytPost({action:"weekly_plan", topics:[]});
+  });
+  document.getElementById("vpLedgerBtn").addEventListener("click", function(){
+    fetch("/api/hq/state", {headers:{"Accept":"application/json"}}).then(function(r){ return r.json(); })
+      .then(function(d){ alert(((d.video_pipeline || {}).ledger_ar) || "الدفتر فاضي"); load(); })
+      .catch(function(){ alert("ما قدرتش أجيب الدفتر — جرّب تاني"); });
+  });
   document.getElementById("refreshBtn").addEventListener("click", load);
   load();
 })();

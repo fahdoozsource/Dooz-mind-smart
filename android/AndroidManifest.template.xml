@@ -40,6 +40,13 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Record 54: share-consent receiver for Live screen/attach -->
+        <activity
+            android:name=".ZimilShareActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" />
+
         <!-- Record 53: native «زميل لايف» floating overlay inside the APK -->
         <service
             android:name=".ZimilLiveOverlay"

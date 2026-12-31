@@ -83,7 +83,21 @@ def daily_design_review(*, force: bool = False, runner: Any = None) -> dict[str,
         f"• {shots_note}",
         "• أي إصلاح مقترح بيستنى موافقتك قبل التنفيذ — قاعدة حفظ التصميم بدقة فوق الكل.",
     ]
-    report = "\n".join(lines)
+    if not chromium:
+        lines.append("• مقترح من زميل نفسه: نزّل «متصفح الفحص» (Chromium) عشان اللقطات الحقيقية تشتغل زي البشر بالظبط — قول: «نزّل متصفح الفحص» وأنا أثبّته وأتحقق منه.")
+    try:
+        from zimil.ops.five_rounds import attach as _attach54d
+        from zimil.ops.five_rounds import design_rounds as _drounds54
+
+        _shots54 = 0
+        try:
+            _shots54 = int((shots_note.split(":")[1].split(" ")[0] if ":" in shots_note else "0") or 0)
+        except Exception:
+            _shots54 = 0
+        report = _attach54d("\n".join(lines), _drounds54(
+            score=score, library_errors=len(lib_errors), screenshots=_shots54))
+    except Exception:
+        report = "\n".join(lines)
     state = {"date": today, "ts": time.time(), "score": score,
              "audit": {k: audit.get(k) for k in ("overall_score", "verdict_ar")},
              "library_errors": lib_errors, "report_ar": report}

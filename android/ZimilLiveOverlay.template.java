@@ -12,10 +12,10 @@
 //   - speaker toggle (TTS) + transcript toggle
 //   - red drop zone shown ONLY while dragging; dropping the orb there
 //     ends the live session
-//   - screen-share («شاشة») and attachments («＋») buttons are present
-//     and honest: Android requires a fresh media-projection consent
-//     every time and file attach needs its own flow — both land in
-//     phase 2; until then they explain themselves instead of faking it
+//   - Record 54 phase 2: «شاشة» launches the SYSTEM capture consent
+//     (fresh approval every time — Android's own rule) then streams
+//     JPEG frames to the loopback server; «＋» opens the system file
+//     picker and uploads the picked file (<=20MB) to the same server.
 // Battery-safe: the orb pulse runs only while listening, recognizer
 // restarts back off, everything stops on destroy.
 package ai.zimil.app;
@@ -41,6 +41,15 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.graphics.Bitmap;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -88,6 +97,11 @@ public class ZimilLiveOverlay extends Service {
     private int startX;
     private int startY;
     private boolean dragging;
+    // Record 54 phase 2: consented screen capture (owner approves each time)
+    private MediaProjection projection;
+    private VirtualDisplay vDisplay;
+    private ImageReader screenReader;
+    private volatile long lastFrameMs;
 
     public static void startFromApp(Context ctx) {
         try {
@@ -314,10 +328,8 @@ public class ZimilLiveOverlay extends Service {
             transcriptOn = !transcriptOn;
             transcriptView.setVisibility(transcriptOn ? View.VISIBLE : View.GONE);
         }));
-        row.addView(pill("شاشة", v -> toast(
-                "مشاركة الشاشة في المرحلة التالية — النظام بيطلب موافقتك كل مرة قبل البث")));
-        row.addView(pill("＋", v -> toast(
-                "إرفاق فيديو/صور/ملفات في المرحلة التالية — دلوقتي الصوت بس")));
+        row.addView(pill("شاشة", v -> launchShare("screen")));
+        row.addView(pill("＋", v -> launchShare("attach")));
         panel.addView(row);
         panelView = panel;
 
@@ -553,12 +565,108 @@ public class ZimilLiveOverlay extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        try {
+            if (intent != null && "screen".equals(intent.getStringExtra("mode"))) {
+                int rc = intent.getIntExtra("result_code", 0);
+                Intent data = intent.getParcelableExtra("data");
+                if (data != null) {
+                    startScreenShare(rc, data);
+                }
+            }
+        } catch (Exception ignored) {
+        }
         return START_STICKY;
+    }
+
+    private void launchShare(String mode) {
+        try {
+            Intent i = new Intent(this, ZimilShareActivity.class);
+            i.putExtra("mode", mode);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            toast("ما قدرتش أفتح — جرّب تاني");
+        }
+    }
+
+    private void startScreenShare(int resultCode, Intent data) {
+        main.post(() -> {
+            try {
+                MediaProjectionManager mpm = (MediaProjectionManager)
+                        getSystemService(MEDIA_PROJECTION_SERVICE);
+                projection = mpm.getMediaProjection(resultCode, data);
+                final int w = 720;
+                final int h = 1280;
+                screenReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
+                screenReader.setOnImageAvailableListener(r -> {
+                    Image img = null;
+                    try {
+                        img = r.acquireLatestImage();
+                        if (img == null) {
+                            return;
+                        }
+                        long now = System.currentTimeMillis();
+                        if (now - lastFrameMs < 2500) {
+                            return;
+                        }
+                        lastFrameMs = now;
+                        Image.Plane plane = img.getPlanes()[0];
+                        Bitmap bmp = Bitmap.createBitmap(img.getWidth(), img.getHeight(),
+                                Bitmap.Config.ARGB_8888);
+                        bmp.copyPixelsFromBuffer(plane.getBuffer());
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 70, baos);
+                        final String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                        new Thread(() -> {
+                            JSONObject pl = new JSONObject();
+                            try {
+                                pl.put("image_b64", b64);
+                            } catch (Exception ignored) {
+                            }
+                            JSONObject resp = postJson(BASE + "/api/screen/frame", pl);
+                            boolean ok = resp != null && resp.optBoolean("ok");
+                            setStatus(ok ? "الشاشة بتتبعت لزميل…" : "تعذّر إرسال لقطة الشاشة");
+                        }).start();
+                    } catch (Exception ignored) {
+                    } finally {
+                        if (img != null) {
+                            img.close();
+                        }
+                    }
+                }, main);
+                vDisplay = projection.createVirtualDisplay("zimil-live-screen", w, h, 160,
+                        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                        screenReader.getSurface(), null, main);
+                setStatus("مشاركة الشاشة شغالة — لقطات بتتبعت لزميل");
+                appendTranscript("زميل: مشاركة الشاشة بدأت — اسحب الكرة لأسفل للإنهاء.");
+            } catch (Exception e) {
+                toast("مشاركة الشاشة ما بدأتش — جرّب تاني ووافق على طلب النظام");
+            }
+        });
+    }
+
+    private void stopScreenShare() {
+        try {
+            if (vDisplay != null) {
+                vDisplay.release();
+                vDisplay = null;
+            }
+            if (screenReader != null) {
+                screenReader.close();
+                screenReader = null;
+            }
+            if (projection != null) {
+                projection.stop();
+                projection = null;
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
     public void onDestroy() {
         destroyed = true;
+        stopScreenShare();
         pulseGen++;
         try {
             if (recognizer != null) {

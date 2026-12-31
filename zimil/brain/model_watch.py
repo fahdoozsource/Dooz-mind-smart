@@ -152,7 +152,16 @@ def build_report(db_path: Path | None = None,
         lines.append("• مفيش تغييرات موصى بيها النهارده — الكتالوج زي ما هو شغال وحديث.")
     lines.append("•" + unused_hint)
     lines.append("• قرارك: قولي «أضف <الموديل>» أو «احذف <الموديل>» من الشات أو المقرّ وأنا أنفّذ فورًا — مفيش حذف تلقائي أبدًا.")
-    report = "\n".join(lines)
+    try:
+        from zimil.ops.five_rounds import attach as _attach54m
+        from zimil.ops.five_rounds import model_rounds as _mrounds54
+
+        report = _attach54m("\n".join(lines), _mrounds54(
+            total=len(catalog), verified_ok=len(ok_upstream),
+            missing=len(missing_upstream), suggestions=len([x for x in suggestions if not str(x).startswith("احذف")]),
+            telemetry=bool(telemetry)))
+    except Exception:
+        report = "\n".join(lines)
     state = {"updated_at": time.time(), "total": len(catalog),
              "missing_upstream": missing_upstream, "suggestions": suggestions[:20],
              "report_ar": report}

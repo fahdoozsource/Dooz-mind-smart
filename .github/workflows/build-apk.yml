@@ -86,6 +86,7 @@ jobs:
           cp ZimilBubbleService.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleService.java
           cp ZimilBubbleShortcutActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleShortcutActivity.java
           if [ -f ZimilLiveOverlay.template.java ]; then cp ZimilLiveOverlay.template.java android/app/src/main/java/ai/zimil/app/ZimilLiveOverlay.java; fi
+          if [ -f ZimilShareActivity.template.java ]; then cp ZimilShareActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilShareActivity.java; fi
           python3 - <<'PY'
           import pathlib
           mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
@@ -129,6 +130,11 @@ jobs:
               android:name=".ZimilLiveOverlay"
               android:exported="false"
               android:foregroundServiceType="microphone" />
+          <activity
+              android:name=".ZimilShareActivity"
+              android:exported="false"
+              android:theme="@android:style/Theme.Translucent.NoTitleBar"
+              android:excludeFromRecents="true" />
           <receiver
               android:name=".ZimilBootReceiver"
               android:exported="true">

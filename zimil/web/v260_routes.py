@@ -552,6 +552,35 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         handler._send_json(resolve_termux_error(db_path, int(body.get("id") or 0), str(body.get("status") or "resolved")))
         return True
 
+    if path == "/api/hq/youtube":
+        # Record 54: YouTube studio controls (owner-only, drafts only).
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "استوديو يوتيوب للمالك فقط."}, 403)
+            return True
+        from zimil.ops import youtube_studio as _yt54r
+
+        _act54 = str(body.get("action") or "")
+        if _act54 == "set_channel":
+            _res54 = _yt54r.set_channel(str(body.get("name_ar") or ""),
+                                        str(body.get("voice_notes_ar") or ""),
+                                        body.get("sample_titles") or None)
+        elif _act54 == "hooks":
+            _res54 = _yt54r.hook_ideas(str(body.get("topic_ar") or ""), int(body.get("count") or 5))
+        elif _act54 == "titles":
+            _res54 = _yt54r.title_variants(str(body.get("topic_ar") or ""))
+        elif _act54 == "weekly_plan":
+            _res54 = _yt54r.weekly_plan(list(body.get("topics") or []))
+        elif _act54 == "reply_draft":
+            _res54 = _yt54r.reply_draft(str(body.get("comment_ar") or ""))
+        elif _act54 == "retention":
+            _res54 = _yt54r.retention_notes(str(body.get("analytics_ar") or ""))
+        elif _act54 == "shorts":
+            _res54 = _yt54r.shorts_plan(str(body.get("transcript_ar") or ""))
+        else:
+            _res54 = _yt54r.status()
+        handler._send_json({"ok": True, "result": _res54, "status": _yt54r.status()})
+        return True
+
     if path == "/api/command":
         cmd_res = handle_unified_command(
             str(body.get("command") or body.get("text") or ""),

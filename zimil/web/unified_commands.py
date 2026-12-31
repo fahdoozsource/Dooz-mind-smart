@@ -937,6 +937,19 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
     text = str(s or "")
     low = text.lower()
 
+    # Record 54 (owner strict rule): verified owner hands ZiMiL a key
+    # or password in chat -> saved to .env silently, never echoed.
+    try:
+        from zimil.ops.secret_intake import handle_owner_handover as _secret54
+
+        _sec54 = _secret54(text, is_owner=is_owner, channel=channel)
+        if _sec54 is not None:
+            _sec54 = dict(_sec54)
+            _sec54["channel"] = channel
+            return _sec54
+    except Exception:
+        pass
+
     def _out(cmd: str, reply: str) -> dict[str, Any]:
         return {"command": cmd, "channel": channel, "reply": reply}
 
@@ -1055,6 +1068,107 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
             return _out("reveng_track", "\n".join(lines))
         except Exception as exc:
             return _out("reveng_track", f"مسار الهندسة العكسية تعثّر: {str(exc)[:160]}")
+
+    # --- Record 54: 6+6 study cycle (owner) ---
+    if any(w in text for w in ("خطة المذاكرة", "دورة المذاكرة", "المذاكرة اليوم")):
+        if not is_owner:
+            return _out("study_cycle", "خطة المذاكرة والأبحاث للمالك فقط.")
+        try:
+            from zimil.brain.study_cycle import run_daily_cycle
+
+            _mem54 = None
+            try:
+                from zimil.memory.router_memory import MemoryStore
+
+                _mem54 = MemoryStore(db_path=db_path)
+            except Exception:
+                _mem54 = None
+            cyc = run_daily_cycle(_mem54)
+            return _out("study_cycle", str(cyc.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("study_cycle", f"دورة المذاكرة تعثّرت: {str(exc)[:160]}")
+
+    # --- Record 54: install the real-screenshot browser (owner command only) ---
+    if any(w in text for w in ("نزّل متصفح الفحص", "نزل متصفح الفحص", "ثبّت كروميوم", "نزّل كروميوم", "ثبت كروميوم")):
+        if not is_owner:
+            return _out("browser_install", "تثبيت الأدوات بأمر المالك فقط.")
+        try:
+            from zimil.ops.browser_install import install_browser
+
+            inst = install_browser()
+            return _out("browser_install", str(inst.get("report_ar") or ""))
+        except Exception as exc:
+            return _out("browser_install", f"تثبيت متصفح الفحص تعثّر: {str(exc)[:160]}")
+
+    # --- Record 54: YouTube studio (owner) ---
+    if any(w in text for w in ("هوكات", "خطة قناتي", "خطة القناة", "رد على كومنت",
+                                "حلل أداء", "تحليل فيديو", "صوت قناتي", "بيانات قناتي",
+                                "عناوين فيديو", "قصات شورتس")):
+        if not is_owner:
+            return _out("youtube_studio", "استوديو يوتيوب للمالك فقط.")
+        try:
+            from zimil.ops import youtube_studio as _yt54
+
+            if "خطة قناتي" in text or "خطة القناة" in text:
+                _topics54 = [x.strip() for x in text.split(":", 1)[1].split("،")] if ":" in text else []
+                if not _topics54 or not any(_topics54):
+                    import datetime as _dt54
+
+                    from zimil.brain.research_watch import topic_pool_for as _tpool54
+
+                    _topics54 = [t["topic_ar"] for t in _tpool54(_dt54.date.today())[:4]]
+                return _out("youtube_plan", str(_yt54.weekly_plan(_topics54).get("report_ar") or ""))
+            if "رد على كومنت" in text:
+                _c54 = text.split("رد على كومنت", 1)[1].lstrip(" :：")
+                return _out("youtube_reply", str(_yt54.reply_draft(_c54).get("report_ar") or ""))
+            if "حلل أداء" in text or "تحليل فيديو" in text:
+                _a54 = text.split(":", 1)[1] if ":" in text else text
+                return _out("youtube_retention", str(_yt54.retention_notes(_a54).get("report_ar") or ""))
+            if "قصات شورتس" in text:
+                _t54 = text.split(":", 1)[1] if ":" in text else ""
+                return _out("youtube_shorts", str(_yt54.shorts_plan(_t54).get("report_ar") or _yt54.shorts_plan(_t54).get("error_ar") or ""))
+            if "صوت قناتي" in text or "بيانات قناتي" in text:
+                _st54 = _yt54.status()
+                return _out("youtube_profile",
+                            f"🎬 قناتك: «{_st54.get('channel_name_ar') or 'بلا اسم'}» — "
+                            f"صوت محفوظ: {'أيوه' if _st54.get('has_voice') else 'لسه'} — "
+                            f"هوكات محفوظة: {_st54.get('saved_hooks')} — مسودات: {_st54.get('drafts')}")
+            if "عناوين فيديو" in text:
+                _topic54 = text.split(":", 1)[1].strip() if ":" in text else text.replace("عناوين فيديو", "").strip(" :عن")
+                return _out("youtube_titles", str(_yt54.title_variants(_topic54).get("report_ar") or ""))
+            _topic54 = text.split(":", 1)[1].strip() if ":" in text else text
+            for _sep54 in ("عن فيديو", "لفيديو عن", "عن"):
+                if _sep54 in _topic54:
+                    _topic54 = _topic54.split(_sep54)[-1].strip()
+                    break
+            return _out("youtube_hooks", str(_yt54.hook_ideas(_topic54).get("report_ar") or _yt54.hook_ideas(_topic54).get("error_ar") or ""))
+        except Exception as exc:
+            return _out("youtube_studio", f"استوديو يوتيوب تعثّر: {str(exc)[:160]}")
+
+    # --- Record 54: video production line (owner) ---
+    if any(w in text for w in ("خط إنتاج فيديو", "فيديو جديد", "سجل شخصية", "شخصية جديدة",
+                                "دفتر المشاهد", "مرجع الشخصيات")):
+        if not is_owner:
+            return _out("video_pipeline", "خط إنتاج الفيديو للمالك فقط.")
+        try:
+            from zimil.ops import video_pipeline as _vp54
+
+            if "دفتر المشاهد" in text or "مرجع الشخصيات" in text:
+                return _out("video_ledger", _vp54.scene_ledger_ar())
+            if "سجل شخصية" in text or "شخصية جديدة" in text:
+                _body54 = text.split(":", 1)[1].strip() if ":" in text else text
+                _parts54 = [x.strip() for x in _body54.split("|")]
+                _nm54 = _parts54[0] if _parts54 else ""
+                _add54 = _vp54.add_character(_nm54,
+                                             _parts54[1] if len(_parts54) > 1 else "",
+                                             _parts54[2] if len(_parts54) > 2 else "",
+                                             _parts54[3] if len(_parts54) > 3 else "")
+                return _out("video_character", str(_add54.get("report_ar") or _add54.get("error_ar") or ""))
+            _topic54 = text.split(":", 1)[1].strip() if ":" in text else text
+            _plan54 = _vp54.plan_video(_topic54)
+            return _out("video_plan", str(_plan54.get("report_ar") or _plan54.get("error_ar") or ""))
+        except Exception as exc:
+            return _out("video_pipeline", f"خط إنتاج الفيديو تعثّر: {str(exc)[:160]}")
     return None
 
 
@@ -1075,7 +1189,9 @@ def handle_unified_command(
     try:
         from zimil.ops.usage_watch import record_event as _record_usage
 
-        _record_usage(str(user_id or "owner"), "", kind="chat", detail_ar=s[:160])
+        from zimil.ops.secret_intake import scrub_text as _scrub53
+
+        _record_usage(str(user_id or "owner"), "", kind="chat", detail_ar=_scrub53(s)[:160])
     except Exception:
         pass
 

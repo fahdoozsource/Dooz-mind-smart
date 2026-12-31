@@ -77,7 +77,7 @@ class TestAiModelBan41(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(Path(td) / "r.db")
-            self.assertEqual(store.ensure_defaults(), 49)  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed
+            self.assertEqual(store.ensure_defaults(), 52)  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed
             titles = [r["title"] for r in store.list_rules()]
             self.assertTrue(any("بناء أو تدريب نماذج الذكاء" in t for t in titles))
             self.assertTrue(any("الأساسي والمساعد" in t for t in titles))

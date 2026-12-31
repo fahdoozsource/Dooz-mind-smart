@@ -123,6 +123,14 @@ def _ensure_daily(db_path: Path) -> dict[str, Any]:
         done["animal_daily"] = True
     except Exception:
         done["animal_daily"] = False
+    try:
+        from zimil.brain.study_cycle import run_daily_cycle as _run_cycle54
+
+        # day-cached inside the module; mem-free run keeps it light here
+        _run_cycle54(None)
+        done["study_cycle"] = True
+    except Exception:
+        done["study_cycle"] = False
     return done
 
 
@@ -212,6 +220,34 @@ def build_hq_state(db_path: Path, app_state: Any = None) -> dict[str, Any]:
     except Exception:
         pass
 
+    study_cycle: dict[str, Any] = {}
+    try:
+        from zimil.brain.study_cycle import status as _sc_status
+
+        study_cycle = _sc_status() or {}
+    except Exception:
+        pass
+    youtube: dict[str, Any] = {}
+    try:
+        from zimil.ops.youtube_studio import status as _yt_status
+
+        youtube = _yt_status() or {}
+    except Exception:
+        pass
+    video_pipeline: dict[str, Any] = {}
+    try:
+        from zimil.ops.video_pipeline import status as _vp_status
+
+        video_pipeline = _vp_status() or {}
+    except Exception:
+        pass
+    browser_eye: dict[str, Any] = {}
+    try:
+        from zimil.ops.browser_install import browser_status as _bi_status
+
+        browser_eye = _bi_status() or {}
+    except Exception:
+        pass
     users = enriched_users(db_path)
     pulse = {
         "active_now": usage.get("active_now", 0),
@@ -232,6 +268,10 @@ def build_hq_state(db_path: Path, app_state: Any = None) -> dict[str, Any]:
         "model_watch": model_watch,
         "design_daily": design_daily,
         "animal": animal,
+        "study_cycle": study_cycle,
+        "youtube": youtube,
+        "video_pipeline": video_pipeline,
+        "browser_eye": browser_eye,
         "voice_gate": voice_gate,
         "changelog": _changelog(),
         "sections_ar": [
