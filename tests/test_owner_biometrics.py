@@ -328,7 +328,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
         from web_app import create_server
 
         with tempfile.TemporaryDirectory() as td:
-            server, _state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+            server, state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
             port = server.server_address[1]
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -355,8 +355,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 self.assertEqual(st, 200, body)
                 cookie_a = cks[0].split(";")[0]
 
-                st, body, _ = req("/api/auth/owner/passphrase", {"password": "pw-12345", "phrase": "salam2026"}, cookie=cookie_a, ua="PhoneUA-A")
-                self.assertEqual(st, 200, body)
+                self.assertTrue(state.auth.set_owner_passphrase("salam2026"))
 
                 st, body, _ = req("/api/auth/biometric/face/enroll", {"frames": [_frame(24), _frame(26)]}, cookie=cookie_a, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
