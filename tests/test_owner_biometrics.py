@@ -638,8 +638,6 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                     self.assertTrue(any("مش صوت المالك" in s for s in sent), sent)
                     self.assertFalse(store.get_guest_mode()["enabled"])
                 finally:
-                    if _gate53b is not None:
-                        _gate53b.stop()
                     server.shutdown(); server.server_close(); thread.join(timeout=5)
         finally:
             if _gate53b is not None:
