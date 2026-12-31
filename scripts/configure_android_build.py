@@ -117,6 +117,8 @@ def patch_main_activity(main_activity: Path) -> bool:
         )
         if method:
             source = source[:method.end()] + "\n" + callback_body + source[method.end():]
+        elif "onRequestPermissionsResult" in source:
+            raise ValueError("Existing MainActivity permission callback could not be safely merged.")
         else:
             callback = """
     @Override
