@@ -178,6 +178,13 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
                 page.set_viewport_size({"width": w, "height": 844})
                 page.goto(base_url, wait_until="load", timeout=20000)
                 page.wait_for_timeout(700)
+                # The isolated first-run data directory can show the one-time
+                # assistant-name choice. Dismiss it in the screenshot harness
+                # so the captured image represents the usable chat workspace.
+                name_choice = page.locator("#zimil-name-main")
+                if name_choice.count() and name_choice.is_visible():
+                    name_choice.click(timeout=2000)
+                    page.wait_for_timeout(350)
                 shot = out / f"zimil-{w}w.png"
                 page.screenshot(path=str(shot), full_page=True)
                 overflow = page.evaluate(OVERFLOW_JS)
