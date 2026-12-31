@@ -137,6 +137,8 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         self.assertIn("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", manifest)
         self.assertIn('android:foregroundServiceType="microphone|mediaProjection"', manifest)
         self.assertIn("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", workflow)
+        self.assertIn('android:allowBackup="false"', workflow)
+        self.assertIn('android:usesCleartextTraffic="false"', workflow)
         self.assertIn("FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION", overlay)
         self.assertIn("projection.registerCallback(projectionCallback, main)", overlay)
         self.assertIn("public void onStop()", overlay)
