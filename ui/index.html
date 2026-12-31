@@ -634,16 +634,8 @@
             <strong style="font-size:0.86rem;">🔑 جهاز المالك وكلمة التعرف</strong>
             <span class="badge" id="owner-device-status">…</span>
           </div>
-          <label class="field-label">
-            كلمة التعرف (للجهاز الجديد — 6 أحرف على الأقل)
-            <input class="field-input" id="owner-phrase-input" type="text" placeholder="كلمة سر صغيرة يتفكر بها زميل" dir="auto">
-          </label>
-          <label class="field-label">
-            كلمة مرور المالك (للتأكيد)
-            <input class="field-input" id="owner-phrase-pass" type="password" placeholder="كلمة المرور الحالية" dir="ltr">
-          </label>
+          <p class="small-muted">تعيين أو تغيير كلمة التعرف يتم من Termux فقط: أوقف السيرفر بالأمر <span class="inline-code">dooz stop</span> ثم نفّذ <span class="inline-code">dooz owner phrase</span>. الإدخال مخفي، والجلسات القديمة تُلغى بعد التغيير.</p>
           <div style="display:flex;gap:8px;">
-            <button class="btn-primary" id="owner-phrase-btn" type="button" style="flex:1;">تعيين كلمة التعرف</button>
             <button class="btn-secondary" id="owner-unbind-btn" type="button">فك ارتباط الجهاز</button>
           </div>
           <div style="display:flex;gap:8px;margin-top:8px;">
