@@ -113,18 +113,18 @@
     </div>
     <pre id="seOut">…</pre>
   </section>
-  <section id="hq-drive-test"><h2>🧪 اختبار الاستعادة من Drive</h2>
-    <p class="mut">الزر ده بينزّل أحدث «نسخة مشروع كاملة» من Google Drive وبيتأكد إنها سليمة وقابلة للاسترجاع على تيرمكس جديد (بيفحص المضغوط وكل الملفات من غير ما يطبّق أي حاجة على السيرفر الشغال). دستوره: نزّل النسخة ← فك الضغط ← شغّل سكربت الإعداد.</p>
+  <section id="hq-drive-test"><h2>🧪 اختبار استعادة النسخة المشفّرة</h2>
+    <p class="mut">اختبار النسخة المشفّرة يتم من Termux باستخدام مفتاح الاستعادة المنفصل. لا يتم تنزيل أو تطبيق النسخ القديمة غير المشفّرة من هذه اللوحة.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-      <button type="button" id="driveTestBtn">اختبر الاستعادة من Drive دلوقتي</button>
+      <button type="button" id="driveTestBtn" disabled title="استخدم أمر الاستعادة الآمن من Termux">اختبار الاستعادة من Termux</button>
     </div>
     <pre id="driveTestOut">لسه ما اتشغّلش.</pre>
   </section>
   <section id="hq-project-status"><h2>🧭 حالة المشروع الشاملة</h2>
-    <p class="mut">صورة واحدة بعربي واضح: آخر فحص ذاتي (بيشتغل عند كل تشغيل سيرفر ورجوع شبكة)، حداثة نسخة المشروع على Drive، وآخر اختبار استعادة أسبوعي تلقائي.</p>
+    <p class="mut">الحالة الفعلية للفحوصات والنسخ: النسخ الكامل المشفّر جاهز يدوياً لكنه غير مفعّل تلقائياً، ولا يوجد رفع أو اختبار استعادة مجدول.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
       <button type="button" id="projStatusBtn">حدّث حالة المشروع</button>
-      <button type="button" id="driveNowBtn">ارفع نسخة مشروع على Drive دلوقتي</button>
+      <button type="button" id="driveNowBtn">عرض أوامر النسخ المشفّر (Termux)</button>
     </div>
     <pre id="projStatusOut">دوس «حدّث حالة المشروع».</pre>
   </section>
@@ -344,22 +344,17 @@
       } else {
         lines.push("🩺 لسه ما فيش تقرير فحص ذاتي (بيشتغل عند تشغيل السيرفر ورجوع الشبكة).");
       }
-      var dp = d.drive_project || {};
-      lines.push((dp.stale ? "💾" : "✅") + " نسخة المشروع على Drive: " + (dp.summary_ar || "—"));
-      var wt = d.weekly_test;
-      lines.push("🧪 اختبار الاستعادة الأسبوعي: " + (wt ? ((wt.ok ? "✅ " : "❌ ") + (wt.summary_ar || "")) : "لسه ما اشتغلش — هيشتغل تلقائيًا في الخلفية."));
-      lines.push("☁️ Drive مضبوط: " + (d.drive && d.drive.configured ? "أيوه" : "لأ — ظبّط مفاتيح Drive الأول"));
+      lines.push("🔐 النسخ الكامل المشفّر: جاهز يدوياً، غير مفعّل افتراضياً.");
+      lines.push("🧪 اختبار الاستعادة: يتم من Termux بمفتاح الاستعادة المنفصل؛ لا يوجد اختبار تلقائي أو استبدال لقاعدة التشغيل.");
+      lines.push("☁️ رفع النسخ القديمة غير المشفّرة إلى Drive: متوقف افتراضياً.");
       out.textContent = lines.join("\n");
     } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
   });
-  document.getElementById("driveNowBtn").addEventListener("click", async function(){
-    var out = document.getElementById("projStatusOut");
-    out.textContent = "بنرفع نسخة المشروع الكاملة على Drive في الخلفية…";
-    try {
-      var r = await fetch("/api/backups/drive-project-now", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", credentials:"same-origin"});
-      var d = await r.json().catch(function(){ return {}; });
-      out.textContent = d.ok ? ("☁️ " + (d.report_ar || "بدأ الرفع.")) : ("❌ " + (d.error || ("HTTP " + r.status)));
-    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+  document.getElementById("driveNowBtn").addEventListener("click", function(){
+    document.getElementById("projStatusOut").textContent =
+      "لإعداد مفتاح استعادة منفصل: dooz backup-encrypted --init-key\\n" +
+      "بعد حفظ المفتاح الخاص خارج الهاتف/المشروع وإضافة المفتاح العام إلى .env، فعّل النسخ بموافقة المالك ثم نفّذ: dooz backup-encrypted --create\\n" +
+      "اختبار الاستعادة: dooz backup-encrypted --restore-test FILE";
   });
   document.querySelectorAll("#devTermBtns button[data-cmd]").forEach(function(btn){
     btn.addEventListener("click", async function(){
