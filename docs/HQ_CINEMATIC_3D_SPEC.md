@@ -36,5 +36,23 @@ The owner HQ is intended to become an explorable, real-time-feeling 3D virtual h
 7. Integrate into HQ only after the prototype passes; preserve the current dashboard as fallback.
 8. Run all repository CI and UI screenshot tests after each integration stage.
 
-## Current state — do not overclaim
-The existing `ui/hq.html` is an owner-only operational dashboard showing user records, employee cards, daily reports, study/training controls, oversight, voice gate, changelog, and account/session security actions. Aurora v3 currently styles that dashboard. It is **not yet a 3D animated headquarters**. The cinematic 3D environment described here is the intended next major HQ implementation, not a feature that already exists.
+## Current implementation — do not overclaim
+
+- `ui/hq.html` remains the owner-only operational dashboard. Its existing user, employee, report, training, oversight, voice, changelog, and account/session controls remain authoritative.
+- An isolated immersive stage is now integrated through `ui/hq-immersive.js` and `ui/hq-immersive.css`. It dynamically imports the pinned Three.js `0.170.0` module from jsDelivr, builds a procedural 3D office, and creates stylized procedural staff characters.
+- Staff names and visible role/status details are sourced from the existing employee cards in the HQ DOM. The scene is a presentation layer; it does not independently prove that an agent is currently executing a real task.
+- Current character motion is procedural idle/work animation. It is **not** a complete library of walking, collaboration, presentation, or motion-capture clips, and it does not use licensed GLB human assets.
+- The current controls support pointer orbit/rotation, zoom, reset, and character selection. The accessible employee cards and dashboard controls remain available outside the canvas.
+- If the Three.js module cannot be loaded or WebGL initialization fails, the module switches to a static visual fallback and leaves the operational dashboard available. Because Three.js is fetched from an external CDN, the immersive renderer is not guaranteed to work offline.
+- The Playwright workflow now creates a temporary owner account on its isolated local test server and captures the authenticated HQ at 360/390/430px. The run at commit `bed16b1` completed with no horizontal overflow, but all three captures reported the **fallback** mode and the message `تعذّر تحميل محرك 3D`. Therefore CI verified the owner route, asset delivery, fallback, and layout — it did **not** verify a successful WebGL render. A real desktop/Android GPU test is still required.
+
+## Remaining release gates
+
+1. Decide whether to vendor the pinned Three.js module locally or retain the external CDN dependency with an explicit offline/network fallback policy.
+2. Verify a successful WebGL render on a supported desktop browser and a mid-range Android device; record the actual browser/GPU and result.
+3. Test camera orbit, zoom, reset, character selection, resize, tab visibility, page teardown/back-forward cache, and reduced-motion behavior in a real WebGL session.
+4. Review geometry/material/texture disposal and event-listener cleanup for repeated navigation and low-memory devices.
+5. If GLB assets or richer animation clips are added, review their licenses, file sizes, loading policy, and mobile performance before bundling.
+6. Connect richer task/activity states only to verified backend fields; do not infer live work from decorative animation.
+7. Keep the dashboard and employee-card path usable when WebGL, the CDN, or GPU acceleration is unavailable.
+8. Run the complete repository CI and the authenticated owner-HQ screenshot workflow after each scene change.
