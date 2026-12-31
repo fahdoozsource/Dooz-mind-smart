@@ -2,8 +2,8 @@
 
 EXACT OWNER DIRECTIVE (Record 53 — ONE secret call only):
 - Accept **ONLY** **«بقولك يازميل»**
-  (minor spacing tolerated: «بقول لك يا زميل» — the same two words).
-- The call «بقولك يا زميل» must START the utterance (alone or
+  (ASR may separate «يا» and «زميل», but «بقولك» must stay joined).
+- The call «بقولك يازميل» must START the utterance (alone or
   after «بقولك»); anything without them — «يا زميلي», casual friend-talk —
   is IGNORED (`should_reply=False`). Silence. The phrase alone = ack («تحت أمرك»); phrase + request =
   execute the tail. This filter is the single source of truth for the
@@ -38,7 +38,7 @@ _TASHKEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 _PUNCT_RE = re.compile(r"[^\w\s\u0600-\u06FF]+")
 
 _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("بقولك يا زميل", re.compile(r"^بقول\s*ل?ك\s+يا\s*زميل(?=\s|$)")),
+    ("بقولك يازميل", re.compile(r"^بقولك\s*يا\s*زميل(?=\s|$)")),
 )
 
 
