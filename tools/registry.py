@@ -110,6 +110,12 @@ class ToolRegistry:
                 "tool": name,
                 "error": "هذه الأداة محصورة في سطر الأوامر (CLI) وتتطلب تأكيداً يدوياً.",
             }
+        if tool.permission == "shell_confirm" and not context.allow_write:
+            return {
+                "ok": False,
+                "tool": name,
+                "error": "هذه الأداة تتطلب صلاحية كتابة صريحة بالإضافة إلى التأكيد اليدوي.",
+            }
         if tool.permission == "workspace_write" and not context.allow_write:
             return {
                 "ok": False,
