@@ -552,15 +552,24 @@ class TestWebAppServer(unittest.TestCase):
             )[0],
             403,
         )
-        upd_status, upd_raw, upd_hdrs = self._req(
+        denied_status, _, _ = self._req(
             "/api/auth/owner/update",
             "POST",
             {"current_password": "owner-password-1", "new_username": "owner_v2", "new_password": "owner-password-2"},
             headers={"Cookie": owner_cookie},
         )
+        self.assertEqual(denied_status, 403)
+        upd_status, upd_raw, upd_hdrs = self._req(
+            "/api/auth/owner/update",
+            "POST",
+            {"current_password": "owner-password-1", "new_username": "owner_v2"},
+            headers={"Cookie": owner_cookie},
+        )
         self.assertEqual(upd_status, 200)
         self.assertEqual(json.loads(upd_raw)["user"]["username"], "owner_v2")
         owner_cookie = (upd_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
+        self.assertIsNotNone(self._state.auth.authenticate("owner_v2", "owner-password-1"))
+        self.assertIsNone(self._state.auth.authenticate("owner_v2", "owner-password-2"))
 
         self.assertEqual(self._req(f"/api/auth/users?id={guest_id}", "DELETE", headers={"Cookie": owner_cookie})[0], 200)
 
