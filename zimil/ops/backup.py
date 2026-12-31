@@ -204,6 +204,10 @@ def drive_status() -> dict[str, Any]:
         "configured": has_refresh or has_access,
         "auth_mode": mode,
         "folder_id_set": bool(cfg["folder_id"]),
+        "legacy_plaintext_upload_enabled": (
+            os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() == "1"
+        ),
+        "encrypted_project_backup_cli": True,
     }
 
 
