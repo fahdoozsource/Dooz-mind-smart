@@ -3590,12 +3590,6 @@
         toast('تم تفعيل حساب المالك بنجاح');
         await boot();
       };
-      el('owner-unbind-btn').onclick = async () => {
-        const r = await apiFetch('/api/auth/owner/unbind', { method: 'POST' });
-        const d = await r.json().catch(() => ({}));
-        toast((d && d.message) || 'تم فك ارتباط الجهاز');
-        await loadAuthStatus();
-      };
       el('auth-phrase-btn').onclick = async () => {
         const phrase = el('auth-phrase-input').value.trim();
         const r = await fetch('/api/auth/owner/phrase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phrase, biometric_token: bioState.token || '' }) });
