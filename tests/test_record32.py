@@ -8,6 +8,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -148,7 +149,7 @@ class TestFiveTools(unittest.TestCase):
     def test_registered_with_right_permissions(self) -> None:
         reg = self._registry()
         self.assertEqual(reg.get("file_edit").permission, "workspace_write")
-        self.assertEqual(reg.get("terminal_exec").permission, "workspace_write")
+        self.assertEqual(reg.get("terminal_exec").permission, "shell_confirm")
         for name in ("grep_search", "glob_files", "text_diff"):
             self.assertEqual(reg.get(name).permission, "read_only", name)
 
@@ -185,17 +186,28 @@ class TestFiveTools(unittest.TestCase):
         self.assertTrue(res.get("changed"))
         self.assertIn("+2", res["diff"])
 
-    def test_terminal_exec_owner_only_and_denied(self) -> None:
+    def test_terminal_exec_requires_cli_and_manual_confirmation(self) -> None:
         reg = self._registry()
         guest = ToolContext(source="web", allow_write=True, user_role="user")
         res = reg.execute("terminal_exec", {"command": "echo zimil-r32-ok"}, guest)
         self.assertFalse(res.get("ok"))
-        owner = ToolContext(source="web", allow_write=True, user_role="owner")
-        res2 = reg.execute("terminal_exec", {"command": "echo zimil-r32-ok"}, owner)
-        self.assertTrue(res2.get("ok"), res2)
-        self.assertIn("zimil-r32-ok", res2["stdout"])
-        res3 = reg.execute("terminal_exec", {"command": "mkfs.ext4 /dev/sda"}, owner)
-        self.assertFalse(res3.get("ok"))
+        owner_web = ToolContext(source="web", allow_write=True, user_role="owner")
+        res2 = reg.execute("terminal_exec", {"command": "echo zimil-r32-ok"}, owner_web)
+        self.assertFalse(res2.get("ok"))
+        self.assertIn("CLI", res2.get("error", ""))
+
+        owner_cli = ToolContext(source="cli", allow_write=True, user_role="owner")
+        with mock.patch("builtins.input", return_value="n"):
+            cancelled = reg.execute("terminal_exec", {"command": "echo zimil-r32-ok"}, owner_cli)
+        self.assertFalse(cancelled.get("ok"))
+        self.assertTrue(cancelled.get("cancelled"))
+
+        with mock.patch("builtins.input", return_value="yes"):
+            approved = reg.execute("terminal_exec", {"command": "echo zimil-r32-ok"}, owner_cli)
+        self.assertTrue(approved.get("ok"), approved)
+        self.assertIn("zimil-r32-ok", approved["stdout"])
+        denied = reg.execute("terminal_exec", {"command": "mkfs.ext4 /dev/sda"}, owner_cli)
+        self.assertFalse(denied.get("ok"))
 
 
 class TestCleanReplyAndOwnerChatBlock(unittest.TestCase):
