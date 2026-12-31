@@ -49,6 +49,49 @@ class TestTools(unittest.TestCase):
         self.assertTrue(res_ok["ok"])
         self.assertIn("ZiMiL", res_ok["content"])
 
+    def test_privacy_argument_inspection_failure_blocks_tool(self) -> None:
+        from zimil.core import privacy_firewall
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        called = []
+        registry.register(
+            ToolDefinition(
+                name="privacy_probe",
+                description="test",
+                permission="read_only",
+                handler=lambda args, ctx: called.append(True) or {"ok": True},
+            )
+        )
+        with mock.patch.object(
+            privacy_firewall, "args_contain_secret", side_effect=RuntimeError("scanner unavailable")
+        ):
+            result = registry.execute("privacy_probe", {}, ToolContext(source="web"))
+        self.assertFalse(result["ok"])
+        self.assertIn("فحص خصوصية", result["error"])
+        self.assertEqual(called, [])
+
+    def test_privacy_result_scrub_failure_withholds_result(self) -> None:
+        from zimil.core import privacy_firewall
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        registry.register(
+            ToolDefinition(
+                name="result_probe",
+                description="test",
+                permission="read_only",
+                handler=lambda args, ctx: {"private_payload": "must-not-escape"},
+            )
+        )
+        with mock.patch.object(
+            privacy_firewall, "scrub_deep", side_effect=RuntimeError("scrubber unavailable")
+        ):
+            result = registry.execute("result_probe", {}, ToolContext(source="web"))
+        self.assertFalse(result["ok"])
+        self.assertIn("تنقية الخصوصية", result["error"])
+        self.assertNotIn("must-not-escape", str(result))
+
     def test_write_permission_gating(self) -> None:
         res_denied = self.registry.execute(
             "memory_save",
