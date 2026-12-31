@@ -160,3 +160,12 @@ body:has(.back) .back{display:inline-flex;align-items:center;gap:8px;padding:10p
   .hub-tool-group > summary { font-size: .86rem; min-height: 36px; }
   .hub-tool-group > summary span { font-size: .62rem; padding: 2px 6px; }
 }
+
+
+/* Terms page: account for its inline body padding without widening the content box. */
+body:has(.back) { padding-inline: 0 !important; }
+body:has(.back) .wrap {
+  width: min(100%, 800px);
+  box-sizing: border-box;
+  margin-inline: auto;
+}
