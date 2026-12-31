@@ -12,7 +12,7 @@
 
 ## 🇬🇧 English
 
-**ZiMiL** is a personal Arabic-first AI assistant that runs locally on your Android phone (via Termux): persistent memory and identity, a team of specialized agents, voice wake-word control, tasks, smart research, and a live 3D company HQ where every agent works visibly on its desk. One brain across the web app, Telegram, the Android app, and Termux. ZiMiL is local-first, not a promise that data never leaves the device: when an external AI provider is selected, the prompts and required attachments are sent to that provider, and runtime data may reside on the host where ZiMiL is deployed. Review hosting and provider settings before entering sensitive information.
+**ZiMiL** is a personal Arabic-first AI assistant that runs locally on your Android phone (via Termux): persistent memory and identity, a team of specialized agents, voice wake-word control, tasks, smart research, and an owner-only HQ with an interactive procedural 3D preview of up to 18 staff avatars alongside the full employee dashboard. Avatar motion is illustrative and does not claim that an agent is executing a live task. One brain across the web app, Telegram, the Android app, and Termux. ZiMiL is local-first, not a promise that data never leaves the device: when an external AI provider is selected, the prompts and required attachments are sent to that provider, and runtime data may reside on the host where ZiMiL is deployed. Review hosting and provider settings before entering sensitive information.
 
 - 💬 Chat + voice (wake word, live pronunciation learning, spoken replies)
 - 🧠 Memory that learns daily (verified lessons, exams, research)
