@@ -78,10 +78,10 @@ class TestOwnerResetCli(unittest.TestCase):
         process = proc / "1234"
         process.mkdir(parents=True)
         cmdline = process / "cmdline"
-        cmdline.write_bytes(b"python3\\x00web_app.py\\x00")
+        cmdline.write_bytes(b"python3\x00web_app.py\x00")
         with mock.patch("scripts.owner_reset_cli.shutil.which", return_value=None):
             self.assertTrue(_server_running(proc_root=proc))
-            cmdline.write_bytes(b"python3\\x00other.py\\x00")
+            cmdline.write_bytes(b"python3\x00other.py\x00")
             self.assertFalse(_server_running(proc_root=proc))
             self.assertTrue(_server_running(proc_root=proc / "unavailable"))
 
