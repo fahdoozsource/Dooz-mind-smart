@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 import re
 import secrets
 import time
@@ -241,7 +242,11 @@ def _drive_get_access_token(timeout: int = 15) -> str:
 
 
 def drive_upload_backup(memory: MemoryStore, timeout: int = 25) -> dict[str, Any]:
-    """Upload a JSON memory backup snapshot to Google Drive API v3."""
+    """Upload a legacy plaintext JSON memory snapshot (disabled by default)."""
+    if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() != "1":
+        raise RuntimeError(
+            "رفع النسخ القديمة غير المشفرة إلى Google Drive متوقف. استخدم النسخ المشفر age."
+        )
     token = _drive_get_access_token(timeout=timeout)
     cfg = config.get_google_drive_config()
     payload = memory.export_memory()
