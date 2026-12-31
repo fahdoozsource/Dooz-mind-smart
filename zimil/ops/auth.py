@@ -838,7 +838,6 @@ class AuthStore:
         p = _normalize_passphrase(phrase)
         if len(p) < 6:
             raise ValueError("كلمة التعرف قصيرة جداً — ٦ أحرف على الأقل.")
-        phrase_hash = hash_password(p)
         owner = self.get_owner()
         if not owner:
             raise LookupError("لا يوجد حساب مالك لإعداد كلمة التعرف.")
