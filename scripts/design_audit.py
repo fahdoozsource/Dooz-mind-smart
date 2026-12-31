@@ -117,7 +117,7 @@ def audit_ui(root: Path) -> list[str]:
             issues.append(
                 f"{html_file.name}: duplicate HTML ids: " + ", ".join(sorted(duplicate_ids))
             )
-        for number, attrs in enumerate(re.findall(r"<button\b([^>]*)>", html_text, re.I), 1):
+        for number, attrs in enumerate(re.findall(r"<button\b([^>]*)>", html_markup, re.I), 1):
             if not re.search(r"""\btype\s*=""", attrs, re.I):
                 issues.append(
                     f"{html_file.name}: button #{number} has no explicit type; "
