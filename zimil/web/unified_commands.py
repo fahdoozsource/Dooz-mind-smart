@@ -165,7 +165,7 @@ def detect_owner_mode_phrase(text: str) -> str | None:
     if not norm:
         return None
     probe = norm
-    for pre in ("بقولك يا زميل ", "بقولك يا زميل "):
+    for pre in ("بقولك يازميل ", "بقولك يا زميل "):
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
