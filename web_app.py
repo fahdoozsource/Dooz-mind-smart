@@ -3583,8 +3583,19 @@ def make_handler(app_state: DoozAppState):
                 _rp_user = app_state.auth.user_by_email(_rp_email)
                 _rp_payload = {"ok": True, "message": "✅ كلمة المرور اتغيّرت — أهلاً بيك من جديد."}
                 if _rp_user:
-                    _rp_token = app_state.auth.create_session_for_user(_rp_user["id"])
-                    self._send_json(_rp_payload, extra_cookies=[self._session_cookie_header(_rp_token)])
+                    if _rp_user.get("role") == "owner":
+                        # Keep recovery-issued owner sessions on the same short
+                        # lifetime as setup/login owner sessions.
+                        _rp_token = app_state.auth.create_session_for_user(
+                            _rp_user["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS
+                        )
+                        _rp_cookie = self._session_cookie_header(
+                            _rp_token, max_age=OWNER_SESSION_TTL_SECONDS
+                        )
+                    else:
+                        _rp_token = app_state.auth.create_session_for_user(_rp_user["id"])
+                        _rp_cookie = self._session_cookie_header(_rp_token)
+                    self._send_json(_rp_payload, extra_cookies=[_rp_cookie])
                     return
                 self._send_json(_rp_payload)
                 return
