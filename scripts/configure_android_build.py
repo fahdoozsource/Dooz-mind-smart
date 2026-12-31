@@ -101,7 +101,7 @@ def patch_main_activity(main_activity: Path) -> bool:
             }
         }
 """
-    source = source.replace(call, call + "\\n" + hook, 1)
+    source = source.replace(call, call + "\n" + hook, 1)
     if "onRequestPermissionsResult" not in source:
         callback = """
     // ZIMIL_WAKE_PERMISSION_CALLBACK
