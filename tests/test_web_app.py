@@ -638,6 +638,44 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(owner_music_status, 200)
         owner_music_id = json.loads(owner_music_raw)["id"]
 
+        # Voice HTTP API is local-only by default; cloud STT needs explicit opt-in.
+        import base64
+        from zimil.web import v260_routes as _v260
+        audio_payload = base64.b64encode(b"test-audio-bytes").decode("ascii")
+        _v260._VOICE_RATE_BUCKETS.clear()
+        with mock.patch("zimil.web.telegram_bot.transcribe_voice_note", return_value=("", "offline-unavailable")) as stt:
+            voice_status, _, _ = self._req(
+                "/api/voice/transcribe", "POST",
+                {"audio_base64": audio_payload, "ext": "../../unsafe"},
+                headers={"Cookie": owner_cookie},
+            )
+            self.assertEqual(voice_status, 200)
+            self.assertEqual(stt.call_args.kwargs["allow_cloud"], False)
+            self.assertEqual(stt.call_args.kwargs["ext"], ".webm")
+            voice_cloud_status, _, _ = self._req(
+                "/api/voice/transcribe", "POST",
+                {"audio_base64": audio_payload, "allow_cloud": True},
+                headers={"Cookie": owner_cookie},
+            )
+            self.assertEqual(voice_cloud_status, 200)
+            self.assertEqual(stt.call_args.kwargs["allow_cloud"], True)
+            _v260._VOICE_RATE_BUCKETS.clear()
+            for _ in range(8):
+                self.assertEqual(
+                    self._req(
+                        "/api/voice/transcribe", "POST", {"audio_base64": audio_payload},
+                        headers={"Cookie": owner_cookie},
+                    )[0],
+                    200,
+                )
+            self.assertEqual(
+                self._req(
+                    "/api/voice/transcribe", "POST", {"audio_base64": audio_payload},
+                    headers={"Cookie": owner_cookie},
+                )[0],
+                429,
+            )
+
         # Unauthenticated now gets 401
         status, _, _ = self._req("/api/chats")
         self.assertEqual(status, 401)
