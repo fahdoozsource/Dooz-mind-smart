@@ -127,7 +127,7 @@ public class ZimilWakeService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "الاستماع للنداء الصوتي", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("زميل بيسمع كلمتك السرية «بقولك يا زميل»");
+            ch.setDescription("زميل بيسمع كلمتك السرية «بقولك يازميل»");
             if (nm != null) {
                 nm.createNotificationChannel(ch);
             }
