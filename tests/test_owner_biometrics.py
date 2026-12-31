@@ -596,6 +596,7 @@ class TestBiometricGateOverHttp(unittest.TestCase):
         orig_dl, orig_stt = _tg._download_voice_bytes, _tg.transcribe_voice_note
         orig_conv, orig_send = _tg.convert_audio_to_wav16, _tg.send_telegram_reply
         current = {"wav": owner_wav}
+        _gate53b = None
         _tg._download_voice_bytes = lambda token, fid, timeout=12: (current["wav"], ".ogg")
         _tg.transcribe_voice_note = lambda audio_bytes, ext=".ogg": (dictation, "mock-stt")
         _tg.convert_audio_to_wav16 = lambda audio_bytes, ext=".ogg": audio_bytes
@@ -636,10 +637,13 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                     self.assertEqual(body.get("guest_voice"), "refused", body)
                     self.assertTrue(any("مش صوت المالك" in s for s in sent), sent)
                     self.assertFalse(store.get_guest_mode()["enabled"])
-                    _gate53b.stop()
                 finally:
+                    if _gate53b is not None:
+                        _gate53b.stop()
                     server.shutdown(); server.server_close(); thread.join(timeout=5)
         finally:
+            if _gate53b is not None:
+                _gate53b.stop()
             _tg._download_voice_bytes, _tg.transcribe_voice_note = orig_dl, orig_stt
             _tg.convert_audio_to_wav16, _tg.send_telegram_reply = orig_conv, orig_send
             for k, v in saved_env.items():

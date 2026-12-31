@@ -322,7 +322,7 @@ def extract_telegram_input(msg_obj: dict[str, Any], bot_token: str) -> dict[str,
             with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tf:
                 tf.write(audio_bytes)
                 tmp_path = Path(tf.name)
-            transcript, stt = transcribe_voice_note(tmp_path.read_bytes(), ext=ext, allow_cloud=True)
+            transcript, stt = transcribe_voice_note(tmp_path.read_bytes(), ext=ext)
         except Exception as exc:
             return {"ok": False, "chat_id": chat_id, "input_type": "voice", "error_reply": f"تعذر قراءة الصوت: {exc}"}
         finally:
