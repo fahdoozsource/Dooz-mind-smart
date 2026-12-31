@@ -361,7 +361,7 @@ class TestProjectReview52(unittest.TestCase):
         self.assertTrue(rep["app_version"])
         self.assertIn("scope", rep["details"])
         self.assertIn("not_covered", rep["details"]["scope"])
-        self.assertFalse(rep["clean"] is False and rep["ok"] is False)
+        self.assertTrue(rep["ok"])
         self.assertIn("ليس مراجعة بشرية سطرًا بسطر", rep["report_ar"])
 
 
