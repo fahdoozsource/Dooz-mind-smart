@@ -367,7 +367,7 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         # New theme command + fixed help text.
         self.assertIn("theme)", dooz)
         self.assertIn("18-agent Ranks", dooz)
-        self.assertIn("بقولك يا زميل / بقول لك يا زميل only", dooz)
+        self.assertIn("بقولك يا زميل only", dooz)
         self.assertNotIn("14-agent", dooz)
         self.assertNotIn("يا زميلي vs friend talk", dooz)
 
@@ -436,7 +436,8 @@ class TestV248DeferredFixes(unittest.TestCase):
 
         wake = next(c for c in BOT_COMMANDS if c["command"] == "wake")
         self.assertIn("«بقولك يا زميل»", wake["description"])
-        self.assertIn("«بقول لك يا زميل»", wake["description"])
+        self.assertIn("«بقولك يا زميل»", wake["description"])
+        self.assertNotIn("بقول لك يا زميل", wake["description"])
         self.assertNotIn("يا زميلي", wake["description"])
 
     def test_voice_log_uses_tafreeq_not_tanseeff(self) -> None:
