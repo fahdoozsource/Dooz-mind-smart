@@ -115,14 +115,6 @@ def _smtp_configured() -> bool:
     return bool((_os.environ.get("DOOZ_SMTP_USER") or "").strip() and (_os.environ.get("DOOZ_SMTP_PASS") or "").strip())
 
 
-def _owner_reset_email() -> str:
-    """Record 31: owner-account password reset codes go ONLY to the owner's
-    approved Gmail (the owner directive), configurable via ZIMIL_OWNER_EMAIL."""
-    import os as _os
-
-    return ((_os.environ.get("ZIMIL_OWNER_EMAIL") or "").strip().lower())
-
-
 def _zimil_auto_voice_mood(mood_raw: object, feats: object) -> str:
     """Record 31: no manual degree picker — classify each sample automatically."""
     m = str(mood_raw or "auto").strip().lower()
