@@ -141,3 +141,123 @@ body.z-light.arena-clean .toast{background:#fff;color:#17243a}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Distinct page compositions — retain each page's existing DOM and controls. */
+body:not(.arena-clean) header{
+  padding:clamp(13px,2vw,20px) clamp(14px,3vw,30px);
+  border-bottom:1px solid var(--z4-line);
+  box-shadow:0 12px 34px rgba(0,0,0,.14);
+}
+body:not(.arena-clean) header h1{font-size:clamp(1.08rem,2.2vw,1.52rem);font-weight:820}
+body:not(.arena-clean) main{
+  width:min(100%,1240px);
+  margin-inline:auto;
+  padding:clamp(14px,2.6vw,30px);
+}
+body:not(.arena-clean) main>section,
+body:not(.arena-clean) main>.card,
+body:not(.arena-clean) .wrap>.card{
+  position:relative;
+  overflow:hidden;
+  border:1px solid var(--z4-line);
+  border-radius:var(--z4-radius-lg);
+  background:linear-gradient(145deg,rgba(20,35,59,.94),rgba(9,17,32,.97));
+  box-shadow:var(--z4-shadow-1);
+}
+body:not(.arena-clean) main>section>h2,
+body:not(.arena-clean) .card>h2,
+body:not(.arena-clean) .card>h3{
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:14px;
+}
+body:not(.arena-clean) main>section>h2:before,
+body:not(.arena-clean) .card>h2:before,
+body:not(.arena-clean) .card>h3:before{
+  content:"";width:4px;height:1.15em;flex:0 0 4px;border-radius:8px;
+  background:linear-gradient(var(--z4-cyan),var(--z4-violet));
+}
+body:not(.arena-clean) .btn-primary,
+body:not(.arena-clean) button.btn:not(.sec):not(.bad){
+  background:linear-gradient(120deg,#638cff,#5bd3e6);
+  color:#071525;border:1px solid rgba(143,231,248,.25);
+  box-shadow:0 7px 20px rgba(76,164,218,.14);
+}
+body:not(.arena-clean) .btn-primary:hover,
+body:not(.arena-clean) button.btn:not(.sec):not(.bad):hover{filter:brightness(1.07);box-shadow:0 10px 26px rgba(76,164,218,.22)}
+body:not(.arena-clean) .btn-secondary,
+body:not(.arena-clean) button.btn.sec{background:rgba(25,42,68,.9);border:1px solid var(--z4-line);color:var(--z4-copy)}
+body:not(.arena-clean) input,body:not(.arena-clean) textarea,body:not(.arena-clean) select{min-height:40px}
+body:not(.arena-clean) .grid{gap:12px}
+body:not(.arena-clean) .mini,body:not(.arena-clean) .item{min-width:0}
+body:not(.arena-clean) pre{line-height:1.75}
+
+/* Analyze Me — guided assessment and readable result cards. */
+body:has(#start-card) .wrap{width:min(100%,960px);gap:16px}
+body:has(#start-card) #start-card{background:radial-gradient(circle at 100% 0,rgba(102,217,232,.10),transparent 42%),var(--z4-panel)}
+body:has(#start-card) #session-card{border-color:rgba(102,217,232,.28)}
+body:has(#start-card) .qbox{padding:clamp(16px,3vw,25px);border-radius:18px;line-height:1.9;font-size:clamp(1.02rem,2vw,1.2rem);background:linear-gradient(140deg,#1a3453,#0d1b30)}
+body:has(#start-card) .prog{height:10px;border:1px solid var(--z4-line);background:#091321}
+body:has(#start-card) .prog>i{background:linear-gradient(90deg,var(--z4-blue),var(--z4-cyan),var(--z4-mint))}
+body:has(#start-card) .trait{padding:12px 14px;border:1px solid var(--z4-line);border-radius:15px;background:rgba(8,16,31,.42)}
+body:has(#start-card) .mini{line-height:1.7}
+body:has(#start-card) #report-card{border-color:rgba(111,224,183,.26)}
+
+/* Coaches — separate learning, coaching, and shared-brain work areas. */
+body:has(#tab-partner) .wrap{width:min(100%,1040px);gap:16px}
+body:has(#tab-partner) .btn-tab{min-height:44px;padding-inline:16px}
+body:has(#tab-partner) .btn-tab.active{background:linear-gradient(120deg,rgba(99,140,255,.3),rgba(91,211,230,.16));border-color:var(--z4-line-strong);color:var(--z4-copy)}
+body:has(#tab-partner) .grid{grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr))}
+body:has(#tab-partner) .habit-item{padding:12px 14px;border-radius:15px;background:rgba(8,16,31,.5);border-color:var(--z4-line)}
+body:has(#tab-partner) .qr-box{border-radius:15px;box-shadow:var(--z4-shadow-1)}
+body:has(#tab-partner) h3{font-size:1.02rem}
+
+/* Hub — feature navigation and tool panels. */
+body:has(#hub-4tabs) main{width:min(100%,1240px)}
+body:has(#hub-4tabs) #hub-4tabs{padding:8px;border:1px solid var(--z4-line);border-radius:20px;background:rgba(7,14,27,.7);box-shadow:var(--z4-shadow-1)}
+body:has(#hub-4tabs) .hub-4tab-bar{gap:8px}
+body:has(#hub-4tabs) .hub-4tab-bar .tab{min-height:44px;border-radius:13px}
+body:has(#hub-4tabs) .tab.active{background:linear-gradient(120deg,rgba(99,140,255,.28),rgba(91,211,230,.16));border-color:var(--z4-line-strong);color:var(--z4-copy)}
+body:has(#hub-4tabs) .pane{animation:z4-panel-in .2s ease both}
+body:has(#hub-4tabs) .tg-box{padding:16px;border-radius:17px;background:linear-gradient(145deg,rgba(21,42,67,.9),rgba(10,19,35,.95))}
+body:has(#hub-4tabs) .item{padding:13px;border-radius:14px;background:rgba(7,14,27,.55)}
+body:has(#hub-4tabs) .row3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:680px){body:has(#hub-4tabs) .row3{grid-template-columns:1fr}}
+
+/* Owner HQ — clear operations overview, responsive dense data. */
+body:has(#usersTbl) main{width:min(100%,1320px);gap:16px}
+body:has(#usersTbl) main>section{padding:clamp(15px,2vw,23px);border-radius:20px}
+body:has(#usersTbl) .pulse{gap:8px}
+body:has(#usersTbl) .chip{padding:6px 12px;background:rgba(19,34,57,.88);border-color:var(--z4-line)}
+body:has(#usersTbl) table{display:block;max-width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+body:has(#usersTbl) th,body:has(#usersTbl) td{padding:10px 12px}
+body:has(#usersTbl) .locked{border-color:rgba(255,143,168,.3);box-shadow:var(--z4-shadow-2)}
+
+/* Logic Lab — workbench hierarchy and code/result readability. */
+body:has(#pane-logic) main{width:min(100%,1160px)}
+body:has(#pane-logic) .tabs{padding:7px;border:1px solid var(--z4-line);border-radius:18px;background:rgba(7,14,27,.7)}
+body:has(#pane-logic) .tabs .tab{min-height:42px}
+body:has(#pane-logic) .tab.active{background:linear-gradient(120deg,rgba(99,140,255,.28),rgba(91,211,230,.16));border-color:var(--z4-line-strong);color:var(--z4-copy)}
+body:has(#pane-logic) .step{padding:13px 15px;border-inline-start:3px solid var(--z4-cyan);background:linear-gradient(130deg,rgba(19,36,63,.88),rgba(8,16,32,.92))}
+body:has(#pane-logic) .item{padding:12px;border-radius:14px;background:rgba(7,14,28,.64)}
+body:has(#pane-logic) textarea{min-height:110px;line-height:1.75}
+body:has(#pane-logic) pre{max-width:100%;overflow:auto}
+
+/* Terms — editorial reading rhythm. */
+body:has(.back) .wrap{width:min(100%,820px);padding:clamp(22px,5vw,58px) clamp(14px,3vw,26px) 64px}
+body:has(.back) .wrap>h1{font-size:clamp(1.6rem,4vw,2.3rem);line-height:1.3}
+body:has(.back) .wrap>h2{margin-top:30px;padding-top:13px;border-top:1px solid var(--z4-line);font-size:1.12rem}
+body:has(.back) .wrap>p,body:has(.back) .wrap>ul{max-width:72ch}
+body:has(.back) .wrap>p:not(.note),body:has(.back) .wrap>li{line-height:1.95}
+body:has(.back) .note{padding:12px 15px;border:1px solid var(--z4-line);border-radius:14px;background:rgba(13,25,45,.65)}
+body:has(.back) .back{display:inline-flex;padding:11px 16px;border:1px solid var(--z4-line);border-radius:13px;background:rgba(23,40,67,.85)}
+@keyframes z4-panel-in{from{opacity:.6;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:640px){
+  body:not(.arena-clean) main{padding:13px}
+  body:not(.arena-clean) header{gap:8px;align-items:flex-start}
+  body:not(.arena-clean) .wrap{padding-inline:0}
+  body:has(#usersTbl) table{font-size:.78rem}
+  body:has(#usersTbl) th,body:has(#usersTbl) td{padding:8px}
+  body:has(#pane-logic) .tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
+  body:has(#pane-logic) .tabs .tab{flex:0 0 auto}
+}
+@media(prefers-reduced-motion:reduce){.pane{animation:none!important}}
