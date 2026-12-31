@@ -79,6 +79,8 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         workflow = (root / ".github" / "workflows" / "build-apk.yml").read_text(encoding="utf-8")
         config = json.loads((root / "android" / "capacitor.config.json").read_text(encoding="utf-8"))
         self.assertIn("new ZimilNative(this)", workflow)
+        self.assertIn("requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101)", workflow)
+        self.assertIn("onRequestPermissionsResult", workflow)
         self.assertIn("--java-dir android/app/src/main/java/ai/zimil/app", workflow)
         self.assertIn("Refusing to publish a tag release without a real release keystore", workflow)
         self.assertNotIn("android.intent.action.USER_PRESENT", workflow)
