@@ -1626,6 +1626,21 @@ def make_handler(app_state: DoozAppState):
                 self._send_bytes(index_path.read_bytes(), "text/html; charset=utf-8")
                 return
 
+            if path == "/api/logo/download":
+                logo_path = config.UI_DIR / "icon-512.png"
+                if not logo_path.is_file():
+                    self._send_json({"ok": False, "error": "ملف شعار ZiMiL غير موجود."}, 404)
+                    return
+                self._send_bytes(
+                    logo_path.read_bytes(),
+                    "image/png",
+                    extra_headers={
+                        "Content-Disposition": 'attachment; filename="ZiMiL-logo.png"',
+                        "Cache-Control": "public, max-age=86400",
+                    },
+                )
+                return
+
             if path == "/icon.svg":
                 if not icon_path.exists():
                     self._send_json({"error": "الأيقونة غير موجودة."}, 404)
