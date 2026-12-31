@@ -176,6 +176,7 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
         ("/hub", "hub"),
         ("/analyze-me", "analyze-me"),
         ("/coaches", "coaches"),
+        ("/hq", "hq"),
         ("/logic-lab", "logic-lab"),
         ("/terms", "terms"),
     )
@@ -226,6 +227,7 @@ def capture_binary(chrome: str, base_url: str, widths: tuple[int, ...], out: Pat
         ("/hub", "hub"),
         ("/analyze-me", "analyze-me"),
         ("/coaches", "coaches"),
+        ("/hq", "hq"),
         ("/logic-lab", "logic-lab"),
         ("/terms", "terms"),
     )
