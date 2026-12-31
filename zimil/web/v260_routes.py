@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from typing import Any
 
@@ -47,6 +48,39 @@ from zimil.studio.tools_radar import scan_tools_radar
 from zimil.studio.trend_radar import analyze_search_queries, fetch_trends
 from zimil.web.unified_commands import handle_unified_command
 from zimil.voice.wake_intent import check_wake_intent
+
+
+_VOICE_RATE_LOCK = threading.Lock()
+_VOICE_RATE_BUCKETS: dict[str, list[float]] = {}
+
+
+def _voice_rate_limit(handler: Any, user_id: str, *, limit: int = 8, window: float = 60.0) -> int:
+    """Per-account voice STT throttle; guests fall back to trusted client IP."""
+    identity = str(user_id or "").strip()
+    if identity in ("", "guest", "guest-widget"):
+        try:
+            identity = str(handler._trusted_client_ip() or "")
+        except Exception:
+            peer = getattr(handler, "client_address", ("",))
+            identity = str(peer[0] if peer else "")
+    key = "voice-transcribe:" + (identity or "unknown")
+    now = time.monotonic()
+    with _VOICE_RATE_LOCK:
+        bucket = [stamp for stamp in _VOICE_RATE_BUCKETS.get(key, []) if now - stamp < window]
+        if len(bucket) >= limit:
+            _VOICE_RATE_BUCKETS[key] = bucket
+            return max(1, int(window - (now - bucket[0]) + 0.999))
+        bucket.append(now)
+        _VOICE_RATE_BUCKETS[key] = bucket
+        if len(_VOICE_RATE_BUCKETS) > 1024:
+            cutoff = now - window
+            for old_key, values in list(_VOICE_RATE_BUCKETS.items()):
+                fresh = [stamp for stamp in values if stamp > cutoff]
+                if fresh:
+                    _VOICE_RATE_BUCKETS[old_key] = fresh
+                else:
+                    _VOICE_RATE_BUCKETS.pop(old_key, None)
+    return 0
 
 
 def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, list[str]], uid: str, is_owner: bool, session_key: str = "") -> bool:
@@ -532,17 +566,47 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
 
     if path == "/api/voice/transcribe":
         import base64
+        import binascii
         from zimil.web.telegram_bot import transcribe_voice_note
         b64 = str(body.get("audio_base64") or "").split(",")[-1].strip()
         if not b64:
             handler._send_json({"ok": False, "error": "مفيش صوت مرفوع."}, 400)
             return True
+        if len(b64) > 4_000_000:
+            handler._send_json({"ok": False, "error": "حجم الصوت أكبر من الحد المسموح (3MB)."}, 413)
+            return True
         try:
-            raw = base64.b64decode(b64[:4_000_000])
-            txt, engine = transcribe_voice_note(raw, ext=str(body.get("ext") or ".webm"))
-            handler._send_json({"ok": bool(txt), "text": txt, "engine": engine})
-        except Exception as exc:
-            handler._send_json({"ok": False, "error": str(exc)[:120]}, 400)
+            raw = base64.b64decode(b64, validate=True)
+        except (binascii.Error, ValueError):
+            handler._send_json({"ok": False, "error": "ملف الصوت أو ترميزه غير صالح."}, 400)
+            return True
+        if not raw or len(raw) > 3_000_000:
+            handler._send_json({"ok": False, "error": "حجم الصوت غير صالح أو أكبر من 3MB."}, 413)
+            return True
+        retry_after = _voice_rate_limit(handler, uid)
+        if retry_after:
+            handler._send_json({
+                "ok": False,
+                "error": "طلبات تفريغ الصوت كثيرة؛ استنى شوية قبل المحاولة التالية.",
+                "retry_after": retry_after,
+            }, 429)
+            return True
+        ext = str(body.get("ext") or ".webm").lower().strip()
+        if not ext.startswith("."):
+            ext = "." + ext
+        if ext not in {".ogg", ".oga", ".opus", ".webm", ".wav", ".mp3", ".m4a"}:
+            ext = ".webm"
+        allow_cloud = body.get("allow_cloud") is True
+        try:
+            txt, engine = transcribe_voice_note(raw, ext=ext, allow_cloud=allow_cloud)
+            handler._send_json({
+                "ok": bool(txt),
+                "text": txt,
+                "engine": engine,
+                "cloud_used": engine in {"groq-whisper", "gemini-stt"},
+            })
+        except Exception:
+            handler._send_json({"ok": False, "error": "تعذر تفريغ الصوت."}, 400)
         return True
 
     if path == "/api/builder/generate":

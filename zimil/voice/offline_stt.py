@@ -107,7 +107,9 @@ def _load_model(model_dir: Path):
 
 def _to_wav16k(audio_bytes: bytes, ext: str) -> bytes | None:
     ext = (ext or "").lower().lstrip(".")
-    if ext in ("wav", "wave") and audio_bytes[:4] == b"RIFF":
+    if ext not in {"ogg", "oga", "opus", "webm", "wav", "mp3", "m4a"}:
+        ext = "ogg"
+    if ext == "wav" and audio_bytes[:4] == b"RIFF":
         return audio_bytes
     ffmpeg = ffmpeg_path()
     if not ffmpeg:

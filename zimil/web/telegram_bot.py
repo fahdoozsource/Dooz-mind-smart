@@ -203,8 +203,16 @@ def convert_audio_to_wav16(audio_bytes: bytes, ext: str = ".ogg") -> bytes | Non
     return None
 
 
-def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, str]:
+def transcribe_voice_note(
+    audio_bytes: bytes, ext: str = ".ogg", *, allow_cloud: bool = True
+) -> tuple[str, str]:
+    """Transcribe locally first; cloud fallback is controlled by allow_cloud."""
     _log = logging.getLogger(__name__)
+    ext = str(ext or ".ogg").lower().strip()
+    if not ext.startswith("."):
+        ext = "." + ext
+    if ext not in {".ogg", ".oga", ".opus", ".webm", ".wav", ".mp3", ".m4a"}:
+        ext = ".ogg"
     # Record 32h: local on-device Arabic STT FIRST (airplane mode + privacy —
     # the owner's voice never leaves the phone when a Vosk model is installed).
     try:
@@ -215,6 +223,8 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
             return _txt, _how
     except Exception:
         pass
+    if not allow_cloud:
+        return "", "offline-unavailable"
     # Record 33: multi-account key pools — a quota-exhausted key fails over
     # to the owner's next account key automatically.
     try:
@@ -310,7 +320,7 @@ def extract_telegram_input(msg_obj: dict[str, Any], bot_token: str) -> dict[str,
             with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tf:
                 tf.write(audio_bytes)
                 tmp_path = Path(tf.name)
-            transcript, stt = transcribe_voice_note(tmp_path.read_bytes(), ext=ext)
+            transcript, stt = transcribe_voice_note(tmp_path.read_bytes(), ext=ext, allow_cloud=True)
         except Exception as exc:
             return {"ok": False, "chat_id": chat_id, "input_type": "voice", "error_reply": f"تعذر قراءة الصوت: {exc}"}
         finally:
