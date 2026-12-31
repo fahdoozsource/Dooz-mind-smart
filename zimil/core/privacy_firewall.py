@@ -56,7 +56,6 @@ _HARD_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
 ]
 
-# internal storage identifiers that must never be spelled out to a model
 _INTERNAL_TOKENS = (
     "memory.sqlite3",
     "memory_branches/",

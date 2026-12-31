@@ -55,7 +55,6 @@ def create_blend(name_ar: str, gender_ar: str, base_voices: list[str],
         return {"ok": False, "error_ar": "اسم الصوت الجديد إيه؟"}
     gender = str(gender_ar or "").strip()
     if gender not in ("ذكر", "أنثى"):
-        # infer from bases when possible
         genders = {BASE_VOICES[b]["gender"] for b in (base_voices or []) if b in BASE_VOICES}
         gender = genders.pop() if len(genders) == 1 else "ذكر"
     bases = [b for b in (base_voices or []) if b in BASE_VOICES]

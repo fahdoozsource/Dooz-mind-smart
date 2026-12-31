@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--quiet", action="store_true", help="stay silent when Drive keys are not configured")
     args = ap.parse_args(argv)
 
-    config.load_env()  # standalone script: .env keys are not in os.environ otherwise
+    config.load_env()
     status = drive_status()
     if not status.get("configured"):
         if not args.quiet:
@@ -136,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         _cleanup_old(token, folder_id)
         print(f"[DRIVE] ✅ اترفعت نسخة المشروع على Drive ({count} ملف، {size} بايت) — {created.get('name') or ''}")
         return 0
-    except Exception as exc:  # never break `dooz update` because of the backup
+    except Exception as exc:
         print(f"[DRIVE] ⚠️ النسخ الاحتياطي على Drive فشل: {type(exc).__name__}: {str(exc)[:160]}")
         return 0
     finally:

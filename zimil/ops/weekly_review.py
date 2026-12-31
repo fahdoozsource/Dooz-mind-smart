@@ -36,9 +36,9 @@ def _norm(text: str) -> str:
     return " ".join(str(text or "").split()).strip().lower()
 
 
-REVIEWER_NAME_AR = "المفتّش كرومبو"  # Record 49: the weekly reviewer's name (owner-approved)
-DEEP_PASSES = 10  # Record 49: ten deep verification rounds before any auto-save
-MEMORY_REVIEW_DAYS = 20  # Record 49: full memory/data review cycle
+REVIEWER_NAME_AR = "المفتّش كرومبو"
+DEEP_PASSES = 10
+MEMORY_REVIEW_DAYS = 20
 
 
 def _reports_path(reports_path: Path | None = None) -> Path:
@@ -153,7 +153,6 @@ def run_weekly_review(db_path: Path, *, fetch: Callable[[str], bool] | None = No
     except Exception:
         verified_existing = []
 
-    # conflict/duplicate map over verified knowledge (topic → fixes)
     topic_fixes: dict[str, set[str]] = {}
     for ls in verified_existing:
         key = _norm(ls.get("title") or ls.get("root_cause") or "")
@@ -169,7 +168,6 @@ def run_weekly_review(db_path: Path, *, fetch: Callable[[str], bool] | None = No
         url = str(item.get("source_url") or item.get("url") or (item.get("payload") or {}).get("source_url", "") if isinstance(item.get("payload"), dict) else item.get("source_url") or "").strip()
         checks: list[str] = []
         ok = True
-        # 1) source reachable (up to 3 honest attempts)
         if url.startswith("http"):
             reachable = False
             for _try in range(3):
@@ -187,7 +185,6 @@ def run_weekly_review(db_path: Path, *, fetch: Callable[[str], bool] | None = No
                 solutions.append(f"«{title}»: هيتفضل معلّق لحد ما المصدر يرجع أو ييجي مصدر بديل — مش هيتحفظ ناقص.")
         else:
             checks.append("بدون رابط مصدر خارجي (داخلي)")
-        # 2) conflict vs verified knowledge
         key = _norm(item.get("title") or item.get("root_cause") or "")
         fix_norm = _norm(item.get("fix") or "")
         if key in topic_fixes and fix_norm and fix_norm not in topic_fixes[key]:
@@ -197,7 +194,6 @@ def run_weekly_review(db_path: Path, *, fetch: Callable[[str], bool] | None = No
             solutions.append(f"«{title}»: ما اتحفظتش — التعارض محتاج حكمك أو مصدر أحدث موثّق يحسمه.")
         elif key in topic_fixes:
             checks.append("مطابق للموثّق (تكرار آمن)")
-        # 3) duplicate of another pending item
         if any(_norm(p.get("root_cause") or "") == _norm(item.get("root_cause") or "")
                and p is not item and _norm(item.get("root_cause") or "")
                for p in pending):
@@ -205,11 +201,6 @@ def run_weekly_review(db_path: Path, *, fetch: Callable[[str], bool] | None = No
             problems.append(f"«{title}»: مكرر مع عنصر معلّق تاني")
             solutions.append(f"«{title}»: هيتوحّد مع النسخة الأكمل بعد قرارك — ما اتحفظش مكررًا.")
 
-        # Record 49 (owner): TEN deep verification rounds on every item.
-        # Conflict + duplicate are re-checked every round; a sourced item
-        # is re-pinged on the first and last round. Auto-save (below)
-        # additionally requires prior owner approval — first-time items
-        # always wait for the owner.
         rounds_passed = 0
         for _round in range(DEEP_PASSES):
             if not ok:
@@ -252,8 +243,6 @@ def run_weekly_review(db_path: Path, *, fetch: Callable[[str], bool] | None = No
                 continue
         awaiting.append(row)
 
-    # rare findings the owner hasn't been told about yet (should be none —
-    # flag_rare_finding marks explained; list any un-explained honestly)
     rare_open = 0
     try:
         from zimil.ops.training_lab import list_rare_findings

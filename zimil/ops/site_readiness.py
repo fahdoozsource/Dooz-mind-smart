@@ -47,22 +47,18 @@ def check_html(html: str, *, label: str = "") -> dict[str, Any]:
         passed = any(n.lower() in low for n in needles)
         results.append({"key": key, "name_ar": name_ar, "passed": passed,
                         "fix_ar": "" if passed else "ناقص — ضيفه قبل الإطلاق"})
-    # alt text coverage
     imgs = re.findall(r"<img\b[^>]*>", src, flags=re.I)
     with_alt = [t for t in imgs if re.search(r'alt\s*=\s*["\'][^"\']+["\']', t, flags=re.I)]
     alt_ok = bool(imgs) and len(with_alt) >= max(1, int(len(imgs) * 0.8))
     results.append({"key": "alt", "name_ar": f"نص بديل للصور ({len(with_alt)}/{len(imgs)})",
                     "passed": alt_ok,
                     "fix_ar": "" if alt_ok else "صور كتير من غير نص بديل"})
-    # business details: email or phone present
     biz_ok = bool(_EMAIL_RE.search(src) or _PHONE_RE.search(src))
     results.append({"key": "biz_contact", "name_ar": "إيميل أو تليفون للتواصل", "passed": biz_ok,
                     "fix_ar": "" if biz_ok else "حط وسيلة تواصل ظاهرة"})
-    # deceptive patterns heuristic (labeled)
     fake_risk = bool(re.search(r"(100%|𝟏𝟎𝟎٪)\s*(مضمون|مجانًا للأبد)|رائع.*؟.*الأفضل في العالم", src))
     results.append({"key": "honesty", "name_ar": "مفيش وعود خادعة ظاهرة (فحص تقديري)", "passed": not fake_risk,
                     "fix_ar": "" if not fake_risk else "راجع الوعود المبالغ فيها — ممكن تكون خداع"})
-    # contrast hint (heuristic only): meta theme-color or explicit colors present
     contrast_hint = bool(re.search(r"theme-color|color-scheme", low))
     results.append({"key": "contrast", "name_ar": "انتباه لتباين الألوان (تلميح)", "passed": contrast_hint,
                     "fix_ar": "" if contrast_hint else "اتأكد يدويًا إن النصوص واضحة على الخلفيات (تباين كفاية)"})

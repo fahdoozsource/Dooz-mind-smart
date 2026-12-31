@@ -205,8 +205,6 @@ def convert_audio_to_wav16(audio_bytes: bytes, ext: str = ".ogg") -> bytes | Non
 
 def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, str]:
     _log = logging.getLogger(__name__)
-    # Record 32h: local on-device Arabic STT FIRST (airplane mode + privacy —
-    # the owner's voice never leaves the phone when a Vosk model is installed).
     try:
         from zimil.voice.offline_stt import offline_transcribe
 
@@ -215,8 +213,6 @@ def transcribe_voice_note(audio_bytes: bytes, ext: str = ".ogg") -> tuple[str, s
             return _txt, _how
     except Exception:
         pass
-    # Record 33: multi-account key pools — a quota-exhausted key fails over
-    # to the owner's next account key automatically.
     try:
         from zimil.providers.router_providers import _env_keys
     except Exception:
@@ -249,7 +245,6 @@ def send_telegram_reply(token: str, chat_id: str, text: str, reply_markup: dict 
     clean = strip_telegram_markdown(text)[:3800]
     payload: dict[str, Any] = {"chat_id": chat_id, "text": clean}
     if isinstance(reply_markup, dict) and reply_markup.get("inline_keyboard"):
-        # e.g. a WebApp button that opens the ZiMiL page (camera+mic) inside Telegram.
         payload["reply_markup"] = reply_markup
     res = _tg_api_json(token, "sendMessage", payload, timeout=8)
     return bool(res.get("ok"))
@@ -304,8 +299,6 @@ def extract_telegram_input(msg_obj: dict[str, Any], bot_token: str) -> dict[str,
         try:
             audio_bytes, ext = _download_voice_bytes(bot_token, str(voice["file_id"]))
             if len(audio_bytes) <= 1_500_000:
-                # Kept (bounded) so the server can passively learn the owner's
-                # voiceprint from real conversation — never persisted on devices.
                 audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
             with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tf:
                 tf.write(audio_bytes)

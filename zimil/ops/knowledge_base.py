@@ -51,9 +51,6 @@ def _tokens(text: str) -> set[str]:
     return {t for t in re.split(r"[^\w\u0600-\u06FF]+", (text or "").lower()) if len(t) >= 3}
 
 
-# Curated general-knowledge seed entries (well-established facts, each with
-# a source label). Kept conservative: disputed figures are phrased as
-# estimates and never presented as exact.
 SEED_ENTRIES: list[dict[str, str]] = [
     {"topic": "الأثير والفيزياء", "title": "مادة الأثير تاريخياً (الأثير المضيء)", "body": "في فيزياء القرنين الثامن عشر والتاسع عشر اعتُقد أن الضوء ينتقل في وسط خفي يملأ الكون سمّي «الأثير المضيء» (luminiferous ether). تجربة ميكلسون–مورلي سنة 1887 بحثت عن انزياح متوقّع لحركة الأرض عبر هذا الوسط فلم ترصد شيئاً يُذكر، ثم جاءت النسبية الخاصة لأينشتاين سنة 1905 لتفسّر سرعة الضوء الثابتة من غير حاجة لأثير، فسقطت الفكرة من الفيزياء الحديثة.", "source": "Wikipedia — Luminiferous aether / Michelson–Morley experiment"},
     {"topic": "الأثير والفيزياء", "title": "الفرق بين «الأثير» الفيزيائي و«الإيثر» الكيميائي", "body": "كلمة «إيثر» (ether) في الكيمياء تعني فئة مركبات عضوية صيغتها R-O-R، أشهرها ثنائي إيثيل الإيثر المذيب سريع التبخر، وهي لا علاقة لها بالأثير الفيزيائي القديم الناقل للضوء؛ تشابه اللفظ فقط منقول تاريخياً.", "source": "Wikipedia — Ether (chemistry)"},

@@ -35,7 +35,6 @@ def convert_bytes(filename: str, raw: bytes, *, max_chars: int = 20000) -> dict[
 
         md = MarkItDown()
         suffix = Path(filename or "doc.bin").suffix.lower()
-        # MarkItDown converts from a stream with a filename hint.
         result = md.convert_stream(io.BytesIO(raw), file_extension=suffix.lstrip(".") or None)
         text = str(getattr(result, "text_content", "") or "").strip()
         if not text:

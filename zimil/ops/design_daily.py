@@ -61,8 +61,6 @@ def daily_design_review(*, force: bool = False, runner: Any = None) -> dict[str,
     shots_note = ""
     chromium = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
     if chromium or runner is not None:
-        # Record 55 (owner): the design reviewer actually VIEWs the live
-        # UI whenever a browser exists here (real screenshots + structure).
         try:
             from zimil.ops.design_shots import capture_screenshots
 
@@ -71,8 +69,6 @@ def daily_design_review(*, force: bool = False, runner: Any = None) -> dict[str,
                                         runner_fn=runner)
             n = len(shots.get("shots") or []) if isinstance(shots, dict) else 0
             shots_note = f"لقطات حقيقية بمتصفح: {n} لقطة اتاخدت واتفحصت بصريًا."
-            # Record 56 (owner): before/after — register today's desktop
-            # shot so tomorrow compares against it (score delta included).
             try:
                 from zimil.ops.ui_snapshots import record_existing as _rec56
 

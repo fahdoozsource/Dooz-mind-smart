@@ -34,8 +34,6 @@ _BIO_LOCK = threading.Lock()
 
 FACE_THRESHOLD = 0.80
 FRAME_MIN_SCORE = 0.66
-# Record 18: MediaPipe FaceEmbedder (computed on the device) deep-reference
-# bar — applied ONLY when both enrollment and probe carry a vector.
 FACE_EMBEDDING_THRESHOLD = 0.60
 MOTION_MIN = 0.0012
 CHALLENGE_TTL_SECONDS = 180
@@ -121,9 +119,7 @@ def _regional_score(a: list[float], aw: int, ah: int, b: list[float], bw: int, b
     full = _cosine(a, b)
     if not aw or not ah or not bw or not bh or aw != bw or ah != bh:
         return full
-    # Emphasize the eye/brow band by scaling it up BEFORE one renormalized cosine:
     # stable (no fragile per-slice renormalization), and a different eye region
-    # drags the whole score down even if the rest of the frame vaguely matches.
     split = int(ah * 0.45) * aw
     weight = 1.8
 
@@ -197,7 +193,6 @@ class FaceProfileStore:
                     );
                     """
                 )
-                # Migrations for databases created before failure-counters/email existed.
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(biometric_challenges)").fetchall()}
                 for col, ddl in (
                     ("face_failures", "INTEGER NOT NULL DEFAULT 0"),
@@ -208,7 +203,6 @@ class FaceProfileStore:
                         conn.execute(f"ALTER TABLE biometric_challenges ADD COLUMN {col} {ddl}")
                 conn.commit()
 
-    # ---------- face references ----------
 
     def has_face(self, owner_id: str) -> bool:
         with _BIO_LOCK:
@@ -253,7 +247,6 @@ class FaceProfileStore:
                         "INSERT INTO face_embedder_refs (owner_id, embedding_json, created_at) VALUES (?, ?, ?)",
                         (str(owner_id), json.dumps(_emb_clean), now),
                     )
-                    # keep the newest 3 deep references per owner
                     conn.execute(
                         "DELETE FROM face_embedder_refs WHERE owner_id = ? AND id NOT IN "
                         "(SELECT id FROM face_embedder_refs WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 3)",
@@ -294,10 +287,10 @@ class FaceProfileStore:
         for r in rows:
             try:
                 parsed = json.loads(r["embedding_json"])
-                if isinstance(parsed, dict):  # current format {w,h,v}
+                if isinstance(parsed, dict):
                     vec = [float(x) for x in parsed.get("v") or []]
                     rw, rh = int(parsed.get("w") or 0), int(parsed.get("h") or 0)
-                else:  # legacy plain-vector format
+                else:
                     vec = [float(x) for x in parsed]
                     rw = rh = int(math.sqrt(len(vec))) if vec else 0
                 if vec:
@@ -314,11 +307,6 @@ class FaceProfileStore:
             frame_scores.append(round(best_p, 3))
         best = max(frame_scores) if frame_scores else 0.0
         worst = min(frame_scores) if frame_scores else 0.0
-        # the owner record 16: a stranger crossing the frame (or one noisy capture)
-        # must not fail the real owner — the MAJORITY of frames must look like
-        # him (best clears the strict bar; >=60% of frames good, at least 2;
-        # real motion between two GOOD frames). A swapped-in majority still
-        # fails, and a still photo still fails the motion check.
         good_idx = [i for i, sc in enumerate(frame_scores) if sc >= FRAME_MIN_SCORE]
         need_good = max(2, math.ceil(0.6 * len(frame_scores))) if frame_scores else 2
         motion: float | None = None
@@ -327,11 +315,6 @@ class FaceProfileStore:
             motion = frame_motion(probes[good_idx[0]][0], probes[good_idx[1]][0])
             move_ok = motion >= MOTION_MIN
         matched = best >= FACE_THRESHOLD and len(good_idx) >= need_good and move_ok
-        # Record 18 (the owner's professional-upgrade ask): when the device computed
-        # a MediaPipe FaceEmbedder vector AND an enrollment stored one, the
-        # deep embedding must ALSO clear its bar — strictly stronger than the
-        # pixel rule. Devices without the embedder keep today's pixel-only
-        # decision (never weaker, never a lockout).
         emb_score: float | None = None
         emb_checked = False
         emb_ok = True
@@ -403,7 +386,6 @@ class FaceProfileStore:
                 conn.execute("DELETE FROM email_codes WHERE owner_id = ?", (str(owner_id),))
                 conn.commit()
 
-    # ---------- challenges ----------
 
     def create_challenge(
         self, owner_id: str, action: str, *, channel: str = "web", chat_id: str = "", ttl: int = CHALLENGE_TTL_SECONDS
@@ -491,7 +473,6 @@ class FaceProfileStore:
                 conn.commit()
                 return int(row["c"]) if row else 0
 
-    # ---------- recovery-email codes (reset-only second channel) ----------
 
     def last_email_code_at(self, owner_id: str) -> float:
         with _BIO_LOCK:

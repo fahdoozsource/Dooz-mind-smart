@@ -26,13 +26,12 @@ from zimil.core.config import DATA_DIR
 
 _PERF_FILE = DATA_DIR / "company_perf.json"
 _REQ_FILE = DATA_DIR / "company_requests.json"
-_HIDDEN_FILE = DATA_DIR / "company_hidden.json"  # Record 50: runtime seat hide/show
+_HIDDEN_FILE = DATA_DIR / "company_hidden.json"
 _COMMS_FILE = DATA_DIR / "company_comms.json"
-_PLACES_FILE = DATA_DIR / "company_places.json"  # Record 51: live agent places (desk/sandbox/meeting/rest)
-PENALTY_DURATION_SEC = 48 * 3600  # Record 48: a penalty lives 48h by default
+_PLACES_FILE = DATA_DIR / "company_places.json"
+PENALTY_DURATION_SEC = 48 * 3600
 _LOCK = threading.Lock()
 
-# Promotion ladder (owner company rules): score thresholds on real record.
 _LEVELS = ((90.0, "أسطورة 🏆"), (80.0, "خبير"), (65.0, "متقن"), (0.0, "مبتدئ"))
 
 
@@ -68,7 +67,6 @@ class Company:
         self._path = Path(perf_path) if perf_path is not None else _PERF_FILE
         self._current: dict[str, dict[str, Any]] = {}
 
-    # -- roster ------------------------------------------------------
     def _roster(self) -> list[dict[str, str]]:
         try:
             from zimil.brain.agents import AGENT_ROSTER
@@ -77,7 +75,6 @@ class Company:
         except Exception:
             return []
 
-    # -- live work ----------------------------------------------------
     def set_current(self, agent_id: str, task_title: str, *, working: bool = True) -> None:
         """Mark what an employee is doing RIGHT NOW (live office board).
         Record 47: replacing the current task keeps the active queue —
@@ -130,7 +127,6 @@ class Company:
         return {str(aid): len(cur.get("tasks") or [])
                 for aid, cur in self._current.items() if cur.get("tasks")}
 
-    # -- Record 47: agent ↔ agent communication (visible to the owner) --
     def ask_agent(self, from_id: str, to_id: str, *, text_ar: str) -> dict[str, Any]:
         """One employee goes to another's desk and asks for something —
         the exchange is logged by name (who asked whom, what, when) and
@@ -165,7 +161,6 @@ class Company:
         comms = data.get("comms") if isinstance(data, dict) else []
         return list(reversed(comms if isinstance(comms, list) else []))[:max(1, int(limit))]
 
-    # -- Record 46: agent → owner requests (approve / correct live) -----
     def _load_requests(self) -> list[dict[str, Any]]:
         data = _read(_REQ_FILE)
         reqs = data.get("requests") if isinstance(data, dict) else None
@@ -218,7 +213,6 @@ class Company:
             _write(_REQ_FILE, {"requests": reqs})
             aid = str(target.get("agent_id") or "")
             decision = str(target.get("decision_ar") or "")
-        # the employee hears the owner's word immediately (live board)
         if approve:
             self.set_current(aid, f"المالك وافق ✓ بيكمّل: {str(target.get('title_ar') or '')[:80]}")
         else:
@@ -227,7 +221,6 @@ class Company:
                 "report_ar": (f"✅ وصلت الموافقة للموظف: «{decision}» — بيكمّل دلوقتي."
                               if approve else f"🛠️ وصل التصحيح للموظف: «{decision}» — بيعدّل وبيكمّل.")}
 
-    # -- results / evaluation -----------------------------------------
     def record_result(self, agent_id: str, *, success: bool, task_title: str = "",
                       penalty_note: str = "") -> dict[str, Any]:
         """Record one real outcome for an employee: updates his honest
@@ -245,9 +238,6 @@ class Company:
             _reduction_note = ""
             if success:
                 perf["successes"] = int(perf.get("successes") or 0) + 1
-                # Record 48 (owner): an achievement while penalized SHORTENS
-                # the remaining penalty time (25% of what's left) — good
-                # work visibly earns time back.
                 for _pen in reversed(perf.get("penalties") or []):
                     _exp = float(_pen.get("expires_at") or 0)
                     if _exp > _now:
@@ -288,9 +278,6 @@ class Company:
                   "penalty_state": self._penalty_state(perf),
                   "reduction_note_ar": _reduction_note}
         if not success:
-            # Record 46: a failed task immediately asks the owner live —
-            # he sees the problem on the employee and decides approve/
-            # correct from the company room (no silent failure).
             try:
                 result["owner_request"] = self.raise_request(
                     aid,
@@ -331,15 +318,13 @@ class Company:
         f = int(perf.get("failures") or 0)
         if s + f == 0:
             return None
-        # smoothed honest score: one lucky success ≠ 100%
         return round(100.0 * (s + 1) / (s + f + 2), 1)
 
-    # -- snapshot for the live office ----------------------------------
     def snapshot(self) -> dict[str, Any]:
         with _LOCK:
             perf_data = _read(self._path)
-        _hidden = _hidden_offices()  # Record 50: owner-hidden seats (runtime)
-        _pl = _places()  # Record 51: live places (desk/sandbox/meeting/rest)
+        _hidden = _hidden_offices()
+        _pl = _places()
         employees: list[dict[str, Any]] = []
         for idx, agent in enumerate(self._roster()):
             if agent["id"] in _hidden:
@@ -379,8 +364,6 @@ class Company:
         assistants_in_sandbox = [e["id"] for e in employees
                                  if e.get("assistant_place") == "sandbox"]
         return {"ok": True, "total": len(employees), "working_now": working,
-                # Record 52 (owner chose the name): the live company is
-                # «المقرّ» — ZiMiL's own HQ/brain/control center.
                 "hq_name_ar": "المقرّ",
                 "hidden_offices": sorted(_hidden),
                 "sandbox_agents": in_sandbox,
@@ -400,11 +383,6 @@ def _hidden_offices() -> set[str]:
         return set()
 
 
-# -- Record 51: live places — who is WHERE right now (owner's live company)
-# An agent is either at his desk, inside the SANDBOX (the sealed test-box
-# env, 4 profiles), the meeting room, or the rest corner. The 3D viewer
-# walks him there and shows WHY above his head. Places never touch the
-# roster/memory — they are pure live state, like current tasks.
 PLACES = ("desk", "sandbox", "meeting", "rest")
 PLACE_LABELS_AR = {"desk": "على مكتبه", "sandbox": "في الساند بوكس 🧪",
                    "meeting": "في قاعة الاجتماع", "rest": "في الاستراحة"}

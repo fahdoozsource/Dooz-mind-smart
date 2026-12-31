@@ -102,7 +102,6 @@ class CheckpointStore:
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_task_cp_chat ON task_checkpoints (chat_id, status, updated_at)"
                 )
-                # Record 32g migration: task-start snapshot column (idempotent).
                 _cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(task_checkpoints)").fetchall()}
                 if "snapshot_json" not in _cols:
                     conn.execute(
@@ -146,7 +145,6 @@ class CheckpointStore:
                     )
                     cid_row = int(row["id"])
                 else:
-                    # Task START: freeze the git snapshot (explicit or auto).
                     _snap = snapshot if isinstance(snapshot, dict) else capture_git_snapshot()
                     cur = conn.execute(
                         "INSERT INTO task_checkpoints (chat_id, user_id, prompt, steps_json, note, snapshot_json, status, created_at, updated_at) "

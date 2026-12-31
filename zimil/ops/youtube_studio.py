@@ -187,7 +187,6 @@ def reply_draft(comment_ar: str) -> dict[str, Any]:
              f"«{draft}»"]
     if voice:
         lines.append("• صوت القناة المحفوظ: اخترت صياغة قريبة منه — عدّلها بحريتك.")
-    # Record 56 (video skill: comment management): which comment to PIN.
     pin_ar = ""
     if "؟" in c or c.endswith("?"):
         pin_ar = "التعليق ده سؤال — الأفضل تثبّته في أعلى التعليقات عشان أي حد جديد يلاقي الإجابة بسرعة."
@@ -250,7 +249,7 @@ def full_package(topic_ar: str, *, channel_name_ar: str = "") -> dict[str, Any]:
     topic = str(topic_ar or "").strip()
     if len(topic) < 3:
         return {"ok": False, "error_ar": "اكتب موضوع الفيديو الأول."}
-    hooks = [h.get("hook_ar", "") for h in (hook_ideas(topic, count=3).get("ideas") or [])]  # Record 56: key is "ideas"
+    hooks = [h.get("hook_ar", "") for h in (hook_ideas(topic, count=3).get("ideas") or [])]
     titles = title_variants(topic).get("titles") or []
     tags = _tags_for(topic)
     ch = channel_name_ar or (_state().get("channel") or {}).get("name_ar", "")
@@ -313,15 +312,6 @@ def analyze_channel(channel_ar: str, *, audience_ar: str = "") -> dict[str, Any]
             "proposals": proposals, "report_ar": "\n".join(lines)}
 
 
-# ---------------------------------------------------------------------------
-# Record 56 (owner): the REST of the 11 video skills, fully recounted.
-# The video (35VP41PDGQ8) says 11: script, hooks, titles, thumbnails,
-# cut list, replies(+pin), weekly plan, shorts, retention, virality,
-# and learning the channel voice from 3 videos. Built earlier: hooks,
-# titles, weekly plan, shorts, replies, retention, voice profile.
-# Added now: full script writer, thumbnail ideas, second-by-second
-# cut list, virality scan — each honest about being a draft/heuristic.
-# ---------------------------------------------------------------------------
 
 def script_writer(topic_ar: str, *, minutes: int = 8) -> dict[str, Any]:
     """Skill 1+2 of the video: full long-video script from an idea —

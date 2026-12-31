@@ -29,7 +29,6 @@ from zimil.core.config import DATA_DIR
 
 _STATE_FILE = DATA_DIR / "study_cycle.json"
 
-# track id -> display + which research area feeds it
 TRACKS: dict[str, dict[str, Any]] = {
     "general": {"name_ar": "معرفة عامة", "area_ar": "معلومات عامة",
                 "agent_ar": "الباحث العام"},
@@ -47,9 +46,6 @@ TRACKS: dict[str, dict[str, Any]] = {
                      "agent_ar": "مراجع التصميم"},
 }
 
-# Record 56 (owner rule): الأصعب أهم من الأسهل — hardest tracks lead
-# the day's plan (difficulty 10 = hardest). Owner-added topics slot in
-# by the same logic (their own row, ordered after by insertion).
 TRACK_DIFFICULTY: dict[str, int] = {
     "reveng": 10, "security": 9, "code": 8, "creatures": 7,
     "design_video": 6, "books": 5, "general": 4,
@@ -106,7 +102,6 @@ def today_plan(day: _dt.date | None = None) -> dict[str, Any]:
     pool = topic_pool_for(d)
     tracks_out: list[dict[str, Any]] = []
     for idx, (tid, meta) in enumerate(TRACKS.items()):
-        # pick this track's topic from today's pool by area (rotating)
         bits = [t for t in pool if t["area_ar"] == meta["area_ar"]]
         topic = (bits[idx % len(bits)] if bits else (pool[idx % len(pool)] if pool else
                                                        {"topic_ar": meta["name_ar"]}))
@@ -117,10 +112,7 @@ def today_plan(day: _dt.date | None = None) -> dict[str, Any]:
                            f"أسئلة مولّدة من مادة «{topic['topic_ar']}» نفسها بعد جمعها"),
             "topic_ar": topic["topic_ar"],
         })
-    # Record 56: hardest first — the day opens with the hardest field.
     tracks_out.sort(key=lambda t: -int(TRACK_DIFFICULTY.get(str(t.get("track") or ""), 3)))
-    # Record 55: owner overrides — added topics get their own track row,
-    # removed topics are dropped (button-controlled in «المقرّ»).
     try:
         ov = _overrides_for(d.isoformat())
         removed = set(ov.get("removed") or [])

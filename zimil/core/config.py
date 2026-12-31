@@ -22,21 +22,18 @@ SERVER_LOG_PATH = DATA_DIR / "server.log"
 
 APP_NAME = "ZiMiL"
 APP_NAME_AR = "زميل دوز"
-APP_VERSION = "2.8.4"
-# Record 44 (owner strict rule): the owner's name is «دووز / DooZ» —
-# ZiMiL knows him by this name everywhere (greetings, wake flow, reports).
+APP_VERSION = "2.8.5"
 OWNER_NAME = "DooZ"
 OWNER_NAME_AR = "دووز"
 
-# Official ZiMiL Brand Theme (Balanced Medium Sky-Blue + Subtle Egyptian Tricolor Whisper)
 BRAND_THEME = {
     "name": "sky-egypt-subtle",
-    "sky_primary": "#339ec9",   # balanced cerulean sky-blue (neither washed-out nor dark)
-    "sky_soft": "#4db6de",      # highlight / active hover
-    "sky_deep": "#247fa5",      # chrome / theme-color / focus ring
-    "bg_deep": "#08131d",       # calm slate-cerulean night background
+    "sky_primary": "#339ec9",
+    "sky_soft": "#4db6de",
+    "sky_deep": "#247fa5",
+    "bg_deep": "#08131d",
     "panel": "#0d1d2b",
-    "eg_red": "#ce1126",        # Egyptian flag subtle whisper accent
+    "eg_red": "#ce1126",
     "eg_white": "#f1f5f9",
     "eg_black": "#0b0e14",
 }
@@ -45,7 +42,6 @@ SKILLS_DIR = DATA_DIR / "skills"
 MAX_FALLBACK_MODELS = 20
 GEMINI_36_RETIRE_DATE = "2027-01-28"
 
-# Verified Dec 2026 open-source SKILL.md packs (Markdown instructions only — never auto-executed!).
 CURATED_GITHUB_SKILLS: list[dict[str, str]] = [
     {
         "id": "addyosmani-agent-skills",
@@ -71,14 +67,12 @@ CURATED_GITHUB_SKILLS: list[dict[str, str]] = [
 ]
 
 DEFAULT_STALE_DAYS = 60
-UNDO_WINDOW_SECONDS = 300         # 5-minute undo window after approve/reject/vote
-DECISION_LOG_TTL_SECONDS = 86400  # 24-hour display retention (approved lessons stay permanently!)
-LEARNING_TURN_INTERVAL = 3        # ذكرياتو checks every 3 user turns
-LEARNING_DIGEST_SECONDS = 43200   # 12-hour optional review window
-RADAR_SCAN_INTERVAL_SECONDS = 86400  # Daily free model radar
+UNDO_WINDOW_SECONDS = 300
+DECISION_LOG_TTL_SECONDS = 86400
+LEARNING_TURN_INTERVAL = 3
+LEARNING_DIGEST_SECONDS = 43200
+RADAR_SCAN_INTERVAL_SECONDS = 86400
 
-# Verified Dec 2026 Standard-tier pricing (USD per 1M tokens).
-# Models without verified official pricing return None ("غير متاح") — never fabricated.
 MODEL_PRICING_PER_1M_USD: dict[str, dict[str, float]] = {
     "gemini-4-hydrogen": {"input": 1.50, "output": 7.50, "cached": 0.15},
     "gemini-3.5-flash-lite": {"input": 0.30, "output": 2.50, "cached": 0.03},
@@ -101,7 +95,6 @@ def estimate_model_cost(
         return None
     billable_in = max(0, int(input_tokens) - max(0, int(cached_tokens)))
     billable_cached = max(0, int(cached_tokens))
-    # Gemini bills thinking tokens at the output token rate.
     billable_out = max(0, int(output_tokens)) + max(0, int(thinking_tokens))
     total = (
         (billable_in * rates["input"])
@@ -121,8 +114,6 @@ MEMORY_CATEGORIES: list[dict[str, str]] = [
     {"id": "tool", "label": "أداة"},
 ]
 
-# Verified Dec 2026 free-tier friendly model catalog.
-# Sources: aistudio.google.com/docs/models, startupcredits.fyi, klymentiev.com (Dec 2026).
 DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
     {
         "id": "auto",
@@ -131,7 +122,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "auto",
         "description": "باشمدير يختار أسرع وأدق نموذج متاح ومجاني تلقائياً حسب المهمة",
     },
-    # Google Gemini free tier (AI Studio)
     {
         "id": "gemini-3.1-flash-lite",
         "provider": "gemini",
@@ -167,7 +157,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "استدلال عميق ومراجعة الكود المعقد والتخطيط المعماري",
     },
-    # Groq free tier (no card: 30 RPM, 1,000 RPD, 200K TPD)
     {
         "id": "groq/openai/gpt-oss-120b",
         "provider": "groq",
@@ -182,7 +171,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "balanced",
         "description": "مجاني وسريع وممتاز للعربي والكود عبر Groq",
     },
-    # OpenRouter :free tier (no card: 20 RPM, 50 RPD free)
     {
         "id": "google/gemma-4-31b-it:free",
         "provider": "openrouter",
@@ -197,8 +185,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "نموذج عميق مجاني عبر OpenRouter (:free)",
     },
-    # Record 53 (owner): Nvidia NIM direct — his own NVIDIA_API_KEY pool
-    # (base + _2 + _3…). OpenAI-compatible at integrate.api.nvidia.com.
     {
         "id": "nvidia/nemotron-3-ultra-550b-a55b",
         "provider": "nvidia",
@@ -227,10 +213,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "DeepSeek القوي عبر Nvidia NIM بمفاتيحك — كود واستدلال",
     },
-    # Record 38 (owner asked for the newest free coding minds): the strongest
-    # legitimate free coding models reachable with the existing OpenRouter
-    # key — Qwen3-Coder free + DeepSeek Reasoner free. (Claude models have no
-    # legitimate unlimited free tier; these are the free ceiling.)
     {
         "id": "qwen/qwen3-coder:free",
         "provider": "openrouter",
@@ -238,10 +220,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "أقوى موديل كود مجاني عبر OpenRouter (:free) — بديل قوي لأي نموذج كود مدفوع",
     },
-    # Record 50 (owner): Alibaba Qwen running LOCALLY via Ollama — free
-    # forever on your own machine, no key, no internet once downloaded.
-    # Needs Ollama running and reachable (OLLAMA_BASE_URL); on a phone
-    # Termux it is typically too heavy — on a computer it shines.
     {
         "id": "ollama/qwen2.5:3b",
         "provider": "ollama",
@@ -263,7 +241,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "استدلال عميق مجاني عبر OpenRouter (:free)",
     },
-    # Record 36: direct DeepSeek + Mistral/Cohere strongholds + OpenRouter flagships
     {
         "id": "deepseek-chat",
         "provider": "deepseek",
@@ -320,7 +297,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "deep",
         "description": "أقوى نموذج عام متاح عبر OpenRouter للمهام المعقدة",
     },
-    # Cloudflare Workers AI free tier (10,000 Neurons/day shared with FLUX.1 images)
     {
         "id": "cf/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
         "provider": "cloudflare",
@@ -328,7 +304,6 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
         "tier": "balanced",
         "description": "مجاني ضمن 10,000 Neurons/يوم في Cloudflare Workers AI",
     },
-    # Mistral / Cohere free/trial APIs
     {
         "id": "mistral/mistral-small-latest",
         "provider": "mistral",
@@ -352,19 +327,13 @@ DEFAULT_MODEL_CATALOG: list[dict[str, str]] = [
     },
 ]
 
-# Active free image generation model (Cloudflare Workers AI, 10,000 Neurons/day free without card)
 CLOUDFLARE_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
-# Active Gemini TTS models verified for Dec 2026:
 DEFAULT_TTS_MODELS: list[dict[str, str]] = [
     {"id": "gemini-3.8-flash-tts", "label": "Gemini 3.8 Flash TTS (جودة استوديو)"},
     {"id": "gemini-3.8-flash-lite-tts", "label": "Gemini 3.8 Flash-Lite TTS (سريع)"},
 ]
 DEFAULT_TTS_VOICES: list[dict[str, str]] = [
-    # Record 48 (owner): the MAIN voice is male (ZiMiL) + a palette of
-    # freshly labeled tones — masculine and feminine — he can pick from.
-    # محرك الأصوات السحابي يقدّم أصوات جاهزة؛ الإنشاء الجديد الحقيقي
-    # (نموذج صوت مخصص) مرحلة لاحقة بموافقة المالك — دي نبرات مختارة ومسماة.
     {"id": "Charon", "label": "Charon — صوت الرجل الأساسي: عميق ورصين وثابت (صوت زميل الرئيسي)"},
     {"id": "Puck", "label": "Puck — رجل حيوي وسريع النبرة"},
     {"id": "Fenrir", "label": "Fenrir — رجل قوي وحماسي"},
@@ -379,24 +348,15 @@ DEFAULT_TTS_STYLES: dict[str, str] = {
     "msa_modern": "Speak in clear, natural, modern Modern Standard Arabic like a polished helpful AI assistant. Steady pace, crisp pronunciation, warm tone.",
     "msa_calm": "Speak in calm, professional, articulate Modern Standard Arabic with clear pauses between sentences.",
     "egyptian_soft": "Speak in natural, clear, gentle Egyptian Arabic with crisp pronunciation and friendly modern assistant tone.",
-    # Record 37 (Egyptian voice program, phase 1): authentic Cairo Egyptian
-    # dialect — native vocabulary and intonation like Egyptian film dialogue,
-    # words such as ازيك / كده / أوي / دلوقتي / عشان / برضه, the Egyptian ج
-    # (as in جمال) and ء for ق where natives soften it, natural rhythm.
     "egyptian_authentic": "Speak in authentic Egyptian Arabic dialect (مصري أصيل) exactly like a native Cairene: use everyday Egyptian words (ازيك، كده، أوي، دلوقتي، عشان، برضه، يلا، معلش), pronounce the letter ج the Egyptian way and soften ق to ء naturally, warm film-dialogue intonation and rhythm, never bookish Fusha.",
-    # Record 37: ZiMiL's own signature voice identity — warm Egyptian
-    # assistant persona voice (engine stays cloud TTS until the dedicated
-    # own-voice model of phase 2; identity, style and lexicon are ZiMiL's).
     "zimil_voice": "You are ZiMiL, a warm Egyptian AI assistant with his OWN signature MASCULINE voice (the main voice): speak Egyptian dialect (مصري) naturally and confidently like a smart Cairene man, friendly and calm, clear crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person, this is your own original voice.",
-    # Record 48 (owner): a feminine ZiMiL-team tone — also an original
-    # persona voice, never an imitation of any real woman/person.
     "zimil_voice_f": "You are a feminine member of the ZiMiL assistant team with her OWN original voice: speak Egyptian dialect (مصري) warmly and clearly like a smart Cairene woman, friendly and confident, crisp pronunciation, gentle humane tone, Egyptian intonation throughout — never imitate any real person.",
     "zimil_voice_youth": "You are ZiMiL with a younger, livelier masculine tone: Egyptian dialect (مصري), quick friendly Cairene energy, clear crisp pronunciation, warm and smiling — an original voice, never imitating any real person.",
 }
 
 VALID_THINKING_LEVELS = ("minimal", "low", "medium", "high")
-MAX_REQUEST_BYTES = 1 * 1024 * 1024   # 1 MB JSON request body limit
-MAX_MEDIA_BYTES = 20 * 1024 * 1024    # 20 MB image/short video upload limit (for Termux safety)
+MAX_REQUEST_BYTES = 1 * 1024 * 1024
+MAX_MEDIA_BYTES = 20 * 1024 * 1024
 DEFAULT_CACHE_TTL_SECONDS = 3600
 MAX_LESSONS_LIMIT = 500
 MAX_TOOL_STEPS = 4
@@ -423,14 +383,8 @@ def load_env(env_path: Path | None = None) -> None:
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1]
         if key and not os.environ.get(key):
-            # Fill unset/EMPTY vars from .env (an old empty export must not block
-            # a freshly saved GROQ_API_KEY/GEMINI_API_KEY). Real env values win.
             os.environ[key] = value
     if env_path is None:
-        # Record 18 (the owner): external secrets vault — extra .env-style secret
-        # files under allowed_external/ (gitignored, never committed) load
-        # AFTER the repo .env. Priority stays: real environment > repo .env
-        # > vault, and nothing already set is ever overridden.
         _vault = Path(os.environ.get("DOOZ_SECRETS_DIR") or (BASE_DIR / "allowed_external")).resolve()
         if _vault.is_dir():
             for _extra in sorted(_vault.glob("*.env")):
@@ -520,7 +474,6 @@ def _first_env_key(base: str) -> str:
 def get_cloudflare_config() -> dict[str, str]:
     return {
         "account_id": _first_env_key("CLOUDFLARE_ACCOUNT_ID") or (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip(),
-        # Record 38: Cloudflare token pool (CLOUDFLARE_API_TOKEN + _2…).
         "api_token": _first_env_key("CLOUDFLARE_API_TOKEN"),
     }
 
@@ -712,11 +665,6 @@ def has_live_provider() -> bool:
     return any(info["configured"] for name, info in providers.items() if name != "demo")
 
 
-# Record 36: each office (agent) prefers the strong model for ITS specialty
-# when that provider is configured; the tier chain in the router stays as
-# the safety net. Distinct agents on distinct models/keys can run in
-# parallel, spreading load instead of piling onto one model. Override any
-# agent at runtime with ZIMIL_AGENT_MODELS='{"engineer":"deepseek-chat"}'.
 AGENT_MODEL_PREFERENCES: dict[str, str] = {
     "captain": "gemini-4-hydrogen",
     "officer": "mistral/mistral-large-latest",
@@ -738,11 +686,11 @@ AGENT_MODEL_PREFERENCES: dict[str, str] = {
     "archivist": "cohere/command-a-03-2025",
     "gamedesigner": "mistral/codestral-latest",
     "hrevaluator": "deepseek-reasoner",
-    "maestro": "gemini-4-hydrogen",  # Record 48: second captain — same tier as captain
-    "krombo": "deepseek-reasoner",  # Record 49: weekly inspector — deep verification
-    "designauditor": "gemini-3.8-flash",  # Record 49: design reviewer — same eye as painter
-    "humaneditor": "gemini-3.8-flash",  # Record 53: human editor — same text eye as painter
-    "animalinguist": "groq/qwen/qwen3.8-27b",  # Record 53: creature linguist — fast pattern ear like seeker
+    "maestro": "gemini-4-hydrogen",
+    "krombo": "deepseek-reasoner",
+    "designauditor": "gemini-3.8-flash",
+    "humaneditor": "gemini-3.8-flash",
+    "animalinguist": "groq/qwen/qwen3.8-27b",
 }
 
 
@@ -772,7 +720,6 @@ def agent_model_preference(agent_id: str) -> str:
     hit = str(AGENT_MODEL_PREFERENCES.get(aid) or "").strip()
     if hit:
         return hit
-    # Record 40: partner offices inherit the base office's model.
     if aid.endswith("2"):
         base_hit = str(AGENT_MODEL_PREFERENCES.get(aid[:-1]) or "").strip()
         if base_hit:

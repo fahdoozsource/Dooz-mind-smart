@@ -402,7 +402,21 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz ask "..."    Translate plain English/Arabic request into a safe Termux command
   dooz safe-pip X   Safe wheel-only pip install (blocks heavy native pkgs like numpy)
   dooz cli          Run CLI agent (agent.py)
+  dooz rest edit chat  Reset text self-edit password (code printed on Termux)
 EOF
+    ;;
+  rest)
+    # Record 58 (owner): reset the TEXT self-edit password — easy form:
+    #   dooz rest edit chat
+    # Prints a 6-digit code on THIS Termux screen only (stored hashed);
+    # finish in HQ «أنا وزميل» with code + new password. Email/SMS paths
+    # also exist when configured in .env. Never Telegram.
+    if [ "${2:-}" = "edit" ] && [ "${3:-}" = "chat" ]; then
+      python3 -m zimil.ops.selfedit_unlock
+    else
+      echo "[ERR] Usage: dooz rest edit chat"
+      exit 1
+    fi
     ;;
   *)
     python3 -c "import sys, config; from zimil.ops.termux_helper import log_termux_error; log_termux_error(config.DB_PATH, 'zimil ' + sys.argv[1], 'Unknown command: ' + sys.argv[1])" "$CMD" >/dev/null 2>&1 || true

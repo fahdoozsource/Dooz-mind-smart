@@ -40,7 +40,6 @@ def _bm25_score(q_toks: list[str], doc_toks: list[str], avg_len: float) -> float
     for qt in q_toks:
         tf = freq.get(qt, 0)
         if tf == 0:
-            # light Arabic prefix tolerance (4-char stem)
             if len(qt) >= 4:
                 tf = sum(v for k, v in freq.items() if k.startswith(qt[:4]))
         if tf > 0:

@@ -101,7 +101,6 @@ class DigestStore:
         conn.row_factory = sqlite3.Row
         return conn
 
-    # -- schedule ---------------------------------------------------------
     def get_schedule(self) -> dict[str, Any]:
         with _LOCK, closing(self._conn()) as conn:
             row = conn.execute("SELECT * FROM digest_schedule WHERE id = 1").fetchone()
@@ -149,7 +148,6 @@ class DigestStore:
             conn.commit()
         return self.get_schedule()
 
-    # -- reports ----------------------------------------------------------
     def save_report(self, *, title: str, body: str, period_start: float, period_end: float, stats: dict[str, Any]) -> dict[str, Any]:
         now = time.time()
         with _LOCK, closing(self._conn()) as conn:
@@ -236,7 +234,6 @@ def collect_digest_facts(
     """Everything that happened on the project inside [since, until].
     Each source is guarded — a broken source never sinks the whole report."""
     facts: dict[str, Any] = {"since": float(since), "until": float(until)}
-    # lessons (new knowledge saved) + owner corrections subset
     try:
         lessons = [r for r in (memory.list_lessons(limit=300) or []) if _in_range(r.get("created_at"), since, until)]
         facts["lessons_new"] = {"count": len(lessons), "items": _titles(lessons, "title")}
@@ -244,25 +241,21 @@ def collect_digest_facts(
         facts["owner_corrections"] = {"count": len(corr), "items": _titles(corr, "title")}
     except Exception as exc:  # pragma: no cover - defensive
         facts["lessons_new"] = {"count": 0, "items": [], "error": str(exc)[:120]}
-    # rules added/changed
     try:
         rr = [r for r in (rules.list_rules() or []) if _in_range(r.get("created_at"), since, until)]
         facts["rules_new"] = {"count": len(rr), "items": _titles(rr, "title")}
     except Exception:
         facts["rules_new"] = {"count": 0, "items": []}
-    # user reports (mistakes/problems flagged)
     try:
         rp = [r for r in (reports.list_reports(limit=300) or []) if _in_range(r.get("created_at"), since, until)]
         facts["user_reports"] = {"count": len(rp), "items": [str(r.get("note") or r.get("reply_excerpt") or "")[:90] for r in rp[:25]]}
     except Exception:
         facts["user_reports"] = {"count": 0, "items": []}
-    # proactive notifications ZiMiL sent the owner
     try:
         nt = [r for r in (notify.list_items(limit=300) or []) if _in_range(r.get("created_at"), since, until)]
         facts["owner_notifications"] = {"count": len(nt), "items": _titles(nt, "title")}
     except Exception:
         facts["owner_notifications"] = {"count": 0, "items": []}
-    # tool proposals lifecycle (proposed/installed/rejected...)
     try:
         props = [r for r in (proposals.list_proposals(limit=300) or []) if _in_range(r.get("created_at"), since, until) or _in_range(r.get("updated_at"), since, until)]
         installed = [r for r in props if str(r.get("status") or "") == "installed"]
@@ -273,12 +266,10 @@ def collect_digest_facts(
         }
     except Exception:
         facts["tools_activity"] = {"count": 0, "installed": 0, "items": []}
-    # totals snapshot
     try:
         facts["memory_totals"] = memory.stats() or {}
     except Exception:
         facts["memory_totals"] = {}
-    # Record 33: archivist (الأرشيفنجي) knowledge coverage snapshot
     try:
         from zimil.knowledge.book_brain import field_coverage as _bb_coverage
 
@@ -291,23 +282,18 @@ def collect_digest_facts(
         }
     except Exception:
         facts["archivist"] = {"total_verified": 0, "fields_total": 0, "covered_counts": {}, "missing_fields": []}
-    # Record 33: items still waiting the owner's audience decision
-    # (للمالك فقط أم للجميع؟) — resurfaced in EVERY report until decided.
     try:
         _cand = memory.list_lessons(limit=300, status="candidate") or []
         _aud = [r for r in _cand if "needs-audience" in str(r.get("tags") or "")]
         facts["audience_decisions_pending"] = {"count": len(_aud), "items": _titles(_aud, "title")}
     except Exception:
         facts["audience_decisions_pending"] = {"count": 0, "items": []}
-    # Record 33: hunter drafts still awaiting the owner's approval
     try:
         _hd = memory.list_lessons(limit=300, status="candidate") or []
         _hunter = [r for r in _hd if "hunter" in str(r.get("tags") or "")]
         facts["hunter_drafts_pending"] = {"count": len(_hunter), "items": _titles(_hunter, "title")}
     except Exception:
         facts["hunter_drafts_pending"] = {"count": 0, "items": []}
-    # Record 34: voiceprints whose 120-min learning completed but are not
-    # yet activated (owner sees them in every periodic report until active).
     try:
         import sqlite3 as _sq
 
@@ -396,8 +382,6 @@ def digest_lesson_payload(row: dict[str, Any]) -> dict[str, str]:
     stamp = datetime.fromtimestamp(float(row.get("created_at") or time.time())).strftime("%Y-%m-%d %H:%M")
     _ln0 = stats.get("lessons_new") if isinstance(stats.get("lessons_new"), dict) else {}
     _items0 = [str(x) for x in (_ln0.get("items") or [])] if isinstance(_ln0, dict) else []
-    # Short name = the period's top lesson (also keeps dated titles distinct
-    # enough for the memory near-duplicate guard across periods).
     short = (_items0[0][:28] if _items0 else f"دروس {_count('lessons_new')} · قواعد {_count('rules_new')}")
     title = f"تقرير المشروع {stamp} — {short}"[:160]
     counts_line = (
@@ -508,7 +492,6 @@ class ProjectDigestScheduler:
         if not body:
             body = digest_fallback_body(facts)
         row = self.store.save_report(title=title, body=body, period_start=since, period_end=now, stats=facts)
-        # advance the schedule (snaps back to the chosen hour — no drift)
         try:
             self.store.set_schedule(
                 interval_days=int(sched.get("interval_days") or 3),
@@ -517,7 +500,6 @@ class ProjectDigestScheduler:
             )
         except Exception:
             pass
-        # Record 32f: bell + Telegram ping so the owner never misses a report.
         try:
             if self.notify is not None:
                 self.notify.create(
@@ -537,7 +519,6 @@ class ProjectDigestScheduler:
                 )
         except Exception:
             pass
-        # Record 32h: a spoken voice note of the digest on the same owner chat.
         try:
             if self.voice_fn is not None:
                 self.voice_fn(digest_voice_text(title, body))

@@ -53,7 +53,6 @@ def main(argv: list[str] | None = None) -> int:
         "رقم الإصدار موحّد في كل مكان",
     )))
 
-    # Tree map must stay [OTHER] = 0 (every file classified).
     tree_ok = False
     try:
         proc = subprocess.run(
@@ -61,7 +60,6 @@ def main(argv: list[str] | None = None) -> int:
             cwd=str(ROOT), capture_output=True, text=True, timeout=300,
         )
         others = [ln for ln in (proc.stdout or "").splitlines() if "[OTHER]" in ln]
-        # renderers print one [OTHER] header line only when extras exist
         tree_ok = proc.returncode == 0 and not any(ln.strip().endswith("[OTHER]") for ln in others)
         print("\n== خريطة المشروع: [OTHER] لازم يبقى صفر")
         print(f"  {'✅ OK (OTHER=0)' if tree_ok else '❌ FAILED — فيه ملفات غير مصنّفة: ' + ', '.join(others[:6])}")

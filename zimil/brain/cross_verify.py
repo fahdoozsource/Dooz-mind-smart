@@ -40,7 +40,6 @@ def verify_with_two_models(
     )
 
     if reviewer_fn is None:
-        # Honest offline structural check (clearly labeled single-engine!)
         has_hedges = any(w in d for w in ("قد", "ممكن", "غالباً", "مبدئياً", "اختبار", "تحقق"))
         has_digits = bool(re.search(r"\d", d))
         conf = round(min(0.72, 0.56 + (0.08 if has_hedges else 0.0) + (0.06 if has_digits else 0.0)), 2)

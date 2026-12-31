@@ -19,12 +19,9 @@ from zimil.memory.router_memory import MemoryStore, atomic_write_text
 
 _BACKUP_FILENAME_RE = re.compile(r"^dooz-memory-[A-Za-z0-9_-]{4,64}\.json$")
 _DRIVE_FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
-# Record 36: every Drive backup carries an update number + date/time in its
-# name (dooz-memory-v007-20261224-093015.json); pre-36 names without the
-# number still parse (version=None).
 _DRIVE_VERSION_RE = re.compile(r"^dooz-memory-(?:v(\d+)-)?(\d{8})-(\d{6})(?:-[A-Za-z0-9_-]+)?\.json$")
 _DRIVE_META_NAME = "drive_meta.json"
-HEALTH_MAX_AGE_SECONDS = 48 * 3600  # Record 36: sync must succeed at least every 2 days
+HEALTH_MAX_AGE_SECONDS = 48 * 3600
 _MAX_LOCAL_BACKUPS = 30
 
 
@@ -120,7 +117,6 @@ def create_local_backup(memory: MemoryStore, backups_dir: Path | None = None) ->
     raw = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
     atomic_write_text(path, raw)
 
-    # Prune oldest snapshots beyond _MAX_LOCAL_BACKUPS.
     files = sorted(
         (p for p in target_dir.iterdir() if p.is_file() and _BACKUP_FILENAME_RE.match(p.name)),
         key=lambda p: p.stat().st_mtime,
@@ -247,9 +243,6 @@ def drive_upload_backup(memory: MemoryStore, timeout: int = 25) -> dict[str, Any
     token = _drive_get_access_token(timeout=timeout)
     cfg = config.get_google_drive_config()
     payload = memory.export_memory()
-    # Record 36: numbered + dated filename. Listing Drive first lets the
-    # number keep climbing across devices; any failure falls back to the
-    # locally recorded meta counter.
     existing_names: list[str] = []
     try:
         existing_names = [str(x.get("name") or "") for x in drive_list_backups(limit=50, timeout=timeout)]
@@ -331,8 +324,6 @@ def drive_list_backups(limit: int = 15, timeout: int = 20) -> list[dict[str, Any
         raise RuntimeError(f"فشل قراءة نسخ Google Drive: HTTP {exc.code} {err_text}") from exc
     out: list[dict[str, Any]] = []
     for idx, f in enumerate(data.get("files") or []):
-        # Record 36: expose the update number + date/time; the API returns
-        # newest first, so index 0 is the latest version.
         parsed = parse_drive_version(str(f.get("name") or ""))
         out.append(
             {
@@ -441,15 +432,6 @@ def drive_replace_version(memory: MemoryStore, file_id: str, timeout: int = 30) 
     }
 
 
-# ---------------------------------------------------------------------------
-# Record 38 (owner rule #17 replacement): isolated memory BRANCHES.
-# Pulling a Drive version must NOT touch the live server memory (the newest
-# copy stays byte-identical). The pulled payload is materialised into its
-# own MemoryStore database under data/memory_branches/<branch_id>/; the
-# server swaps its active memory to that store while the branch is open.
-# "Back to latest" swaps the main store back and DELETES the branch
-# directory entirely — as if the branch never existed.
-# ---------------------------------------------------------------------------
 _BRANCH_ID_RE = re.compile(r"^branch-\d{8}-\d{6}-[a-f0-9]{6}$")
 
 

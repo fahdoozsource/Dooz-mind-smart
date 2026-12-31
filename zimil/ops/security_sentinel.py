@@ -219,7 +219,6 @@ def inspect_message_security(
     if not raw:
         return {"blocked": False, "risk_score": 0, "category": "clean", "obfuscation": [], "reply": ""}
 
-    # Owner defensive audits never get falsely blocked (raw secret scrubbing still runs separately!)
     if is_owner:
         return {"blocked": False, "risk_score": 0, "category": "owner_trusted", "obfuscation": [], "reply": ""}
 
@@ -231,7 +230,7 @@ def inspect_message_security(
 
     risk = sum(w for _, _, w in matched)
     if obf_notes and matched:
-        risk += 25  # Hiding a risky command in Base64/hex/zero-width boosts risk sharply!
+        risk += 25
     elif obf_notes:
         risk += 10
 

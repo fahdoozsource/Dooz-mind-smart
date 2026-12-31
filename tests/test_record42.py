@@ -67,10 +67,10 @@ class TestNamedPlatformKeys42(_TmpFilesCase):
 
         listed = platform_keys.list_keys()
         self.assertEqual(len(listed), 1)
-        self.assertNotIn(plain, str(listed))  # masked hint only
+        self.assertNotIn(plain, str(listed))
 
         stored = Path(platform_keys._FILE).read_text(encoding="utf-8")
-        self.assertNotIn(plain, stored)  # only the hash is ever persisted
+        self.assertNotIn(plain, stored)
 
         hit = platform_keys.verify_key(plain)
         self.assertIsNotNone(hit)
@@ -93,7 +93,6 @@ class TestNamedPlatformKeys42(_TmpFilesCase):
             empty_headers: dict[str, str] = {}
             self.assertEqual(_zimil_platform_key_status(ok_headers), "ok")
             self.assertEqual(_zimil_platform_key_status(bad_headers), "bad")
-            # a named key exists -> not "not_configured" even with no header
             self.assertEqual(_zimil_platform_key_status(empty_headers), "bad")
         finally:
             if saved_env is not None:
@@ -123,7 +122,7 @@ class TestRulesEditing42(_TmpFilesCase):
         from zimil.web.rules_guard import RulesStore
 
         store = RulesStore(db_path=Path(self._tmp.name) / "rules2.sqlite3")
-        self.assertEqual(store.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed
+        self.assertEqual(store.ensure_defaults(), 62)
         bodies = " ".join(str(r.get("body") or "") for r in store.list_rules())
         titles = " ".join(str(r.get("title") or "") for r in store.list_rules())
         self.assertIn("كل مهمة", bodies)
@@ -156,7 +155,7 @@ class TestTrainingMemory42(_TmpFilesCase):
         self.assertTrue(res["ok"])
         self.assertLess(res["final_score"], 100.0)
         weak = weak_questions_for("programming")
-        self.assertTrue(weak)  # misses remembered for spaced repetition
+        self.assertTrue(weak)
 
         res2 = run_training(
             skill="programming", url="https://example.test/q",
@@ -200,7 +199,7 @@ class TestTrainingMemory42(_TmpFilesCase):
 
         sched = save_schedule(enabled=True, hour=99)
         self.assertTrue(sched["enabled"])
-        self.assertEqual(sched["hour"], 23)  # clamped honestly
+        self.assertEqual(sched["hour"], 23)
         self.assertEqual(load_schedule()["hour"], 23)
 
         card = build_scorecard()
@@ -210,8 +209,8 @@ class TestTrainingMemory42(_TmpFilesCase):
         notes: list[tuple[str, str]] = []
         with mock.patch("zimil.ops.training_lab.fetch_page", return_value=_PAGE):
             reports = run_nightly(_notify=lambda t, b: notes.append((t, b)))
-        self.assertEqual(len(reports), 3)  # Record 43: all three fields
-        self.assertEqual(len(notes), 1)  # ONE quiet nightly notification
+        self.assertEqual(len(reports), 3)
+        self.assertEqual(len(notes), 1)
 
 
 class TestAfarWake42(unittest.TestCase):
@@ -223,14 +222,14 @@ class TestAfarWake42(unittest.TestCase):
                     "offline_transcription", "notes_ar"):
             self.assertIn(key, caps)
         self.assertTrue(caps["notes_ar"])
-        self.assertFalse(afar_wake.status()["enabled"])  # off by default
+        self.assertFalse(afar_wake.status()["enabled"])
 
     def test_wake_matching_matrix(self):
         from zimil.ops.afar_wake import match_wake
 
         self.assertTrue(match_wake("بقولك يا زميل اسمعني"))
         self.assertTrue(match_wake("بقولك يا زميل"))
-        self.assertFalse(match_wake("يا زميل"))  # 53: bare word deleted as a wake
+        self.assertFalse(match_wake("يا زميل"))
         self.assertFalse(match_wake("النهاردة الجو حلو"))
         self.assertFalse(match_wake(""))
 

@@ -57,7 +57,6 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/hq/self-proposals":
-        # Record 55: ZiMiL's self-improvement proposals (owner decides).
         if not is_owner:
             handler._send_json({"ok": False, "error": "اقتراحات زميل للمالك فقط."}, 403)
             return True
@@ -67,7 +66,6 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/hq/study":
-        # Record 55: today's 6+6 study plan (owner).
         if not is_owner:
             handler._send_json({"ok": False, "error": "خطة المذاكرة للمالك فقط."}, 403)
             return True
@@ -78,7 +76,6 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/hq/state":
-        # Record 53: «المقرّ» HQ — owner-only, server-gated 403 to others.
         if not is_owner:
             handler._send_json({"ok": False, "error": "المقرّ للمالك فقط."}, 403)
             return True
@@ -603,7 +600,6 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/hq/youtube":
-        # Record 54: YouTube studio controls (owner-only, drafts only).
         if not is_owner:
             handler._send_json({"ok": False, "error": "استوديو يوتيوب للمالك فقط."}, 403)
             return True
@@ -638,11 +634,10 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             channel=str(body.get("channel") or "web"),
             user_id=uid,
             is_owner=is_owner,
-            # Record 53: browser speech-to-text carries no verifiable
-            # voice — flag it so self-editing voice commands stay gated.
             voice_verified=False if body.get("voice_command") else None,
-            # Record 57: unlock key rides the login session token.
-            session_key=session_key,
+            session_key=str(body.get("open_id") or session_key),
+            surface=(str(body.get("surface") or "")
+                     or ("ownerchat" if str(body.get("chat_id") or "").startswith("owner-") else "web")),
         )
         if cmd_res is None:
             handler._send_json({"ok": False, "error": "هذا ليس أمر / معروف. جرّب /help"}, 400)
@@ -650,15 +645,13 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         handler._send_json({"ok": True, **cmd_res})
         return True
 
-    # Record 57 (owner): text self-edit password — set/unlock(once per
-    # login session)/lock/reset-by-code. Owner session required.
     if path.startswith("/api/selfedit/"):
         if not is_owner:
             handler._send_json({"ok": False, "error": "كلمة سر التعديل للمالك بس."}, 403)
             return True
         from zimil.ops import selfedit_unlock as _seu
 
-        _key57 = _seu.key_of(session_key, uid)
+        _key57 = _seu.key_of(str(body.get("open_id") or session_key), uid)
         if path == "/api/selfedit/status":
             handler._send_json({"ok": True, **_seu.status(_key57)})
         elif path == "/api/selfedit/set":
@@ -675,7 +668,7 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             if _pend:
                 _exec = handle_unified_command(
                     _pend, db_path=db_path, channel="web", user_id=uid,
-                    is_owner=True, voice_verified=None, session_key=session_key)
+                    is_owner=True, voice_verified=None, session_key=str(body.get("open_id") or session_key), surface="ownerchat")
                 if _exec is not None:
                     _extra = {"pending_reply": _exec.get("reply"),
                               "pending_command": _exec.get("command")}
@@ -693,7 +686,6 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             handler._send_json({"ok": False, "error": "مسار تعديل غير معروف."}, 404)
         return True
 
-    # Record 57 (owner): monthly digest / languages / comment audit.
     if path == "/api/monthly-digest/build":
         if not is_owner:
             handler._send_json({"ok": False, "error": "التقرير الشهري للمالك فقط."}, 403)

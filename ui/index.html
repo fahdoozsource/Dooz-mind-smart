@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.8.4" />
+  <link rel="stylesheet" href="/app.css?v=2.8.5" />
 </head>
 <body class="arena-clean">
     <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
@@ -25,7 +25,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.8.4</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.8.5</span></span>
           </div>
         </div>
       </div>
@@ -93,7 +93,6 @@
     <input type="file" id="mem-import-file" accept=".json,application/json" style="display:none;">
     <main id="chat-box"></main>
     <div id="composer" style="position:relative;">
-      <!-- Modern GitHub Context Bar (sleek glowing capsule, appears when a GitHub repo is linked!) -->
       <div id="zimil-gh-strip" style="display:none;margin:0 10px 6px;padding:6px 12px;border-radius:14px;background:linear-gradient(135deg,rgba(15,23,42,0.88),rgba(8,47,73,0.72));border:1px solid rgba(51,158,201,0.32);backdrop-filter:blur(12px);align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.74rem;color:#e0f2fe;">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;">
           <span style="opacity:.9;" dir="ltr" id="zgh-repo-lbl">🐙 —</span>
@@ -104,7 +103,6 @@
           <a id="zgh-pr-link" href="#" target="_blank" rel="noopener" style="text-decoration:none;padding:2px 9px;border-radius:999px;background:rgba(51,158,201,0.22);border:1px solid rgba(51,158,201,0.45);color:#f0f9ff;font-weight:700;font-size:0.7rem;">نشر PR ↗</a>
         </div>
       </div>
-      <!-- Arena-style Clean Composer Footer: 2 compact dropdowns (Mode + Model) + Live Voice! -->
       <div id="zimil-mode-bar" class="arena-composer-meta">
         <select id="zmode-select" class="arena-pill-select" title="وضع المحادثة">
           <option value="chat">💬 شات عادي</option>
@@ -127,7 +125,6 @@
         <button type="button" class="arena-live-btn" id="btn-tools-visible" title="كل الأدوات في مكان واحد">🧰 الأدوات</button>
         <button type="button" class="arena-live-btn zimil-owner-only" id="btn-owner-bell" title="تنبيهات زميل ليك — لما يفكّر في حاجة وعايز يكلمك فيها">🔔<span id="zbell-badge" class="zbell-badge" style="display:none;"></span></button>
       </div>
-      <!-- Inline Music Studio Panel (2-stage: Lyrics & Arrangement Approval -> Real WAV + Suno Prompt!) -->
       <div id="zimil-music-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.95);border:1px solid rgba(244,63,94,0.4);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:0.82rem;color:#fda4af;">🎵 استوديو الأغاني والموسيقى (كلمات ← موافقتك ← إنتاج!)</strong>
@@ -164,7 +161,6 @@
         </div>
         <audio id="zmu-audio" controls style="display:none;width:100%;height:36px;"></audio>
       </div>
-      <!-- Inline Practice Mode Panel -->
       <div id="zimil-practice-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(51,158,201,0.3);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:0.8rem;color:#7dd3fc;">🎯 وضع التدريب والتعلّم الذاتي</strong>
@@ -196,7 +192,6 @@
           <button type="button" id="zpr-save-only" class="btn-secondary" style="padding:6px 10px;font-size:0.76rem;">حفظ النتيجة فقط</button>
         </div>
       </div>
-      <!-- Inline Media Studio Panel (Image + Video MP4) -->
       <div id="zimil-youtube-panel" style="display:none;margin:0 10px 8px;padding:10px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(255,60,60,0.35);gap:7px;flex-direction:column;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:0.8rem;color:#fca5a5;">▶️ استوديو يوتيوب — قناتك وباقات الفيديو</strong>
@@ -273,7 +268,6 @@
     </div>
   </div>
   <div class="overlay" id="overlay"></div>
-  <!-- Conversations Drawer -->
   <aside class="drawer right" id="drawer-chats">
     <div class="drawer-head">
       <h2>المحادثات المحفوظة</h2>
@@ -287,7 +281,6 @@
       <button class="btn-secondary" id="drawer-account-btn" type="button" style="margin-top:12px;width:100%;">👤 حسابي والإعدادات</button>
     </div>
   </aside>
-  <!-- GitHub Account Drawer (Read-Only) -->
   <aside class="drawer left" id="drawer-github">
     <div class="drawer-head">
       <h2>حساب GitHub (قراءة فقط)</h2>
@@ -338,7 +331,6 @@
       </div>
     </div>
   </aside>
-  <!-- Tools Drawer -->
   <aside class="drawer left" id="drawer-tools">
     <div class="drawer-head">
       <h2>الأدوات والإضافات</h2>
@@ -374,7 +366,6 @@
       <p class="small-muted">لإضافة أدوات مستقبلية: ضع ملف إضافة داخل المجلد <span class="inline-code">tools/plugins/</span> وسيتم تحميلها تلقائياً مع فحص الصلاحيات.</p>
     </div>
   </aside>
-  <!-- Dedicated Installed Tools Catalog Drawer -->
   <aside class="drawer left" id="drawer-tools-catalog">
     <div class="drawer-head">
       <div style="display:flex;align-items:center;gap:8px;">
@@ -393,7 +384,6 @@
       <div id="tools-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </aside>
-  <!-- Memory Drawer -->
   <aside class="drawer left" id="drawer-memory">
     <div class="drawer-head">
       <h2>الذاكرة طويلة المدى</h2>
@@ -479,7 +469,6 @@
       </div>
     </div>
   </aside>
-  <!-- Usage & Cost Dashboard Drawer (Owner-only) -->
   <aside class="drawer left" id="drawer-usage">
     <div class="drawer-head">
       <h2>الاستهلاك والتكلفة اليومية</h2>
@@ -506,7 +495,6 @@
       <p class="small-muted" id="usage-note"></p>
     </div>
   </aside>
-  <!-- Settings Modal -->
   <div class="modal" id="modal-settings">
     <div class="modal-card">
       <div class="card-row">
@@ -683,7 +671,6 @@
       </div>
     </div>
   </div>
-  <!-- Auth Modal -->
   <div class="modal" id="modal-auth">
     <div class="modal-card">
       <h2 style="font-size:1.05rem;color:var(--accent);">🔒 تسجيل الدخول</h2>
@@ -779,12 +766,11 @@
     </div>
   </div>
   <div class="toast" id="toast"></div>
-  <script src="/app.js?v=2.8.4"></script>
-  <!-- ZiMiL v2.0.0 Hub Modal -->
+  <script src="/app.js?v=2.8.5"></script>
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="width:min(96vw,760px);max-width:96vw;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.8.4</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.8.5</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
           <a href="#" id="btn-drive-latest" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط">📥 آخر نسخة Drive</a>
@@ -819,7 +805,6 @@
       <div id="zimil-hub-body" style="max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
-  <!-- Media Analyze Modal -->
   <div class="modal" id="modal-media">
     <div class="modal-card">
       <div class="card-row">
@@ -845,7 +830,6 @@
       <div id="media-result" class="small-muted" style="white-space:pre-wrap;max-height:38vh;overflow-y:auto;"></div>
     </div>
   </div>
-  <!-- Cloudflare FLUX.1 Free Image Gen Modal -->
   <div class="modal" id="modal-image-gen">
     <div class="modal-card">
       <div class="card-row">
@@ -862,8 +846,8 @@
     <span id="zimil-toast-msg"></span>
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.8.4"></script>
-  <script src="/zimil-avatar.js?v=2.8.4"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.8.5"></script>
+  <script src="/zimil-avatar.js?v=2.8.5"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

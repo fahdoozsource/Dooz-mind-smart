@@ -186,7 +186,6 @@ def _synthesize_preview_wav(out_path: Path, ginfo: dict[str, Any], duration_sec:
             beat_idx = int(t / beat_sec)
             beat_pos = (t % beat_sec) / beat_sec
             f = freqs[pattern[beat_idx % len(pattern)] % len(freqs)]
-            # Warm plucked envelope + subtle harmonic + gentle bass root
             env = math.exp(-3.8 * beat_pos) * min(1.0, beat_pos * 28.0)
             melody = 0.42 * env * (math.sin(2 * math.pi * f * t) + 0.30 * math.sin(4 * math.pi * f * t))
             bass = 0.22 * math.exp(-5.0 * beat_pos) * math.sin(2 * math.pi * (freqs[0] * 0.5) * t)

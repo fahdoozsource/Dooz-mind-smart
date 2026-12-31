@@ -78,11 +78,9 @@ def extract_wav_features(wav_bytes: bytes) -> dict[str, Any]:
 
     n = len(samples)
     rms = math.sqrt(sum(x * x for x in samples) / max(1, n))
-    # Zero-crossing rate (proxy for breathiness / sharpness / consonant energy)
     zc = sum(1 for i in range(1, n) if (samples[i] >= 0) != (samples[i - 1] >= 0))
     zcr = zc / max(1, n - 1)
 
-    # Fundamental pitch F0 via fast bounded autocorrelation on an active center window
     win = min(n, max(1024, sr // 3))
     start = max(0, (n - win) // 2)
     seg = samples[start : start + win]
@@ -109,9 +107,6 @@ def extract_wav_features(wav_bytes: bytes) -> dict[str, Any]:
         periodicity = max(0.0, best_corr / energy) if best_corr > 0 else 0.0
         return f0, periodicity
 
-    # Three probes (start/middle/end of the active window): median pitch plus a
-    # stability score — a real single speaker holds a steadier pitch track than
-    # spliced or mismatched audio, which sharpens same-vs-different decisions.
     _pw = max(512, len(seg) // 3)
     _probes = []
     for _off in (0, max(0, len(seg) - _pw) // 2, max(0, len(seg) - _pw)):
@@ -126,7 +121,6 @@ def extract_wav_features(wav_bytes: bytes) -> dict[str, Any]:
     else:
         pitch_stability = 0.5
 
-    # 12-band energy envelope profile (rough timbre / vocal-tract signature via temporal stride Goertzel)
     bands: list[float] = []
     probe = seg[: min(len(seg), 1024)]
     pn = len(probe)
@@ -148,7 +142,6 @@ def extract_wav_features(wav_bytes: bytes) -> dict[str, Any]:
     freqs = (120, 220, 340, 500, 720, 1000, 1350, 1800, 2350, 3000, 3700, 4400)
     centroid_hz = round(sum(f * b for f, b in zip(freqs, bands)) / total_b, 1)
 
-    # Syllable-rate proxy from short-window RMS peaks
     chunk = max(160, sr // 25)
     envs = [
         math.sqrt(sum(samples[i + j] * samples[i + j] for j in range(min(chunk, n - i))) / chunk)
@@ -283,7 +276,6 @@ class VoiceProfileStore:
     def get_settings(self, owner_id: str = "owner") -> dict[str, Any]:
         with _VOICE_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
-                # Record 31 migration: approval timestamp for the voice gate.
                 try:
                     conn.execute("ALTER TABLE voice_settings ADD COLUMN approved_at REAL")
                 except Exception:
@@ -401,8 +393,6 @@ class VoiceProfileStore:
         samples = self.list_samples(owner_id)
         covered = sorted({str(s.get("mood") or "normal") for s in samples})
         missing = [m for m in VALID_MOODS if m not in covered]
-        # Quality gate: a degree only counts when at least one sample of it is a
-        # real spoken stretch (>=1.2s) — short blips don't teach ZiMiL his voice.
         short_moods = [
             m for m in VALID_MOODS
             if m in covered
@@ -432,10 +422,6 @@ class VoiceProfileStore:
             "message": _msg,
         }
 
-    # Record 34: the 120-minute voiceprint learning lifecycle. Only REAL
-    # analysed speech counts (>=1.2s quality samples); raw audio is never
-    # stored, only acoustic features. Ready requires BOTH 120 quality
-    # minutes AND every mood/degree covered with a quality sample.
     LEARNING_TARGET_SECONDS = 120 * 60
 
     def learning_status(self, owner_id: str = "owner") -> dict[str, Any]:
@@ -534,7 +520,6 @@ class VoiceProfileStore:
                 keep: set[int] = set()
                 per_mood: dict[str, int] = {}
                 kept_seconds = 0.0
-                # longest first; ties -> newest first (rows already newest-first)
                 for sid, mood, dur, _ts in sorted(scored, key=lambda x: (-x[2], -x[3])):
                     if dur < 1.2:
                         continue
@@ -543,9 +528,6 @@ class VoiceProfileStore:
                     keep.add(sid)
                     per_mood[mood] = per_mood.get(mood, 0) + 1
                     kept_seconds += dur
-                # Record 34: a completed 120-min voiceprint must never fall
-                # below the target because of pruning — top up with the next
-                # longest quality samples until 120 minutes are retained.
                 if kept_seconds < self.LEARNING_TARGET_SECONDS:
                     for sid, _mood, dur, _ts in sorted(scored, key=lambda x: (-x[2], -x[3])):
                         if kept_seconds >= self.LEARNING_TARGET_SECONDS:

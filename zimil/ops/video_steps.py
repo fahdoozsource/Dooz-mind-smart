@@ -307,9 +307,6 @@ def analyze_video(video_path: str | Path, *, out_dir: str | Path | None = None,
     result: dict[str, Any] = {"ok": True, "tools": tools, "steps": steps,
                               "frames_count": len(frames), "readable_steps": readable,
                               "report_ar": "\n".join(report_lines)}
-    # Record 45: understand the WHOLE video start→end as named segments,
-    # persist every segment's information under its own name+place, and
-    # only mark it "understood" when every segment is complete.
     stem = Path(video_path).stem
     try:
         segments = segment_steps(steps, video_stem=stem)

@@ -40,9 +40,6 @@ def _clean(v: Any, cap: int) -> str:
     return " ".join(str(v or "").split())[:cap].strip()
 
 
-# ---------------------------------------------------------------------------
-# Compliance + single-draft flow (Record 32h — unchanged contract)
-# ---------------------------------------------------------------------------
 
 def compliance_check(target: dict[str, Any], offer: dict[str, Any]) -> list[str]:
     """Return a list of problems (empty = compliant draft)."""
@@ -162,9 +159,6 @@ def hunter_draft(target: dict[str, Any], offer: dict[str, Any], memory: Any = No
     }
 
 
-# ---------------------------------------------------------------------------
-# Record 33: discovery (keyless sources), enrichment, scoring
-# ---------------------------------------------------------------------------
 
 def _http_text(url: str, *, timeout: int = 10, data: bytes | None = None) -> str:
     req = urllib.request.Request(url, data=data, headers=_UA)
@@ -541,9 +535,6 @@ def discover_candidates(
     }
 
 
-# ---------------------------------------------------------------------------
-# Record 33: unique per-candidate drafting + approval queue
-# ---------------------------------------------------------------------------
 
 _OPENINGS_AR = [
     "أهلاً {name}،",
@@ -635,9 +626,6 @@ def prepare_queue(
     return {"ok": bool(prepared), "prepared": prepared, "skipped": skipped, "sent": False}
 
 
-# ---------------------------------------------------------------------------
-# Record 33: approval-gated sending (real channels, honest fallbacks)
-# ---------------------------------------------------------------------------
 
 def send_approved(
     *,

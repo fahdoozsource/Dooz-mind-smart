@@ -58,11 +58,9 @@ def deep_analyze(
     if not q:
         raise ValueError("اكتب السؤال أو المشكلة اللي عايز ZiMiL يفكّر فيها بعمق.")
 
-    # 1) Check verified local vault FIRST (0 API cost!)
     local = lookup_local_knowledge(db_path, q, limit=5)
     hits = local.get("hits") or []
 
-    # 2) Decompose into sub-questions + risks/edge cases
     subqs = _extract_subquestions(q)
     q_low = q.lower()
     risks: list[str] = []
@@ -77,7 +75,6 @@ def deep_analyze(
         {"name": "أقوى مسار مستدام", "desc": "صمّم وحدات منفصلة مع توثيق واختبار وتحديث تدريجي للمعرفة."},
     ]
 
-    # 3) Optional live LLM synthesis when router & context are provided
     synthesis = ""
     used_llm = False
     if router is not None and ctx is not None:
@@ -95,7 +92,6 @@ def deep_analyze(
         except Exception:
             synthesis = ""
 
-    # Honest confidence (capped <= 0.95 — never fakes 100%!)
     conf = 0.58 + (0.18 if hits else 0.0) + (0.14 if used_llm else 0.0)
     conf = round(min(0.95, conf), 2)
 

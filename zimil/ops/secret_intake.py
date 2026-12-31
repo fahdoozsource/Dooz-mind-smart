@@ -23,7 +23,6 @@ from typing import Any
 
 from zimil.core.config import ENV_FILE
 
-# spoken/Arabic service word -> canonical env key the pools already read
 _SERVICE_KEYS: dict[str, str] = {
     "nvidia": "NVIDIA_API_KEY",
     "انفيديا": "NVIDIA_API_KEY",
@@ -47,11 +46,9 @@ _SERVICE_KEYS: dict[str, str] = {
 }
 
 _PATTERNS = (
-    # خد المفتاح ده بتاع X: VAL  /  خد المفتاح ده بتاع X VAL
     re.compile(r"خد\s+المفتاح\s+ده\s+بتاع\s+(.+?)\s*[:：]?\s*(\S{8,})\s*$"),
     re.compile(r"احفظ\s+(?:لي\s+)?المفتاح\s+بتاع\s+(.+?)\s*[:：]?\s*(\S{8,})\s*$"),
     re.compile(r"المفتاح\s+ده\s+بتاع\s+(.+?)\s*[:：]?\s*(\S{8,})\s*$"),
-    # خد الباسورد ده بتاع X: VAL
     re.compile(r"خد\s+الباسورد\s+ده\s+بتاع\s+(.+?)\s*[:：]?\s*(\S{4,})\s*$"),
     re.compile(r"احفظ\s+(?:لي\s+)?الباسورد\s+بتاع\s+(.+?)\s*[:：]?\s*(\S{4,})\s*$"),
 )
@@ -67,7 +64,6 @@ def _env_key_for(service_ar: str, *, is_password: bool) -> str:
             return key
     slug = re.sub(r"[^0-9a-zA-Z_]+", "_", name).strip("_").upper()
     if not slug or all("؀" <= ch <= "ۿ" for ch in slug):
-        # Arabic-only free name: transliterate-lite by hashing to a stable slot
         import hashlib
 
         slug = "CUSTOM_" + hashlib.sha256(name.encode("utf-8")).hexdigest()[:8].upper()

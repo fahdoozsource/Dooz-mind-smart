@@ -1,8 +1,6 @@
     (function () {
       const zEl = (id) => document.getElementById(id);
       const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      // Record 37: URLs saved percent-encoded look broken/overflow cards —
-      // decode for DISPLAY (href keeps the original) and wrap anywhere.
       const decodeSafe = (u) => {
         const s = String(u || '');
         try { return decodeURIComponent(s); } catch (e) { try { return decodeURI(s); } catch (e2) { return s; } }
@@ -51,8 +49,6 @@
         if (ov) ov.classList.add('open');
         if (m) m.classList.add('open');
       }
-      // Record 39 TRIAL (owner-approved, reversible via ZIMIL_FADE_SHEET=false):
-      // sheets slide/fade out gradually instead of vanishing instantly.
       window.ZIMIL_FADE_SHEET = window.ZIMIL_FADE_SHEET !== false;
       function closeZModal(id) {
         const m = zEl(id);
@@ -72,8 +68,6 @@
           fade();
         }
       }
-      // Drag-down-to-dismiss on the hub tabs bar (touch): sheet follows the
-      // finger, past ~90px it fades away, otherwise it springs back.
       (function () {
         const tabs = document.getElementById('zimil-hub-tabs');
         const modal = document.getElementById('modal-zimil-hub');
@@ -118,7 +112,6 @@
         });
       }
 
-      // Copy entire active chat
       const copyAllBtn = zEl('btn-copy-all');
       if (copyAllBtn) {
         copyAllBtn.onclick = async () => {
@@ -140,7 +133,6 @@
         };
       }
 
-      // Quiet auto-hiding digest banner (self-learning)
       let _digestHideTimer = null;
       let _digestDismissedKey = '';
       async function loadDigest() {
@@ -190,7 +182,6 @@
         }
       };
 
-      // 1-Box smart lesson parser
       const parseBtn = zEl('quick-lesson-parse-btn');
       if (parseBtn) {
         parseBtn.onclick = async () => {
@@ -233,7 +224,6 @@
         };
       }
 
-      // 24-hour Decision Log + 5-min Undo
       async function loadDecisions() {
         const list = zEl('zimil-decisions-list');
         if (!list) return;
@@ -279,18 +269,7 @@
       const memBtn = zEl('btn-memory');
       if (memBtn) memBtn.addEventListener('click', () => setTimeout(loadDecisions, 220));
 
-      // Record 35 (owner two-button rule): pull the newest Drive copy and
-      // FULLY replace ZiMiL's memory with it — old<->new both ways. A local
-      // safety snapshot of the current copy is saved first (server-side).
-      // Owner-only, from any surface the owner opens.
       window.zimilDriveLatest = async () => {
-        // Record 36: the pull button opens the full numbered Drive version
-        // list (update number + date + time per version). Pulling one row
-        // FULLY replaces the SERVER memory with that version: a local
-        // safety snapshot is always taken first, and for non-latest
-        // versions the current copy is also uploaded as a NEW numbered
-        // version before replacing — testing an old copy never loses the
-        // newest one. Owner-only (enforced server-side).
         try {
           const _old36 = document.getElementById('zimil-drive-versions');
           if (_old36) { _old36.remove(); return; }
@@ -315,9 +294,6 @@
           if (_close36) _close36.onclick = () => panel.remove();
           panel.querySelectorAll('[data-zdrivever]').forEach((b) => {
             b.onclick = async () => {
-              // Record 38 (owner rule #17 replacement): pulling a version
-              // opens it as an ISOLATED branch — the newest server memory is
-              // never touched. «ارجع للأحدث» erases the branch completely.
               const _msg = 'سحب آمن بفرع معزول: النسخة الأحدث على السيرفر هتفضل زي ما هي بالحرف، والنسخة اللي اخترتها هتتفتح في فرع/نسخة منفصلة تجرّب عليها براحتك.\nلو دوست «ارجع للأحدث» الفرع هيتمسح نهائياً وكأن لم يكن، والشغل يرجع للأحدث كما كان.\n\nأكمل؟';
               if (!window.confirm(_msg)) return;
               zToast('📥 بنسحب النسخة المختارة من Drive لفرع معزول…');
@@ -339,8 +315,6 @@
         }
       };
 
-      // Record 38: isolated-branch banner — visible in EVERY version/surface
-      // while a pulled Drive copy is open, with the way back to latest.
       window.zimilShowBranchBanner = (branch) => {
         let banner = document.getElementById('zimil-branch-banner');
         if (!banner) {
@@ -362,7 +336,6 @@
           } catch (e) { zToast('تعذر الرجوع للأحدث — جرّب تاني'); }
         };
       };
-      // Show the banner on load when a branch is still open (any device).
       (async () => {
         try {
           const h = await (await fetch('/api/backups/drive/branches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
@@ -370,9 +343,6 @@
         } catch (_) {}
       })();
 
-      // Record 38: Drive-health top banner — drops from the top like a phone
-      // notification, repeats every 30 minutes while ignored, and vanishes
-      // forever once acted on (upload/cancel) or once sync is healthy again.
       (function () {
         const KEY = 'zimil_drive_health_banner';
         const REPEAT_MS = 30 * 60 * 1000;
@@ -426,10 +396,6 @@
         setInterval(poll, 60000);
       })();
 
-      // Record 39: URGENT voice alerts — ZiMiL proactively SPEAKS critical
-      // problems to the owner (kind='urgent_voice'), repeats every 10
-      // minutes while unopened, and never again once seen/resolved. One of
-      // only two repeating alerts (the other is Drive health @30min).
       (function () {
         const KEY = 'zimil_urgent_voice_spoken';
         const REPEAT_MS = 10 * 60 * 1000;
@@ -473,8 +439,6 @@
             const d = await (await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) })).json();
             if (!d || !d.ok) return;
             const items = (d.items || []).filter((x) => x.status === 'pending' && (x.kind === 'urgent_voice' || x.kind === 'digest-voice'));
-            // Record 40: the periodic project report is now SPOKEN on
-            // every surface (browser/app), not only Telegram.
             if (!items.length) { hideUrgent(); return; }
             let spoken = {};
             try { spoken = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (_) {}
@@ -495,7 +459,6 @@
         document.addEventListener('visibilitychange', () => { if (!document.hidden) pollUrgent(); });
       })();
 
-      // Zimil Hub Modal (6 tabs)
       async function _renderHubTabInner(tab) {
         const body = zEl('zimil-hub-body');
         if (!body) return;
@@ -503,8 +466,6 @@
         body.innerHTML = '<div class="small-muted">جاري التحميل...</div>';
 
         if (tab === 'agents') {
-          // Record 31 privacy: the roster is OWNER-ONLY. Regular users only
-          // ever meet ZiMiL working solo.
           if (document.body.classList.contains('is-regular-user')) {
             body.innerHTML = '<div class="small-muted">زميل بيشتغل بنفسه من الأول للآخر لخدمتك — اسأله في أي مجال (بحث، كتابة، تحليل، تصميم، حسابات) وهيساعدك فوراً، وكل خطوة بتظهر في الشات لايف.</div>';
             return;
@@ -949,7 +910,6 @@
           return;
         }
         if (tab === 'ownerchat') {
-          // Record 32: owner-private room «أنا وزميلي» — teach-back first, then execute on approval.
           body.innerHTML = `
             <div class="zimil-decision-item" style="background:rgba(15,23,42,0.75);border-color:rgba(245,158,11,0.4);">
               <strong style="color:#fcd34d;">💬 غرفة «أنا وزميلي» — خاصة بالمالك فقط</strong>
@@ -971,9 +931,6 @@
           };
           const _rg = zEl('zowner-rules-go');
           if (_rg) _rg.onclick = () => renderHubTab('rules');
-          // Record 39: ephemeral sandbox credentials — the ONLY place a
-          // secret may be typed. It is injected into one sandbox run and
-          // wiped completely afterwards; never visible in lists/responses.
           (function () {
             const listEl = zEl('znot-list');
             if (!listEl || !listEl.parentElement) return;
@@ -1018,7 +975,6 @@
             };
             renderCreds();
           })();
-          // Record 32b: pending proactive notifications from ZiMiL.
           try {
             const _nr = await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) });
             const _nd = await _nr.json().catch(() => ({}));
@@ -1033,8 +989,6 @@
                   zToast('🎙️ هنا بصمة صوتك — فعّلها من قسم البصمة وخلاص، الإشعار اختفى تلقائياً');
                 };
               });
-              // Record 35: owner-mode voiceprint activation (any device/phone
-              // with a camera) — second button on the owner notification.
               _box.querySelectorAll('[data-znotvoice2]').forEach((b) => {
                 b.onclick = async () => {
                   await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotvoice2) }) }).catch(() => {});
@@ -1065,9 +1019,6 @@
                   await fetch('/api/owner/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id: Number(b.dataset.znotopen) }) }).catch(() => {});
                   const _cl = document.querySelector('[data-close="modal-zimil-hub"]');
                   if (_cl) _cl.click();
-                  // Record 42: a notification carrying action_url="#modal-…"
-                  // (e.g. the nightly-training report) takes the owner
-                  // straight to that exact place when opened.
                   if (b.dataset.zact && b.dataset.zact.startsWith('#')) {
                     const _midEl = document.getElementById(b.dataset.zact.slice(1));
                     if (_midEl) {
@@ -1088,8 +1039,6 @@
           return;
         }
         if (tab === 'digest') {
-          // Record 32e: periodic project digest reports — owner reviews, hides,
-          // edits the schedule, or discusses any problem with ZiMiL in his room.
           const _dpost = async (payload) => {
             const rr = await fetch('/api/digest-reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             return rr.json();
@@ -1168,9 +1117,6 @@
           return;
         }
         if (tab === 'faults') {
-          // Record 38: the dedicated faults place — grouped by similar use;
-          // cause, solution, problem/benefit %, method + links; fixes are
-          // owner-approval-gated (ZiMiL proposes, the owner decides).
           const _fpost = async (payload) => {
             const rr = await fetch('/api/faults', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             return rr.json();
@@ -1251,7 +1197,6 @@
         }
 
         if (tab === 'rules') {
-          // Record 32: rules office — every rule is reviewed before it is saved; users never see this.
           const _rpost = async (payload) => {
             const rr = await fetch('/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             return rr.json();
@@ -1279,8 +1224,6 @@
                 </div>
               </div>
             </div>`;
-            // Record 35 (owner correction): rules old/new in separate
-            // places + a فحص وتقييم button per rule + «خلّي زميل يحفظها تاني».
             const _nowR = Date.now() / 1000;
             const _isNewRule = (r) => r.source !== 'owner-default' && Number(r.created_at) > 0 && (_nowR - Number(r.created_at) < 7 * 86400);
             const _ruleRow = (r) => `<div class="zimil-decision-item" style="padding:7px 10px;"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;"><span>${esc(r.body)} <span class="badge">تخص: ${esc(r.applies_to || 'all')}</span> <span class="badge ${r.audience === 'all' ? 'ok' : ''}">${r.audience === 'all' ? '👥 للمالك والمستخدمين' : '👑 للمالك بس'}</span> <span class="badge ${Number(r.attest_done || 0) ? 'ok' : ''}" title="التأكيد السباعي: سبع موافقات متتالية من غير تعديل تثبّت العنصر">${Number(r.attest_done || 0) ? '✅ مثبّتة 7/7' : '🔏 تأكيد ' + Number(r.attest_count || 0) + '/7'}</span></span><span style="white-space:nowrap;"><button class="mini-btn" data-zruleaudit="${r.id}" type="button" style="color:#6ee7b7;">🔍 فحص وتقييم</button> <button class="mini-btn" data-zrulereaffirm="${r.id}" type="button">🔁 نعم — احفظها تاني</button> <button class="mini-btn" data-zruleedit="${r.id}" type="button">✏️ تعديل</button> <button class="mini-btn" data-zruledel="${r.id}" type="button">حذف</button></span></div><div id="zrule-audit-${r.id}"></div></div>`;
@@ -1358,7 +1301,6 @@
               zToast(rr.ok ? (_editingRuleId ? '✅ اتعدّلت القاعدة' : '✅ اتحفظت القاعدة وهتتطبق على الكل') : (rr.error || 'تعذر الحفظ'));
               if (rr.ok) { _editingRuleId = null; render(); }
             };
-            // reports list
             try {
               const rres = await fetch('/api/reports/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
               const rd = await rres.json();
@@ -1376,8 +1318,6 @@
           return;
         }
         if (tab === 'memory') {
-          // Record 32g: memory mirror — view (and for the owner: edit/delete)
-          // everything ZiMiL saved. Non-owners only see verified lessons.
           const _mpost = async (url, payload) => {
             const rr = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             return rr.json();
@@ -1402,11 +1342,6 @@
                 <button class="btn-primary" id="zmem-save" type="button" style="align-self:flex-start;padding:4px 12px;font-size:.78rem;">💾 حفظ التعديل</button>
               </div>` : ''}
             </div>`;
-            // Record 34: organized sections by kind + per-item agent review.
-            // Record 35 (owner correction): OLD vs NEW in separate places —
-            // new = candidates awaiting his decision or saved in the last
-            // 7 days; old = the established verified archive. Kind sections
-            // with counts stay inside each place.
             const _kindAr = { lesson: 'دروس', bug: 'أخطاء وإصلاح', knowledge: 'معرفة موثقة', skill: 'مهارات ووصفات', architecture: 'معمارية', prompt: 'توجيهات جاهزة', security: 'أمان', tool: 'أدوات', github: 'GitHub' };
             const _kindOrder = ['lesson', 'bug', 'knowledge', 'skill', 'architecture', 'prompt', 'security', 'tool', 'github'];
             const _nowSecs = Date.now() / 1000;
@@ -1523,8 +1458,6 @@
           const pbItems = pbs.items || [];
           const regItems = regs.items || [];
           const vpSet = vp.settings || {};
-          // Record 31: voiceprint controls stay HIDDEN until the automatic
-          // analysis completes (120-min corpus) AND the user approves.
           const vpReady = !!(vpSet.analysis_complete && vpSet.approved);
           const vpSamples = vp.samples || [];
           const lbItems = lb.items || [];
@@ -1889,8 +1822,6 @@
               duration_s: 3.0,
             };
           };
-          // Record 31: tool lifecycle catalog — available (complete install
-          // command) / installed&linked (with uses) / install problems.
           if (!document.body.classList.contains('is-regular-user')) {
             const _catBox = document.createElement('div');
             _catBox.className = 'zimil-decision-item';
@@ -1914,7 +1845,6 @@
               });
             }).catch(() => { _catBox.innerHTML = '<strong>🧰 دورة حياة الأدوات</strong><div class="small-muted">تعذر الاتصال بالسيرفر.</div>'; });
 
-            // Record 32: tool proposals — full details first, install only on owner approval.
             const _propBox = document.createElement('div');
             _propBox.className = 'zimil-decision-item';
             _propBox.style.cssText = 'margin-top:8px;border-color:rgba(192,132,252,0.35);';
@@ -2149,8 +2079,6 @@
         }
       }
 
-      // Record 37: hub tabs can never freeze dead again — every render is
-      // wrapped with a timeout + friendly error + retry button.
       async function renderHubTab(tab) {
         const body = zEl('zimil-hub-body');
         document.querySelectorAll('#zimil-hub-tabs .zimil-tab').forEach((t) => t.classList.toggle('active', t.dataset.ztab === tab));
@@ -2175,8 +2103,6 @@
 
       const hubBtn = zEl('btn-zimil-hub');
       if (hubBtn) hubBtn.onclick = () => { openZModal('modal-zimil-hub'); renderHubTab('agents'); };
-      // Record 41: autonomous training button — ZiMiL goes trains/exams
-      // himself on trusted platforms and reports score + level + 5-rounds.
       const _trainBtn = zEl('btn-training-open');
       if (_trainBtn) _trainBtn.onclick = () => { openZModal('modal-training'); _zRefreshTrainingStatus(); };
       const _trainRun = zEl('btn-training-run');
@@ -2219,9 +2145,6 @@
           btn.textContent = oldTxt;
         }
       };
-      // Record 42: training modal extras — last report, certified skills,
-      // «مراقب المكاتب» weekly scorecard, silent nightly toggle, and
-      // listen-to-the-report on demand (never an automatic voice alarm).
       let _zLastTrainingText = '';
       async function _zRefreshTrainingStatus() {
         try {
@@ -2262,8 +2185,6 @@
           zToast(_nightlyChk.checked ? '🌙 التدريب الليلي اتشغّل — زميل هيتدرب لوحده بالليل ويبعتلك إشعار عادي بتقريره الصبح.' : '🌙 التدريب الليلي اتقفل.');
         } catch (_) { zToast('⚠️ ما قدرتش أحفظ الإعداد — جرّب تاني.'); }
       };
-      // Record 42: 📜 rules office UI — owner edits, deletes, or re-audiences
-      // ANY rule (owner-only / everyone), straight from the rules modal.
       async function _zLoadRules(filter) {
         const listEl = zEl('rules-list'); if (!listEl) return;
         listEl.innerHTML = '<div class="small-muted">بحمّل القواعد…</div>';
@@ -2310,9 +2231,6 @@
       if (_rulesBtn) _rulesBtn.onclick = () => { openZModal('modal-rules'); _zLoadRules(''); };
       const _rulesSearch = zEl('rules-search');
       if (_rulesSearch) _rulesSearch.oninput = () => _zLoadRules(_rulesSearch.value);
-      // Record 42: 🔑 named platform keys — generate a fresh random key with
-      // a chosen name (shown once), copy it, revoke anytime. Keys only ever
-      // act as normal/public users on /v1.
       async function _zLoadKeys() {
         const listEl = zEl('pkey-list'); if (!listEl) return;
         try {
@@ -2357,9 +2275,6 @@
         try { await navigator.clipboard.writeText(t); zToast('📋 اتنسخ — اربطه بأي منصة دلوقتي.'); }
         catch (_) { zToast('انسخه يدويًا من المربع اللي فوق.'); }
       };
-      // Record 42: 📡 السماع من بعيد (owner toggle) — the server-side ear
-      // hears the wake call even with the screen off; the server must be
-      // running on this same device (Termux alive).
       async function _zAfarSync() {
         const btn = zEl('btn-afar-wake'); if (!btn) return;
         try {
@@ -2384,13 +2299,11 @@
         } catch (_) { zToast('⚠️ تعذر التبديل — جرّب تاني.'); }
       };
       _zAfarSync();
-      // Record 37: delegated tab clicks — survive re-renders, never dead.
       const hubTabsBar = document.getElementById('zimil-hub-tabs');
       if (hubTabsBar) hubTabsBar.addEventListener('click', (ev) => {
         const t = ev.target && ev.target.closest ? ev.target.closest('.zimil-tab[data-ztab]') : null;
         if (t) renderHubTab(t.dataset.ztab);
       });
-      // Record 37: top shortcut buttons via clean JS binding (no inline onclick).
       const driveLatestBtn = document.getElementById('btn-drive-latest');
       if (driveLatestBtn) driveLatestBtn.addEventListener('click', (ev) => {
         ev.preventDefault();
@@ -2413,7 +2326,6 @@
         window.scrollTo(0, 0);
       });
 
-      // Media Analyze Modal
       const mediaOpen = zEl('btn-media-open');
       if (mediaOpen) mediaOpen.onclick = () => openZModal('modal-media');
       const mediaBtn = zEl('media-analyze-btn');
@@ -2504,7 +2416,6 @@
         };
       }
 
-      // FLUX.1 Free Image Gen Modal
       const imgOpen = zEl('btn-img-gen-open');
       if (imgOpen) imgOpen.onclick = () => openZModal('modal-image-gen');
       const imgBtn = zEl('img-gen-btn');
@@ -2520,7 +2431,6 @@
         };
       }
 
-      // Grouped Top Menu Modal (organizes ALL top buttons cleanly by category)
       const menuModal = document.createElement('div');
       menuModal.className = 'modal';
       menuModal.id = 'modal-top-menu';
@@ -2566,7 +2476,6 @@
         </div>`;
       document.body.appendChild(menuModal);
 
-      // Tactile ripple micro-interaction on every button across the app
       document.addEventListener('pointerdown', (ev) => {
         const btn = ev.target.closest('button, .tool-chip, .quick-btn, .zimil-menu-card-btn');
         if (!btn || btn.disabled) return;
@@ -2642,7 +2551,6 @@
         };
       });
 
-      // "+" Composer Action Sheet (Camera, Upload/Video/YouTube, FLUX Image Gen, Arabic Mic)
       const plusBtn = zEl('btn-plus-menu');
       const actionSheet = zEl('composer-action-sheet');
       const closeSheet = () => {
@@ -2679,7 +2587,6 @@
           };
         });
       }
-      // Forward quick camera capture straight into the Media Analyze modal
       const qCam = zEl('quick-cam-input');
       if (qCam) {
         qCam.addEventListener('change', () => {
@@ -2694,7 +2601,6 @@
           openZModal('modal-media');
         });
       }
-      // Mirror recording glow from hidden #btn-mic onto visible "+" button
       const realMic = zEl('btn-mic');
       if (realMic && plusBtn) {
         new MutationObserver(() => {
@@ -2705,7 +2611,6 @@
         }).observe(realMic, { attributes: true, attributeFilter: ['class'] });
       }
 
-      // 👎 Feedback ONLY on finished assistant messages (never on "جاري التفكير والتنفيذ..."!) + readable durations
       const formatMsNode = (txt) => txt.replace(/(\d{4,7})ms\b/g, (_, raw) => {
         const ms = Number(raw);
         if (ms >= 60000) return `${Math.floor(ms / 60000)}د ${Math.round((ms % 60000) / 1000)}ث`;
@@ -2714,7 +2619,6 @@
       const chatBox = zEl('chat-box');
       if (chatBox) {
         const attachFeedback = () => {
-          // Format giant ms values neatly inside step durations & footers
           chatBox.querySelectorAll('.step-dur, .msg-meta').forEach((n) => {
             if (n.childNodes.length && n.textContent && /\d{4,7}ms\b/.test(n.textContent)) {
               n.childNodes.forEach((ch) => {
@@ -2724,7 +2628,6 @@
               });
             }
           });
-          // Only attach 👎 inside finished .msg-meta footer (skip pending/streaming bubbles!)
           chatBox.querySelectorAll('.msg-row.model').forEach((row) => {
             const bubble = row.querySelector('.msg-bubble');
             const meta = row.querySelector('.msg-meta');
@@ -2745,8 +2648,6 @@
                 body: JSON.stringify({ vote: 'down', prompt: snippet, note: 'المستخدم أشار أن هذا الرد غير دقيق أو يحتاج تحسيناً' }),
               });
               if (r.ok) {
-                // Record 41 (owner): after pressing, the button disappears
-                // by itself — the note is registered, ZiMiL learns from it.
                 btn.disabled = true;
                 btn.style.transition = 'opacity .35s';
                 requestAnimationFrame(() => { btn.style.opacity = '0'; });
@@ -2761,7 +2662,6 @@
         attachFeedback();
       }
 
-      // Owner <-> General User Preview Toggle (visual sandbox; real security is enforced server-side with HTTP 403)
       const setPreviewMode = (on) => {
         if (!document.body.classList.contains('is-regular-user')) {
           document.body.classList.toggle('preview-as-user', Boolean(on));
@@ -2790,7 +2690,6 @@
 
       setTimeout(() => { if (!document.body.classList.contains('is-regular-user')) loadDigest(); }, 1200);
 
-      // ==== v2.3.0 UI: Mode Bar + Practice Mode + Media Studio + GitHub Diff Bar + Live Voice Overlay ====
       const modeStyle = document.createElement('style');
       modeStyle.textContent = `
         .zimil-mode-pill{cursor:pointer;white-space:nowrap;padding:4px 11px;border-radius:999px;font-size:.73rem;font-weight:700;background:rgba(15,23,42,.72);color:#cbd5e1;border:1px solid rgba(148,163,184,.25);transition:all .16s ease;}
@@ -2834,14 +2733,12 @@
       `;
       document.head.appendChild(modeStyle);
 
-      // GitHub Diff Modal
       const diffModal = document.createElement('div');
       diffModal.className = 'modal'; diffModal.id = 'modal-gh-diff';
       diffModal.innerHTML = `<div class="modal-card" style="max-width:560px;"><div class="card-row"><h2 style="font-size:1rem;color:var(--accent);">ملخص تعديلات الفرع (GitHub Diff)</h2><button class="icon-btn" type="button" id="zgh-diff-close">✕</button></div><div id="zgh-diff-body" style="max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div></div>`;
       document.body.appendChild(diffModal);
       zEl('zgh-diff-close').onclick = () => diffModal.classList.remove('open');
 
-      // Live Voice Overlay (v2.4.7: TRUE Gemini Live-style continuous Camera/Screen VIDEO stream + auto frame sampling when you speak + optional 3.5s auto-watch!)
       const liveOv = document.createElement('div');
       liveOv.id = 'zimil-live-overlay';
       liveOv.innerHTML = `
@@ -2879,8 +2776,6 @@
         </div>`;
       document.body.appendChild(liveOv);
 
-      // Modes switcher (Arena-style compact dropdown `#zmode-select`!)
-      // Record 32b: owner bell — ZiMiL's proactive notifications to the owner.
       const _bell = zEl('btn-owner-bell');
       const _badge = zEl('zbell-badge');
       let _lastPending = 0;
@@ -2907,7 +2802,6 @@
       _pollBell();
       setInterval(_pollBell, 45000);
 
-      // Record 32b: delegated actions (report review + catalog install-from-here).
       document.addEventListener('click', async (e) => {
         const _rb2 = e.target.closest ? e.target.closest('[data-zrev]') : null;
         if (_rb2) {
@@ -2972,7 +2866,6 @@
       if (zEl('zmu-close-panel')) zEl('zmu-close-panel').onclick = () => applyZMode('chat');
       if (zEl('zyt-close-panel')) zEl('zyt-close-panel').onclick = () => applyZMode('chat');
 
-      // Record 55: youtube tab actions (drafts only, owner + users).
       const ytOut = () => zEl('zyt-out');
       if (zEl('zyt-analyze-btn')) zEl('zyt-analyze-btn').onclick = async () => {
         const out = ytOut(); if (!out) return;
@@ -2999,7 +2892,6 @@
         } catch (e) { out.textContent = 'تعذّر الاتصال بالسيرفر.'; }
       };
 
-      // Record 56: the other video skills, each button its own.
       document.querySelectorAll('[data-zytskill]').forEach((btn) => {
         btn.onclick = async () => {
           const out = ytOut(); if (!out) return;
@@ -3026,7 +2918,6 @@
         };
       });
 
-      // Record 55 (owner): «مذاكرة وتدريب» — straight to today's plan.
       if (zEl('btn-study-plan')) zEl('btn-study-plan').onclick = () => {
         window.location.hash = 'hq-study';
         const pr = zEl('prompt');
@@ -3034,7 +2925,6 @@
         zToast('📚 خطة النهارده: اسأل زميل عنها، وفي «المقرّ» تقدر تضيف/تحذف مواضيع وتشغّل الدورة.');
       };
 
-      // Music Studio 2-stage flow (Draft & Approve -> Real WAV + Suno prompt!)
       let lastSongId = '';
       let lastSunoPrompt = '';
       if (zEl('zmu-draft-btn')) zEl('zmu-draft-btn').onclick = async () => {
@@ -3089,7 +2979,6 @@
         }
       }, true);
 
-      // Practice Mode actions
       async function savePracticeEntry(sendToChat) {
         const payload = {
           platform: zEl('zpr-platform').value,
@@ -3113,7 +3002,6 @@
       if (zEl('zpr-send-solve')) zEl('zpr-send-solve').onclick = () => savePracticeEntry(true);
       if (zEl('zpr-save-only')) zEl('zpr-save-only').onclick = () => savePracticeEntry(false);
 
-      // Media Studio (Image + Video MP4)
       let zmKind = 'img';
       if (zEl('zm-kind-img')) zEl('zm-kind-img').onclick = () => { zmKind = 'img'; zEl('zm-kind-img').classList.add('active'); zEl('zm-kind-vid').classList.remove('active'); zEl('zm-dur').style.display = 'none'; };
       if (zEl('zm-kind-vid')) zEl('zm-kind-vid').onclick = () => { zmKind = 'vid'; zEl('zm-kind-vid').classList.add('active'); zEl('zm-kind-img').classList.remove('active'); zEl('zm-dur').style.display = 'block'; };
@@ -3135,7 +3023,6 @@
         } catch (_) { out.textContent = '❌ خطأ في الاتصال'; }
       };
 
-      // Standalone Mic Button beside typing box (triggers existing voice button / SpeechRecognition)
       const micMain = zEl('btn-mic-main');
       if (micMain) {
         micMain.onclick = () => {
@@ -3150,9 +3037,6 @@
             const pr = zEl('prompt');
             if (pr && txt) pr.value = (pr.value ? pr.value + ' ' : '') + txt;
           };
-          // Record 32h: browser speech needs the internet (airplane mode ->
-          // 'network' error). Fall back to recording a clip and transcribing
-          // it ON the phone server (Vosk Arabic, fully offline).
           rec.onerror = async (ev) => {
             const err = (ev && ev.error) || '';
             if (err !== 'network') return;
@@ -3186,7 +3070,6 @@
         };
       }
 
-      // Live Voice Conversation Overlay (v2.4.4 FIXED: uses real POST /chat, interim captions, 3 orb states & real barge-in!)
       let liveRec = null;
       let liveLastSpeech = Date.now();  // record 25: 60s silence closes the live session
       let liveActive = false;
@@ -3198,14 +3081,10 @@
           orb.classList.toggle('speaking', mode === 'speaking');
           orb.classList.toggle('thinking', mode === 'thinking');
         }
-        // Record 31: the companion character mirrors every live step.
         try { if (mode && window.ZimilAvatar) window.ZimilAvatar.setState(mode); } catch (_) {}
         const _lov = zEl('zimil-live-overlay');
         if (_lov) { _lov.classList.toggle('zl-speaking', mode === 'speaking'); _lov.classList.toggle('zl-thinking', mode === 'thinking'); _lov.classList.toggle('zl-listening', mode === 'listening'); }
       }
-      // Record 38: true barge-in state — while ZiMiL speaks, the mic stays
-      // hot; the owner's first words stop him instantly (echo of his own
-      // voice is recognized and ignored).
       let liveSpeaking = false;
       let liveSpokenText = '';
       let pendingLiveTurn = '';
@@ -3235,7 +3114,6 @@
         const hn = norm(h).slice(0, 24);
         return hn.length >= 6 && norm(liveSpokenText).includes(hn);
       }
-      // Browsers cut long utterances, so the fallback speaks sentence by sentence.
       function speakInSentences(text, id) {
         if (!window.speechSynthesis) { liveSpeechDone(); return; }
         const parts = text.match(/[^.!?؟\n]{1,180}[.!?؟\n]*/g) || [text];
@@ -3248,7 +3126,6 @@
           window.speechSynthesis.speak(u);
         });
       }
-      // Same server voice as the chat; the browser voice is only the fallback.
       async function speakLiveReply(replyTxt) {
         if (!liveActive) { liveSpeechDone(); return; }
         liveSpokenText = String(replyTxt || '');
@@ -3272,17 +3149,11 @@
       }
       async function sendLiveTurn(said) {
         if (!said) return;
-        // Record 38: never drop the user's words — if a turn is still being
-        // produced, queue the latest one and run it right after.
         if (liveBusy) { pendingLiveTurn = said; stopLiveSpeech(); return; }
-        // Owner-mode switch inside the live voice conversation (the owner record 12):
-        // hear «وضع المالك», ask for the secret word (voice or typed), open the gate.
         const _saidNorm = String(said).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '').replace(/[إأآ]/g, 'ا');
         const _isOwnerOff = _saidNorm.includes('وضع مستخدم') || _saidNorm.includes('الغاء وضع المالك');
         const _isOwnerReset = _saidNorm.includes('اعاده تعيين') && (_saidNorm.includes('وضع المالك') || _saidNorm.includes('وضع مالك') || _saidNorm.includes('وضع دووز') || _saidNorm.includes('وضع دوز') || _saidNorm.includes('fahdooooz'));
         const _isGuestOff = _saidNorm.includes('الغاء وضع الضيف') || _saidNorm.includes('خرج من وضع الضيف') || _saidNorm.includes('رجعني من وضع الضيف');
-        // Record 18: dictated scopes («تلفوني هيكون مع صاحبي وخليه يقدر
-        // يستخدم المحادثة والذاكرة بس») — mini-mirror of the server parser.
         const _gsFound = new Set();
         let _gsRest = ' ' + _saidNorm + ' ';
         for (const k of ['محادثة صوتية', 'محادثه صوتيه', 'صوت مباشر', 'مكالمة صوتية']) {

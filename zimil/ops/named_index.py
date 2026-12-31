@@ -101,7 +101,6 @@ class NameIndex:
             data = _read(self._path)
         if q in data:
             return dict(data[q])
-        # substring both ways (finds «نسخه» inside «فحص النسخ الاحتياطي»)
         for entry in data.values():
             en = _norm(entry.get("name") or "")
             et = _norm(entry.get("title_ar") or "")

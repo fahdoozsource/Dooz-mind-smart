@@ -25,7 +25,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-# (needle, tell_ar, replacement) — Arabic AI-writing tells.
 _AR_TELLS: tuple[tuple[str, str, str], ...] = (
     ("بالإضافة إلى ذلك", "وصلة إضافية رسمية متكررة («بالإضافة إلى ذلك»)", "وكمان"),
     ("بالإضافه إلى ذلك", "وصلة إضافية رسمية متكررة («بالإضافة إلى ذلك»)", "وكمان"),
@@ -48,7 +47,6 @@ _AR_TELLS: tuple[tuple[str, str, str], ...] = (
     ("من ناحية أخرى", "وصلة قالبية («من ناحية أخرى»)", "بس برضو"),
 )
 
-# (needle_lower, tell_ar, replacement)
 _EN_TELLS: tuple[tuple[str, str, str], ...] = (
     ("delve", "English AI favorite («delve»)", "look at"),
     ("tapestry", "metaphor cliché («tapestry»)", "mix"),
@@ -102,7 +100,6 @@ def analyze_humanlike(text: str, *, kind: str = "writing") -> dict[str, Any]:
         if c:
             _add(tell_ar, c, f"استبدلها بـ«{repl}»" if repl else "احذفها وابدأ بالمقصود على طول")
 
-    # Structure tells.
     em_dashes = t.count("—")
     if em_dashes > 3:
         _add("شرطات طويلة (—) كتير أوي في النص كله", em_dashes,
@@ -179,10 +176,9 @@ def humanize(text: str, *, kind: str = "writing") -> dict[str, Any]:
         revised = re.sub(re.escape(needle), repl if repl else "", revised, flags=re.I)
     if revised.count("—") > 3:
         revised = revised.replace(" — ", "، ")
-    revised = re.sub(r"([ًٌٍ])اا", r"\1ا", revised)  # tanween + leftover alif
+    revised = re.sub(r"([ًٌٍ])اا", r"\1ا", revised)
     revised = re.sub(r"[ \t]{2,}", " ", revised)
     revised = re.sub(r"\n{3,}", "\n\n", revised).strip()
-    # Re-attach a capital after sentence starts broken by filler removal.
     revised = re.sub(r"(^|\.\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), revised)
     after = analyze_humanlike(revised, kind=kind)
     applied = [tl["tell_ar"] for tl in before["tells"]

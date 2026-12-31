@@ -25,7 +25,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-# Comprehensive world-wide cross-domain trusted source registry (by tier & field)
 WORLD_SOURCE_REGISTRY: dict[str, dict[str, Any]] = {
     "software_ai": {
         "label": "البرمجة والذكاء الاصطناعي والأمن",
@@ -166,7 +165,6 @@ def smart_merge_claims(old_claim: str, new_claim: str) -> str:
         p_toks = _tokens(p)
         if not p_toks:
             continue
-        # Skip old fragments carrying an outdated version or contradicting overlap
         if o_vers and n_vers and o_vers != n_vers and _VERSION_RE.search(p):
             continue
         if len(p_toks & n_toks) / max(1, len(p_toks)) < 0.45:
@@ -197,7 +195,6 @@ def verify_and_store_finding(
     rec_date = recorded_date.strip() or datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     src_score, dom, tier, s_note = _score_source(source_url)
-    # Multi-source corroboration bonus (capped honestly at 99 — never fakes 100!)
     bonus = 0.0
     if extra_sources:
         extra_ok = sum(1 for u in extra_sources[:4] if _score_source(u)[0] >= 80)
@@ -209,7 +206,6 @@ def verify_and_store_finding(
     has_hype = any(h in cl.lower() for h in _HYPE_WORDS)
     r4_ok = not has_hype
 
-    # Agent consensus score (فتّاش + المِستر + مرصاد analytical checks — honest max 98!)
     agents_score = 45.0
     if r2_ok:
         agents_score += 20.0
@@ -288,11 +284,6 @@ def verify_and_store_finding(
             )
         conn.commit()
 
-        # Record 33 (owner strict rule): anything held for the owner is ALSO
-        # mirrored into the memory mirror as a candidate tagged
-        # "needs-audience" — the owner decides (للمالك فقط أم للجميع؟),
-        # can edit/delete it anytime, and it resurfaces in every periodic
-        # report until decided. Never auto-activated.
         if status == "pending":
             try:
                 from zimil.memory.router_memory import MemoryStore as _MS

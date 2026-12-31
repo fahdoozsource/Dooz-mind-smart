@@ -10,7 +10,6 @@ from pathlib import Path
 from unittest import mock
 
 
-# agent identity: الأرشيفنجي
 class TestArchivistAgent33(unittest.TestCase):
     def test_agent_registered(self) -> None:
         from zimil.brain.agents import AGENT_ROSTER, get_agent
@@ -19,7 +18,7 @@ class TestArchivistAgent33(unittest.TestCase):
         self.assertIsNotNone(a)
         self.assertIn("أرشيفنجي", a["name"])
         ids = [x["id"] for x in AGENT_ROSTER]
-        self.assertEqual(len(ids), len(set(ids)))  # unique
+        self.assertEqual(len(ids), len(set(ids)))
 
     def test_fields_and_fetchers(self) -> None:
         import zimil.knowledge.book_brain as bb
@@ -42,9 +41,6 @@ class TestArchivistAgent33(unittest.TestCase):
             self.assertIn("fields_total", cov)
 
 
-# Hunter v2 — real API: draft_for_candidate(cand, offer), offer keys
-# value_prop/sender_name/proof/cta/lang; send_approved(channel=, to=, draft=,
-# approved=, role=) keyword-only.
 class TestHunterV2(unittest.TestCase):
     def _cand(self, name: str = "مخبز النور", website: str = "https://bakery.example") -> dict:
         return {
@@ -74,8 +70,8 @@ class TestHunterV2(unittest.TestCase):
         c = draft_for_candidate(self._cand(), self._offer("أحمد"))
         self.assertTrue(a["ok"])
         self.assertIn("مخبز النور", a["draft"])
-        self.assertNotEqual(a["draft"], b["draft"])  # per-prospect tailoring
-        self.assertNotEqual(a["draft"], c["draft"])  # sender signature differs
+        self.assertNotEqual(a["draft"], b["draft"])
+        self.assertNotEqual(a["draft"], c["draft"])
         self.assertEqual(a["channel"], "whatsapp")
 
     def test_send_refused_without_approval(self) -> None:
@@ -110,7 +106,6 @@ class TestHunterV2(unittest.TestCase):
         self.assertTrue(str(res.get("link") or "").startswith("https://wa.me/201001234567"))
 
 
-# multi-account key pools
 class TestKeyPools33(unittest.TestCase):
     def test_env_keys_multi(self) -> None:
         from zimil.providers.router_providers import _env_keys
@@ -134,7 +129,6 @@ class TestKeyPools33(unittest.TestCase):
         self.assertEqual(seen, ["k1", "k2"])
 
 
-# owner-vs-all ask-first gate
 class TestAskFirstGate33(unittest.TestCase):
     def test_pending_mirrors_candidate(self) -> None:
         from zimil.memory.knowledge_autopilot import verify_and_store_finding
@@ -159,12 +153,11 @@ class TestAskFirstGate33(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 62)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("اسأل المالك أولاً" in t for t in titles))
 
 
-# daily private-repo reminder — real API: _seed_private_repo_reminder(db_path)
 class TestPrivateRepoDaily33(unittest.TestCase):
     def _today_items(self, db: Path) -> list[dict]:
         from datetime import date
@@ -185,7 +178,7 @@ class TestPrivateRepoDaily33(unittest.TestCase):
             with mock.patch.object(web_app, "_repo_is_private", lambda: False), \
                     mock.patch.dict(os.environ, env, clear=False):
                 web_app._seed_private_repo_reminder(db)
-                web_app._seed_private_repo_reminder(db)  # same day: no duplicate
+                web_app._seed_private_repo_reminder(db)
             items = self._today_items(db)
             self.assertEqual(len(items), 1)
             self.assertIn("github.com/fahd/Dooz-mind-smart/settings", str(items[0].get("notes") or ""))
@@ -200,7 +193,6 @@ class TestPrivateRepoDaily33(unittest.TestCase):
             self.assertEqual(len(self._today_items(db)), 0)
 
 
-# per-account voiceprint — real API: _enrolled_voice_user_ids(app_state, owner_id)
 class TestVoiceprintAnyAccount33(unittest.TestCase):
     def test_enrolled_ids_from_users(self) -> None:
         import web_app
@@ -222,14 +214,13 @@ class TestVoiceprintAnyAccount33(unittest.TestCase):
         self.assertNotIn("mona", ids)
 
 
-# offline fallback — lookup reads verified_knowledge (status='active')
 class TestOfflineFallback33(unittest.TestCase):
     def test_local_answer_when_vault_has_hit(self) -> None:
         from zimil.memory.knowledge_autopilot import lookup_local_knowledge
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "m.sqlite3"
-            lookup_local_knowledge(db, "تمهيد")  # ensures tables exist
+            lookup_local_knowledge(db, "تمهيد")
             conn = sqlite3.connect(str(db))
             conn.execute(
                 "INSERT INTO verified_knowledge(topic, claim, source_url, source_domain, "

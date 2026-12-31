@@ -60,7 +60,6 @@ def handle_company_get(handler: Any, path: str, *, is_owner: bool) -> bool:
                             "harmony": _harmony.status()})
         return True
 
-    # -- Record 47: agent ↔ agent comms log + live load board (owner) --
     if path == "/api/company/comms":
         from zimil.ops import company as _company
 
@@ -113,7 +112,6 @@ def handle_company_post(handler: Any, path: str, body: dict[str, Any], *,
         if not agent_id:
             handler._send_json({"ok": False, "error": "اختار الموظف الأول."}, 400)
             return True
-        # Record 47: simultaneous task queue (load-balancing input)
         action = str(body.get("action") or "start")
         if action == "add" and task:
             r = _company.add_task(agent_id, task)
@@ -132,7 +130,6 @@ def handle_company_post(handler: Any, path: str, body: dict[str, Any], *,
                             "report_ar": f"تم: «{agent_id}» بيشتغل دلوقتي على: {task} (مفتاح النموذج بالتناوب: {key['slot']})."})
         return True
 
-    # Record 47: an employee walks to another's desk and asks (visible comms)
     if path == "/api/company/ask":
         if not is_owner:
             handler._send_json({"ok": False, "error": "تواصل الوكلاء للمالك فقط."}, 403)
@@ -209,8 +206,6 @@ def handle_company_post(handler: Any, path: str, body: dict[str, Any], *,
         handler._send_json({"ok": True, **applied})
         return True
 
-    # Record 51: live places — walk an agent to the sandbox/meeting/rest
-    # or back to his desk, with the reason shown above his head in 3D.
     if path == "/api/company/place":
         if not is_owner:
             handler._send_json({"ok": False, "error": "نقل الوكلاء في الشركة للمالك فقط."}, 403)
@@ -228,8 +223,6 @@ def handle_company_post(handler: Any, path: str, body: dict[str, Any], *,
                            200 if res.get("ok") else 400)
         return True
 
-    # Record 51: drag-to-move furniture — offsets are viewer units (mm),
-    # applied live by the 3D scene and persisted here (owner only).
     if path == "/api/company/3d/layout":
         if not is_owner:
             handler._send_json({"ok": False, "error": "تحريك أثاث الشركة للمالك فقط."}, 403)

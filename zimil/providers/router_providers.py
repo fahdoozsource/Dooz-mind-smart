@@ -17,19 +17,10 @@ from typing import Any
 from zimil.core import config
 from zimil.core.router_text_utils import _TOOL_OPEN_RE, _TOOL_TAG_RE, _USAGE_TLS, _scan_brace_json  # noqa: F401  (_TOOL_TAG_RE re-exported for the legacy top-level shim)
 
-# Record 33: multi-account key pools. The owner may configure several API
-# keys (several free accounts) per provider — GEMINI_API_KEY, GEMINI_API_KEY_2
-# ... GEMINI_API_KEY_9, and/or comma-separated inside one variable. When a
-# key exhausts its daily quota (429/401/403/quota errors) it is cooled down
-# and the next key takes over automatically — no restart, no manual switch.
 _KEY_COOLDOWN: dict[str, float] = {}
 _KEY_CURSOR: dict[str, int] = {}
 _KEY_LAST_ERROR: dict[str, str] = {}
 _KEY_QUOTA_WORDS = ("429", "quota", "resource_exhausted", "resource exhausted", "rate limit", "rate_limit", "401", "403", "unauthorized", "overloaded", "busy", "daily limit", "exceeded")
-# Record 37: transient provider faults (Gemini 503 high-demand / 504
-# deadline, Cohere connection reset Errno 104, generic timeouts) are retried
-# quickly on the SAME key, then on the next pool key — the user should
-# barely notice them; they are never silently submitted as final errors.
 _TRANSIENT_WORDS = (
     "503", "504", "502", "deadline_exceeded", "deadline exceeded", "unavailable",
     "connection reset", "errno 104", "econnreset", "connection aborted",
@@ -42,10 +33,7 @@ _PROVIDER_ENV_BASES = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
-    # Record 53 (owner): Nvidia NIM key pool (NVIDIA_API_KEY, _2, _3…).
     "nvidia": "NVIDIA_API_KEY",
-    # Record 38 (owner key audit): Mistral/Cohere/Cloudflare/Firecrawl pools
-    # join the organizer too (base + _2 + _3…, masked, never shown raw).
     "mistral": "MISTRAL_API_KEY",
     "cohere": "COHERE_API_KEY",
     "cloudflare": "CLOUDFLARE_API_TOKEN",
@@ -154,7 +142,6 @@ def _pool_call(provider: str, env_base: str, call: Any, *, max_tries: int = 4) -
                 _cool_key(provider, api_key)
                 continue
             if _is_transient_text(str(exc)):
-                # One quick same-key retry, then next key with a short cool.
                 try:
                     time.sleep(0.5)
                     return call(api_key)
@@ -269,12 +256,10 @@ def _call_gemini_with_key(
     if not api_key:
         raise RuntimeError("مفتاح GEMINI_API_KEY غير مضبوط.")
 
-    # Use native google-genai SDK if available, else stdlib REST API.
     try:
         from google import genai
         from google.genai import types
 
-        # Enforce explicit HTTP timeout on google-genai SDK (prevents 4+ minute hangs on Termux!)
         client_kwargs: dict[str, Any] = {"api_key": api_key}
         if hasattr(types, "HttpOptions"):
             try:
@@ -421,20 +406,15 @@ def _call_openai_compatible(
             base_url += "/v1"
         clean_model = model_id.removeprefix("ollama/")
     elif provider == "deepseek":
-        # Record 36: DeepSeek direct (OpenAI-compatible) — strongest cheap code model.
         env_base = "DEEPSEEK_API_KEY"
         base_url = (os.environ.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").strip().rstrip("/")
         clean_model = model_id.removeprefix("deepseek-direct/")
     elif provider == "nvidia":
-        # Record 53 (owner): Nvidia NIM — OpenAI-compatible endpoint
-        # (integrate.api.nvidia.com). Model ids keep their full NIM
-        # path (e.g. meta/llama-3.3-70b-instruct) — no prefix strip.
         env_base = "NVIDIA_API_KEY"
         base_url = (os.environ.get("NVIDIA_BASE_URL") or "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
     else:
         base_url = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip().rstrip("/")
 
-    # Record 33: multi-account key pool with automatic quota failover.
     keys = ["ollama"] if provider == "ollama" else _env_keys(env_base)
     if provider != "ollama" and not keys:
         raise RuntimeError(f"مفتاح المزود {provider} غير مضبوط.")

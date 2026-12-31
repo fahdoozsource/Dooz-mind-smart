@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-INDEX_MAX_LINES = 998  # the project's own pinned HTML budget (tests enforce it)
+INDEX_MAX_LINES = 998
 CORE_JS = ("app.js", "sw.js", "v250-hub.js", "zimil-v2.js", "zimil-avatar.js")
 
 
@@ -51,7 +51,6 @@ def audit_design(ui_dir: Path | str | None = None,
     js_files = sorted(base.glob("*.js")) if base.exists() else []
     js_text = "\n".join(_read(p) for p in js_files)
 
-    # ---- Round 1: sizes -------------------------------------------------
     issues1: list[str] = []
     warnings1: list[str] = []
     lines = len(html.splitlines()) if html else 0
@@ -73,7 +72,6 @@ def audit_design(ui_dir: Path | str | None = None,
     if not js_files:
         issues1.append("مفيش ملفات JS في ui/ — الواجهة مش هتشتغل.")
 
-    # ---- Round 2: buttons & links ---------------------------------------
     issues2: list[str] = []
     warnings2: list[str] = []
     button_ids = re.findall(r"<button[^>]*\bid=\"([^\"]+)\"", html)
@@ -87,7 +85,6 @@ def audit_design(ui_dir: Path | str | None = None,
     if not button_ids:
         warnings2.append("مفيش أزرار لها id في HTML الساكن (أغلب الأزرار ديناميكية من JS).")
 
-    # ---- Round 3: texts & titles ----------------------------------------
     issues3: list[str] = []
     warnings3: list[str] = []
     title_m = re.search(r"<title>(.*?)</title>", html, re.S | re.I)
@@ -103,7 +100,6 @@ def audit_design(ui_dir: Path | str | None = None,
     if 'lang="ar"' not in html and "lang='ar'" not in html:
         warnings3.append("الصفحة مش معلّمة lang=ar — ترتيب RTL والقراءة الصوتية محتاجينها.")
 
-    # ---- Round 4: order & ids -------------------------------------------
     issues4: list[str] = []
     warnings4: list[str] = []
     all_ids = re.findall(r'\bid="([^"]+)"', html)
@@ -117,7 +113,6 @@ def audit_design(ui_dir: Path | str | None = None,
     if html and 'dir="rtl"' not in html and "dir='rtl'" not in html:
         warnings4.append("اتجاه الصفحة مش معلّم rtl صراحة في HTML.")
 
-    # ---- Round 5: file integrity ----------------------------------------
     issues5: list[str] = []
     warnings5: list[str] = []
     for name in CORE_JS:
@@ -153,7 +148,6 @@ def audit_design(ui_dir: Path | str | None = None,
         return "\n".join(bits)
 
     total_issues = sum(len(r["issues"]) for r in rounds)
-    # Record 50: real screenshot captures (when the device has Chromium).
     shots_info: dict[str, Any] | None = None
     _shots_lines: list[str] = []
     if shots_dir is not None:

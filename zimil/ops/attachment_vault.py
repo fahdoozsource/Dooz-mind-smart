@@ -33,7 +33,7 @@ _ATTACH_DIR = DATA_DIR / "attachments"
 _UPLOADS_DIR = _ATTACH_DIR / ".uploads"
 _WEEK = 7 * 24 * 3600
 _DAY = 24 * 3600
-_MAX_TOTAL = 2 * 1024 * 1024 * 1024  # 2GB soft cap for the attachments dir
+_MAX_TOTAL = 2 * 1024 * 1024 * 1024
 
 
 def _read() -> dict[str, Any]:
@@ -58,7 +58,7 @@ def _image_dims(raw: bytes) -> str:
         if raw[:8] == b"\x89PNG\r\n\x1a\n" and len(raw) >= 24:
             w, h = struct.unpack(">II", raw[16:24])
             return f"PNG {w}x{h}"
-        if raw[:2] == b"\xff\xd8":  # JPEG: scan for SOF0/SOF2
+        if raw[:2] == b"\xff\xd8":
             i = 2
             while i + 9 < len(raw):
                 if raw[i] != 0xFF:
@@ -186,7 +186,6 @@ def weekly_cleanup(*, force: bool = False, now: float | None = None) -> dict[str
         return {"ok": True, "ran": False, "report_ar": "🧹 التنظيف الأسبوعي لسه بدري عليه."}
     deleted: list[str] = []
     freed = 0
-    # stale upload parts > 24h
     try:
         if _UPLOADS_DIR.is_dir():
             for part in _UPLOADS_DIR.glob("*.part"):
@@ -202,7 +201,6 @@ def weekly_cleanup(*, force: bool = False, now: float | None = None) -> dict[str
                     continue
     except Exception:
         pass
-    # attachment files untouched 7+ days: remember then delete
     files: list[tuple[float, Path]] = []
     total = 0
     try:

@@ -22,8 +22,6 @@ class TestPhraseLockout36(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             auth = self._store(td)
             self.assertTrue(auth.set_owner_passphrase("كلمة-سر-قوية-123"))
-            # The old bug: verify did not strip, so phone-keyboard trailing
-            # spaces made the correct phrase fail forever.
             self.assertTrue(auth.verify_owner_passphrase("كلمة-سر-قوية-123 "))
             self.assertTrue(auth.verify_owner_passphrase(" كلمة-سر-قوية-123"))
             self.assertTrue(auth.verify_owner_passphrase("كلمة-سر-قوية-123"))
@@ -35,7 +33,7 @@ class TestPhraseLockout36(unittest.TestCase):
             auth = self._store(td)
             self.assertTrue(auth.set_owner_passphrase("  secret6+  "))
             self.assertTrue(auth.verify_owner_passphrase("secret6+"))
-            self.assertFalse(auth.set_owner_passphrase("abc12"))  # 5 chars < 6
+            self.assertFalse(auth.set_owner_passphrase("abc12"))
             self.assertFalse(auth.set_owner_passphrase("   "))
 
     def test_unicode_normalization(self) -> None:
@@ -69,7 +67,7 @@ class TestDriveVersions36(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             now = 1_800_000_000.0
-            self.assertTrue(drive_health_status(backups_dir=d, now=now)["due"])  # never uploaded
+            self.assertTrue(drive_health_status(backups_dir=d, now=now)["due"])
             record_drive_upload(
                 {"uploaded_at": now - 3600, "name": "dooz-memory-v001-20261224-000000.json", "version": 1},
                 backups_dir=d,
@@ -106,13 +104,12 @@ class TestDriveVersions36(unittest.TestCase):
                  mock.patch.object(bk, "_drive_download_payload", return_value=("oldver0002", payload_old)) as dl, \
                  mock.patch.object(bk, "create_local_backup", return_value={"filename": "safety.json"}):
                 res = bk.drive_replace_version(mem, "oldver0002")
-                self.assertEqual(calls, ["upload"])  # current copy uploaded BEFORE replacing
+                self.assertEqual(calls, ["upload"])
                 self.assertTrue(dl.called)
                 self.assertEqual(res["safety_upload_version"], 6)
                 self.assertEqual(res["version"], 2)
                 titles = [v["title"] for v in mem.list_lessons(status="verified")]
                 self.assertIn("نسخة قديمة للتجربة", titles)
-                # latest version: no safety upload needed
                 calls.clear()
                 with mock.patch.object(bk, "_drive_download_payload", return_value=("newest0001", payload_old)):
                     bk.drive_replace_version(mem, "newest0001")
@@ -127,7 +124,7 @@ class TestAgentModels36(unittest.TestCase):
         from zimil.core.config import AGENT_MODEL_PREFERENCES, agent_model_preference
 
         ids = {a["id"] for a in AGENT_ROSTER}
-        self.assertEqual(len(ids), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro  # 39: +gamedesigner/hrevaluator
+        self.assertEqual(len(ids), 25)
         for aid in ids:
             self.assertIn(aid, AGENT_MODEL_PREFERENCES, aid)
             self.assertTrue(agent_model_preference(aid), aid)
@@ -175,7 +172,7 @@ class TestMediaCapsAndFirecrawl36(unittest.TestCase):
             d = Path(td)
             now_ms = int(time.time() * 1000)
             (d / f"zimil-img-{now_ms}.jpg").write_bytes(b"x")
-            (d / f"zimil-img-{now_ms - 86400000}.jpg").write_bytes(b"x")  # yesterday
+            (d / f"zimil-img-{now_ms - 86400000}.jpg").write_bytes(b"x")
             self.assertEqual(tb._media_today_count(d, r"zimil-img-(\d{13})"), 1)
             vdir = Path(td) / "vids"; vdir.mkdir()
             (vdir / f"zimil_{int(time.time())}_abc123.mp4").write_bytes(b"x")
@@ -231,7 +228,7 @@ class TestMediaCapsAndFirecrawl36(unittest.TestCase):
 
         reg = ToolRegistry(); register_builtin_tools(reg)
         names = [(x.get("name") if isinstance(x, dict) else x.name) for x in reg.list_tools()]
-        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 62)
         self.assertIn("firecrawl_scrape", names)
 
 
@@ -241,16 +238,16 @@ class TestWiringAndSweep36(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 62)
             titles = [r.get("title") or "" for r in rules.list_rules()]
-            self.assertTrue(any("فرعاً معزولاً" in t for t in titles))  # 38: rule 17 replaced by branch model
+            self.assertTrue(any("فرعاً معزولاً" in t for t in titles))
 
     def test_backend_and_ui_wiring(self) -> None:
         web = Path("web_app.py").read_text(encoding="utf-8")
         for needle in ("/api/backups/drive/replace-version", "_zimil_drive_health_check", "drive_health"):
             self.assertIn(needle, web)
         v2 = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
-        for needle in ("data-zdrivever", "data-znotdrive", "data-zmemverify", "بصمة صوتك بتتجهز", "open-version"):  # 38: branch pull
+        for needle in ("data-zdrivever", "data-znotdrive", "data-zmemverify", "بصمة صوتك بتتجهز", "open-version"):
             self.assertIn(needle, v2)
         self.assertIn("state.isOwner) ? vpSamples.map", v2)
         app = Path("ui/app.js").read_text(encoding="utf-8")

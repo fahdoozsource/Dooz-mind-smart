@@ -1,7 +1,4 @@
     (function () {
-      // Record 18: when ZiMiL runs as the bundled APK UI (Capacitor native),
-      // relative /api calls would hit the app's own localhost — prefix them
-      // with the server address the owner saved in the auth modal.
       try {
         const _cap = window.Capacitor;
         if (_cap && _cap.isNativePlatform && _cap.isNativePlatform()) {
@@ -18,9 +15,6 @@
               const _saved = String(localStorage.getItem('zimil_server_url') || '').replace(/\/+$/, '');
               if (_saved) return _saved;
             } catch (_) {}
-            // Bundled APK files have no server origin: the owner's Termux server
-            // on this same phone is the safe default. When the WebView already
-            // loaded the UI from a real server URL, keep relative URLs untouched.
             return _isBundledUi ? 'http://127.0.0.1:8080' : '';
           };
           const _origFetch = window.fetch.bind(window);
@@ -146,7 +140,6 @@
 
       function formatInline(raw) {
         let html = escapeHtml(raw);
-        // Safe local generated FLUX.1 images inside chat bubbles
         html = html.replace(
           /!\[([^\]]*)\]\((\/generated\/[a-zA-Z0-9._-]+)\)/g,
           (_, alt, src) => `<a href="${src}" target="_blank" rel="noopener noreferrer"><img class="chat-gen-img" src="${src}" alt="${alt}"></a>`
@@ -426,6 +419,16 @@
         } else {
           renderMarkdownSafe(liveSegCtx.bubble, full);
         }
+      }
+
+      // Record 58: per-opening id (sessionStorage) — the text self-edit
+      // password unlock is asked once per app opening, keyed by this.
+      function zimilOpenId58() {
+        try {
+          var v = sessionStorage.getItem('zimil-open-58');
+          if (!v) { v = Math.random().toString(16).slice(2) + Date.now().toString(16); sessionStorage.setItem('zimil-open-58', v); }
+          return v;
+        } catch (e) { return ''; }
       }
 
       async function fetchSegAudio(seg, mySeq) {
@@ -1946,7 +1949,7 @@
           const res = await apiFetch('/chat/stream', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: text, voice: Boolean(state.voiceOut) }),
+            body: JSON.stringify({ prompt: text, voice: Boolean(state.voiceOut), open_id: zimilOpenId58() }),
           });
           if (!res.ok || !res.body) {
             const errData = await res.json().catch(() => ({}));

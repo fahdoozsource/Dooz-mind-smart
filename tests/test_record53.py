@@ -19,8 +19,8 @@ class TestRoster53(unittest.TestCase):
         self.assertIn("humaneditor", ids)
         self.assertIn("animalinguist", ids)
         titles = {a["name"] for a in AGENT_ROSTER}
-        self.assertIn("البشري", titles)  # 55: owner picked the short names
-        self.assertIn("كائنتجي", titles)  # 55
+        self.assertIn("البشري", titles)
+        self.assertIn("كائنتجي", titles)
         self.assertEqual(len(PARTNER_ROSTER), 25)
         self.assertEqual(partner_for("animalinguist")["id"], "animalinguist2")
         self.assertEqual(partner_for("humaneditor")["id"], "humaneditor2")
@@ -39,22 +39,18 @@ class TestVoiceGate53(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "mem.sqlite3"
-            # stranger voice (even claiming owner) cannot add a rule
             r = handle_unified_command(
                 "ضيف قاعدة جديدة: ممنوع اللمس من غير موافقة",
                 db_path=db, channel="afar-wake", user_id="owner",
                 is_owner=True, voice_verified=False)
             self.assertIsNotNone(r)
             self.assertIn("⛔", r["reply"] + r.get("reply_ar", ""))
-            # voice channel without verification (None) also blocked
             r2 = handle_unified_command(
                 "ضيف قاعدة جديدة: ممنوع اللمس من غير موافقة",
                 db_path=db, channel="live", user_id="owner",
                 is_owner=True, voice_verified=None)
             self.assertIsNotNone(r2)
             self.assertIn("⛔", r2["reply"])
-            # plain text chat by the owner still works (voiceprint gate
-            # only guards VOICE channels + non-owner accounts)
             r3 = handle_unified_command(
                 "ضيف قاعدة جديدة: القهوة الصبح بدري",
                 db_path=db, channel="web", user_id="owner",

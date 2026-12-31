@@ -80,9 +80,6 @@ def attach(report_ar: str, rounds: list[dict[str, Any]] | None, *,
     return (str(report_ar or "").rstrip() + "\n\n" + footer_ar(rounds, title_ar=title_ar)).strip()
 
 
-# ---------------------------------------------------------------------------
-# Domain round-builders (deterministic, honest — unknowns stay None).
-# ---------------------------------------------------------------------------
 
 def animal_rounds(*, meanings: int = 0, high_conf: int = 0, sources: int = 0,
                   spectrogram: bool = False, frames: int = 0,
@@ -93,7 +90,7 @@ def animal_rounds(*, meanings: int = 0, high_conf: int = 0, sources: int = 0,
     analysis = 85 if high_conf >= 1 else 55
     gaps = 80 if (spectrogram and (frames > 0 or not context)) else 50
     if context and frames == 0:
-        gaps = 45  # reaction chain unobserved — honest penalty
+        gaps = 45
     final = int(round((collect + cross + analysis + gaps) / 4))
     return [
         {"score": collect, "note_ar": f"{meanings} معنى موثق من ملف الكائن" if meanings else "لا معنى موثقًا بعد"},
@@ -108,7 +105,7 @@ def model_rounds(*, total: int = 0, verified_ok: int = 0, missing: int = 0,
                  suggestions: int = 0, telemetry: bool = False) -> list[dict[str, Any]]:
     collect = 100 if total else 0
     cross = int(round(100 * verified_ok / total)) if total else 0
-    analysis = 85 if (missing or suggestions) else 90  # changes found = work done
+    analysis = 85 if (missing or suggestions) else 90
     gaps = 70 if telemetry else 50
     final = int(round((collect + cross + analysis + gaps) / 4))
     return [

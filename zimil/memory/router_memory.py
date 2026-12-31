@@ -97,19 +97,14 @@ def classify_prompt(prompt: str, session_repo: str = "") -> dict[str, str]:
     low = text.lower()
     if _GREETING_RE.match(text):
         return {"tier": "fast", "thinking_level": "low", "reason": "fast: chat"}
-    # Explicit quick/brief search or brainstorming requests should stay fast (avoid multi-minute thinking stalls).
     if any(k in low for k in ("بحث سريع", "بسرعة", "سريع", "باختصار", "quick search", "fast")) and not any(k in low for k in ("```", "أصلح", "اصلح", "ثغرة", "معمارية")):
         return {"tier": "fast", "thinking_level": "low", "reason": "fast: quick search/brief"}
-    # Simple capability/access check questions should answer fast, not burn 20s in high thinking.
     if _CAPABILITY_RE.search(text) and not any(k in low for k in ("```", "كود", "أصلح", "اصلح", "عدل", "راجع", "حلل")):
         return {"tier": "balanced", "thinking_level": "low", "reason": "balanced: capability check"}
-    # Only engage slow `high` thinking when the user explicitly requests deep reasoning / formal proof.
     if _EXPLICIT_HIGH_THINK_RE.search(text):
         return {"tier": "deep", "thinking_level": "high", "reason": "deep: explicit proof/analysis"}
     if any(k in low for k in _DEEP_KEYWORDS) or len(text) > 500:
         return {"tier": "deep", "thinking_level": "medium", "reason": "deep: code/analysis (fast-medium)"}
-    # When a GitHub repo is linked to this session and the user asks to explore/explain it,
-    # upgrade off flash-lite so tool calls & code reading succeed cleanly on the first try.
     if session_repo and (any(k in low for k in _REPO_INSPECT_KEYWORDS) or any(k in low for k in _BALANCED_KEYWORDS)):
         return {"tier": "deep", "thinking_level": "medium", "reason": "deep: repo inspect"}
     if any(k in low for k in _BALANCED_KEYWORDS) or len(text) > 160:
@@ -187,7 +182,6 @@ def init_db(db_path: Path | None = None) -> None:
                 )
                 """
             )
-            # Backward-compatible migration for existing SQLite databases.
             existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(memory)").fetchall()}
             migrations = [
                 ("status", "TEXT NOT NULL DEFAULT 'verified'"),
@@ -208,8 +202,6 @@ def init_db(db_path: Path | None = None) -> None:
                 ("audit_rounds", "INTEGER NOT NULL DEFAULT 0"),
                 ("audit_sources", "TEXT NOT NULL DEFAULT '[]'"),
                 ("audited_at", "REAL NOT NULL DEFAULT 0"),
-                # Record 39: audience toggle (owner-only vs everyone) and the
-                # seven-fold attestation counter (reset on any content edit).
                 ("audience", "TEXT NOT NULL DEFAULT 'owner'"),
                 ("attest_count", "INTEGER NOT NULL DEFAULT 0"),
                 ("attest_done", "INTEGER NOT NULL DEFAULT 0"),
@@ -419,8 +411,6 @@ class MemoryStore:
         now = time.time()
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
-                # Smart near-duplicate guard: blocks re-saving the same lesson while still allowing
-                # genuine contradictions (opposite polarity) or distinct fixes to enter conflict review.
                 if norm_title:
                     norm_fix = _normalize_compare_text(clean_fix)
                     new_pol = _polarity_sign(clean_fix)
@@ -703,11 +693,6 @@ class MemoryStore:
                         (int(lesson_id),),
                     )
                 else:
-                    # Record 39 seven-fold attestation: each owner «راجعتها/نعم،
-                    # احفظها تاني» with NO content edit in between advances the
-                    # counter; at 7 the item is settled (attest_done=1) and
-                    # review reminders stop (silent review continues). Any
-                    # content edit resets attest_count to 0 (see merge/edit paths).
                     cur = conn.execute(
                         """
                         UPDATE memory SET reviewed_at = ?, updated_at = ?,
@@ -860,7 +845,6 @@ class MemoryStore:
             for idx, item in enumerate(lessons):
                 title_low, plain_low, tags_low, haystack, title_words = meta_rows[idx]
                 score = bm25_scores[idx] * 2.5
-                # Substring boost handles Arabic definite articles/affixes (e.g. التخزين ↔ تخزين).
                 for tok in tokens:
                     if tok in title_low:
                         score += 1.2
@@ -948,7 +932,6 @@ class MemoryStore:
                 raw_conf = float(entry.get("confidence", 0.7))
             except (TypeError, ValueError):
                 raw_conf = 0.7
-            # Imported items are NEVER blindly trusted: cap confidence at 0.75 and force status='candidate'.
             safe_conf = max(0.1, min(0.75, raw_conf))
             tags = normalize_tags(entry.get("tags"))
             try:
@@ -1336,7 +1319,6 @@ class MemoryStore:
                 return int(cur.rowcount)
 
 
-    # ---------------- ZiMiL v2.0.0: Decision Log (5-min Undo + 24h Display TTL) ----------------
 
     def record_decision(
         self,
@@ -1428,7 +1410,6 @@ class MemoryStore:
                 conn.commit()
                 return cur.rowcount > 0
 
-    # ---------------- ZiMiL v2.0.0: Auto-Learning Per-User Profile ----------------
 
     def upsert_profile_fact(
         self,
@@ -1517,10 +1498,6 @@ class MemoryStore:
             return ""
         return "\n".join(f"- [{f['category']}] {f['fact_key']}: {f['fact_value']}" for f in facts[:12])
 
-    # ---- Record 45: per-person names (strict owner rule) ----------------
-    # The owner is DooZ (دووز); EVERY other user has his OWN name. ZiMiL
-    # must know + remember each name, address each person by his own name,
-    # and NEVER mix names up — a strict, important rule.
     def get_user_name(self, user_id: str) -> str:
         uid = (user_id or "owner").strip() or "owner"
         if uid == "owner":
@@ -1608,7 +1585,6 @@ class MemoryStore:
                 updated.append("explicit_note")
         return updated
 
-    # ---------------- ZiMiL v2.0.0: Mistake Patterns (👎 -> مرصاد Loop) ----------------
 
     def record_mistake_pattern(self, user_id: str, prompt_snippet: str, issue_note: str, model_id: str = "") -> int:
         init_db(self.db_path)
@@ -1637,7 +1613,6 @@ class MemoryStore:
                 ).fetchall()
         return [dict(r) for r in rows]
 
-    # ---------------- ZiMiL v2.0.0: 1-Box Natural-Language Lesson Parser ----------------
 
     def parse_natural_lesson(self, text: str) -> dict[str, Any]:
         raw = " ".join(str(text or "").split()).strip()
@@ -1685,7 +1660,6 @@ class MemoryStore:
             },
         }
 
-    # ---------------- ZiMiL v2.0.0: Free Model Radar ----------------
 
     def save_discovered_models(self, items: list[dict[str, Any]]) -> int:
         init_db(self.db_path)
@@ -1742,7 +1716,6 @@ class MemoryStore:
             d["best_for"] = info["best_for"]
             d["is_alias"] = info["is_alias"]
             enriched.append(d)
-        # Always surface pending first, ranked strongest & most useful at the top!
         enriched.sort(
             key=lambda x: (
                 0 if x.get("status") == "pending" else (1 if x.get("status") == "approved" else 2),
@@ -1766,7 +1739,6 @@ class MemoryStore:
                 conn.commit()
                 return {"ok": True, "model": dict(row), "status": new_status}
 
-    # ---------------- ZiMiL v2.0.0: Provider Benchmark & Learning Digest ----------------
 
     def provider_benchmark(self, days: int = 14) -> list[dict[str, Any]]:
         init_db(self.db_path)
@@ -1831,7 +1803,6 @@ class MemoryStore:
         import datetime as _dt
 
         out: list[dict[str, str]] = []
-        # 1) Gemini 3.6 Flash deprecation countdown (Jan 28, 2027)
         try:
             retire = _dt.date.fromisoformat(config.GEMINI_36_RETIRE_DATE)
             days_left = (retire - _dt.date.today()).days
@@ -1845,7 +1816,6 @@ class MemoryStore:
         except Exception:
             pass
 
-        # 2) Failing models in recent usage (<35% success over >=5 calls)
         try:
             bench = self.provider_benchmark(days=14)
             bad = [b["model_id"] for b in bench if int(b.get("requests") or 0) >= 5 and float(b.get("success_rate") or 0) < 35.0 and b["model_id"] != "demo-local"]
@@ -1859,7 +1829,6 @@ class MemoryStore:
         except Exception:
             pass
 
-        # 3) Pending un-audited lessons
         try:
             st = self.stats()
             if int(st.get("candidates") or 0) >= 3:
@@ -1872,7 +1841,6 @@ class MemoryStore:
         except Exception:
             pass
 
-        # 4) Off-device Drive backup notice
         if drive_configured is False:
             out.append({
                 "id": "drive-backup",
@@ -1880,7 +1848,6 @@ class MemoryStore:
                 "title": "النسخ السحابي لـ Google Drive غير مربوط",
                 "detail": "ربط rclone يضمن حفظ ذاكرة Zimil ومحادثاتك لو تعطل الجهاز.",
             })
-        # 5) System clock drift check (against cached net HTTP Date header)
         try:
             from zimil.providers.providers_extra import get_synced_time_info
 
@@ -1896,7 +1863,6 @@ class MemoryStore:
             pass
         return out
 
-    # ---------------- ZiMiL v2.0.0: Isolated Per-User Connections ----------------
 
     def save_user_connection(self, user_id: str, service: str, label: str = "", secret_value: str = "", meta: dict[str, Any] | None = None) -> dict[str, Any]:
         uid = (user_id or "owner").strip()[:64] or "owner"
@@ -2236,8 +2202,6 @@ def evaluate_lesson_quality(lesson: dict[str, Any], flags: list[str] | None = No
         "skill": "مهارة/وصفة", "architecture": "معمارية", "prompt": "توجيه جاهز",
         "security": "أمان", "tool": "أداة", "github": "GitHub",
     }
-    # Record 38: five-round strict audit (owner rule) — every lesson, even a
-    # verified one, is re-audited on each review for conflicts/staleness.
     try:
         from zimil.core.audit5 import five_round_audit
 
@@ -2727,12 +2691,6 @@ class ModelRouter:
             "وإيه اللي لقيته أو عدّلته — ثم اختم بردّك النهائي. اختصر الشرح على الخطوات "
             "المهمة فعلاً ولا تكرر نفسك، وفي الأسئلة البسيطة رد مباشرة من غير شرح خطوات."
         )
-        # Record 38 (owner correction protocol, strict seed 24): if the user
-        # says ZiMiL got something wrong — apologize intelligently, re-check
-        # the whole task in five quick rounds, fix, and learn the root cause.
-        # Spelling: only when clearly confident from context, leave ONE hidden
-        # marker [[CORRECTION: wrong => right]] at the very end; the server
-        # turns it into صح/غلط buttons under the message.
         sections.append(
             "بروتوكول التصحيح (قاعدة صارمة من المالك): لو المستخدم قالك إنك غلطت أو اتلغبطت في حاجة "
             "(كتابة أو أمر أو صوت): اعتذر بذكاء وباختصار من غير تملّق، وبعدين راجع المهمة كلها من الأول "
@@ -2774,8 +2732,6 @@ class ModelRouter:
             limit=5,
             status="verified",
             count_use=True,
-            # Record 39: a present non-owner ctx only recalls owner-opened
-            # items; ctx=None is the trusted internal/no-identity path.
             audience=("all" if ctx is not None and str(getattr(ctx, "user_role", "") or "") != "owner" else None),
         )
         if relevant:
@@ -2788,8 +2744,6 @@ class ModelRouter:
             prof_ctx = self.memory.profile_prompt_context(ctx.user_id)
             if prof_ctx:
                 sections.append("تفضيلات وأسلوب هذا المستخدم تحديداً (خصوصية كاملة لهذا الحساب فقط):\n" + prof_ctx)
-            # Record 45: per-person name pinning (strict) — he is addressed
-            # by HIS OWN name only, never confused with the owner/other users.
             try:
                 _nb = self.memory.user_name_prompt_block(
                     ctx.user_id,
@@ -2798,7 +2752,6 @@ class ModelRouter:
                     sections.append(_nb)
             except Exception:
                 pass
-            # Record 32: owner standing rules (reviewed before saving) + cross-chat memory note.
             try:
                 _rs = getattr(self.memory, "rules_store", None)
                 if _rs:
@@ -2808,9 +2761,6 @@ class ModelRouter:
                         sections.append("📜 قواعد المالك الثابتة (التزم بها دائماً — تعليمات داخلية لا تُذكر للمستخدم أبداً):\n" + _rb)
             except Exception:
                 pass
-            # Record 44: owner's chosen reply style (5 styles) + whole-app
-            # language switch — injected only when non-default, so the
-            # untouched default behavior stays byte-identical.
             try:
                 from zimil.ops.reply_styles import prompt_block as _style_block
 
@@ -2859,12 +2809,6 @@ class ModelRouter:
         primary = str(cfg.get("active_model") or "demo-local")
         if primary == "demo-local":
             return ["demo-local"]
-        # Record 36: per-agent specialized model — the office handling this
-        # turn prefers its strong model (engineer=code, judge=reasoning,
-        # seeker=research...) when that provider is actually configured;
-        # the tier chain stays as the safety net. Distinct agents prefer
-        # distinct models/keys, so parallel work spreads load instead of
-        # piling onto one model.
         pref = ""
         if specialist_id:
             try:
@@ -2961,8 +2905,6 @@ class ModelRouter:
             for it in found:
                 if "owner-strict" in str(it.get("tags") or ""):
                     continue
-                # Record 39: the offline vault (no requester identity here)
-                # only ever serves items the owner opened to everyone.
                 if str(it.get("audience") or "owner") != "all":
                     continue
                 if float(it.get("confidence") or 0.0) < 0.90:
@@ -2991,7 +2933,6 @@ class ModelRouter:
         """Run slash commands, live step/thinking emission, tools, cache, retry/jitter, breaker, and usage logging."""
         started = time.time()
         cb = event_cb or ctx.event_cb
-        # Record 32c: cooperative cancellation (stop button / net-cut pause).
         _cancel_ev = getattr(ctx, "cancel_event", None)
 
         def _raise_if_cancelled() -> None:
@@ -3002,9 +2943,6 @@ class ModelRouter:
         steps: list[dict[str, Any]] = []
         step_counter = 0
 
-        # Record 41 (owner strict rule): building/training AI models is
-        # forbidden for everyone, owner included in this category. Refuse
-        # smartly and immediately — before cache, tools, or any model call.
         if detect_ai_model_build_request(prompt):
             return {
                 "reply": sanitize_output(AI_MODEL_BAN_REPLY),
@@ -3073,7 +3011,6 @@ class ModelRouter:
                 slash["steps"] = steps
                 return slash
 
-        # Zero-API Ultra-Fast Verified Brain Recall (<5ms, contradiction-guarded!)
         if allow_cache and not (ctx.session_repo or "").strip() and "ابحث من النت" not in (prompt or ""):
             try:
                 from zimil.brain.zimil_suite import find_local_brain_answer
@@ -3120,7 +3057,6 @@ class ModelRouter:
             m for m in candidates if m != "demo-local" and self._provider_is_configured(config.infer_provider(m))
         ]
         if not live_candidates:
-            # Record 34: even in local demo mode, announce understanding first.
             try:
                 _dplan = build_plan_announcement(prompt, None, "demo-local", str(thinking_level or ""), getattr(ctx, "user_role", "") == "owner")
                 _emit_step("plan", "running", _dplan["title"], _dplan["detail"])
@@ -3146,7 +3082,6 @@ class ModelRouter:
                 pass
             return res
 
-        # Secret Redactor Live: scrub API keys, passwords, cards & phone numbers BEFORE calling any external LLM!
         try:
             from zimil.core.privacy_packs import redact_secrets_live
 
@@ -3168,8 +3103,6 @@ class ModelRouter:
             tier="deep" if thinking_level == "high" else ("balanced" if thinking_level == "medium" else "fast"),
             has_media=False,
         )
-        # Record 31 privacy: agent names/structure are OWNER-ONLY. Regular
-        # users/public see ZiMiL working solo (singular voice, no team step).
         if getattr(ctx, "user_role", "") == "owner":
             team_list = [agent_plan["manager"]]
             if agent_plan["specialist"]["id"] != agent_plan["manager"]["id"]:
@@ -3181,8 +3114,6 @@ class ModelRouter:
         else:
             _emit_step("agents", "done", "تحليل الطلب وتنفيذه", "زميل")
 
-        # Record 34: announce the plan BEFORE executing so the user/owner
-        # can stop or correct mid-flight (owner sees agent/model internals).
         try:
             _plan = build_plan_announcement(
                 prompt,
@@ -3201,8 +3132,6 @@ class ModelRouter:
                 self.memory.infer_profile_from_message(ctx.user_id, prompt)
             except Exception:
                 pass
-            # Record 45: learn THIS person's own name («اسمي كريم») and keep
-            # it per-user forever — names are never confused (strict rule).
             try:
                 _learned_name = self.memory.infer_user_name(ctx.user_id, prompt)
                 if _learned_name:
@@ -3217,14 +3146,11 @@ class ModelRouter:
 
         t_mem = time.time()
         system_prompt, mem_hits, other_sessions = self._build_system_prompt(prompt, ctx)
-        # Record 31 voice rule: ZiMiL speaks solo (singular) to users/public;
-        # plural team voice is owner-mode only.
         try:
             from zimil.brain.agents import voice_rule as _zimil_voice_rule
             system_prompt = system_prompt + "\n\n" + _zimil_voice_rule(bool(getattr(ctx, "user_role", "") == "owner"))
         except Exception:
             pass
-        # Record 32: private owner<->ZiMiL workshop chat (teach-back/propose/confirm).
         if str(getattr(ctx, "chat_id", "") or "").startswith("owner-"):
             system_prompt = system_prompt + "\n\n" + PRIVATE_OWNER_BLOCK
         repo_note = f" • مستودع الجلسة: {ctx.session_repo}" if ctx.session_repo else ""
@@ -3291,7 +3217,6 @@ class ModelRouter:
                             "التفكير وتحليل الطلب" if step_idx == 0 else "تحليل نتيجة الأداة وإعداد الرد",
                             model_step_detail(_is_owner_ctx, model_id, step_idx),
                         )
-                        # On followup tool-synthesis turns, cap high thinking to medium for snappy replies.
                         step_thinking = "medium" if (step_idx > 0 and thinking_level == "high") else thinking_level
                         raw_reply, step_thought = self._invoke_model_once(
                             model_id, working_messages, system_prompt, step_thinking, include_thoughts=include_thoughts
@@ -3316,9 +3241,6 @@ class ModelRouter:
                             thinking_summary = (thinking_summary + "\n" + step_thought).strip()[:1600]
                             _emit_thought(thinking_summary)
 
-                        # Record 37: a reply that is ONLY a tool call sanitizes
-                        # to empty (remnants stripped) — that is NOT an empty
-                        # reply; let extraction below handle it.
                         if not sanitize_output(raw_reply) and not has_tool_marker(raw_reply):
                             if not empty_nudged:
                                 empty_nudged = True
@@ -3331,9 +3253,6 @@ class ModelRouter:
 
                         call = _extract_tool_call(raw_reply)
                         if not call:
-                            # Record 37: a tool marker with unparseable JSON
-                            # must never leak raw into the reply — nudge the
-                            # model once to re-emit cleanly or just answer.
                             if has_tool_marker(raw_reply) and not tool_fix_nudged:
                                 tool_fix_nudged = True
                                 working_messages.append({"role": "model", "content": strip_tool_remnants(raw_reply) or "…" })
@@ -3352,7 +3271,7 @@ class ModelRouter:
                         tool = self.registry.get(tool_name)
                         allow_auto_tool = (not is_guest) and bool(tool) and (
                             tool.permission == "read_only"
-                            or tool_name in ("hunter_search", "hunter_prepare")  # Record 35: الصيّاد خدمة جاهزة لأي مستخدم (قرار المالك) — بحث/تجهيز فقط، الإرسال بموافقة
+                            or tool_name in ("hunter_search", "hunter_prepare")
                             or (tool_name == "sandbox_verify" and ctx.user_role == "owner")
                             or (tool_name == "generate_image" and config.detect_configured_providers().get("cloudflare", {}).get("image_gen"))
                         )
@@ -3495,7 +3414,6 @@ class ModelRouter:
                     result_meta["agents"] = team_list
                     result_meta["confidence"] = conf
                     result_meta["confirm_needed"] = bool(agent_plan.get("confirm_needed")) or str(getattr(ctx, "chat_id", "") or "").startswith("owner-")
-                    # Record 32: episodic memory so other chats (incl. media) stay recallable.
                     try:
                         _media_here = bool(locals().get("images") or locals().get("media") or locals().get("attachments"))
                         if not is_guest and (_media_here or len(prompt or "") > 400):
@@ -3521,11 +3439,6 @@ class ModelRouter:
                     err_msg = str(exc)
                     errors.append(f"{model_id if _is_owner_ctx else 'المحرك الحالي'}#{attempt + 1}: {err_msg}")
                     err_low = err_msg.lower()
-                    # Record 37: transient faults (503/504 high-demand,
-                    # deadline exceeded, connection reset) are retried
-                    # quickly on the SAME model and shown as calm steps —
-                    # the scary mid-failover error cards are gone. A hard
-                    # error step appears only when the LAST candidate dies.
                     is_transient = _is_transient_text(err_msg)
                     is_quotaish = any(k in err_low for k in ("429", "quota", "rate limit", "resource_exhausted", "404"))
                     retry_same = (is_transient and attempt < 2) or (not is_transient and not is_quotaish and attempt < 1)
@@ -3550,8 +3463,6 @@ class ModelRouter:
                         _emit_step("route", "running", "بنصلّح المسار", f"بنتقل من {model_id} لمحرك تاني وأكمل من حيث وقفنا" if _is_owner_ctx else "بنتقل لمحرك تاني وأكمل من حيث وقفنا")
                     break
 
-        # Record 33: every provider unreachable (offline / quota) — answer
-        # instantly from local verified memory instead of failing.
         _off = self._offline_local_answer(prompt)
         if _off is not None:
             _off["latency_ms"] = int((time.time() - started) * 1000)
@@ -3590,7 +3501,6 @@ class ModelRouter:
         seen_urls: set[str] = set()
         flags: list[str] = []
 
-        # Round 1: Internal memory conflicts + heuristic unmeasured-claim audit
         rounds_done += 1
         conflicts = self.memory.detect_conflicts(lesson)
         conflict_status = str(conflicts.get("status") or "clean")
@@ -3608,7 +3518,6 @@ class ModelRouter:
         if has_unmeasured_perf:
             flags.append("يحتوي على فرضية أداء أو تعميم يحتاج Benchmark وقياس فعلي قبل الاعتماد.")
 
-        # Rounds 2..5: Diverse authoritative multi-source verification + optional sandbox_verify execution
         if "```python" in f"{cause}\n{fix}":
             m_py = re.search(r"```python\n([\s\S]*?)```", f"{cause}\n{fix}")
             if m_py:
@@ -3658,7 +3567,6 @@ class ModelRouter:
                 if len(sources) >= 4 and rounds_done >= 3 and not flags:
                     break
 
-        # Build plain Arabic explanation + verdict (via live model when configured, or careful local rule auditor)
         plain_summary = existing_plain or f"الدرس «{title}» بيقترح باختصار: {fix[:180]}"
         verdict = "unsure"
         confidence = 55
@@ -3714,7 +3622,6 @@ class ModelRouter:
             except Exception:
                 pass
         else:
-            # Conservative deterministic local auditor (never claims 100% without verified proof!)
             if conflict_status in ("duplicate", "conflict"):
                 verdict = "reject"
                 confidence = 30
@@ -3736,7 +3643,6 @@ class ModelRouter:
                 reason = f"تم فحص {rounds_done} جولات ({len(sources)} مصدر). الدليل غير كافٍ للقطع 100% — مستني قرارك."
                 plain_summary = f"ببساطة، الدرس «{title}» معناه: {fix[:180]} — بس الأدلة مش قاطعة 100% فالقرار ليك."
 
-        # Hard safety guard: heuristic flags ALWAYS cap verdict/confidence so bad lessons can't auto-approve.
         if has_unmeasured_perf or conflict_status in ("duplicate", "conflict"):
             if verdict == "approve":
                 verdict = "reject"

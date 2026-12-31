@@ -65,7 +65,7 @@ def audit_tools() -> dict[str, Any]:
             100 if name else 0,
             90 if len(desc) >= 40 else (55 if desc else 20),
             85 if t.get("permission") else 50,
-            None,  # usage telemetry: not tracked per-tool (honest)
+            None,
         ]
         scored = [r for r in rounds if r is not None]
         pct = int(round(sum(scored) / len(scored)))
@@ -98,7 +98,7 @@ def audit_rules(db_path: Path) -> dict[str, Any]:
             90 if title else 30,
             85 if len(body) >= 80 else 50,
             40 if dup else 85,
-            70,  # attestation tracked separately in the rules store
+            70,
         ]
         pct = int(round(sum(rounds) / len(rounds)))
         essential = title.startswith("قاعدة صارمة")

@@ -224,10 +224,8 @@ def _score_answers(answers: list[dict[str, Any]]) -> dict[str, int]:
         pos_hits = sum(1 for kw in q["pos"] if kw in text)
         neg_hits = sum(1 for kw in q["neg"] if kw in text)
         delta = (pos_hits * 11) - (neg_hits * 10)
-        # Light behavioral depth bonus for thoughtful answers (capped!)
         if len(text.split()) >= 10:
             delta += 4
-        # Gentle pace hint from non-medical speech cues
         cues = ans.get("speech_cues") or {}
         if cues.get("wpm"):
             if trait == "extraversion" and cues["wpm"] > 145:
@@ -424,7 +422,6 @@ def submit_analysis_answer(
             raise ValueError("جلسة التحليل غير موجودة.")
         answers = json.loads(row[5] or "[]")
         cues = estimate_speech_cues(speech_metrics)
-        # If previous answer asked for one adaptive follow-up, merge it and advance cleanly!
         if answers and answers[-1].get("pending_followup"):
             answers[-1]["answer"] = (str(answers[-1]["answer"]) + " — " + txt)[:1200]
             answers[-1]["followup_answered"] = True

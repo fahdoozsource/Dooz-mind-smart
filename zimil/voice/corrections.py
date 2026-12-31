@@ -100,13 +100,9 @@ def apply_lexicon(text: str) -> str:
 
 
 _PATTERNS: tuple[re.Pattern[str], ...] = (
-    # قول X مش Y  (correct first, wrong second)
     re.compile(r"قول\s+(.+?)\s+مش\s+(.+)$", re.S),
-    # بدل Y قول X
     re.compile(r"بدل\s+(.+?)\s+(?:قول|قوله|اتقال)\s+(.+)$", re.S),
-    # Y غلط، الصح X
     re.compile(r"^(.+?)\s+غلط[،,]?\s+(?:الصح|الصواب|تتقال|بتتقال)\s+(.+)$", re.S),
-    # مش بتتنطق كده، بتتقال X — wrong unknown: handled by caller w/ context
     re.compile(r"مش\s+بتتنطق\s+كده[،,]?\s*(?:النطق\s+الصح|الصح|بتتقال|تتقال)\s+(.+)$", re.S),
 )
 

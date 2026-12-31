@@ -60,7 +60,7 @@ def _git_events(start: date, nxt: date) -> tuple[list[dict[str, Any]], str]:
                 events.append({**cur, "status": "R", "file": bits[2], "from": bits[1]})
             elif len(bits) >= 2:
                 events.append({**cur, "status": status[0], "file": bits[1]})
-    events.reverse()  # chronological
+    events.reverse()
     return events, ""
 
 
@@ -80,7 +80,6 @@ def _evaluate(events: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[
         exists_now = (_REPO / f).exists()
         sensitive = bool(_SENSITIVE.search(f))
         if "A" in sts and "D" in sts:
-            # added then deleted inside the window (or the reverse churn)
             verdict = "problem"
             label = "كان فيه مشكلة — أُضيف وحُذف في نفس الشهر (تذبذب)"
         elif sts[-1] == "D":
@@ -111,7 +110,6 @@ def _evaluate(events: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[
 def build_monthly_digest(*, year: int | None = None, month: int | None = None) -> dict[str, Any]:
     today = date.today()
     if year is None or month is None:
-        # default: the last COMPLETED month
         first = today.replace(day=1)
         prev = first - timedelta(days=1)
         year, month = prev.year, prev.month
@@ -120,7 +118,6 @@ def build_monthly_digest(*, year: int | None = None, month: int | None = None) -
     items, counts = _evaluate(events)
     n_commits = len({e["hash"] for e in events})
     fix_commits = len({e["hash"] for e in events if e.get("is_fix")})
-    # five rounds
     sensitive_hits = [i["file"] for i in items if i["verdict"] == "review"]
     churn = [i["file"] for i in items if i["verdict"] == "problem"]
     rounds = [

@@ -50,7 +50,6 @@ class TestChunkedAttach55(unittest.TestCase):
         half = len(payload) // 2
         c1 = ss.append_chunk(uid, 0, base64.b64encode(payload[:half]).decode())
         self.assertTrue(c1["ok"], c1)
-        # wrong offset refused
         bad = ss.append_chunk(uid, 0, base64.b64encode(b"x").decode())
         self.assertFalse(bad["ok"])
         c2 = ss.append_chunk(uid, half, base64.b64encode(payload[half:]).decode())
@@ -94,7 +93,6 @@ class TestMarkItDown55(unittest.TestCase):
         from zimil.ops.doc_convert import convert_bytes
 
         r = convert_bytes("a.txt", b"hello", max_chars=100)
-        # either real markitdown ran, or None (fall back) — never a fake ok
         if r is not None:
             self.assertEqual(r["engine"], "markitdown")
 

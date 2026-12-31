@@ -161,7 +161,6 @@ def _ensure_daily(db_path: Path) -> dict[str, Any]:
     try:
         from zimil.brain.study_cycle import run_daily_cycle as _run_cycle54
 
-        # day-cached inside the module; mem-free run keeps it light here
         _run_cycle54(None)
         done["study_cycle"] = True
     except Exception:
@@ -181,7 +180,7 @@ def _changelog(limit: int = 10) -> list[str]:
     return ["— (سجل التعديلات يظهر من Git عند توفره)"]
 
 
-def _safe55(fn):  # Record 55: best-effort status, never breaks HQ
+def _safe55(fn):
     try:
         return fn() or {}
     except Exception:

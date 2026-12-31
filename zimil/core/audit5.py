@@ -27,7 +27,7 @@ _SECRET_LIKE_RE = re.compile(
 )
 _SOURCE_HINT_RE = re.compile(r"(https?://|مصدر|مرجع|دراسة|كتاب|بحث|source|ref)", re.IGNORECASE)
 _YEAR_RE = re.compile(r"\b(19|20)\d{2}\b")
-_STALE_DAYS = 400  # older than ~13 months without a date/source refresh = flag
+_STALE_DAYS = 400
 
 
 def _pct(x: float) -> int:
@@ -56,7 +56,6 @@ def five_round_audit(
     problems: list[str] = []
     solutions: list[str] = []
 
-    # ---- Round 1: clarity & structure -----------------------------------
     r1 = 40
     if title:
         r1 += 15
@@ -75,7 +74,6 @@ def five_round_audit(
         problems.append("من غير عنوان واضح — الفحص والترتيب والتعديل أصعب.")
         solutions.append("حط عنوان قصير ومعبّر قبل الحفظ.")
 
-    # ---- Round 2: consistency & conflicts --------------------------------
     r2 = 85
     conflicts: list[str] = []
     my_tokens = _tokens(text)
@@ -107,9 +105,6 @@ def five_round_audit(
     else:
         r2 = min(100, r2 + 10)
 
-    # Record 39 merge intelligence (owner): a new item that resembles a
-    # stored one is classified so ZiMiL merges what completes, keeps every
-    # valid method for the same goal, and escalates only true conflicts.
     _method_words = ("طريقة", "خطوات", "بديل", "أسلوب", "حل آخر", "أيضاً", "كمان", "second way", "alternative")
     _other_text = f"{_best_other.get('title') or ''} {_best_other.get('body') or _best_other.get('fix') or ''}" if _best_other else ""
     _both_methods = any(w in text for w in _method_words) and any(w in _other_text for w in _method_words)
@@ -135,7 +130,6 @@ def five_round_audit(
         "advice": _advice,
     }
 
-    # ---- Round 3: evidence & freshness ------------------------------------
     r3 = 45
     has_source = bool(_SOURCE_HINT_RE.search(text) or _SOURCE_HINT_RE.search(str(sources or "")))
     if has_source:
@@ -161,7 +155,6 @@ def five_round_audit(
             solutions.append("أعد فحصها من جديد: قارن بمصدر حديث وحدّث تاريخها.")
             r3 -= 10
 
-    # ---- Round 4: benefit & importance -------------------------------------
     r4 = 40
     strict_hits = sum(text.count(w) for w in ("ممنوع", "صارمة", "أبداً", "لازم", "دايماً", "إلا"))
     r4 += min(25, strict_hits * 5)
@@ -175,7 +168,6 @@ def five_round_audit(
         problems.append("الفايدة العملية مش واضحة من النص — مين هيستفيد وإزاي؟")
         solutions.append("اكتب سطر فايدة صريح: هيحل إيه، ولمين، وبأي نتيجة متوقعة.")
 
-    # ---- Round 5: safety & privacy -----------------------------------------
     r5 = 100
     secrets_found = bool(_SECRET_LIKE_RE.search(text))
     if secrets_found:

@@ -139,14 +139,12 @@ def handler(args, ctx):
             )
             self.assertTrue(res_file["ok"])
             self.assertEqual(res_file["content"], "مرحباً من GitHub")
-            # Alias `file_path` accepted
             res_alias = self.registry.execute(
                 "github_read_file",
                 {"repo": "exampleowner/Dooz-mind-smart", "file_path": "README.md"},
                 ctx,
             )
             self.assertTrue(res_alias["ok"])
-            # Missing path returns actionable JSON example
             res_missing = self.registry.execute(
                 "github_read_file",
                 {"repo": "exampleowner/Dooz-mind-smart"},

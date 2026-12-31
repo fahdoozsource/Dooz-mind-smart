@@ -123,12 +123,6 @@ def build_catalog(builtin_tools: list[dict[str, Any]] | None) -> dict[str, Any]:
     }
 
 
-# ── Record 32: tool proposals with approval-gated self-install ──
-# A proposal is a full card: name, what it does, why ZiMiL needs it,
-# strength %, kind (repo/pkg/pip), ready link + complete install command,
-# trust level. Nothing installs until the owner approves; repo kinds are
-# cloned/linked only (their code is NEVER executed blindly), pkg/pip kinds
-# run only allow-listed install commands.
 
 TRUSTED_SOURCES_NOTE = (
     "المصادر الموثوقة المعتمدة بنفس مستوى ثقة GitHub: GitHub نفسه + PyPI الرسمي "

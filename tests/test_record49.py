@@ -16,8 +16,8 @@ class TestKromboAndDesignReviewer49(unittest.TestCase):
                                         PARTNER_ROSTER, get_agent)
         from zimil.core.config import AGENT_MODEL_PREFERENCES
 
-        self.assertEqual(len(AGENT_ROSTER), 25)  # 53
-        self.assertEqual(len(PARTNER_ROSTER), 25)  # 53
+        self.assertEqual(len(AGENT_ROSTER), 25)
+        self.assertEqual(len(PARTNER_ROSTER), 25)
         self.assertEqual(get_agent("krombo")["name"], "المفتّش كرومبو")
         self.assertEqual(get_agent("krombo2")["name"], "مساعد المفتّش كرومبو")
         self.assertEqual(get_agent("designauditor")["name"], "مراجع التصميم")
@@ -31,7 +31,7 @@ class TestKromboAndDesignReviewer49(unittest.TestCase):
         from zimil.ops import harmony as h
 
         ps = h.pairs()
-        self.assertEqual(h.total_agents(), 50)  # 53
+        self.assertEqual(h.total_agents(), 50)
         for pid in ("krombo", "designauditor"):
             pair = next(p for p in ps if p["primary_id"] == pid)
             self.assertEqual(pair["zone_ar"], "المجموعة د", pid)
@@ -77,9 +77,8 @@ class TestKromboWeeklyDeep49(unittest.TestCase):
             saved_row = res["saved"][0]
             self.assertEqual(saved_row["rounds_passed"], 10)
             self.assertEqual(saved_row["rounds_required"], 10)
-            self.assertEqual(mem.verified_ids, [1])  # only previously-approved auto-saves
+            self.assertEqual(mem.verified_ids, [1])
             self.assertIn("report_file_id", res)
-            # report stays UNREAD until the owner marks it seen
             self.assertEqual(unread_reports_count(rp), 1)
             self.assertEqual(len(list_reports(rp, unread_only=True)), 1)
             self.assertTrue(mark_report_seen(res["report_file_id"], rp))
@@ -104,12 +103,10 @@ class TestKromboWeeklyDeep49(unittest.TestCase):
             for lens in ("سلامة البيانات", "التكرار", "التعارض", "الحداثة", "الاكتمال"):
                 self.assertIn(lens, first["lenses_ar"])
             self.assertEqual(first["rules_count"], 3)
-            # second run right away: not due for 20 days
             second = run_memory_review(Path("/tmp/x.db"), mem=mem,
                                        rules_store=_Rules(), reports_path=rp)
             self.assertFalse(second["due"])
             self.assertGreater(second["next_due_at"], 0)
-            # forced run works anytime
             forced = run_memory_review(Path("/tmp/x.db"), mem=mem,
                                        rules_store=_Rules(), reports_path=rp, force=True)
             self.assertTrue(forced["due"])
@@ -133,8 +130,8 @@ class TestDesignAudit49(unittest.TestCase):
         self.assertEqual(len(res["rounds"]), 5)
         self.assertLess(res["overall_score"], 100)
         joined = " ".join(i for r in res["rounds"] for i in r["issues"])
-        self.assertIn("مكررة", joined)          # duplicate ids caught
-        self.assertIn("<title>", joined)        # missing title caught
+        self.assertIn("مكررة", joined)
+        self.assertIn("<title>", joined)
         self.assertIn("مراجع التصميم", res["report_ar"])
 
     def test_real_ui_smoke(self):
@@ -152,7 +149,7 @@ class TestBridgeModes49(unittest.TestCase):
         from zimil.ops.device_link import BRIDGE_MODES_AR
 
         self.assertTrue({"same_wifi", "any_network", "nearby_offline",
-                        "bluetooth", "wifi_direct"} <= set(BRIDGE_MODES_AR))  # 50: +bluetooth/wifi_direct
+                        "bluetooth", "wifi_direct"} <= set(BRIDGE_MODES_AR))
         for txt in BRIDGE_MODES_AR.values():
             self.assertGreater(len(txt), 40)
 
@@ -167,21 +164,17 @@ class TestAudienceByChat49(unittest.TestCase):
             store = RulesStore(db_path=db)
             row = store.create("نص قاعدة تجريبية للاختبار", title="قاعدة تجربة النماذج الذكية",
                                category="اختبار", audience="all", source="test")
-            # owner says it in plain words -> users only
             r = handle_unified_command(
                 "خلي القاعدة قاعدة تجربة النماذج الذكية تبقى للمستخدمين بس",
                 db_path=db, channel="test", is_owner=True)
             self.assertEqual(r.get("audience"), "users")
             self.assertEqual(r.get("action"), "audience_updated")
-            # regular users now receive it; the owner prompt also sees all rules
             self.assertIn("قاعدة تجريبية للاختبار",
                           store.active_prompt_block(audience="all"))
-            # voice from a non-owner voiceprint cannot write
             r2 = handle_unified_command(
                 "خلي القاعدة قاعدة تجربة النماذج الذكية تبقى للكل",
                 db_path=db, channel="voice", is_owner=True, voice_verified=False)
             self.assertIn("مش صوت المالك", r2.get("reply", ""))
-            # guests are locked out entirely
             r3 = handle_unified_command(
                 "خلي القاعدة قاعدة تجربة النماذج الذكية تبقى للكل",
                 db_path=db, channel="test", is_owner=False)
@@ -203,7 +196,6 @@ class TestCompanyGatherByVoice49(unittest.TestCase):
         guest = _company_gather_intent("اجمعلي القبطان بقاعة الاجتماعات",
                                         channel="afar", is_owner=False, voice_verified=None)
         self.assertIn("للمالك بس", guest["reply"])
-        # ordinary sentences are left for normal chat
         self.assertIsNone(_company_gather_intent("ايه أخبار الطقس النهاردة؟",
                                                  channel="afar", is_owner=True,
                                                  voice_verified=None))
@@ -216,8 +208,6 @@ class TestCompanyGatherByVoice49(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             fake = SimpleNamespace(
                 memory=SimpleNamespace(db_path=Path(td) / "m.db"))
-            # Record 53 gate: far-ear commands need the verified owner
-            # voice + a completed 120-minute voiceprint.
             from unittest.mock import patch as _patch53
 
             with _patch53("zimil.voice.selfedit_gate.voiceprint_fully_ready",
@@ -235,7 +225,6 @@ class TestWakeWordUi49(unittest.TestCase):
         self.assertIn("z47-wake-btn", js)
         self.assertIn("_z47wakeToggle", js)
         self.assertIn("يا\\s*زميل", js)
-        # the ask button sends to the colleague the OWNER picked (z47-to)
         self.assertIn("z47-to", js)
 
 
@@ -252,9 +241,9 @@ class TestLearningSeedAndHarmonyUpgrade49(unittest.TestCase):
             store.ensure_defaults()
             titles = [r["title"] for r in store.list_rules()]
             harmony = [t for t in titles if "تناغم الـ" in t]
-            self.assertEqual(len(harmony), 1)  # upgraded in place, never duplicated
+            self.assertEqual(len(harmony), 1)
             self.assertIn("تناغم الـ٤٦ وكيلًا", harmony[0])
-            self.assertEqual(len(titles), 57)  # 56  # 55  # 54: +no-notes/five-rounds/secrets seeds  # 52: +ask-first seed  # 50: +orthography seed
+            self.assertEqual(len(titles), 62)
             self.assertTrue(any("كل مشكلة وحلّها" in t for t in titles))
 
 

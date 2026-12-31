@@ -38,7 +38,7 @@ class TestSelfEditPassword(_PwPatch):
     def test_set_verify_unlock_lock_cycle(self):
         su = self.su
         self.assertFalse(su.has_password())
-        self.assertFalse(su.set_password("short")["ok"])  # <8 rejected
+        self.assertFalse(su.set_password("short")["ok"])
         self.assertTrue(su.set_password("correct horse 57")["ok"])
         self.assertTrue(su.has_password())
         key = su.key_of("session-token-A", "owner")
@@ -47,7 +47,6 @@ class TestSelfEditPassword(_PwPatch):
         self.assertFalse(su.is_unlocked(key))
         self.assertTrue(su.verify_password("correct horse 57", key)["ok"])
         self.assertTrue(su.is_unlocked(key))
-        # a different session stays locked (asked again next login)
         self.assertFalse(su.is_unlocked(su.key_of("session-token-B", "owner")))
         su.lock(key)
         self.assertFalse(su.is_unlocked(key))
@@ -55,7 +54,7 @@ class TestSelfEditPassword(_PwPatch):
     def test_change_password_needs_current(self):
         su = self.su
         su.set_password("first-password")
-        self.assertFalse(su.set_password("second-password")["ok"])  # no current
+        self.assertFalse(su.set_password("second-password")["ok"])
         self.assertTrue(su.set_password("second-password", current="first-password")["ok"])
         key = su.key_of("s1", "owner")
         self.assertFalse(su.verify_password("first-password", key)["ok"])
@@ -104,7 +103,7 @@ class TestSelfEditPassword(_PwPatch):
                                       voice_verified=None, session_key="sess-gate-1")
         self.assertIn("🔐", held["reply"])
         titles = " ".join(str(r.get("body") or "") for r in store.list_rules())
-        self.assertNotIn("قبل ما تقول خلصت", titles)  # NOT executed yet
+        self.assertNotIn("قبل ما تقول خلصت", titles)
         key = su.key_of("sess-gate-1", "owner")
         self.assertTrue(su.verify_password("gate-password-57", key)["ok"])
         done_res = handle_unified_command(cmd_text, db_path=db, channel="web",
@@ -137,7 +136,7 @@ class TestStreamTts(unittest.TestCase):
         it = stream_synthesize(gen(), fake_synth)
         first = next(it)
         self.assertTrue(first["audio"].startswith(b"AUDIO:"))
-        self.assertLess(consumed["n"], len(chunks))  # not drained first
+        self.assertLess(consumed["n"], len(chunks))
         rest = list(it)
         self.assertGreaterEqual(len(rest), 1)
         self.assertTrue(calls)
@@ -154,7 +153,7 @@ class TestCompression(unittest.TestCase):
             self.assertTrue(r["ok"], r)
             self.assertTrue(r["compressed"], r)
             self.assertLess(r["dst_bytes"], r["src_bytes"])
-            self.assertTrue(f.exists())  # original never deleted here
+            self.assertTrue(f.exists())
             self.assertTrue(Path(r["dst_path"]).exists())
 
     def test_compress_text_blob_and_gist(self):
@@ -175,7 +174,7 @@ class TestCompression(unittest.TestCase):
             r = see_image_externally(f)
             self.assertTrue(r["ok"], r)
             self.assertIn("800", r["gist_ar"])
-            self.assertTrue(f.exists())  # viewing externally keeps vault rules
+            self.assertTrue(f.exists())
 
     def test_see_non_image_rejected(self):
         from zimil.ops.media_compress import see_image_externally

@@ -41,7 +41,7 @@ _LOCK = threading.Lock()
 
 COLS = 5
 ROW_DY = 44.0
-COL_DX = 64.0  # Record 47: two real desks per office box
+COL_DX = 64.0
 
 
 def _layout(count: int) -> list[tuple[int, int]]:
@@ -53,7 +53,7 @@ def _layout(count: int) -> list[tuple[int, int]]:
 
 
 DESIGN_FILE = _DIR / "design.json"
-LAYOUT_FILE = _DIR / "layout.json"  # Record 51: owner drag-moves (viewer units, mm)
+LAYOUT_FILE = _DIR / "layout.json"
 
 
 def load_layout() -> dict[str, Any]:
@@ -144,8 +144,6 @@ def apply_design_instruction(instruction_ar: str) -> dict[str, Any]:
     if any(w in text for w in ("رجّع الاستراحة", "رجع الاستراحة", "زوّد استراحة")):
         design["rest"] = True
         changed.append("الاستراحة رجعت مكانها")
-    # Record 47: expanded plain-words vocabulary (owner: keep growing the
-    # design words from his simple phrases)
     if any(w in text for w in ("كبّر المكاتب", "المكاتب أكبر", "مكاتب كبيرة", "كبّر المكتبات")):
         design["desk_scale"] = round(min(1.5, float(design.get("desk_scale") or 1.0) * 1.15), 2)
         changed.append(f"المكاتب نفسها كبرت (×{design['desk_scale']})")
@@ -199,7 +197,6 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
     lines.append(f"floor = box({width:.0f}, {depth:.0f}, 3, at=(0, 0, -1.5))")
     lines.append(f"backwall = box({width:.0f}, 3, 30, at=(0, {depth/2:.0f}, 15))")
     parts = ["floor", "backwall"]
-    # meeting room (front-center): table + named seats the UI walks people to
     meet_y = -depth / 2 + 24.0
     lines.append(f"meettab = box(74, 24, 3, at=(6, {meet_y:.0f}, 9)) "
                  f"| union(box(4, 20, 9, at=(-28, {meet_y:.0f}, 4.5))) "
@@ -214,11 +211,6 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
         for j in range(3):
             lines.append(f"restseat{j} = box(9, 9, 2, at=({rest_x-16+j*16:.0f}, {rest_y-11:.0f}, 5))")
             parts.append(f"restseat{j}")
-    # Record 51 (owner): the SANDBOX — a clearly-distinct sealed test-box
-    # zone in the live company (front-right, mirror of the rest corner):
-    # raised pad, violet frame posts+beams, 4 profile benches (work /
-    # experiments / media / web — the 4 sandbox_profiles), and a sign
-    # post. Agents walk here to trial work; the viewer colors it apart.
     sbx, sby = width / 2 - 44.0, -depth / 2 + 26.0
     lines.append(f"sandbox_pad = box(76, 46, 1.4, at=({sbx:.0f}, {sby:.0f}, 0.7))")
     parts.append("sandbox_pad")
@@ -255,8 +247,6 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
         lines.append(f"meetseat{j} = box(9, 9, 2, at=({sx:.0f}, {sy:.0f}, 5)) "
                      f"| union(box(9, 2, 10, at=({sx:.0f}, {sy - 4 if sy < meet_y else sy + 4:.0f}, 9)))")
         parts.append(f"meetseat{j}")
-    # Record 48: zone divider strips — offices grouped in clusters of 6
-    # (المجموعة أ/ب/ج/د) so the floor reads organized, not overwhelming.
     _zone_bounds = [6, 12, 18]
     for _zi, _b in enumerate(_zone_bounds):
         if _b < len(employees):
@@ -266,8 +256,6 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
             parts.append(f"zoneline{_zi}")
     for idx, emp in enumerate(employees):
         col, row = positions[idx]
-        # Record 47: TWO real desks per office box — the primary and his
-        # assistant, side by side, each with his own distinct person.
         for kind, off in (("e", -15.0), ("a", 15.0)):
             x = (col - (COLS - 1) / 2.0) * dx + off
             y = ((rows - 1) / 2.0 - row) * dy + 10.0
@@ -290,12 +278,7 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
             if design.get("monitors", True):
                 lines.append(f"{kind}{idx:02d}_monitor = box(12, 1.5, 8, at=({x:.0f}, {y+3:.0f}, 14))")
                 parts.append(f"{kind}{idx:02d}_monitor")
-            # split body/head solids so the UI can animate a cartoon walk
-            # (step bob + body roll + head counter-bob) and desk work nods.
             lines.append(f"{kind}{idx:02d}_body = cyl(4, {body_h:.0f}, at=({x:.0f}, {y-9:.0f}, {seat_z + body_h/2:.1f}))")
-            # Record 48: arms as separate solids so the viewer can animate
-            # gestures — typing sway at desks, swings while walking, and a
-            # raised-arm greeting when two agents meet at a desk.
             _arm_h = body_h * 0.55
             lines.append(f"{kind}{idx:02d}_armL = cyl(1.1, {_arm_h:.0f}, at=({x-5.2:.0f}, {y-9:.0f}, {seat_z + body_h*0.62:.1f}))")
             lines.append(f"{kind}{idx:02d}_armR = cyl(1.1, {_arm_h:.0f}, at=({x+5.2:.0f}, {y-9:.0f}, {seat_z + body_h*0.62:.1f}))")
@@ -303,8 +286,6 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
             parts += [f"{kind}{idx:02d}_desk", f"{kind}{idx:02d}_chair",
                       f"{kind}{idx:02d}_body", f"{kind}{idx:02d}_head",
                       f"{kind}{idx:02d}_armL", f"{kind}{idx:02d}_armR"]
-        # promotion decor on the PRIMARY desk only (Record 46/47): level
-        # drives it — demotion removes every addition automatically.
         level = str(emp.get("level") or "")
         px = (col - (COLS - 1) / 2.0) * dx - 15.0
         py = ((rows - 1) / 2.0 - row) * dy + 10.0
@@ -319,8 +300,6 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
                 lines.append(f"e{idx:02d}_deskplant = cyl(1.8, 3, at=({px-10:.0f}, {py-3:.0f}, 11.5)) "
                              f"| union(sphere(2.6, at=({px-10:.0f}, {py-3:.0f}, 15)))")
                 parts.append(f"e{idx:02d}_deskplant")
-        # Record 47: visible punishment — a warning panel stands at the
-        # penalized employee's desk while penalties are on his record.
         _pens = emp.get("penalties") or []
         _now_ts = __import__("time").time()
         _any_active = any((not float(pn.get("expires_at") or 0)
@@ -336,11 +315,6 @@ def office_script(employees: list[dict[str, Any]], design: dict[str, Any] | None
             lines.append(f"plant{j} = cyl(4, 8, at=({px:.0f}, {py:.0f}, 4)) "
                          f"| union(sphere(6, at=({px:.0f}, {py:.0f}, 13)))")
             parts.append(f"plant{j}")
-    # Record 51 FIX: no merged `scene = floor | union(...)` — build_office
-    # now passes --scene so Sculta exports EVERY named part as its own
-    # GLB node (e00_body, sandbox_bench0, meettab...). The old merged
-    # single-mesh export meant the viewer could never find/address a
-    # person or a desk — walks/bubbles/drag silently did nothing.
     return "\n".join(lines) + "\n"
 
 
@@ -380,7 +354,7 @@ def status() -> dict[str, Any]:
         "employees": meta.get("employees", 0),
         "design": load_design(),
         "engine": "Sculta (strict manifold CSG) — المشهد الحقيقي مبني بمحرك Sculta",
-        "sandbox": True,  # Record 51: sealed test-box zone in the scene
+        "sandbox": True,
         "layout_moves": len(load_layout()),
         "note_ar": ("الشركة ثلاثية الأبعاد جاهزة: دوّر المشهد واسحب أي موظف لمعرفة تفاصيله. "
                     "Sculta بيبني الشكل الحقيقي (ثابت هندسيًا)، وحركة الشغل (شغال/جاهز) بتظهر من الحالة الحية جنب المشهد."
@@ -418,7 +392,7 @@ def build_office(*, runner_fn: Callable[..., Any] | None = None,
             res = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
         out = (getattr(res, "stdout", "") or "") + (getattr(res, "stderr", "") or "")
         rc = int(getattr(res, "returncode", 1) or 0)
-    except Exception as exc:  # timeout / missing binary — honest failure
+    except Exception as exc:
         return {"ok": False, "available": _GLB.exists(),
                 "error_ar": f"بناء Sculta وقف: {type(exc).__name__}: {exc}",
                 "note_ar": "المحرك ما كملش البناء — جرّب تاني، أو ثبّت sculta-3d محليًا (npm i -g sculta-3d)."}

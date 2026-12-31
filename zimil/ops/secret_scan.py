@@ -55,7 +55,6 @@ def scan_file(path: Path | str) -> list[dict[str, Any]]:
         text = p.read_text(encoding="utf-8", errors="ignore")
     except Exception:
         return []
-    # .env is SUPPOSED to hold secrets — skip its contents by design
     if p.name == ".env":
         return []
     return scan_text(text, label=p.name)

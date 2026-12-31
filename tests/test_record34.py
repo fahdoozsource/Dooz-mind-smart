@@ -21,7 +21,7 @@ class TestPlanAnnouncement34(unittest.TestCase):
         self.assertIn("هعمل إيه", plan["text"])
         self.assertIn("خوارزمي", plan["text"])
         self.assertIn("gemini-4-hydrogen", plan["text"])
-        self.assertIn("تصحيحك", plan["text"])  # stop/correct invitation
+        self.assertIn("تصحيحك", plan["text"])
 
     def test_user_never_sees_internals(self) -> None:
         from zimil.memory.router_memory import build_plan_announcement
@@ -70,7 +70,7 @@ class TestStrictRules34(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 62)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("يعلن خطته قبل الشغل" in t for t in titles))
             self.assertTrue(any("صفر أخطاء" in t for t in titles))
@@ -85,21 +85,21 @@ class TestVoiceLearning34(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             st = VoiceProfileStore(Path(td) / "v.sqlite3")
-            st.enroll(self._feats(0.5), mood="normal", owner_id="u1")  # too short: never counts
+            st.enroll(self._feats(0.5), mood="normal", owner_id="u1")
             early = st.learning_status("u1")
             self.assertFalse(early["ready"])
             self.assertEqual(early["percent"], 0)
             for m in VALID_MOODS:
                 for _ in range(48):
-                    st.enroll(self._feats(30.0), mood=m, owner_id="u1")  # 5*48*30s = 120 min
+                    st.enroll(self._feats(30.0), mood=m, owner_id="u1")
             ready = st.learning_status("u1")
             self.assertTrue(ready["ready"])
             self.assertEqual(ready["minutes"], 120.0)
             self.assertEqual(ready["percent"], 100)
             pruned = st.prune_samples("u1", keep_per_mood=10)
-            self.assertGreaterEqual(pruned["deleted"], 1)  # the short blip at least
+            self.assertGreaterEqual(pruned["deleted"], 1)
             after = st.learning_status("u1")
-            self.assertGreaterEqual(after["minutes"], 120.0)  # never below target once ready
+            self.assertGreaterEqual(after["minutes"], 120.0)
             self.assertTrue(after["ready"])
 
 
@@ -219,8 +219,6 @@ class TestDriveAndPrompt34(unittest.TestCase):
         self.assertIn("voice_learning", v2)
 
     def test_photo_prompt_not_in_repo(self) -> None:
-        # Record 35 (owner strict rule #16): the photo-chat prompt lives on
-        # the owner's linked Drive, never inside the project/ZiMiL.
         self.assertFalse(Path("PHOTO_CHAT_PROMPT.md").exists())
 
     def test_self_check_script_exists(self) -> None:

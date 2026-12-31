@@ -22,8 +22,8 @@ _FRAMES_DIR = DATA_DIR / "screen_frames"
 _ATTACH_DIR = DATA_DIR / "attachments"
 
 MAX_FRAME_BYTES = 5 * 1024 * 1024
-MAX_ATTACH_BYTES = 20 * 1024 * 1024  # single-shot legacy path
-MAX_ATTACH_TOTAL = 1024 * 1024 * 1024  # Record 55: chunked uploads up to 1GB
+MAX_ATTACH_BYTES = 20 * 1024 * 1024
+MAX_ATTACH_TOTAL = 1024 * 1024 * 1024
 MAX_CHUNK_BYTES = 512 * 1024
 
 
@@ -91,13 +91,6 @@ def latest(n: int = 5) -> list[dict[str, Any]]:
     return sorted(out, key=lambda d: -d["ts"])[:n]
 
 
-# ---------------------------------------------------------------------------
-# Record 55 (owner): chunked uploads up to 1GB. The JSON body cap is
-# 1MB, so the APK sends <=512KB raw chunks (base64 ~683KB) one by one:
-#   begin {name, size} -> {upload_id}
-#   chunk {upload_id, offset, data_b64} (sequential, appended to .part)
-#   finish {upload_id} -> rename to final name (size verified)
-# ---------------------------------------------------------------------------
 import hashlib as _hashlib55
 import json as _json55
 import re as _re55
@@ -185,10 +178,6 @@ def finish_upload(upload_id: Any) -> dict[str, Any]:
         final = _ATTACH_DIR / f"{stem}-{int(time.time())}{suffix}"
         part_p.replace(final)
         meta_p.unlink(missing_ok=True)
-        # Record 56 (owner STRICT rule): gist into memory BEFORE the
-        # file can ever be purged — remember first, delete later.
-        # Record 57 (owner STRICT): compress BEFORE ZiMiL works on it;
-        # the gist is remembered from the compressed copy when smaller.
         _to_remember57 = final
         try:
             from zimil.ops.media_compress import compress_file as _compress57

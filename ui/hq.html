@@ -82,7 +82,7 @@
     <p class="mut">الإعدادات الكاملة والقواعد والأدوات موجودة برضه في الواجهة الرئيسية — المقرّ سطح ثانٍ بنفس البيانات.</p>
   </section>
   <section id="hq-selfedit-pw"><h2>🔐 كلمة سر تعديل النفس (بالتكتابة)</h2>
-    <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح/جلسة دخول</b> — وطالما إنت داخل الجلسة مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
+    <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح للتطبيق</b> — وطالما التطبيق مفتوح مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. وبتقفل تلقائيًا بعد ٣٠ دقيقة من غير استعمال. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
     <div style="display:grid;gap:8px;max-width:480px">
       <label>كلمة السر الحالية (للتغيير) <input type="password" id="seCur" autocomplete="current-password"></label>
       <label>كلمة سر جديدة <input type="password" id="seNew" autocomplete="new-password"></label>
@@ -229,8 +229,10 @@
       .catch(function(){ alert("ما قدرتش أجيب نتيجة الامتحان — جرّب تاني"); });
   });
   // Record 57: self-edit password (set / unlock-once-per-session / lock / reset-by-code)
+  function zimilOpenId58(){ try{ var v=sessionStorage.getItem('zimil-open-58'); if(!v){ v=Math.random().toString(16).slice(2)+Date.now().toString(16); sessionStorage.setItem('zimil-open-58',v);} return v; }catch(e){ return ''; } }
   function sePost(path, body){
-    return fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})})
+    body = Object.assign({}, body||{}, {open_id: zimilOpenId58()});
+    return fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
       .then(function(r){ return r.json(); })
       .then(function(dd){
         var out = (dd && (dd.report_ar || dd.error_ar || dd.error)) || "تم.";

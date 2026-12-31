@@ -122,7 +122,7 @@ def _rewrite(rows: list[dict[str, Any]]) -> None:
 
 def update_fault(fault_id: str, **fields: Any) -> dict[str, Any] | None:
     rows = list_faults(limit=500)
-    rows.reverse()  # back to file order for a stable rewrite
+    rows.reverse()
     for row in rows:
         if row.get("id") != fault_id:
             continue

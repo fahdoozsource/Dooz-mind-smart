@@ -42,7 +42,6 @@
       width: 100%;
     }
 
-    /* Header */
     header {
       flex-shrink: 0;
       display: flex;
@@ -205,7 +204,6 @@
     }
     #status-line.show { display: block; }
 
-    /* Owner-only inline memory & pending approval bar on main page */
     #owner-mem-panel {
       display: none;
       flex-shrink: 0;
@@ -311,7 +309,6 @@
     .gh-item:hover { border-color: var(--accent); background: rgba(51, 158, 201, 0.08); }
     .gh-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    /* Chat Area */
     #chat-box {
       flex: 1;
       overflow-y: auto;
@@ -514,7 +511,6 @@
     }
     .meta-action:hover { color: var(--accent); background: rgba(51, 158, 201, 0.1); }
 
-    /* Composer */
     #composer {
       flex-shrink: 0;
       padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
@@ -582,7 +578,6 @@
       color: var(--danger);
     }
 
-    /* Drawers & Modals */
     .overlay {
       display: none;
       position: fixed;
@@ -863,7 +858,6 @@
     .toast.show { display: block; }
 
 
-    /* Futuristic Execution Timeline (v2.2.0) */
     .steps-box {
       margin-bottom: 8px;
       border-radius: 16px;
@@ -978,7 +972,6 @@
       direction: ltr;
       flex-shrink: 0;
     }
-    /* Modern Saved Chats Cards & Tactile Micro-interactions (v2.2.0) */
     #drawer-chats .card {
       padding: 11px 12px;
       border-radius: 14px;
@@ -1026,7 +1019,6 @@
     }
     .chat-card-ico-btn:hover { border-color: var(--accent); color: #fff; background: rgba(51, 158, 201, 0.18); }
     .chat-card-ico-btn.danger:hover { border-color: #f87171; color: #fecaca; background: rgba(239, 68, 68, 0.2); }
-    /* Global tactile ripple & press feedback */
     button, .tool-chip, .quick-btn, .zimil-menu-card-btn {
       position: relative;
       overflow: hidden;
@@ -1043,7 +1035,6 @@
     @keyframes zimilRippleAnim {
       to { transform: scale(2.9); opacity: 0; }
     }
-    /* Header version pill + sleek home polish */
     .brand-icon {
       border-radius: 10px !important;
       box-shadow: 0 0 12px rgba(51, 158, 201, 0.32);
@@ -1179,7 +1170,6 @@
       #model-select { max-width: 220px; }
     }
 
-    /* === ZiMiL v2.0.0 Modern SVG Icons & Micro-Interactions === */
     .svg-ico {
       width: 17px;
       height: 17px;
@@ -1327,7 +1317,6 @@
     .zimil-down-btn:hover { background: rgba(251,113,133,0.15); }
     .zimil-gen-preview { width: 100%; max-height: 300px; object-fit: contain; border-radius: 12px; border: 1px solid rgba(148,163,184,0.3); margin-top: 8px; }
 
-    /* === ZiMiL v2.0.1 Mobile UX Fixes === */
     .toolbar-clean {
       display: flex !important;
       align-items: center;
@@ -1477,7 +1466,6 @@
       opacity: 0.85;
     }
 
-    /* === ZiMiL v2.0.1 Owner/User Preview & Tools Catalog === */
     #preview-mode-bar {
       display: none;
       align-items: center;
@@ -1576,7 +1564,6 @@
       border-color: var(--accent);
       background: rgba(51,158,201,0.26);
     }
-    /* ZiMiL v2.4.2 sleek post-reply check-in bar */
     .zimil-checkin {
       display: flex;
       flex-wrap: wrap;
@@ -1619,7 +1606,6 @@
       padding: 5px 8px;
       font-size: 0.74rem;
     }
-    /* ZiMiL v2.4.3 — Interactive Full-Body 3D-Shaded SVG Companion (60 FPS, zero WebGL battery drain) */
     .za-stage {
       margin: 6px 10px 4px;
       padding: 8px 12px;
@@ -1648,7 +1634,6 @@
     .za-prop-row { display:flex; flex-wrap:wrap; gap:5px; }
     .za-prop-row button { background:#1e293b; color:#e2e8f0; border:1px solid rgba(148,163,184,0.28); border-radius:999px; padding:3px 9px; font-size:0.68rem; cursor:pointer; }
     .za-prop-row button.rec { background:rgba(51,158,201,0.24); border-color:#339ec9; color:#fff; font-weight:700; }
-    /* Companion keyframes */
     @keyframes zaFloat { 0%,100% { transform:translateY(0px); } 50% { transform:translateY(-4px); } }
     @keyframes zaBlink { 0%,92%,100% { transform:scaleY(1); } 96% { transform:scaleY(0.12); } }
     @keyframes zaSpeak { 0%,100% { transform:scaleY(1); } 50% { transform:scaleY(2.2); } }
@@ -1693,22 +1678,17 @@
     .za-stage.state-done .za-float { animation:zaBounce 0.7s ease-out 2; }
     .za-stage.state-done .za-core { fill:#34d399; }
     .za-stage.state-done .za-arm-r { transform:rotate(-145deg); }
-    /* Adaptive Lite Mode for weak/low-RAM phones & battery saver */
     .za-stage.za-lite * { animation:none !important; transition:none !important; }
     @media (prefers-reduced-motion: reduce) {
       .za-stage * { animation:none !important; transition:none !important; }
     }
 
-/* === ZiMiL v2.4.4 Arena-Style Ultra-Clean Home & Top-Center Avatar === */
 body.arena-clean header.arena-header { padding: 8px 12px; min-height: 50px; background: rgba(7,13,24,0.88); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(148,163,184,0.12); }
 body.arena-clean #owner-mem-panel,
 body.arena-clean #zimil-digest-banner,
 body.arena-clean .arena-hidden-bar,
 body.arena-clean .za-onboard,
 body.arena-clean #zimil-name-onboarding { display: none !important; }
-/* Record 31: full-body companion CHARACTER — colors + state animations.
-   Dark mode follows the chosen accent theme; light mode = deep sky-blue
-   (بين البينين) via --za-char override. */
 #zimil-stage { --za-char: var(--za-accent, #339ec9); }
 body.z-light #zimil-stage { --za-char: #177fae; }
 .zhc-char { position: relative; width: 118px; height: 150px; flex: none; }
@@ -1826,7 +1806,6 @@ body.arena-clean #zimil-avatar-stage .za-toggle { display: none !important; }
 }
 #zimil-hub-tabs .zimil-tab { white-space: nowrap; text-align: center; font-size: 0.72rem; padding: 7px 6px; }
 
-/* === ZiMiL v2.4.5 Holographic 3D-Layered AI Core (Floating Dead-Center — No Box!) === */
 body.arena-clean #zimil-stage {
   background: transparent !important;
   border: none !important;
@@ -1914,7 +1893,6 @@ body.arena-clean #zimil-stage .za-ctrl { display: none !important; }
 .hub-4tab-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
 .hub-4tab-bar .tab { text-align: center; padding: 8px 4px; font-size: 12px; border-radius: 10px; }
 
-/* === ZiMiL v2.4.7 Official Balanced Sky-Blue + Subtle Egyptian Tricolor Whisper === */
 :root {
   --bg: #08131d;
   --panel: #0d1d2b;
@@ -1931,7 +1909,6 @@ body.arena-clean #zimil-stage .za-ctrl { display: none !important; }
   --eg-black: rgba(11, 14, 20, 0.88);
 }
 
-/* Razor-thin architectural horizon line under header — fades cleanly into sky-blue */
 header.arena-header {
   position: relative;
 }
@@ -1959,7 +1936,6 @@ header.arena-header::after {
   opacity: 0.72;
 }
 
-/* Crisp understated 3-segment mark tucked right beside ZiMiL wordmark */
 .brand-eg-sig {
   display: inline-flex;
   align-items: center;
@@ -1978,7 +1954,6 @@ header.arena-header::after {
 .brand-eg-sig i:nth-child(2) { background: var(--eg-white); }
 .brand-eg-sig i:nth-child(3) { background: #141923; box-shadow: inset 0 0 0 0.5px rgba(241,245,249,0.22); }
 
-/* Whisper Egyptian tricolor orbital prism ring inside the balanced sky-blue AI Core */
 .zhc-eg-ring {
   position: absolute;
   width: 126px;
@@ -2007,7 +1982,6 @@ header.arena-header::after {
 }
 .za-stage.za-lite .zhc-eg-ring { animation: none !important; opacity: 0.62; }
 
-/* Balanced sky-blue sphere core default */
 .zhc-sphere {
   background: radial-gradient(circle at 30% 25%, #e6f6fc 0%, #4db6de 24%, #339ec9 54%, #185c7a 82%, #08131d 100%);
   box-shadow: 0 0 28px rgba(51, 158, 201, 0.42), inset 0 0 18px rgba(237, 247, 252, 0.25);
@@ -2016,11 +1990,6 @@ header.arena-header::after {
   background: radial-gradient(circle, rgba(51, 158, 201, 0.34) 0%, rgba(36, 127, 165, 0.14) 45%, transparent 72%);
 }
 
-/* ===== Record 26 — Claude design proposal: «فانوس» companion + sky light theme + unified shell =====
-   Additive layer only: layout polish, glass-drop mascot restyle of the existing
-   avatar stage (#zimil-stage), light theme via variables, sidebar/composer unification.
-   Individual transform properties (translate/rotate/scale) are used in keyframes so they
-   compose with any existing centering transforms instead of replacing them. */
 body.z-light {
   --bg: #e9f4fb; --panel: #ffffff; --panel-2: #f1f8fe; --surface: #ffffff;
   --border: #bcdcf2; --text: #0a2e45; --muted: #4a6d82;
@@ -2036,7 +2005,6 @@ body.z-light {
 #drawer-account-btn { margin-top: 12px; width: 100%; }
 #btn-tools-visible { border-color: rgba(77,182,222,.55); color: #7dd3fc; background: rgba(51,158,201,.14); }
 
-/* فانوس: a glass drop with a light inside, floating orbiting pieces, per-state motion */
 #zimil-stage { text-align: center; padding: 12px 12px 2px; }
 #zimil-stage .za-body-wrap { justify-content: center; align-items: center; flex-wrap: wrap; gap: 14px 22px; }
 #zimil-stage .za-holo-core { width: 118px; height: 140px; transition: scale .45s ease, height .45s ease; }
@@ -2076,9 +2044,6 @@ body.z-light #zimil-stage .zhc-sphere { box-shadow: inset 0 0 24px rgba(36,127,1
 @keyframes zf-orbit-r { from { rotate: 360deg; } to { rotate: 0deg; } }
 @keyframes zf-core { 0%,100% { scale: 1; opacity: .9; } 50% { scale: 1.12; opacity: 1; } }
 
-/* ===== Record 27 — one clean design language on every surface (the owner) =====
-   Drawers, popups, hub panels, cards, fields and buttons now share the same
-   radii, spacing and focus treatment as the main page (original work). */
 .card { border-radius: 18px; }
 .drawer { background: var(--panel); }
 .drawer-head {
@@ -2099,11 +2064,6 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
 *::-webkit-scrollbar-track { background: transparent; }
 
-/* ===== Record 28 — the owner screenshot review fixes (measurements) =====
-   Goal: nothing important clips off a phone screen, and the companion reads
-   as one centered figure with its journey steps in a single row beneath it.
-   This is an additive override layer only; older layers stay untouched so
-   their states (listening/thinking/done/unsure/mini) keep working. */
 .arena-composer-meta {
   flex-wrap: wrap;
   row-gap: 6px;
@@ -2163,7 +2123,6 @@ body.arena-clean #zimil-stage {
   #zimil-stage .za-journey span { font-size: 0.68rem; padding: 2px 6px; }
 }
 
-/* Record 32: modern futuristic live/mic buttons + per-reply action rows */
 .arena-live-btn {
   background: linear-gradient(135deg, rgba(14,116,144,.92), rgba(37,99,235,.92)) !important;
   color: #e0f2fe !important;
@@ -2187,8 +2146,6 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 .zmsg-form textarea { width: 100%; }
 .zmsg-form .zmsg-form-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
-/* Record 32b: "تعالي ندردش" live screen — original polished design (no copy):
-   morphing gradient orb + equalizer bars + pill controls. */
 #zimil-live-overlay .zlive-orb {
   width: 152px !important; height: 152px !important;
   border-radius: 42% 58% 55% 45% / 48% 42% 58% 52% !important;
@@ -2225,7 +2182,6 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
   background: linear-gradient(135deg, #f43f5e, #e11d48) !important; border: none !important;
   color: #fff !important; box-shadow: 0 6px 22px rgba(244,63,94,.45);
 }
-/* Record 32b: owner bell badge */
 #btn-owner-bell { position: relative; }
 .zbell-badge {
   position: absolute; top: -5px; inset-inline-end: -6px; background: #f43f5e; color: #fff;
@@ -2233,9 +2189,7 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
   box-shadow: 0 2px 8px rgba(244,63,94,.55);
 }
 
-/* Record 32c: stop-generation button + paused-task resume banner */
 #btn-stop-gen { background: linear-gradient(135deg, #f43f5e, #be123c) !important; color: #fff !important; }
-/* Record 32d: karaoke highlight for the segment being spoken (voice+text sync) */
 .zimil-karaoke {
   background: linear-gradient(180deg, #2b8ab5, #247fa5);
   color: #fff;
@@ -2252,9 +2206,6 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 }
 body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,.15); }
 
-/* Record 37: cohesive responsive sizing — phone/desktop/Android, no overflow.
-   Long URLs/text always wrap inside cards; hub modal fits any screen;
-   tab labels may wrap instead of forcing horizontal scroll. */
 .zimil-decision-item,
 .zimil-agent-card,
 .card {
@@ -2293,9 +2244,6 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
   .zimil-decision-item { padding: 8px; }
 }
 
-/* Record 39 TRIAL (owner-approved, reversible): Arena-style gradually
-   fading sliding sheets. When window.ZIMIL_FADE_SHEET === false the JS
-   closes sheets instantly (old behaviour) — no CSS needed then. */
 #modal-zimil-hub .modal-card,
 #modal-media .modal-card,
 #modal-image-gen .modal-card {
@@ -2313,9 +2261,6 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
   transition: none;
 }
 
-/* ===== Record 40: orb avatar + project picker + sky-light ===== */
-/* Floating orb: small, transparent, never blocks the chat. Name above,
-   five workflow pills orbiting the ball — active step grows + glows. */
 #nv-orb{position:fixed;left:18px;top:calc(64px + env(safe-area-inset-top,0px));width:150px;height:132px;z-index:880;margin:0;padding:0;background:transparent;border:0;pointer-events:none}
 #nv-orb .nv-name{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-weight:800;font-size:15px;letter-spacing:.04em;color:var(--n-ink,#eaf4ff);text-shadow:0 1px 8px rgba(0,0,0,.45);white-space:nowrap;pointer-events:none}
 #nv-orb svg{position:absolute;inset:14px 0 0;width:100%;height:100px;cursor:pointer;pointer-events:auto;touch-action:manipulation;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
@@ -2329,22 +2274,17 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
 #nv-orb .nv-step.s6{background:#ec4899;right:-2px;top:0}
 #nv-orb .nv-step.on{opacity:1;transform:scale(1.35);box-shadow:0 0 0 2px rgba(255,255,255,.85),0 0 16px currentColor}
 #nv-orb .nv-step.done{opacity:.9}
-/* project chips in the chat list (Record 40) */
 .proj-chip{padding:6px 12px;border-radius:999px;border:1px solid var(--n-line,#d5e5f5);background:var(--n-card,#fff);color:var(--n-ink,#0d1b2e);font-size:.8rem;font-weight:700;cursor:pointer;min-height:34px}
 .proj-chip.active{background:var(--n-glow,#0284c7);color:#fff;border-color:transparent}
 .chat-card-meta-pill.project{background:rgba(14,165,233,.16);color:#0369a1;border:1px solid rgba(14,165,233,.35)}
 body.z-dark .chat-card-meta-pill.project{color:#7dd3fc}
-/* light mode = calm sky blue everywhere (Record 40) */
 body.z-light{--n-bg:#e8f3fc;--n-card:#f4faff;--n-line:#bcd9f2;--n-ink:#0b2f4a;--n-glow:#0284c7}
 body.z-light .card,body.z-light .modal .card,body.z-light #app button:not(.btn-primary):not(.btn-danger){border-color:var(--n-line)}
 body.z-light input,body.z-light textarea,body.z-light select{background:#fff;border-color:var(--n-line)}
 body.z-light ::selection{background:#bae6fd}
-/* readable chat on small screens: the composer never covers the last reply */
 #chat-box{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 @media(max-width:640px){#nv-orb{transform:scale(.82);transform-origin:top left}}
 
-/* NOVA-START */
-/* ===== ZiMiL Nova design layer (Record 38) ===== */
 body.z-dark{--n-bg:#070d1a;--n-card:#0f1a2e;--n-line:#22365a;--n-ink:#eaf4ff;--n-glow:#38bdf8}
 body,body.z-light{--n-bg:#f3f8fd;--n-card:#fff;--n-line:#d5e5f5;--n-ink:#0d1b2e;--n-glow:#0284c7}
 body{background:radial-gradient(900px 420px at 50% -10%,color-mix(in srgb,var(--n-glow) 18%,transparent),transparent),var(--n-bg)!important;color:var(--n-ink)}
@@ -2362,7 +2302,6 @@ body{background:radial-gradient(900px 420px at 50% -10%,color-mix(in srgb,var(--
 .drawer,.modal>*,#composer-action-sheet{border-color:var(--n-line)!important;border-radius:22px}
 input,select,textarea{border-radius:12px}
 #zimil-toast,#zimil-offline-banner,#zimil-digest-banner{border:1px solid var(--n-glow)!important;border-radius:16px!important;box-shadow:0 12px 30px -14px var(--n-glow)}
-/* sizes (owner-controllable from the ✦ panel) */
 body{--nv-btn:44px;--nv-char:170px}
 #app button{min-height:calc(var(--nv-btn) - 4px);min-width:calc(var(--nv-btn) - 4px)}
 .drawer button,.modal button,#nv-hub button{min-height:var(--nv-btn)}
@@ -2370,7 +2309,6 @@ body{--nv-btn:44px;--nv-char:170px}
 .drawer{max-width:min(380px,90vw);box-sizing:border-box}
 #zimil-toast,#zimil-offline-banner,#zimil-digest-banner{max-width:min(520px,calc(100vw - 24px));box-sizing:border-box}
 #app input,#app select,.modal input,.modal select,.modal textarea{min-height:var(--nv-btn);max-width:100%;box-sizing:border-box;font-size:16px}
-/* character: in the page flow inside the stage, never over the chat */
 #nv-hero{flex:0 0 auto;display:flex;justify-content:center;padding:6px;transition:.4s}
 #nv-hero svg{width:auto;height:var(--nv-char);overflow:visible;cursor:pointer;touch-action:manipulation}
 #nv-hero.small svg{height:calc(var(--nv-char)*.52)}
@@ -2396,12 +2334,10 @@ body{--nv-btn:44px;--nv-char:170px}
 @keyframes nvw{50%{transform:rotate(-45deg)}}
 @keyframes nvn{50%{transform:rotate(3deg)}}
 @media(prefers-reduced-motion:reduce){#nv-hero *,#nv-orb *{animation:none!important}}
-/* Record 40: orb character keeps the Nova animations (float/blink/parts) */
 #nv-orb g,#nv-orb .p{transform-box:fill-box;transform-origin:center;transition:transform .25s}
 #nv-orb .all{animation:nvf 4s ease-in-out infinite}
 #nv-orb .aL,#nv-orb .aR,#nv-orb .lL,#nv-orb .lR{transform-origin:50% 0}
 #nv-orb .eye{animation:nvb 4.5s infinite}
-/* ✦ hub panel */
 #nv-fab{flex:0 0 auto;width:var(--nv-btn);height:var(--nv-btn);border:0;border-radius:14px;background:var(--n-glow);color:#fff;font-size:20px;cursor:pointer}
 #nv-hub{position:fixed;z-index:41;inset:auto 8px 8px 8px;max-height:75vh;overflow:auto;padding:14px;background:var(--n-card);color:var(--n-ink);border:1px solid var(--n-line);border-radius:24px;box-shadow:0 20px 60px -20px #000;direction:rtl}
 #nv-hub[hidden]{display:none}
@@ -2410,29 +2346,20 @@ body{--nv-btn:44px;--nv-char:170px}
 #nv-hub button{font:inherit;font-size:13px;padding:12px 6px;background:transparent;color:inherit;border:1px solid var(--n-line);border-radius:14px;cursor:pointer}
 #nv-hub label{display:block;font-size:12px;margin:8px 4px}#nv-hub input{width:100%}
 @media(min-width:1100px){#nv-hub,#nv-hub[hidden]{display:block;inset:64px 10px 10px auto;width:240px;max-height:none}#app{padding-right:256px;box-sizing:border-box}#nv-fab{display:none}}
-/* Record 38 free chat (owner strict rule 23): replies, steps and model
-   switches flow freely on the screen — no boxes/borders around prose.
-   Code blocks keep their surface (copyable, LTR) by design. */
 #chat-box .msg-row{background:transparent!important;border:0!important;box-shadow:none!important}
 #chat-box .msg-bubble{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding:2px 0;max-width:100%}
 #chat-box .msg-meta{background:transparent!important;border:0!important;box-shadow:none!important}
 #chat-box .zimil-checkin,#chat-box .zimil-correction-bar{background:transparent!important;border:0!important;box-shadow:none!important}
-/* Record 38: correction verdict bar + branch/drive banners */
 .zimil-correction-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:.78rem;color:#fcd34d}
 .zimil-correction-bar button{border-radius:999px;padding:3px 12px;cursor:pointer;font-weight:700}
 .zcb-ok{background:rgba(52,211,153,.18);border:1px solid rgba(52,211,153,.6);color:#6ee7b7}
 .zcb-no{background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.5);color:#cbd5e1}
-/* NOVA-END */
-/* Record 43: older chat messages compress upward (space-saving) — tap a
-   compressed message to expand it fully; nothing is ever deleted. */
 .msg-compressed .msg-bubble{font-size:.82em;padding:5px 10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}
 .msg-compressed.msg-expanded .msg-bubble{display:block;-webkit-line-clamp:unset;overflow:visible;}
 .msg-compressed .msg-meta{opacity:.65;font-size:.72em;}
 .msg-older-sentinel{text-align:center;margin:8px auto;padding:8px 14px;border:1px dashed rgba(56,189,248,.5);border-radius:999px;color:#7dd3fc;font-size:.8rem;cursor:pointer;max-width:92%;background:rgba(14,165,233,.07);}
 .msg-older-sentinel:active{transform:scale(.98);}
 
-/* Record 44: connections page (owner screenshot design), style options,
-   company chips and training candidate cards. */
 .conn-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 6px;border-bottom:1px solid var(--border,rgba(148,197,255,.14));}
 .conn-left{display:flex;align-items:center;gap:12px;min-width:0;}
 .conn-icon{font-size:1.25rem;line-height:1;}

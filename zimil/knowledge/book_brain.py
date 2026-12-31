@@ -37,11 +37,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-# --------------------------------------------------------------------------
-# Field registry — every field of knowledge, so none is ever forgotten.
-# (Owner directive 32h: "بحث في كل الكتب لكل مجالات العالم كلها واحد واحد
-# ومينساش مجال" — fields can be extended; coverage is always visible.)
-# --------------------------------------------------------------------------
 
 FIELDS: tuple[dict[str, Any], ...] = (
     {"id": "physics", "name": "الفيزياء", "aliases": ["فيزياء", "ميكانيكا", "كوانتم", "نسبية", "طاقة", "physics"], "queries": ["قوانين نيوتن للحركة", "النسبية العامة"]},
@@ -72,8 +67,6 @@ FIELDS: tuple[dict[str, Any], ...] = (
 
 FIELD_BY_ID = {f["id"]: f for f in FIELDS}
 
-# Trusted source registry (fetchers below implement wiki/books; the rest are
-# recorded trust hints for the manual web tools).
 TRUSTED_REFERENCES: tuple[dict[str, Any], ...] = (
     {"name": "ويكيبيديا العربية", "domain": "ar.wikipedia.org", "trust": 3, "kind": "encyclopedia"},
     {"name": "ويكيبيديا الإنجليزية", "domain": "en.wikipedia.org", "trust": 3, "kind": "encyclopedia"},
@@ -110,10 +103,6 @@ def infer_field(query: str, field_id: str | None = None) -> dict[str, Any]:
     return {"id": "general", "name": "معرفة عامة", "aliases": [], "queries": []}
 
 
-# --------------------------------------------------------------------------
-# Fetchers (real HTTPS APIs, no key needed) — each returns source dicts:
-# {title, url, excerpt, trust, kind, lang}
-# --------------------------------------------------------------------------
 
 def _http_json(url: str, timeout: int = 12) -> Any:
     req = urllib.request.Request(url, headers=_UA)
@@ -300,9 +289,6 @@ DEFAULT_FETCHERS: tuple[Callable[[str], list[dict[str, Any]]], ...] = (
 )
 
 
-# --------------------------------------------------------------------------
-# Pure analysis: claims, corroboration, conflicts, five-pass verification.
-# --------------------------------------------------------------------------
 
 def _terms(text: str) -> list[str]:
     return [w for w in re.findall(r"[\w\u0600-\u06FF]+", str(text or "").lower())
@@ -362,7 +348,6 @@ def corroborate(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 used[j] = True
                 members.append(claims[j])
         sources = sorted({m["source"] for m in members})
-        # medoid-ish statement: the member with the largest term overlap to the rest
         def _score(m: dict[str, Any]) -> int:
             return sum(1 for o in members if o is not m and _jaccard(m["terms"], o["terms"]) >= 0.30)
 
@@ -584,14 +569,6 @@ def field_coverage(memory: Any, *, limit: int = 600) -> dict[str, Any]:
     }
 
 
-# --------------------------------------------------------------------------
-# Record 33: the archivist's daily 24h research cycle.
-# Every day the archivist deepens the thinnest fields first (one starter
-# query per field per day, rotating through each field's query list), so the
-# verified knowledge base grows steadily and NO field is ever forgotten.
-# State lives in an `archivist_state` table in the shared memory DB.
-# Kill switch: ZIMIL_ARCHIVIST_DAILY=0.
-# --------------------------------------------------------------------------
 
 DAILY_INTERVAL_SECONDS = 24 * 60 * 60
 _STATE_KEY_LAST_RUN = "archivist_last_run"

@@ -32,11 +32,9 @@ DENSITIES = {
     "mipmap-xxxhdpi": (192, 432),
 }
 
-# Fractions of the 512px source artwork. TILE_BOX trims the outer glow margin;
-# CONTENT_BOX tightly frames the chrome emblem + ZiMiL wordmark inside the tile.
 TILE_BOX = (0.07, 0.07, 0.93, 0.93)
 CONTENT_BOX = (0.165, 0.155, 0.835, 0.815)
-FOREGROUND_FIT = 0.72  # content width as a fraction of the adaptive canvas
+FOREGROUND_FIT = 0.72
 
 
 def _px_box(size: tuple[int, int], box: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
@@ -66,7 +64,6 @@ def _generate_pil(src: Path, res: Path) -> None:
         legacy.save(d / "ic_launcher.png", format="PNG")
         legacy.save(d / "ic_launcher_round.png", format="PNG")
 
-        # Adaptive foreground: emblem+name fitted inside the central safe zone.
         target_w = max(1, int(fg_px * FOREGROUND_FIT))
         target_h = max(1, round(target_w * content.height / max(1, content.width)))
         if target_h > int(fg_px * FOREGROUND_FIT):
@@ -89,7 +86,6 @@ def _generate_pil(src: Path, res: Path) -> None:
 
 
 def _generate_magick(src: Path, res: Path, magick: str) -> None:
-    # Source is 512x512; geometry strings are computed from the fractions above.
     tile_w, tile_h, tile_x, tile_y = _crop_geometry((512, 512), TILE_BOX)
     cont_w, cont_h, cont_x, cont_y = _crop_geometry((512, 512), CONTENT_BOX)
     with tempfile.TemporaryDirectory() as tmp:
@@ -159,7 +155,6 @@ def main() -> int:
     elif magick:
         _generate_magick(src, res, magick)
     else:
-        # No renderer available: keep the previous safe whole-image behavior.
         for folder, (legacy_px, fg_px) in DENSITIES.items():
             d = res / folder
             d.mkdir(parents=True, exist_ok=True)
@@ -170,7 +165,6 @@ def main() -> int:
             ):
                 shutil.copy2(src, d / name)
 
-    # Set calm slate-cerulean adaptive background matching ZiMiL balanced sky-blue branding
     bg_xml = res / "values" / "ic_launcher_background.xml"
     bg_xml.parent.mkdir(parents=True, exist_ok=True)
     bg_xml.write_text(
@@ -186,7 +180,6 @@ def main() -> int:
         encoding="utf-8",
     )
 
-    # Explicit adaptive-icon wiring: brand background color + safe-zone foreground.
     adaptive_xml = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'

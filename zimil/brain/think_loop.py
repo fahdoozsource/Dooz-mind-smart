@@ -88,7 +88,6 @@ class ProactiveThinker:
         self.meta = _Meta(Path(db_path))
         self._thread: threading.Thread | None = None
 
-    # -- material ---------------------------------------------------------
     def _material_signature(self) -> str:
         parts: list[str] = []
         try:
@@ -167,7 +166,6 @@ class ProactiveThinker:
             "ممنوع تنفّذ أي تغيير من نفسك — التفكير والتنبيه بس، والتنفيذ بعد موافقة المالك."
         )
 
-    # -- run --------------------------------------------------------------
     def run_once(self) -> dict[str, Any]:
         if not self.should_think():
             return {"thought": False}

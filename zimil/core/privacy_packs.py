@@ -16,7 +16,6 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-# Ordered most-specific first
 _REDACT_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("api_key", re.compile(r"\b(?:AIzaSy[0-9A-Za-z_\-]{25,}|gsk_[0-9A-Za-z]{25,}|sk-or-v1-[0-9a-f]{32,}|sk-[0-9A-Za-z_\-]{24,}|ghp_[0-9A-Za-z]{25,}|github_pat_[0-9A-Za-z_]{30,}|xox[baprs]-[0-9A-Za-z\-]{20,})\b"), "[REDACTED_API_KEY]"),
     ("bearer", re.compile(r"(Bearer\s+)[0-9A-Za-z._\-]{16,}", re.I), r"\1[REDACTED_TOKEN]"),
@@ -79,9 +78,8 @@ def compute_cost_tracker(memory_store: Any, db_path: Path) -> dict[str, Any]:
 
     sav = compute_quota_savings(memory_store, db_path)
     tokens_saved = int(sav.get("estimated_tokens_saved") or 0)
-    # Conservative reference rate: $0.30 per 1M tokens (blended small/mid paid API benchmark)
     usd_saved = round((tokens_saved / 1_000_000.0) * 0.30, 5)
-    egp_rate = 50.0  # Rough indicative FX label (explicitly marked as estimated!)
+    egp_rate = 50.0
     return {
         **sav,
         "estimated_usd_saved": usd_saved,
@@ -154,7 +152,7 @@ def import_brain_pack(memory_store: Any, db_path: Path, pack: dict[str, Any]) ->
             t,
             str(item.get("root_cause") or ""),
             str(item.get("fix") or ""),
-            status="candidate",  # Safety: imported packs land as candidate for owner/غربال review!
+            status="candidate",
             plain_summary=str(item.get("plain_summary") or ""),
             tags=str(item.get("tags") or ""),
         )

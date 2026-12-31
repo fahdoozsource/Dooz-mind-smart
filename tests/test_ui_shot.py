@@ -58,9 +58,6 @@ class TestUiShot(unittest.TestCase):
 
 class TestUiShotRecord30(unittest.TestCase):
     def test_overflow_js_excludes_intentional_offcanvas(self) -> None:
-        # Record 30 root cause of the red main run: closed fixed drawers are
-        # transformed fully off-screen on purpose; their children must not
-        # count as overflow offenders.
         ui_shot = _load_ui_shot()
         self.assertIn("isOffscreenFixed", ui_shot.OVERFLOW_JS)
         self.assertIn("visibility", ui_shot.OVERFLOW_JS)

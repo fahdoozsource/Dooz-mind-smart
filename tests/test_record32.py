@@ -24,7 +24,7 @@ class TestZabitAgent(unittest.TestCase):
         officer = [a for a in agents.AGENT_ROSTER if a.get("id") == "officer"]
         self.assertEqual(len(officer), 1)
         self.assertEqual(officer[0].get("name"), "الظابط")
-        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)
 
     def test_rules_request_routes_to_zabit(self) -> None:
         plan = agents.assign_agents("راجع القواعد وشوف مين خالف القاعدة")
@@ -130,8 +130,6 @@ class TestFiveTools(unittest.TestCase):
         return reg
 
     def setUp(self) -> None:
-        # NOTE: the "data" folder is sandbox-sensitive by design, so the
-        # sample lives in a throwaway root folder instead.
         self.dir = Path(__file__).resolve().parents[1] / "_r32tmp"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.sample = self.dir / "_r32_sample.txt"
@@ -158,7 +156,6 @@ class TestFiveTools(unittest.TestCase):
         res = reg.execute("file_edit", {"path": self.rel, "find": "world", "replace": "ZIMIL"}, ctx)
         self.assertTrue(res.get("ok"), res)
         self.assertIn("ZIMIL", self.sample.read_text(encoding="utf-8"))
-        # duplicate occurrence requires replace_all
         res2 = reg.execute("file_edit", {"path": self.rel, "find": "hello", "replace": "x"}, ctx)
         self.assertFalse(res2.get("ok"))
 
@@ -229,7 +226,7 @@ class TestRulesAudienceAndStrictSeed(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_seed_once_and_for_everyone(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 62)
         self.assertEqual(self.rules.ensure_defaults(), 0)
         seeded = [r for r in self.rules.list_rules() if "التوثيق الفوري" in (r.get("title") or "")]
         self.assertEqual(len(seeded), 1)
@@ -239,11 +236,11 @@ class TestRulesAudienceAndStrictSeed(unittest.TestCase):
         self.rules.ensure_defaults()
         self.rules.create("قاعدة المالك وحده: كلّمه بصيغة الجمع في غرفتي", audience="owner")
         users_block = self.rules.active_prompt_block(audience="all")
-        self.assertIn("يتحفظ فوراً في ذاكرة زميل", users_block)
+        self.assertIn("تتحفظ فورًا في ذاكرة زميل", users_block)
         self.assertNotIn("بصيغة الجمع في غرفتي", users_block)
         owner_block = self.rules.active_prompt_block(audience="owner")
         self.assertIn("بصيغة الجمع في غرفتي", owner_block)
-        self.assertIn("يتحفظ فوراً في ذاكرة زميل", owner_block)
+        self.assertIn("تتحفظ فورًا في ذاكرة زميل", owner_block)
 
     def test_audience_default_owner_and_update(self) -> None:
         r = self.rules.create("الردود قصيرة وواضحة دايماً")

@@ -134,7 +134,6 @@ def run_pipeline(
                           + "\n".join(f"• {q['q_ar']}" for q in intake["questions"])),
         }
 
-    # Sandbox phase: the agent is visibly inside the test-box.
     placed = False
     try:
         from zimil.ops import company as _company
@@ -181,7 +180,6 @@ def run_pipeline(
     record["fixes_ar"] = fixes
     _append(record)
 
-    # Back to desk, watched live the whole way.
     try:
         from zimil.ops import company as _company2
 

@@ -20,29 +20,19 @@ from zimil.core import config
 _AUTH_LOCK = threading.RLock()
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
 _PBKDF2_ROUNDS = 200_000
-SESSION_TTL_SECONDS = 30 * 86400  # 30 days
-OWNER_SESSION_TTL_SECONDS = 6 * 3600  # record 25: owner power sessions are short-lived
-# Record 17 (the owner): a registered USER account inactive for a full year is wiped
-# (account + chats + profile) — reinstalling later starts completely fresh.
+SESSION_TTL_SECONDS = 30 * 86400
+OWNER_SESSION_TTL_SECONDS = 6 * 3600
 USER_INACTIVITY_TTL_SECONDS = 365 * 86400
-# Record 18 (the owner): self-service email accounts — a user registers himself
-# with email + password, proves ownership with a 6-digit email code, and can
-# reset a forgotten password by the same channel. Codes are hashed, live
-# 10 minutes, allow 3 tries, and resend at most once a minute.
 EMAIL_CODE_TTL_SECONDS = 600
 EMAIL_CODE_MAX_ATTEMPTS = 3
 EMAIL_CODE_COOLDOWN_SECONDS = 60
-# Batch 4 (record 22 + the owner's spelling confirmation 26-12-2026): per-account
-# assistant display name. Default «زميل»; the account owner may pick «ZiMiL»
-# once (stored in auth_users.assistant_name, NULL until chosen).
-ASSISTANT_NAMES = ("ZiMiL", "ZiMiLK DoOoZ")  # the owner: base name ZiMiL; second choice ZiMiLK DoOoZ
+ASSISTANT_NAMES = ("ZiMiL", "ZiMiLK DoOoZ")
 GUEST_SCOPES = ("chat", "voice", "memory", "tools", "pages")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SESSION_COOKIE_NAME = "dooz_session"
 
-# --- Temporary login lockout (brute-force protection, in-memory, auto-cleaning) ---
 LOGIN_LOCKOUT_MAX_FAILURES = 5
-LOGIN_LOCKOUT_WINDOW_SECONDS = 300.0  # 5 minutes
+LOGIN_LOCKOUT_WINDOW_SECONDS = 300.0
 _login_failures: dict[str, list[float]] = {}
 _login_failures_lock = threading.Lock()
 
@@ -168,8 +158,6 @@ class AuthStore:
                     """
                 )
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_sessions_exp ON auth_sessions(expires_at)")
-                # Record 17 migrations: per-user email (restore identity across
-                # devices) + last activity (1-year inactivity purge). Additive only.
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(auth_users)").fetchall()}
                 if "email" not in cols:
                     conn.execute("ALTER TABLE auth_users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
@@ -180,8 +168,6 @@ class AuthStore:
                     conn.execute("ALTER TABLE auth_users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
                     conn.execute("UPDATE auth_users SET email_verified = 1 WHERE email != ''")
                 if "assistant_name" not in cols:
-                    # Batch 4: per-account assistant display name (NULL = not
-                    # chosen yet; «زميل» is shown until the one-time choice).
                     conn.execute("ALTER TABLE auth_users ADD COLUMN assistant_name TEXT")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_users_email ON auth_users(email)")
                 conn.execute(
@@ -197,9 +183,6 @@ class AuthStore:
                     )
                     """
                 )
-                # Persistent brute-force state (record 24): login lockouts and
-                # biometric cooldowns survive server restarts — in-memory
-                # counters reset on every restart, which attackers could force.
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS auth_login_failures (
@@ -335,7 +318,6 @@ class AuthStore:
                     "UPDATE auth_users SET username = ?, display_name = ?, password_hash = ? WHERE id = ?",
                     (uname, disp, pw_hash, owner_id),
                 )
-                # Revoke old sessions after credential change (caller issues a fresh session).
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
                 conn.commit()
                 return {
@@ -366,13 +348,9 @@ class AuthStore:
                 ).fetchone()
                 if not row or not verify_password(password, row["password_hash"]):
                     return None
-                # Record 31: an email account stays locked until its inbox
-                # code is verified — no silent unconfirmed logins, ever.
                 if row["role"] == "user" and (row["email"] or "") and not row["email_verified"]:
                     raise ValueError("EMAIL_UNVERIFIED")
                 now = time.time()
-                # One-year inactivity: the account (and, via the startup sweep,
-                # its chats/profile) is wiped — reinstalling starts fresh.
                 if (
                     row["role"] == "user"
                     and float(row["last_seen_at"] or 0) > 0
@@ -402,7 +380,6 @@ class AuthStore:
         }
         return token, user
 
-    # ── Record 18: self-service email accounts (register / verify / reset) ──
     def create_self_user(self, email: str, password: str) -> dict[str, Any]:
         """Register a regular account from the email itself (the owner: «المستخدم
         نفسه يكتب إيميله» — the owner does not create accounts one by one).
@@ -475,16 +452,13 @@ class AuthStore:
                 if current == final:
                     raise ValueError("«ZiMiLK DoOoZ» اسم نهائي لهذا الحساب — ما يتغيرش أبداً.")
                 if current == base and chosen == base:
-                    return base  # re-picking the base name is a harmless no-op
+                    return base
                 if current == base and chosen != final:
                     raise ValueError("اسم المساعد اتحدد من قبل لهذا الحساب.")
                 conn.execute("UPDATE auth_users SET assistant_name = ? WHERE id = ?", (chosen, uid))
                 conn.commit()
         return chosen
 
-    # --- Persistent login lockout + biometric cooldown (record 24) ---
-    # Same semantics as the module-level in-memory helpers, but stored in
-    # SQLite so a server restart cannot reset an attacker's counters.
 
     def _lockout_stamps(self, conn: Any, key: str, now: float) -> list[float]:
         row = conn.execute(
@@ -653,7 +627,7 @@ class AuthStore:
         """Password reset proven by the emailed code (also marks the email
         verified — receiving the code proves ownership of the inbox)."""
         addr = (email or "").strip().lower()
-        pw_hash = hash_password(new_password)  # validates length BEFORE consuming the code
+        pw_hash = hash_password(new_password)
         if not self.verify_email_code(addr, code, "reset"):
             return False
         with _AUTH_LOCK:
@@ -700,7 +674,6 @@ class AuthStore:
                     conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (th,))
                     conn.commit()
                     return None
-                # Throttled activity touch (feeds the 1-year inactivity purge).
                 if float(row["last_seen_at"] or 0) < now - 3600:
                     conn.execute("UPDATE auth_users SET last_seen_at = ? WHERE id = ?", (now, row["id"]))
                     conn.commit()
@@ -764,7 +737,6 @@ class AuthStore:
                 conn.commit()
         return purged
 
-    # ---- Guest / phone-restriction mode (the owner record 17) ----
     def get_guest_mode(self) -> dict[str, Any]:
         raw = self._binding_get("guest_mode").strip()
         if not raw:
@@ -804,7 +776,6 @@ class AuthStore:
         self._binding_set("guest_mode", _json.dumps(payload, ensure_ascii=False))
         return payload
 
-    # ---- Owner device binding + recognition phrase (owner account on every device) ----
     def _binding_get(self, k: str) -> str:
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:

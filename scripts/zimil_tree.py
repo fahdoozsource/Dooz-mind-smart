@@ -6,16 +6,15 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-# ANSI colors optimized for dark Termux background
 RESET = "\033[0m"
 BOLD = "\033[1m"
-C_CYAN = "\033[1;36m"      # Core AI / Brain
-C_BLUE = "\033[1;34m"      # Web & UI
-C_GREEN = "\033[1;32m"     # Scripts & Automation
-C_YELLOW = "\033[1;33m"    # Security / Config / Env
-C_MAGENTA = "\033[1;35m"   # Cloudflare / Edge / Voice
-C_RED = "\033[1;31m"       # Tests & QA
-C_GRAY = "\033[0;37m"      # Docs & Misc
+C_CYAN = "\033[1;36m"
+C_BLUE = "\033[1;34m"
+C_GREEN = "\033[1;32m"
+C_YELLOW = "\033[1;33m"
+C_MAGENTA = "\033[1;35m"
+C_RED = "\033[1;31m"
+C_GRAY = "\033[0;37m"
 C_DIM = "\033[2;37m"
 
 GROUPS: list[tuple[str, str, list[str]]] = [

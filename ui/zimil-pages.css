@@ -1,6 +1,3 @@
-/* ZiMiL shared page theme (record 27) — loaded by the standalone pages only.
-   Intentionally minimal: colors, type, panels, buttons, fields. No height or
-   overflow rules, so every page keeps its own scrolling and layout. */
 :root {
   --bg: #08131d; --panel: #0d1d2b; --panel-2: #12273a; --surface: #17324a;
   --border: #214866; --text: #f1f5f9; --muted: #94a3b8;

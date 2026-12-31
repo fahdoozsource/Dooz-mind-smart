@@ -45,9 +45,6 @@ CHROME_CANDIDATES = (
     "chrome",
 )
 
-# Runs in the page: report viewport vs scroll width and any element whose
-# rendered box sticks out of the viewport horizontally. Elements inside a
-# deliberate horizontal scroll container are ignored (they can scroll).
 OVERFLOW_JS = """() => {
   const vw = window.innerWidth;
   const inScroller = (el) => {
@@ -155,7 +152,7 @@ def start_local_server() -> tuple[object, str, Path]:
     """Boot a throwaway ZiMiL server; returns (server, base_url, tempdir)."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from web_app import create_server  # local import: heavy module
+    from web_app import create_server
 
     tmp = Path(tempfile.mkdtemp(prefix="zimil-shot-"))
     server, _state = create_server(host="127.0.0.1", port=0, data_dir=tmp, load_env=False)
@@ -357,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
             results = capture_playwright(base_url, widths, out)
         else:
             results = capture_binary(chrome or "", base_url, widths, out)
-    except Exception as exc:  # server boot / browser launch problems
+    except Exception as exc:
         print(f"[UI-SHOT] FAIL: {exc}", file=sys.stderr)
         return 2
     finally:

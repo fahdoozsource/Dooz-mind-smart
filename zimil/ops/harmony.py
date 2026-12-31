@@ -28,7 +28,7 @@ from zimil.core.config import DATA_DIR
 _STATE_FILE = DATA_DIR / "harmony_state.json"
 _LOCK = threading.Lock()
 
-REVIEWERS = ("captain", "officer")  # القبطان يراجع، الظابط يراقب القواعد
+REVIEWERS = ("captain", "officer")
 
 
 def _read() -> dict[str, Any]:
@@ -49,11 +49,9 @@ def _write(data: dict[str, Any]) -> None:
         pass
 
 
-# Record 48 (owner): the captain had 39 agents under him — leadership is
-# now SPLIT between two captains who confirm with each other in harmony.
-CAPTAINS = ["captain", "maestro"]  # القبطان الأساسي + المايسترو (القبطان التاني)
+CAPTAINS = ["captain", "maestro"]
 ZONES_AR = ["المجموعة أ", "المجموعة ب", "المجموعة ج", "المجموعة د"]
-ZONE_OFFICES = 6  # offices per zone block (each office = primary+assistant)
+ZONE_OFFICES = 6
 
 
 def zone_for_index(idx: int) -> str:
@@ -174,8 +172,6 @@ def assign_plan(task_text: str, *, primary_id: str | None = None) -> dict[str, A
     primary_id = str(primary_id or "").strip().lower() or _primary_for_task(task_text)
     pair = next((p for p in pairs() if p["primary_id"] == primary_id), None)
     key = suggest_key_slot(primary_id)
-    # Record 48: the ZONE captain leads (captain for أ+ب / maestro for ج+د);
-    # maestro moves always confirm back with the main captain.
     _zone_captain = (pair or {}).get("captain_id") or "captain"
     _zone_name = "المايسترو" if _zone_captain == "maestro" else "القبطان"
     steps = [
@@ -239,7 +235,7 @@ def record_fix(reviewer_id: str, agent_id: str, *, note_ar: str = "",
     return result
 
 
-OVERLOAD_ACTIVE = 3  # more than 3 simultaneous tasks = overloaded (owner)
+OVERLOAD_ACTIVE = 3
 
 
 def load_report() -> dict[str, Any]:

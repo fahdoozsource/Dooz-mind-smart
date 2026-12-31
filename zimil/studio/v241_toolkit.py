@@ -46,7 +46,6 @@ def _ensure_tables(db_path: Path) -> None:
             )
 
 
-# ── 1) Daily 30-Second Brief ─────────────────────────────────────────────────
 
 def build_daily_brief(db_path: Path, owner_id: str) -> dict[str, Any]:
     _ensure_tables(db_path)
@@ -92,7 +91,6 @@ def build_daily_brief(db_path: Path, owner_id: str) -> dict[str, Any]:
     }
 
 
-# ── 2) Local Receipt / Contract / Image OCR (tesseract) ──────────────────────
 
 def _analyze_ocr_text(text: str) -> dict[str, Any]:
     amounts = re.findall(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|EGP|USD|\$|ريال|€)?", text)
@@ -142,7 +140,6 @@ def run_local_ocr(image_b64: str, lang: str = "ara+eng") -> dict[str, Any]:
             timeout=25,
             check=False,
         )
-        # Fallback to eng-only if ara traineddata isn't installed
         if proc.returncode != 0 and safe_lang != "eng":
             proc = subprocess.run(
                 [tess, str(tmp_path), "stdout", "-l", "eng"],
@@ -165,7 +162,6 @@ def run_local_ocr(image_b64: str, lang: str = "ara+eng") -> dict[str, Any]:
         tmp_path.unlink(missing_ok=True)
 
 
-# ── 3) ATS CV-vs-Job Fit Checker ─────────────────────────────────────────────
 
 def _extract_keywords(text: str) -> list[str]:
     t = str(text or "").lower()
@@ -213,7 +209,6 @@ def check_ats_fit(job_text: str, cv_text: str) -> dict[str, Any]:
     }
 
 
-# ── 4) Quick Tags & Favorites Offline Archive ────────────────────────────────
 
 def add_favorite(db_path: Path, owner_id: str, title: str, content: str, tag: str = "مرجع", source: str = "manual") -> dict[str, Any]:
     _ensure_tables(db_path)

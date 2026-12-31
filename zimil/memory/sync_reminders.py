@@ -150,7 +150,6 @@ def update_reminder(
         status = str(updates.get("status", row["status"])).strip().lower()
         if status not in _VALID_STATUS:
             status = row["status"]
-        # Reset alert stages whenever due date changes so all channels re-alert cleanly on the new date!
         notified = "" if (due_date != row["due_date"] or status == "open") else row["notified_stages"]
         ver = _next_version(con, user_id)
         con.execute(

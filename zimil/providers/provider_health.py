@@ -110,7 +110,6 @@ def get_provider_health_report(db_path: Path) -> dict[str, Any]:
             health = "healthy"
         items.append({"provider": name, "configured": configured, "health": health, "note": note, **st})
 
-    # Telegram link metadata (never returns raw token!)
     tg_link = ""
     link_file = db_path.parent.parent / "data" / "telegram_link.txt"
     if not link_file.is_file():

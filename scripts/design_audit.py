@@ -94,8 +94,6 @@ def audit_ui(root: Path) -> list[str]:
     if not app_js:
         issues.append("ui/app.js is missing or unreadable")
 
-    # 1) Every literal fetch/apiFetch absolute path must be covered by the
-    #    native fetch-rewriter (or be a generic '/' prefix with '//' guard).
     prefixes = STARTSWITH_RE.findall(app_js[:6000])
     generic = "/" in prefixes
     covered_prefixes = [p for p in prefixes if p not in ("/", "//")]
@@ -111,16 +109,12 @@ def audit_ui(root: Path) -> list[str]:
                 "does not prefix it with the server address (bundled UI would hit localhost)"
             )
 
-    # 2) If the offline banner can be shown, a periodic health re-check must
-    #    exist so it clears itself when the server comes back.
     if "zimilShowOfflineBanner(true)" in app_js and not HEALTH_INTERVAL_RE.search(app_js):
         issues.append(
             "offline banner can be shown but no periodic loadHealth() re-check exists; "
             "the banner would stick after the server returns"
         )
 
-    # 3) Phone layout markers: composer row must wrap; avatar journey must sit
-    #    in one horizontal row under a column-stacked companion.
     css = _read(ui / "app.css")
     if not css:
         issues.append("ui/app.css is missing or unreadable")
@@ -144,7 +138,6 @@ def audit_ui(root: Path) -> list[str]:
                 "the 5 steps wrap into a tall vertical list"
             )
 
-    # 4) Adaptive icon safe-zone wiring must stay in the generator.
     gen = _read(root / "scripts" / "generate_android_icons.py")
     for marker in ("CONTENT_BOX", "FOREGROUND_FIT", "mipmap-anydpi-v26"):
         if marker not in gen:
@@ -153,8 +146,6 @@ def audit_ui(root: Path) -> list[str]:
                 "emblem/name may be cropped by adaptive-icon masks again"
             )
 
-    # 5) Screenshot harness must exist (record 29): visuals are verified with
-    #    ui_shot.py at phone widths, not by impression.
     shot = _read(root / "scripts" / "ui_shot.py")
     if not shot:
         issues.append("scripts/ui_shot.py is missing; UI changes cannot be screenshot-verified at phone widths")
@@ -163,8 +154,6 @@ def audit_ui(root: Path) -> list[str]:
             if marker not in shot:
                 issues.append(f"scripts/ui_shot.py is missing {marker!r}; the phone-width overflow check weakened")
 
-    # 6) Design tokens single source: core tokens defined once in app.css and
-    #    mirrored identically in zimil-pages.css for the shared names.
     if css:
         core_tokens = ("--bg", "--panel", "--panel-2", "--surface", "--border", "--text", "--muted", "--accent")
         dark_vars = _first_vars(css)
@@ -179,7 +168,6 @@ def audit_ui(root: Path) -> list[str]:
                     "(single source violated)"
                 )
 
-    # 7) Stage width guard: the companion stage must size to the viewport.
     if css:
         stage_bodies = [_norm(b) for b in _rule_bodies(css, "body.arena-clean #zimil-stage")]
         if stage_bodies and not any("94vw" in b or "100vw" in b for b in stage_bodies):
@@ -188,7 +176,6 @@ def audit_ui(root: Path) -> list[str]:
                 "it can overflow narrow phones again"
             )
 
-    # 8) WCAG contrast for the theme text pairs actually used (AA normal text).
     if css:
         pairs: list[tuple[str, str, str, str]] = []
         for label, vars_ in (("dark", _first_vars(css)), ("light", _block_vars(css, "body.z-light"))):
@@ -212,8 +199,6 @@ def audit_ui(root: Path) -> list[str]:
                     f"contrast too low for {label}: {fg} on {bg} = {ratio:.2f} (< 4.5 WCAG AA)"
                 )
 
-    # 9) The ui-shots workflow itself must stay wired (record 30 lesson: it
-    #    shipped untested and failed on main after the record-29 merge).
     workflow = _read(root / ".github" / "workflows" / "ui-shots.yml")
     if not workflow:
         issues.append(".github/workflows/ui-shots.yml is missing; screenshot verification would silently disappear")

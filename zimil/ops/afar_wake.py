@@ -40,22 +40,14 @@ _STATE: dict[str, Any] = {
     "last_events": [],
     "started_at": "",
 }
-_ENERGY_THRESHOLD = 0.012  # RMS: anything clearly audible
+_ENERGY_THRESHOLD = 0.012
 _CLIP_SECONDS = 3
 _KEEP_CLIPS = 20
 
-# Record 51/52 (owner): the far ear accepts ONLY the two secret phrases
-# at the START of the utterance — «بقولك يا زميل» (spacing variant
-# «بقول لك يا زميل») and «يا زميل» — exactly like the server filter in
-# zimil/voice/wake_intent.py. Every other wording (old variants deleted
-# entirely, code and all) is total silence; «يا زميلي» never wakes.
-_WAKE_PHRASES = ("بقولك يا زميل", "بقول لك يا زميل")  # Record 53: ONE call only
+_WAKE_PHRASES = ("بقولك يا زميل", "بقول لك يا زميل")
 
 
 def _norm(text: str) -> str:
-    # Deliberately minimal (tatweel + whitespace only): this normalized
-    # text becomes the collected command buffer, so letters of the
-    # owner's actual words must survive untouched (قهوة stays قهوة).
     return " ".join(str(text or "").replace("ـ", "").split()).strip().lower()
 
 
@@ -80,13 +72,6 @@ def match_wake(text: str) -> bool:
     return any(_wake_at_start(t, p) for p in _WAKE_PHRASES)
 
 
-# Record 44 (owner strict flow): the wake call is a CONVERSATION opener.
-# «بقولك يا زميل» alone → ZiMiL listens and WAITS. If the owner then says
-# a command, he collects it until the owner falls silent, then answers.
-# If the owner says ONLY the wake call and stays silent, ZiMiL notices
-# the silence and answers like someone being called: «تحت أمرك يا دووز…»
-# in warm Egyptian dialect. This flow is for the owner AND all users
-# (audience=all, per the owner's standing question rule).
 WAKE_PHRASES_ORDERED = _WAKE_PHRASES
 OWNER_NAME_AR = "دووز"
 GREETING_AR = ("تحت أمرك يا دووز! اؤمرني، عايزني أعملك إيه؟ أنا جاهز على طول.. "
@@ -158,13 +143,12 @@ class WakeFlow:
             return [{"type": "woke"}]
         if self.state == "awaiting":
             if found and not found[1]:
-                self._wake_at = now  # wake repeated: keep waiting politely
+                self._wake_at = now
                 return [{"type": "woke"}]
             self.state = "collecting"
             self.buffer = found[1] if found else t
             self._last_speech_at = now
             return [{"type": "collecting", "buffer": self.buffer}]
-        # collecting
         self.buffer = f"{self.buffer} {t}".strip()
         self._last_speech_at = now
         return [{"type": "collecting", "buffer": self.buffer}]
@@ -292,10 +276,6 @@ def _speak(text: str) -> bool:
 def _reply_for(app_state: Any, heard: str, voice_verified: bool | None = None) -> str:
     """Generate the far-away reply through the normal router (owner ctx).
     Falls back to a kind local line when no model answers."""
-    # Record 49 (owner): commands heard from afar go through the SAME
-    # unified handler as everywhere else — rules Q&A/edits, company
-    # gathering («اجمعلي القبطان والمفتّش بقاعة الاجتماعات») — owner
-    # context, because the far ear only runs while the owner enables it.
     try:
         from zimil.web.unified_commands import handle_unified_command
 
@@ -387,10 +367,6 @@ def _flow_events(app_state: Any, events: list[dict[str, Any]], event: dict[str, 
             heard = str(ev.get("text") or "")
             if not heard:
                 continue
-            # Record 53 (owner, strict): verify THIS utterance's speaker
-            # from its own recorded clips — self-editing voice commands
-            # (rules/settings/…) only run for the verified owner voice
-            # after the full 120-minute voiceprint (unified gate).
             _verified53 = None
             try:
                 from zimil.voice.selfedit_gate import speaker_is_owner_from_clip
@@ -432,14 +408,12 @@ def _loop() -> None:
             energy = wav_energy(clip)
         except Exception:
             energy = 0.0
-        # Record 44: the WakeFlow lives in _STATE so silence between clips
-        # is observed too (wake-only → greeting; command → answer at silence).
         flow = _STATE.get("wake_flow")
         if flow is None:
             flow = WakeFlow()
             _STATE["wake_flow"] = flow
         if energy < _ENERGY_THRESHOLD:
-            clip.unlink(missing_ok=True)  # silence: nothing kept — but the flow notices it
+            clip.unlink(missing_ok=True)
             if app_state is not None and flow.state != "idle":
                 _uclips = list(_STATE.get("utterance_clips") or [])
                 _flow_events(app_state, flow.tick(time.time()),
@@ -457,7 +431,7 @@ def _loop() -> None:
             continue
         if transcript and (flow.state != "idle" or match_wake(transcript)):
             _uclips = _STATE.setdefault("utterance_clips", [])
-            _uclips.append(str(clip))  # Record 53: keep this utterance's audio for speaker verification
+            _uclips.append(str(clip))
             _flow_events(app_state, flow.feed(transcript, time.time()), event, list(_uclips))
             if flow.state == "idle":
                 _uclips.clear()

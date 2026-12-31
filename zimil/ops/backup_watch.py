@@ -182,8 +182,6 @@ def verify_and_report(
     everything is healthy. Repeat-identical incidents are deduped for
     24h so the owner is never spammed."""
     mem = memory if memory is not None else getattr(app_state, "memory", None)
-    # Record 44: revisit previously solved backup faults first (recurrence
-    # after a few tasks/edits must be caught, never forgotten).
     revisit_rep = _ledger_revisit(backups_dir)
     before = diagnose(backups_dir=backups_dir)
     fixes: list[dict[str, Any]] = []
@@ -199,9 +197,6 @@ def verify_and_report(
 
     notified = False
     if before["problems"]:
-        # Dedupe key = the problems that REMAIN after fixing (the ongoing
-        # incident), so a repeat check of the same unresolved issue within
-        # 24h stays silent instead of spamming.
         key = "|".join(sorted(p["code"] for p in after["problems"])) + f"|fixed={fixed_all}"
         now = time.time()
         if force_report or _STATE.get("key") != key or (now - float(_STATE.get("at") or 0)) >= _REPORT_MIN_INTERVAL_SECONDS:

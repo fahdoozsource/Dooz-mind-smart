@@ -15,7 +15,6 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-# (match keywords, where, why, steps, copy_paste_fix_cmd, importance_level, importance_score)
 _PATTERNS: list[tuple[tuple[str, ...], str, str, list[str], str, str, int]] = [
     (
         (
@@ -188,7 +187,6 @@ def log_termux_error(db_path: Path, command: str, raw_error: str) -> dict[str, A
         if conn is not None:
             conn.close()
 
-    # Best-effort self-learning record (never blocks error logging)
     if ex["matched"]:
         try:
             from zimil.memory.knowledge_autopilot import verify_and_store_finding

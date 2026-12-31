@@ -55,9 +55,9 @@ class TestBookBrain(unittest.TestCase):
 
         rep = research_books("قانون الجاذبية العام", "physics", fetchers=(_fake_wiki,))
         self.assertTrue(rep["ok"])
-        self.assertEqual(len(rep["consensus"]), 1)  # two independent sources agree
+        self.assertEqual(len(rep["consensus"]), 1)
         self.assertGreaterEqual(rep["consensus"][0]["support_count"], 2)
-        self.assertEqual(len(rep["review_queue"]), 1)  # single-source stays unconfirmed
+        self.assertEqual(len(rep["review_queue"]), 1)
         self.assertEqual(rep["review_queue"][0]["support_count"], 1)
 
     def test_save_verified_vs_candidate_and_coverage(self) -> None:
@@ -76,7 +76,7 @@ class TestBookBrain(unittest.TestCase):
             self.assertGreaterEqual(cov["total_verified"], 1)
             self.assertIn("الفيزياء", cov["covered_counts"])
             self.assertNotIn("الفيزياء", cov["missing_fields"])
-            self.assertIn("الدين (قرآن وحديث وفقه وسيرة)", cov["missing_fields"])  # not researched yet
+            self.assertIn("الدين (قرآن وحديث وفقه وسيرة)", cov["missing_fields"])
 
 
 class TestVoiceDigestAndWakeGate(unittest.TestCase):
@@ -150,7 +150,7 @@ class TestVoiceDigestAndWakeGate(unittest.TestCase):
                 status, data = post("/api/stt/offline", {"audio_b64": "", "ext": ".webm"})
                 self.assertEqual(status, 200)
                 self.assertTrue(data["ok"])
-                self.assertEqual(data["how"], "none")  # no model in sandbox: honest, no fake text
+                self.assertEqual(data["how"], "none")
                 self.assertIn("available", data["status"])
             finally:
                 server.shutdown()
@@ -183,7 +183,7 @@ class TestHunterDrafts(unittest.TestCase):
             self.assertTrue(res["ok"])
             self.assertFalse(res["sent"])
             self.assertTrue(res["saved_as_candidate"])
-            self.assertIn("لا شكراً", res["draft"])  # opt-out always present
+            self.assertIn("لا شكراً", res["draft"])
 
     def test_bulk_and_vague_refused(self) -> None:
         from zimil.ops.hunter import draft_outreach
@@ -207,9 +207,9 @@ class TestCommands32h(unittest.TestCase):
                 period_start=0, period_end=1, stats={},
             )
             own_digest = handle_unified_command("/digest", db_path=db, channel="telegram", user_id="1", is_owner=True)
-            self.assertIn("ملخص جسم التقرير", own_digest["reply"])  # project digest, not shadowed
+            self.assertIn("ملخص جسم التقرير", own_digest["reply"])
             weekly = handle_unified_command("/weekly", db_path=db, channel="telegram", user_id="1", is_owner=True)
-            self.assertIn("ملخّص أسبوعك", weekly["reply"])  # pre-existing weekly digest reachable again
+            self.assertIn("ملخّص أسبوعك", weekly["reply"])
             books_owner = handle_unified_command("/books", db_path=db, channel="telegram", user_id="1", is_owner=True)
             self.assertIn("24 مجالاً", books_owner["reply"])
             books_stranger = handle_unified_command("/books", db_path=db, channel="telegram", user_id="2", is_owner=False)
@@ -220,7 +220,7 @@ class TestCommands32h(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 62)
             seeded = rules.list_rules()
             books = [r for r in seeded if "عقل الكتب" in (r.get("title") or "")]
             self.assertEqual(len(books), 1)
@@ -237,7 +237,7 @@ class TestRegistryTools32h(unittest.TestCase):
         names = {t["name"] for t in build_default_registry().list_tools()}
         for tool in ("research_books", "knowledge_coverage", "offline_stt_status", "hunter_draft"):
             self.assertIn(tool, names)
-        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
+        self.assertEqual(len(names), 62)
 
 
 if __name__ == "__main__":

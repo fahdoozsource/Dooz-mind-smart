@@ -41,8 +41,8 @@ class TestVersionPrecision44(unittest.TestCase):
         self.assertTrue(b.valid_version("2.8.1"))
         self.assertTrue(b.valid_version("10.0.0"))
         self.assertTrue(b.valid_version("100.9.9"))
-        self.assertFalse(b.valid_version("2.7.10"))   # last part two digits
-        self.assertFalse(b.valid_version("2.10.3"))   # middle part two digits
+        self.assertFalse(b.valid_version("2.7.10"))
+        self.assertFalse(b.valid_version("2.10.3"))
         self.assertFalse(b.valid_version("2.8"))
 
     def test_carry_into_multi_digit_first(self):
@@ -54,7 +54,7 @@ class TestVersionPrecision44(unittest.TestCase):
     def test_current_is_281(self):
         from zimil.core.config import APP_VERSION
 
-        self.assertEqual(APP_VERSION, "2.8.4")
+        self.assertEqual(APP_VERSION, "2.8.5")
 
     def test_cli_still_refuses_2710(self):
         proc = subprocess.run(
@@ -148,7 +148,6 @@ class TestSolvedLedger44(unittest.TestCase):
             again = ledger.revisit({"backup": lambda: []})
             self.assertTrue(again["ok"])
             self.assertEqual(ledger.get("backup:no_drive_upload")["status"], "solved")
-            # also findable by name in the index (instant lookup)
             self.assertIsNotNone(NameIndex(root / "idx.json").find("backup:no_drive_upload"))
 
 
@@ -210,11 +209,11 @@ class TestCompany44(unittest.TestCase):
 
     def test_twenty_employees_honest_start(self):
         snap = self.company.snapshot()
-        self.assertEqual(snap["total"], 25)  # 53  # Record 49: +krombo/designauditor
-        self.assertEqual(len({e["desk"] for e in snap["employees"]}), 25)  # 53  # 49
+        self.assertEqual(snap["total"], 25)
+        self.assertEqual(len({e["desk"] for e in snap["employees"]}), 25)
         for e in snap["employees"]:
             self.assertIn("مهام", e["target_ar"])
-            self.assertIsNone(e["score"])  # never invented
+            self.assertIsNone(e["score"])
             self.assertEqual(e["level"], "لسه بيتقيّم")
             self.assertEqual(e["status_ar"], "قاعد على مكتبه جاهز لأي مهمة")
 
@@ -224,7 +223,7 @@ class TestCompany44(unittest.TestCase):
         emp = next(e for e in self.company.snapshot()["employees"] if e["id"] == "engineer")
         self.assertEqual(emp["successes"], 3)
         self.assertIsNotNone(emp["score"])
-        self.assertTrue(emp["promotions"])  # crossed a level honestly
+        self.assertTrue(emp["promotions"])
         res = self.company.record_result("engineer", success=False, task_title="مهمة صعبة")
         self.assertTrue(res["ok"])
         emp = next(e for e in self.company.snapshot()["employees"] if e["id"] == "engineer")
@@ -249,8 +248,8 @@ class TestWakeFlow44(unittest.TestCase):
         flow = WakeFlow(wake_timeout=4.0, silence_end=1.5)
         events = flow.feed("بقولك يا زميل", now=100.0)
         self.assertEqual(events[0]["type"], "woke")
-        self.assertEqual(flow.tick(102.0), [])  # still waiting politely
-        events = flow.tick(104.5)  # silence after wake-only → greeting
+        self.assertEqual(flow.tick(102.0), [])
+        events = flow.tick(104.5)
         self.assertEqual(events[0]["type"], "greeting_needed")
         self.assertIn("دووز", events[0]["text"])
         self.assertIn("تحت أمرك", events[0]["text"])
@@ -262,8 +261,8 @@ class TestWakeFlow44(unittest.TestCase):
         flow = WakeFlow(wake_timeout=4.0, silence_end=1.5)
         events = flow.feed("بقول لك يا زميل خش شوف لي الأخبار", now=100.0)
         self.assertEqual(events[0]["type"], "collecting")
-        self.assertEqual(flow.tick(101.0), [])  # not silent yet
-        events = flow.tick(102.0)  # owner finished speaking
+        self.assertEqual(flow.tick(101.0), [])
+        events = flow.tick(102.0)
         self.assertEqual(events[0]["type"], "command_ready")
         self.assertIn("شوف لي الأخبار", events[0]["text"])
 
@@ -350,14 +349,11 @@ class TestReplyStyles44(unittest.TestCase):
         self.assertEqual(list(STYLES), ["default", "candid", "professional", "friendly", "efficient"])
         labels = {v["label_ar"] for v in STYLES.values()}
         self.assertEqual(len(labels), 5)
-        self.assertIn("صريح من غير مجاملة", labels)  # Record 45 self-explanatory names
-        # each style thinks differently (distinct directives)
+        self.assertIn("صريح من غير مجاملة", labels)
         directives = {v["directive_ar"] for v in STYLES.values()}
         self.assertEqual(len(directives), 5)
 
     def test_default_injects_nothing_chosen_injects(self):
-        # Record 45: the default is now the ADAPTIVE personality — it always
-        # injects (built from the person's learned profile when given).
         from zimil.ops.reply_styles import ReplyPrefs
 
         with tempfile.TemporaryDirectory() as td:
@@ -554,7 +550,6 @@ class TestBackupLedgerIntegration44(unittest.TestCase):
             entry = ledger.get("backup:no_drive_upload")
             self.assertIsNotNone(entry)
             self.assertEqual(entry["status"], "solved")
-            # fault comes back later → revisit flags the recurrence by name
             with mock.patch.object(solved_ledger, "_DEFAULT", ledger), \
                     mock.patch.object(backup_watch, "drive_health_status", return_value=due_health), \
                     mock.patch.object(backup_watch, "drive_upload_backup",
@@ -586,8 +581,6 @@ class TestCompanyUiAndEndpoints44(unittest.TestCase):
             self.assertIn(needle, css, needle)
 
     def test_web_app_endpoints_exist(self):
-        # Record 46 file-split: company routes moved (connected part) to
-        # zimil/web/company_routes.py — check both homes together.
         src = ((ROOT / "web_app.py").read_text(encoding="utf-8")
                + (ROOT / "zimil/web/company_routes.py").read_text(encoding="utf-8"))
         for needle in ('"/api/company/status"', '"/api/connections/status"',

@@ -73,7 +73,6 @@ def save_turn(db_path: Path, chat_id: str, role: str, content: str, *, keep_last
             "INSERT INTO chat_turns(chat_id, role, content) VALUES(?,?,?)",
             (cid, "assistant" if role == "assistant" else "user", str(content)[:1200]),
         )
-        # Keep only the latest N rows per chat_id so SQLite stays tiny
         conn.execute(
             "DELETE FROM chat_turns WHERE chat_id = ? AND id NOT IN ("
             "SELECT id FROM chat_turns WHERE chat_id = ? ORDER BY id DESC LIMIT ?)",
