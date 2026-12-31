@@ -381,6 +381,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz key          Quick safe .env key manager (set/gen/list/check - hidden input)
   dooz owner password  Reset owner login password locally (hidden input; old sessions revoked)
   dooz owner mode      Reset owner phrase/face/voice/device binding, keep account and password
+  dooz owner phrase    Set/change owner recognition phrase locally (hidden input)
   dooz owner reset     Reset owner password + mode, keep owner account and all user data
   dooz mcp          Run Zimil stdio MCP server (for VS Code / Cursor)
   dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
