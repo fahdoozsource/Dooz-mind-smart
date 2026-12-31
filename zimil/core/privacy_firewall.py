@@ -50,8 +50,8 @@ _HARD_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         "env_assignment",
         re.compile(r"(?m)^[ \t]*[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASS|CREDENTIAL|AUTH)[A-Z0-9_]*\s*[:=]\s*\S{4,}"),
     ),
-    ("personal_path", re.compile(r"/(?:home|Users)/[^/\s]+/")),
-    ("windows_personal_path", re.compile(r"[A-Za-z]:\\Users\\[A-Za-z0-9_.-]+[\\/]")),
+    ("personal_path", re.compile(r"/(?:home|Users)/[^/\s]+(?:/[^\s\"'<>]*)?")),
+    ("windows_personal_path", re.compile(r"[A-Za-z]:\\Users\\[A-Za-z0-9_.-]+(?:\\[^\s\"'<>]*)?")),
     ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
 ]
 
