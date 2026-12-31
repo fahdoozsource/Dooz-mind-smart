@@ -261,6 +261,44 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                 )
                 if setup["status"] != 200:
                     raise RuntimeError(f"isolated owner setup failed: HTTP {setup['status']}")
+
+                # Confirm the browser actually retained the HttpOnly session cookie.
+                # If setup succeeded but the cookie was not attached to this page
+                # context, perform a normal same-origin login before testing /hq.
+                auth_status = page.evaluate(
+                    """async () => {
+                        const r = await fetch("/api/auth/status", {headers: {"Accept":"application/json"}});
+                        return {status:r.status, body:await r.json()};
+                    }"""
+                )
+                if not (auth_status.get("status") == 200 and auth_status.get("body", {}).get("is_owner")):
+                    login = page.evaluate(
+                        """async () => {
+                            const r = await fetch("/api/auth/login", {
+                                method:"POST",
+                                headers:{"Content-Type":"application/json","Accept":"application/json"},
+                                body:JSON.stringify({username:"ui-shot-owner",password:"UiShot-owner-2026!"})
+                            });
+                            return {status:r.status, body:await r.json()};
+                        }"""
+                    )
+                    if login.get("status") != 200:
+                        raise RuntimeError(
+                            "isolated owner login failed after setup: "
+                            f"HTTP {login.get('status')} {login.get('body')}"
+                        )
+                    auth_status = page.evaluate(
+                        """async () => {
+                            const r = await fetch("/api/auth/status", {headers: {"Accept":"application/json"}});
+                            return {status:r.status, body:await r.json()};
+                        }"""
+                    )
+                if not (auth_status.get("status") == 200 and auth_status.get("body", {}).get("is_owner")):
+                    raise RuntimeError(
+                        "isolated owner session was not established: "
+                        f"HTTP {auth_status.get('status')} {auth_status.get('body')}"
+                    )
+
                 for w in widths:
                     page.set_viewport_size({"width": w, "height": 844})
                     hq_console_errors: list[str] = []
