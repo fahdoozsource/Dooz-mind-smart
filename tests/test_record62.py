@@ -94,6 +94,13 @@ class TestRecord62SmartNightlyBackup(unittest.TestCase):
     def test_drive_script_flag(self):
         self.assertIn("--if-changed", _read("scripts/drive_backup.py"))
 
+    def test_memory_backup_refuses_plaintext_rclone_remote(self):
+        script = _read("scripts/daily_backup_rclone.sh")
+        self.assertIn("umask 077", script)
+        self.assertIn('REMOTE_TYPE="$(rclone config get', script)
+        self.assertIn('if [ "$REMOTE_TYPE" = "crypt" ]', script)
+        self.assertIn("Refusing plaintext remote backup", script)
+
     def test_legacy_unencrypted_full_project_backup_cannot_be_reenabled(self):
         import importlib.util
 
