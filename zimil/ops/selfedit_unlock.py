@@ -25,7 +25,7 @@ import os
 import secrets
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from zimil.core.config import DATA_DIR
 
