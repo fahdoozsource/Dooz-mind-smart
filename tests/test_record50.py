@@ -65,7 +65,7 @@ class TestOrthographyAndBridges50(unittest.TestCase):
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
             store.ensure_defaults()
             rules = store.list_rules()
-            self.assertEqual(len(rules), 54)  # 55  # 54  # 52: +ask-first seed
+            self.assertEqual(len(rules), 57)  # 56  # 55  # 54  # 52: +ask-first seed
             seed = [r for r in rules if "الألف المقصورة" in str(r.get("title") or "")]
             self.assertEqual(len(seed), 1)
             self.assertIn("المعنى مش على الرسم", seed[0]["body"] + seed[0]["title"])

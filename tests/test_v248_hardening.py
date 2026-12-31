@@ -476,9 +476,9 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
         self.assertIn("البث أولًا بأول", d)
         self.assertIn("المراجعة الخُماسية", d)
         self.assertIn("زميل يتعلّم ويحفظ ذاكرته الخاصة", d)
-        w = Path("DOOZ_WORKFLOW.md").read_text(encoding="utf-8")
-        self.assertIn("ملف المالك —", w)
-        self.assertIn("بلا «تم» قبل تحقق", w)
+        # Record 56: the workflow charter moved to the owner's Drive;
+        # the system directive (still in-repo config) keeps the markers:
+        self.assertFalse(Path("DOOZ_WORKFLOW.md").exists())
 
 
 if __name__ == "__main__":

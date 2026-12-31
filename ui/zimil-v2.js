@@ -2999,6 +2999,33 @@
         } catch (e) { out.textContent = 'تعذّر الاتصال بالسيرفر.'; }
       };
 
+      // Record 56: the other video skills, each button its own.
+      document.querySelectorAll('[data-zytskill]').forEach((btn) => {
+        btn.onclick = async () => {
+          const out = ytOut(); if (!out) return;
+          const skill = btn.getAttribute('data-zytskill');
+          const topic = (zEl('zyt-topic')?.value || '').trim();
+          const niche = (zEl('zyt-audience')?.value || '').trim();
+          if (skill === 'catalog') {
+            out.style.display = 'block';
+            out.textContent = 'بيجيب قايمة المهارات...';
+            try {
+              const r = await (await fetch('/api/youtube/skill', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({skill: 'catalog'})})).json();
+              out.textContent = (r.skills || []).map((s) => `${s.n}. ${s.name_ar}`).join('\n');
+            } catch (e) { out.textContent = 'تعذّر الاتصال.'; }
+            return;
+          }
+          if (!topic && skill !== 'virality') { zToast('اكتب موضوع الفيديو الأول فوق.'); return; }
+          if (skill === 'virality' && !topic && !niche) { zToast('اكتب مجال قناتك أو موضوعها الأول.'); return; }
+          out.style.display = 'block'; out.textContent = 'بيجهّز المهارة...';
+          try {
+            const r = await (await fetch('/api/youtube/skill', {method: 'POST', headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({skill, topic_ar: topic, niche_ar: topic || niche, transcript_ar: topic, audience_ar: niche})})).json();
+            out.textContent = r.ok ? (r.report_ar || 'تمام') : (r.error_ar || 'تعذّر تجهيز المهارة');
+          } catch (e) { out.textContent = 'تعذّر الاتصال بالسيرفر.'; }
+        };
+      });
+
       // Record 55 (owner): «مذاكرة وتدريب» — straight to today's plan.
       if (zEl('btn-study-plan')) zEl('btn-study-plan').onclick = () => {
         window.location.hash = 'hq-study';
@@ -3519,6 +3546,18 @@
             // greeting timer — the owner is continuing his sentence.
             if (typeof window._z44WakeSpeech === 'function') window._z44WakeSpeech();
             _zliveInterim(interim.trim());
+            // Record 56 (owner STRICT voice-speed rule): while he is
+            // STILL speaking, ZiMiL classifies the partial intent and
+            // warms the answer caches — so the reply lands the moment
+            // he stops, not after a fresh analysis starts.
+            clearTimeout(window._z56PrimerTimer);
+            window._z56PrimerTimer = setTimeout(async () => {
+              try {
+                const _r56 = await (await fetch('/api/voice/primer', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                  body: JSON.stringify({text: interim.trim()})})).json();
+                if (_r56 && _r56.predicted_ar) _zliveInterim(interim.trim() + '  ⚡' + _r56.predicted_ar);
+              } catch (_) {}
+            }, 900);
           }
           if (finalTxt.trim()) {
             // Record 44 (owner flow): «بقولك يا زميل» ALONE then silence →

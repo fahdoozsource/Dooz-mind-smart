@@ -1234,6 +1234,58 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("project_hygiene", f"نظافة المشروع تعثّرت: {str(exc)[:160]}")
 
+    # --- Record 56 (owner): night digest 23:30, focus mode, vault ---
+    if any(w in text for w in ("تقرير الليل", "ملخص النهارده", "ملخص اليوم")):
+        if not is_owner:
+            return _out("night_digest", "تقرير الليل للمالك فقط.")
+        try:
+            from zimil.ops.night_digest import run_if_due as _nd56
+            from zimil.ops.night_digest import status as _nds56
+
+            _got56 = _nd56(db_path)
+            _rep56 = str(_got56.get("report_ar") or (_nds56().get("report_ar") or ""))
+            return _out("night_digest", _rep56 or "🌙 تقرير الليل بيتجهز ١١:٣٠ بالليل — ولو حابب تشوفه دلوقتي قولي «اعمل تقرير الليل دلوقتي».")
+        except Exception as exc:
+            return _out("night_digest", f"تقرير الليل تعثّر: {str(exc)[:160]}")
+
+    if "اعمل تقرير الليل" in text or "جهّز تقرير الليل" in text:
+        if not is_owner:
+            return _out("night_digest_now", "تقرير الليل للمالك فقط.")
+        try:
+            from zimil.ops.night_digest import build_digest as _bd56
+
+            return _out("night_digest_now", str(_bd56(db_path).get("report_ar") or ""))
+        except Exception as exc:
+            return _out("night_digest_now", f"تجهيز التقرير تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("وضع التركيز", "ساعات هادية")):
+        if not is_owner:
+            return _out("focus_mode", "إعدادات وضع التركيز للمالك فقط.")
+        try:
+            from zimil.ops.night_digest import focus_status as _fs56
+            from zimil.ops.night_digest import set_focus as _sf56
+
+            if "اقفل" in text or "عطّل" in text or "اوقف" in text:
+                return _out("focus_mode", str(_sf56(False).get("report_ar") or ""))
+            if "فعّل" in text or "شغّل" in text or "فعل" in text:
+                return _out("focus_mode", str(_sf56(True).get("report_ar") or ""))
+            return _out("focus_mode", str(_fs56().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("focus_mode", f"وضع التركيز تعثّر: {str(exc)[:160]}")
+
+    if any(w in text for w in ("نظّف المرفقات", "نظف المرفقات", "تنظيف الخزنة", "خزنة المرفقات")):
+        if not is_owner:
+            return _out("attachment_vault", "خزنة المرفقات للمالك فقط.")
+        try:
+            from zimil.ops.attachment_vault import status as _vs56
+            from zimil.ops.attachment_vault import weekly_cleanup as _wc56
+
+            if "نظّف" in text or "نظف" in text or "تنظيف" in text:
+                return _out("attachment_cleanup", str(_wc56(force=True).get("report_ar") or ""))
+            return _out("attachment_vault", str(_vs56().get("report_ar") or ""))
+        except Exception as exc:
+            return _out("attachment_vault", f"خزنة المرفقات تعثّرت: {str(exc)[:160]}")
+
     # --- Record 54: video production line (owner) ---
     if any(w in text for w in ("خط إنتاج فيديو", "فيديو جديد", "سجل شخصية", "شخصية جديدة",
                                 "دفتر المشاهد", "مرجع الشخصيات")):

@@ -38,7 +38,7 @@ TRACKS: dict[str, dict[str, Any]] = {
     "reveng": {"name_ar": "هندسة عكسية دفاعية", "area_ar": "أمن سيبراني",
                "agent_ar": "مهندس الحماية"},
     "creatures": {"name_ar": "لغة الكائنات والأصوات", "area_ar": "الكائنات والأصوات",
-                  "agent_ar": "لغوي الكائنات"},
+                  "agent_ar": "كائنتجي"},
     "security": {"name_ar": "أمن سيبراني", "area_ar": "أمن سيبراني",
                  "agent_ar": "الحارس"},
     "code": {"name_ar": "برمجة", "area_ar": "برمجة",
@@ -46,6 +46,15 @@ TRACKS: dict[str, dict[str, Any]] = {
     "design_video": {"name_ar": "تصميم وفيديو", "area_ar": "تصميم",
                      "agent_ar": "مراجع التصميم"},
 }
+
+# Record 56 (owner rule): الأصعب أهم من الأسهل — hardest tracks lead
+# the day's plan (difficulty 10 = hardest). Owner-added topics slot in
+# by the same logic (their own row, ordered after by insertion).
+TRACK_DIFFICULTY: dict[str, int] = {
+    "reveng": 10, "security": 9, "code": 8, "creatures": 7,
+    "design_video": 6, "books": 5, "general": 4,
+}
+
 
 BLOCK_RESEARCH_HOURS = 6
 BLOCK_EXAM_HOURS = 6
@@ -108,6 +117,8 @@ def today_plan(day: _dt.date | None = None) -> dict[str, Any]:
                            f"أسئلة مولّدة من مادة «{topic['topic_ar']}» نفسها بعد جمعها"),
             "topic_ar": topic["topic_ar"],
         })
+    # Record 56: hardest first — the day opens with the hardest field.
+    tracks_out.sort(key=lambda t: -int(TRACK_DIFFICULTY.get(str(t.get("track") or ""), 3)))
     # Record 55: owner overrides — added topics get their own track row,
     # removed topics are dropped (button-controlled in «المقرّ»).
     try:

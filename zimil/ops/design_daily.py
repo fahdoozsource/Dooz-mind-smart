@@ -71,6 +71,24 @@ def daily_design_review(*, force: bool = False, runner: Any = None) -> dict[str,
                                         runner_fn=runner)
             n = len(shots.get("shots") or []) if isinstance(shots, dict) else 0
             shots_note = f"لقطات حقيقية بمتصفح: {n} لقطة اتاخدت واتفحصت بصريًا."
+            # Record 56 (owner): before/after — register today's desktop
+            # shot so tomorrow compares against it (score delta included).
+            try:
+                from zimil.ops.ui_snapshots import record_existing as _rec56
+
+                _items56 = (shots.get("shots") or []) if isinstance(shots, dict) else []
+                _desk56 = next((x for x in _items56
+                                if isinstance(x, dict) and "desktop" in str(x.get("path") or "")),
+                               _items56[0] if _items56 else None)
+                if _desk56 is not None:
+                    _dp56 = _desk56.get("path") if isinstance(_desk56, dict) else _desk56
+                    _got56 = _rec56(_dp56, "zimil-ui", url="http://127.0.0.1:8765/", score=score)
+                    if _got56.get("ok"):
+                        from zimil.ops.ui_snapshots import compare as _cmp56
+
+                        shots_note += "\n• " + str(_cmp56("zimil-ui").get("report_ar") or "").replace("\n", " ")
+            except Exception:
+                pass
         except Exception:
             shots_note = "اللقطات الحقيقية تعذّرت — الفحص البنائي الكامل اتعمل."
     elif chromium:

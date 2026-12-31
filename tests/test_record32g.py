@@ -36,7 +36,7 @@ class TestRefinedSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_split_triple_and_privacy(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 54)  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
         self.assertEqual(self.rules.ensure_defaults(), 0)
         by_title = {str(r.get("title") or ""): r for r in self.rules.list_rules()}
         a1 = by_title["قاعدة صارمة: مراجعة ثلاثية عند تعديل زميل لنفسه (للمالك فقط)"]

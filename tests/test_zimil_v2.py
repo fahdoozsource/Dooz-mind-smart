@@ -594,7 +594,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(st_aud, 200)
         self.assertEqual(aud_st["cleanup_interval_hours"], 240)
         self.assertGreaterEqual(len(aud_st["hr_coaching_tools"]), 5)
-        self.assertTrue(Path("DOOZ_WORKFLOW.md").is_file())
+        self.assertFalse(Path("DOOZ_WORKFLOW.md").exists())  # Record 56: owner moved docs to Drive (code-only repo)
         self.assertTrue(Path("CONTINUITY.md").is_file())
 
     def test_v231_playbooks_jsonl_export_savings_and_3d_helpers(self) -> None:
@@ -1759,7 +1759,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             pre = json.loads(r.read().decode("utf-8"))
         self.assertTrue(pre["ok"])
         self.assertTrue(pre["needs_confirmation"])
-        self.assertTrue(Path("android/CROSS_APP_GUIDE.md").is_file())
+        self.assertFalse(Path("android/CROSS_APP_GUIDE.md").exists())  # Record 56 hygiene (copy on owner Drive)
         self.assertTrue(Path("android/ZimilAccessibilityService.template.java").is_file())
         self.assertTrue(Path("android/ZimilWakeService.template.java").is_file())
         self.assertIn("/zimil", Path("scripts/install_termux.sh").read_text(encoding="utf-8"))
@@ -2125,7 +2125,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         sb = generate_smart_build(None, "متجر إلكتروني", target="website")
         self.assertTrue(sb["ok"])
         self.assertFalse(sb["generated"])
-        self.assertTrue(Path("android/OFFLINE_VOICE_ROADMAP.md").is_file())
+        self.assertFalse(Path("android/OFFLINE_VOICE_ROADMAP.md").exists())  # Record 56 hygiene (copy on owner Drive)
         self.assertTrue(Path("zimil/studio/builder_studio.py").is_file())  # Still untouched per owner!
 
         # 4) Live HTTP checks: /api/think & /command /testpublic

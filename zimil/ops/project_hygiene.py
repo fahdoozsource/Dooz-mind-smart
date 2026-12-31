@@ -43,8 +43,7 @@ _NOTE_EXTS = {".md", ".txt", ".rst"}
 # Owner-seeded operating docs that predate the strict rule and are
 # asserted by tests: reported for the owner's decision, never
 # auto-deleted (his call removes them + their asserts together).
-_DECISION_FILES = {"DOOZ_WORKFLOW.md", "zimil/STRUCTURE.md",
-                   "android/CROSS_APP_GUIDE.md", "android/OFFLINE_VOICE_ROADMAP.md"}
+_DECISION_FILES: set[str] = set()  # Record 56: legacy docs removed (copies on owner Drive)
 _CODE_EXTS = {".py", ".js", ".java", ".html", ".json", ".xml", ".yml", ".yaml", ".css"}
 
 _LEAK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [

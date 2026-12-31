@@ -185,6 +185,14 @@ def finish_upload(upload_id: Any) -> dict[str, Any]:
         final = _ATTACH_DIR / f"{stem}-{int(time.time())}{suffix}"
         part_p.replace(final)
         meta_p.unlink(missing_ok=True)
+        # Record 56 (owner STRICT rule): gist into memory BEFORE the
+        # file can ever be purged — remember first, delete later.
+        try:
+            from zimil.ops.attachment_vault import remember_file as _remember56
+
+            _remember56(final)
+        except Exception:
+            pass
         return {"ok": True, "file": final.name, "bytes": final.stat().st_size}
     except Exception as exc:
         return {"ok": False, "error_ar": f"ما قدرتش أختم الملف ({str(exc)[:120]})"}

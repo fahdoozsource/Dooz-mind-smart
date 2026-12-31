@@ -187,7 +187,16 @@ def reply_draft(comment_ar: str) -> dict[str, Any]:
              f"«{draft}»"]
     if voice:
         lines.append("• صوت القناة المحفوظ: اخترت صياغة قريبة منه — عدّلها بحريتك.")
-    return {"ok": True, "draft_ar": draft, "report_ar": "\n".join(lines)}
+    # Record 56 (video skill: comment management): which comment to PIN.
+    pin_ar = ""
+    if "؟" in c or c.endswith("?"):
+        pin_ar = "التعليق ده سؤال — الأفضل تثبّته في أعلى التعليقات عشان أي حد جديد يلاقي الإجابة بسرعة."
+    elif any(w in c for w in ("شكرا", "جميل", "رائع", "ممتاز")):
+        pin_ar = "تعليق إيجابي صريح — التثبيت اختياري؛ لو عندك سؤال قوي أولى بالتثبيت يفضّل عليه."
+    else:
+        pin_ar = "لو التعليق فيه معلومة مفيدة للكل ثبّته، ولو مجرد رأي شخصي سيبه عادي في مكانه."
+    lines.append(f"📌 اقتراح التثبيت: {pin_ar}")
+    return {"ok": True, "draft_ar": draft, "pin_ar": pin_ar, "report_ar": "\n".join(lines)}
 
 
 def retention_notes(analytics_ar: str) -> dict[str, Any]:
@@ -241,7 +250,7 @@ def full_package(topic_ar: str, *, channel_name_ar: str = "") -> dict[str, Any]:
     topic = str(topic_ar or "").strip()
     if len(topic) < 3:
         return {"ok": False, "error_ar": "اكتب موضوع الفيديو الأول."}
-    hooks = hook_ideas(topic, count=3).get("hooks") or []
+    hooks = [h.get("hook_ar", "") for h in (hook_ideas(topic, count=3).get("ideas") or [])]  # Record 56: key is "ideas"
     titles = title_variants(topic).get("titles") or []
     tags = _tags_for(topic)
     ch = channel_name_ar or (_state().get("channel") or {}).get("name_ar", "")
@@ -302,3 +311,158 @@ def analyze_channel(channel_ar: str, *, audience_ar: str = "") -> dict[str, Any]
     lines.append("• خطوة تالية: اكتب موضوع الفيديو في التاب وهيطلع لك الباقة الكاملة (برومبت + وصف + بوستر + ٣ شورتس).")
     return {"ok": True, "channel_ar": ch, "audience_ar": aud,
             "proposals": proposals, "report_ar": "\n".join(lines)}
+
+
+# ---------------------------------------------------------------------------
+# Record 56 (owner): the REST of the 11 video skills, fully recounted.
+# The video (35VP41PDGQ8) says 11: script, hooks, titles, thumbnails,
+# cut list, replies(+pin), weekly plan, shorts, retention, virality,
+# and learning the channel voice from 3 videos. Built earlier: hooks,
+# titles, weekly plan, shorts, replies, retention, voice profile.
+# Added now: full script writer, thumbnail ideas, second-by-second
+# cut list, virality scan — each honest about being a draft/heuristic.
+# ---------------------------------------------------------------------------
+
+def script_writer(topic_ar: str, *, minutes: int = 8) -> dict[str, Any]:
+    """Skill 1+2 of the video: full long-video script from an idea —
+    rated intros (from the 21-format hook family), body beats, outro."""
+    topic = str(topic_ar or "").strip()
+    if len(topic) < 3:
+        return {"ok": False, "error_ar": "اكتب فكرة الفيديو الأول."}
+    hooks = hook_ideas(topic, count=5).get("ideas") or []
+    try:
+        mins = max(2, min(30, int(minutes or 8)))
+    except Exception:
+        mins = 8
+    beats = [
+        ("الافتتاح (أول ٣٠ ثانية)", "هوك واحد قوي + وعد واضح: «في الفيديو ده هتعرف...» من غير مقدمات طويلة"),
+        ("المشكلة", f"اشرح المشكلة في «{topic}» بمثال من الحياة اليومية — الناس تحس بيها قبل ما تفهمها"),
+        ("الغلطة الشائعة", "عرض الغلطة اللي أغلب الناس بتعملها وليه بتكلفهم — دي لحظة الإدراك"),
+        ("الحل خطوة بخطوة", "٣-٥ خطوات عملية مرقمة، كل خطوة بمثال سريع على الشاشة"),
+        ("المفاجأة/السر", "المعلومة اللي محدش بيقولها — بتخلي المشاهد يكمل لآخر الفيديو"),
+        ("الخلاصة + CTA", "تلخيص في ٣ نقط + دعوة ناعمة: جرّب وقولّي في التعليقات / اشترك للفيديو الجاي"),
+    ]
+    lines = [f"🎬 سكربت كامل ({mins} دقايق) عن: {topic}",
+             "• افتتاحات مقترحة بالدرجات (اختار الأقوى):"]
+    for h in hooks:
+        lines.append(f"  – {h.get('hook_ar')} (قوة {h.get('strength')}/100)")
+    lines.append("• هيكل الفيديو:")
+    for name, desc in beats:
+        lines.append(f"  ▪ {name}: {desc}")
+    script_ar = "\n".join(lines)
+    return {"ok": True, "topic_ar": topic, "hooks": [h.get("hook_ar", "") for h in hooks], "beats": beats,
+            "script_ar": script_ar, "report_ar": script_ar}
+
+
+def thumbnail_ideas(topic_ar: str) -> dict[str, Any]:
+    """Skill 4 of the video: thumbnail concepts with ready prompts."""
+    topic = str(topic_ar or "").strip()
+    if len(topic) < 3:
+        return {"ok": False, "error_ar": "اكتب موضوع الفيديو الأول."}
+    concepts = [
+        {"name_ar": "الوجه المصدوم + نص قصير", "text_ar": topic[:26],
+         "prompt_ar": (f"ثامبنيل يوتيوب 16:9 عن «{topic}»: وجه قريب معبّر بدهشة، "
+                       "خلفية متباينة قوية (أحمر/أسود)، نص عربي عريض ٣-٤ مستحيل يبقى أكتر من ٤ كلمات.")},
+        {"name_ar": "قبل/بعد في صورة واحدة", "text_ar": "قبل ← بعد",
+         "prompt_ar": (f"ثامبنيل مقسوم نصين: شمال «قبل» باهت ومظلم، يمين «بعد» مضيء وواضح — عن «{topic}»، "
+                       "ألوان زاهية على اليمين، وسهم كبير في النص.")},
+        {"name_ar": "الشيء الكبير + يد تشاور", "text_ar": "الغلطة دي!",
+         "prompt_ar": (f"ثامبنيل: الشيء الأساسي في موضوع «{topic}» كبير في المقدمة، يد تشاور عليه، "
+                       "خلفية بسيطة موحدة، نص قصير بألوان صارخة (أصفر على أسود).")},
+    ]
+    lines = [f"🖼️ أفكار ثامبنيل عن: {topic}"]
+    for c in concepts:
+        lines.append(f"• {c['name_ar']} — النص على الصورة: «{c['text_ar']}»")
+    lines.append("• البرومبتات الجاهزة في الرد التفصيلي — اختار الفكرة وشغّلها في أداة الصور.")
+    return {"ok": True, "topic_ar": topic, "concepts": concepts,
+            "report_ar": "\n".join(lines)}
+
+
+def cut_list_plan(transcript_ar: str, *, total_seconds: int = 0) -> dict[str, Any]:
+    """Skill 5 of the video: second-by-second editing cut list —
+    keep/trim/drop per segment, estimated from word timing (~2.5 words/sec)."""
+    text = str(transcript_ar or "").strip()
+    if len(text) < 80:
+        return {"ok": False, "error_ar": "ابعتهالي نص الفيديو (أو أجزاء منه) وأنا أعمل قايمة القص."}
+    sentences = [x.strip() for x in re.split(r"(?<=[.!؟?])\s+", text) if x.strip()]
+    if not sentences:
+        sentences = [text]
+    cuts: list[dict[str, Any]] = []
+    t = 0.0
+    strong = ("؟", "ليه", "إزاي", "غلطة", "سر", "حقيقة", "أهم", "انتبه")
+    for i, sen in enumerate(sentences):
+        dur = max(2.0, len(sen.split()) / 2.5)
+        weak = len(sen) < 18 or sen.startswith(("يعني", "وكده", "أصل"))
+        if any(w in sen for w in strong) and not weak:
+            action, why = "خليه زي ما هو", "جملة قوية — دي اللي بتمسك المشاهد"
+        elif weak:
+            action, why = "احذفه أو قصّره", "جملة ضعيفة/حشو — بتطوّل من غير فايدة"
+        elif i == 0:
+            action, why = "خليه — وابدأ بيه الفيديو", "جملة الافتتاح"
+        else:
+            action, why = "خليه", "مفيد ومرتبط بالموضوع"
+        cuts.append({"from_s": round(t), "to_s": round(t + dur), "action_ar": action,
+                     "why_ar": why, "text_ar": sen[:90]})
+        t += dur
+    keeps = sum(1 for c in cuts if c["action_ar"].startswith("خليه"))
+    drops = len(cuts) - keeps
+    lines = [f"✂️ قايمة قص الفيديو: {len(cuts)} مقطع — حوالي {int(t // 60)}:{int(t % 60):02d} دقيقة",
+             f"• يتخلوا: {keeps} — يتمسحوا/يتقصّروا: {drops}"]
+    for c in cuts[:14]:
+        lines.append(f"  [{c['from_s']}s-{c['to_s']}s] {c['action_ar']} — {c['why_ar']}")
+    if len(cuts) > 14:
+        lines.append(f"  … و{len(cuts) - 14} مقطع تاني في التفاصيل.")
+    lines.append("• تنبيه بصدق: أوقات تقديرية من عدد الكلمات (حوالي 2.5 كلمة/ثانية) — راجعها على المونتاج الفعلي.")
+    return {"ok": True, "cuts": cuts, "keeps": keeps, "drops": drops,
+            "report_ar": "\n".join(lines)}
+
+
+def virality_plan(niche_ar: str, *, audience_ar: str = "") -> dict[str, Any]:
+    """Skill 10 of the video: Virality — scan what spreads in the niche
+    and rewrite proven angles for THIS channel in its own voice.
+    Honest scope: built from ZiMiL's daily research pool + the proven
+    hook formats; it does not claim live YouTube Analytics access."""
+    niche = str(niche_ar or "").strip()
+    if len(niche) < 3:
+        return {"ok": False, "error_ar": "اكتب مجال قناتك الأول (مثال: طبخ بيتي موفر)."}
+    import datetime as _dt56
+
+    topics: list[str] = []
+    try:
+        from zimil.brain.research_watch import topic_pool_for as _pool56
+
+        topics = [x["topic_ar"] for x in _pool56(_dt56.date.today())][:4]
+    except Exception:
+        topics = []
+    angles: list[dict[str, Any]] = []
+    seeds = topics or [niche]
+    for seed in seeds[:3]:
+        merged = f"{niche}: {seed}" if niche not in seed else seed
+        hooks = hook_ideas(merged, count=2).get("ideas") or []
+        angles.append({"topic_ar": merged, "hook_ar": hooks[0].get("hook_ar", merged) if hooks else merged,
+                       "why_ar": "زاوية منتشرة بصيغة هوك مجربة — أعد صياغتها بصوت قناتك"})
+    aud_line = f"الجمهور: {audience_ar}" if audience_ar else "الجمهور لسه مش متحدد بدقة — حدده عشان الزوايا تبقى أضبط"
+    lines = [f"🔥 خطة الانتشار في مجال: {niche}",
+             f"• {aud_line}",
+             "• منهج بصراحة: زوايا مولّدة من بحوث النهارده الموثقة + صيغ هوك مجربة — مش أرقام تحليلات يوتيوب حقيقية.",
+             "• الخطوة الأقوى: اختار زاوية واعمل الباقة الكاملة من تاب يوتيوب (برومبت + وصف + بوستر + شورتس)."]
+    for a in angles:
+        lines.append(f"  – {a['topic_ar']}: «{a['hook_ar']}»")
+    return {"ok": True, "niche_ar": niche, "angles": angles, "report_ar": "\n".join(lines)}
+
+
+def skills_catalog() -> list[dict[str, Any]]:
+    """The full 11, recounted from the video — with what exists here."""
+    return [
+        {"n": 1, "name_ar": "السكربت الكامل", "engine": "script_writer"},
+        {"n": 2, "name_ar": "الهوكات والافتتاحات (21 صيغة)", "engine": "hook_ideas"},
+        {"n": 3, "name_ar": "العناوين", "engine": "title_variants"},
+        {"n": 4, "name_ar": "الثامبنيل/البوستر", "engine": "thumbnail_ideas"},
+        {"n": 5, "name_ar": "قايمة القص (editing)", "engine": "cut_list_plan"},
+        {"n": 6, "name_ar": "ردود التعليقات + التثبيت", "engine": "reply_draft"},
+        {"n": 7, "name_ar": "خطة الأسبوع", "engine": "weekly_plan"},
+        {"n": 8, "name_ar": "قصات الشورتس", "engine": "shorts_plan"},
+        {"n": 9, "name_ar": "الريتنشن (نقط الخروج)", "engine": "retention_notes"},
+        {"n": 10, "name_ar": "فيرال — مسح المنافس وإعادة الصياغة", "engine": "virality_plan"},
+        {"n": 11, "name_ar": "تعلم صوت القناة من فيديوهاتك", "engine": "set_channel"},
+    ]

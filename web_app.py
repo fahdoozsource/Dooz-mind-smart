@@ -2166,16 +2166,12 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
-            if path in ("/api/youtube/package", "/api/youtube/analyze"):
-                # Record 55: the «يوتيوب» tab (owner + users) — drafts only.
-                from zimil.ops import youtube_studio as _yt55
+            if path == "/api/ui-snapshots":
+                # Record 56: list + before/after compare for a label.
+                from zimil.ops import ui_snapshots as _snap56g
 
-                if path == "/api/youtube/package":
-                    _r55 = _yt55.full_package(str(body.get("topic_ar") or ""))
-                else:
-                    _r55 = _yt55.analyze_channel(str(body.get("channel_ar") or ""),
-                                                 audience_ar=str(body.get("audience_ar") or ""))
-                self._send_json(_r55, 200 if _r55.get("ok") else 400)
+                _lab56 = str((query.get("label") or ["ui"])[0])
+                self._send_json(_snap56g.compare(_lab56))
                 return
 
             if path == "/api/chat/checkpoint":
@@ -2992,6 +2988,59 @@ def make_handler(app_state: DoozAppState):
                 except Exception:
                     _enrolled = _owner_enrolled
                 self._send_json({"ok": True, "decision": _dec, "score": _score, "matched_user": _matched_user, "voiceprint_enrolled": _enrolled, "owner_enrolled": _owner_enrolled})
+                return
+
+            if path in ("/api/youtube/package", "/api/youtube/analyze"):
+                # Record 55/56: the «يوتيوب» tab (owner + users) — drafts only.
+                # (Fixed: this was briefly in the GET handler where `body`
+                # does not exist — ruff F821 caught it in CI.)
+                from zimil.ops import youtube_studio as _yt55
+
+                if path == "/api/youtube/package":
+                    _r55 = _yt55.full_package(str(body.get("topic_ar") or ""))
+                else:
+                    _r55 = _yt55.analyze_channel(str(body.get("channel_ar") or ""),
+                                                 audience_ar=str(body.get("audience_ar") or ""))
+                self._send_json(_r55, 200 if _r55.get("ok") else 400)
+                return
+
+            if path == "/api/voice/primer":
+                # Record 56 (owner STRICT voice-speed rule): classify +
+                # warm while the owner is still speaking (Live interim).
+                from zimil.voice.voice_fast import prime as _prime56
+
+                self._send_json(_prime56(str(body.get("text") or "")))
+                return
+
+            if path == "/api/ui-snapshots/capture":
+                # Record 56 (owner): before/after screenshots — owner + users.
+                from zimil.ops import ui_snapshots as _snap56
+
+                _r56 = _snap56.capture(str(body.get("url") or ""),
+                                       str(body.get("label") or "ui"))
+                self._send_json(_r56, 200 if _r56.get("ok") else 400)
+                return
+
+            if path == "/api/youtube/skill":
+                # Record 56: the remaining video skills, each with its
+                # own button in the يوتيوب tab (owner + users, drafts only).
+                from zimil.ops import youtube_studio as _yt56
+
+                _sk56 = str(body.get("skill") or "")
+                _topic56 = str(body.get("topic_ar") or body.get("niche_ar") or "")
+                if _sk56 == "script":
+                    _r56 = _yt56.script_writer(_topic56)
+                elif _sk56 == "thumbnail":
+                    _r56 = _yt56.thumbnail_ideas(_topic56)
+                elif _sk56 == "cuts":
+                    _r56 = _yt56.cut_list_plan(str(body.get("transcript_ar") or ""))
+                elif _sk56 == "virality":
+                    _r56 = _yt56.virality_plan(_topic56, audience_ar=str(body.get("audience_ar") or ""))
+                elif _sk56 == "catalog":
+                    _r56 = {"ok": True, "skills": _yt56.skills_catalog()}
+                else:
+                    _r56 = {"ok": False, "error_ar": "مهارة يوتيوب مش معروفة."}
+                self._send_json(_r56, 200 if _r56.get("ok") else 400)
                 return
 
             if path in ("/api/attach/begin", "/api/attach/chunk", "/api/attach/finish"):

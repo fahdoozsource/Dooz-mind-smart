@@ -124,6 +124,20 @@ def _ensure_daily(db_path: Path) -> dict[str, Any]:
     except Exception:
         done["animal_daily"] = False
     try:
+        from zimil.ops.night_digest import run_if_due as _digest56
+
+        _digest56(Path(db_path))
+        done["night_digest"] = True
+    except Exception:
+        done["night_digest"] = False
+    try:
+        from zimil.ops.attachment_vault import weekly_cleanup as _vault56
+
+        _vault56()
+        done["attachment_cleanup"] = True
+    except Exception:
+        done["attachment_cleanup"] = False
+    try:
         from zimil.brain.blind_exams import run_if_due as _exams55
 
         _exams55(Path(db_path))
@@ -317,6 +331,9 @@ def build_hq_state(db_path: Path, app_state: Any = None) -> dict[str, Any]:
         "video_pipeline": video_pipeline,
         "browser_eye": browser_eye,
         "hygiene": hygiene,
+        "night_digest": _safe55(lambda: __import__("zimil.ops.night_digest", fromlist=["status"]).status()),
+        "vault": _safe55(lambda: __import__("zimil.ops.attachment_vault", fromlist=["status"]).status()),
+        "snapshots": _safe55(lambda: __import__("zimil.ops.ui_snapshots", fromlist=["status"]).status("zimil-ui")),
         "exams": _safe55(lambda: __import__("zimil.brain.blind_exams", fromlist=["exam_status"]).exam_status()),
         "proposals": _safe55(lambda: __import__("zimil.ops.self_proposals", fromlist=["status"]).status()),
         "catalog": _safe55(lambda: __import__("zimil.ops.catalog_audit", fromlist=["status"]).status()),
