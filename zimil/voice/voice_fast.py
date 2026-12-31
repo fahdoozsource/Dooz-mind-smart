@@ -32,19 +32,19 @@ _RESEARCH_TTL_SECONDS = 75.0
 
 def _extract_research_query(raw: str) -> str:
     """Extract only explicit, sufficiently formed search requests from interim speech."""
-    text = re.sub(r"^\\s*بقولك\\s*يا\\s*زميل[\\s،:؛-]*", "", str(raw or "").strip(), flags=re.IGNORECASE)
+    text = re.sub(r"^\s*بقولك\s*يا\s*زميل[\s،:؛-]*", "", str(raw or "").strip(), flags=re.IGNORECASE)
     low = text.casefold()
     found = [(low.find(marker), marker) for marker in _RESEARCH_MARKERS if low.find(marker) >= 0]
     if not found:
         return ""
     at, marker = min(found, key=lambda item: item[0])
-    query = text[at + len(marker):].strip(" \\t،:؛-—.!؟")
-    words = [word for word in re.split(r"\\s+", query) if len(word) > 1]
+    query = text[at + len(marker):].strip(" \t،:؛-—.!؟")
+    words = [word for word in re.split(r"\s+", query) if len(word) > 1]
     return query[:180] if len(words) >= 3 and len(query) >= 10 else ""
 
 
 def _research_tokens(value: str) -> set[str]:
-    cleaned = re.sub(r"[^\\w\\s]", " ", str(value or "").casefold())
+    cleaned = re.sub(r"[^\w\s]", " ", str(value or "").casefold())
     stop = {"من", "في", "على", "عن", "الى", "إلى", "مع", "و", "the", "for", "and"}
     return {word for word in cleaned.split() if len(word) > 1 and word not in stop}
 
