@@ -2467,7 +2467,13 @@ class ModelRouter:
                     res = self.registry.execute(
                         "memory_save",
                         {"kind": "lesson", "title": title, "root_cause": cause, "fix": fix},
-                        ToolContext(source=ctx.source, allow_write=True, memory_api=self.memory),
+                        ToolContext(
+                            source=ctx.source,
+                            allow_write=True,
+                            memory_api=self.memory,
+                            user_id=getattr(ctx, "user_id", "owner"),
+                            user_role=getattr(ctx, "user_role", "owner"),
+                        ),
                     )
                     if res.get("ok"):
                         reply = (

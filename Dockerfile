@@ -12,6 +12,7 @@ WORKDIR /app
 COPY *.py ./
 COPY system_directive.txt requirements.txt ./
 COPY tools ./tools
+COPY zimil ./zimil
 COPY ui ./ui
 COPY scripts ./scripts
 

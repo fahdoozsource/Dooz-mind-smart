@@ -35,6 +35,9 @@ jobs:
       - name: node --check (core JS)
         run: node --check ui/app.js && node --check ui/sw.js && node --check ui/v250-hub.js && node --check ui/zimil-v2.js && node --check ui/zimil-avatar.js
 
+      - name: JS runtime smoke (fake-DOM load test)
+        run: node scripts/js_runtime_smoke.js ui/app.js ui/zimil-v2.js ui/v250-hub.js ui/zimil-avatar.js ui/sw.js
+
       - name: zimil_tree (must be zero [OTHER])
         run: |
           NO_COLOR=1 python3 scripts/zimil_tree.py > /tmp/tree.txt
@@ -49,6 +52,9 @@ jobs:
         env:
           GEMINI_API_KEY: fake_live_key_termux_sim
         run: python3 -W error::ResourceWarning -m unittest discover -s tests -q 2>&1 | tee ci-tests.log; test ${PIPESTATUS[0]} -eq 0
+      - name: Docker build (image must actually start importing)
+        run: docker build -t zimil-ci .
+
       - name: Upload test log (on failure)
         if: failure()
         uses: actions/upload-artifact@v4

@@ -259,6 +259,7 @@ class TestWiringAndSweep36(unittest.TestCase):
 
     def test_no_external_identity_in_shipped_surfaces(self) -> None:
         surfaces = ["README.md", "CONTINUITY.md", "ui/zimil-v2.js", "ui/app.js", "ui/index.html"]
+        surfaces = [rel for rel in surfaces if Path(rel).exists()]  # CONTINUITY.md is local-only (R63)
         banned = ["amrporto", "arena.ai/agent/", "Claude-Code", "ChatGPT", "سجلا الجسر"]
         for rel in surfaces:
             txt = Path(rel).read_text(encoding="utf-8").lower()

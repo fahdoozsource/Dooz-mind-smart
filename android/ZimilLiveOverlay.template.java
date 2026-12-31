@@ -534,6 +534,30 @@ public class ZimilLiveOverlay extends Service {
             tts = new TextToSpeech(this, status -> {
                 if (status == TextToSpeech.SUCCESS && tts != null) {
                     tts.setLanguage(new Locale("ar", "EG"));
+                    // Record 64: pin ONE Arabic voice for the whole
+                    // session (prefer ar-EG; among candidates prefer a
+                    // male-sounding name) so the spoken voice never
+                    // flips between replies.
+                    try {
+                        android.speech.tts.Voice chosen = null;
+                        boolean chosenMale = false;
+                        boolean chosenEg = false;
+                        for (android.speech.tts.Voice v : tts.getVoices()) {
+                            java.util.Locale loc = v.getLocale();
+                            if (loc == null || !"ar".equals(loc.getLanguage())) continue;
+                            String nm = v.getName() == null ? "" : v.getName().toLowerCase();
+                            boolean male = nm.contains("male") || nm.contains("رجل");
+                            boolean eg = "EG".equalsIgnoreCase(loc.getCountry());
+                            if (chosen == null || (male && !chosenMale)
+                                    || (eg && male == chosenMale && !chosenEg)) {
+                                chosen = v;
+                                chosenMale = male;
+                                chosenEg = eg;
+                            }
+                        }
+                        if (chosen != null) tts.setVoice(chosen);
+                    } catch (Exception ignored) {
+                    }
                     // Record 60: the distinct speaking animation runs
                     // only while ZiMiL's voice is actually playing.
                     tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -702,6 +726,11 @@ public class ZimilLiveOverlay extends Service {
         setStatus("بفكّر…");
         setOrbMode(MODE_THINKING);
         pulse(true);
+        // Record 64: a new reply always silences the previous one —
+        // two voices never talk over each other.
+        if (tts != null) {
+            try { tts.stop(); } catch (Exception ignored) { }
+        }
         new Thread(() -> {
             StringBuilder accum = new StringBuilder();
             StringBuilder unspoken = new StringBuilder();

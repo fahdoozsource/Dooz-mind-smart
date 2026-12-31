@@ -88,8 +88,9 @@
       font-weight: 700;
       color: var(--accent);
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      /* Record 63: the brand name is never ellipsis-clipped on phones. */
+      overflow: visible;
+      text-overflow: clip;
     }
     header .head-group:first-child { flex: 1 1 auto; min-width: 0; }
     header .head-group:last-child { flex: 0 0 auto; gap: 5px; }
@@ -841,12 +842,19 @@
     }
 
     .toast {
+      /* Record 64 (owner): alerts are a small slim strip at the very
+         top (max ~2 lines) — never a screen-covering surface. */
       position: fixed;
-      bottom: 84px;
+      top: calc(10px + env(safe-area-inset-top, 0px));
       left: 50%;
       transform: translateX(-50%);
+      max-width: min(94vw, 560px);
+      max-height: 3.4em;
+      overflow: hidden;
+      text-align: center;
+      z-index: 96;
       padding: 8px 14px;
-      border-radius: 999px;
+      border-radius: 16px;
       background: #10203a;
       border: 1px solid var(--accent);
       color: var(--text);
@@ -1231,10 +1239,15 @@
       to { opacity: 1; transform: translateY(0); }
     }
     .zimil-toast {
+      /* Record 64 (owner): same small top strip as .toast. */
       position: fixed;
-      bottom: 84px;
+      top: calc(10px + env(safe-area-inset-top, 0px));
       left: 50%;
-      transform: translateX(-50%) translateY(18px);
+      transform: translateX(-50%) translateY(-14px);
+      max-width: min(94vw, 560px);
+      max-height: 4.6em;
+      overflow: hidden;
+      z-index: 96;
       background: rgba(15,23,42,0.96);
       border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
       color: #f0f9ff;
@@ -2403,3 +2416,13 @@ body:has(.overlay.open) #zimil-stage,
 body:has(.drawer.open) #zimil-stage,
 body:has(.modal.open) #zimil-stage,
 body:has(#zimil-live-overlay.open) #zimil-stage { display: none !important; }
+
+/* Record 63 (mobile polish): shrink the avatar stage on phones so it
+   stops crowding the header/welcome, and drop the flag signature
+   decoration that used to squeeze the brand name. */
+@media (max-width: 480px) {
+  #zimil-stage .zhc-char { width: 74px; height: 94px; }
+  #zimil-stage { padding-top: 2px; padding-bottom: 2px; }
+  .brand-eg-sig { display: none; }
+  .brand-name { font-size: 0.85rem; }
+}

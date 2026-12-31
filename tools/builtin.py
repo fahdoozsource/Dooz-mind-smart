@@ -674,10 +674,36 @@ _PLUGIN_RISK_PATTERNS = (
 
 
 _TERMINAL_DENY = (
-    "rm -rf /", "rm -rf /*", "mkfs", "dd if=", "shutdown", "reboot", "halt", "poweroff",
-    ":(){", "chmod -r /", "chown -r /", "> /dev/sd", "curl | sh", "curl | bash",
-    "wget | sh", "wget | bash", "/etc/passwd", ".ssh/",
+    "rm -rf /", "rm -rf /*", "mkfs", "dd if=", "dd of=", "shutdown", "reboot", "halt", "poweroff",
+    ":(){", "chmod -r /", "chmod 777", "chown -r /", "> /dev/sd", "> /dev/", "tee /dev/",
+    "curl | sh", "curl | bash", "wget | sh", "wget | bash", "/etc/passwd", ".ssh/",
+    # Record 63 (external review): secrets files and home-wiping removals.
+    ".env", "allowed_external", "rm -rf ~", "rm -rf .", "rm -rf *", "rm -rf $home",
+    "rm -rf ${home}", "rm -rf ..", "find / -delete", "find . -delete", "find ~ -delete",
+    "killall", "pkill", "${ifs", "$ifs",
 )
+
+
+def _rm_destructive(norm: str) -> bool:
+    """True when a normalized (lowercased, single-spaced) command runs
+    `rm` with both -r and -f against a home/root/relative-danger target.
+    Token-based so `rm -rf ./build` stays allowed while `rm -rf ~`,
+    `rm -rf .`, `rm -rf /`, `rm -rf $HOME` are refused."""
+    toks = norm.replace(";", " ; ").replace("|", " | ").replace("&", " & ").split()
+    danger = {"/", "/*", "~", ".", "..", "*", "$home", "${home}", "~/"}
+    for i, t in enumerate(toks):
+        if t != "rm":
+            continue
+        flags = ""
+        j = i + 1
+        while j < len(toks) and toks[j].startswith("-") and len(toks[j]) > 1:
+            flags += toks[j][1:]
+            j += 1
+        if "r" in flags and "f" in flags:
+            for k in range(j, min(j + 3, len(toks))):
+                if toks[k] in danger or toks[k].startswith("~/"):
+                    return True
+    return False
 
 
 def _post_edit_verify(target: Path, text: str) -> dict[str, Any]:
@@ -819,11 +845,16 @@ def _tool_terminal_exec(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
 
     if getattr(ctx, "user_role", "") != "owner":
         return {"ok": False, "error": "تنفيذ الأوامر الطرفية للمالك فقط وبموافقته الصريحة."}
+    # Record 63: defense in depth — even for the owner role, the caller
+    # must explicitly grant write intent (chat loop does; raw/read-only
+    # contexts and guest-adjacent paths do not).
+    if not getattr(ctx, "allow_write", False):
+        return {"ok": False, "error": "تنفيذ الأوامر الطرفية محتاج سياق كتابة مصرّح (من الشات)."}
     cmd = str(args.get("command") or "").strip()
     if not cmd:
         return {"ok": False, "error": "لازم command."}
-    low = cmd.lower()
-    if any(d in low for d in _TERMINAL_DENY):
+    low = " ".join(cmd.lower().split())  # collapsed spacing defeats double-space tricks
+    if any(d in low for d in _TERMINAL_DENY) or _rm_destructive(low):
         return {"ok": False, "error": "الأمر ده ممنوع لأسباب الأمان."}
     try:
         proc = _sp.run(

@@ -4590,6 +4590,19 @@ def make_handler(app_state: DoozAppState):
                 if not tool:
                     self._send_json({"error": f"الأداة غير موجودة: {name}"}, 404)
                     return
+                # Record 63 (external security review): the raw HTTP tool
+                # endpoint must never execute shell commands, and write
+                # tools require a REAL login (session/token). The
+                # first-run local_open mode counts as owner for setup
+                # and reading, but any local app could drive it — so on
+                # a fresh install (no owner account yet) this endpoint
+                # is read-only until the owner registers and logs in.
+                if name == "terminal_exec":
+                    self._send_json({"error": "تنفيذ أوامر التيرمنال من الشات بس (ببوابة الصوت وتأكيدك)، مش من زر مباشر — اكتب الأمر كرسالة عادية في الشات."}, 403)
+                    return
+                if tool.permission == "workspace_write" and str(actor.get("auth_mode") or "") not in ("session", "token"):
+                    self._send_json({"error": "الأدوات اللي بتكتب على الجهاز محتاجة تسجيل دخول مالك حقيقي الأول — سجّل دخولك من زر الحساب وبعدين جرّب تاني."}, 403)
+                    return
                 active = app_state.chats.get_active_chat(uid, urole)
                 allow_write = tool.permission == "workspace_write" and is_owner
                 res = app_state.registry.execute(
@@ -5834,6 +5847,19 @@ def make_handler(app_state: DoozAppState):
                 from zimil.ops.inspect_security import run_self_inspect
 
                 self._send_json(run_self_inspect())
+                return
+
+            if path == "/api/hq/deep-audit":
+                # Record 64: the built-in Claude-style deep audit.
+                if not is_owner:
+                    self._send_json({"error": "الفحص الشامل العميق للمالك فقط."}, 403)
+                    return
+                from zimil.ops.inspect_security import run_deep_audit as _da64
+
+                try:
+                    self._send_json(_da64())
+                except Exception as _exc64:
+                    self._send_json({"ok": False, "error": f"فشل الفحص الشامل: {type(_exc64).__name__}: {str(_exc64)[:160]}"}, 500)
                 return
 
             if path == "/api/faults":

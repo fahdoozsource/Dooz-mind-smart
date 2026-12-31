@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <title>ZiMiL — زميل</title>
-  <link rel="stylesheet" href="/app.css?v=2.8.9" />
+  <link rel="stylesheet" href="/app.css?v=2.9.1" />
 </head>
 <body class="arena-clean">
     <div id="guest-lock-banner" class="card" style="display:none;margin:10px 12px 0;">
@@ -25,7 +25,7 @@
           <img class="brand-icon" src="/icon-192.png" alt="ZiMiL">
           <div class="brand-text">
             <span class="brand-name" id="zimil-brand-name">ZiMiL<span class="brand-eg-sig" aria-hidden="true"><i></i><i></i><i></i></span></span>
-            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.8.9</span></span>
+            <span class="mode-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">v2.9.1</span></span>
           </div>
         </div>
       </div>
@@ -36,6 +36,19 @@
         <button class="icon-btn header-menu-btn" id="btn-top-menu" type="button" title="مركز التحكم الموحّد" aria-label="مركز التحكم الموحّد"><span>⌘</span></button>
       </div>
     </header>
+    <!-- Record 63: slim in-flow strip (was a fixed full-width alarm bar
+         covering the top of the screen on first open). -->
+    <div id="zimil-offline-banner" style="display:none;margin:8px 12px 0;padding:8px 12px;border-radius:12px;background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.55);color:inherit;text-align:center;font-size:.85rem;">⚠️ السيرفر فاصل دلوقتي — رسايلك بتتحفظ وهتتنفذ أول ما يرجع. الواجهة والدروس المحفوظة لسه شغالة.</div>
+    <!-- Record 63: first-run setup card — shows only when no provider
+         key is configured yet (dismissible, re-checkable). -->
+    <div id="zimil-setup-card" class="card" style="display:none;margin:8px 12px 0;">
+      <div class="card-row">
+        <strong style="font-size:0.86rem;">👋 أهلًا بيك في ZiMiL — خطوة صغيرة للبدء</strong>
+        <button class="mini-btn" id="zimil-setup-dismiss" type="button" aria-label="إخفاء الكارت">✕</button>
+      </div>
+      <p class="small-muted" id="zimil-setup-text" style="margin-top:4px;">لسه مفيش مفتاح ذكاء اصطناعي مضبوط على الجهاز، فزميل شغال دلوقتي في الوضع المحلي (ذكاء محدود). في Termux اكتب <span dir="ltr">dooz key set GEMINI_API_KEY</span> وحط مفتاحك (Gemini أو Groq)، وبعدين دوس الزر اللي تحت.</p>
+      <button class="btn-primary" id="zimil-setup-recheck" type="button" style="margin-top:6px;">فحصت وحفظت المفتاح — تحقق الآن</button>
+    </div>
     <div id="preview-mode-bar" role="status">
       <span>👁 وضع معاينة المستخدم العام (عناصر المالك مخفية مؤقتاً)</span>
       <button class="mini-btn" id="btn-exit-preview" type="button" style="border-color:rgba(251,191,36,0.7);color:#fde68a;">👑 رجوع للمالك</button>
@@ -766,11 +779,11 @@
     </div>
   </div>
   <div class="toast" id="toast"></div>
-  <script src="/app.js?v=2.8.9"></script>
+  <script src="/app.js?v=2.9.1"></script>
   <div class="modal" id="modal-zimil-hub">
     <div class="modal-card" style="width:min(96vw,760px);max-width:96vw;">
       <div class="card-row">
-          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.8.9</h2>
+          <h2 style="font-size:1.02rem;color:var(--accent);">مركز ZiMiL (زميل) v2.9.1</h2>
           <a href="/hub" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#059669,#2563eb);">🚀 المركز الذكي</a>
           <a href="https://github.com/fahdoozsource/Dooz-mind-smart/releases/latest" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#247fa5,#0f766e);" title="تنزيل وتحديث تطبيق ZiMiL للأندرويد">📱 التطبيق APK</a>
           <a href="#" id="btn-drive-latest" class="btn-primary zimil-owner-only" style="text-decoration:none;padding:4px 10px;font-size:.76rem;background:linear-gradient(135deg,#7c3aed,#4f46e5);" title="للمالك فقط — تنزيل واستعادة آخر نسخة احتياطية من Google Drive المربوط">📥 آخر نسخة Drive</a>
@@ -846,8 +859,8 @@
     <span id="zimil-toast-msg"></span>
     <button class="mini-btn" id="zimil-toast-undo" type="button" style="display:none;">تراجع</button>
   </div>
-  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.8.9"></script>
-  <script src="/zimil-avatar.js?v=2.8.9"></script>
+  <script id="zimil-v2-script" src="/zimil-v2.js?v=2.9.1"></script>
+  <script src="/zimil-avatar.js?v=2.9.1"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -865,7 +878,7 @@
       </div>
     </div>
   </div>
-  <div id="zimil-offline-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#7a3b06;color:#fff;text-align:center;padding:8px 12px;font-size:0.9rem;">⚠️ السيرفر فاصل دلوقتي — رسايلك بتتحفظ وبتتنفذ أول ما يرجع. الواجهة والدروس المحفوظة لسه شغالة.</div>
+  
   <div class="modal" id="modal-training">
     <div class="modal-card" style="width:min(96vw,640px);max-width:96vw;">
       <div class="card-row" style="align-items:center;">

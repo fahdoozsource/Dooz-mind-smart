@@ -47,3 +47,6 @@ allowed_external/*
 *.keystore
 keystore.b64.txt
 .arena-reports/
+
+# Internal agent working memory — local only, never published (Record 63)
+CONTINUITY.md

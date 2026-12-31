@@ -7,6 +7,7 @@
 <style>
   :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--txt:#e6edf3;--mut:#8b949e;--acc:#58a6ff;--ok:#3fb950;--warn:#d29922}
   *{box-sizing:border-box}
+  html,body{overflow-x:hidden}
   body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--txt)}
   header{position:sticky;top:0;z-index:5;background:#0d1117ee;border-bottom:1px solid var(--line);padding:10px 14px}
   h1{font-size:20px;margin:0 0 8px}
@@ -14,13 +15,13 @@
   .chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px}
   .chip b{color:var(--acc)}
   main{padding:14px;display:grid;gap:14px;max-width:1100px;margin:0 auto}
-  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0;max-width:100%}
   h2{font-size:16px;margin:0 0 10px}
   .mut{color:var(--mut);font-size:13px}
   table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:top}
+  th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:top;overflow-wrap:anywhere}
   th{color:var(--mut);font-weight:600}
-  pre{white-space:pre-wrap;font-family:inherit;font-size:13px;margin:0}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;font-family:inherit;font-size:13px;margin:0}
   button{background:#21262d;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px}
   button:hover{border-color:var(--acc)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
@@ -131,6 +132,13 @@
       <button type="button" id="voiceTestBtn">شغّل اختبار الصوت</button>
     </div>
     <pre id="voiceTestOut">لسه ما اتشغّلش.</pre>
+  </section>
+  <section id="hq-deep-audit"><h2>🔍 فحص شامل زي كلود</h2>
+    <p class="mut">فحص عميق للمشروع كله من جوه زميل نفسه — نفس أسلوب فحص كلود المرجعي: أخطاء تشغيل الواجهة الفعلية، تغطية الـ Dockerfile، الأسرار المكشوفة، نقاط الوصول، وحجم الملفات — مع المميزات والعيوب مصنّفة بالخطورة. قراءة بس، مفيش أي تعديل تلقائي.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="deepAuditBtn">شغّل الفحص الشامل</button>
+    </div>
+    <pre id="deepAuditOut">لسه ما اتشغّلش.</pre>
   </section>
 </main>
 <div class="locked" id="locked" hidden>
@@ -350,6 +358,28 @@
         out.textContent = d.ok ? (d.label_ar + ":\n" + d.output) : ("❌ " + (d.error || ("HTTP " + r.status)));
       } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
     });
+  });
+  document.getElementById("deepAuditBtn").addEventListener("click", async function(){
+    var out = document.getElementById("deepAuditOut");
+    out.textContent = "بنفحص المشروع كله… (ممكن ياخد ثواني)";
+    try {
+      var r = await fetch("/api/hq/deep-audit", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      if (!d.ok) { out.textContent = "❌ " + (d.error || ("HTTP " + r.status)); return; }
+      var lines = [];
+      lines.push("📋 " + (d.summary_ar || ""));
+      lines.push("");
+      lines.push("المميزات:");
+      (d.strengths_ar || []).forEach(function(x){ lines.push("✅ " + x); });
+      lines.push("");
+      lines.push("العيوب والمشاكل:");
+      var sevAr = {critical:"🔴 خطيرة", high:"🟠 عالية", medium:"🟡 متوسطة", info:"⚪ معلومة"};
+      (d.issues || []).forEach(function(i){ lines.push((sevAr[i.severity] || i.severity) + " — " + i.title_ar + (i.where ? " (" + i.where + ")" : "")); if (i.detail_ar) lines.push("   " + i.detail_ar); });
+      var c = d.checks || {};
+      lines.push("");
+      lines.push("أرقام الفحص: " + (c.files_scanned||"?") + " ملف • " + (c.python_lines||"?") + " سطر بايثون • " + (c.test_count||"?") + " اختبار • تشغيل JS: " + (c.js_runtime_ok||0) + "/" + (c.js_runtime_files||0));
+      out.textContent = lines.join("\n");
+    } catch (e) { out.textContent = "❌ " + e.message; }
   });
   document.getElementById("voiceTestBtn").addEventListener("click", async function(){
     var out = document.getElementById("voiceTestOut");
