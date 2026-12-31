@@ -294,7 +294,11 @@ class AuthStore:
         new_username: str = "",
         new_display_name: str = "",
     ) -> dict[str, Any]:
-        """Update the owner account credentials after verifying the current password."""
+        """Update the owner profile after verifying the current password.
+
+        Owner password changes are intentionally handled only by the local
+        Termux recovery command, never by this profile-update method.
+        """
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 row = conn.execute(
