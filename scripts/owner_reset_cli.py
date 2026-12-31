@@ -4,6 +4,7 @@
 Usage (never put a password on the command line):
   dooz owner password   Reset only the owner login password
   dooz owner mode       Reset recognition phrase + face/voice + device binding
+  dooz owner phrase     Set/change owner recognition phrase locally (hidden input)
   dooz owner reset      Reset password AND owner mode, keeping the owner account
 
 Run "dooz stop" first. Local access to the Termux account is the recovery factor.
@@ -60,6 +61,18 @@ def _read_new_password(*, getpass_fn=getpass.getpass) -> str | None:
     return first
 
 
+def _read_new_phrase(*, getpass_fn=getpass.getpass) -> str | None:
+    first = getpass_fn("اكتب كلمة التعرف الجديدة (مخفية): ")
+    second = getpass_fn("أعد كتابة كلمة التعرف الجديدة (مخفية): ")
+    if first != second:
+        print("[ERR] كلمتا التعرف غير متطابقتين.")
+        return None
+    if len(first.strip()) < 6:
+        print("[ERR] كلمة التعرف يجب أن تكون 6 أحرف على الأقل.")
+        return None
+    return first
+
+
 def reset_owner_password(db_path: Path, password: str) -> dict:
     return AuthStore(db_path).reset_owner_password_local(password)
 
@@ -81,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         print(usage)
         return 0 if args else 2
     action = args[0].strip().lower()
-    if action not in ("password", "mode", "reset"):
+    if action not in ("password", "mode", "phrase", "reset"):
         print(usage)
         return 2
     db_path = Path(config.DB_PATH)
@@ -97,21 +110,29 @@ def main(argv: list[str] | None = None) -> int:
         else (
             "سيتم تغيير كلمة مرور دخول المالك وإبطال كل الجلسات الحالية."
             if action == "password"
-            else "سيتم مسح كلمة التعرف وبصمة الوجه والصوت وربط الجهاز فقط. كلمة مرور الحساب ستظل كما هي."
+            else ("سيتم تعيين كلمة التعرف الجديدة من Termux، وإبطال الجلسات القديمة." if action == "phrase" else "سيتم مسح كلمة التعرف وبصمة الوجه والصوت وربط الجهاز فقط. كلمة مرور الحساب ستظل كما هي.")
         )
     ):
         print("Cancelled.")
         return 1
     password = None
+    phrase = None
     if action in ("password", "reset"):
         password = _read_new_password()
         if password is None:
+            return 1
+    if action == "phrase":
+        phrase = _read_new_phrase()
+        if phrase is None:
             return 1
     store = AuthStore(db_path)
     try:
         if action in ("password", "reset"):
             result = store.reset_owner_password_local(str(password))
             print(f"[OK] اتغيّرت كلمة مرور المالك: {result['username']} — كل الجلسات القديمة اتلغت.")
+        if action == "phrase":
+            result = store.set_owner_passphrase_local(str(phrase))
+            print(f"[OK] اتعيّنت كلمة التعرف للمالك: {result['username']} — الجلسات القديمة اتلغت.")
         if action in ("mode", "reset"):
             result = store.reset_owner_mode_local()
             print(f"[OK] اتعملت إعادة ضبط وضع المالك: {result['username']} — سجّل كلمة التعرف والوجه والصوت من جديد.")
