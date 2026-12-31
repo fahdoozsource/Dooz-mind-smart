@@ -382,7 +382,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz arena           Show 18-agent Ranks & Probation scoreboard right in Termux
   dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
   dooz trends [EG|tech] Live trends & search-intent radar (alias: zimil trends)
-  dooz wake "<text>"   Test strict wake-word filter (بقولك يا زميل only)
+  dooz wake "<text>"   Test strict wake-word filter (بقولك يازميل only)
   dooz tools           Owner-only Trusted Tools Radar + 1-block missing installer
   dooz ads "<product>" Generate ready-to-publish ad campaign pack (hooks/copy/script)
   dooz know "<query>"  Search 5-round verified local knowledge vault (0 API)
