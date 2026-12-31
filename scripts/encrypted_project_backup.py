@@ -205,6 +205,15 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
             or posix_name.name.startswith("credentials")
             or posix_name.suffix.lower() in EXCLUDED_SUFFIXES
             or any(part in EXCLUDED_DIRS for part in posix_name.parts)
+            or (
+                bool(posix_name.parts)
+                and posix_name.parts[0] in {"data", "runtime_data"}
+                and re.search(
+                    r"(?:^|[_-])(api[_-]?key|provider[_-]?key|access[_-]?token|refresh[_-]?token|private[_-]?key|secret)(?:$|[_-])",
+                    posix_name.name,
+                    re.I,
+                )
+            )
             or "backups" in posix_name.parts
         ):
             raise ValueError(f"Backup contains a prohibited secret or recursive-backup path: {name}.")
