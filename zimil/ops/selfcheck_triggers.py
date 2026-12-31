@@ -11,6 +11,7 @@ itself are swallowed, and runs are throttled to at most one per
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -88,9 +89,13 @@ def start_maintenance_watcher(interval: float = 3600.0) -> None:
                     maybe_weekly_restore_test,
                 )
 
-                maybe_weekly_restore_test()
-                check_drive_backup_staleness()
-                maybe_nightly_project_backup()
+                # Full-project Drive backup/restore automation is opt-in only.
+                # Keep it disabled until the owner explicitly enables the encrypted
+                # backup workflow after reviewing its recovery key and restore test.
+                if os.environ.get("DOOZ_ENABLE_PROJECT_BACKUP", "").strip() == "1":
+                    maybe_weekly_restore_test()
+                    check_drive_backup_staleness()
+                    maybe_nightly_project_backup()
             except Exception:
                 pass
             _time61.sleep(max(3600.0, float(interval)))
