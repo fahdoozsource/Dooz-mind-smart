@@ -547,6 +547,9 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             with _mock.patch.object(_seu, "_PW_FILE", root / "selfedit_password.json"), _mock.patch.object(
                 _seu, "_STATE_FILE", root / "selfedit_unlocks.json"
             ), _contextlib.redirect_stdout(output):
+                request = _seu.request_reset_code()
+                self.assertFalse(request.get("ok"), request)
+                self.assertIn("Termux", request.get("error_ar", ""))
                 self.assertEqual(_seu.cli_main([]), 0)
                 match = _re.search(r"\b(\d{6})\b", output.getvalue())
                 self.assertIsNotNone(match, output.getvalue())
