@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -11,6 +12,7 @@ from typing import Any, Callable
 from zimil.core import config
 
 VALID_PERMISSIONS = ("read_only", "workspace_write", "shell_confirm")
+VALID_AUDIENCES = ("all", "owner")
 
 
 @dataclass
@@ -68,6 +70,8 @@ class ToolRegistry:
             raise ValueError(f"Unsupported permission tier: {tool.permission}")
         if not tool.name or not tool.name.replace("_", "").isalnum():
             raise ValueError(f"Invalid tool name: {tool.name}")
+        if tool.audience not in VALID_AUDIENCES:
+            raise ValueError(f"Unsupported tool audience: {tool.audience}")
         self._tools[tool.name] = tool
 
     def get(self, name: str) -> ToolDefinition | None:
@@ -193,7 +197,13 @@ class ToolRegistry:
         )
 
     def load_plugins(self, plugins_dir: Path | None = None) -> int:
-        """Load external tool plugins from tools/plugins/*.py."""
+        """Load owner-approved external plugins from tools/plugins/*.py.
+
+        Importing a plugin executes Python code, so discovery is disabled by
+        default and requires an explicit local environment opt-in.
+        """
+        if os.environ.get("DOOZ_ENABLE_PLUGINS", "").strip() != "1":
+            return 0
         folder = plugins_dir or config.PLUGINS_DIR
         if not folder.exists():
             return 0
@@ -219,6 +229,7 @@ class ToolRegistry:
                     handler=handler,
                     origin=f"plugin:{path.name}",
                     enabled=bool(manifest.get("enabled_default", True)),
+                    audience=str(manifest.get("audience") or "owner"),
                 )
                 self.register(tool)
                 loaded += 1
