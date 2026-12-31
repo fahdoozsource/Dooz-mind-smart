@@ -8,12 +8,50 @@ from pathlib import Path
 from scripts.configure_android_build import (
     DEFAULT_BASE_URL,
     configure_capacitor_config,
+    patch_main_activity,
     patch_native_server_urls,
     validate_server_url,
 )
 
 
 class TestAndroidBuildConfiguration(unittest.TestCase):
+    def test_main_activity_patch_is_idempotent_and_requests_permissions(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "MainActivity.java"
+            path.write_text(
+                "package ai.zimil.app;\\n"
+                "public class MainActivity extends BridgeActivity {\\n"
+                "  public void onCreate(Bundle savedInstanceState) {\\n"
+                "    super.onCreate(savedInstanceState);\\n"
+                "  }\\n"
+                "}\\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(patch_main_activity(path))
+            patched = path.read_text(encoding="utf-8")
+            self.assertIn("new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString())", patched)
+            self.assertIn("requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101)", patched)
+            self.assertIn("ZIMIL_WAKE_PERMISSION_CALLBACK", patched)
+            self.assertFalse(patch_main_activity(path))
+            self.assertEqual(patched.count("ZIMIL_NATIVE_WAKE_HOOK"), 1)
+
+    def test_main_activity_patch_merges_existing_permission_callback(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "MainActivity.java"
+            path.write_text(
+                "public class MainActivity extends BridgeActivity {\\n"
+                "  public void onCreate(Bundle savedInstanceState) { super.onCreate(savedInstanceState); }\\n"
+                "  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {\\n"
+                "    super.onRequestPermissionsResult(requestCode, permissions, grantResults);\\n"
+                "  }\\n"
+                "}\\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(patch_main_activity(path))
+            patched = path.read_text(encoding="utf-8")
+            self.assertEqual(patched.count("public void onRequestPermissionsResult"), 1)
+            self.assertIn("ZIMIL_WAKE_PERMISSION_CALLBACK", patched)
+
     def test_remote_https_updates_capacitor_and_native_clients(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
