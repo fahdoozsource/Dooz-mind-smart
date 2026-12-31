@@ -117,6 +117,29 @@ class TestTools(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("معطّلة", result["error"])
 
+    def test_workspace_write_requires_owner_even_with_allow_write(self) -> None:
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        registry.register(
+            ToolDefinition(
+                name="write_probe",
+                description="test",
+                permission="workspace_write",
+                handler=lambda args, ctx: {"ok": True},
+                audience="all",
+            )
+        )
+        denied = registry.execute(
+            "write_probe", {}, ToolContext(user_role="user", allow_write=True)
+        )
+        self.assertFalse(denied["ok"])
+        self.assertIn("للمالك فقط", denied["error"])
+        allowed = registry.execute(
+            "write_probe", {}, ToolContext(user_role="owner", allow_write=True)
+        )
+        self.assertTrue(allowed["ok"])
+
     def test_write_permission_gating(self) -> None:
         res_denied = self.registry.execute(
             "memory_save",
