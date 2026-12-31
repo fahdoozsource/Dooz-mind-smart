@@ -127,10 +127,7 @@ case "$CMD" in
       echo $! > data/tg_poll.pid
       echo "[OK] Background tg-poll auto-synced & running (terminal stays FREE)."
     fi
-    # Record 25/40: refreshed Drive project backup in the BACKGROUND so the
-    # update returns fast (quietly skips when Drive keys are absent).
-    nohup python3 scripts/drive_backup.py --quiet >> data/drive_backup.log 2>&1 < /dev/null &
-    echo "[OK] Drive backup refreshing in background (update stays fast)."
+    echo "[INFO] Full-project backup remains disabled until the owner enables the encrypted flow and completes a restore test."
     open_browser_hint
     ;;
   test)
@@ -225,6 +222,10 @@ case "$CMD" in
     ;;
   backup)
     bash scripts/daily_backup_rclone.sh
+    ;;
+  backup-encrypted)
+    shift || true
+    python3 scripts/encrypted_project_backup.py "$@"
     ;;
   widget-install)
     mkdir -p "$HOME/.shortcuts"
@@ -370,7 +371,8 @@ case "$CMD" in
     fi
     ;;
   backup-drive)
-    python3 scripts/drive_backup.py
+    echo "[ERR] Legacy plaintext full-project backup is retired. Use: dooz backup-encrypted --create"
+    exit 2
     ;;
   help|-h|--help)
     cat << 'EOF'
@@ -384,7 +386,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz owner phrase    Set/change owner recognition phrase locally (hidden input)
   dooz owner reset     Reset owner password + mode, keep owner account and all user data
   dooz mcp          Run Zimil stdio MCP server (for VS Code / Cursor)
-  dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
+  dooz backup       Run local memory snapshot (rclone upload only through a crypt remote)
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice + commands) & print t.me link
@@ -406,7 +408,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server
   dooz test         Run full offline unit test suite
-  dooz backup-drive  Legacy unencrypted full-project backup (retired; encrypted replacement pending)
+  dooz backup-encrypted --init-key   Create a separate offline age recovery identity\n  dooz backup-encrypted --create     Create encrypted full-project archive (owner opt-in required)\n  dooz backup-encrypted --create --upload  Upload via rclone crypt remote only\n  dooz backup-encrypted --restore-test FILE  Verify decryption, manifest, hashes and SQLite
   dooz restart      Restart server with update check
   dooz status       Show server status and recent logs
   dooz eco          Battery saver: stop tunnel & wake-lock (keeps local Zimil ready)
