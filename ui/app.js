@@ -1752,7 +1752,10 @@
           const d = await res.json();
           const provs = (d && d.providers) || {};
           const anyCfg = Object.values(provs).some((pp) => pp && pp.configured);
-          if (!anyCfg) card.style.display = '';
+          if (!anyCfg) {
+            card.style.display = '';
+            document.body.classList.add('zimil-setup-card-visible');
+          }
         } catch (_) {}
       }
       setTimeout(zimilSetupCardCheck, 1200);
@@ -1761,6 +1764,7 @@
         if (x) x.addEventListener('click', () => {
           const card = el('zimil-setup-card');
           if (card) card.style.display = 'none';
+          document.body.classList.remove('zimil-setup-card-visible');
           try { localStorage.setItem('zimil_setup_card_dismissed', '1'); } catch (_) {}
         });
         const r = el('zimil-setup-recheck');
@@ -1775,7 +1779,10 @@
             const anyCfg = Object.values(provs).some((pp) => pp && pp.configured);
             if (anyCfg) {
               if (txt) txt.textContent = '✅ المفتاح وصل — زميل جاهز يشتغل بالذكاء الحقيقي. أهلًا بيك!';
-              setTimeout(() => { if (card) card.style.display = 'none'; }, 4000);
+              setTimeout(() => {
+                if (card) card.style.display = 'none';
+                document.body.classList.remove('zimil-setup-card-visible');
+              }, 4000);
             } else if (txt) {
               txt.textContent = 'لسه مفيش مفتاح مضبوط. في Termux اكتب dooz key set GEMINI_API_KEY وحط المفتاح، وبعدين دوس الزر ده تاني.';
             }
