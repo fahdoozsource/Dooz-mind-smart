@@ -393,8 +393,9 @@ class AuthStore:
         """Register a regular account from the email itself (the owner: «المستخدم
         نفسه يكتب إيميله» — the owner does not create accounts one by one).
         The email becomes the username; the account starts UNverified until
-        the emailed code is confirmed (or forever if SMTP is not configured —
-        login by email+password still works then, password reset does not).
+        the emailed code is confirmed. Login and password reset are blocked
+        until the address is verified; without configured SMTP, the account
+        remains pending until an administrator or supported flow verifies it.
         """
         addr = self._normalize_email(email)
         if not addr:
