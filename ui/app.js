@@ -354,6 +354,12 @@
         return pick;
       }
 
+      // Record 65: ONE shared speaker for every surface (chat, live,
+      // urgent alerts, training listen): server neural voice first,
+      // pinned browser voice as fallback, full speech lock always.
+      window.zimilPickBrowserVoice = pickBrowserVoice;
+      window.zimilSpeakText = function (t) { return speakEgyptian(t, true, null); };
+
       async function speakBrowserFallback(clean, btn, reqId) {
         if (reqId !== undefined && reqId !== ttsSeq) return;
         if (!('speechSynthesis' in window)) {
@@ -433,8 +439,15 @@
             btn.textContent = btn.dataset.idleLabel || 'استماع';
             activeSpeakBtn = null;
           }
-          if (force && !state.ttsConfigured) {
-            toast('استخدام صوت المتصفح الاحتياطي (فعّل GEMINI_API_KEY للصوت العصبي)');
+          // Record 65: once per session, say out loud that the neural
+          // voice failed and the robotic browser voice is speaking.
+          // The silent fallback let the owner hear an 'old-model
+          // voice' for weeks without knowing why.
+          if (!window.__zimilTtsFallbackToasted) {
+            window.__zimilTtsFallbackToasted = true;
+            toast(state.ttsConfigured
+              ? 'الصوت العصبي مش متاح حاليًا — شغال صوت المتصفح الاحتياطي'
+              : 'استخدام صوت المتصفح الاحتياطي (فعّل GEMINI_API_KEY للصوت العصبي)');
           }
           speakBrowserFallback(clean, btn, ttsSeq);
         }
@@ -532,14 +545,27 @@
             if (mySeq !== ttsSegSeq) break;
             const clean = stripCodeForSpeech(seg.text || '').trim();
             if (!url && clean && ('speechSynthesis' in window)) {
+              // Record 65: never guess timing. The old code slept a
+              // heuristic estimate then played the next segment, so
+              // browser voice + server voice overlapped whenever the
+              // estimate undershot. Wait for the real utterance end
+              // (events), with the pinned session voice.
               try {
+                window.speechSynthesis.cancel();
                 const u = new SpeechSynthesisUtterance(clean.slice(0, 700));
-                const vs = window.speechSynthesis.getVoices() || [];
-                u.voice = vs.find((v) => /^ar/i.test(v.lang)) || null;
-                u.lang = 'ar-EG';
-                u.rate = 1.0;
-                window.speechSynthesis.speak(u);
-                await new Promise((r) => setTimeout(r, Math.min(5000, 350 + clean.split(/\s+/).length * 330)));
+                const v = await pickBrowserVoice(state.ttsStyle === 'egyptian_soft');
+                if (mySeq !== ttsSegSeq) break;
+                if (v) u.voice = v;
+                u.lang = v && v.lang ? v.lang : (state.ttsStyle === 'egyptian_soft' ? 'ar-EG' : 'ar-SA');
+                u.rate = 0.98;
+                await new Promise((resolve) => {
+                  let settled = false;
+                  const done = () => { if (!settled) { settled = true; resolve(); } };
+                  u.onend = done;
+                  u.onerror = done;
+                  setTimeout(done, 25000);
+                  window.speechSynthesis.speak(u);
+                });
               } catch (err) {}
               continue;
             }

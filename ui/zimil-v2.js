@@ -395,10 +395,15 @@
         const hideUrgent = () => { const b = document.getElementById('zimil-urgent-voice-banner'); if (b) b.remove(); };
         const speakUrgent = (text) => {
           try {
+            const clean = String(text || '').replace(/<[^>]*>/g, ' ').trim().slice(0, 320);
+            if (!clean) return;
+            // Record 65: urgent voice goes through the ONE shared
+            // speaker (server neural voice + full speech lock). The
+            // old path only cancelled speechSynthesis, so the urgent
+            // robot voice overlapped any playing chat/live audio.
+            if (window.zimilSpeakText) { window.zimilSpeakText(clean); return; }
+            if (window.zimilStopAllSpeech) window.zimilStopAllSpeech();
             if (!('speechSynthesis' in window)) return;
-            window.speechSynthesis.cancel();
-            const clean = String(text || '').replace(/<[^>]*>/g, ' ').slice(0, 320);
-            if (!clean.trim()) return;
             const u = new SpeechSynthesisUtterance(clean);
             u.lang = 'ar-EG';
             u.rate = 1.0;
@@ -2151,10 +2156,17 @@
       if (_trainListenBtn) _trainListenBtn.onclick = () => {
         if (!_zLastTrainingText) { zToast('لسه مفيش تقرير تدريب تسمعه — اعمل تدريب الأول أو فعّل التدريب الليلي.'); return; }
         try {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(_zLastTrainingText.slice(0, 1200));
-          u.lang = 'ar-EG'; u.rate = 1;
-          window.speechSynthesis.speak(u);
+          // Record 65: same shared speaker as chat (neural voice +
+          // one-speaker lock); raw synth here used the OS-default
+          // voice and overlapped playing audio.
+          if (window.zimilSpeakText) {
+            window.zimilSpeakText(_zLastTrainingText.slice(0, 1200));
+          } else {
+            if (window.zimilStopAllSpeech) window.zimilStopAllSpeech();
+            const u = new SpeechSynthesisUtterance(_zLastTrainingText.slice(0, 1200));
+            u.lang = 'ar-EG'; u.rate = 1;
+            window.speechSynthesis.speak(u);
+          }
           zToast('🔊 بسمعك آخر تقرير تدريب دلوقتي…');
         } catch (_) { zToast('⚠️ الصوت مش متاح في المتصفح ده دلوقتي.'); }
       };
@@ -3116,14 +3128,21 @@
         const hn = norm(h).slice(0, 24);
         return hn.length >= 6 && norm(liveSpokenText).includes(hn);
       }
-      function speakInSentences(text, id) {
+      async function speakInSentences(text, id) {
         if (!window.speechSynthesis) { liveSpeechDone(); return; }
         try { window.speechSynthesis.cancel(); } catch (_) {}
+        // Record 65: pin the SAME session browser voice the chat uses
+        // (no mid-live flip to the OS-default voice).
+        let pinned = null;
+        try { if (window.zimilPickBrowserVoice) pinned = await window.zimilPickBrowserVoice(false); } catch (_) {}
+        if (id !== liveSpeechId) return;
         const parts = text.match(/[^.!?؟\n]{1,180}[.!?؟\n]*/g) || [text];
-        const lang = /[\u0600-\u06FF]/.test(text) ? 'ar-EG' : 'en-US';
+        const lang = pinned && pinned.lang ? pinned.lang : (/[\u0600-\u06FF]/.test(text) ? 'ar-EG' : 'en-US');
         parts.forEach((part, i) => {
           const u = new SpeechSynthesisUtterance(part);
+          if (pinned) u.voice = pinned;
           u.lang = lang;
+          u.rate = 0.98;
           u.onstart = liveSpeechStarted;
           if (i === parts.length - 1) u.onend = u.onerror = () => { if (id === liveSpeechId) liveSpeechDone(); };
           window.speechSynthesis.speak(u);

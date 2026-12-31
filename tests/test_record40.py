@@ -22,10 +22,10 @@ def _read(rel: str) -> str:
 
 class TestVersionAndApk40(unittest.TestCase):
     def test_version_current_everywhere(self):
-        self.assertEqual(config.APP_VERSION, "2.9.1")
-        self.assertIn('"version": "2.9.1"', _read("android/package.json"))
-        self.assertIn("zimil-v2.9.1", _read("ui/sw.js"))
-        self.assertIn("?v=2.9.1", _read("ui/index.html"))
+        self.assertEqual(config.APP_VERSION, "2.9.3")
+        self.assertIn('"version": "2.9.3"', _read("android/package.json"))
+        self.assertIn("zimil-v2.9.3", _read("ui/sw.js"))
+        self.assertIn("?v=2.9.3", _read("ui/index.html"))
 
     def test_workflow_publishes_versioned_apk_name(self):
         yml = _read(".github/workflows/build-apk.yml")

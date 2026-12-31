@@ -122,7 +122,7 @@ class TestRulesEditing42(_TmpFilesCase):
         from zimil.web.rules_guard import RulesStore
 
         store = RulesStore(db_path=Path(self._tmp.name) / "rules2.sqlite3")
-        self.assertEqual(store.ensure_defaults(), 63)
+        self.assertEqual(store.ensure_defaults(), 64)
         bodies = " ".join(str(r.get("body") or "") for r in store.list_rules())
         titles = " ".join(str(r.get("title") or "") for r in store.list_rules())
         self.assertIn("كل مهمة", bodies)

@@ -46,6 +46,7 @@ import android.speech.tts.UtteranceProgressListener;
 import android.webkit.CookieManager;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
+import android.media.MediaPlayer;
 import android.graphics.Bitmap;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -54,7 +55,11 @@ import android.media.ImageReader;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.util.Base64;
+import java.util.ArrayDeque;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -92,6 +97,17 @@ public class ZimilLiveOverlay extends Service {
     private WindowManager.LayoutParams orbParams;
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
+    // Record 65: one sequential speech queue for live replies. Server
+    // neural audio (POST /api/tts -> WAV) is preferred; the device TTS
+    // is only the whole-reply fallback. segGen bumps invalidate any
+    // stale fetch/player so two voices can never overlap.
+    private final ArrayDeque<String> segQueue = new ArrayDeque<>();
+    private MediaPlayer segPlayer;
+    private boolean segPlaying;
+    private volatile int segGen;
+    private volatile boolean segServerDown;
+    private int nativeFallbackGeneration;
+    private final java.util.Set<String> nativeFallbackPendingIds = new java.util.HashSet<>();
     private volatile boolean listening;
     private volatile String lastPrimedTranscript = "";
     private Runnable voicePrimerTask;
@@ -572,13 +588,17 @@ public class ZimilLiveOverlay extends Service {
                             pulse(true);
                         }
                         @Override public void onDone(String id) {
+                            boolean fallback = id != null && id.startsWith("zimil-live-fallback-");
+                            finishNativeFallback(id);
                             beep(ToneGenerator.TONE_PROP_ACK);
-                            if (orbMode == MODE_SPEAKING) {
+                            if (!fallback && orbMode == MODE_SPEAKING) {
                                 setOrbMode(MODE_LISTENING);
                             }
                         }
                         @Override public void onError(String id) {
-                            if (orbMode == MODE_SPEAKING) {
+                            boolean fallback = id != null && id.startsWith("zimil-live-fallback-");
+                            finishNativeFallback(id);
+                            if (!fallback && orbMode == MODE_SPEAKING) {
                                 setOrbMode(MODE_THINKING);
                             }
                         }
@@ -590,15 +610,12 @@ public class ZimilLiveOverlay extends Service {
     }
 
     private void speak(final String text) {
-        if (!speakerOn || tts == null || text == null || text.isEmpty()) {
+        if (!speakerOn || text == null || text.isEmpty()) {
             return;
         }
-        main.post(() -> {
-            try {
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "zimil-live");
-            } catch (Exception ignored) {
-            }
-        });
+        // Record 65: short system phrases use the same neural-first
+        // queue as live replies (one voice everywhere, no overlap).
+        speakSegment(text, true);
     }
 
     private synchronized void startListening() {
@@ -771,11 +788,10 @@ public class ZimilLiveOverlay extends Service {
         setStatus("بفكّر…");
         setOrbMode(MODE_THINKING);
         pulse(true);
-        // Record 64: a new reply always silences the previous one —
-        // two voices never talk over each other.
-        if (tts != null) {
-            try { tts.stop(); } catch (Exception ignored) { }
-        }
+        // Record 64/65: a new reply always silences the previous one —
+        // two voices never talk over each other (device TTS and the
+        // server-audio queue both stop; stale work is invalidated).
+        stopAllSegs();
         new Thread(() -> {
             StringBuilder accum = new StringBuilder();
             StringBuilder unspoken = new StringBuilder();
@@ -870,21 +886,319 @@ public class ZimilLiveOverlay extends Service {
             }
             appendTranscript("زميل: " + finalReply);
             setStatus("بسمعك…");
-            main.postDelayed(ZimilLiveOverlay.this::startListening, 600);
+            scheduleRelisten(0);
         }).start();
     }
 
     private void speakSegment(final String text, final boolean flush) {
-        if (!speakerOn || tts == null || text == null || text.isEmpty()) {
+        if (!speakerOn || text == null || text.trim().isEmpty()) {
             return;
         }
+        if (flush) {
+            stopAllSegs();
+        }
+        synchronized (segQueue) {
+            segQueue.add(text);
+        }
+        pumpSegs();
+    }
+
+    // Record 65: stop EVERYTHING speech-related (native TTS queue +
+    // server-audio player + pending segments) and invalidate stale
+    // fetches via segGen. Called on every new reply and on destroy.
+    private void stopAllSegs() {
+        synchronized (segQueue) {
+            segGen++;
+            segQueue.clear();
+            segPlaying = false;
+            nativeFallbackGeneration = segGen;
+            nativeFallbackPendingIds.clear();
+        }
+        segServerDown = false;
         main.post(() -> {
+            releaseSegPlayer();
             try {
-                tts.speak(text, flush ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD,
-                        null, "zimil-live-seg");
+                if (tts != null) {
+                    tts.stop();
+                }
             } catch (Exception ignored) {
             }
         });
+    }
+
+    // Ignore callbacks from a cancelled/previous reply. A stale completion
+    // must never clear the busy state of a newer speech generation.
+    private void finishSeg(final int gen) {
+        boolean idle;
+        synchronized (segQueue) {
+            if (gen != segGen) {
+                return;
+            }
+            segPlaying = false;
+            idle = segQueue.isEmpty();
+        }
+        if (idle) {
+            main.post(() -> {
+                if (gen == segGen && orbMode == MODE_SPEAKING) {
+                    setOrbMode(MODE_LISTENING);
+                }
+            });
+        }
+        pumpSegs();
+    }
+
+    // Native fallback is complete only after every queued utterance
+    // reports onDone/onError, not when it is merely enqueued.
+    private void finishNativeFallback(final String utteranceId) {
+        if (utteranceId == null) {
+            return;
+        }
+        main.post(() -> {
+            boolean finished = false;
+            synchronized (segQueue) {
+                if (nativeFallbackGeneration != segGen
+                        || !nativeFallbackPendingIds.remove(utteranceId)) {
+                    return;
+                }
+                if (nativeFallbackPendingIds.isEmpty()) {
+                    segPlaying = false;
+                    finished = true;
+                }
+            }
+            if (finished) {
+                if (orbMode == MODE_SPEAKING) {
+                    setOrbMode(MODE_LISTENING);
+                }
+                pumpSegs();
+            }
+        });
+    }
+
+    private void pumpSegs() {
+        synchronized (segQueue) {
+            if (segPlaying || segQueue.isEmpty()) {
+                return;
+            }
+        }
+        if (segServerDown) {
+            drainSegsNatively(segGen);
+            return;
+        }
+        final String seg;
+        final int gen;
+        synchronized (segQueue) {
+            if (segPlaying || segQueue.isEmpty()) {
+                return;
+            }
+            segPlaying = true;
+            seg = segQueue.poll();
+            gen = segGen;
+        }
+        new Thread(() -> {
+            final byte[] audio = postBytes(BASE + "/api/tts", seg);
+            main.post(() -> {
+                if (gen != segGen) {
+                    finishSeg();
+                    return;
+                }
+                if (audio == null || audio.length == 0) {
+                    segServerDown = true;
+                    synchronized (segQueue) {
+                        segQueue.addFirst(seg);
+                        segPlaying = false;
+                    }
+                    drainSegsNatively();
+                    return;
+                }
+                playSegAudio(seg, audio, gen);
+            });
+        }).start();
+    }
+
+    private void playSegAudio(final String seg, final byte[] audio, final int gen) {
+        try {
+            File f = new File(getCacheDir(), "zimil_seg.wav");
+            try (FileOutputStream fos = new FileOutputStream(f)) {
+                fos.write(audio);
+                fos.flush();
+            }
+            releaseSegPlayer();
+            segPlayer = MediaPlayer.create(this, android.net.Uri.fromFile(f));
+            if (segPlayer == null) {
+                throw new Exception("no player");
+            }
+            segPlayer.setOnCompletionListener(mp -> {
+                releaseSegPlayer();
+                setOrbMode(MODE_LISTENING);
+                finishSeg();
+            });
+            segPlayer.setOnErrorListener((mp, what, extra) -> {
+                releaseSegPlayer();
+                if (gen == segGen) {
+                    segServerDown = true;
+                    synchronized (segQueue) {
+                        segQueue.addFirst(seg);
+                        segPlaying = false;
+                    }
+                    drainSegsNatively();
+                } else {
+                    finishSeg();
+                }
+                return true;
+            });
+            setOrbMode(MODE_SPEAKING);
+            pulse(true);
+            segPlayer.start();
+        } catch (Exception ignored) {
+            releaseSegPlayer();
+            if (gen == segGen) {
+                segServerDown = true;
+                synchronized (segQueue) {
+                    segQueue.addFirst(seg);
+                    segPlaying = false;
+                }
+                drainSegsNatively();
+            } else {
+                finishSeg();
+            }
+        }
+    }
+
+    private void releaseSegPlayer() {
+        try {
+            if (segPlayer != null) {
+                segPlayer.release();
+                segPlayer = null;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    // Server voice unavailable for this reply: hand ALL remaining
+    // segments to the device TTS queue, which serializes them safely
+    // (no overlap, same as before Record 65 — just the fallback now).
+    private void drainSegsNatively(final int gen) {
+        final java.util.List<String> rest = new java.util.ArrayList<>();
+        synchronized (segQueue) {
+            if (gen != segGen) {
+                return;
+            }
+            rest.addAll(segQueue);
+            segQueue.clear();
+        }
+        if (rest.isEmpty()) {
+            finishSeg(gen);
+            return;
+        }
+        main.post(() -> {
+            if (gen != segGen) {
+                return;
+            }
+            if (!speakerOn || tts == null) {
+                finishSeg(gen);
+                return;
+            }
+            synchronized (segQueue) {
+                if (gen != segGen) {
+                    return;
+                }
+                nativeFallbackGeneration = gen;
+                nativeFallbackPendingIds.clear();
+                for (int i = 0; i < rest.size(); i++) {
+                    nativeFallbackPendingIds.add("zimil-live-fallback-" + gen + "-" + i);
+                }
+                segPlaying = !nativeFallbackPendingIds.isEmpty();
+            }
+            for (int i = 0; i < rest.size(); i++) {
+                String utteranceId = "zimil-live-fallback-" + gen + "-" + i;
+                try {
+                    int result = tts.speak(rest.get(i), TextToSpeech.QUEUE_ADD, null, utteranceId);
+                    if (result == TextToSpeech.ERROR) {
+                        finishNativeFallback(utteranceId);
+                    }
+                } catch (Exception ignored) {
+                    finishNativeFallback(utteranceId);
+                }
+            }
+        });
+    }
+
+    private byte[] postBytes(String urlStr, String text) {
+        HttpURLConnection conn = null;
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("text", text);
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(20000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            try {
+                String ua = getSharedPreferences("zimil_native", MODE_PRIVATE)
+                        .getString("web_user_agent", "");
+                if (ua != null && !ua.isEmpty()) {
+                    conn.setRequestProperty("User-Agent", ua);
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                String cookies = CookieManager.getInstance().getCookie(BASE);
+                if (cookies != null && !cookies.isEmpty()) {
+                    conn.setRequestProperty("Cookie", cookies);
+                }
+            } catch (Exception ignored) {
+            }
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                os.flush();
+            }
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return null;
+            }
+            try (InputStream in = conn.getInputStream();
+                 ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                int total = 0;
+                while ((n = in.read(buf)) != -1) {
+                    total += n;
+                    if (total > 8 * 1024 * 1024) {
+                        return null;
+                    }
+                    baos.write(buf, 0, n);
+                }
+                return baos.toByteArray();
+            }
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    // Record 65: don't reopen the mic while ZiMiL is still speaking
+    // the tail of the reply (the recognizer would hear his own voice).
+    private void scheduleRelisten(final int tries) {
+        if (destroyed) {
+            return;
+        }
+        boolean busy;
+        synchronized (segQueue) {
+            busy = segPlaying || !segQueue.isEmpty();
+        }
+        if (busy) {
+            main.postDelayed(() -> scheduleRelisten(tries + 1), 700);
+            return;
+        }
+        main.postDelayed(() -> {
+            if (!destroyed) {
+                startListening();
+            }
+        }, tries == 0 ? 600 : 0);
     }
 
     private int lastSentenceEnd(StringBuilder b) {
@@ -1057,6 +1371,7 @@ public class ZimilLiveOverlay extends Service {
         } catch (Exception ignored) {
         }
         destroyed = true;
+        stopAllSegs();
         stopScreenShare();
         pulseGen++;
         try {

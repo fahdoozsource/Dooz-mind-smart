@@ -45,7 +45,7 @@ class TestReadmePublicOnly(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(Path(td) / "m.db")
-            self.assertEqual(store.ensure_defaults(), 63)
+            self.assertEqual(store.ensure_defaults(), 64)
             titles = " ".join(str(r.get("title") or "") for r in store.list_rules())
             self.assertIn("الوصف العام للمستخدم والفايدة بس", titles)
 
