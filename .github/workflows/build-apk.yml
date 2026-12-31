@@ -50,25 +50,12 @@ jobs:
         env:
           ZIMIL_SERVER_URL: ${{ inputs.server_url || vars.PUBLIC_BASE_URL }}
         run: |
-          python3 - <<'PY'
-          import json, os, pathlib
-          url = (os.environ.get("ZIMIL_SERVER_URL") or "").strip()
-          if not url:
-              print("[INFO] no server URL supplied - APK ships the bundled UI; the server address can be set inside the app.")
-              raise SystemExit(0)
-          cfg_path = pathlib.Path("android/capacitor.config.json")
-          cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-          server = cfg.setdefault("server", {})
-          server["url"] = url
-          if url.startswith("http://"):
-              server["cleartext"] = True
-              print("[WARN] http server URL - cleartext enabled for this build (LAN/Tailscale use only).")
-          cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-          print("[OK] server.url =", url)
-          PY
+          python3 scripts/configure_android_build.py --config android/capacitor.config.json
 
       - name: Generate Capacitor Android project & compile APK
         working-directory: android
+        env:
+          ZIMIL_SERVER_URL: ${{ inputs.server_url || vars.PUBLIC_BASE_URL }}
         run: |
           npm install --no-audit --no-fund @capacitor/core@^6 @capacitor/cli@^6 @capacitor/android@^6
           if [ ! -d android ]; then
@@ -193,9 +180,9 @@ jobs:
                   mp2.write_text(s2, encoding="utf-8")
                   print("[OK] MainActivity autostarts the secret-word wake service")
               else:
-                  print("[INFO] MainActivity wake hook already present or pattern changed — boot receiver + bubble shortcut still autostart it")
+                  print("[INFO] MainActivity wake hook already present or pattern changed — open ZiMiL in foreground to resume wake listening")
           else:
-              print("[INFO] MainActivity.java not found — boot receiver + bubble shortcut still autostart the wake service")
+              print("[INFO] MainActivity.java not found — wake listening requires a foreground app launch")
           PY
           python3 ../scripts/generate_android_icons.py
           cd android
@@ -226,7 +213,11 @@ jobs:
         working-directory: android/android
         run: |
           if [ -z "$ZIMIL_KEYSTORE_B64" ]; then
-            echo "[INFO] No ZIMIL_KEYSTORE_B64 secret — keeping the debug-signed APK. the owner: create a keystore once (keytool) and add the three ZIMIL_KEY_* secrets to enable real signing."
+            if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+              echo "::error::Refusing to publish a tag release without a real release keystore. Configure ZIMIL_KEYSTORE_B64 and signing passwords first."
+              exit 1
+            fi
+            echo "[INFO] No release keystore configured — keeping this workflow_dispatch artifact debug-signed; tag releases are blocked until signing is configured."
             exit 0
           fi
           echo "$ZIMIL_KEYSTORE_B64" | base64 -d > release.keystore
