@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - redesign/zimil-mainline-ui
     paths:
       - 'ui/**'
       - 'scripts/ui_shot.py'
