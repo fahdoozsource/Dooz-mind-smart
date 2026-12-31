@@ -53,14 +53,14 @@ The diagram is a conceptual overview. Individual features can enter through dedi
 - `tools/builtin_register.py` + `tools/builtin.py`: built-in tool metadata/handlers. The current test suite asserts 62 built-in registrations; update that assertion and this count together if the registry changes.
 - `ui/`: browser UI, styles, service worker, HQ dashboard and shared client scripts.
 - `android/`: Android/Capacitor templates and native service integrations.
-- `scripts/`: Termux entry points, CLI helpers, backups, self-checks, screenshot tests and maintenance.
+- `scripts/`: Termux entry points, CLI helpers, backups, self-checks, screenshot tests and maintenance. `encrypted_project_backup.py` streams the project archive through age without persisting a plaintext ZIP; `configure_android_build.py` validates server origins and aligns native API clients.
 - `tests/`: unit and integration regression coverage.
 - `system_directive.txt`: assistant behavior, owner/privacy boundaries, tool-use policy and operational rules.
 
 ## Main request paths
 
 1. **Web chat:** HTTP handler resolves the actor and role, builds a `ToolContext`, then routes the request through the brain/router and memory/provider/tool layers.
-2. **Tool execution:** `ToolRegistry.execute` checks tool existence, enabled state, permission tier, audience, argument privacy, invokes the handler, then scrubs the result before returning it.
+2. **Tool execution:** `ToolRegistry.execute` checks tool existence, enabled state, permission tier, audience, owner identity for workspace writes, argument privacy, invokes the handler, then scrubs the result before returning it.
 3. **Owner recovery:** owner password, owner mode and owner phrase recovery use the Termux CLI (`scripts/owner_reset_cli.py`); web reset endpoints intentionally deny those actions. Combined password + mode reset is performed in one SQLite transaction across auth, face and voice tables.
 4. **Backups:** memory backups and full-project backups are distinct. A streaming age-encrypted full-project backup plus manifest/hash/SQLite restore-test path is implemented but remains disabled until explicit owner opt-in. Legacy plaintext full-project and Google Drive memory uploads are gated off by default.
 5. **UI:** browser pages call the HTTP API; static assets are served through the allowlist in `web_app.py`. HQ immersive assets and dashboard styling are separate from the public pages.
