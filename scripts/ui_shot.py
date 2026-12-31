@@ -226,6 +226,14 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_
                             "return (!!locked && !locked.hidden) || (!!main && !main.hidden); }",
                             timeout=5000,
                         )
+                    if route == "/hub":
+                        # Guest users receive an owner-only response for daily
+                        # priorities; wait until the page replaces its loading copy.
+                        page.wait_for_function(
+                            "() => { const el = document.querySelector('#daily-goals-out'); "
+                            "return !!el && !el.textContent.includes('جاري قراءة'); }",
+                            timeout=5000,
+                        )
                     if route == "/":
                         # The isolated first-run data directory can show the one-time
                         # assistant-name choice. Dismiss it so the screenshot shows
