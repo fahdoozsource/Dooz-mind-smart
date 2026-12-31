@@ -568,7 +568,7 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(upd_status, 200)
         self.assertEqual(json.loads(upd_raw)["user"]["username"], "owner_v2")
         owner_cookie = (upd_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
-        self.assertIsNotNone(self._state.auth.authenticate("owner_v2", "owner-password-1"))
+        self.assertIsNotNone(self.state.auth.authenticate("owner_v2", "owner-password-1"))
         self.assertIsNone(self._state.auth.authenticate("owner_v2", "owner-password-2"))
 
         self.assertEqual(self._req(f"/api/auth/users?id={guest_id}", "DELETE", headers={"Cookie": owner_cookie})[0], 200)
