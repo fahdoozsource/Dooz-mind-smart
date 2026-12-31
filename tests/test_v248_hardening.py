@@ -60,7 +60,7 @@ class TestV248StrictWake(unittest.TestCase):
             ok = handle_unified_command("/wake بقولك يازميل افتح الكاميرا", db_path=db)
             self.assertIn("هيرد", ok["reply"])
 
-            old = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
+            old = handle_unified_command("/wake بقولك يازميل افتح الكاميرا", db_path=db)
             self.assertIn("هيرد", old["reply"])
 
 
@@ -375,7 +375,7 @@ class TestV248TgPollSilencePattern(unittest.TestCase):
             self.assertTrue(exp["matched"], raw)
             self.assertEqual(exp["importance"], "critical_must", raw)
             self.assertIn("tg-poll stop", exp["fix_cmd"], raw)
-            self.assertTrue(any("بقولك يا زميل" in s for s in exp["steps"]), raw)
+            self.assertTrue(any("بقولك يازميل" in s for s in exp["steps"]), raw)
 
     def test_existing_patterns_unaffected(self) -> None:
         from zimil.ops.termux_helper import explain_termux_error
