@@ -48,7 +48,7 @@ The owner HQ is intended to become an explorable, real-time-feeling 3D virtual h
 
 ## Remaining release gates
 
-1. Decide whether to vendor the pinned Three.js module locally or retain the external CDN dependency with an explicit offline/network fallback policy.
+1. Keep the pinned Three.js `0.170.0` module locally bundled, retain `ui/THREE-LICENSE.txt`, and verify the vendored asset whenever the version changes.
 2. Verify a successful WebGL render on a supported desktop browser and a mid-range Android device; record the actual browser/GPU and result.
 3. Test camera orbit, zoom, reset, character selection, resize, tab visibility, page teardown/back-forward cache, and reduced-motion behavior in a real WebGL session.
 4. Review geometry/material/texture disposal and event-listener cleanup for repeated navigation and low-memory devices.
