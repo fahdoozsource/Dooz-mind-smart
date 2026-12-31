@@ -94,6 +94,15 @@ class TestRecord62SmartNightlyBackup(unittest.TestCase):
     def test_drive_script_flag(self):
         self.assertIn("--if-changed", _read("scripts/drive_backup.py"))
 
+    def test_container_and_git_ignore_private_key_material(self):
+        dockerignore = _read(".dockerignore")
+        gitignore = _read(".gitignore")
+        for pattern in ("*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore"):
+            self.assertIn(pattern, dockerignore)
+            self.assertIn(pattern, gitignore)
+        self.assertIn("allowed_external/", dockerignore)
+        self.assertIn("data/", dockerignore)
+
     def test_memory_backup_refuses_plaintext_rclone_remote(self):
         script = _read("scripts/daily_backup_rclone.sh")
         self.assertIn("umask 077", script)
