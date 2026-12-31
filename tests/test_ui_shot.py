@@ -23,6 +23,13 @@ class TestUiShot(unittest.TestCase):
         with self.assertRaises(ValueError):
             ui_shot.parse_widths("")
 
+    def test_phone_audit_covers_every_current_page(self) -> None:
+        ui_shot = _load_ui_shot()
+        routes = dict(ui_shot.PAGE_PATHS)
+        self.assertEqual(routes["home"], "/")
+        for page in ("hub", "analyze-me", "coaches", "logic-lab", "terms", "hq"):
+            self.assertIn(page, routes)
+
     def test_find_chrome(self) -> None:
         ui_shot = _load_ui_shot()
         self.assertIsNone(ui_shot.find_chrome(which=lambda _name: None))
