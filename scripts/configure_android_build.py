@@ -98,6 +98,11 @@ def patch_main_activity(main_activity: Path) -> bool:
                 ZimilWakeService.startFromApp(this);
             } catch (Exception ignored) {
             }
+            if (android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5102);
+            }
         }
 """
         if call in source:
@@ -121,6 +126,11 @@ def patch_main_activity(main_activity: Path) -> bool:
         if (requestCode == 5101 && grantResults.length > 0
                 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             ZimilWakeService.startFromApp(this);
+            if (android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5102);
+            }
         }
 """
         method = re.search(
