@@ -260,7 +260,8 @@ class TestWiringAndSweep36(unittest.TestCase):
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("dooz owner phrase", idx)
         self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)
-        self.assertIn("6 أحرف على الأقل", idx)
+        auth = Path("zimil/ops/auth.py").read_text(encoding="utf-8")
+        self.assertIn("كلمة التعرف قصيرة جداً", auth)
 
     def test_no_external_identity_in_shipped_surfaces(self) -> None:
         surfaces = ["README.md", "CONTINUITY.md", "ui/zimil-v2.js", "ui/app.js", "ui/index.html"]
