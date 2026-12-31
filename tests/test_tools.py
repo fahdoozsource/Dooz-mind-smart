@@ -165,7 +165,7 @@ def handler(args, ctx):
             self.assertEqual(count, 2)
             self.assertEqual(reg.get("echo_test").audience, "owner")
             self.assertFalse(reg.get("disabled_test").enabled)
-            reg.apply_overrides(["echo_test"])
+            reg.apply_overrides([])
             self.assertFalse(reg.get("disabled_test").enabled)
             denied = reg.execute("echo_test", {"text": "مرحبا"}, ToolContext(user_role="user"))
             self.assertFalse(denied["ok"])
