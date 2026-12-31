@@ -455,11 +455,19 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         return server, thread, req
 
     def test_self_register_code_lifecycle(self) -> None:
+        import sqlite3
+
         user = self.auth.create_self_user("Fresh@Example.com", "member-pass-9")
         self.assertEqual(user["email"], "fresh@example.com")
         self.assertFalse(user["email_verified"])
         code = self.auth.issue_email_code("fresh@example.com", "register")
         self.assertEqual(len(code), 6)
+        with sqlite3.connect(str(self.db_path)) as conn:
+            stored_code_hash = conn.execute(
+                "SELECT code_hash FROM auth_email_codes WHERE email=? AND purpose='register'",
+                ("fresh@example.com",),
+            ).fetchone()[0]
+        self.assertTrue(stored_code_hash.startswith("pbkdf2_email_sha256$"))
         self.assertFalse(self.auth.verify_email_code("fresh@example.com", "000000", "register"))
         self.assertTrue(self.auth.verify_email_code("fresh@example.com", code, "register"))
         # single-use: the same code never works twice
