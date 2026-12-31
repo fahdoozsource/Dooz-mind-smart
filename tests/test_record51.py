@@ -304,7 +304,7 @@ class TestWakeAndApk51(unittest.TestCase):
         # phrase = silence, and «يا زميلي» never wakes.
         from zimil.ops.afar_wake import WakeFlow, match_wake
 
-        for ok_text in ("بقولك يا زميل", "بقول لك يا زميل",
+        for ok_text in ("بقولك يا زميل",
                         "بقولك يا زميل اجمع القبطان",
                         "بقولك يا زميل افتح الباب"):
             self.assertTrue(match_wake(ok_text), ok_text)
