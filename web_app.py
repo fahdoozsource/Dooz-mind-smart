@@ -1700,7 +1700,7 @@ def make_handler(app_state: DoozAppState):
             if path in (
                 "/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js", "/v250-hub.js",
                 "/zimil-pages.css", "/zimil-design-v4.css", "/zimil-aurora-v3.css",
-                "/zimil-aurora-pages-v3.css", "/hq-immersive.css", "/hq-immersive.js",
+                "/zimil-aurora-pages-v3.css", "/hq-immersive.css", "/hq-dashboard-v4.css", "/hq-immersive.js",
                 "/three.module.min.js",
             ):
                 asset_path = index_path.parent / path.lstrip("/")
