@@ -26,7 +26,7 @@ class TestV248StrictWake(unittest.TestCase):
 
         for good in (
             "بقولك يازميل",
-            "بقولك يازميل",
+            "بقولك يا زميل",
             "بقولك يازميل افتح الكاميرا",
         ):
             self.assertTrue(evaluate_wake_intent(good)["should_reply"], good)
@@ -54,10 +54,10 @@ class TestV248StrictWake(unittest.TestCase):
             self.assertNotIn("يا زميلي vs كلام الأصحاب", help_res["reply"])
 
             empty = handle_unified_command("/wake", db_path=db)
-            self.assertIn("مثال: /wake بقولك يا زميل افتح الكاميرا", empty["reply"])
+            self.assertIn("مثال: /wake بقولك يازميل افتح الكاميرا", empty["reply"])
             self.assertNotIn("إيه يا زميلي", empty["reply"])
 
-            ok = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
+            ok = handle_unified_command("/wake بقولك يازميل افتح الكاميرا", db_path=db)
             self.assertIn("هيرد", ok["reply"])
 
             old = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
@@ -281,7 +281,7 @@ class TestV248DocsUnified16(unittest.TestCase):
         cont = _cont_path.read_text(encoding="utf-8")
         self.assertIn("17 عضواً", cont)
         self.assertIn("v2.7.0", cont)
-        self.assertIn("بقولك يا زميل", cont)
+        self.assertIn("بقولك يازميل", cont)
 
         # Record 59 (owner): static HANDOFF files deleted as useless;
         # the handoff is generated on demand (scripts/gen_handoff.py).
@@ -336,7 +336,7 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         self.assertNotIn("handoff)", dooz)
         self.assertIn("theme)", dooz)
         self.assertIn("18-agent Ranks", dooz)
-        self.assertIn("بقولك يا زميل / بقول لك يا زميل only", dooz)
+        self.assertIn("بقولك يازميل only", dooz)
         self.assertNotIn("14-agent", dooz)
         self.assertNotIn("يا زميلي vs friend talk", dooz)
 
@@ -403,8 +403,8 @@ class TestV248DeferredFixes(unittest.TestCase):
         from zimil.web.telegram_bot import BOT_COMMANDS
 
         wake = next(c for c in BOT_COMMANDS if c["command"] == "wake")
-        self.assertIn("«بقولك يا زميل»", wake["description"])
-        self.assertIn("«بقول لك يا زميل»", wake["description"])
+        self.assertIn("«بقولك يازميل»", wake["description"])
+        self.assertNotIn("بقول لك يا زميل", wake["description"])
         self.assertNotIn("يا زميلي", wake["description"])
 
     def test_voice_log_uses_tafreeq_not_tanseeff(self) -> None:
