@@ -909,6 +909,7 @@ class AuthStore:
                 conn.execute(
                     "UPDATE owner_binding SET v = '' WHERE k IN ('phrase_hash', 'device_fp')"
                 )
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
                 conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
                 conn.commit()
         for candidate in {owner_id, "owner"}:
