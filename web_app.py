@@ -1780,13 +1780,18 @@ def make_handler(app_state: DoozAppState):
                          "<title>المقرّ — ZiMiL</title><body style='font-family:system-ui;background:#0d1117;color:#e6edf3;text-align:center;padding:12vh 20px'>"
                          "<h2>المقرّ مقفول</h2><p>«المقرّ» للمالك فقط ومخفي عن المستخدمين العاديين. "
                          "سجّل دخولك بحساب المالك في ZiMiL ثم ارجع هنا.</p></body></html>").encode("utf-8"),
-                        "text/html; charset=utf-8", status=403)
+                        "text/html; charset=utf-8", status=403,
+                        extra_headers={"Cache-Control": "no-store, private"})
                     return
                 _hq_path = index_path.parent / "hq.html"
                 if not _hq_path.exists():
                     self._send_json({"error": "صفحة المقرّ غير موجودة."}, 500)
                     return
-                self._send_bytes(_hq_path.read_bytes(), "text/html; charset=utf-8")
+                self._send_bytes(
+                    _hq_path.read_bytes(),
+                    "text/html; charset=utf-8",
+                    extra_headers={"Cache-Control": "no-store, private"},
+                )
                 return
 
             if path == "/terms":

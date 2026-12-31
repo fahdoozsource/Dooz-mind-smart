@@ -2000,6 +2000,15 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             got = get_project_html(db, proj["id"])
             self.assertIsNotNone(got)
             self.assertIn("<canvas", got[1])
+            private_proj = create_project(db, kind="website", title="مشروع مستخدم", user_id="user-a")
+            self.assertIsNotNone(get_project_html(db, private_proj["id"], user_id="user-a"))
+            self.assertIsNone(get_project_html(db, private_proj["id"], user_id="user-b"))
+
+            private_song = draft_song(db, "أغنية اختبار خاصة", user_id="user-a")
+            self.assertFalse(produce_song(db, private_song["id"], user_id="user-b")["ok"])
+            self.assertTrue(produce_song(db, private_song["id"], user_id="user-a")["ok"])
+            self.assertIsNone(get_music_audio_path(db, private_song["id"], user_id="user-b"))
+            self.assertIsNotNone(get_music_audio_path(db, private_song["id"], user_id="user-a"))
 
             # 4) Termux Live Owner Error Inbox logs, rates importance & disappears on resolve
             er = log_termux_error(db, "pkg install sqlite3", "E: Unable to locate package sqlite3")
@@ -2228,7 +2237,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v245_music_studio_strict_wake_holo_core_vision_and_goals(self) -> None:
         from zimil.brain.agents import AGENT_ROSTER, assign_agents
         from zimil.brain.goal_radar import build_daily_priorities
-        from zimil.studio.music_studio import draft_song, list_music_genres, produce_song
+        from zimil.studio.music_studio import draft_song, get_music_audio_path, list_music_genres, produce_song
         from zimil.voice.wake_intent import evaluate_wake_intent
 
         # 1) STRICT 2-phrase wake word ONLY («بقولك يا زميل» / «بقول لك يا زميل») — v2.4.8 FINAL per the owner

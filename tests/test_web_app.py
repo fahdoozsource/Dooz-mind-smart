@@ -189,6 +189,11 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(sw_status, 200)
         for asset in ("/zimil-pages.css", "/zimil-design-v4.css", "/hq-immersive.css", "/hq-immersive.js", "/three.module.min.js"):
             self.assertIn(f"'{asset}'", sw_body)
+        hq_status, hq_html, hq_headers = self._req("/hq")
+        self.assertEqual(hq_status, 200)
+        self.assertIn("no-store", hq_headers.get("Cache-Control", "").lower())
+        self.assertNotIn("localStorage", hq_html)
+        self.assertIn("if (url.pathname === '/hq' || url.pathname === '/hq/') return;", sw_body)
 
     def test_login_throttle_uses_trusted_proxy_client_ip(self) -> None:
         headers = {"CF-Ray": "test-ray", "CF-Connecting-IP": "198.51.100.7"}
@@ -608,10 +613,28 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIn("dooz_session=", owner_cookie)
         self.assertIn("Max-Age=21600", owner_cookie_header)
 
-        status, hq_html, _ = self._req("/hq", headers={"Cookie": owner_cookie})
+        status, hq_html, hq_headers = self._req("/hq", headers={"Cookie": owner_cookie})
         self.assertEqual(status, 200)
+        self.assertIn("no-store", hq_headers.get("Cache-Control", "").lower())
         self.assertIn('id="hq-immersive"', hq_html)
         self.assertIn('src="/hq-immersive.js?v=1"', hq_html)
+        with mock.patch("zimil.ops.hq_state.build_hq_state", return_value={"ok": True, "probe": "owner-only"}):
+            hq_api_status, hq_api_raw, _ = self._req("/api/hq/state", headers={"Cookie": owner_cookie})
+        self.assertEqual(hq_api_status, 200)
+        self.assertEqual(json.loads(hq_api_raw)["probe"], "owner-only")
+
+        owner_build_status, owner_build_raw, _ = self._req(
+            "/api/build/create", "POST", {"kind": "website", "title": "مشروع خاص للمالك"},
+            headers={"Cookie": owner_cookie},
+        )
+        self.assertEqual(owner_build_status, 200)
+        owner_build_id = json.loads(owner_build_raw)["id"]
+        owner_music_status, owner_music_raw, _ = self._req(
+            "/api/music/draft", "POST", {"idea": "أغنية خاصة بالمالك"},
+            headers={"Cookie": owner_cookie},
+        )
+        self.assertEqual(owner_music_status, 200)
+        owner_music_id = json.loads(owner_music_raw)["id"]
 
         # Unauthenticated now gets 401
         status, _, _ = self._req("/api/chats")
@@ -642,6 +665,31 @@ class TestWebAppServer(unittest.TestCase):
         self.assertEqual(self._req("/api/memory/digest", headers={"Cookie": user_cookie})[0], 403)
         self.assertEqual(self._req("/api/models/radar", headers={"Cookie": user_cookie})[0], 403)
         self.assertEqual(self._req("/api/benchmark", headers={"Cookie": user_cookie})[0], 403)
+        for private_path in (
+            "/api/hq/state", "/api/memory/fts?q=owner", "/api/memory/weekly",
+            "/api/study/cards", "/api/goals/daily", "/api/accuracy/rules",
+        ):
+            self.assertEqual(self._req(private_path, headers={"Cookie": user_cookie})[0], 403, private_path)
+        self.assertEqual(self._req("/api/accuracy/correct", "POST", {"right_rule": "private"}, headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/study/generate", "POST", {}, headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req("/api/study/review", "POST", {"card_id": 1, "remembered": True}, headers={"Cookie": user_cookie})[0], 403)
+        self.assertEqual(self._req(f"/api/build/download?id={owner_build_id}", headers={"Cookie": user_cookie})[0], 404)
+        self.assertEqual(self._req("/api/music/produce", "POST", {"id": owner_music_id, "approved": True}, headers={"Cookie": user_cookie})[0], 400)
+        self.assertEqual(self._req(f"/api/music/audio?id={owner_music_id}", headers={"Cookie": user_cookie})[0], 404)
+        self.assertEqual(self._req(f"/api/music/colab-notebook?id={owner_music_id}", headers={"Cookie": user_cookie})[0], 404)
+        with mock.patch("zimil.web.v260_routes.inspect_message_security", return_value={"blocked": False}) as check_security:
+            self._req("/api/security/check", "POST", {"text": "test", "user_id": "owner"}, headers={"Cookie": user_cookie})
+            self.assertEqual(check_security.call_args.kwargs["user_id"], guest_id)
+        owner_produce_status, _, _ = self._req(
+            "/api/music/produce", "POST", {"id": owner_music_id, "approved": True},
+            headers={"Cookie": owner_cookie},
+        )
+        self.assertEqual(owner_produce_status, 200)
+        owner_audio_status, _, _ = self._req_bytes(
+            f"/api/music/audio?id={owner_music_id}", headers={"Cookie": owner_cookie},
+        )
+        self.assertEqual(owner_audio_status, 200)
+        self.assertEqual(self._req(f"/api/build/download?id={owner_build_id}", headers={"Cookie": owner_cookie})[0], 200)
         self.assertEqual(
             self._req(
                 "/api/auth/owner/update",
