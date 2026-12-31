@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -128,12 +129,20 @@ class ToolRegistry:
                         "tool": name,
                         "error": "تم حجب التنفيذ: المعاملات تحتوي على سر ظاهر. الأسرار لا تمر من الشات أبداً — استخدم قناة الأسرار الخاصة بالمالك.",
                     }
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).error(
+                    "Tool %s blocked because argument privacy inspection failed (%s)",
+                    name,
+                    type(exc).__name__,
+                )
+                return {
+                    "ok": False,
+                    "tool": name,
+                    "error": "تم إيقاف التنفيذ بأمان لأن فحص خصوصية معاملات الأداة تعذّر. أعد المحاولة بعد إصلاح خدمة الحماية.",
+                }
         try:
-            result = tool.handler(args or {}, context)
-            if not isinstance(result, dict):
-                return {"ok": True, "tool": name, "result": result}
+            raw_result = tool.handler(args or {}, context)
+            result = raw_result if isinstance(raw_result, dict) else {"result": raw_result}
             result.setdefault("ok", True)
             result.setdefault("tool", name)
             if getattr(context, "source", "web") != "test":
@@ -141,11 +150,30 @@ class ToolRegistry:
                     from zimil.core.privacy_firewall import scrub_deep
 
                     result, _found = scrub_deep(result, context=f"tool-result:{name}")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logging.getLogger(__name__).error(
+                        "Tool %s result withheld because privacy scrubbing failed (%s)",
+                        name,
+                        type(exc).__name__,
+                    )
+                    return {
+                        "ok": False,
+                        "tool": name,
+                        "error": "تم حجب نتيجة الأداة لأن تنقية الخصوصية تعذّرت. لم يتم إرجاع أي بيانات غير منقّاة.",
+                    }
             return result
         except Exception as exc:
-            return {"ok": False, "tool": name, "error": str(exc)}
+            logging.getLogger(__name__).error(
+                "Tool %s handler failed (%s)", name, type(exc).__name__
+            )
+            safe_error = "تعذّر تنفيذ الأداة بسبب خطأ داخلي."
+            try:
+                from zimil.core.privacy_firewall import scrub_outbound
+
+                safe_error, _found = scrub_outbound(str(exc))
+            except Exception:
+                pass
+            return {"ok": False, "tool": name, "error": safe_error}
 
     def prompt_catalog(self) -> str:
         """Compact summary of enabled read-only tools for LLM tool-calling prompts."""
