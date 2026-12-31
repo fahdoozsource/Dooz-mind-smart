@@ -16,12 +16,14 @@ class TestPhraseLockout36(unittest.TestCase):
     def _store(self, td: str):
         from zimil.ops.auth import AuthStore
 
-        return AuthStore(db_path=Path(td) / "zimil.ops.auth.sqlite3")
+        store = AuthStore(db_path=Path(td) / "zimil.ops.auth.sqlite3")
+        store.setup_owner("owner", "owner-password-123")
+        return store
 
     def test_trailing_space_no_longer_locks_out(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             auth = self._store(td)
-            self.assertTrue(auth.set_owner_passphrase("كلمة-سر-قوية-123"))
+            auth.set_owner_passphrase_local("كلمة-سر-قوية-123")
             self.assertTrue(auth.verify_owner_passphrase("كلمة-سر-قوية-123 "))
             self.assertTrue(auth.verify_owner_passphrase(" كلمة-سر-قوية-123"))
             self.assertTrue(auth.verify_owner_passphrase("كلمة-سر-قوية-123"))
@@ -31,10 +33,12 @@ class TestPhraseLockout36(unittest.TestCase):
     def test_set_strips_and_min_six(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             auth = self._store(td)
-            self.assertTrue(auth.set_owner_passphrase("  secret6+  "))
+            auth.set_owner_passphrase_local("  secret6+  ")
             self.assertTrue(auth.verify_owner_passphrase("secret6+"))
-            self.assertFalse(auth.set_owner_passphrase("abc12"))
-            self.assertFalse(auth.set_owner_passphrase("   "))
+            with self.assertRaises(ValueError):
+                auth.set_owner_passphrase_local("abc12")
+            with self.assertRaises(ValueError):
+                auth.set_owner_passphrase_local("   ")
 
     def test_unicode_normalization(self) -> None:
         import unicodedata
@@ -44,7 +48,7 @@ class TestPhraseLockout36(unittest.TestCase):
             decomposed = unicodedata.normalize("NFD", "café-2026")
             composed = unicodedata.normalize("NFC", decomposed)
             self.assertNotEqual(decomposed, composed)
-            self.assertTrue(auth.set_owner_passphrase(decomposed))
+            auth.set_owner_passphrase_local(decomposed)
             self.assertTrue(auth.verify_owner_passphrase(composed))
 
 
@@ -252,7 +256,8 @@ class TestWiringAndSweep36(unittest.TestCase):
         self.assertIn("state.isOwner) ? vpSamples.map", v2)
         app = Path("ui/app.js").read_text(encoding="utf-8")
         self.assertIn("auth-phrase-input').value.trim()", app)
-        self.assertIn("owner-phrase-input').value.trim()", app)
+        self.assertNotIn("owner-phrase-input", app)
+        self.assertIn("dooz owner phrase", idx)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)
         self.assertIn("6 أحرف على الأقل", idx)
