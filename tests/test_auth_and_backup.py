@@ -553,6 +553,10 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 self.assertEqual(status, 403, body)
                 self.assertIn("Termux", body.get("error", ""))
 
+                status, body, _ = req("/api/auth/owner/unbind", {}, cookie=cookie)
+                self.assertEqual(status, 403, body)
+                self.assertIn("dooz owner mode", body.get("error", ""))
+
                 status, body, _ = req(
                     "/api/auth/biometric/challenge",
                     {"action": "owner_reset"},
