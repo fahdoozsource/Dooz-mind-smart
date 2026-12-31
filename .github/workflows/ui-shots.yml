@@ -15,6 +15,7 @@ on:
       - 'ui/**'
       - 'scripts/ui_shot.py'
       - 'scripts/design_audit.py'
+      - '.github/workflows/ui-shots.yml'
   push:
     branches:
       - main
