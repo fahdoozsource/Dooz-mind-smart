@@ -13,6 +13,8 @@ The server-side web and Telegram reset paths are intentionally disabled.
 from __future__ import annotations
 
 import getpass
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,6 +22,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from zimil.core import config as config  # noqa: E402
 from zimil.ops.auth import AuthStore  # noqa: E402
+
+
+def _server_running() -> bool:
+    """Best-effort guard against editing the live SQLite database."""
+    pgrep = shutil.which("pgrep")
+    if not pgrep:
+        return False
+    try:
+        result = subprocess.run(
+            [pgrep, "-f", "[w]eb_app.py"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def _confirm(action: str, *, input_fn=input) -> bool:
@@ -67,6 +87,9 @@ def main(argv: list[str] | None = None) -> int:
     db_path = Path(config.DB_PATH)
     if not db_path.is_file():
         print(f"[ERR] Database not found: {db_path}")
+        return 2
+    if _server_running():
+        print("[ERR] ZiMiL server is still running. Stop it first with: dooz stop")
         return 2
     if not _confirm(
         "سيتم تغيير كلمة المرور أو مسح وسائل التعرف الخاصة بالمالك. حساب المالك ودردشاتك وبياناتك ستظل موجودة."
