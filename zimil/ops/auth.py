@@ -912,15 +912,10 @@ class AuthStore:
                 conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (owner_id,))
                 conn.execute("DELETE FROM auth_login_failures WHERE key = 'phrase:owner'")
                 conn.commit()
+        from zimil.voice.owner_biometrics import FaceProfileStore
+        from zimil.voice.voice_guard import VoiceProfileStore
+
         for candidate in {owner_id, "owner"}:
-            try:
-                from zimil.voice.owner_biometrics import FaceProfileStore
-                FaceProfileStore(self.db_path).wipe_owner(candidate)
-            except Exception:
-                pass
-            try:
-                from zimil.voice.voice_guard import VoiceProfileStore
-                VoiceProfileStore(self.db_path).clear_owner(candidate)
-            except Exception:
-                pass
+            FaceProfileStore(self.db_path).wipe_owner(candidate)
+            VoiceProfileStore(self.db_path).clear_owner(candidate)
         return {"ok": True, "username": str(owner["username"])}
