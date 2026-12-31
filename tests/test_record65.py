@@ -200,6 +200,35 @@ class TestRecord65AndroidOverlayVoice(unittest.TestCase):
         self.assertNotIn("Color.TRANSLUCENT", ov)
 
 
+    def test_native_fallback_waits_for_every_utterance_and_ignores_stale_generations(self):
+        ov = _read("android/ZimilLiveOverlay.template.java")
+        self.assertIn("private void finishSeg(final int gen)", ov)
+        self.assertIn("if (gen != segGen)", ov)
+        self.assertIn("nativeFallbackPendingIds.remove(utteranceId)", ov)
+        self.assertIn("nativeFallbackPendingIds.isEmpty()", ov)
+        self.assertIn("finishNativeFallback(id)", ov)
+        self.assertIn('"zimil-live-fallback-" + gen + "-" + i', ov)
+        self.assertIn("finishSeg(gen);", ov)
+        self.assertNotIn("private void finishSeg()", ov)
+
+    def test_android_does_not_reopen_microphone_while_fallback_speech_is_busy(self):
+        ov = _read("android/ZimilLiveOverlay.template.java")
+        relisten = ov[ov.index("private void scheduleRelisten"):
+                      ov.index("private byte[] postBytes")]
+        self.assertIn("if (busy)", relisten)
+        self.assertNotIn("tries < 10", relisten)
+        self.assertIn("segPlaying || !segQueue.isEmpty()", relisten)
+
+    def test_neural_tts_download_is_bounded_and_keeps_device_identity(self):
+        ov = _read("android/ZimilLiveOverlay.template.java")
+        tts = ov[ov.index("private byte[] postBytes"):
+                 ov.index("private void scheduleRelisten")]
+        self.assertIn('setRequestProperty("User-Agent", ua)', tts)
+        self.assertIn("CookieManager.getInstance().getCookie(BASE)", tts)
+        self.assertIn("8 * 1024 * 1024", tts)
+        self.assertIn("try (InputStream in", tts)
+
+
 class TestRecord65Version(unittest.TestCase):
     def test_version_2_9_3(self):
         from zimil.core import config
