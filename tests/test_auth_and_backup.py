@@ -533,6 +533,29 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertIsNotNone(self.auth.authenticate("owner", "owner-secret-1"))
         self.assertIsNone(self.auth.authenticate("owner", "attacker-new-pass-1"))
 
+    def test_selfedit_password_recovery_uses_termux_printed_code(self) -> None:
+        import contextlib as _contextlib
+        import io as _io
+        import re as _re
+        from unittest import mock as _mock
+
+        from zimil.ops import selfedit_unlock as _seu
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            output = _io.StringIO()
+            with _mock.patch.object(_seu, "_PW_FILE", root / "selfedit_password.json"), _mock.patch.object(
+                _seu, "_STATE_FILE", root / "selfedit_unlocks.json"
+            ), _contextlib.redirect_stdout(output):
+                self.assertEqual(_seu.cli_main([]), 0)
+                match = _re.search(r"\b(\d{6})\b", output.getvalue())
+                self.assertIsNotNone(match, output.getvalue())
+                code = match.group(1)
+                result = _seu.confirm_reset(code, "new-selfedit-pass-2026")
+                self.assertTrue(result.get("ok"), result)
+                self.assertTrue(_seu.has_password())
+                self.assertTrue(_seu.verify_password("new-selfedit-pass-2026", "termux-test")["ok"])
+
     def test_password_reset_by_email_code(self) -> None:
         self.auth.create_self_user("resetme@example.com", "old-pass-99")
         # Password reset is only available to verified email accounts. Verify
