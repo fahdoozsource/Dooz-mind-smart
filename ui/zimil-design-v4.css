@@ -730,3 +730,41 @@ body.z-light {
   --z4-cyan: var(--accent-2, #3aa7dd);
   --z4-blue: var(--accent, #3aa7dd);
 }
+
+
+/* Mainline mobile header: preserve every control while preventing brand/action collisions. */
+@media (max-width: 440px) {
+  body.arena-clean header.arena-header {
+    gap: 5px;
+    padding-inline: 8px;
+    padding-top: calc(6px + env(safe-area-inset-top));
+    padding-bottom: 6px;
+  }
+  body.arena-clean header .head-group { gap: 4px; }
+  body.arena-clean header .head-group:first-child { flex: 1 1 auto; min-width: 0; }
+  body.arena-clean header .head-group:last-child { flex: 0 0 auto; gap: 4px; }
+  body.arena-clean .icon-btn {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    padding-inline: 4px;
+    border-radius: 10px;
+  }
+  body.arena-clean .brand-wrap { gap: 5px; }
+  body.arena-clean .brand-icon { width: 26px; height: 26px; }
+  body.arena-clean .brand-name { font-size: .76rem; }
+  body.arena-clean .mode-pill { font-size: .55rem; gap: 3px; }
+  body.arena-clean #btn-new-chat { font-size: 0; padding-inline: 4px; }
+  body.arena-clean #btn-new-chat::before {
+    content: "+";
+    font-size: 1.2rem;
+    line-height: 1;
+  }
+}
+@media (max-width: 370px) {
+  body.arena-clean header.arena-header { padding-inline: 6px; gap: 3px; }
+  body.arena-clean header .head-group { gap: 3px; }
+  body.arena-clean header .head-group:last-child { gap: 3px; }
+  body.arena-clean .brand-name { font-size: .72rem; }
+  body.arena-clean .mode-pill { font-size: .52rem; }
+}
