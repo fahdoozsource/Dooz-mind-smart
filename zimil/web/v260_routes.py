@@ -706,9 +706,10 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         if path == "/api/selfedit/status":
             handler._send_json({"ok": True, **_seu.status(_key57)})
         elif path == "/api/selfedit/set":
-            handler._send_json(_seu.set_password(
-                str(body.get("new_password") or ""),
-                current=str(body.get("current_password") or "") or None))
+            handler._send_json({
+                "ok": False,
+                "error_ar": "تعيين أو تغيير كلمة سر تعديل النفس يتم بكود محلي من Termux فقط: نفّذ dooz rest edit chat ثم أدخل الكود وكلمة السر الجديدة هنا.",
+            }, 403)
         elif path == "/api/selfedit/unlock":
             _vr = _seu.verify_password(str(body.get("password") or ""), _key57)
             if not _vr.get("ok"):
@@ -729,7 +730,10 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         elif path == "/api/selfedit/lock":
             handler._send_json(_seu.lock(_key57))
         elif path == "/api/selfedit/reset-request":
-            handler._send_json(_seu.request_reset_code())
+            handler._send_json({
+                "ok": False,
+                "error_ar": "كود استرداد كلمة سر تعديل النفس يُنشأ محلياً من Termux فقط: نفّذ dooz rest edit chat، ثم أدخل الكود الظاهر في Termux مع كلمة السر الجديدة.",
+            }, 403)
         elif path == "/api/selfedit/reset-confirm":
             handler._send_json(_seu.confirm_reset(
                 str(body.get("code") or ""), str(body.get("new_password") or "")))
