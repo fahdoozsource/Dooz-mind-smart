@@ -98,7 +98,15 @@ def audit_ui(root: Path) -> list[str]:
     html_files = sorted(ui.glob("*.html"))
     for html_file in html_files:
         html_text = _read(html_file)
-        html_ids = re.findall(r"""\bid=["']([^"']+)["']""", html_text)
+        # Ignore inline script/style source: strings and template literals may
+        # contain HTML-looking text that is not part of the parsed document.
+        html_markup = re.sub(
+            r"<script\b[^>]*>[\s\S]*?</script\s*>|<style\b[^>]*>[\s\S]*?</style\s*>",
+            "",
+            html_text,
+            flags=re.I,
+        )
+        html_ids = re.findall(r"""\bid=["']([^"']+)["']""", html_markup)
         seen_ids: set[str] = set()
         duplicate_ids: set[str] = set()
         for html_id in html_ids:
@@ -142,7 +150,7 @@ def audit_ui(root: Path) -> list[str]:
             html_text = _read(html_file)
             for attr, raw_ref in re.findall(
                 r"""\b(href|src|poster|action)\s*=\s*["']([^"']+)["']""",
-                html_text,
+                html_markup,
                 re.I,
             ):
                 ref = raw_ref.strip()
