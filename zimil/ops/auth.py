@@ -406,9 +406,9 @@ class AuthStore:
     def create_self_user(self, email: str, password: str) -> dict[str, Any]:
         """Register a regular account from the email itself (the owner: «المستخدم
         نفسه يكتب إيميله» — the owner does not create accounts one by one).
-        The email becomes the username; the account starts UNverified until
-        the emailed code is confirmed (or forever if SMTP is not configured —
-        login by email+password still works then, password reset does not).
+        The email becomes the username; the account starts unverified until
+        the emailed code is confirmed. If SMTP is not configured, the account
+        remains pending and login is rejected until email verification succeeds.
         """
         addr = self._normalize_email(email)
         if not addr:
