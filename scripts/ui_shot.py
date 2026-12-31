@@ -34,12 +34,10 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_WIDTHS = (360, 390, 430)
-PAGE_PATHS = (("home", "/"), ("hub", "/hub"), ("analyze-me", "/analyze-me"),
-              ("coaches", "/coaches"), ("logic-lab", "/logic-lab"),
-              ("terms", "/terms"), ("hq", "/hq"))
 CHROME_CANDIDATES = (
     "google-chrome",
     "google-chrome-stable",
@@ -48,6 +46,9 @@ CHROME_CANDIDATES = (
     "chrome",
 )
 
+# Runs in the page: report viewport vs scroll width and any element whose
+# rendered box sticks out of the viewport horizontally. Elements inside a
+# deliberate horizontal scroll container are ignored (they can scroll).
 OVERFLOW_JS = """() => {
   const vw = window.innerWidth;
   const inScroller = (el) => {
@@ -155,7 +156,7 @@ def start_local_server() -> tuple[object, str, Path]:
     """Boot a throwaway ZiMiL server; returns (server, base_url, tempdir)."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from web_app import create_server
+    from web_app import create_server  # local import: heavy module
 
     tmp = Path(tempfile.mkdtemp(prefix="zimil-shot-"))
     server, _state = create_server(host="127.0.0.1", port=0, data_dir=tmp, load_env=False)
@@ -166,43 +167,151 @@ def start_local_server() -> tuple[object, str, Path]:
     return server, f"http://127.0.0.1:{port}/", tmp
 
 
-def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> list[dict]:
+def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path, owner_hq: bool = False) -> list[dict]:
     from playwright.sync_api import sync_playwright  # type: ignore
 
+    # Public surfaces are captured individually; /hq is owner-only and is
+    # checked separately as a 403 boundary in the isolated unauthenticated run.
+    routes = (
+        ("/", "home"),
+        ("/hub", "hub"),
+        ("/analyze-me", "analyze-me"),
+        ("/coaches", "coaches"),
+        ("/hq", "hq"),
+        ("/logic-lab", "logic-lab"),
+        ("/terms", "terms"),
+    )
     results: list[dict] = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(
+            args=[
+                "--enable-webgl",
+                "--ignore-gpu-blocklist",
+                "--use-gl=angle",
+                "--use-angle=swiftshader",
+                "--enable-unsafe-swiftshader",
+            ]
+        )
         try:
             page = browser.new_page()
+            # Verify the real server exposes every stylesheet/script used by
+            # the pages, including the owner-only HQ assets (whose page itself
+            # is intentionally 403 in this unauthenticated screenshot run).
+            required_assets = (
+                "/app.css", "/app.js", "/zimil-v2.js", "/zimil-avatar.js",
+                "/v250-hub.js", "/zimil-pages.css", "/zimil-design-v4.css",
+                "/hq-immersive.css", "/hq-immersive.js", "/three.module.min.js",
+            )
+            for asset in required_assets:
+                response = page.request.get(base_url.rstrip("/") + asset, timeout=10000)
+                expected = "text/css" if asset.endswith(".css") else "javascript"
+                content_type = response.headers.get("content-type", "")
+                if not response.ok or expected not in content_type:
+                    raise RuntimeError(
+                        f"UI asset failed: {asset} status={response.status} "
+                        f"content-type={content_type!r}"
+                    )
             for w in widths:
                 page.set_viewport_size({"width": w, "height": 844})
-                for slug, route in PAGE_PATHS:
-                    url = base_url.rstrip("/") + route
-                    page.goto(url, wait_until="load", timeout=20000)
-                    page.wait_for_timeout(700)
-                    shot_name = f"zimil-{w}w.png" if slug == "home" else f"zimil-{slug}-{w}w.png"
-                    shot = out / shot_name
+                for route, slug in routes:
+                    page.goto(base_url.rstrip("/") + route, wait_until="load", timeout=20000)
+                    page.wait_for_timeout(500)
+                    if route == "/":
+                        # The isolated first-run data directory can show the one-time
+                        # assistant-name choice. Dismiss it so the screenshot shows
+                        # the usable workspace rather than an onboarding overlay.
+                        name_choice = page.locator("#zimil-name-main")
+                        try:
+                            name_choice.wait_for(state="visible", timeout=3000)
+                            name_choice.click(timeout=2000)
+                            page.wait_for_timeout(500)
+                        except Exception:
+                            # Returning/authenticated sessions have no name prompt.
+                            pass
+                    shot = out / f"zimil-{slug}-{w}w.png"
                     page.screenshot(path=str(shot), full_page=True)
                     overflow = page.evaluate(OVERFLOW_JS)
-                    header_metrics = page.evaluate("""() => Object.fromEntries(
-                      ["btn-chats", "btn-preview-user", "btn-new-chat", "btn-theme-toggle", "btn-top-menu"]
-                        .map(id => {
-                          const el = document.getElementById(id);
-                          if (!el) return [id, null];
-                          const r = el.getBoundingClientRect();
-                          const s = getComputedStyle(el);
-                          return [id, {width: Math.round(r.width), height: Math.round(r.height),
-                            display: s.display, fontSize: s.fontSize}];
-                        })
-                    )""")
                     results.append(
                         {
-                            "page": slug,
-                            "headerMetrics": header_metrics,
                             "route": route,
                             "width": w,
                             "screenshot": str(shot),
                             "backend": "playwright",
+                            "innerWidth": overflow.get("innerWidth"),
+                            "scrollWidth": overflow.get("scrollWidth"),
+                            "offenders": overflow.get("offenders", []),
+                        }
+                    )
+
+            if owner_hq:
+                # This mode is restricted by main() to the throwaway local
+                # server. Never bootstrap an owner on a caller-supplied URL.
+                setup = page.evaluate(
+                    """async () => {
+                        const response = await fetch("/api/auth/setup", {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({
+                                username: "ui-shot-owner",
+                                password: "UiShot-owner-2026!"
+                            })
+                        });
+                        return {status: response.status, body: await response.json()};
+                    }"""
+                )
+                if setup["status"] != 200:
+                    raise RuntimeError(f"isolated owner setup failed: HTTP {setup['status']}")
+                for w in widths:
+                    page.set_viewport_size({"width": w, "height": 844})
+                    hq_console_errors: list[str] = []
+                    def _capture_hq_console(msg: Any) -> None:
+                        if msg.type == "error":
+                            hq_console_errors.append(msg.text[:500])
+                    page.on("console", _capture_hq_console)
+                    response = page.goto(base_url.rstrip("/") + "/hq", wait_until="load", timeout=20000)
+                    if response is None or response.status != 200:
+                        raise RuntimeError(f"authenticated owner HQ failed at {w}px")
+                    page.locator("#hq-immersive").wait_for(state="visible", timeout=5000)
+                    if not page.locator(".hq3d-detail").evaluate("(el) => el.hidden"):
+                        raise RuntimeError("HQ character detail panel must stay hidden until a character is selected")
+                    page.wait_for_function(
+                        "() => { const loading = document.querySelector('#hq-immersive .hq3d-loading'); return !!loading && loading.hidden; }",
+                        timeout=20000,
+                    )
+                    # The scene marks the loading panel hidden immediately after building the
+                    # WebGL scene, just before the first animation frame. Wait for two
+                    # frames so screenshots capture rendered pixels, not the empty canvas.
+                    page.evaluate(
+                        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+                    )
+                    page.wait_for_function(
+                        "() => { const c = document.querySelector('#hq-immersive .hq3d-canvas'); return !!c && !c.hidden && c.width > 0 && c.height > 0; }",
+                        timeout=5000,
+                    )
+                    scene_mode = page.evaluate(
+                        "() => document.querySelector('#hq-immersive .hq3d-canvas')?.hidden ? 'fallback' : 'webgl'"
+                    )
+                    scene_message = page.evaluate(
+                        "() => document.querySelector('#hq-immersive')?.dataset.hq3dFallbackReason || document.querySelector('#hq-immersive .hq3d-loading')?.textContent || ''"
+                    )
+                    webgl_available = page.evaluate(
+                        "() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); }"
+                    )
+                    page.remove_listener("console", _capture_hq_console)
+                    if webgl_available and scene_mode != "webgl":
+                        raise RuntimeError(f"WebGL is available but HQ scene fell back at {w}px: {scene_message}")
+                    shot = out / f"zimil-hq-owner-{w}w.png"
+                    page.screenshot(path=str(shot), full_page=True)
+                    overflow = page.evaluate(OVERFLOW_JS)
+                    results.append(
+                        {
+                            "route": "/hq-owner",
+                            "width": w,
+                            "screenshot": str(shot),
+                            "backend": "playwright",
+                            "scene_mode": scene_mode,
+                            "scene_message": scene_message,
+                            "console_errors": hq_console_errors,
                             "innerWidth": overflow.get("innerWidth"),
                             "scrollWidth": overflow.get("scrollWidth"),
                             "offenders": overflow.get("offenders", []),
@@ -214,11 +323,19 @@ def capture_playwright(base_url: str, widths: tuple[int, ...], out: Path) -> lis
 
 
 def capture_binary(chrome: str, base_url: str, widths: tuple[int, ...], out: Path) -> list[dict]:
+    routes = (
+        ("/", "home"),
+        ("/hub", "hub"),
+        ("/analyze-me", "analyze-me"),
+        ("/coaches", "coaches"),
+        ("/hq", "hq"),
+        ("/logic-lab", "logic-lab"),
+        ("/terms", "terms"),
+    )
     results: list[dict] = []
     for w in widths:
-        for slug, route in PAGE_PATHS:
-            shot_name = f"zimil-{w}w.png" if slug == "home" else f"zimil-{slug}-{w}w.png"
-            shot = out / shot_name
+        for route, slug in routes:
+            shot = out / f"zimil-{slug}-{w}w.png"
             cmd = [
                 chrome,
                 "--headless=new",
@@ -234,7 +351,6 @@ def capture_binary(chrome: str, base_url: str, widths: tuple[int, ...], out: Pat
             ok = shot.is_file() and shot.stat().st_size > 0
             results.append(
                 {
-                    "page": slug,
                     "route": route,
                     "width": w,
                     "screenshot": str(shot),
@@ -335,6 +451,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="", help="screenshot output dir (default: /tmp/zimil-shots)")
     parser.add_argument("--backend", choices=("auto", "playwright", "binary"), default="auto")
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON summary")
+    parser.add_argument("--owner-hq", action="store_true", help="also capture owner HQ on the throwaway local server only")
     parser.add_argument("--icons", action="store_true", help="build the 48dp/96dp launcher-icon preview sheet only (icon-sheet.png)")
     args = parser.parse_args(list(sys.argv[1:]) if argv is None else argv)
 
@@ -372,13 +489,15 @@ def main(argv: list[str] | None = None) -> int:
     server = None
     base_url = args.base_url
     try:
+        if args.owner_hq and base_url:
+            raise ValueError("--owner-hq is allowed only with the throwaway local server; omit --base-url")
         if not base_url:
             server, base_url, _tmp = start_local_server()
         if backend == "playwright":
-            results = capture_playwright(base_url, widths, out)
+            results = capture_playwright(base_url, widths, out, owner_hq=args.owner_hq)
         else:
             results = capture_binary(chrome or "", base_url, widths, out)
-    except Exception as exc:
+    except Exception as exc:  # server boot / browser launch problems
         print(f"[UI-SHOT] FAIL: {exc}", file=sys.stderr)
         return 2
     finally:
