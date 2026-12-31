@@ -142,6 +142,17 @@ class TestMemoryAndChats(unittest.TestCase):
                 self.assertGreaterEqual(calls.count("gemini-3.8-flash"), 1)
 
     def test_router_slash_calc_and_memory(self) -> None:
+        guest_ctx = ToolContext(
+            source="web", allow_write=True, memory_api=self.memory, user_id="guest", user_role="user"
+        )
+        blocked = self.router.generate(
+            [{"role": "user", "content": "/mem save درس خاص | سبب | حل"}],
+            "/mem save درس خاص | سبب | حل",
+            guest_ctx,
+        )
+        self.assertIn("للمالك فقط", blocked["reply"])
+        self.assertEqual(self.memory.search_lessons("درس خاص", status=None), [])
+
         ctx = ToolContext(source="web", allow_write=True, memory_api=self.memory, user_id="owner", user_role="owner")
         res = self.router.generate([{"role": "user", "content": "/calc 2**3**2"}], "/calc 2**3**2", ctx)
         self.assertIn("512", res["reply"])
@@ -298,6 +309,7 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(res["routing_reason"], "deep: code/analysis (fast-medium)")
         self.assertEqual(res["thinking"], "فحصت الكود واكتشفت تعارض الاختصار.")
         self.assertEqual(res["learned_candidates"], 1)
+        self.assertEqual(res.get("agents"), [])
         self.assertEqual(self.memory.stats()["candidates"], 1)
         self.assertEqual(self.memory.stats()["verified"], 0)
 
