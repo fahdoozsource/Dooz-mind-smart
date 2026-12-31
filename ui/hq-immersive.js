@@ -48,7 +48,12 @@ g.userData={person:person,arms:[armL,armR],legs:[legL,legR],phase:index*.8,deskX
 var hit=sphere(g,.34,mat(0xffffff,.9),0,1.25,0);hit.material.transparent=true;hit.material.opacity=0;hit.userData.agent=g;
 agents.push(g);return g;
 }
-function populatePeople(){agents.forEach(function(g){scene.remove(g);g.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(function(m){m.dispose();});else o.material.dispose();}});});agents=[];var people=staffData();if(!people.length)people=[{name:"فريق زميل",meta:"بانتظار بيانات الموظفين"}];people.forEach(function(p,i){var zone=i%4,coords=[[-6.4,-3.5],[3.2,-3.5],[-6.2,3.4],[3.4,3.5]][zone];var row=Math.floor(i/4),x=coords[0]+(i%2)*1.5,z=coords[1]+row*.85;makeDesk(x,z,i);makePerson(p,i,x,z+.72);});}
+function populatePeople(){
+agents.forEach(function(g){scene.remove(g);g.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(function(m){m.dispose();});else o.material.dispose();}});});agents=[];
+var people=staffData();if(!people.length)people=[{name:"فريق زميل",meta:"بانتظار بيانات الموظفين"}];
+people.forEach(function(p,i){var coords=[[-6.4,-3.5],[3.2,-3.5],[-6.2,3.4],[3.4,3.5]][i%4],row=Math.floor(i/4),x=coords[0]+(i%2)*1.5,z=coords[1]+row*.85;if(i>=deskCount)makeDesk(x,z,i);makePerson(p,i,x,z+.72);});
+deskCount=Math.max(deskCount,people.length);
+}
 function addLights(){scene.add(new THREE.HemisphereLight(0xb9e8ff,0x0a1325,2.1));var key=new THREE.DirectionalLight(0xc5eaff,3.2);key.position.set(-7,12,8);key.castShadow=true;key.shadow.mapSize.set(1024,1024);scene.add(key);var rim=new THREE.PointLight(0x27c9f0,42,24);rim.position.set(0,5,-4);scene.add(rim);var violet=new THREE.PointLight(0x966bff,32,18);violet.position.set(7,4,5);scene.add(violet);}
 function build(){
 scene=new THREE.Scene();scene.background=new THREE.Color(0x07111f);scene.fog=new THREE.Fog(0x07111f,20,42);
