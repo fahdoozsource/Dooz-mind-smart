@@ -406,7 +406,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server
   dooz test         Run full offline unit test suite
-  dooz backup-drive Upload a fresh project backup zip to Google Drive (record 25)
+  dooz backup-drive  Legacy unencrypted full-project backup (retired; encrypted replacement pending)
   dooz restart      Restart server with update check
   dooz status       Show server status and recent logs
   dooz eco          Battery saver: stop tunnel & wake-lock (keeps local Zimil ready)
