@@ -112,12 +112,19 @@ class ToolRegistry:
                 "tool": name,
                 "error": "هذه الأداة محصورة في سطر الأوامر (CLI) وتتطلب تأكيداً يدوياً.",
             }
-        if tool.permission == "workspace_write" and not context.allow_write:
-            return {
-                "ok": False,
-                "tool": name,
-                "error": "هذه الأداة تتطلب صلاحية كتابة صريحة.",
-            }
+        if tool.permission == "workspace_write":
+            if context.user_role != "owner":
+                return {
+                    "ok": False,
+                    "tool": name,
+                    "error": "أدوات تعديل مساحة المشروع متاحة للمالك فقط.",
+                }
+            if not context.allow_write:
+                return {
+                    "ok": False,
+                    "tool": name,
+                    "error": "هذه الأداة تحتاج موافقة كتابة صريحة من المالك.",
+                }
         if getattr(tool, "audience", "all") == "owner" and str(getattr(context, "user_role", "") or "") != "owner":
             return {
                 "ok": False,
