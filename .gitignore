@@ -4,7 +4,11 @@
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+.envrc
 *service-account*.json
+*service_account*.json
 credentials*.json
 
 # Python bytecode and virtual environments
