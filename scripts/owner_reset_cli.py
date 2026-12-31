@@ -111,10 +111,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if action in ("password", "reset"):
             result = store.reset_owner_password_local(str(password))
-            print(f"[OK] Owner password reset for: {result['username']}. All old sessions were revoked.")
+            print(f"[OK] اتغيّرت كلمة مرور المالك: {result['username']} — كل الجلسات القديمة اتلغت.")
         if action in ("mode", "reset"):
             result = store.reset_owner_mode_local()
-            print(f"[OK] Owner mode reset for: {result['username']}. Re-enroll recognition from the local owner panel.")
+            print(f"[OK] اتعملت إعادة ضبط وضع المالك: {result['username']} — سجّل كلمة التعرف والوجه والصوت من جديد.")
     except LookupError as exc:
         print(f"[ERR] {exc}")
         return 2
