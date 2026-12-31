@@ -762,7 +762,7 @@ def _tool_file_edit(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
         original = target.read_bytes()
         if len(original) > 5 * 1024 * 1024:
             return {"ok": False, "error": "الملف أكبر من الحد الآمن للتعديل (5 ميجابايت)."}
-        if b"\\x00" in original:
+        if b"\x00" in original:
             return {"ok": False, "error": "تم رفض التعديل: الملف يبدو ثنائياً وليس نصاً."}
         text = original.decode("utf-8")
     except UnicodeDecodeError:
