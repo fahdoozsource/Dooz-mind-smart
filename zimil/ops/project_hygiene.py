@@ -40,6 +40,11 @@ _NOTE_WORDS = ("تقرير", "خطة", "مراجعة", "ملاحظات", "ملا
                "review", "summary", "todo-list", "changelog-notes",
                "ideas", "proposals")
 _NOTE_EXTS = {".md", ".txt", ".rst"}
+# Owner-seeded operating docs that predate the strict rule and are
+# asserted by tests: reported for the owner's decision, never
+# auto-deleted (his call removes them + their asserts together).
+_DECISION_FILES = {"DOOZ_WORKFLOW.md", "zimil/STRUCTURE.md",
+                   "android/CROSS_APP_GUIDE.md", "android/OFFLINE_VOICE_ROADMAP.md"}
 _CODE_EXTS = {".py", ".js", ".java", ".html", ".json", ".xml", ".yml", ".yaml", ".css"}
 
 _LEAK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -100,8 +105,11 @@ def scan_project(root: Path | None = None) -> dict[str, Any]:
             for label, pat in _LEAK_PATTERNS:
                 if pat.search(text):
                     content_findings.append({"path": rel, "kind_ar": label})
+    decision_files = sorted(n for n in _DECISION_FILES
+                            if (base / n).is_file())
     return {"scanned_files": scanned, "note_files": note_files,
-            "known_files": known, "content_findings": content_findings}
+            "known_files": known, "content_findings": content_findings,
+            "decision_files": decision_files}
 
 
 def clean_project(root: Path | None = None, *, apply: bool = True) -> dict[str, Any]:
@@ -122,6 +130,9 @@ def clean_project(root: Path | None = None, *, apply: bool = True) -> dict[str, 
     lines = [f"🧹 نظافة المشروع اليومية: فُحص {scan['scanned_files']} ملف.",
              f"• ملفات كتابة زائدة اتمسحت ({len(deleted)}): "
              + ("، ".join(deleted) if deleted else "مفيش — المشروع نضيف ✅")]
+    if scan.get("decision_files"):
+        lines.append("• ملفات وصف قديمة بانتظار كلمة المالك (مش هتتمسح تلقائيًا): "
+                     + "، ".join(scan["decision_files"]))
     if scan["known_files"]:
         lines.append(f"• ملفات مشروع معروفة سليمة ({len(scan['known_files'])}): "
                      + "، ".join(scan["known_files"][:6]))
