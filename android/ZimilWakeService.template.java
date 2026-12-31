@@ -168,7 +168,13 @@ public class ZimilWakeService extends Service {
         setWakePref(true);
         if (!running) {
             running = true;
-            initRecognizer();
+            if (!initRecognizer()) {
+                running = false;
+                setWakePref(false);
+                stopForeground(true);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             initTts();
             startListening();
         }
@@ -196,21 +202,19 @@ public class ZimilWakeService extends Service {
         }
     }
 
-    private void initRecognizer() {
+    private boolean initRecognizer() {
+        // Privacy invariant: never fall back to the generic recognizer,
+        // which may route microphone audio to a network speech service.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            recognizer = null;
+            return false;
+        }
         try {
-            SpeechRecognizer created = null;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                try {
-                    created = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
-                } catch (Exception ignored) {
-                    created = null;
-                }
+            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+            if (recognizer == null) {
+                return false;
             }
-            if (created == null) {
-                created = SpeechRecognizer.createSpeechRecognizer(this);
-            }
-            recognizer = created;
             recognizer.setRecognitionListener(new RecognitionListener() {
                 @Override public void onReadyForSpeech(Bundle params) { }
                 @Override public void onBeginningOfSpeech() { }
@@ -243,8 +247,10 @@ public class ZimilWakeService extends Service {
                 @Override
                 public void onEvent(int eventType, Bundle params) { }
             });
+            return true;
         } catch (Exception ignored) {
             recognizer = null;
+            return false;
         }
     }
 
@@ -350,7 +356,7 @@ public class ZimilWakeService extends Service {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                String decision = "proceed";
+                String decision = "unavailable";
                 MediaRecorder recorder = null;
                 try {
                     File clip = new File(getCacheDir(), "zimil_wake_clip.m4a");
@@ -381,12 +387,17 @@ public class ZimilWakeService extends Service {
                         JSONObject resp = postJson(
                                 "http://127.0.0.1:8080/api/wake/verify-voice",
                                 jsonPair("audio_b64", b64));
-                        if (resp != null && "not_owner".equals(resp.optString("decision", ""))) {
-                            decision = "not_owner";
+                        if (resp != null) {
+                            String verifiedDecision = resp.optString("decision", "");
+                            if ("owner".equals(verifiedDecision) || "user".equals(verifiedDecision)) {
+                                decision = "proceed";
+                            } else if ("not_owner".equals(verifiedDecision)) {
+                                decision = "not_owner";
+                            }
                         }
                     }
                 } catch (Exception ignored) {
-                    decision = "proceed"; // recording/server issue: fail open
+                    decision = "unavailable"; // fail closed: no voice proof, no wake action
                 } finally {
                     try {
                         if (recorder != null) {
@@ -399,10 +410,13 @@ public class ZimilWakeService extends Service {
                 main.post(new Runnable() {
                     @Override
                     public void run() {
-                        if ("not_owner".equals(verdict)) {
-                            Toast.makeText(ZimilWakeService.this,
-                                    "👂 الصوت ده مش متسجل عند زميل — تجاهلت النداء",
-                                    Toast.LENGTH_SHORT).show();
+                        if ("proceed".equals(verdict)) {
+                            proceedWake(ack);
+                        } else {
+                            String notice = "not_owner".equals(verdict)
+                                    ? "👂 الصوت ده مش متسجل عند زميل — تجاهلت النداء"
+                                    : "تعذّر التحقق من بصمة الصوت — تجاهلت النداء حفاظاً على الأمان";
+                            Toast.makeText(ZimilWakeService.this, notice, Toast.LENGTH_SHORT).show();
                             main.postDelayed(new Runnable() {
                                 @Override
                                 public void run() {
@@ -410,8 +424,6 @@ public class ZimilWakeService extends Service {
                                     startListening();
                                 }
                             }, 800L);
-                        } else {
-                            proceedWake(ack);
                         }
                     }
                 });
