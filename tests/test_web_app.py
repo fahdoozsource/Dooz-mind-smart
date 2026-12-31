@@ -600,6 +600,11 @@ class TestWebAppServer(unittest.TestCase):
         owner_cookie = (setup_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
         self.assertIn("dooz_session=", owner_cookie)
 
+        status, hq_html, _ = self._req("/hq", headers={"Cookie": owner_cookie})
+        self.assertEqual(status, 200)
+        self.assertIn('id="hq-immersive"', hq_html)
+        self.assertIn('src="/hq-immersive.js?v=1"', hq_html)
+
         # Unauthenticated now gets 401
         status, _, _ = self._req("/api/chats")
         self.assertEqual(status, 401)
