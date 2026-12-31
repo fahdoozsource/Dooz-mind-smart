@@ -11,6 +11,7 @@ on:
   pull_request:
     branches:
       - redesign/zimil-mainline-ui
+      - work/integration-*
   push:
     branches:
       - main
@@ -19,6 +20,7 @@ on:
       - 'ui/**'
       - 'scripts/ui_shot.py'
       - 'scripts/design_audit.py'
+      - 'web_app.py'
 
 permissions:
   contents: read
