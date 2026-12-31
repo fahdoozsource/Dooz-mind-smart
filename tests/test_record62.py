@@ -94,6 +94,18 @@ class TestRecord62SmartNightlyBackup(unittest.TestCase):
     def test_drive_script_flag(self):
         self.assertIn("--if-changed", _read("scripts/drive_backup.py"))
 
+    def test_full_project_backup_is_disabled_without_owner_opt_in(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("db62_optin", ROOT / "scripts/drive_backup.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with mock.patch.dict(os.environ, {"DOOZ_ENABLE_PROJECT_BACKUP": ""}):
+            self.assertEqual(module.main(["--quiet"]), 2)
+        watcher = _read("zimil/ops/selfcheck_triggers.py")
+        self.assertIn('DOOZ_ENABLE_PROJECT_BACKUP', watcher)
+        self.assertIn('== "1"', watcher)
+
 
 class TestRecord62VoiceTestButton(unittest.TestCase):
     def test_hq_has_button_and_js(self):
