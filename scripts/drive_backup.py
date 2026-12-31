@@ -230,8 +230,8 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="retired compatibility flag; it does not enable uploads",
     )
-    ap.parse_args(argv)
-    if not ap.parse_args(argv).quiet:
+    args = ap.parse_args(argv)
+    if not args.quiet:
         print(
             "[DRIVE] مسار النسخ الكامل القديم غير المشفر متوقف نهائياً. "
             "النسخة المشفرة لم تُنفّذ أو تُعتمد للتفعيل بعد."
