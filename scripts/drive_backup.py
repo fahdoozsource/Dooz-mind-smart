@@ -21,6 +21,8 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import shutil
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -33,6 +35,17 @@ _SKIP_DIRS = {".git", "__pycache__", ".ruff_cache", "node_modules", ".venv", "ve
               "data", "dist", "build", "out", "target", ".cache", ".pytest_cache"}
 _SKIP_SUFFIXES = (".pyc", ".sqlite3", ".db", ".apk", ".jks", ".keystore", ".pem", ".key")
 _NAME_PREFIX = "ZiMiL — نسخة المشروع الكاملة — "
+
+# Record 60 (owner): every Drive project backup must be able to bring
+# ZiMiL back on a brand-new phone / wiped Termux install by itself.
+# The zip is a *snapshot* of files only (no data/, no .env), so the
+# restore needs three baked-in helpers: an offline setup script that
+# installs the runtime and unpacks the snapshot, a start script that
+# boots the server (which auto-runs the self-check below), and a
+# plain-language Arabic guide. The self-check itself ships in the
+# snapshot as scripts/selfcheck.py, so a fresh install can verify
+# itself end-to-end (Record 60: server-start + network self-checks).
+RESTORE_DOC_NAME = "استعادة-زميل-على-تيرمكس-جديد.txt"
 
 
 def _collect_files(root: Path) -> list[Path]:
@@ -56,10 +69,84 @@ def _collect_files(root: Path) -> list[Path]:
     return sorted(files)
 
 
+def _setup_script() -> str:
+    """One-command fresh-Termux bootstrap (Record 60, owner): installs
+    the runtime, unpacks THIS backup next to the script when present,
+    then installs the `dooz` launcher and starts the server."""
+    return """#!/data/data/com.termux/files/usr/bin/bash
+set -e
+termux-setup-storage || true
+pkg update -y || true
+pkg install -y python nodejs git zip unzip ffmpeg || true
+EXTRACT="$HOME"
+if [ -f "$HOME/zimil-backup-restore.zip" ]; then EXTRACT="$HOME/zimil-project"; mkdir -p "$EXTRACT"; unzip -o "$HOME/zimil-backup-restore.zip" -d "$EXTRACT" >/dev/null 2>&1 || true;
+elif [ -f "$HOME/storage/downloads/zimil-backup-restore.zip" ]; then EXTRACT="$HOME/zimil-project"; mkdir -p "$EXTRACT"; unzip -o "$HOME/storage/downloads/zimil-backup-restore.zip" -d "$EXTRACT" >/dev/null 2>&1 || true; fi
+if [ ! -f "$EXTRACT/web_app.py" ]; then echo "⚠️ ملف zimil-backup-restore.zip مش موجود — نزّله من Google Drive وحطه في مساحة التخزين الداخلية الأول، بعدين شغّل السكربت ده تاني."; exit 1; fi
+python3 -m pip install -q --upgrade pip || true
+python3 -m pip install -q -r "$EXTRACT/requirements.txt" || true
+cd "$EXTRACT"
+mkdir -p data
+chmod +x scripts/*.sh scripts/*.py 2>/dev/null || true
+if [ ! -f ./dooz ]; then ln -sf "$(pwd)/scripts/dooz.sh" ./dooz || true; fi
+if ! grep -q 'zimil-project/scripts' "$PREFIX/etc/bash.bashrc" 2>/dev/null; then echo 'export PATH="$HOME/zimil-project/scripts:$PATH"' >> "$PREFIX/etc/bash.bashrc" 2>/dev/null || true; fi
+bash scripts/start.sh || true
+echo "✅ تمت الاستعادة — افتح http://127.0.0.1:8080 وبعدين شغّل: python3 scripts/selfcheck.py"
+"""
+
+
+def _start_script() -> str:
+    """Minimal boot that runs the self-check on every start (Record 60)."""
+    return """#!/data/data/com.termux/files/usr/bin/bash
+set -e
+cd "$(dirname "$0")"
+mkdir -p data
+python3 scripts/selfcheck.py || true
+HOST="${DOOZ_HOST:-127.0.0.1}"
+PORT="${DOOZ_PORT:-8080}"
+if [ -f .server.pid ] && kill -0 "$(cat .server.pid)" 2>/dev/null; then echo "السيرفر شغال أصلًا"; exit 0; fi
+command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
+nohup python3 web_app.py > data/server.log 2>&1 < /dev/null &
+echo $! > .server.pid
+sleep 2
+curl -s --max-time 3 "http://${HOST}:${PORT}/health/mind" || true
+echo "✅ ZiMiL شغال على http://${HOST}:${PORT}"
+"""
+
+
+def _restore_guide() -> str:
+    return """استعادة زميل على تيرمكس جديد (Record 60)
+==========================================
+
+لو غيّرت موبايلك أو التيرمكس اتمسح، النسخة دي من Google Drive كفاية لوحدها ترجّع المشروع كله:
+
+1) نزّل ملف «نسخة المشروع الكاملة» من Google Drive على الموبايل الجديد.
+2) سمّيه zimil-backup-restore.zip وحطه في مساحة التخزين الداخلية (تنزيلات).
+3) ثبّت Termux من F-Droid وافتحه وشغّل:
+   pkg update -y && pkg install -y curl git zip unzip python nodejs ffmpeg
+4) فك ضغط النسخة في مجلد جديد:
+   termux-setup-storage
+   mkdir -p ~/zimil-project && unzip -o ~/storage/downloads/zimil-backup-restore.zip -d ~/zimil-project
+5) ادخل المجلد وثبّت المتطلبات وشغّل:
+   cd ~/zimil-project && python3 -m pip install -r requirements.txt
+   bash scripts/start.sh
+6) تأكد إن كل حاجة شغالة:
+   python3 scripts/selfcheck.py
+
+ملاحظات:
+- النسخة مافيهاش بيانات التشغيل (data/) ولا الأسرار (.env) عمدًا — دي بتتظبط تاني.
+- لو عايز الأسرار من جديد: حطها في .env (شوف .env.example).
+- الذاكرة القديمة (المحادثات والدروس) بتتصدر من الإعدادات أصلًا، ولو النسخة الاحتياطية للذاكرة موجودة على Drive تقدر ترجعها من زر الاستعادة من Drive.
+- سكربت setup.sh جوه النسخة بيعمل الخطوات 3–5 تلقائيًا لو نزلت النسخة جنب مجلد البيت.
+"""
+
+
 def _build_zip(root: Path, out: Path) -> tuple[int, int]:
     files = _collect_files(root)
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("zimil-bootstrap/setup.sh", _setup_script())
+        zf.writestr("zimil-bootstrap/start.sh", _start_script())
+        zf.writestr(RESTORE_DOC_NAME, _restore_guide())
         for f in files:
             zf.write(f, f.relative_to(root).as_posix())
     return len(files), out.stat().st_size

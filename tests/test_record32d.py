@@ -55,26 +55,14 @@ class TestDocsScrubbedAndCurrent(unittest.TestCase):
         self.assertIn("البث أولًا بأول", directive)
 
     def test_handoff_regenerated_current_and_clean(self) -> None:
-        # Record 59 (owner): the static HANDOFF files were deleted as
-        # useless — the living handoff is generated on demand by
-        # scripts/gen_handoff.build_handoff_markdown (HQ download).
+        # Record 60 (owner): the whole handoff feature was removed by
+        # owner decision (static files in R59; endpoint + chat command
+        # + button + generator script now in R60) — nothing reads it.
         self.assertFalse(Path("HANDOFF_PROMPT.md").exists())
         self.assertFalse(Path("HANDOFF.md").exists())
-        from scripts.gen_handoff import build_handoff_markdown
-
-        hand = build_handoff_markdown()
-        self.assertNotIn("فهد", hand)
-        self.assertNotIn("Fahd", hand)
-        for banned in CODENAMES:
-            self.assertNotIn(banned, hand)
-        self.assertNotIn("وكيلاً", hand)
-        self.assertIn("يُعاد كتابته كاملاً", hand)
-        sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        import re as _re
-
-        m = _re.search(r"zimil-v([\d.]+)", sw)
-        self.assertIsNotNone(m)
-        self.assertIn(f"zimil-v{m.group(1)}", hand)
+        self.assertFalse(Path("scripts/gen_handoff.py").exists())
+        v260 = Path("zimil/web/v260_routes.py").read_text(encoding="utf-8")
+        self.assertNotIn("/api/handoff", v260)
 
     def test_ui_surfaces_have_no_codenames(self) -> None:
         for rel in ("ui/index.html", "ui/app.js", "ui/zimil-v2.js", "ui/v250-hub.html", "ui/v250-hub.js", "ui/analyze-me.html", "ui/coaches.html", "ui/logic-lab.html"):

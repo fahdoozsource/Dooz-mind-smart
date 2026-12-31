@@ -2696,9 +2696,9 @@
         .zimil-mode-pill.active{background:linear-gradient(135deg,rgba(51,158,201,.28),rgba(51,158,201,.16));color:#f0f9ff;border-color:rgba(51,158,201,.6);}
         #zimil-live-overlay{position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(900px 500px at 50% 0%,rgba(56,189,248,.25),transparent 60%),radial-gradient(700px 500px at 85% 100%,rgba(52,211,153,.18),transparent 60%),linear-gradient(180deg,#04101f,#020617);backdrop-filter:blur(18px);color:#f8fafc;padding:20px;text-align:center;overflow-y:auto;}
         #zimil-live-overlay.open{display:flex;}
-        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#7dd3fc,#0284c7 55%,#082f49);box-shadow:0 0 54px rgba(56,189,248,.55),inset 0 -12px 30px rgba(0,0,0,.35);transition:transform .25s ease,box-shadow .25s ease;animation:none;}
-        .zlive-orb.speaking{transform:scale(1.14);box-shadow:0 0 84px rgba(52,211,153,.8),inset 0 -12px 30px rgba(0,0,0,.35);animation:none;}
-        .zlive-orb.thinking{animation:none;}
+        .zlive-orb{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#ddd6fe,#8b5cf6 45%,#d946ef 78%,#f59e0b);box-shadow:0 0 54px rgba(168,85,247,.55),inset 0 -12px 30px rgba(0,0,0,.35);transition:transform .25s ease,box-shadow .25s ease;animation:none;}
+        .zlive-orb.speaking{transform:scale(1.14);box-shadow:0 0 84px rgba(245,158,11,.8),inset 0 -12px 30px rgba(0,0,0,.35);animation:zlivePulse .7s ease-in-out infinite;}
+        .zlive-orb.thinking{animation:zliveThink 1.6s ease-in-out infinite;}
         #zimil-live-overlay.zl-hearing .zlive-orb{animation:zliveBreathe 1.05s ease-in-out infinite;}
         @keyframes zliveBreathe{50%{transform:scale(1.04)}}
         @keyframes zlivePulse{50%{transform:scale(1.2)}}
@@ -3376,6 +3376,16 @@
         sheet.querySelector('#nvq-close').onclick = hide;
         sheet.querySelector('#nvq-live').onclick = () => {
           hide();
+          // Record 60 (Claude live spec): inside the APK the native
+          // floating conversation owns the mic; the web overlay below
+          // is only the fallback when no native bridge exists.
+          try {
+            if (window.ZimilNative && window.ZimilNative.startLive) {
+              window.ZimilNative.startLive();
+              zToast('🎙️ زميل لايف الأصلي اشتغل — الكرة العائمة فوق أي تطبيق. اسحبها لأسفل الشاشة للإنهاء.');
+              return;
+            }
+          } catch (_) {}
           liveOv.classList.remove('zlive-min');
           liveOv.style.left = ''; liveOv.style.top = ''; liveOv.style.right = ''; liveOv.style.bottom = '';
           if (!liveActive) { liveActive = true; startLiveListen(); }

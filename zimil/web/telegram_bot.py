@@ -51,7 +51,6 @@ BOT_COMMANDS = [
     {"command": "security", "description": "سجل صدّ الاحتيال والاختراق (للمالك فقط)"},
     {"command": "arena", "description": "عرض رتب الوكلاء والميدان (للمالك فقط)"},
     {"command": "clean", "description": "تنظيف الملفات المؤقتة بموافقتك (للمالك فقط)"},
-    {"command": "handoff", "description": "برومت نقل تفاصيل المشروع لأي محادثة جديدة (للمالك)"},
 ]
 
 

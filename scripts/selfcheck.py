@@ -124,6 +124,34 @@ def apply_fixes(results: list[dict]) -> list[dict]:
     return fixes
 
 
+def run_auto_check(trigger_ar: str = "") -> dict:
+    """Record 60 (owner): programmatic run for the automatic triggers
+    (server start + network regain). Same 8 checks and same report
+    file as the CLI; never prompts and never installs anything."""
+    results, version = run_checks()
+    fails = [r for r in results if r["level"] == "fail"]
+    warns = [r for r in results if r["level"] == "warn"]
+    if fails:
+        summary = f"فيه {len(fails)} مشكلة لازم تتصلح. شغّل `dooz check` للتفاصيل."
+    elif warns:
+        summary = f"الأساسيات شغالة ✅ — وفيه {len(warns)} تنبيه (مش بيوقف الشغل)."
+    else:
+        summary = "كل الفحوصات خضراء ✅ — المشروع سليم."
+    if trigger_ar:
+        summary = f"[{trigger_ar}] " + summary
+    try:
+        from zimil.core.config import DATA_DIR
+
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        (DATA_DIR / "selfcheck_report.json").write_text(json.dumps(
+            {"at": time.time(), "version": version, "trigger": trigger_ar,
+             "results": results, "summary_ar": summary}, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+    return {"ok": not fails, "fails": len(fails), "warns": len(warns),
+            "summary_ar": summary, "results": results}
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     do_fix = "--fix" in argv

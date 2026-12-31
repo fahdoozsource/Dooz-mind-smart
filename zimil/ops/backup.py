@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import re
@@ -10,6 +11,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -524,3 +526,78 @@ def drive_open_branch(file_id: str, timeout: int = 30, base_dir: Path | None = N
         base_dir=base_dir,
     )
     return {**created, "name": created["meta"]["name"], "version": created["meta"]["version"]}
+
+
+_ZIP_BACKUP_NAME_MARKER = "نسخة المشروع الكاملة"
+
+
+def drive_project_restore_test(timeout: int = 60) -> dict[str, Any]:
+    """Record 60 (owner): prove the newest Drive PROJECT backup can
+    actually be restored — downloads it, parses the zip, CRC-checks
+    every entry and confirms the bootstrap (setup/start/restore
+    guide) and web_app.py are inside. Read-only: nothing is applied
+    to the running server, so it is safe to run any time."""
+    token = _drive_get_access_token(timeout=timeout)
+    cfg = config.get_google_drive_config()
+    clauses = [f"name contains '{_ZIP_BACKUP_NAME_MARKER}'", "trashed = false"]
+    if cfg.get("folder_id"):
+        clauses.append(f"'{str(cfg['folder_id']).replace(chr(39), '')}' in parents")
+    params = urllib.parse.urlencode(
+        {
+            "q": " and ".join(clauses),
+            "pageSize": "1",
+            "orderBy": "modifiedTime desc",
+            "fields": "files(id,name,modifiedTime,size)",
+        }
+    )
+    req = urllib.request.Request(
+        f"https://www.googleapis.com/drive/v3/files?{params}",
+        headers={"Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        listing = json.loads(resp.read().decode("utf-8", errors="replace"))
+    files = listing.get("files") or []
+    if not files:
+        raise ValueError("مفيش أي نسخة مشروع كاملة على Drive لسه — ارفع واحدة الأول من «نسخ احتياطي كامل».")
+    newest = files[0]
+    file_id = str(newest.get("id") or "")
+    if not _DRIVE_FILE_ID_RE.match(file_id):
+        raise ValueError("معرّف ملف النسخة على Drive غير صالح.")
+    dl = urllib.request.Request(
+        f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id, safe='')}?alt=media",
+        headers={"Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    with urllib.request.urlopen(dl, timeout=timeout) as resp:
+        raw = resp.read(80 * 1024 * 1024)
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        names = zf.namelist()
+        bad = zf.testzip()
+    required = {
+        "web_app.py": "كود السيرفر الأساسي",
+        "zimil-bootstrap/setup.sh": "سكربت الإعداد على تيرمكس جديد",
+        "zimil-bootstrap/start.sh": "سكربت التشغيل",
+        "requirements.txt": "قائمة المتطلبات",
+    }
+    missing = [label for entry, label in required.items() if entry not in names]
+    has_guide = any(n.startswith("استعادة-زميل") for n in names)
+    if has_guide:
+        pass
+    else:
+        missing.append("دليل الاستعادة المكتوب")
+    ok = bad is None and not missing
+    return {
+        "ok": ok,
+        "file_name": str(newest.get("name") or ""),
+        "modified_time": str(newest.get("modified_time") or newest.get("modifiedTime") or ""),
+        "size_mb": round(len(raw) / (1024 * 1024), 2),
+        "entries": len(names),
+        "crc_bad_entry": bad,
+        "missing": missing,
+        "summary_ar": (
+            "✅ الاختبار نجح — النسخة على Drive سليمة وقابلة للاستعادة على تيرمكس جديد."
+            if ok
+            else f"❌ الاختبار فشل — تالف: {bad or '—'} | ناقص: {'، '.join(missing) or '—'}"
+        ),
+    }

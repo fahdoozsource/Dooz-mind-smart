@@ -264,11 +264,43 @@ def _send_sms(code: str) -> bool:
         return False
 
 
+def _send_sms_textbelt(code: str) -> bool:
+    """Record 60 (owner): the FREE SMS path, tried before paid Twilio.
+
+    Textbelt's shared public key sends one free SMS a day with no
+    signup and no card (free tier is aimed at US numbers; a paid
+    Textbelt key in DOOZ_TEXTBELT_API_KEY lifts the limit). Any
+    failure — quota gone, network down, non-US number rejected —
+    returns False so delivery falls through to Twilio and finally
+    to the Termux-screen code, which always works offline.
+    """
+    to = _env("OWNER_PHONE", "DOOZ_OWNER_PHONE")
+    if not to:
+        return False
+    key = _env("TEXTBELT_API_KEY", "DOOZ_TEXTBELT_API_KEY") or "textbelt"
+    try:
+        import urllib.parse as _up
+
+        data = _up.urlencode({
+            "phone": to,
+            "message": f"ZiMiL reset code: {code} (valid 10 min)",
+            "key": key,
+        }).encode()
+        req = urllib.request.Request("https://textbelt.com/text", data=data, method="POST")
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+        return bool(payload.get("success"))
+    except Exception:
+        return False
+
+
 def _deliver_code(code: str) -> str:
     """Out-of-band delivery ONLY: owner email (SMTP) or owner phone (SMS).
     Record 58 (owner): Telegram is OUT of password reset — Gmail or phone."""
     if _send_email(code):
         return "email"
+    if _send_sms_textbelt(code):
+        return "sms"
     if _send_sms(code):
         return "sms"
     return ""
@@ -286,7 +318,7 @@ def request_reset_code() -> dict[str, Any]:
         st.pop("reset_code", None)
         _write(_STATE_FILE, st)
         return {"ok": False, "error_ar": ("ما قدرتش أبعت الكود: الإيميل والهاتف مش متظبطين في .env. "
-                                          "ظبّط OWNER_RESET_EMAIL + إعدادات SMTP، أو OWNER_PHONE + مفاتيح Twilio — "
+                                          "ظبّط OWNER_RESET_EMAIL + إعدادات SMTP، أو OWNER_PHONE (بيتبعت SMS مجاني عن طريق Textbelt، ولو عايز Twilio المدفوع حط مفاتيحه) — "
                                           "أو الأسهل: اكتب «dooz rest edit chat» في Termux وهيطلع لك الكود على الشاشة عندك.")}
     return {"ok": True, "sent_via": via,
             "report_ar": f"📩 الكود اتبعت {'للإيميل' if via == 'email' else 'برساله لهاتفك'} — حطه في خانة الكود مع كلمة السر الجديدة (صالح ١٠ دقائق)."}

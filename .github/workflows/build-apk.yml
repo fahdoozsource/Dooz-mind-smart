@@ -86,6 +86,7 @@ jobs:
           cp ZimilBubbleService.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleService.java
           cp ZimilBubbleShortcutActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilBubbleShortcutActivity.java
           if [ -f ZimilLiveOverlay.template.java ]; then cp ZimilLiveOverlay.template.java android/app/src/main/java/ai/zimil/app/ZimilLiveOverlay.java; fi
+          if [ -f ZimilNative.template.java ]; then cp ZimilNative.template.java android/app/src/main/java/ai/zimil/app/ZimilNative.java; fi
           if [ -f ZimilShareActivity.template.java ]; then cp ZimilShareActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilShareActivity.java; fi
           python3 - <<'PY'
           import pathlib
@@ -167,6 +168,12 @@ jobs:
           </activity-alias>
           '''
           assert "</application>" in s, "application close tag not found"
+          queries = '<queries><intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>'
+          if "<queries>" not in s:
+              s = s.replace("<application", queries + "<application", 1)
+          if "networkSecurityConfig" not in s:
+              s = s.replace("<application", '<application android:networkSecurityConfig="@xml/zimil_network_security"', 1)
+          pathlib.Path("android/app/src/main/res/xml/zimil_network_security.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<network-security-config><domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain><domain includeSubdomains="false">localhost</domain></domain-config><base-config cleartextTrafficPermitted="false" /></network-security-config>\n', encoding="utf-8")
           s = s.replace("</application>", services + "</application>", 1)
           mp.write_text(s, encoding="utf-8")
           print("[OK] AndroidManifest patched with ZiMiL permissions + services")
@@ -179,7 +186,7 @@ jobs:
           if mp2.exists():
               s2 = mp2.read_text(encoding="utf-8")
               hook = "        try { ZimilWakeService.startFromApp(this); } catch (Exception ignored) { }"
-              hook += "\n        try { ZimilLiveOverlay.startFromApp(this); } catch (Exception ignored) { }"
+              hook += "\n        try { getBridge().getWebView().addJavascriptInterface(new ZimilNative(), \"ZimilNative\"); } catch (Exception ignored) { }"
               if "ZimilWakeService.startFromApp" not in s2 and "super.onCreate(savedInstanceState);" in s2:
                   s2 = s2.replace("super.onCreate(savedInstanceState);",
                                   "super.onCreate(savedInstanceState);\n" + hook, 1)

@@ -34,7 +34,7 @@ class TestVersionRule43(unittest.TestCase):
     def test_current_version_is_281(self):
         from zimil.core.config import APP_VERSION
 
-        self.assertEqual(APP_VERSION, "2.8.6")
+        self.assertEqual(APP_VERSION, "2.8.7")
 
     def test_valid_version_gate(self):
         bump = _bump_module()

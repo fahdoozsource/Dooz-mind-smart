@@ -261,10 +261,6 @@ case "$CMD" in
     shift || true
     python3 -c "import sys, config, json; from zimil.voice.wake_intent import check_wake_intent; print(json.dumps(check_wake_intent(' '.join(sys.argv[1:]), db_path=config.DB_PATH), ensure_ascii=False, indent=2))" "$@"
     ;;
-  handoff)
-    python3 "$REPO_DIR/scripts/gen_handoff.py"
-    echo "[TIP] Copy HANDOFF_PROMPT.md into any new chat (zero secrets inside!)."
-    ;;
   tools)
     python3 -c "from zimil.studio.tools_radar import scan_tools_radar; r=scan_tools_radar(); print(f'Installed: {r[\"installed_count\"]} | Missing: {r[\"missing_count\"]} | APK planned: {r[\"apk_planned_count\"]}'); print('\n'.join(f'[{t[\"status\"]}] {t[\"name\"]} ({t[\"source\"]}) -> {t[\"install_cmd\"]}' for t in r['tools'])); print('\nCombined install (owner approval required):\n' + r['combined_install_cmd'])"
     ;;
@@ -389,7 +385,6 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz ads "<product>" Generate ready-to-publish ad campaign pack (hooks/copy/script)
   dooz know "<query>"  Search 5-round verified local knowledge vault (0 API)
   dooz security        Owner-only anti-fraud / jailbreak audit log (حارس)
-  dooz handoff         Refresh secret-free HANDOFF_PROMPT.md for any new chat
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server

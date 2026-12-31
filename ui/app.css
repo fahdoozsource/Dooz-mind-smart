@@ -2150,16 +2150,16 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 #zimil-live-overlay .zlive-orb {
   width: 152px !important; height: 152px !important;
   border-radius: 42% 58% 55% 45% / 48% 42% 58% 52% !important;
-  background: conic-gradient(from 210deg, #7dd3fc, #38bdf8, #818cf8, #34d399, #7dd3fc) !important;
-  box-shadow: 0 0 72px rgba(56,189,248,.45), inset 0 0 48px rgba(255,255,255,.30) !important;
+  background: conic-gradient(from 210deg, #8b5cf6, #d946ef, #f59e0b, #8b5cf6) !important;
+  box-shadow: 0 0 72px rgba(217,70,239,.45), inset 0 0 48px rgba(255,255,255,.30) !important;
   animation: none;
 }
 #zimil-live-overlay.zl-speaking .zlive-orb {
-  animation: none;
-  box-shadow: 0 0 100px rgba(52,211,153,.60), inset 0 0 54px rgba(255,255,255,.38) !important;
+  animation: zl-speak .7s ease-in-out infinite;
+  box-shadow: 0 0 100px rgba(245,158,11,.55), inset 0 0 54px rgba(255,255,255,.38) !important;
 }
 #zimil-live-overlay.zl-thinking .zlive-orb {
-  animation: none;
+  animation: zl-breathe 2.2s ease-in-out infinite;
   filter: hue-rotate(35deg) saturate(1.25);
 }
 /* Record 59 (owner): the orb only moves while ZiMiL is really hearing
@@ -2168,11 +2168,11 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 #zimil-live-overlay.zl-hearing .zlive-orb { animation: zl-breathe 1.05s ease-in-out infinite; }
 @keyframes zl-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 @keyframes zl-hue { to { filter: hue-rotate(360deg); } }
+@keyframes zl-speak { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 .zlive-eq { display: flex; gap: 5px; align-items: flex-end; height: 26px; justify-content: center; }
-.zlive-eq span { width: 6px; height: 8px; border-radius: 99px; background: linear-gradient(#38bdf8, #34d399); opacity: .30; transition: opacity .3s; }
+.zlive-eq span { width: 6px; height: 8px; border-radius: 99px; background: linear-gradient(#a78bfa, #d946ef); opacity: .30; transition: opacity .3s; }
 #zimil-live-overlay.zl-hearing .zlive-eq span { opacity: .85; animation: zl-eq 1.1s ease-in-out infinite; }
-#zimil-live-overlay.zl-speaking .zlive-eq span { opacity: .95; animation: none; height: 14px; }
-#zimil-live-overlay.zl-speaking .zlive-eq span:nth-child(even) { height: 10px; }
+#zimil-live-overlay.zl-speaking .zlive-eq span { opacity: 1; animation: zl-eq .55s ease-in-out infinite; }
 .zlive-eq span:nth-child(2) { animation-delay: .12s !important; }
 .zlive-eq span:nth-child(3) { animation-delay: .24s !important; }
 .zlive-eq span:nth-child(4) { animation-delay: .36s !important; }

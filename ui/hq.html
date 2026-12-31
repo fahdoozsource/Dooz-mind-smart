@@ -98,6 +98,13 @@
     </div>
     <pre id="seOut">…</pre>
   </section>
+  <section id="hq-drive-test"><h2>🧪 اختبار الاستعادة من Drive</h2>
+    <p class="mut">الزر ده بينزّل أحدث «نسخة مشروع كاملة» من Google Drive وبيتأكد إنها سليمة وقابلة للاسترجاع على تيرمكس جديد (بيفحص المضغوط وكل الملفات من غير ما يطبّق أي حاجة على السيرفر الشغال). دستوره: نزّل النسخة ← فك الضغط ← شغّل سكربت الإعداد.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="driveTestBtn">اختبر الاستعادة من Drive دلوقتي</button>
+    </div>
+    <pre id="driveTestOut">لسه ما اتشغّلش.</pre>
+  </section>
 </main>
 <div class="locked" id="locked" hidden>
   <h2>المقرّ مقفول</h2>
@@ -256,6 +263,19 @@
   });
   document.getElementById("seResetGoBtn").addEventListener("click", function(){
     sePost("/api/selfedit/reset-confirm", {code: document.getElementById("seCode").value, new_password: document.getElementById("seNew").value});
+  });
+  document.getElementById("driveTestBtn").addEventListener("click", async function(){
+    var out = document.getElementById("driveTestOut");
+    out.textContent = "بننزّل أحدث نسخة من Drive وبنفحصها…";
+    try {
+      var r = await fetch("/api/backups/drive-restore-test", {credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      if (d.ok) {
+        out.textContent = d.summary_ar + "\nالملف: " + (d.file_name||"") + "\nالحجم: " + d.size_mb + "MB | الملفات: " + d.entries + " | آخر تعديل: " + (d.modified_time||"؟");
+      } else {
+        out.textContent = "❌ " + (d.summary_ar || d.error || ("HTTP " + r.status));
+      }
+    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
   });
   document.getElementById("refreshBtn").addEventListener("click", load);
   load();

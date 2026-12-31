@@ -142,7 +142,12 @@ public class ZimilBubbleService extends Service {
         head.setPadding(dp(14), dp(10), dp(14), dp(6));
         box.addView(head);
         box.addView(actionRow("🎙️ محادثة صوتية حية", new Runnable() {
-            @Override public void run() { act("live", true); }
+            @Override public void run() {
+                // Record 60: start the native live overlay directly —
+                // the conversation ball appears over any app at once.
+                try { ZimilLiveOverlay.startLive(ZimilBubbleService.this); } catch (Exception ignored) { }
+                act("live", true);
+            }
         }));
         box.addView(actionRow("📷 كاميرا وفيديو", new Runnable() {
             @Override public void run() { act("camera", true); }

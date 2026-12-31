@@ -138,25 +138,6 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json(fetch_trends(geo=geo, mode=mode, allow_network=not offline))
         return True
 
-    if path == "/api/handoff":
-        if not is_owner:
-            handler._send_json({"ok": False, "error": "برومت نقل المشروع متاح للمالك فقط."}, 403)
-            return True
-        from scripts.gen_handoff import build_handoff_markdown
-        md = build_handoff_markdown()
-        fmt = (query.get("format") or ["md"])[0].lower()
-        if fmt == "json":
-            handler._send_json({"ok": True, "filename": "HANDOFF_PROMPT.md", "markdown": md})
-            return True
-        raw = md.encode("utf-8")
-        handler.send_response(200)
-        handler.send_header("Content-Type", "text/markdown; charset=utf-8")
-        handler.send_header("Content-Disposition", 'attachment; filename="HANDOFF_PROMPT.md"')
-        handler.send_header("Content-Length", str(len(raw)))
-        handler.end_headers()
-        handler.wfile.write(raw)
-        return True
-
     if path == "/api/tools/radar":
         if not is_owner:
             handler._send_json({"ok": False, "error": "رادار الأدوات الموثوقة متاح للمالك فقط."}, 403)

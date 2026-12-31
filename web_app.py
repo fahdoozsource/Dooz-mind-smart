@@ -2030,6 +2030,20 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
+            if path == "/api/backups/drive-restore-test":
+                # Record 60 (owner): one clearly-named button proves
+                # the newest Drive project backup restores cleanly.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "اختبار استعادة Drive للمالك فقط."}, 403)
+                    return
+                try:
+                    _drt = backup.drive_project_restore_test()
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": f"فشل اختبار استعادة Drive: {type(exc).__name__}: {str(exc)[:200]}"}, 502)
+                    return
+                self._send_json({"ok": bool(_drt.get("ok")), **_drt})
+                return
+
             if path == "/api/usage":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "لوحة الاستهلاك والتكلفة متاحة للمالك فقط."}, 403)
@@ -6484,6 +6498,15 @@ def main() -> None:
 
         _threading53.Thread(target=_daily_jobs53, daemon=True,
                             name="zimil-daily-53").start()
+    except Exception:
+        pass
+    try:
+        # Record 60 (owner): self-check on every server start, and
+        # again whenever the network comes back after being down.
+        from zimil.ops.selfcheck_triggers import run_startup_check, start_network_watcher
+
+        run_startup_check()
+        start_network_watcher()
     except Exception:
         pass
     try:

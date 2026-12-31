@@ -235,18 +235,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.6")
+        self.assertEqual(config.APP_VERSION, "2.8.7")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.8.6")
+        self.assertEqual(pkg["version"], "2.8.7")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.6", sw)
-        self.assertIn("CACHE_NAME = 'zimil-v2.8.6'", sw)
+        self.assertIn("zimil-v2.8.7", sw)
+        self.assertIn("CACHE_NAME = 'zimil-v2.8.7'", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.8.6", idx)
+        self.assertIn("v2.8.7", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
@@ -315,37 +315,22 @@ class TestV248DocsUnified16(unittest.TestCase):
 
 class TestV248HandoffGenerated(unittest.TestCase):
     def test_generated_handoff_rules_and_notes(self) -> None:
-        from scripts.gen_handoff import FILE_NOTES, build_handoff_markdown
-
-        md = build_handoff_markdown()
-        self.assertIn("«بقولك يا زميل»", md)
-        self.assertIn("«بقولك يا زميل»", md)
-        self.assertIn("20) " if False else "20. **تحديث إلزامي", md)
-        self.assertIn("19. **مقفول تماماً", md)
-        self.assertIn("remotion-dev/remotion", md)
-        self.assertIn("HF_TOKEN", md)
-        self.assertIn("pip install rank-bm25", md)
-        self.assertIn("#3aa7dd", md)
-        self.assertIn("icon-192.png", md)
-        self.assertIn("FILE_NOTES", md)
-        self.assertIn("zimil/studio/builder_studio.py", md)
-        notes = dict(FILE_NOTES)
-        self.assertIn("مقفول تماماً", notes["zimil/studio/builder_studio.py"])
-        self.assertIn("بقولك يا زميل", notes["zimil/voice/wake_intent.py"])
-        self.assertIn("TELEGRAM_WEBHOOK_SECRET", md)
-        self.assertIn("PUBLIC_BASE_URL", md)
-        self.assertIn("`rules`, `theme`", md)
-        self.assertNotIn("6030962164", md)
-        self.assertNotIn("fake_live_key_termux_sim", md)
-        self.assertNotIn("AIza", md)
-        self.assertNotIn("gsk_", md)
-
+        # Record 60 (owner): handoff feature removed entirely —
+        # static files (R59), then endpoint/command/button/generator.
+        self.assertFalse(Path("HANDOFF.md").exists())
+        self.assertFalse(Path("HANDOFF_PROMPT.md").exists())
+        self.assertFalse(Path("scripts/gen_handoff.py").exists())
+        v260 = Path("zimil/web/v260_routes.py").read_text(encoding="utf-8")
+        self.assertNotIn("/api/handoff", v260)
+        hub = Path("ui/v250-hub.html").read_text(encoding="utf-8")
+        self.assertNotIn("/api/handoff", hub)
 
 class TestV248DoozScriptHygiene(unittest.TestCase):
     def test_dooz_sh_no_auto_gen_handoff(self) -> None:
         dooz = Path("scripts/dooz.sh").read_text(encoding="utf-8")
-        self.assertEqual(dooz.count("gen_handoff.py"), 1)
-        self.assertIn("handoff)", dooz)
+        # Record 60 (owner): handoff feature removed entirely.
+        self.assertEqual(dooz.count("gen_handoff.py"), 0)
+        self.assertNotIn("handoff)", dooz)
         self.assertIn("theme)", dooz)
         self.assertIn("18-agent Ranks", dooz)
         self.assertIn("بقولك يا زميل / بقول لك يا زميل only", dooz)
@@ -421,7 +406,6 @@ class TestV248DeferredFixes(unittest.TestCase):
 
     def test_voice_log_uses_tafreeq_not_tanseeff(self) -> None:
         self.assertNotIn("تنصيف", Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8"))
-        self.assertNotIn("تنصيف", Path("scripts/gen_handoff.py").read_text(encoding="utf-8"))
         self.assertIn("تفريغ الصوت", Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8"))
 
 

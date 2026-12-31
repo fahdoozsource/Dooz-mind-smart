@@ -1613,7 +1613,6 @@ def handle_unified_command(
                 "• /errors — صندوق أخطاء Termux وحلولها القابلة للنسخ (للمالك فقط).\n"
                 "• /tools — رادار الأدوات الموثوقة والموافقة (للمالك فقط).\n"
                 "• /security — سجل صدّ الاحتيال والهندسة الاجتماعية (للمالك فقط).\n"
-                "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
                 "• /digest — أحدث تقرير مشروع دوري (للمالك فقط، من أي مكان).\n"
                 "• /notify — تنبيهات المالك المعلّقة (للمالك فقط، من أي مكان).\n"
                 "• /books — تغطية معرفة الكتب الموثّقة عبر كل المجالات (للمالك فقط).\n"
@@ -1857,17 +1856,6 @@ def handle_unified_command(
         status = f"هيرد ({w['mode']}): {w['ack_reply']}" if w["should_reply"] else "هيفضل ساكت (مش موجه لـ ZiMiL)"
         reason_line = " | ".join(w["reasons"][:3])
         return {"command": "wake", "channel": channel, "reply": f"🎙️ النتيجة: {status}\nالثقة: {int(w['confidence'] * 100)}% | النقاط: {w['score']}\nالسبب: {reason_line}"}
-
-    if cmd == "/handoff":
-        if not is_owner:
-            return {"command": "handoff", "channel": channel, "reply": "برومت نقل المشروع متاح للمالك فقط."}
-        from scripts.gen_handoff import write_handoff
-        p = write_handoff()
-        return {
-            "command": "handoff",
-            "channel": channel,
-            "reply": f"تم تحديث برومت نقل المشروع بنجاح: {p.name} ({p.stat().st_size} بايت، خالي من الأسرار).\n• تنزيل مباشر من المتصفح المحلي: /api/handoff\n• من Termux: zimil handoff",
-        }
 
     if cmd == "/tools":
         if not is_owner:

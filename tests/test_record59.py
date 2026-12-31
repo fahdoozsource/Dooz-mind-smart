@@ -20,14 +20,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 class TestHandoffFilesDeleted(unittest.TestCase):
     def test_static_files_gone_generator_alive(self):
+        # R59 deleted the static files; R60 removed the generator,
+        # endpoint, chat command and hub button entirely (owner).
         self.assertFalse((ROOT / "HANDOFF.md").exists())
         self.assertFalse((ROOT / "HANDOFF_PROMPT.md").exists())
-        from scripts.gen_handoff import build_handoff_markdown
-
-        md = build_handoff_markdown()
-        self.assertIn("يُعاد كتابته كاملاً", md)
-        self.assertNotIn("فهد", md)
-        self.assertNotIn("Fahd", md)
+        self.assertFalse((ROOT / "scripts" / "gen_handoff.py").exists())
 
 
 class TestReadmePublicOnly(unittest.TestCase):

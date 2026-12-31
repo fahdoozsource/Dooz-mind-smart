@@ -29,7 +29,7 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_brand_and_dec_2026_gemini_catalog(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.6")
+        self.assertEqual(config.APP_VERSION, "2.8.7")
         self.assertEqual(config.APP_NAME, "ZiMiL")
         self.assertEqual(config.APP_NAME_AR, "زميل دوز")
         ids = {m["id"] for m in config.DEFAULT_MODEL_CATALOG}
@@ -318,7 +318,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v2_endpoints_end_to_end(self) -> None:
         st, health = self._req("GET", "/health/mind")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "2.8.6")
+        self.assertEqual(health["version"], "2.8.7")
         self.assertEqual(health["tools_count"], 62)
 
         st, ag = self._req("GET", "/api/agents")
@@ -817,7 +817,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("estimated_usd_saved", ct)
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/sw.js", timeout=5) as rsw:
             self.assertEqual(rsw.status, 200)
-            self.assertIn("zimil-v2.8.6", rsw.read().decode("utf-8"))
+            self.assertIn("zimil-v2.8.7", rsw.read().decode("utf-8"))
 
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/workspace/snapshot", timeout=10) as rzp:
             self.assertEqual(rzp.status, 200)
@@ -979,7 +979,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertGreaterEqual(sb["shared_brain_count"], 3)
 
         init_r = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, db_path=self.state.memory.db_path)
-        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.8.6")
+        self.assertEqual(init_r["result"]["serverInfo"]["version"], "2.8.7")
         list_r = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, db_path=self.state.memory.db_path)
         self.assertGreaterEqual(len(list_r["result"]["tools"]), 5)
         hub_r = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "zimil_list_hub_packs", "arguments": {}}}, db_path=self.state.memory.db_path)
@@ -1503,7 +1503,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         import zimil.core.config as config
 
         self.assertEqual(config.APP_NAME, "ZiMiL")
-        self.assertEqual(config.APP_VERSION, "2.8.6")
+        self.assertEqual(config.APP_VERSION, "2.8.7")
         self.assertEqual(len(agents.AGENT_ROSTER), 25)
         law_route = agents.assign_agents("اشرحلي بند الشرط الجزائي في عقد العمل حسب القانون")
         self.assertEqual(law_route["specialist"]["id"], "judge")
@@ -1524,7 +1524,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             own = privacy_shield.guard_identity_reply("المشروع ماشي ازاي؟", "999000111")
             self.assertIsNotNone(own)
             self.assertIn("zimil/memory/router_memory.py", own)
-            self.assertIn("v2.8.6", own)
+            self.assertIn("v2.8.7", own)
 
         vpath = Path(self._tmp.name) / "vault.jsonl"
         offline_vault.record_vault_entry(
@@ -1632,7 +1632,6 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn("logo)", Path("scripts/dooz.sh").read_text(encoding="utf-8"))
 
     def test_v242_wake_intent_trends_handoff_and_sqlite_helper(self) -> None:
-        from scripts.gen_handoff import build_handoff_markdown
         from zimil.ops.termux_helper import explain_termux_error
         from zimil.studio.trend_radar import analyze_search_queries, fetch_trends
         from zimil.voice.wake_intent import check_wake_intent
@@ -1668,12 +1667,8 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(an["total_queries"], 3)
         self.assertGreaterEqual(len(an["intent_breakdown"]), 2)
 
-        md = build_handoff_markdown()
-        self.assertIn("ZiMiL v2.8.6", md)
-        self.assertIn("zimil/voice/wake_intent.py", md)
-        self.assertIn("zimil/studio/trend_radar.py", md)
-        self.assertNotIn("6030962164", md)
-        self.assertNotIn("fake_live_key_termux_sim", md)
+        # Record 60 (owner): handoff generator removed entirely.
+        self.assertFalse(Path("scripts/gen_handoff.py").exists())
 
         ex_sql = explain_termux_error("E: Unable to locate package sqlite3")
         self.assertTrue(ex_sql["matched"])
@@ -1697,10 +1692,10 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
             td = json.loads(r.read().decode("utf-8"))
         self.assertTrue(td["ok"])
 
-        with urllib.request.urlopen(base + "/api/handoff?format=json", timeout=5) as r:
-            hd = json.loads(r.read().decode("utf-8"))
-        self.assertTrue(hd["ok"])
-        self.assertIn("HANDOFF_PROMPT.md", hd["filename"])
+        # Record 60 (owner): /api/handoff removed entirely.
+        with self.assertRaises(urllib.error.HTTPError) as _he_handoff:
+            urllib.request.urlopen(base + "/api/handoff?format=json", timeout=5)
+        self.assertEqual(_he_handoff.exception.code, 404)
 
         req_c = urllib.request.Request(
             base + "/api/command",
@@ -1892,8 +1887,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertIn('value="builder"', idx_html)
 
         self.assertTrue(Path("zimil/studio/builder_studio.py").is_file())
-        from scripts.gen_handoff import build_handoff_markdown
-        self.assertIn("zimil/studio/builder_studio.py", build_handoff_markdown())
+        self.assertFalse(Path("scripts/gen_handoff.py").exists())
 
         stk = inspect_builder_tools("game")
         self.assertTrue(stk["ok"])
@@ -2156,7 +2150,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
     def test_v247_sky_blue_and_subtle_egypt_theme(self) -> None:
         import zimil.core.config as config
         t = config.BRAND_THEME
-        self.assertEqual(config.APP_VERSION, "2.8.6")
+        self.assertEqual(config.APP_VERSION, "2.8.7")
         self.assertEqual(t["sky_primary"], "#3aa7dd")
         self.assertEqual(t["eg_red"], "#ce1126")
 
@@ -2172,7 +2166,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("brand-eg-sig", idx)
-        self.assertIn("v2.8.6", idx)
+        self.assertIn("v2.8.7", idx)
 
         cap = json.loads(Path("android/capacitor.config.json").read_text(encoding="utf-8"))
         self.assertEqual(cap["plugins"]["StatusBar"]["backgroundColor"], "#247fa5")
