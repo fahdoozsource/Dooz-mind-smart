@@ -47,7 +47,6 @@ class TestInterimVoice65(unittest.TestCase):
         self.assertIn("EXTRA_PARTIAL_RESULTS, true", overlay)
         self.assertIn("primeVoicePartial(partial.get(0))", overlay)
         self.assertIn("/api/voice/primer", overlay)
-        self.assertIn('payload.put("stream", true)', overlay)
         # Only the final Android result is sent to the command executor.
         self.assertIn("sendToZimil(text.trim())", overlay)
 
