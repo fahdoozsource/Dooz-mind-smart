@@ -9,7 +9,7 @@
 //   mode=attach  -> system file picker; the chosen file (<=20MB) is
 //                   base64-uploaded to the local server's
 //                   /api/attach/upload and saved under data/attachments.
-// No data leaves the phone: everything posts to 127.0.0.1.
+// The default build posts to loopback. Remote-server builds use the validated HTTPS base URL.
 package ai.zimil.app;
 
 import android.app.Activity;
