@@ -25,22 +25,45 @@ from zimil.core import config as config  # noqa: E402
 from zimil.ops.auth import AuthStore  # noqa: E402
 
 
-def _server_running() -> bool:
-    """Best-effort guard against editing the live SQLite database."""
+def _server_running(*, proc_root: Path = Path("/proc")) -> bool:
+    """Fail closed unless we can establish that the web server is stopped."""
     pgrep = shutil.which("pgrep")
-    if not pgrep:
-        return False
+    if pgrep:
+        try:
+            result = subprocess.run(
+                [pgrep, "-f", "[w]eb_app.py"],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
+            if result.returncode == 0:
+                return True
+            if result.returncode == 1:
+                return False
+            return True
+        except (OSError, subprocess.TimeoutExpired):
+            return True
+
+    # Termux may not have procps/pgrep installed. Fall back to the Linux
+    # process table; if it cannot be inspected, refuse the destructive action.
+    if not proc_root.is_dir():
+        return True
     try:
-        result = subprocess.run(
-            [pgrep, "-f", "[w]eb_app.py"],
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=3,
-        )
-        return result.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                cmdline = (entry / "cmdline").read_bytes().replace(b"\\x00", b" ")
+            except FileNotFoundError:
+                continue  # process exited while the list was being inspected
+            except OSError:
+                return True
+            if b"web_app.py" in cmdline and b"owner_reset_cli.py" not in cmdline:
+                return True
         return False
+    except OSError:
+        return True
 
 
 def _confirm(action: str, *, input_fn=input) -> bool:
