@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>حلّلني • تحليل الشخصية | ZiMiL</title>
   <style>
-    :root { --bg:#08131d; --card:#0d1d2b; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#339ec9; --ok:#34d399; --warn:#fbbf24; }
+    :root { --bg:#08131d; --card:#0d1d2b; --border:rgba(148,163,184,.22); --txt:#e2e8f0; --muted:#94a3b8; --accent:#3aa7dd; --ok:#34d399; --warn:#fbbf24; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; background:radial-gradient(circle at top,#172554,#08131d 55%); color:var(--txt); min-height:100vh; padding:14px; }
     .wrap { max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
@@ -22,7 +22,7 @@
     .badge.ok { background:rgba(52,211,153,.15); color:#a7f3d0; border-color:rgba(52,211,153,.35); }
     .badge.warn { background:rgba(251,191,36,.15); color:#fde68a; border-color:rgba(251,191,36,.35); }
     .prog { height:8px; background:#0f172a; border-radius:999px; overflow:hidden; margin-top:6px; }
-    .prog > i { display:block; height:100%; background:linear-gradient(90deg,#339ec9,#34d399); transition:width .25s ease; }
+    .prog > i { display:block; height:100%; background:linear-gradient(90deg,#3aa7dd,#34d399); transition:width .25s ease; }
     .qbox { font-size:1.06rem; font-weight:700; line-height:1.6; padding:12px; background:#0f172a; border-radius:12px; border:1px solid rgba(51,158,201,.3); }
     .qbox.fu { border-color:rgba(251,191,36,.55); background:rgba(120,53,15,.18); }
     textarea { width:100%; border-radius:12px; border:1px solid var(--border); background:#0f172a; color:var(--txt); padding:10px; font-size:.95rem; resize:vertical; font-family:inherit; }
@@ -36,7 +36,7 @@
     .hidden { display:none !important; }
     .disclaimer { font-size:.75rem; color:#fde68a; background:rgba(120,53,15,.25); border:1px solid rgba(251,191,36,.3); padding:8px 10px; border-radius:10px; }
     .meter { display:flex; align-items:flex-end; gap:4px; height:26px; padding:3px 8px; border-radius:10px; background:#0f172a; border:1px solid var(--border); }
-    .meter i { display:block; width:5px; height:4px; border-radius:99px; background:#339ec9; transition:height .08s linear; }
+    .meter i { display:block; width:5px; height:4px; border-radius:99px; background:#3aa7dd; transition:height .08s linear; }
     .deltas { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
     canvas#share-canvas { max-width:100%; border-radius:12px; border:1px solid var(--border); margin-top:8px; }
     @media print {
@@ -356,7 +356,7 @@
         ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 19px system-ui, sans-serif';
         ctx.fillText(`${t.label} — ${t.score}%`, W - 40, y);
         ctx.fillStyle = '#0f172a'; ctx.fillRect(40, y - 16, 360, 18);
-        ctx.fillStyle = t.color || '#339ec9'; ctx.fillRect(40 + (360 * (100 - t.score)) / 100, y - 16, (360 * t.score) / 100, 18);
+        ctx.fillStyle = t.color || '#3aa7dd'; ctx.fillRect(40 + (360 * (100 - t.score)) / 100, y - 16, (360 * t.score) / 100, 18);
         y += 42;
       });
       ctx.fillStyle = '#fde68a'; ctx.font = '15px system-ui, sans-serif';

@@ -28,7 +28,6 @@ def is_dangerous_command(cmd: str) -> bool:
     return any(pattern.search(text) for pattern in _DANGEROUS_PATTERNS)
 
 
-# Shell metacharacters that enable injection / compound commands (rejected without shell=True).
 _INJECTION_CHARS: tuple[str, ...] = (";", "`", "$(", "\n", "|", ">", "<", "&")
 
 

@@ -24,16 +24,12 @@ class TestDocsScrubbedAndCurrent(unittest.TestCase):
             self.assertNotIn(banned, readme)
         self.assertNotIn("HANDOFF_PROMPT", readme)
         self.assertNotIn(".py", readme)
-        # current features described for users (full-rewrite strict rule)
         self.assertIn("كلمة بكلمة", readme)
         self.assertIn("كمّل", readme)
         self.assertIn("يفكّر من نفسه", readme)
         self.assertIn("إيقاف", readme)
 
     def test_workflow_has_new_strict_rules(self) -> None:
-        # Record 56: DOOZ_WORKFLOW.md moved to the owner's Drive (code-only
-        # repo); its rules now live as strict seeds in rules_guard. The
-        # seed titles carry the same commitments:
         from zimil.web.rules_guard import RulesStore as _RS56
 
         import tempfile as _tf56
@@ -59,19 +55,14 @@ class TestDocsScrubbedAndCurrent(unittest.TestCase):
         self.assertIn("البث أولًا بأول", directive)
 
     def test_handoff_regenerated_current_and_clean(self) -> None:
-        hand = Path("HANDOFF_PROMPT.md").read_text(encoding="utf-8")
-        self.assertNotIn("فهد", hand)
-        self.assertNotIn("Fahd", hand)
-        for banned in CODENAMES:
-            self.assertNotIn(banned, hand)
-        self.assertNotIn("وكيلاً", hand)
-        self.assertIn("يُعاد كتابته كاملاً", hand)
-        sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        import re as _re
-
-        m = _re.search(r"zimil-v([\d.]+)", sw)
-        self.assertIsNotNone(m)
-        self.assertIn(f"zimil-v{m.group(1)}", hand)
+        # Record 60 (owner): the whole handoff feature was removed by
+        # owner decision (static files in R59; endpoint + chat command
+        # + button + generator script now in R60) — nothing reads it.
+        self.assertFalse(Path("HANDOFF_PROMPT.md").exists())
+        self.assertFalse(Path("HANDOFF.md").exists())
+        self.assertFalse(Path("scripts/gen_handoff.py").exists())
+        v260 = Path("zimil/web/v260_routes.py").read_text(encoding="utf-8")
+        self.assertNotIn("/api/handoff", v260)
 
     def test_ui_surfaces_have_no_codenames(self) -> None:
         for rel in ("ui/index.html", "ui/app.js", "ui/zimil-v2.js", "ui/v250-hub.html", "ui/v250-hub.js", "ui/analyze-me.html", "ui/coaches.html", "ui/logic-lab.html"):
@@ -130,7 +121,7 @@ class TestNewStrictRuleSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_four_seeds_idempotent_and_audience(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +no-notes-in-repo/five-rounds/secrets seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 63)
         self.assertEqual(self.rules.ensure_defaults(), 0)
         titles = {str(r.get("title") or "") for r in self.rules.list_rules()}
         self.assertIn("قاعدة صارمة: الوصف العام يُعاد كتابته كاملاً مع كل تعديل", titles)
@@ -153,7 +144,9 @@ class TestVoiceSyncWiring(unittest.TestCase):
     def test_server_emits_segments(self) -> None:
         src = Path("web_app.py").read_text(encoding="utf-8")
         self.assertIn('"tts_segment"', src)
-        self.assertIn("def split_tts_segments", src)
+        self.assertIn("from zimil.voice.stream_tts import split_tts_segments", src)
+        _st_src = Path("zimil/voice/stream_tts.py").read_text(encoding="utf-8")
+        self.assertIn("def split_tts_segments", _st_src)
         self.assertIn('body.get("voice")', src)
 
     def test_client_plays_segments_with_karaoke(self) -> None:

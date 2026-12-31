@@ -30,7 +30,7 @@ _STATE_FILE = DATA_DIR / "project_hygiene.json"
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _EXEMPT_NAMES = {
-    "README.md", "HANDOFF_PROMPT.md", "CONTINUITY.md",
+    "README.md", "CONTINUITY.md",
     "ANDROID_APP_ROADMAP.md", "TAILSCALE_PRIVATE_SERVER.md",
 }
 _SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__",
@@ -40,10 +40,7 @@ _NOTE_WORDS = ("تقرير", "خطة", "مراجعة", "ملاحظات", "ملا
                "review", "summary", "todo-list", "changelog-notes",
                "ideas", "proposals")
 _NOTE_EXTS = {".md", ".txt", ".rst"}
-# Owner-seeded operating docs that predate the strict rule and are
-# asserted by tests: reported for the owner's decision, never
-# auto-deleted (his call removes them + their asserts together).
-_DECISION_FILES: set[str] = set()  # Record 56: legacy docs removed (copies on owner Drive)
+_DECISION_FILES: set[str] = set()
 _CODE_EXTS = {".py", ".js", ".java", ".html", ".json", ".xml", ".yml", ".yaml", ".css"}
 
 _LEAK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -95,7 +92,6 @@ def scan_project(root: Path | None = None) -> dict[str, Any]:
                 size = 0
             note_files.append({"path": rel, "bytes": size, "sha256": _sha(path)})
             continue
-        # content leak scan: only human-facing surfaces
         if path.suffix.lower() in (".html", ".js", ".md") and "ui" in path.parts or path.name == "README.md":
             try:
                 text = path.read_text(encoding="utf-8", errors="ignore")[:400_000]

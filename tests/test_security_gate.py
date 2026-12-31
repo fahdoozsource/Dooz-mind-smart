@@ -103,8 +103,6 @@ class TestSecurityGate(_SecurityGateServerCase):
         self.assertTrue(self.state.auth.has_owner())
 
     def test_tunnel_visitor_is_never_local_owner(self) -> None:
-        # Same loopback peer + local Host, but a proxy header betrays the
-        # tunnel: the bootstrap must stay refused and no owner is created.
         status, text, _ = self._setup_owner(headers={"X-Forwarded-For": "203.0.113.9"})
         self.assertEqual(status, 403, text)
         self.assertFalse(self.state.auth.has_owner())
@@ -128,8 +126,6 @@ class TestSecurityGate(_SecurityGateServerCase):
         )
         self.assertEqual(status, 400, text)
         self.assertIn("شروط", text)
-        # Explicit consent passes the terms gate; without SMTP the account
-        # stays pending-unverified (Record 31: no session before the code).
         status, text, _ = self._req(
             "/api/auth/register",
             method="POST",
@@ -149,19 +145,18 @@ class TestSecurityGate(_SecurityGateServerCase):
 
         user = self.state.auth.create_self_user("named@example.com", "user-pass-123")
         uid = user["id"]
-        self.assertEqual(self.state.auth.assistant_name(uid), "ZiMiL")  # base name until chosen
+        self.assertEqual(self.state.auth.assistant_name(uid), "ZiMiL")
         with self.assertRaises(ValueError):
             self.state.auth.set_assistant_name(uid, "مساعد")
         with self.assertRaises(ValueError):
             self.state.auth.set_assistant_name("u_missing", "ZiMiL")
         self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiL"), "ZiMiL")
-        self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiL"), "ZiMiL")  # base re-pick = no-op
-        self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiLK DoOoZ"), "ZiMiLK DoOoZ")  # one-way upgrade
+        self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiL"), "ZiMiL")
+        self.assertEqual(self.state.auth.set_assistant_name(uid, "ZiMiLK DoOoZ"), "ZiMiLK DoOoZ")
         self.assertEqual(self.state.auth.assistant_name(uid), "ZiMiLK DoOoZ")
         with self.assertRaises(ValueError):
-            self.state.auth.set_assistant_name(uid, "ZiMiL")  # final name never changes back
+            self.state.auth.set_assistant_name(uid, "ZiMiL")
 
-        # HTTP endpoint agrees: a final choice is refused with 400.
         token = self.state.auth.create_session_for_user(uid)
         cookie = f"{SESSION_COOKIE_NAME}={token}"
         status, text, _ = self._req(
@@ -170,7 +165,6 @@ class TestSecurityGate(_SecurityGateServerCase):
         )
         self.assertEqual(status, 400, text)
 
-        # A fresh account: base first (still changeable), then the final name locks.
         user2 = self.state.auth.create_self_user("second@example.com", "user-pass-123")
         token2 = self.state.auth.create_session_for_user(user2["id"])
         cookie2 = f"{SESSION_COOKIE_NAME}={token2}"
@@ -197,7 +191,6 @@ class TestSecurityGate(_SecurityGateServerCase):
         status, text, _ = self._setup_owner()
         self.assertEqual(status, 200, text)
 
-        # with an owner account present, anonymous callers get no pack
         status, text, _ = self._req("/api/offline-pack")
         self.assertEqual(status, 401, text)
 
@@ -234,7 +227,6 @@ class TestSecurityGate(_SecurityGateServerCase):
             "bands": [0.4, 0.4, 0.5, 0.6, 1.0, 1.5, 2.5, 5.0, 7.0, 8.0, 9.0, 8.5, 7.0, 5.0, 3.0, 2.0],
             "syllables_per_sec": 4.5, "duration_s": 2.0, "periodicity": 0.3, "pitch_stability": 0.4,
         }
-        # a regular user enrolls + locks on their OWN account (records 24/25)
         status, text, _ = self._req(
             "/api/voice/enroll", method="POST",
             body={"features": mine, "mood": "normal"}, headers={"Cookie": cookie},
@@ -247,7 +239,6 @@ class TestSecurityGate(_SecurityGateServerCase):
         )
         self.assertEqual(status, 200, text)
         self.assertTrue(json.loads(text)["settings"]["lock_enabled"])
-        # own voice matches; a stranger's voice is refused (the owner: «لو حد غير المستخدم ميردش عليه»)
         status, text, _ = self._req(
             "/api/voice/verify", method="POST", body={"features": mine}, headers={"Cookie": cookie}
         )
@@ -260,7 +251,6 @@ class TestSecurityGate(_SecurityGateServerCase):
         verdict = json.loads(text)
         self.assertFalse(verdict.get("matched"))
         self.assertFalse(verdict.get("speaker_is_owner"))
-        # anonymous cannot enroll or lock (global auth gate)
         status, text, _ = self._req(
             "/api/voice/enroll", method="POST", body={"features": mine}
         )

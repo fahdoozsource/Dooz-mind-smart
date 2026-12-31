@@ -167,8 +167,6 @@ def consume_credential(request_id: str = "", profile: str = "") -> dict[str, Any
             return None
         purpose = re.sub(r"[^A-Za-z0-9_]", "_", str(chosen.get("purpose") or "TASK")).upper()[:40] or "TASK"
         secret = str(chosen.get("secret") or "")
-        # Complete wipe: the secret leaves the store in the same write that
-        # hands it to the single sandbox run.
         chosen["secret"] = ""
         chosen["status"] = "consumed"
         chosen["consumed_at"] = time.time()

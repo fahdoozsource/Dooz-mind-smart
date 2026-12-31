@@ -23,7 +23,7 @@ class Segmenter:
         self._buf = ""
         self._first = True
         self._index = 0
-        self._pos = 0  # char offset of buffer start in the full text
+        self._pos = 0
 
     def _min_len(self) -> int:
         return 18 if self._first else 110
@@ -46,7 +46,7 @@ class Segmenter:
                 if k - i >= min_len:
                     return k
                 if k >= n:
-                    return None  # boundary at the very end: may still grow
+                    return None
                 j = k
                 continue
             j += 1
@@ -110,3 +110,50 @@ def stream_synthesize(
         yield {"index": unit["index"], "text": unit["text"],
                "start": unit["start"], "end": unit["end"],
                "audio": audio, "mime": mime}
+
+
+TTS_BOUNDARY_CHARS = set(".!؟?\n…")
+
+
+def split_tts_segments(text: str) -> list[dict[str, Any]]:
+    """Cut a finished reply into speakable segments with exact char offsets,
+    so the client can voice each segment the moment its words are visible
+    (voice+text word-for-word sync). The first segment is kept short so audio
+    starts almost immediately; later segments end at sentence boundaries."""
+    text = text or ""
+    segs: list[dict[str, Any]] = []
+    n = len(text)
+    i = 0
+    idx = 0
+    first = True
+    while i < n:
+        while i < n and text[i] in " \t\r\n":
+            i += 1
+        if i >= n:
+            break
+        min_len = 18 if first else 110
+        end = n
+        j = i
+        while j < n:
+            if text[j] in TTS_BOUNDARY_CHARS:
+                k = j + 1
+                while k < n and text[k] in TTS_BOUNDARY_CHARS:
+                    k += 1
+                if k - i >= min_len or k >= n:
+                    end = k
+                    break
+                j = k
+                continue
+            j += 1
+        if end - i > 240:
+            sp = text.rfind(" ", i + 90, i + 240)
+            end = (sp + 1) if sp > i else min(n, i + 240)
+        if end <= i:
+            end = min(n, i + 1)
+        seg = text[i:end]
+        if seg.strip():
+            segs.append({"index": idx, "start": i, "end": end, "text": seg})
+            idx += 1
+        i = end
+        first = False
+    return segs

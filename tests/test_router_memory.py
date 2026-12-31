@@ -101,7 +101,6 @@ class TestMemoryAndChats(unittest.TestCase):
         self.chats.append_message("model", "رد 1")
         self.chats.append_message("user", "سؤال 2")
         self.chats.append_message("model", "رد 2")
-        # Context window must never end with a model turn.
         window = self.chats.get_context_window(4)
         self.assertEqual(window[-1]["role"], "user")
 
@@ -172,7 +171,6 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(classify_prompt("ا" * 520)["tier"], "deep")
         self.assertEqual(classify_prompt("```python\nprint(1)\n```")["thinking_level"], "medium")
         self.assertEqual(classify_prompt("فكر بعمق وحلل برهان كامل")["thinking_level"], "high")
-        # v1.5.1 regressions from Termux screenshots:
         repo_route = classify_prompt("ابحث كدة وقولي المفيد والمشروع شغال ازاي", session_repo="exampleowner/Zimil")
         self.assertEqual(repo_route["tier"], "deep")
         self.assertEqual(repo_route["thinking_level"], "medium")
@@ -190,10 +188,8 @@ class TestMemoryAndChats(unittest.TestCase):
             if calls["n"] == 1:
                 return '<<TOOL>>{"name":"github_read_file","args":{"repo":"exampleowner/Zimil"}}<</TOOL>>', ""
             if calls["n"] == 2:
-                # Duplicate call should be blocked by loop guard without re-executing the tool!
                 return '<<TOOL>>{"name":"github_read_file","args":{"repo":"exampleowner/Zimil"}}<</TOOL>>', ""
             if calls["n"] == 3:
-                # Empty intermediate text should be nudged cleanly instead of restarting loop.
                 return "", "thought only"
             return "تم التلخيص من البيانات المتاحة بنجاح.", ""
 
@@ -202,7 +198,6 @@ class TestMemoryAndChats(unittest.TestCase):
                 res = self.router.generate([{"role": "user", "content": "ابحث كدة في المشروع"}], "ابحث كدة في المشروع", ctx)
                 self.assertEqual(res["reply"], "تم التلخيص من البيانات المتاحة بنجاح.")
                 self.assertEqual(calls["n"], 4)
-                # Tool executed only once despite two identical tool requests.
                 self.assertEqual(res["tools_used"].count("github_read_file"), 1)
                 self.assertTrue(any("إيقاف تكرار" in s.get("title", "") for s in res["steps"]))
 
@@ -255,14 +250,12 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(stats["verified"], 1)
         self.assertEqual(stats["candidates"], 1)
 
-        # Prompt injection recalls ONLY verified lessons and increments uses.
         sys_prompt, mem_hits, _ = self.router._build_system_prompt("مشكلة موثّقة اقتراح غير مراجع")
         self.assertEqual(mem_hits, 1)
         self.assertIn("مشكلة موثّقة", sys_prompt)
         self.assertNotIn("اقتراح غير مراجع", sys_prompt)
         self.assertEqual(self.memory.stats()["total_uses"], 1)
 
-        # Promote candidate via verify_lesson
         cand = self.memory.list_lessons(10, status="candidate")[0]
         promoted = self.memory.verify_lesson(cand["id"])
         self.assertIsNotNone(promoted)
@@ -350,7 +343,6 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(normalize_tags(["Termux", " python ", "TERMUX", "عربي/ممتاز"]), "termux,python,عربي-ممتاز")
         self.assertEqual(normalize_tags("sqlite، github, termux"), "sqlite,github,termux")
 
-        # Migrate a v2.3 schema (has status/uses, missing tags)
         v23_db = self.root / "v23.sqlite3"
         conn = sqlite3.connect(str(v23_db))
         conn.execute(
@@ -381,7 +373,6 @@ class TestMemoryAndChats(unittest.TestCase):
         migrated = MemoryStore(db_path=v23_db, md_log_path=self.root / "v23_decisions.md")
         self.assertEqual(migrated.list_lessons(10)[0]["tags"], "")
 
-        # Category & tag filtering and recall scoring
         self.memory.save_lesson("github", "قراءة المستودعات", "alias", "استخدم github_read_file", tags="github,read-only")
         self.memory.save_lesson("security", "منع تسريب المفاتيح", "env", "لا ترفع .env", tags=["security", "termux"])
         self.assertEqual(len(self.memory.list_lessons(10, kind="github")), 1)
@@ -390,13 +381,11 @@ class TestMemoryAndChats(unittest.TestCase):
         hits = self.memory.search_lessons("read-only", limit=3, status="verified")
         self.assertEqual(hits[0]["title"], "قراءة المستودعات")
 
-        # <<LEARN>> with tags
         learned = _extract_learn_items(
             '<<LEARN>>{"kind":"tool","title":"فحص JSON","root_cause":"صيغة","fix":"تحقق قبل الحفظ","tags":["json","tool"]}<</LEARN>>'
         )
         self.assertEqual(learned[0]["tags"], "json,tool")
 
-        # import_memory strictly forces candidate even when payload claims verified + confidence 1.0
         result = self.memory.import_memory(
             {
                 "verified": [
@@ -430,7 +419,6 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertTrue(cand[0]["evidence"].startswith("json_import"))
 
     def test_v15_sessions_conflicts_feedback_usage_and_steps(self) -> None:
-        # Per-session repo isolation & cross-session search
         self.chats.set_chat_repo("exampleowner/Dooz-mind-smart", chat_id=self.chats.summary_payload()["active_id"])
         self.chats.append_message("user", "مراجعة ملف الذاكرة")
         created = self.chats.create_chat("مشروع ثان")
@@ -441,14 +429,12 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["github_repo"], "exampleowner/Dooz-mind-smart")
 
-        # Conflict / duplicate / clean detection
         self.memory.save_lesson("security", "منع رفع ملف البيئة", "تسريب مفاتيح", "لا ترفع ملف .env إلى Git")
         self.memory.save_lesson("security", "منع رفع ملف البيئة", "تجربة", "ارفع ملف .env دائماً مع الكود", status="candidate")
         cand = self.memory.list_lessons(5, status="candidate")[0]
         conf = self.memory.detect_conflicts(cand["id"])
         self.assertEqual(conf["status"], "conflict")
 
-        # Stale review + feedback boost/demote
         old_id = conf["matches"][0]["id"]
         conn = sqlite3.connect(str(self.root / "mem.sqlite3"))
         conn.execute("UPDATE memory SET created_at = 1000, updated_at = 1000, reviewed_at = 1000 WHERE id = ?", (old_id,))
@@ -458,7 +444,6 @@ class TestMemoryAndChats(unittest.TestCase):
         self.memory.record_feedback(old_id, "reviewed")
         self.assertEqual(len(self.memory.list_lessons(10, status="stale")), 0)
 
-        # Pricing (verified Gemini rates vs unpriced -> None)
         self.assertIsNotNone(config.estimate_model_cost("gemini-3.5-flash-lite", 1_000_000, 1_000_000))
         self.assertAlmostEqual(config.estimate_model_cost("gemini-3.5-flash-lite", 1_000_000, 1_000_000), 2.80, places=4)
         self.assertIsNone(config.estimate_model_cost("custom-unknown-model", 1000, 1000))
@@ -469,7 +454,6 @@ class TestMemoryAndChats(unittest.TestCase):
         self.assertEqual(summary["totals"]["requests"], 2)
         self.assertEqual(summary["totals"]["unpriced_requests"], 1)
 
-        # Live event_cb step emission during router.generate
         events: list[tuple[str, dict]] = []
         ctx = ToolContext(source="web", allow_write=True, memory_api=self.memory, chats_api=self.chats, chat_id=s2_id, session_repo="")
         res = self.router.generate([{"role": "user", "content": "مرحبا"}], "مرحبا", ctx, event_cb=lambda ev, data: events.append((ev, data)))

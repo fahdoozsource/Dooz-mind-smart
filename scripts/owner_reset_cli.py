@@ -114,7 +114,6 @@ def wipe_account(db_path: Path, username: str, *, full_owner: bool = False) -> d
                     cur = conn.execute(f'DELETE FROM "{table}"')
                     summary["biometrics_cleared"] += max(cur.rowcount, 0)
         elif role == "owner" and "owner_binding" in _tables(conn):
-            # Account gone -> any binding pointing at it must go too.
             cols = _cols(conn, "owner_binding")
             if "v" in cols:
                 cur = conn.execute("DELETE FROM owner_binding WHERE v = ?", (user_id,))

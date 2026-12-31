@@ -47,16 +47,13 @@ class TestPlaces51(unittest.TestCase):
         self.assertEqual(e["place_profile"], "experiments")
         self.assertEqual(e["place_reason_ar"], "بيجرّب سرعة البحث")
         self.assertEqual(snap["sandbox_agents"], ["krombo"])
-        # assistant moves independently
         self.comp.set_agent_place("krombo", "sandbox", assistant=True, profile="work")
         snap = self.comp.snapshot()
         e = next(x for x in snap["employees"] if x["id"] == "krombo")
         self.assertEqual(e["assistant_place"], "sandbox")
         self.assertEqual(snap["sandbox_assistants"], ["krombo"])
-        # back to desk clears it
         self.comp.set_agent_place("krombo", "desk")
         self.assertEqual(self.comp.snapshot()["sandbox_agents"], [])
-        # unknown agent / place rejected honestly
         self.assertFalse(self.comp.set_agent_place("nobody", "sandbox")["ok"])
         self.assertFalse(self.comp.set_agent_place("krombo", "moon")["ok"])
 
@@ -92,7 +89,6 @@ class TestSandboxScene51(unittest.TestCase):
                   "sandbox_bench0", "sandbox_bench3", "e00_body", "a00_body",
                   "e00_desk", "meettab", "restsofa"):
             self.assertIn(n, script)
-        # Record 51 fix: no merged single-mesh `scene =` union line
         self.assertNotIn("\nscene = ", "\n" + script)
 
     def test_build_uses_scene_flag(self):
@@ -172,7 +168,7 @@ class TestSandboxScene51(unittest.TestCase):
                        "z45-sandbox-label", "z51-place-sandbox",
                        "_z45sendPlace", "sandbox_bench"):
             self.assertIn(needle, js)
-        self.assertIn("setTimeout(() => {\n            const unit = _z45pick(ev)", js)  # long-press drag
+        self.assertIn("setTimeout(() => {\n            const unit = _z45pick(ev)", js)
 
 
 class TestDailyLearning51(unittest.TestCase):
@@ -205,7 +201,6 @@ class TestDailyLearning51(unittest.TestCase):
         test = self.dl.start_test(self.mem)
         self.assertTrue(test["ok"])
         self.assertEqual(len(test["questions"]), 3)
-        # questions must NOT leak the answers
         self.assertNotIn("إصلاح عملي خطوة بخطوة", test["report_ar"])
         topic = self.dl.topic_for()
         res = self.dl.answer_test([
@@ -258,12 +253,11 @@ class TestDailyLearning51(unittest.TestCase):
         self.mem.search_lessons = counting
         r1 = search_verified(q, self.mem)
         r2 = search_verified(q, self.mem)
-        self.assertEqual(calls["n"], 1)  # second answer from cache
+        self.assertEqual(calls["n"], 1)
         self.assertEqual(len(r1), len(r2))
         self.assertGreater(len(r1), 0)
         ans = answer_from_knowledge("ايه إصلاح خطأ تسجيل الدخول؟", self.mem)
         self.mem.search_lessons = orig
-        # fresh lesson lands → cache key changes with the DB file
         self.mem.save_lesson("bug", "إصلاح خطأ تسجيل الدخول عند انقطاع النت",
                              "انقطاع الشبكة بيوقف الجلسة",
                              "أعد المحاولة بعد ٣ ثوانٍ مع حفظ الجلسة محليًا",
@@ -276,7 +270,6 @@ class TestWakeAndApk51(unittest.TestCase):
     def test_server_secret_phrases_only(self):
         from zimil.voice.wake_intent import check_wake_intent
 
-        # Record 53 (owner): ONE call only — بقولك يا زميل.
         for ok_text in ("بقولك يا زميل", "بقول لك يا زميل",
                         "بقولك يا زميل اجمع القبطان", "بقولك يا زميل افتح الباب"):
             self.assertTrue(check_wake_intent(ok_text)["should_reply"], ok_text)
@@ -284,24 +277,15 @@ class TestWakeAndApk51(unittest.TestCase):
                         "بقولك يا صاحبي", "زميل", "يا زميل",
                         "يا زميل اعمل كذا", "يا زميل افتح الباب"):
             self.assertFalse(check_wake_intent(no_text)["should_reply"], no_text)
-        # Record 52 (owner): anything BEFORE the secret phrase = no wake
-        # (old standalone variants deleted entirely — built by concat so
-        # no trace of them remains anywhere in the repo).
         _old1 = "رد " + "يا زميل"
         _old2 = "يا زميل" + " رد"
         for no_text in (_old1, _old1 + " افتح الباب",
                         "ألو بقولك يا زميل", "اسمعني يا زميل اعمل كذا"):
             self.assertFalse(check_wake_intent(no_text)["should_reply"], no_text)
-        # Record 53: the old reversed wording starts with the BARE
-        # «يا زميل» — no longer a wake at all, pure silence.
         _r52 = check_wake_intent(_old2 + " على السؤال")
         self.assertFalse(_r52["should_reply"])
 
     def test_far_ear_secret_phrases_only(self):
-        # Record 51 tail + 52 tightening + 53 purification: the FAR EAR
-        # (afar_wake) mirrors the server — only «بقولك يا زميل» at the START of
-        # the utterance wake it (whole words); anything before the
-        # phrase = silence, and «يا زميلي» never wakes.
         from zimil.ops.afar_wake import WakeFlow, match_wake
 
         for ok_text in ("بقولك يا زميل", "بقول لك يا زميل",
@@ -338,7 +322,7 @@ class TestWakeAndApk51(unittest.TestCase):
         shortcut = (ROOT / "android" / "ZimilBubbleShortcutActivity.template.java") \
             .read_text(encoding="utf-8")
         self.assertIn("ZimilWakeService.startFromApp(this)", shortcut)
-        self.assertNotIn('getBoolean("wake_enabled"', shortcut)  # no toggle gate
+        self.assertNotIn('getBoolean("wake_enabled"', shortcut)
         workflow = (ROOT / ".github" / "workflows" / "build-apk.yml") \
             .read_text(encoding="utf-8")
         self.assertIn("ZimilBootReceiver.template.java", workflow)

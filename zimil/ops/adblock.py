@@ -23,7 +23,6 @@ from zimil.core.config import DATA_DIR
 
 _STATE_FILE = DATA_DIR / "adblock.json"
 
-# Well-known ad-serving suffixes (matched against the URL host).
 _BLOCK_SUFFIXES: tuple[str, ...] = (
     "doubleclick.net",
     "googlesyndication.com",
@@ -45,7 +44,6 @@ _BLOCK_SUFFIXES: tuple[str, ...] = (
     "quantserve.com",
 )
 
-# Ad / popunder / video-ad path markers.
 _BLOCK_PATH_MARKERS: tuple[str, ...] = (
     "/ads/", "adservice", "adsby", "/vast", "vpaid", "popunder",
     "/ad/", "_ad_", "advertisement", "/promoted/",

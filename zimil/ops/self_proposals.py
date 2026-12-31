@@ -125,7 +125,7 @@ def refresh() -> dict[str, Any]:
                 props[key] = cur
             continue
         if cur.get("status") in ("rejected", "pending", "approved"):
-            continue  # remembered — never nag twice
+            continue
         props[key] = {"key": key, "name_ar": meta["name_ar"],
                       "what_ar": meta["what_ar"], "benefit_ar": meta["benefit_ar"],
                       "how_ar": meta["how_ar"], "problems_ar": meta["problems_ar"],

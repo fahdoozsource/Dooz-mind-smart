@@ -135,7 +135,6 @@ def preview_multi_cleanup(db_path: Path, targets: list[str] | None = None) -> di
     for d in dirs:
         if d.is_dir():
             files.extend(p for p in d.rglob("*") if p.is_file())
-    # Also detect bloated old log file in data_dir (> 2MB)
     size_kb = round(sum(p.stat().st_size for p in files) / 1024.0, 1)
     return {
         "ok": True,

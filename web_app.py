@@ -32,6 +32,7 @@ from zimil.memory.router_memory import (
     synthesize_tts_gemini,
 )
 from tools import ToolContext, build_default_registry
+from zimil.voice.stream_tts import split_tts_segments
 from zimil.brain.zimil_suite import (
     HR_COACHING_TOOLS,
     PRACTICE_PLATFORMS,
@@ -286,8 +287,6 @@ def _zimil_platform_key_status(headers) -> str:
     configured = (os.environ.get("ZIMIL_API_KEY") or "").strip()
     auth = str(headers.get("Authorization") or "")
     given = auth[7:].strip() if auth.lower().startswith("bearer ") else str(headers.get("X-API-Key") or "").strip()
-    # Record 42: owner-made NAMED keys (🔑 مفاتيح المنصات) work alongside the
-    # legacy env key — either one unlocks /v1 as a normal/public user.
     try:
         from zimil.ops import platform_keys as _pkeys
 
@@ -388,7 +387,7 @@ def _seed_private_repo_reminder(db_path) -> None:
         items = payload.get("items") or payload.get("reminders") or []
         marker = "مستودع المشروع خاصاً"
         if any(marker in str(i.get("title") or "") and str(i.get("due_date") or "")[:10] == today for i in items):
-            return  # today's reminder already shown (even if hidden/done)
+            return
         user = (_os_local.environ.get("GITHUB_USERNAME") or "").strip()
         repo = (_os_local.environ.get("DOOZ_DEFAULT_GITHUB_REPO") or "").strip()
         link = f"https://github.com/{user}/{repo}/settings" if (user and repo) else "https://github.com/settings/repositories"
@@ -488,8 +487,6 @@ def _zimil_drive_health_check(app_state: Any) -> None:
             return
         health = _bk.drive_health_status()
         if not health.get("due"):
-            # Record 38: sync is healthy again — any pending drive_health
-            # alerts resolve themselves immediately (and never re-fire).
             try:
                 for _x in app_state.notify.list_items(pending_only=True, limit=20):
                     if str(_x.get("kind") or "") == "drive_health":
@@ -497,8 +494,6 @@ def _zimil_drive_health_check(app_state: Any) -> None:
             except Exception:
                 pass
             return
-        # Confirm against Drive itself before alarming (local meta can be
-        # missing on a fresh server): a recent newest file means healthy.
         try:
             items = _bk.drive_list_backups(limit=1)
         except Exception:
@@ -517,7 +512,6 @@ def _zimil_drive_health_check(app_state: Any) -> None:
                 _bk.record_drive_upload(
                     {"uploaded_at": newest_ts, "name": items[0].get("name") or "", "version": items[0].get("version")}
                 )
-                # Record 38: Drive itself is fresh — clear stale alerts.
                 try:
                     for _x in app_state.notify.list_items(pending_only=True, limit=20):
                         if str(_x.get("kind") or "") == "drive_health":
@@ -576,10 +570,6 @@ def _zimil_voiceprint_weekly(app_state: Any) -> None:
         pass
 
 
-# Record 37: pasted-secret guard (owner strict rule 18). Anything that looks
-# like an API key / token / password sent in chat is REDACTED before it is
-# stored or routed, and the reply carries an immediate friendly warning.
-# The secret itself is never saved, shown, or echoed anywhere.
 _PASTED_SECRET_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"sk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
     re.compile(r"ghp_[A-Za-z0-9]{20,}"),
@@ -855,53 +845,6 @@ def build_continuation_prompt(cp: dict, instruction: str) -> str:
 
 
 
-_TTS_BOUNDARY_CHARS = set(".!؟?\n…")
-
-
-def split_tts_segments(text: str) -> list[dict[str, Any]]:
-    """Cut a finished reply into speakable segments with exact char offsets,
-    so the client can voice each segment the moment its words are visible
-    (voice+text word-for-word sync). The first segment is kept short so audio
-    starts almost immediately; later segments end at sentence boundaries."""
-    text = text or ""
-    segs: list[dict[str, Any]] = []
-    n = len(text)
-    i = 0
-    idx = 0
-    first = True
-    while i < n:
-        while i < n and text[i] in " \t\r\n":
-            i += 1
-        if i >= n:
-            break
-        min_len = 18 if first else 110
-        end = n
-        j = i
-        while j < n:
-            if text[j] in _TTS_BOUNDARY_CHARS:
-                k = j + 1
-                while k < n and text[k] in _TTS_BOUNDARY_CHARS:
-                    k += 1
-                if k - i >= min_len or k >= n:
-                    end = k
-                    break
-                j = k
-                continue
-            j += 1
-        if end - i > 240:
-            sp = text.rfind(" ", i + 90, i + 240)
-            end = (sp + 1) if sp > i else min(n, i + 240)
-        if end <= i:
-            end = min(n, i + 1)
-        seg = text[i:end]
-        if seg.strip():
-            segs.append({"index": idx, "start": i, "end": end, "text": seg})
-            idx += 1
-        i = end
-        first = False
-    return segs
-
-
 class DoozAppState:
     """Holds shared thread-safe services for a server instance."""
 
@@ -928,17 +871,11 @@ class DoozAppState:
             self.runtime_cfg = RuntimeConfigStore()
             self.backups_dir = config.get_backups_dir()
 
-        # Record 38: main (latest) memory identity + isolated-branch state.
-        # Opening a Drive branch swaps ONLY the lessons memory store; the
-        # main sqlite file is never touched while a branch is active.
         self._main_memory_db = self.memory.db_path
         self._main_md_log = self.memory.md_log_path
         self.active_branch: dict[str, Any] | None = None
         self._branch_state_path = Path(self.memory.db_path).parent / "active_branch.json"
 
-        # Record 17 (the owner's 1-year rule): sweep registered USER accounts that
-        # have been inactive for over a year (auth rows + chats + profile data).
-        # The owner account is never purged. Silent on any failure.
         try:
             for _stale_uid in self.auth.purge_stale_users():
                 self.chats.purge_user(_stale_uid)
@@ -949,7 +886,6 @@ class DoozAppState:
         cfg = self.runtime_cfg.get()
         self.suite = AgentMemoryHub(db_path=self.memory.db_path)
         self.voice = VoiceProfileStore(db_path=self.memory.db_path)
-        # Record 32: rules store (الظابط) + user reports + tool proposals.
         self.rules = RulesStore(db_path=self.memory.db_path)
         self.reports = ReportsStore(
             db_path=self.memory.db_path,
@@ -958,15 +894,11 @@ class DoozAppState:
         self.tool_proposals = ToolProposalsStore(db_path=self.memory.db_path)
         self.face = FaceProfileStore(db_path=self.memory.db_path)
         self.videos_dir = config.get_generated_videos_dir(Path(data_dir).resolve() if data_dir is not None else None)
-        # Migrate legacy single global repo once onto the lone legacy chat (never copied to new chats).
         if cfg.get("github_repo"):
             self.chats.migrate_legacy_repo_once(str(cfg["github_repo"]))
         self.registry = build_default_registry(disabled_names=cfg.get("disabled_tools"))
         self.router = ModelRouter(self.memory, self.runtime_cfg, self.registry)
-        # Record 32: inject active owner rules into every system prompt.
         self.memory.rules_store = self.rules
-        # Record 32b: seed the owner's strict immediate-documentation rule once +
-        # proactive owner notifications store (also used by owner_notify tool).
         try:
             self.rules.ensure_defaults()
         except Exception:
@@ -974,7 +906,6 @@ class DoozAppState:
         _seed_private_repo_reminder(self.memory.db_path)
         self.notify = OwnerNotifyStore(db_path=self.memory.db_path)
         self.memory.notify_store = self.notify
-        # Record 32c: checkpoints + generation registry + strict seed lessons.
         self.checkpoints = CheckpointStore(db_path=self.memory.db_path)
         self._gen_events: dict[str, threading.Event] = {}
         try:
@@ -985,9 +916,6 @@ class DoozAppState:
             _seed_master_knowledge(self.memory)
         except Exception:
             pass
-        # Record 44: register this batch's named features in the named
-        # index (every rule/info/addition/problem has a name + a place),
-        # including the audience the owner chooses for each new thing.
         try:
             from zimil.ops.named_index import register as _idx_reg44
 
@@ -1023,7 +951,6 @@ class DoozAppState:
                        audience="owner")
         except Exception:
             pass
-        # Record 32c: ZiMiL thinks on his own while the server runs (owner bell pings).
         self.thinker = None
         try:
             import os as _os_env
@@ -1049,8 +976,6 @@ class DoozAppState:
                 self.thinker.start()
         except Exception:
             self.thinker = None
-        # Record 32e: periodic project digest reports (every 3 days at 02:00
-        # by default; owner-editable schedule; kill switch ZIMIL_DIGEST=0).
         try:
             self.digests = DigestStore(db_path=self.memory.db_path)
             self.digest_scheduler = ProjectDigestScheduler(
@@ -1077,7 +1002,6 @@ class DoozAppState:
         except Exception:
             self.digests = None
             self.digest_scheduler = None
-        # Record 37: twice-daily automatic security self-scan thread.
         self._security_last_run = 0.0
         self._security_last_summary = None
         try:
@@ -1085,25 +1009,16 @@ class DoozAppState:
                 threading.Thread(target=_zimil_security_watch, args=(self,), daemon=True).start()
         except Exception:
             pass
-        # Record 42: silent nightly training + weekly مراقب المكاتب scorecard
-        # thread (checks schedule every minute; quiet normal notifications
-        # only, never an auto voice alarm).
         try:
             if _os_env.environ.get("ZIMIL_NIGHTLY_TRAINING", "1") != "0":
                 threading.Thread(target=_zimil_nightly_training_watch, args=(self,), daemon=True).start()
         except Exception:
             pass
-        # Record 43: backup verification watch (startup + every 6h) — after
-        # any update/edit ZiMiL confirms the project backup really landed;
-        # on failure he diagnoses the reason, auto-fixes, and tells the
-        # owner (notification + voice) with the prevention built in.
         try:
             if _os_env.environ.get("ZIMIL_BACKUP_WATCH", "1") != "0":
                 threading.Thread(target=_zimil_backup_watch, args=(self,), daemon=True).start()
         except Exception:
             pass
-        # Record 38: if a Drive branch was left open across a restart,
-        # re-activate it (the main/latest memory file stayed untouched).
         try:
             self.restore_saved_branch()
         except Exception:
@@ -1160,7 +1075,6 @@ class DoozAppState:
             "plugin_errors": list(self.registry.plugin_errors),
         }
 
-    # Record 32c: live generation registry for stop/resume.
     def _begin_gen(self, chat_id: str) -> threading.Event:
         ev = threading.Event()
         self._gen_events[str(chat_id)] = ev
@@ -1177,8 +1091,6 @@ class DoozAppState:
         ev.set()
         return True
 
-    # -- Record 38: isolated memory branches (Drive pull without touching
-    #    the live server memory; close = swap back + erase the branch). ----
     def _swap_memory(self, store: Any) -> None:
         self.memory = store
         try:
@@ -1348,7 +1260,6 @@ def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
     for key in ("agents", "confidence", "confirm_needed", "selftest", "profile_learned", "learning_nudge"):
         if res.get(key) is not None:
             meta[key] = res[key]
-    # Record 38: spelling-correction offer (صح/غلط buttons in the UI).
     if isinstance(res.get("correction"), dict) and res["correction"].get("wrong"):
         meta["correction"] = res["correction"]
     return meta
@@ -1357,8 +1268,6 @@ def _meta_from_result(res: dict[str, Any]) -> dict[str, Any]:
 def make_handler(app_state: DoozAppState):
     """Create a RequestHandler bound to the supplied DoozAppState."""
 
-    # Record 24: biometric cooldown + login lockout live in the auth DB
-    # (auth store) so restarts cannot reset an attacker's counters.
 
     index_path = config.UI_DIR / "index.html"
     icon_path = config.UI_DIR / "icon.svg"
@@ -1465,10 +1374,6 @@ def make_handler(app_state: DoozAppState):
             return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={30 * 86400}{secure_flag}"
 
         def _trusted_client_ip(self) -> str:
-            # Record 26: CF-Connecting-IP is trusted only when CF-Ray is also
-            # present (the Cloudflare edge sets it on every proxied request).
-            # A directly exposed server must not let callers spoof their IP
-            # to dodge rate limits / cooldown keys.
             if self.headers.get("CF-Ray") and self.headers.get("CF-Connecting-IP"):
                 return str(self.headers.get("CF-Connecting-IP")).strip()
             return str(self.client_address[0] if self.client_address else "") or ""
@@ -1543,8 +1448,6 @@ def make_handler(app_state: DoozAppState):
             face_needed, voice_needed, _vs = self._biometric_requirements(owner_id)
             chal = app_state.face.get_challenge(token or "")
             if not face_needed:
-                # Bootstrap (no face yet): the only extra demand is the reset chain —
-                # when a recovery email is saved, its code is mandatory for a wipe.
                 if action == "owner_reset" and app_state.auth.recovery_email():
                     if (
                         chal and not chal.get("expired") and not chal.get("consumed")
@@ -1561,11 +1464,6 @@ def make_handler(app_state: DoozAppState):
                 return False, "تحدي التأكيد ده مش للعملية دي — ابدأ التأكيد من جديد."
             if not chal.get("face_ok"):
                 return False, "📷 بصمة وشك لسه مش متأكدة — أكّد بالكاميرا أولاً."
-            # Reset chain (the owner record 15): camera + voice together, then the
-            # recovery-email code ورا بعض. If the voice keeps failing, a verified
-            # email code may substitute for the voice on THIS reset challenge
-            # (face is always mandatory); once an email is saved, its code is
-            # part of every wipe. Normal owner-on never accepts the email factor.
             if action == "owner_reset":
                 if voice_needed and not chal.get("voice_ok") and not chal.get("email_ok"):
                     return False, "🎙️ بصمة صوتك لسه مش متأكدة — جرّب تاني مع الكاميرا، أو كمّل بكود الإيميل."
@@ -1596,7 +1494,6 @@ def make_handler(app_state: DoozAppState):
             return bool(candidate) and hmac.compare_digest(candidate, required)
 
         def _is_local_or_authed(self) -> bool:
-            # Preserved for backward compatibility and unit-test patching.
             if config.get_access_token():
                 return self._token_matches_access_token()
             return self._is_direct_local()
@@ -1627,8 +1524,6 @@ def make_handler(app_state: DoozAppState):
             has_owner = app_state.auth.has_owner()
             tok_enabled = bool(config.get_access_token())
             session_tok = (self.headers.get("X-Dooz-Session") or "").strip() or self._cookie_value(SESSION_COOKIE_NAME)
-            # Record 57: expose the login session to route handlers
-            # (text self-edit password unlock is per login session).
             self._zimil_session_key = session_tok
             if session_tok:
                 s_user = app_state.auth.get_session_user(session_tok)
@@ -1637,7 +1532,6 @@ def make_handler(app_state: DoozAppState):
                         bound_fp = app_state.auth.owner_device_fp()
                         here_fp = self._owner_device_fp()
                         if bound_fp and here_fp and bound_fp != here_fp:
-                            # New device: owner session is withheld until the recognition phrase.
                             return {
                                 "authenticated": False,
                                 "user_id": "",
@@ -1689,7 +1583,6 @@ def make_handler(app_state: DoozAppState):
                     "token_auth_enabled": tok_enabled,
                 }
 
-            # Local open mode (no owner account created yet and no DOOZ_ACCESS_TOKEN).
             if self._is_local_or_authed():
                 return {
                     "authenticated": True,
@@ -1729,7 +1622,6 @@ def make_handler(app_state: DoozAppState):
             path, query = self._parsed_url()
 
             if path == "/hq":
-                # Record 53: «المقرّ» — owner-only page, hidden from others.
                 _actor = self._resolve_actor()
                 if not bool((_actor or {}).get("is_owner")):
                     self._send_bytes(
@@ -1837,11 +1729,6 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": f"{path} missing"}, 404)
                 return
 
-            # Record 38 (owner strict rule 20): the app download link ALWAYS
-            # resolves to the newest published build — an env override
-            # (ZIMIL_APP_DOWNLOAD_URL, e.g. a store/platform listing) wins,
-            # otherwise GitHub's stable "latest release" asset URL is used,
-            # so every surface/link updates itself with each new release.
             if path == "/api/app/download":
                 _apk_url = (
                     (os.environ.get("ZIMIL_APP_DOWNLOAD_URL") or os.environ.get("ZIMIL_APK_URL") or "").strip()
@@ -1869,7 +1756,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/v1/models":
-                # Record 41: platform model listing (ZiMiL's own key).
                 _pkey = _zimil_platform_key_status(self.headers)
                 if _pkey == "not_configured":
                     self._send_json({"error": {"message": "ZiMiL platform key is not configured yet — set ZIMIL_API_KEY in .env (Record 41).", "type": "invalid_request_error", "code": "zimil_key_not_configured"}}, 503)
@@ -1881,10 +1767,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/health/ping":
-                # Record 40: ultra-light liveness probe for the UI poll.
-                # /health/mind does stats/provider scans and can take
-                # seconds on a busy phone; a slow probe must never make a
-                # working server look dead (false "server off" banner).
                 self._send_json({"status": "ok", "version": config.APP_VERSION})
                 return
 
@@ -1939,7 +1821,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/bubble/pending":
-                # Record 32f: floating-bubble pending quick action (owner UI consumes + clears).
                 if not is_owner:
                     self._send_json({"ok": False, "error": "الكرة العائمة للمالك فقط."}, 403)
                     return
@@ -2149,6 +2030,83 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
+            if path == "/api/backups/drive-restore-test":
+                # Record 60 (owner): one clearly-named button proves
+                # the newest Drive project backup restores cleanly.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "اختبار استعادة Drive للمالك فقط."}, 403)
+                    return
+                try:
+                    _drt = backup.drive_project_restore_test()
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": f"فشل اختبار استعادة Drive: {type(exc).__name__}: {str(exc)[:200]}"}, 502)
+                    return
+                self._send_json({"ok": bool(_drt.get("ok")), **_drt})
+                return
+
+            if path == "/api/hq/project-status":
+                # Record 61 (owner suggestion 1): one Arabic status
+                # picture in HQ — last self-check report, Drive
+                # project-backup freshness, weekly restore-test state.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "حالة المشروع الشاملة للمالك فقط."}, 403)
+                    return
+                _rep61 = None
+                try:
+                    from zimil.core.config import DATA_DIR as _DD61
+
+                    _rp61 = _DD61 / "selfcheck_report.json"
+                    if _rp61.exists():
+                        _rep61 = json.loads(_rp61.read_text(encoding="utf-8"))
+                except Exception:
+                    _rep61 = None
+                self._send_json({
+                    "ok": True,
+                    "selfcheck": _rep61,
+                    "drive_project": backup.project_backup_status(app_state.backups_dir),
+                    "weekly_test": backup.weekly_restore_test_state(app_state.backups_dir),
+                    "drive": backup.drive_status(),
+                })
+                return
+
+            if path == "/api/dev/terminal":
+                # Record 61: read-only developer terminal (owner only).
+                # Fixed allowlisted aliases only — no shell, no writes.
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "طرفية المطوّر للمالك فقط."}, 403)
+                    return
+                from zimil.ops.dev_terminal import run_terminal_command
+
+                _cmd61 = (query.get("cmd") or ["status"])[0].strip()
+                try:
+                    _tout61 = run_terminal_command(_cmd61)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": f"فشل الأمر: {type(exc).__name__}: {str(exc)[:160]}"}, 502)
+                    return
+                self._send_json({"ok": True, **_tout61})
+                return
+
+            if path == "/api/voice/selftest-status":
+                # Record 62 (owner): "جرّب الصوت" quick status — the
+                # browser side tests mic + speaker locally; this only
+                # reports whether a voiceprint is enrolled (read-only).
+                if not is_owner:
+                    self._send_json({"ok": False, "error": "اختبار الصوت للمالك فقط."}, 403)
+                    return
+                try:
+                    _samples62 = app_state.voice.list_samples(uid)
+                except Exception:
+                    _samples62 = []
+                self._send_json({
+                    "ok": True,
+                    "enrolled": bool(_samples62),
+                    "samples": len(_samples62),
+                })
+                return
+
             if path == "/api/usage":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "لوحة الاستهلاك والتكلفة متاحة للمالك فقط."}, 403)
@@ -2170,7 +2128,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/ui-snapshots":
-                # Record 56: list + before/after compare for a label.
                 from zimil.ops import ui_snapshots as _snap56g
 
                 _lab56 = str((query.get("label") or ["ui"])[0])
@@ -2178,7 +2135,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/chat/checkpoint":
-                # Record 32c: paused-task checkpoint for the active (or given) chat.
                 _cid = str((query.get("chat_id") or [""])[0])
                 if not _cid:
                     _act = app_state.chats.get_active_chat(uid, urole)
@@ -2188,7 +2144,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/reports/file":
-                # Record 32: report media is owner-only.
                 if not is_owner:
                     self._send_json({"error": "ملفات الشكاوى للمالك فقط."}, 403)
                     return
@@ -2206,8 +2161,6 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/agents":
                 from zimil.brain.agents import AGENT_ROSTER, PARTNER_ROSTER
                 counts = app_state.suite.agent_memory_counts()
-                # Record 40/41: assistants are listed right after their primary
-                # («مساعد <الأساسي>» = same-specialty assistant, on call only).
                 roster40 = []
                 _partner_by_base = {a["id"][:-1]: a for a in PARTNER_ROSTER}
                 for _a in AGENT_ROSTER:
@@ -2236,8 +2189,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/training/sources":
-                # Record 41: curated trusted practice platforms ZiMiL can
-                # train/exam himself on (honest access flags per source).
                 from zimil.ops.training_lab import list_sources as _list_training_sources
 
                 _skill_q = (query.get("skill") or [""])[0].strip() or None
@@ -2245,10 +2196,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/training/status":
-                # Record 42: last training report + certified skills library +
-                # weekly «مراقب المكاتب» scorecard + nightly schedule — the
-                # training modal renders all of it (owner sees everything,
-                # others only the public-safe summary flags).
                 from zimil.ops.training_lab import (
                     build_scorecard as _build_scorecard,
                     certified_skills as _certified,
@@ -2266,8 +2213,6 @@ def make_handler(app_state: DoozAppState):
                 })
                 return
 
-            # Record 46 file-split step 1: every /api/company/* GET route
-            # lives in zimil/web/company_routes.py now (connected part).
             if path.startswith("/api/company/"):
                 from zimil.web.company_routes import handle_company_get
 
@@ -2293,10 +2238,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/connections/status":
-                # Record 44: connections page (same design as the owner's
-                # screenshot list) with HONEST status from real config:
-                # Drive from its health record, GitHub from token presence
-                # (boolean only, never the value), the rest openly «محتاج ربط».
                 from zimil.ops.backup import drive_health_status as _drive_health
 
                 _dh = _drive_health()
@@ -2327,16 +2268,12 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/reply-style":
-                # Record 44: reply-style choices (5 styles) + whole-app
-                # language switch — per-user prefs + precise i18n table.
                 from zimil.ops.reply_styles import ReplyPrefs as _ReplyPrefs
 
                 self._send_json({"ok": True, "style": _ReplyPrefs().public_payload(uid or "owner")})
                 return
 
             if path == "/api/training/candidates":
-                # Record 44: today's ≤10 exam candidates — ZiMiL found them
-                # himself, explains each in full, and waits for approval.
                 if not is_owner:
                     self._send_json({"ok": True, "owner": False, "candidates": [], "cap": 10})
                     return
@@ -2346,14 +2283,12 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/wake/afar/status":
-                # Record 42: honest capability report for السماع من بعيد.
                 from zimil.ops import afar_wake as _afar
 
                 self._send_json({"ok": True, "status": _afar.status()})
                 return
 
             if path == "/api/training/weekly-reports":
-                # Record 49: Krombo reports — unread ones stay until seen.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تقارير المفتّش للمالك فقط."}, 403)
                     return
@@ -2369,7 +2304,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/projects" or path == "/api/projects/one":
-                # Record 50: list previews (owner: all; user: own) / fetch one.
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول."}, 401)
                     return
@@ -2393,8 +2327,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/brain/daily":
-                # Record 51: daily learning card (topic + verified lesson or
-                # the honest to-learn queue) — the brain's daily heartbeat.
                 from zimil.brain import daily_learning as _dl51
                 from zimil.memory.router_memory import MemoryStore as _MS51
 
@@ -2404,7 +2336,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/research/today":
-                # Record 52: daily 10-research board (owner-only brain ops).
                 if not is_owner:
                     self._send_json({"ok": False, "error": "بحوث زميل الداخلية للمالك فقط."}, 403)
                     return
@@ -2415,7 +2346,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/github/recommendations":
-                # Record 52: GitHub-watch candidates/reserves (owner gate).
                 if not is_owner:
                     self._send_json({"ok": False, "error": "ترشيحات الإضافات للمالك فقط."}, 403)
                     return
@@ -2427,7 +2357,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/usage/live":
-                # Record 52: live users inside «المقرّ» (owner-only).
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متابعة المستخدمين لايف للمالك فقط."}, 403)
                     return
@@ -2437,7 +2366,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/adblock/status":
-                # Record 52: ad-block toggle state (any signed-in user reads).
                 if not uid:
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول."}, 401)
                     return
@@ -2582,9 +2510,6 @@ def make_handler(app_state: DoozAppState):
 
 
             if path == "/api/profile/name":
-                # Record 46 (owner): the clear, fixed place where each user
-                # writes HIS OWN name and presses save — stored per-user at
-                # ZiMiL and locked (cannot be casually changed/forged).
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تحفظ اسمك عند زميل."}, 401)
                     return
@@ -2596,8 +2521,6 @@ def make_handler(app_state: DoozAppState):
                                  "is_owner": False})
                 return
 
-            # Record 47: linked family devices (owner account hub) —
-            # list mine; the target phone also sees codes minted for its IP.
             if path == "/api/devices":
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تشوف أجهزتك المربوطة."}, 401)
@@ -2614,9 +2537,6 @@ def make_handler(app_state: DoozAppState):
                                  "commands": _dl.list_commands(uid)})
                 return
 
-            # Record 48: the LINKED device's ZiMiL polls its command queue
-            # (internet or same-Wi-Fi LAN) and executes with its OWN
-            # granted permissions, reporting results back.
             if path == "/api/devices/poll":
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول."}, 401)
@@ -2672,10 +2592,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/offline-pack":
-                # Record 25: compact per-account knowledge pack the client caches
-                # so ZiMiL keeps answering from the user's own saved data while
-                # the server or the internet is down. Full server power returns
-                # automatically on reconnect and queued requests flush in order.
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "تسجيل الدخول مطلوب لحزمة الأوفلاين."}, 403)
                     return
@@ -2818,7 +2734,6 @@ def make_handler(app_state: DoozAppState):
                 self.wfile.write(raw)
                 return
 
-            # Record 37: key organizer status + last auto security scan (owner-only).
             if path == "/api/keys/status":
                 if not is_owner:
                     self._send_json({"error": "حالة مفاتيح المزودين تظهر للمالك فقط."}, 403)
@@ -2897,10 +2812,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/v1/chat/completions":
-                # Record 41: OpenAI-compatible platform endpoint — ZiMiL has
-                # its own platform key so external platforms can plug ZiMiL
-                # in like any model provider (base URL + key). Replies are
-                # public-safe (user audience) by design.
                 _pkey = _zimil_platform_key_status(self.headers)
                 if _pkey == "not_configured":
                     self._send_json({"error": {"message": "ZiMiL platform key is not configured yet — set ZIMIL_API_KEY in .env (Record 41).", "type": "invalid_request_error", "code": "zimil_key_not_configured"}}, 503)
@@ -2955,8 +2866,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/stt/offline":
-                # Record 32h: on-device dictation fallback (airplane mode).
-                # Same-device only; returns {"text", "how", "status"}.
                 if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
                     self._send_json({"ok": False, "error": "التفريغ المحلي من داخل الجهاز فقط."}, 403)
                     return
@@ -2974,10 +2883,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/wake/verify-voice":
-                # Record 32h: voiceprint gate for the hands-free wake service.
-                # Device-local only (same trust boundary as the floating bubble):
-                # the Android wake service sends a short clip right after it
-                # hears a wake phrase; only the owner's voice proceeds.
                 if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
                     self._send_json({"ok": False, "error": "التحقق الصوتي من داخل الجهاز فقط."}, 403)
                     return
@@ -2994,9 +2899,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path in ("/api/youtube/package", "/api/youtube/analyze"):
-                # Record 55/56: the «يوتيوب» tab (owner + users) — drafts only.
-                # (Fixed: this was briefly in the GET handler where `body`
-                # does not exist — ruff F821 caught it in CI.)
                 from zimil.ops import youtube_studio as _yt55
 
                 if path == "/api/youtube/package":
@@ -3008,15 +2910,12 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/voice/primer":
-                # Record 56 (owner STRICT voice-speed rule): classify +
-                # warm while the owner is still speaking (Live interim).
                 from zimil.voice.voice_fast import prime as _prime56
 
                 self._send_json(_prime56(str(body.get("text") or "")))
                 return
 
             if path == "/api/ui-snapshots/capture":
-                # Record 56 (owner): before/after screenshots — owner + users.
                 from zimil.ops import ui_snapshots as _snap56
 
                 _r56 = _snap56.capture(str(body.get("url") or ""),
@@ -3025,8 +2924,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/youtube/skill":
-                # Record 56: the remaining video skills, each with its
-                # own button in the يوتيوب tab (owner + users, drafts only).
                 from zimil.ops import youtube_studio as _yt56
 
                 _sk56 = str(body.get("skill") or "")
@@ -3047,7 +2944,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path in ("/api/attach/begin", "/api/attach/chunk", "/api/attach/finish"):
-                # Record 55: chunked attach uploads up to 1GB (loopback APK only).
                 if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
                     self._send_json({"ok": False, "error": "من داخل جهاز ZiMiL فقط."}, 403)
                     return
@@ -3064,9 +2960,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path in ("/api/screen/frame", "/api/attach/upload"):
-                # Record 54: «زميل لايف» phase 2 — consented screen frames
-                # and picked attachments from the APK overlay. Loopback
-                # only (same-phone APK), strict validation in helpers.
                 if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
                     self._send_json({"ok": False, "error": "من داخل جهاز ZiMiL فقط."}, 403)
                     return
@@ -3081,10 +2974,26 @@ def make_handler(app_state: DoozAppState):
                                 200 if _r54.get("ok") else 400)
                 return
 
+            if path == "/api/backups/drive-project-now":
+                # Record 61: upload a fresh full-project backup to
+                # Drive now (background thread; HQ button). Owner only.
+                if not self._resolve_actor().get("is_owner"):
+                    self._send_json({"ok": False, "error": "نسخ المشروع الاحتياطي للمالك فقط."}, 403)
+                    return
+
+                def _drive_now61() -> None:
+                    try:
+                        from scripts.drive_backup import main as _dbm61
+
+                        _dbm61(["--quiet"])
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_drive_now61, daemon=True, name="zimil-drive-now61").start()
+                self._send_json({"ok": True, "queued": True, "report_ar": "بدأت ترفع نسخة المشروع الكاملة على Drive في الخلفية — هتظهر في «حالة المشروع» بعد ما تخلص."})
+                return
+
             if path == "/api/bubble/action":
-                # Record 32f: floating-bubble quick actions from the Android shell.
-                # Device-local only: loopback callers (the ZiMiL APK bubble service
-                # running on the same phone) — never reachable from the network.
                 if str(self.client_address[0] or "") not in ("127.0.0.1", "::1"):
                     self._send_json({"ok": False, "error": "الكرة العائمة من داخل الجهاز فقط."}, 403)
                     return
@@ -3107,260 +3016,11 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/telegram/webhook":
-                # Public sandboxed Telegram Bot webhook (text + FREE voice note transcription, read-only, zero tools)
-                import os as _os
-                from zimil.web.telegram_bot import (
-                    extract_telegram_input,
-                    get_chat_prefs,
-                    handle_bot_command,
-                    send_telegram_reply,
-                    send_telegram_voice_bytes,
-                )
-                from zimil.providers.provider_health import record_provider_call
-                expected_sec = (_os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
-                got_sec = str(self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
-                _wg_ok, _wg_err = _telegram_webhook_gate(expected_sec, got_sec, str(self.client_address[0] or ""))
-                if not _wg_ok:
-                    self._send_json({"ok": False, "error": _wg_err}, 403)
-                    return
-                msg_obj = body.get("message") or body.get("edited_message") or {}
-                tok_tg = (_os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
-                parsed_tg = extract_telegram_input(msg_obj, tok_tg)
-                if not parsed_tg.get("ok"):
-                    chat_err = str(parsed_tg.get("chat_id") or "")
-                    err_reply = str(parsed_tg.get("error_reply") or "")
-                    if tok_tg and chat_err and err_reply:
-                        send_telegram_reply(tok_tg, chat_err, err_reply)
-                    self._send_json({"ok": True, "ignored": bool(parsed_tg.get("ignored")), "input_type": parsed_tg.get("input_type", "unknown")})
-                    return
-                txt_tg = str(parsed_tg["text"])
-                chat_id_tg = str(parsed_tg["chat_id"])
-                # Record 18 (the owner): voice-dictated lent-phone mode — a voice
-                # note from ANYWHERE («تلفوني هيكون مع صاحبي، خليه يقدر
-                # يستخدم كذا وكذا بس») wakes ZiMiL for THIS intent, but runs
-                # ONLY after the speaker is proven the owner by voiceprint
-                # (when enrolled); typed text keeps the owner-chat rule. A
-                # proven stranger is refused out loud, never executed.
-                if parsed_tg.get("input_type") == "voice":
-                    from zimil.web.unified_commands import detect_guest_dictation as _detect_gdict
-                    from zimil.web.unified_commands import detect_guest_mode_phrase as _detect_gphrase
+                from zimil.web.telegram_webhook import handle_telegram_webhook as _tgwh61
 
-                    if _detect_gdict(txt_tg) or _detect_gphrase(txt_tg):
-                        from zimil.core.privacy_shield import is_owner_telegram as _is_owner_tg_early
-
-                        _v_dec, _v_score = _verify_owner_voice_b64(
-                            app_state, self._canonical_owner_id(), str(parsed_tg.get("audio_b64") or "")
-                        )
-                        _owner_chat_early = _is_owner_tg_early(chat_id_tg)
-                        if _v_dec == "not_owner":
-                            _refuse = "⛔ الصوت ده مش صوت المالك — ما نفّذتش وضع الضيف. لو أنت المالك: سجّل بصمة صوتك من ZiMiL (بصمة الوجه + الصوت) أو ابعت الأمر كتابةً من شات المالك."
-                            send_telegram_reply(tok_tg, chat_id_tg, _refuse)
-                            self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "refused", "reply": _refuse})
-                            return
-                        if _v_dec == "unavailable" and not _owner_chat_early:
-                            _refuse2 = "⛔ ما قدرتش أتأكد إن الصوت صوت المالك (بصمة الصوت لسه مش مفعّلة أو الصوت قصير/مش مفهوم) — فعّل «بصمة الوجه + الصوت» في ZiMiL الأول وبعدين ابعت تاني، أو اكتب الأمر من شات المالك."
-                            send_telegram_reply(tok_tg, chat_id_tg, _refuse2)
-                            self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": "unverified", "reply": _refuse2})
-                            return
-                        from zimil.web.unified_commands import handle_unified_command as _huc_guest
-
-                        _gres = _huc_guest(
-                            txt_tg,
-                            db_path=app_state.memory.db_path,
-                            channel="telegram",
-                            user_id=chat_id_tg,
-                            is_owner=(_v_dec == "owner") or _owner_chat_early,
-                            voice_verified=True if _v_dec == "owner" else None,
-                        )
-                        _greply = str((_gres or {}).get("reply") or "تم.")
-                        if _v_dec == "owner":
-                            _greply = "🎙️ تم التحقق بالصوت: الصوت صوت المالك ✅\n" + _greply
-                        elif _v_dec == "unavailable":
-                            _greply = "⚠️ ملحوظة: بصمة الصوت لسه مش مفعّلة على السيرفر — نفّذت بناءً على شات المالك. فعّل بصمة صوتك في ZiMiL لتأكيد إضافي بالصوت قبل أي تنفيذ عن بُعد.\n" + _greply
-                        send_telegram_reply(tok_tg, chat_id_tg, _greply)
-                        self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "guest_voice": _v_dec, "reply": _greply})
-                        return
-                cmd_res = handle_bot_command(txt_tg, chat_id_tg, app_state.memory.db_path)
-                if cmd_res is not None:
-                    send_telegram_reply(tok_tg, chat_id_tg, cmd_res["reply"])
-                    self._send_json({
-                        "ok": True,
-                        "chat_id": chat_id_tg,
-                        "input_type": "command",
-                        "command": cmd_res["command"],
-                        "reply": cmd_res["reply"],
-                    })
+                if _tgwh61(self, app_state, path, body):
                     return
-                # the owner directive (bridge record 9): wake gating applies to VOICE ONLY —
-                # any text is answered freely; a voice note wakes ZiMiL ONLY on the
-                # 2 strict phrases («بقولك يا زميل» / «بقول لك يا زميل»), otherwise silent.
-                if parsed_tg.get("input_type") == "voice":
-                    from zimil.voice.wake_intent import evaluate_wake_intent
-                    wv_tg = evaluate_wake_intent(txt_tg)
-                    if not wv_tg.get("should_reply"):
-                        self._send_json({"ok": True, "ignored": True, "input_type": "voice", "wake": "silenced"})
-                        return
-                    if wv_tg.get("mode") == "ack":
-                        ack_tg = str(wv_tg.get("ack_reply") or "سامعك، أمرك.")
-                        send_telegram_reply(tok_tg, chat_id_tg, ack_tg)
-                        self._send_json({"ok": True, "chat_id": chat_id_tg, "input_type": "voice", "reply": ack_tg, "wake": "ack"})
-                        return
-                    txt_tg = str(wv_tg.get("command_tail") or txt_tg)[:600]
-                from zimil.core.privacy_shield import enforce_public_privacy, guard_identity_reply, is_owner_telegram
-                from zimil.voice.greeting_engine import format_turn_reply
-                from zimil.ops.quota_guard import record_and_check_quota
-                from zimil.memory.conversation_memory import (
-                    consume_pending_confirmation,
-                    get_history,
-                    maybe_set_pending_action,
-                    save_turn,
-                )
-                tg_is_owner = is_owner_telegram(chat_id_tg)
-                # Passive voice learning (the owner record 15): the owner's own voice
-                # notes quietly teach the voiceprint degree-by-degree from real
-                # conversation — long before the voice lock becomes a primary factor.
-                if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
-                    try:
-                        from zimil.web.telegram_bot import convert_audio_to_wav16
-                        from zimil.voice.voice_guard import classify_voice_state
-
-                        _raw = base64.b64decode(str(parsed_tg["audio_b64"]))
-                        _wav = convert_audio_to_wav16(_raw, ".ogg")
-                        if _wav:
-                            _feats = extract_wav_features(_wav)
-                            if float(_feats.get("duration_s") or 0.0) >= 1.2:
-                                _mood = str((classify_voice_state(_feats) or {}).get("state") or "normal")
-                                if _mood not in ("normal", "tired", "happy", "calm", "loud"):
-                                    _mood = "normal"
-                                app_state.voice.enroll(
-                                    _feats, mood=_mood, label="محادثة صوتية",
-                                    owner_id=self._canonical_owner_id(),
-                                )
-                    except Exception:
-                        pass
-                # Handle yes/start/cancel confirmations against the previous turn (e.g. "افتح كاميرا" -> "ابدا")
-                conf_tg = consume_pending_confirmation(app_state.memory.db_path, chat_id_tg, txt_tg)
-                if conf_tg is not None:
-                    rep_cf = enforce_public_privacy(conf_tg["reply"], is_owner=tg_is_owner)
-                    save_turn(app_state.memory.db_path, chat_id_tg, "user", txt_tg)
-                    save_turn(app_state.memory.db_path, chat_id_tg, "assistant", rep_cf)
-                    send_telegram_reply(tok_tg, chat_id_tg, rep_cf)
-                    self._send_json({
-                        "ok": True,
-                        "chat_id": chat_id_tg,
-                        "input_type": parsed_tg.get("input_type", "text"),
-                        "reply": rep_cf,
-                        "source": "pending-confirm",
-                    })
-                    return
-                guarded_tg = guard_identity_reply(txt_tg, chat_id_tg, app_state.memory.db_path, is_owner=tg_is_owner)
-                if guarded_tg is not None:
-                    send_telegram_reply(tok_tg, chat_id_tg, guarded_tg)
-                    self._send_json({
-                        "ok": True,
-                        "chat_id": chat_id_tg,
-                        "input_type": parsed_tg.get("input_type", "text"),
-                        "reply": guarded_tg,
-                        "source": "privacy-shield",
-                    })
-                    return
-                now_ts = time.time()
-                bkey = f"tg:{chat_id_tg}"
-                with _GUEST_RATE_LOCK:
-                    bucket = [t for t in _GUEST_RATE_BUCKETS.get(bkey, []) if now_ts - t < 60.0]
-                    if len(bucket) >= 12:
-                        self._send_json({"ok": True, "rate_limited": True})
-                        return
-                    bucket.append(now_ts)
-                    _GUEST_RATE_BUCKETS[bkey] = bucket
-                q_info = record_and_check_quota(app_state.memory.db_path, bkey, "messages")
-                turn_idx = max(0, q_info["used"] - 1)
-                t0_tg = time.time()
-                tg_ctx = ToolContext(
-                    source="web" if tg_is_owner else "guest",
-                    # Record 48 (owner: «المفروض يقدر يعدل ويحفظ أي تعديل بعد
-                    # ما أوافق من أي مكان أدخل منه على زميل»): the owner
-                    # channel writes from Telegram exactly like the web —
-                    # guests stay read-only.
-                    allow_write=bool(tg_is_owner),
-                    memory_api=app_state.memory if tg_is_owner else None,
-                    chats_api=None,
-                    session_repo="",
-                    user_id="owner" if tg_is_owner else bkey,
-                    user_role="owner" if tg_is_owner else "user",
-                    assistant_name=app_state.auth.assistant_name("owner") if tg_is_owner else "",
-                )
-                tg_msgs = get_history(app_state.memory.db_path, chat_id_tg, limit=8) + [{"role": "user", "content": txt_tg}]
-                res_tg = app_state.router.generate(tg_msgs, txt_tg, tg_ctx, allow_cache=True)
-                ms_tg = int((time.time() - t0_tg) * 1000)
-                src_tg = str(res_tg.get("source") or res_tg.get("model") or "local").split(":")[0]
-                record_provider_call(app_state.memory.db_path, src_tg, ok=True, latency_ms=ms_tg)
-                # Record 47 (owner: "why no visible thinking/steps like on
-                # the server?"): the router already emits step payloads —
-                # Telegram now shows them to the owner too.
-                _steps_tg = res_tg.get("steps") or []
-                _steps_txt = ""
-                if tg_is_owner and isinstance(_steps_tg, list) and _steps_tg:
-                    _titles: list[str] = []
-                    for _st in _steps_tg:
-                        if isinstance(_st, dict):
-                            _t = str(_st.get("title") or _st.get("detail") or "").strip()
-                            if _t and _t not in _titles:
-                                _titles.append(_t)
-                    if _titles:
-                        _steps_txt = "🧠 خطوات تفكيري:\n" + "\n".join(f"• {t}" for t in _titles[:6]) + "\n\n"
-                reply_tg = format_turn_reply(txt_tg, str(res_tg.get("reply") or ""), turn_index=turn_idx, seed=bkey)
-                if _steps_txt:
-                    reply_tg = (_steps_txt + reply_tg)[:3800]
-                reply_tg = enforce_public_privacy(reply_tg, is_owner=tg_is_owner)[:3800]
-                save_turn(app_state.memory.db_path, chat_id_tg, "user", txt_tg)
-                save_turn(app_state.memory.db_path, chat_id_tg, "assistant", reply_tg)
-                maybe_set_pending_action(app_state.memory.db_path, chat_id_tg, txt_tg, reply_tg)
-                if q_info["warning"]:
-                    reply_tg = (reply_tg + "\n\n" + q_info["warning"])[:3800]
-                if parsed_tg.get("input_type") == "voice":
-                    reply_tg = f"🎙️ سمعتك: «{txt_tg[:140]}»\n\n{reply_tg}"[:3800]
-                try:
-                    from zimil.memory.offline_vault import record_vault_entry
-                    record_vault_entry("telegram_" + parsed_tg.get("input_type", "text"), txt_tg, reply_tg, source=src_tg, vault_path=app_state.memory.db_path.parent / "learning_vault.jsonl")
-                except Exception:
-                    pass
-                prefs_tg = get_chat_prefs(app_state.memory.db_path, chat_id_tg)
-                sent_voice_tg = False
-                if tg_is_owner and prefs_tg["voice_reply"] and reply_tg and len(reply_tg) <= 600:
-                    try:
-                        cfg_tts = app_state.runtime_cfg.get()
-                        audio_tg, mime_tg, _meta_tg = synthesize_tts_gemini(
-                            text=reply_tg,
-                            model_id=str(cfg_tts.get("tts_model") or "").strip() or None,
-                            voice=str(cfg_tts.get("tts_voice") or "").strip() or None,
-                            style_key=str(cfg_tts.get("tts_style") or "zimil_voice").strip(),
-                        )
-                        if audio_tg:
-                            sent_voice_tg = send_telegram_voice_bytes(
-                                tok_tg, chat_id_tg, audio_tg,
-                                filename="zimil_reply.wav", mime_type=mime_tg,
-                            )
-                    except Exception:
-                        sent_voice_tg = False
-                if not sent_voice_tg:
-                    send_telegram_reply(tok_tg, chat_id_tg, reply_tg)
-                self._send_json({
-                    "ok": True,
-                    "chat_id": chat_id_tg,
-                    "input_type": parsed_tg.get("input_type", "text"),
-                    "stt": parsed_tg.get("stt", "none"),
-                    "voice_reply_pref": prefs_tg["voice_reply"],
-                    "voice_sent": sent_voice_tg,
-                    "reply": reply_tg,
-                    "source": str(res_tg.get("source") or res_tg.get("model") or "local"),
-                })
-                return
-
             if path == "/api/guest/chat":
-                # Sandboxed read-only Guest Widget API (for external sites like Dooz Fix Phone on Cloudflare).
-                # Publicly callable (no owner cookie needed), ZERO tools, zero file/repo/env access,
-                # strict per-IP rate limit (default 12 rpm) & 600-char prompt cap.
                 msg = str(body.get("message") or "").strip()
                 if not msg:
                     self._send_json({"ok": False, "error": "اكتب سؤالك أولاً."}, 400)
@@ -3410,12 +3070,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/register":
-                # Record 18 (the owner): the user registers HIMSELF with his own
-                # email + password — the owner no longer creates accounts
-                # one by one. When SMTP is configured on the server, the
-                # inbox must be proven with the emailed code before any
-                # session exists (Record 31: also without SMTP — the account
-                # stays pending, no session, until SMTP is set + verified).
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
                     return
@@ -3442,19 +3096,10 @@ def make_handler(app_state: DoozAppState):
                     except ValueError:
                         _mail_sent = False
                     if not _mail_sent:
-                        # Record 31 (the owner): never silently strand the user at a
-                        # code prompt for a code that never arrived. The
-                        # account stays pending-unverified; resend works once
-                        # SMTP is fixed via `dooz key`.
                         self._send_json({"ok": False, "error": "الحساب اتعمل لكن تعذّر إرسال كود التأكيد إلى إيميلك — تأكد من ضبط SMTP على السيرفر بأمر (dooz key) في Termux ثم اطلب كوداً جديداً من زر «إعادة إرسال الكود». لن يتم أي تسجيل دخول قبل تأكيد الإيميل بالكود.", "mail_sent": False, "email": _reg_user["email"]}, 503)
                         return
                     self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
                     return
-                # Record 31 (the owner): NO silent unconfirmed accounts. Without
-                # SMTP no code can arrive, so the account stays pending and
-                # NO session is issued — it activates once SMTP is set via
-                # `dooz key` and the emailed code is verified (resend works
-                # then). Login is gated for unverified emails in auth.py.
                 self._send_json({"ok": False, "error": "الحساب اتعمل لكن سيرفر الإيميل (SMTP) مش مضبوط على السيرفر بعد، فمفيش كود تأكيد هيوصلك دلوقتي. من فضلك كلّم الإدارة تضبط SMTP بأمر (dooz key) في Termux، وبعدين اطلب كود جديد من زر «ابعت تاني» — الحساب هيتفعّل فوراً أول ما تكتب الكود. لن يتم أي تسجيل دخول قبل تأكيد الإيميل.", "mail_sent": False, "email": _reg_user["email"]}, 503)
                 return
 
@@ -3475,8 +3120,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path in ("/api/auth/resend-code", "/api/auth/password-reset"):
-                # Record 18: code delivery for register/reset — always a
-                # generic {"ok": true} so nobody can probe which emails exist.
                 _rc_purpose = "reset" if path == "/api/auth/password-reset" else "register"
                 _rc_email = str(body.get("email") or "")
                 if _rc_purpose == "reset":
@@ -3514,7 +3157,7 @@ def make_handler(app_state: DoozAppState):
                                 "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
                             )
                     except ValueError:
-                        pass  # resend cooldown — stay generic
+                        pass
                     except Exception:
                         pass
                 self._send_json({"ok": True})
@@ -3567,7 +3210,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/login":
-                # Support username/password accounts AND legacy DOOZ_ACCESS_TOKEN login.
                 _client_ip = str(self.client_address[0] or "unknown")
                 if body.get("username") or body.get("password"):
                     _uname_key = "user:" + str(body.get("username") or "").strip().lower()
@@ -3584,8 +3226,6 @@ def make_handler(app_state: DoozAppState):
                             str(body.get("password") or ""),
                         )
                     except ValueError:
-                        # Record 31: correct password but the inbox was never
-                        # verified — guide to code confirmation, no lockout hit.
                         self._send_json({"ok": False, "needs_verification": True, "email": str(body.get("username") or "").strip().lower(), "error": "الحساب لسه مش متفعل — أكّد إيميلك بكود التأكيد الأول (خانة «إنشاء حساب جديد» ← اكتب الكود)، أو اطلب كود جديد من «ابعت تاني» بعد ضبط SMTP."})
                         return
                     if not res:
@@ -3597,8 +3237,6 @@ def make_handler(app_state: DoozAppState):
                     app_state.auth.record_login_success(_ip_key)
                     token, user = res
                     if user.get("role") == "user" and not user.get("email_verified") and _smtp_configured():
-                        # Record 18: account created by email but not yet proven
-                        # — no session until the emailed code is confirmed.
                         self._send_json({"ok": False, "needs_verification": True, "email": user.get("email") or "", "error": "أكّد إيميلك بالكود اللي وصلّك على بريدك الأول (خانة «حساب جديد بالإيميل» ← تأكيد الكود)، أو اطلب كود جديد."})
                         return
                     if user.get("role") == "owner":
@@ -3652,7 +3290,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/owner/phrase":
-                # Owner recognition from a NEW device via the small secret phrase (the owner directive).
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لا يوجد حساب مالك بعد."}, 409)
                     return
@@ -3675,8 +3312,6 @@ def make_handler(app_state: DoozAppState):
                 if not owner_row:
                     self._send_json({"ok": False, "error": "حساب المالك غير موجود."}, 409)
                     return
-                # Camera-first (the owner): once the owner's face is enrolled, the phrase
-                # alone no longer opens owner mode — a live camera-marked challenge is required.
                 _bio_tok = str(body.get("biometric_token") or "")
                 _bio_ok, _bio_err = self._check_biometric_token(str(owner_row["id"]), _bio_tok, "owner_on")
                 if not _bio_ok:
@@ -3691,7 +3326,6 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
-            # ---- Owner biometrics: camera-first challenges + voice training (server-only data) ----
             if path == "/api/auth/biometric/challenge":
                 _action = str(body.get("action") or "owner_on")
                 if _action not in _BIO_VALID_ACTIONS:
@@ -3794,10 +3428,6 @@ def make_handler(app_state: DoozAppState):
                     _vbefore = app_state.voice.training_status(_oid)
                     if _vbefore.get("ready") and _vset.get("lock_enabled"):
                         _vr = app_state.voice.verify(_feats, owner_id=_oid)
-                        # the owner record 16: once the FACE has passed live, the gate
-                        # stays with him on voice (noise/other voices around him):
-                        # he gets more voice retries to bring the mic closer and
-                        # re-speak — the challenge TTL still bounds brute force.
                         _voice_cap = 6 if _chal.get("face_ok") else _BIO_MAX_FAILURES
                         _attempts_left = _voice_cap
                         _locked = False
@@ -3899,10 +3529,6 @@ def make_handler(app_state: DoozAppState):
                 _ok_bio, _err_bio = self._check_biometric_token(_oid, _tok, "owner_reset")
                 _telegram_bootstrap = (not _face_needed) and str(_chal.get("channel")) == "telegram"
                 if not _ok_bio or (not _face_needed and not _chal.get("email_ok") and not _telegram_bootstrap):
-                    # Channels that may wipe the account: face+voice challenge,
-                    # a verified recovery-email code, or (pre-enrollment only) a
-                    # code issued inside the OWNER's Telegram chat. Never an
-                    # anonymous web hit.
                     self._send_json({
                         "ok": False,
                         "error": _err_bio or "لإعادة التعيين: أكّد بالكاميرا (+الصوت) أو بكود إيميل الاسترداد — أو ابدأ من تيليجرام بـ /ownerreset confirm.",
@@ -3927,8 +3553,6 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
                 return
 
-            # Record 48 (owner): weekly zero-error review of everything
-            # pending — full Arabic report (reviewed/saved/problems/sources).
             if path == "/api/training/weekly-review":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "المراجعة الأسبوعية للمالك فقط."}, 403)
@@ -3940,7 +3564,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/training/memory-review":
-                # Record 49: Inspector Krombo's 20-day full memory/data review.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "مراجعة الذاكرة للمفتّش والمالك فقط."}, 403)
                     return
@@ -3952,7 +3575,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/training/weekly-reports/seen":
-                # Record 49: owner marks a Krombo report as read.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تقارير المفتّش للمالك فقط."}, 403)
                     return
@@ -3963,7 +3585,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/company/design-audit":
-                # Record 49: the design reviewer's five-round audit report.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "مراجعة التصميم للمالك فقط."}, 403)
                     return
@@ -3971,8 +3592,6 @@ def make_handler(app_state: DoozAppState):
 
                 _shots_dir = None
                 if body.get("capture"):
-                    # Record 50: photograph the running UI first (needs
-                    # Chromium on the device; honest skip otherwise).
                     from zimil.core.config import DATA_DIR as _DD
                     from zimil.ops.design_shots import capture_screenshots as _capshots
 
@@ -3994,7 +3613,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/brain/daily":
-                # Record 51: daily self-exam — start it, or answer & score it.
                 from zimil.brain import daily_learning as _dl51b
                 from zimil.memory.router_memory import MemoryStore as _MS51b
 
@@ -4011,7 +3629,6 @@ def make_handler(app_state: DoozAppState):
 
             if path in ("/api/research/finding", "/api/research/auto", "/api/github/watch",
                         "/api/reserves/review", "/api/adblock", "/api/corrections"):
-                # Record 52: brain-growth writes are owner-only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "العمليات دي للمالك فقط."}, 403)
                     return
@@ -4054,7 +3671,6 @@ def make_handler(app_state: DoozAppState):
                     return
 
             if path == "/api/pipeline/run":
-                # Record 52: sandbox-first pipeline for any signed-in requester.
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تشغّل مهمة في الساند بوكس."}, 401)
                     return
@@ -4068,7 +3684,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path in ("/api/projects/preview", "/api/projects/approve", "/api/projects/revise"):
-                # Record 50: project previews — interact before final approval.
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تعمل أو تشوف معاينة."}, 401)
                     return
@@ -4099,9 +3714,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/training/run":
-                # Record 41: autonomous training/exams — ZiMiL trains himself
-                # on trusted practice platforms (or an owner-given page) and
-                # reports back with score, level, and the five-round audit.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "التدريب الذاتي للمالك فقط."}, 403)
                     return
@@ -4128,10 +3740,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/platform-keys":
-                # Record 42: named ZiMiL platform keys — owner creates a fresh
-                # random key with a chosen name (shown once), lists masked
-                # keys, revokes any key. Keys only ever unlock /v1 as a
-                # normal/public user; owner powers stay owner-only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "مفاتيح المنصات للمالك فقط."}, 403)
                     return
@@ -4150,10 +3758,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backup/verify":
-                # Record 43: owner runs the backup verification now — diagnose
-                # the real reason if the project backup is missing/stale,
-                # auto-fix (local + Drive), and report reason + fix +
-                # prevention (notification + agreed voice note on problems).
                 if not is_owner:
                     self._send_json({"ok": False, "error": "التحقق من النسخ الاحتياطي للمالك فقط."}, 403)
                     return
@@ -4164,9 +3768,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/training/nightly":
-                # Record 42: silent nightly training toggle (owner). When on,
-                # ZiMiL trains while the phone charges/quiet and leaves a
-                # NORMAL notification + report — never an auto voice alarm.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "إعداد التدريب الليلي للمالك فقط."}, 403)
                     return
@@ -4177,8 +3778,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/training/candidates":
-                # Record 44: owner approves/rejects a found exam (after the
-                # full-detail explanation), then solving starts immediately.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "التدريب والموافقة على الامتحانات للمالك فقط."}, 403)
                     return
@@ -4205,17 +3804,12 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": bool(_res.get("ok")), **_res})
                 return
 
-            # Record 46 file-split step 1: every /api/company/* POST route
-            # lives in zimil/web/company_routes.py now (connected part).
-            # NOTE: /api/company/record semantics unchanged (moved verbatim).
             if path.startswith("/api/company/"):
                 from zimil.web.company_routes import handle_company_post
 
                 if handle_company_post(self, path, body, is_owner=is_owner):
                     return
 
-            # Record 47: family-device linking — mint a rotating code for
-            # a target IP, confirm it on that device, unlink anytime.
             if path in ("/api/devices/link-code", "/api/devices/confirm",
                         "/api/devices/unlink", "/api/devices/ping",
                         "/api/devices/command", "/api/devices/command-result"):
@@ -4261,9 +3855,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/profile/name":
-                # Record 46: save MY name once — locked afterwards so it
-                # can't be casually edited or confused with anyone else's.
-                # The owner can fix a user's name with {user_id, name}.
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تحفظ اسمك عند زميل."}, 401)
                     return
@@ -4281,10 +3872,6 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": True, "name": "دووز (DooZ)", "locked": True,
                                      "report_ar": "اسمك يا دووز محفوظ وثابت عند زميل دايمًا: «دووز»."})
                     return
-                # Record 47 (owner correction): the name stays EDITABLE
-                # normally — he can change it anytime from the same place;
-                # ZiMiL simply always uses the latest saved name for THIS
-                # account only (never confused with anyone else's).
                 _ok = app_state.memory.set_user_name(uid, _name)
                 self._send_json({"ok": bool(_ok), "name": _name if _ok else "",
                                  "locked": False,
@@ -4292,7 +3879,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/reply-style":
-                # Record 44: save this user's reply style / app language.
                 from zimil.ops.reply_styles import ReplyPrefs as _ReplyPrefs
 
                 _prefs = _ReplyPrefs()
@@ -4304,9 +3890,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/connections":
-                # Record 44: connect intent — always honest: configured
-                # services point to their real settings; OAuth services say
-                # exactly what setup is missing instead of faking a link.
                 _svc = str(body.get("service") or "").strip().lower()
                 _hints = {
                     "google-drive": ("افتح بطاقة Drive في مركز التحكم (الجهاز والنسخ الاحتياطي) واربط حسابك مرة واحدة — بعدها زميل يرفع النسخ تلقائيًا.", "#owner-device-card"),
@@ -4324,8 +3907,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/tools/request":
-                # Record 44: ask for ANY tool by name or by its task; the
-                # audience question comes first for anything new.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "طلب الأدوات وتثبيتها للمالك فقط."}, 403)
                     return
@@ -4337,9 +3918,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/video/analyze":
-                # Record 44: owner sends a screen video (path under the
-                # data dir, e.g. an uploaded chat attachment) — ZiMiL
-                # watches it frame-by-frame and returns the ordered steps.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تحليل فيديو الشاشة للمالك فقط."}, 403)
                     return
@@ -4366,9 +3944,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/video/execute":
-                # Record 44: walk the approved steps himself, one by one,
-                # through the phone-actions actuator — stopping honestly
-                # at the first step that does not execute.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تنفيذ خطوات الفيديو للمالك فقط."}, 403)
                     return
@@ -4390,8 +3965,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/wake/afar":
-                # Record 42: السماع من بعيد (owner toggle) — server-side ear
-                # through Termux mic recording. Body {enabled: bool}.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "السماع من بعيد لإعدادات المالك فقط."}, 403)
                     return
@@ -4411,10 +3984,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/guest":
-                # Record 17: owner toggles the lent-phone restriction. Enabling
-                # targets THIS device fingerprint; lifting it needs the live
-                # biometric gate (action guest_toggle) like other sensitive
-                # switches. Telegram (owner chat) toggles via unified phrases.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "وضع الضيف يتحكم فيه المالك فقط."}, 403)
                     return
@@ -4431,8 +4000,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/me/email":
-                # Record 17: a regular user attaches the email that restores
-                # his account data on a new phone (password-checked).
                 if urole != "user" or is_owner:
                     self._send_json({"ok": False, "error": "إيميل الاسترجاع للمستخدمين العاديين — المالك بيحفظ إيميل الاسترداد من خانته الخاصة."}, 403)
                     return
@@ -4689,7 +4256,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/memory/edit":
-                # Record 32g: memory mirror — owner edits a saved lesson.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تعديل الذاكرة للمالك فقط."}, 403)
                     return
@@ -4711,7 +4277,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/memory/delete":
-                # Record 32g: memory mirror — owner deletes a saved lesson.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "حذف الذاكرة للمالك فقط."}, 403)
                     return
@@ -4784,9 +4349,6 @@ def make_handler(app_state: DoozAppState):
                 )
                 return
 
-            # Record 38: user verdict (صح/غلط) on a suggested spelling
-            # correction. Confirmed corrections become candidate dialect
-            # lessons (owner-auditable); rejections are simply dropped.
             if path == "/api/corrections/feedback":
                 wrong = " ".join(str(body.get("wrong") or "").split())[:80]
                 right = " ".join(str(body.get("right") or "").split())[:80]
@@ -4928,9 +4490,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive/replace-latest":
-                # Record 35 (owner two-button rule): pull the newest Drive
-                # copy and FULLY replace ZiMiL's memory with it (safety
-                # snapshot of the current copy is taken first). Owner only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
@@ -4944,12 +4503,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive/replace-version":
-                # Record 36 (owner Drive versions): pull ONE specific numbered
-                # Drive version and FULLY replace memory with it. Before
-                # replacing, the current server copy is kept as a local
-                # safety snapshot AND (for non-latest versions) uploaded to
-                # Drive as a new numbered version, so rolling back is one
-                # tap. Owner only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
@@ -4963,9 +4516,6 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": sanitize_output(str(exc))}, 502)
                 return
 
-            # Record 38 (owner rule #17 replacement): open ONE Drive version
-            # as an ISOLATED memory branch. The live/latest server memory is
-            # never modified — closing the branch erases it completely.
             if path == "/api/backups/drive/open-version":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
@@ -5058,7 +4608,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/github/link":
-                # Binds ONLY to the active session/page — never leaks across sessions!
                 try:
                     raw_repo = str(body.get("repo") or "").strip()
                     branch = str(body.get("branch") or "").strip()
@@ -5102,9 +4651,6 @@ def make_handler(app_state: DoozAppState):
                 if not text:
                     self._send_json({"ok": False, "error": "النص فارغ."}, 400)
                     return
-                # Record 52 (owner): speak it the CORRECTED way — the
-                # owner's live pronunciation corrections are applied
-                # to outgoing speech before synthesis, every time.
                 try:
                     from zimil.voice.corrections import apply_lexicon as _apply_lex52
 
@@ -5500,7 +5046,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/digest-reports":
-                # Record 32e: periodic project digest reports — owner only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تقارير المشروع للمالك فقط."}, 403)
                     return
@@ -5513,7 +5058,6 @@ def make_handler(app_state: DoozAppState):
                         self._send_json({"ok": True, "reports": _reps, "schedule": _sched, "pending": _pend})
                     elif _act == "hide":
                         _row = app_state.digests.hide_report(int(body.get("id") or 0)) if app_state.digests else None
-                        # Record 32f: archiving — a reviewed report becomes a dated memory lesson.
                         if _row and _row.get("id"):
                             try:
                                 _lp = digest_lesson_payload(_row)
@@ -5550,7 +5094,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/rules":
-                # Record 32: owner standing rules (rules office) — owner only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "مكان القواعد للمالك فقط."}, 403)
                     return
@@ -5585,15 +5128,11 @@ def make_handler(app_state: DoozAppState):
                         else:
                             self._send_json({"ok": True, "rule": _rule, "evaluation": evaluate_rule_quality(_rule)})
                     elif _act == "reaffirm":
-                        # Record 35: «خلّي زميل يحفظها تاني» — re-teach the rule into
-                        # verified memory so it is re-memorized with its evaluation.
                         _rule = app_state.rules.get(int(body.get("id") or 0))
                         if not _rule:
                             self._send_json({"ok": False, "error": "القاعدة مش موجودة."}, 404)
                         else:
                             _ev = evaluate_rule_quality(_rule)
-                            # Record 39: advance the 7x attestation counter
-                            # (resets automatically on any content edit).
                             _rule_after = app_state.rules.reaffirm(int(body.get("id") or 0)) or _rule
                             _ev["attest_count"] = int(_rule_after.get("attest_count") or 0)
                             _ev["attest_done"] = int(_rule_after.get("attest_done") or 0)
@@ -5620,7 +5159,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/reports/create":
-                # Record 32: any logged-in user can flag a problem on a reply.
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تبعت بلاغ."}, 403)
                     return
@@ -5675,8 +5213,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/owner/corrections":
-                # Record 32: owner fixes ZimiL's mistake from anywhere — saved as a lesson.
-                # Record 32b: owner may attach screenshot/photo/video showing the error.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تصحيح زميل متاح للمالك فقط."}, 403)
                     return
@@ -5737,7 +5273,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/tools/proposals":
-                # Record 32: proposed tools with approval-gated self-install — owner only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "اقتراحات الأدوات للمالك فقط."}, 403)
                     return
@@ -5771,7 +5306,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/owner/notify":
-                # Record 32b: ZiMiL's proactive pings to the owner — owner only.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تنبيهات زميل للمالك فقط."}, 403)
                     return
@@ -5795,9 +5329,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/owner/sandbox-credentials":
-                # Record 39: ephemeral sandbox credentials — owner only.
-                # Actions: list (no secrets ever) / set (supply secret for a
-                # pending request) / wipe (destroy without using).
                 if not is_owner:
                     self._send_json({"ok": False, "error": "أسرار صناديق الرمل للمالك فقط."}, 403)
                     return
@@ -5823,7 +5354,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/chat/stop":
-                # Record 32c: stop the running generation in this chat (handler checkpoints it).
                 _cid = str(body.get("chat_id") or "").strip()
                 if not _cid:
                     _act = app_state.chats.get_active_chat(uid, urole)
@@ -5833,7 +5363,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/chat/resume":
-                # Record 32c: resume a paused task from its checkpoint, folding in any new instruction.
                 _cid = str(body.get("chat_id") or "").strip()
                 if not _cid:
                     _act = app_state.chats.get_active_chat(uid, urole)
@@ -5897,7 +5426,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/tools/install_catalog":
-                # Record 32b: install a lifecycle-catalog tool from INSIDE ZiMiL — the tap IS the approval.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تثبيت الأدوات من الكتالوج للمالك فقط."}, 403)
                     return
@@ -5927,8 +5455,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/reports/review":
-                # Record 32b: ZiMiL himself reviews a user report WITH its media, then
-                # presents understanding + fix options and waits for «تمام اشتغل».
                 if not is_owner:
                     self._send_json({"ok": False, "error": "مراجعة الشكاوى للمالك فقط."}, 403)
                     return
@@ -6004,7 +5530,6 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/tools/catalog":
-                # Record 31: full tool lifecycle belongs to the owner's bridge.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "كتالوج الأدوات الكامل متاح للمالك فقط."}, 403)
                     return
@@ -6302,7 +5827,6 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"error": str(exc)}, 400)
                 return
 
-            # Record 37: owner's full self-inspection + security scan buttons.
             if path == "/api/self-inspect":
                 if not is_owner:
                     self._send_json({"error": "فحص كود زميل نفسه متاح للمالك فقط."}, 403)
@@ -6312,11 +5836,7 @@ def make_handler(app_state: DoozAppState):
                 self._send_json(run_self_inspect())
                 return
 
-            # Record 38: safe cleanup after inspection (regenerable caches
-            # only; source files are never touched automatically).
             if path == "/api/faults":
-                # Record 38 faults place (owner-only): grouped by similar
-                # use; a fix proceeds ONLY after the owner's approval here.
                 if not is_owner:
                     self._send_json({"error": "مكان الأعطال متاح للمالك فقط."}, 403)
                     return
@@ -6380,16 +5900,11 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path in ("/chat", "/chat/stream"):
-                # Record 32: owner-private chat («أنا وزميلي» / rules) is owner-only.
                 if str(body.get("chat_id") or "").startswith("owner-") and not is_owner:
                     self._send_json({"error": "شاشة «أنا وزميلي» وقواعد المالك خاصة بالمالك فقط."}, 403)
                     return
                 prompt = str(body.get("prompt") or "").strip()
-                # Record 37 (owner rule 18): hide any pasted key/token BEFORE
-                # storage/routing; the reply carries an immediate warning.
                 prompt, _secrets_found = _redact_pasted_secrets(prompt)
-                # Record 38: a user correction is a learnable lesson — record
-                # it (candidate, owner-auditable) before routing the reply.
                 _record_user_correction(app_state, uid, prompt)
                 if not prompt:
                     self._send_json({"error": "الرسالة فارغة."}, 400)
@@ -6403,6 +5918,51 @@ def make_handler(app_state: DoozAppState):
                 session_repo = str(active_chat.get("github_repo") or "")
 
                 app_state.chats.append_message("user", prompt, chat_id=chat_id, user_id=uid, user_role=urole)
+                _intercept58: str | None = None
+                if is_owner:
+                    try:
+                        from zimil.web.unified_commands import looks_like_rules_write as _probe58
+
+                        if _probe58(prompt):
+                            if str(chat_id).startswith("owner-"):
+                                from zimil.web.unified_commands import handle_unified_command as _huc58
+
+                                _ir58 = _huc58(
+                                    prompt,
+                                    db_path=app_state.memory.db_path,
+                                    channel="web",
+                                    user_id=uid,
+                                    is_owner=True,
+                                    voice_verified=None,
+                                    session_key=str(body.get("open_id") or getattr(self, "_zimil_session_key", "") or ""),
+                                    surface="ownerchat",
+                                )
+                                _intercept58 = str((_ir58 or {}).get("reply") or "") or None
+                            else:
+                                _intercept58 = "😄 ها؟ أنا هنا عشان أساعدك وأجاوب على أسئلتك — قولي محتاج إيه وأنا معاك."
+                    except Exception:
+                        _intercept58 = None
+                if _intercept58 is not None:
+                    app_state.chats.append_message("model", _intercept58, chat_id=chat_id, user_id=uid, user_role=urole)
+                    if path == "/chat":
+                        self._send_json({"reply": _intercept58, "meta": {}, "active_id": chat_id, "github_repo": session_repo})
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Connection", "close")
+                    self.send_header("X-Accel-Buffering", "no")
+                    self._cors_headers()
+                    self._security_headers()
+                    self.end_headers()
+                    _pkt58 = (
+                        "event: delta\n"
+                        + "data: " + json.dumps({"text": _intercept58}, ensure_ascii=False) + "\n\n"
+                        + "event: done\n"
+                        + "data: " + json.dumps({"reply": _intercept58, "meta": {}, "active_id": chat_id, "github_repo": session_repo}, ensure_ascii=False) + "\n\n"
+                    )
+                    self._safe_write(_pkt58.encode("utf-8"))
+                    return
+
                 max_history = int(app_state.runtime_cfg.get().get("max_history") or 20)
                 window = app_state.chats.get_context_window(max_history, chat_id=chat_id, user_id=uid, user_role=urole)
                 _hints = [
@@ -6418,10 +5978,6 @@ def make_handler(app_state: DoozAppState):
                         *window,
                     ]
 
-                # Record 32c: paused-task continuation — a new message while a task
-                # is paused folds into it: resume from the checkpoint WITH the new
-                # instruction applied (stop-then-redirect flow). Generation is
-                # registered so /api/chat/stop can halt it at the nearest safe point.
                 _cp_base_prompt = prompt
                 _cp_active = app_state.checkpoints.get_active(chat_id)
                 if _cp_active and str(_cp_active.get("status") or "") == "paused":
@@ -6484,7 +6040,6 @@ def make_handler(app_state: DoozAppState):
                         app_state._end_gen(chat_id, _gen_ev)
                     return
 
-                # Server-Sent Events streaming endpoint (/chat/stream) with live step & thinking events
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Connection", "close")
@@ -6524,9 +6079,6 @@ def make_handler(app_state: DoozAppState):
                         res = {**res, "reply": (res.get("reply") or "") + _KEY_WARNING_TEXT}
                     res = _lift_correction_marker(res)
                     meta = _meta_from_result(res)
-                    # Record 32c/32d: persist BEFORE streaming so a net cut never
-                    # loses a finished answer; emit voice segments in sync with
-                    # the visible text when the client asked for voice.
                     app_state.chats.append_message("model", res["reply"], meta=meta, chat_id=chat_id, user_id=uid, user_role=urole)
                     app_state.checkpoints.clear(chat_id)
                     updated_repo, _ = app_state.chats.get_chat_repo(chat_id, uid, urole)
@@ -6535,11 +6087,6 @@ def make_handler(app_state: DoozAppState):
                             return
                     _voice_on = bool(body.get("voice")) if isinstance(body, dict) else False
                     _segs = split_tts_segments(res["reply"]) if _voice_on else []
-                    # Record 57 (owner approved): synthesize segment audio on the
-                    # server AS segments complete (thread pool) and push tts_audio
-                    # events (base64) beside tts_segment, so the client plays with
-                    # no per-segment fetch round-trip. Any failure degrades silently
-                    # to the client fetch path.
                     _aud_pool57 = None
                     _aud_futs57: dict[int, Any] = {}
                     _aud_text57: dict[int, str] = {}
@@ -6774,7 +6321,7 @@ def create_server(
 ) -> tuple[ThreadingHTTPServer, DoozAppState]:
     """Instantiate a configured ThreadingHTTPServer ready for run or testing."""
     app_state = DoozAppState(data_dir=data_dir, load_env=load_env)
-    globals()["app_state"] = app_state  # Record 40: module-level helpers (digest voice) resolve state from here
+    globals()["app_state"] = app_state
     bind_host = host if host is not None else config.get_host()
     bind_port = port if port is not None else config.get_port()
     server = ThreadingHTTPServer((bind_host, bind_port), make_handler(app_state))
@@ -6792,9 +6339,6 @@ def main() -> None:
     print(f"🧠 الوضع: {mode_label}")
     print(f"🔒 الحماية: {auth_label}")
     print(f"🧰 الأدوات المسجّلة: {len(state.registry.list_tools())}\n")
-    # Record 53 (owner): daily jobs run deferred in the background —
-    # design review, model watch, creature-linguist session. Each is
-    # day-cached inside its module, so this costs one check per day.
     try:
         import threading as _threading53
 
@@ -6811,6 +6355,16 @@ def main() -> None:
 
         _threading53.Thread(target=_daily_jobs53, daemon=True,
                             name="zimil-daily-53").start()
+    except Exception:
+        pass
+    try:
+        # Record 60 (owner): self-check on every server start, and
+        # again whenever the network comes back after being down.
+        from zimil.ops.selfcheck_triggers import run_startup_check, start_network_watcher, start_maintenance_watcher
+
+        run_startup_check()
+        start_network_watcher()
+        start_maintenance_watcher()
     except Exception:
         pass
     try:

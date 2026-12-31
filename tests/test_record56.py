@@ -15,7 +15,6 @@ from pathlib import Path
 
 
 def _mini_png(path: Path) -> None:
-    # 1x1-ish PNG header enough for png_size parsing paths
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR"
                      + struct.pack(">II", 800, 600) + b"\x08\x02\x00\x00\x00" + b"\x00\x00\x00\x00")
@@ -77,7 +76,7 @@ class TestStudyHardest55_56(unittest.TestCase):
             self.assertTrue(any("الأصعب أهم" in t for t in titles))
             self.assertTrue(any("استخراج قبل المسح" in t for t in titles))
             self.assertTrue(any("سرعة الرد الصوتي" in t for t in titles))
-            self.assertEqual(len(titles), 57)
+            self.assertEqual(len(titles), 63)
 
 
 class TestYouTubeSkills56(unittest.TestCase):

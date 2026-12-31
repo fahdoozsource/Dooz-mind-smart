@@ -373,7 +373,6 @@ def _analyze_media_gemini_with_key(
 def _extract_ddg_links(page: str, max_results: int) -> list[dict[str, str]]:
     """Parse DuckDuckGo HTML or Lite pages flexibly across attribute orders and quote styles."""
     found: list[dict[str, str]] = []
-    # Match both html.duckduckgo.com (result__a) and lite.duckduckgo.com (result-link)
     anchor_re = re.compile(
         r'<a\b[^>]*class=["\'][^"\']*(?:result__a|result-link)[^"\']*["\'][^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
         re.S | re.I,
@@ -486,7 +485,6 @@ def trusted_multi_search(query: str, max_results: int = 8, timeout: int = 7) -> 
         if src not in sources_used:
             sources_used.append(src)
 
-    # 1) StackOverflow API
     try:
         se_url = f"https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=3&q={enc_q}"
         data = _http_json(se_url, headers={"User-Agent": ua}, timeout=per_to)
@@ -495,7 +493,6 @@ def trusted_multi_search(query: str, max_results: int = 8, timeout: int = 7) -> 
     except Exception:
         pass
 
-    # 2) Hacker News Algolia API
     try:
         hn_url = f"https://hn.algolia.com/api/v1/search?query={enc_q}&tags=story&hitsPerPage=3"
         data = _http_json(hn_url, headers={"User-Agent": ua}, timeout=per_to)
@@ -505,7 +502,6 @@ def trusted_multi_search(query: str, max_results: int = 8, timeout: int = 7) -> 
     except Exception:
         pass
 
-    # 3) GitHub repositories search
     try:
         gh_url = f"https://api.github.com/search/repositories?q={enc_q}&sort=stars&order=desc&per_page=2"
         data = _http_json(gh_url, headers={"User-Agent": ua, "Accept": "application/vnd.github+json"}, timeout=per_to)
@@ -514,7 +510,6 @@ def trusted_multi_search(query: str, max_results: int = 8, timeout: int = 7) -> 
     except Exception:
         pass
 
-    # 4) OpenAlex peer-reviewed scholarly works
     try:
         oa_url = f"https://api.openalex.org/works?search={enc_q}&per-page=2&select=title,doi,primary_location,publication_year"
         data = _http_json(oa_url, headers={"User-Agent": ua}, timeout=per_to)
@@ -528,7 +523,6 @@ def trusted_multi_search(query: str, max_results: int = 8, timeout: int = 7) -> 
     except Exception:
         pass
 
-    # 5) Wikipedia API (Arabic for Arabic queries, else English) with strict relevance check
     has_ar = bool(re.search(r"[\u0600-\u06FF]", plain_q))
     wiki_lang = "ar" if has_ar else "en"
     try:
@@ -717,7 +711,6 @@ def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[
     )
     per_try_timeout = max(4, min(int(timeout), 8))
 
-    # 0) DuckDuckGo Search library (`ddgs`) — fastest & most reliable when installed on Termux
     try:
         from ddgs import DDGS  # type: ignore
 
@@ -738,7 +731,6 @@ def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[
     except Exception as exc:
         errors.append(f"ddgs: {str(exc)[:80]}")
 
-    # 1) DuckDuckGo Lite POST (clean markup, fewer bot blocks than /html)
     if not results:
         try:
             body = urllib.parse.urlencode({"q": q}).encode("utf-8")
@@ -761,7 +753,6 @@ def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[
         except Exception as exc:
             errors.append(f"ddg-lite: {str(exc)[:80]}")
 
-    # 2) DuckDuckGo HTML fallback
     if not results:
         try:
             search_url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(q)
@@ -777,7 +768,6 @@ def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[
         except Exception as exc:
             errors.append(f"ddg-html: {str(exc)[:80]}")
 
-    # 3) DuckDuckGo Instant Answer JSON API fallback
     if not results:
         try:
             api_url = "https://api.duckduckgo.com/?q=" + urllib.parse.quote(q) + "&format=json&no_html=1&skip_disambig=1"
@@ -802,14 +792,12 @@ def safe_web_search(query: str, max_results: int = 5, timeout: int = 7) -> dict[
         except Exception as exc:
             errors.append(f"ddg-api: {str(exc)[:80]}")
 
-    # 4) Multi-source authoritative APIs fallback (StackOverflow, HackerNews, GitHub, OpenAlex, relevance-filtered Wikipedia)
     if not results:
         multi = trusted_multi_search(plain_q, max_results=max_results, timeout=per_try_timeout)
         if multi.get("results"):
             results = multi["results"]
             source_used = "trusted:" + ",".join(multi.get("sources_used") or ["multi"])
         elif plain_q != q:
-            # Retry plain ddgs if a `site:` operator broke results
             try:
                 from ddgs import DDGS  # type: ignore
 
@@ -911,7 +899,6 @@ def classify_and_enrich_model(
     is_deep = any(tok in low for tok in ("pro", "ultra", "120b", "405b", "550b", "intellect", "reason", "r1", "3.8", "3.7", "hydrogen"))
     is_fast = any(tok in low for tok in ("lite", "flash", "mini", "nano", "fast", "8b"))
 
-    # Provider reliability & quota priority (verified Dec 2026)
     if prov == "gemini":
         score += 35
     elif prov == "groq":
@@ -938,7 +925,6 @@ def classify_and_enrich_model(
     if is_specialized:
         score -= 18
 
-    # Version recency bonus (e.g., gemini-4, gemini-3.7, gemma-4)
     ver_m = re.search(r"(?:gemini|gemma|qwen|llama|nemotron|flint)[-/a-z]*(\d+(?:\.\d+)?)", low)
     if ver_m:
         try:
@@ -1036,7 +1022,6 @@ def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[st
     sources_checked: list[str] = []
     errors: list[str] = []
 
-    # 1) Gemini models API (when GEMINI_API_KEY exists)
     gemini_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if gemini_key:
         sources_checked.append("gemini")
@@ -1071,7 +1056,6 @@ def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[st
         except Exception as exc:
             errors.append(f"gemini: {str(exc)[:100]}")
 
-    # 2) OpenRouter public :free models catalog (no key even required!)
     try:
         sources_checked.append("openrouter")
         data = _http_json("https://openrouter.ai/api/v1/models", timeout=timeout)
@@ -1102,7 +1086,6 @@ def scan_free_models_radar(existing_ids: set[str], timeout: int = 15) -> dict[st
     except Exception as exc:
         errors.append(f"openrouter: {str(exc)[:100]}")
 
-    # 3) Groq live models list (when GROQ_API_KEY exists)
     groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
     if groq_key:
         sources_checked.append("groq")

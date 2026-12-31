@@ -42,7 +42,6 @@ def analyze_ai_patterns(text: str) -> dict[str, Any]:
 
     hits_ar = [c for c in _CLICHES_AR if c in s]
     hits_en = [c for c in _CLICHES_EN if c in low]
-    # Count OCCURRENCES (repetition is the real machine tell), not just kinds.
     occ_ar = sum(s.count(c) for c in _CLICHES_AR)
     occ_en = sum(low.count(c) for c in _CLICHES_EN)
     total_cliches = occ_ar + occ_en

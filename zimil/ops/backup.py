@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import re
@@ -10,6 +11,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,12 +21,9 @@ from zimil.memory.router_memory import MemoryStore, atomic_write_text
 
 _BACKUP_FILENAME_RE = re.compile(r"^dooz-memory-[A-Za-z0-9_-]{4,64}\.json$")
 _DRIVE_FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
-# Record 36: every Drive backup carries an update number + date/time in its
-# name (dooz-memory-v007-20261224-093015.json); pre-36 names without the
-# number still parse (version=None).
 _DRIVE_VERSION_RE = re.compile(r"^dooz-memory-(?:v(\d+)-)?(\d{8})-(\d{6})(?:-[A-Za-z0-9_-]+)?\.json$")
 _DRIVE_META_NAME = "drive_meta.json"
-HEALTH_MAX_AGE_SECONDS = 48 * 3600  # Record 36: sync must succeed at least every 2 days
+HEALTH_MAX_AGE_SECONDS = 48 * 3600
 _MAX_LOCAL_BACKUPS = 30
 
 
@@ -120,7 +119,6 @@ def create_local_backup(memory: MemoryStore, backups_dir: Path | None = None) ->
     raw = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
     atomic_write_text(path, raw)
 
-    # Prune oldest snapshots beyond _MAX_LOCAL_BACKUPS.
     files = sorted(
         (p for p in target_dir.iterdir() if p.is_file() and _BACKUP_FILENAME_RE.match(p.name)),
         key=lambda p: p.stat().st_mtime,
@@ -247,9 +245,6 @@ def drive_upload_backup(memory: MemoryStore, timeout: int = 25) -> dict[str, Any
     token = _drive_get_access_token(timeout=timeout)
     cfg = config.get_google_drive_config()
     payload = memory.export_memory()
-    # Record 36: numbered + dated filename. Listing Drive first lets the
-    # number keep climbing across devices; any failure falls back to the
-    # locally recorded meta counter.
     existing_names: list[str] = []
     try:
         existing_names = [str(x.get("name") or "") for x in drive_list_backups(limit=50, timeout=timeout)]
@@ -331,8 +326,6 @@ def drive_list_backups(limit: int = 15, timeout: int = 20) -> list[dict[str, Any
         raise RuntimeError(f"فشل قراءة نسخ Google Drive: HTTP {exc.code} {err_text}") from exc
     out: list[dict[str, Any]] = []
     for idx, f in enumerate(data.get("files") or []):
-        # Record 36: expose the update number + date/time; the API returns
-        # newest first, so index 0 is the latest version.
         parsed = parse_drive_version(str(f.get("name") or ""))
         out.append(
             {
@@ -441,15 +434,6 @@ def drive_replace_version(memory: MemoryStore, file_id: str, timeout: int = 30) 
     }
 
 
-# ---------------------------------------------------------------------------
-# Record 38 (owner rule #17 replacement): isolated memory BRANCHES.
-# Pulling a Drive version must NOT touch the live server memory (the newest
-# copy stays byte-identical). The pulled payload is materialised into its
-# own MemoryStore database under data/memory_branches/<branch_id>/; the
-# server swaps its active memory to that store while the branch is open.
-# "Back to latest" swaps the main store back and DELETES the branch
-# directory entirely — as if the branch never existed.
-# ---------------------------------------------------------------------------
 _BRANCH_ID_RE = re.compile(r"^branch-\d{8}-\d{6}-[a-f0-9]{6}$")
 
 
@@ -542,3 +526,265 @@ def drive_open_branch(file_id: str, timeout: int = 30, base_dir: Path | None = N
         base_dir=base_dir,
     )
     return {**created, "name": created["meta"]["name"], "version": created["meta"]["version"]}
+
+
+_ZIP_BACKUP_NAME_MARKER = "نسخة المشروع الكاملة"
+
+
+def drive_project_restore_test(timeout: int = 60) -> dict[str, Any]:
+    """Record 60 (owner): prove the newest Drive PROJECT backup can
+    actually be restored — downloads it, parses the zip, CRC-checks
+    every entry and confirms the bootstrap (setup/start/restore
+    guide) and web_app.py are inside. Read-only: nothing is applied
+    to the running server, so it is safe to run any time."""
+    token = _drive_get_access_token(timeout=timeout)
+    cfg = config.get_google_drive_config()
+    clauses = [f"name contains '{_ZIP_BACKUP_NAME_MARKER}'", "trashed = false"]
+    if cfg.get("folder_id"):
+        clauses.append(f"'{str(cfg['folder_id']).replace(chr(39), '')}' in parents")
+    params = urllib.parse.urlencode(
+        {
+            "q": " and ".join(clauses),
+            "pageSize": "1",
+            "orderBy": "modifiedTime desc",
+            "fields": "files(id,name,modifiedTime,size)",
+        }
+    )
+    req = urllib.request.Request(
+        f"https://www.googleapis.com/drive/v3/files?{params}",
+        headers={"Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        listing = json.loads(resp.read().decode("utf-8", errors="replace"))
+    files = listing.get("files") or []
+    if not files:
+        raise ValueError("مفيش أي نسخة مشروع كاملة على Drive لسه — ارفع واحدة الأول من «نسخ احتياطي كامل».")
+    newest = files[0]
+    file_id = str(newest.get("id") or "")
+    if not _DRIVE_FILE_ID_RE.match(file_id):
+        raise ValueError("معرّف ملف النسخة على Drive غير صالح.")
+    dl = urllib.request.Request(
+        f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id, safe='')}?alt=media",
+        headers={"Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    with urllib.request.urlopen(dl, timeout=timeout) as resp:
+        raw = resp.read(80 * 1024 * 1024)
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        names = zf.namelist()
+        bad = zf.testzip()
+    required = {
+        "web_app.py": "كود السيرفر الأساسي",
+        "zimil-bootstrap/setup.sh": "سكربت الإعداد على تيرمكس جديد",
+        "zimil-bootstrap/start.sh": "سكربت التشغيل",
+        "requirements.txt": "قائمة المتطلبات",
+    }
+    missing = [label for entry, label in required.items() if entry not in names]
+    has_guide = any(n.startswith("استعادة-زميل") for n in names)
+    if has_guide:
+        pass
+    else:
+        missing.append("دليل الاستعادة المكتوب")
+    ok = bad is None and not missing
+    return {
+        "ok": ok,
+        "file_name": str(newest.get("name") or ""),
+        "modified_time": str(newest.get("modified_time") or newest.get("modifiedTime") or ""),
+        "size_mb": round(len(raw) / (1024 * 1024), 2),
+        "entries": len(names),
+        "crc_bad_entry": bad,
+        "missing": missing,
+        "summary_ar": (
+            "✅ الاختبار نجح — النسخة على Drive سليمة وقابلة للاستعادة على تيرمكس جديد."
+            if ok
+            else f"❌ الاختبار فشل — تالف: {bad or '—'} | ناقص: {'، '.join(missing) or '—'}"
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Record 61 (owner suggestions): project-backup freshness, the weekly
+# automatic Drive restore test, and the 7-day staleness alert. The
+# project-zip upload (scripts/drive_backup.py) records its outcome
+# here; the HQ "شامل" section reads it; a maintenance thread calls
+# maybe_weekly_restore_test() + check_drive_backup_staleness().
+# ---------------------------------------------------------------------------
+
+_PROJECT_META_NAME = "drive_project_meta.json"
+_WEEKLY_TEST_NAME = "drive_weekly_test.json"
+_DRIVE_ALERT_NAME = "drive_alert_state.json"
+_PROJECT_STALE_DAYS = 7.0
+_WEEKLY_TEST_SECONDS = 7 * 86400
+
+
+def _read_json_file(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_json_file(path: Path, data: dict[str, Any]) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _project_meta_path(backups_dir: Path | None = None) -> Path:
+    return (backups_dir or config.get_backups_dir()) / _PROJECT_META_NAME
+
+
+def record_project_backup(
+    ok: bool,
+    detail: str = "",
+    backups_dir: Path | None = None,
+    fingerprint: str | None = None,
+    result: str = "uploaded",
+) -> dict[str, Any]:
+    """Record the outcome of the latest full-project Drive upload.
+
+    Record 62 (owner): the nightly backup is SMART — when the
+    project fingerprint is unchanged since the last upload, the
+    upload is skipped (result="skipped_unchanged") and the original
+    upload time/name are preserved, so freshness stays honest: a
+    skipped check means the Drive copy IS the current project.
+    """
+    path = _project_meta_path(backups_dir)
+    prev = _read_json_file(path)
+    now = time.time()
+    rec: dict[str, Any] = {
+        "at": float(prev.get("at") or now) if result == "skipped_unchanged" else now,
+        "ok": bool(ok),
+        "detail_ar": str(detail)[:200] or str(prev.get("detail_ar") or ""),
+        "last_checked_at": now,
+        "result": result,
+    }
+    fp = fingerprint if fingerprint is not None else str(prev.get("fingerprint") or "")
+    if fp:
+        rec["fingerprint"] = fp
+    _write_json_file(path, rec)
+    return rec
+
+
+def project_fingerprint(backups_dir: Path | None = None) -> str:
+    """Fingerprint stored with the last successful project upload."""
+    return str(_read_json_file(_project_meta_path(backups_dir)).get("fingerprint") or "")
+
+
+def project_backup_status(backups_dir: Path | None = None) -> dict[str, Any]:
+    """Freshness of the newest full-project Drive backup (Record 61):
+    stale when the last upload failed, never ran, or is >7 days old."""
+    rec = _read_json_file(_project_meta_path(backups_dir))
+    at = float(rec.get("at") or 0) if rec else 0.0
+    age_days = round((time.time() - at) / 86400.0, 1) if at else None
+    unchanged = bool(rec and rec.get("ok") and rec.get("result") == "skipped_unchanged")
+    stale = bool((not rec) or (not rec.get("ok"))) or (
+        not unchanged and age_days is not None and age_days > _PROJECT_STALE_DAYS
+    )
+    if not rec:
+        summary = "لسه ما اترفعتش نسخة مشروع كاملة على Drive — ارفع واحدة من زر «نسخ احتياطي دلوقتي»."
+    elif not rec.get("ok"):
+        summary = f"آخر محاولة رفع نسخة مشروع فشلت: {rec.get('detail_ar') or '؟'}"
+    elif unchanged:
+        summary = "النسخة اللي على Drive هي أحدث نسخة من المشروع — الفحص الليلي لقاها من غير تغيير فاتخطّى الرفع (مفيش نسخة مكررة)."
+    elif stale:
+        summary = f"نسخة المشروع الأخيرة على Drive من {age_days} يوم — عدّى أسبوع، جدّدها."
+    else:
+        summary = f"نسخة المشروع على Drive حديثة (من {age_days} يوم)."
+    return {"last": rec or None, "age_days": age_days, "stale": stale, "summary_ar": summary}
+
+
+def _weekly_test_path(backups_dir: Path | None = None) -> Path:
+    return (backups_dir or config.get_backups_dir()) / _WEEKLY_TEST_NAME
+
+
+def weekly_restore_test_state(backups_dir: Path | None = None) -> dict[str, Any] | None:
+    rec = _read_json_file(_weekly_test_path(backups_dir))
+    return rec or None
+
+
+def maybe_weekly_restore_test(backups_dir: Path | None = None) -> dict[str, Any]:
+    """Once a week (Record 61 suggestion 5): prove the newest Drive
+    project backup still restores; alert the owner only on failure."""
+    state = weekly_restore_test_state(backups_dir)
+    now = time.time()
+    if state and float(state.get("at") or 0) and (now - float(state["at"])) < _WEEKLY_TEST_SECONDS:
+        return {"skipped": True, "state": state}
+    if not drive_status().get("configured"):
+        return {"skipped": True, "reason_ar": "Google Drive مش مضبوط — الاختبار الأسبوعي متوقف."}
+    result: dict[str, Any] = {"at": now, "ok": False, "summary_ar": "", "file_name": ""}
+    try:
+        res = drive_project_restore_test(timeout=60)
+        result["ok"] = bool(res.get("ok"))
+        result["summary_ar"] = str(res.get("summary_ar") or "")
+        result["file_name"] = str(res.get("file_name") or "")
+    except Exception as exc:
+        result["summary_ar"] = f"فشل الاختبار: {type(exc).__name__}: {str(exc)[:160]}"
+    _write_json_file(_weekly_test_path(backups_dir), result)
+    if not result["ok"]:
+        try:
+            from zimil.ops.usage_watch import record_event
+
+            record_event("owner", "", kind="drive_restore_test",
+                         detail_ar=f"اختبار الاستعادة الأسبوعي من Drive فشل: {result['summary_ar'][:180]}")
+        except Exception:
+            pass
+    return result
+
+
+def check_drive_backup_staleness(backups_dir: Path | None = None) -> dict[str, Any]:
+    """Record 61 suggestion 2: alert the owner (once per day) when the
+    newest full-project Drive backup is missing/failed/older than a
+    week — so there is never a silent gap if the phone is lost."""
+    st = project_backup_status(backups_dir)
+    if not st["stale"]:
+        return st
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    alert_path = (backups_dir or config.get_backups_dir()) / _DRIVE_ALERT_NAME
+    alert = _read_json_file(alert_path)
+    if alert.get("last_stale_day") != today:
+        _write_json_file(alert_path, {"last_stale_day": today})
+        try:
+            from zimil.ops.usage_watch import record_event
+
+            record_event("owner", "", kind="drive_stale", detail_ar=str(st["summary_ar"]))
+        except Exception:
+            pass
+        st["alerted_now"] = True
+    return st
+
+
+_NIGHTLY_STATE_NAME = "drive_nightly_state.json"
+
+
+def maybe_nightly_project_backup(backups_dir: Path | None = None) -> dict[str, Any]:
+    """Record 62 (owner): the before-bed nightly project backup.
+
+    Runs once a day around 03:00 local time when the server is up.
+    Smart-skip: drive_backup.main(--if-changed) hashes the project
+    and uploads ONLY when something actually changed since the last
+    upload — no duplicate copies on quiet days, and the usual
+    keep-newest-3 cleanup still applies to real uploads.
+    """
+    import time as _time62
+
+    lt = _time62.localtime()
+    if lt.tm_hour != 3:
+        return {"skipped": True, "reason_ar": "مش وقت النسخة الليلية (03:00)."}
+    state_path = (backups_dir or config.get_backups_dir()) / _NIGHTLY_STATE_NAME
+    state = _read_json_file(state_path)
+    today = _time62.strftime("%Y-%m-%d", lt)
+    if state.get("last_day") == today:
+        return {"skipped": True, "reason_ar": "النسخة الليلية اشتغلت النهاردة خلاص."}
+    _write_json_file(state_path, {"last_day": today, "at": time.time()})
+    try:
+        from scripts.drive_backup import main as _db_main62
+
+        rc = _db_main62(["--quiet", "--if-changed"])
+        return {"ran": True, "rc": rc}
+    except Exception as exc:
+        return {"ran": True, "ok": False, "error_ar": f"{type(exc).__name__}: {str(exc)[:160]}"}

@@ -33,7 +33,6 @@ class TestWakePurge52(unittest.TestCase):
         from zimil.ops.afar_wake import match_wake
         from zimil.voice.wake_intent import check_wake_intent
 
-        # Record 53 (owner): ONE call only — بقولك يا زميل.
         for ok in ("بقولك يا زميل", "بقول لك يا زميل افتح الباب", "بقولك يا زميل اعمل كذا"):
             self.assertTrue(check_wake_intent(ok)["should_reply"], ok)
             self.assertTrue(match_wake(ok), ok)
@@ -179,7 +178,7 @@ class TestResearch52(unittest.TestCase):
         r3 = self.rw.record_finding("سر المشروع الداخلي", "تفصيل سري طويل عن خطة داخلية لا يجب نشرها للعامة مطلقًا " * 3,
                                     [], mem=mem, general=False)
         self.assertTrue(r3["needs_owner"])
-        self.assertEqual(len(mem.lessons), 1)  # only the verified general one landed
+        self.assertEqual(len(mem.lessons), 1)
 
 
 class TestGithubReserves52(unittest.TestCase):
@@ -205,7 +204,6 @@ class TestGithubReserves52(unittest.TestCase):
         w = self.rw.github_watch(gh)
         self.assertEqual(w["new_count"], 1)
         self.assertEqual(w["candidates"][0]["status"], "candidate")
-        # nothing was activated by watching alone
         self.assertEqual(self.rw.status()["reserves"], 0)
         r = self.rw.review_recommendation("designkit", True)
         self.assertEqual(r["status"], "reserve")
@@ -249,7 +247,7 @@ class TestAdblockCorrections52(unittest.TestCase):
         r = browser_check("https://ads.example.com/vast.xml",
                           fetcher=lambda u: called.append(u) or "<html></html>")
         self.assertTrue(r.get("blocked"))
-        self.assertEqual(called, [])  # never fetched
+        self.assertEqual(called, [])
 
     def test_corrections_learn_and_apply(self):
         mem = _FakeMem()
@@ -318,7 +316,7 @@ class TestToolsAndIntents52(unittest.TestCase):
 
         reg = ToolRegistry()
         register_builtin_tools(reg)
-        self.assertEqual(len(reg._tools), 62)  # 52: +humanlike/browser/review
+        self.assertEqual(len(reg._tools), 62)
         for name in ("humanlike_check", "browser_check", "project_review"):
             self.assertIn(name, reg._tools)
         r = _tool_humanlike_check({"text": TestHumanlike52.AI_TEXT}, SimpleNamespace())
@@ -346,7 +344,6 @@ class TestToolsAndIntents52(unittest.TestCase):
             self.assertIsNotNone(r3)
             self.assertEqual(r3["command"], "task_pipeline")
 
-            # non-owner cannot toggle ad-block (owner gate)
             r4 = handle_unified_command("فعّل منع الإعلانات", db_path=db, channel="web",
                                         user_id="someone", is_owner=False)
             self.assertIsNotNone(r4)

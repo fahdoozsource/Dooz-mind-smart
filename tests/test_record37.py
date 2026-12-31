@@ -27,10 +27,8 @@ class TestToolLeak37(unittest.TestCase):
             _extract_tool_call('x <<TOOL>>{"name":"web_search","args":{"q":"طويل","n":3}}<</TOOL>> y'),
             {"name": "web_search", "args": {"q": "طويل", "n": 3}},
         )
-        # Nested braces + brace inside a string value.
         got = _extract_tool_call('x <TOOL>{"name":"t","args":{"a":{"b":[1,2]},"c":"}py"}}</TOOL> y')
         self.assertEqual(got["args"]["c"], "}py")
-        # Trailing comma repaired.
         self.assertEqual(
             _extract_tool_call('x TOOL>>{"name":"t","args":{},} y'),
             {"name": "t", "args": {}},
@@ -55,14 +53,12 @@ class TestToolLeak37(unittest.TestCase):
         self.assertIn("بعد", strip_tool_remnants(cases[0]))
         self.assertIn("وسط", strip_tool_remnants(cases[3]))
         self.assertIn("آخر", strip_tool_remnants(cases[3]))
-        # sanitize_output integrates the strip (final user-visible reply path).
         self.assertEqual(sanitize_output(cases[1]), "x  y")
 
     def test_clean_text_untouched(self) -> None:
         from zimil.core.router_text_utils import strip_tool_remnants
 
         txt = "شرح عن الأدوات واستدعاء <<TOOLS>> بشكل عام بدون تنفيذ"
-        # <<TOOLS>> (plural, prose) is not a call marker for the singular tool.
         self.assertEqual(strip_tool_remnants(txt), txt)
 
 
@@ -104,7 +100,7 @@ class TestTransientRetry37(unittest.TestCase):
             with mock.patch.object(rp.time, "sleep", lambda *_a: None):
                 out = rp._pool_call("testpool", "TESTPOOL_API_KEY", flaky)
         self.assertEqual(out, "ok")
-        self.assertEqual(calls["n"], 2)  # one quick same-key retry
+        self.assertEqual(calls["n"], 2)
 
     def test_quota_cools_key_and_rotates(self) -> None:
         from zimil.providers import router_providers as rp
@@ -139,8 +135,6 @@ class TestPastedSecretGuard37(unittest.TestCase):
     def test_redaction_variants(self) -> None:
         from web_app import _redact_pasted_secrets
 
-        # Fake secrets are assembled at runtime so no key-shaped literal ever
-        # sits in the source (push-protection secret scanning stays green).
         fake_sk = "sk-" + "proj" + "AbCdEfGhIjKlMnOpQrStUvWx"
         fake_gh = "ghp" + "_" + "1234567890abcdefghijABCD"
         fake_ai = "AIza" + "SyD1234567890abcdefghijklmnopqrstu"
@@ -237,7 +231,7 @@ class TestVideoAndTools37(unittest.TestCase):
         names = {str(t.get("name") or "") for t in reg.list_tools()}
         for expected in ("video_research", "self_inspect", "security_scan", "key_status"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 62)
 
     def test_owner_gates(self) -> None:
         from tools.builtin import _tool_key_status, _tool_security_scan, _tool_self_inspect

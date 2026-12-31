@@ -26,11 +26,6 @@ from typing import Any, Callable
 from zimil.core.audit5 import five_round_audit
 from zimil.core.config import DATA_DIR
 
-# Record 42: persistent training memory — spaced repetition of weak items,
-# a certified-skills library (verified 100% + five-round audit, never lost),
-# the last report (shown in the training modal, listenable on demand), and
-# the nightly-training schedule. All best-effort: training never fails
-# just because a progress file could not be written.
 _LOCK = threading.Lock()
 _PROGRESS_FILE = DATA_DIR / "training_progress.json"
 _CERTIFIED_FILE = DATA_DIR / "certified_skills.json"
@@ -93,7 +88,7 @@ def record_session(report: dict[str, Any]) -> dict[str, Any]:
             if not q:
                 continue
             if a.get("correct"):
-                weak_map.pop(q, None)  # mastered now — no longer weak
+                weak_map.pop(q, None)
             else:
                 prev = weak_map.get(q) or {"question": q, "misses": 0, "url": report.get("source_url", "")}
                 prev["misses"] = int(prev.get("misses") or 0) + 1
@@ -235,11 +230,10 @@ def run_nightly(*, _notify: Callable[[str, str], None] | None = None,
     training modal where the full report can be read or listened to) —
     never a voice alarm by itself."""
     reports: list[dict[str, Any]] = []
-    # Record 43: every field, hardest first — nightly now covers all three.
     for skill in ("programming", "security", "general"):
         try:
             rep = run_training(skill=skill, auto_search=True, max_rounds=2, limit=8)
-        except Exception as exc:  # honest, quiet
+        except Exception as exc:
             rep = {"ok": False, "skill": skill,
                    "report_ar": f"تدريب الليلة ({skill}) تعذّر: {exc.__class__.__name__}"}
         reports.append(rep)
@@ -255,22 +249,17 @@ def run_nightly(*, _notify: Callable[[str, str], None] | None = None,
     return reports
 
 CURATED_SOURCES: list[dict[str, str]] = [
-    # programming
     {"name": "freeCodeCamp", "url": "https://www.freecodecamp.org/learn", "skill": "programming", "access": "public", "note": "دروس وتمارين برمجة تفاعلية مجانية"},
     {"name": "w3schools Exercises", "url": "https://www.w3schools.com/python/python_exercises.asp", "skill": "programming", "access": "public", "note": "تمارين بايثون وويب بأسئلة واختيارات"},
     {"name": "Exercism", "url": "https://exercism.org/tracks/python", "skill": "programming", "access": "account", "note": "تمارين برمجة قوية — التسليم محتاج حساب"},
     {"name": "MDN Learn", "url": "https://developer.mozilla.org/en-US/docs/Learn", "skill": "programming", "access": "public", "note": "تعلم الويب والجافاسكربت من المصدر الرسمي"},
-    # security / cybersecurity
     {"name": "PortSwigger Web Security Academy", "url": "https://portswigger.net/web-security", "skill": "security", "access": "account", "note": "معامل أمان ويب مجانية — الدخول بحساب"},
     {"name": "OWASP Testing Guide", "url": "https://owasp.org/www-project-web-security-testing-guide/", "skill": "security", "access": "public", "note": "منهجية اختبار أمان الويب الرسمية"},
     {"name": "picoCTF Practice", "url": "https://picoctf.org", "skill": "security", "access": "account", "note": "تحديات CTF تعليمية — الدخول بحساب"},
     {"name": "OverTheWire Wargames", "url": "https://overthewire.org/wargames/", "skill": "security", "access": "public", "note": "معامل اختراق أخلاقي تعليمية مفتوحة (Bandit وغيرها) — تدريب قانوني على أهداف تعليمية مخصصة"},
-    # general knowledge
     {"name": "Khan Academy", "url": "https://www.khanacademy.org", "skill": "general", "access": "public", "note": "دروس واختبارات في العلوم والرياضيات والمعرفة العامة"},
     {"name": "Wikipedia Reference Desk", "url": "https://en.wikipedia.org/wiki/Wikipedia:Reference_desk", "skill": "general", "access": "public", "note": "أسئلة معرفة عامة موثّقة بمصادر"},
     {"name": "Britannica Kids", "url": "https://kids.britannica.com", "skill": "general", "access": "public", "note": "معرفة عامة وتاريخ وجغرافيا للأطفال بأسلوب سهل"},
-    # Record 45 (owner): the daily 10 must cover EVERY topic, not one subject.
-    # math / science / languages / arabic join programming+security+general.
     {"name": "Math is Fun", "url": "https://www.mathsisfun.com/", "skill": "math", "access": "public", "note": "تمارين رياضيات مجانية بأسلوب سهل لكل المستويات"},
     {"name": "CK-12 Practice", "url": "https://www.ck12.org/student/", "skill": "science", "access": "public", "note": "دروس واختبارات علوم مجانية (فيزياء وكيمياء وأحياء)"},
     {"name": "Science Kids Quizzes", "url": "https://www.sciencekids.co.nz/quizzes.html", "skill": "science", "access": "public", "note": "اختبارات علوم سريعة ومبهجة"},
@@ -556,7 +545,7 @@ def run_training(
 
     try:
         text = (fetch_fn or fetch_page)(source_url)
-    except Exception as exc:  # honest failure, never a fake report
+    except Exception as exc:
         return {
             "ok": False,
             "error": f"تعذر فتح مصدر التدريب ({exc.__class__.__name__}).",
@@ -574,8 +563,6 @@ def run_training(
             ),
         }
 
-    # Record 43: the exam/lesson is copied into ZiMiL's sandbox FIRST and
-    # solved there locally — never taken on the platform itself.
     sandbox_copy = save_sandbox_copy(skill, source_name, source_url, text)
 
     questions = extract_questions(text, limit=max(1, min(25, int(limit or 10))))
@@ -597,9 +584,6 @@ def run_training(
             ),
         }
 
-    # Record 42 + 43 ordering: spaced-repetition weak items FIRST, then
-    # the HARDEST questions (owner: attack what nobody solves easily —
-    # even the near-impossible ones — before the easy ones, every field).
     _prior_weak = weak_questions_for(skill)
     _weak_norm = {_norm(w) for w in _prior_weak} if _prior_weak else set()
     _difficulty = {
@@ -625,7 +609,7 @@ def run_training(
     rounds: list[dict[str, Any]] = []
     last_answers: list[dict[str, Any]] = []
     final_score = 0.0
-    locked: dict[int, str] = {}  # questions already correct stay locked (mastery loop)
+    locked: dict[int, str] = {}
     for rnd in range(1, max_rounds + 1):
         answers: list[dict[str, Any]] = []
         correct = 0
@@ -641,8 +625,6 @@ def run_training(
             if basis == "مفتاح إجابات الصفحة":
                 if idx in covered:
                     scored += 1
-                # unkeyed questions never count as correct: the % stays
-                # honest (correct / ALL questions) and 100% stays real.
                 ok = idx in covered and _is_correct(given, expected, q["choices"])
             else:
                 scored += 1
@@ -666,10 +648,6 @@ def run_training(
         if score >= target:
             break
 
-    # Record 43 research-verification pass: for the still-missed (hardest)
-    # questions, re-scan the copied source itself for supporting material —
-    # honest evidence found is counted and reported, never faked into a
-    # correct answer; the misses stay weak for spaced repetition.
     _missed_idx = rounds[-1]["missed"] if rounds else []
     _research_found = 0
     _text_lines = [_norm(l) for l in str(text).splitlines() if l.strip()]
@@ -683,9 +661,6 @@ def run_training(
 
     level = level_for(final_score)
     reached = final_score >= target
-    # Record 42: a verified 100% becomes a certified skill in the permanent
-    # library (seven-fold attested); registration happens right after the
-    # report is built so the report itself can announce it honestly.
     certified_now = bool(reached and final_score >= 100.0)
     rounds_line = " ← ".join(f"جولة {r['round']}: {r['score']}%" for r in rounds)
     report_ar = (
@@ -709,9 +684,6 @@ def run_training(
         + (f"\n🔎 راجعت المصدر المنسوخ على الأسئلة الصعبة الباقية: لقيت مادة داعمة لـ {_research_found} منها، وباقيها هتفضل في قائمة الضعف للجلسات الجاية لحد ما تتقن."
            if _research_found else "")
     )
-    # Record 45 (owner): a COMPLETE, SIMPLE detailed report after every
-    # training — the problems met, the solutions, and HOW/by what method
-    # each was solved — plus ZiMiL's own grade (strong/medium/weak).
     _missed_detail = [a for a in last_answers if not a.get("correct")]
     _problem_lines = []
     for _a in _missed_detail[:12]:
@@ -755,7 +727,6 @@ def run_training(
     )
     _self_eval = self_evaluation(final_score, audit)
     report_ar = report_ar + "\n🎓 " + _self_eval["report_line_ar"]
-    # Record 48 (owner): rare/non-public findings get flagged + explained.
     _rare_finding = None
     _src_entry = next((x for x in CURATED_SOURCES if x.get("url") == source_url), None)
     if _src_entry and str(_src_entry.get("access") or "public") != "public":
@@ -792,9 +763,6 @@ def run_training(
         "rare_finding": _rare_finding,
         "report_ar": report_ar,
     }
-    # Record 42: persist progress (weak items for spaced repetition, best
-    # score, certified library) + keep this as the last report the training
-    # modal shows. Best-effort — a storage hiccup never fails the training.
     try:
         record_session(report)
     except Exception:
@@ -812,15 +780,6 @@ def list_sources(skill: str | None = None) -> list[dict[str, str]]:
     return [dict(s) for s in CURATED_SOURCES if s["skill"] == str(skill).strip().lower()]
 
 
-# ---------------------------------------------------------------------------
-# Record 44 (owner strict training flow): ZiMiL goes out HIMSELF every day,
-# finds exams/tests/questions (up to DAILY_CANDIDATE_CAP=10), and BEFORE
-# solving anything he (1) explains the exam to the owner IN FULL DETAIL,
-# and (2) WAITS for the owner's approval. Only on «موافق» does he solve —
-# immediately, in his sandbox, hardest first (Record 43). The nightly
-# program the owner already approved keeps its standing approval; NEW
-# sources outside it always go through this per-exam gate.
-# ---------------------------------------------------------------------------
 DAILY_CANDIDATE_CAP = 10
 _CANDIDATES_FILE = DATA_DIR / "training_candidates.json"
 
@@ -874,8 +833,6 @@ def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
                 "cap": DAILY_CANDIDATE_CAP}
     fetch = fetch_fn or fetch_page
     cands: list[dict[str, Any]] = []
-    # Record 45: ALL topics every day — round-robin across every subject,
-    # never one specific topic only.
     ordered_sources = mixed_topic_order()
     for src in ordered_sources[:max(1, int(budget or DAILY_CANDIDATE_CAP))]:
         cand = dict(src)
@@ -893,10 +850,9 @@ def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
                 hardest = max(qs, key=lambda q: difficulty_of(q.get("question") or "", q.get("choices") or []))
                 cand["hardest_sample"] = str(hardest.get("question") or "")[:240]
         except Exception:
-            pass  # honest: explanation will say it could not be opened yet
+            pass
         cand["explain_ar"] = explain_candidate(cand)
         cands.append(cand)
-    # top up to the daily 10 with the weakest-skill repeat candidate
     if len(cands) < DAILY_CANDIDATE_CAP and CURATED_SOURCES:
         skills = tuple(all_topics())
         scores = {}

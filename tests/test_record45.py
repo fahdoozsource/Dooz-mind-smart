@@ -8,11 +8,9 @@ from pathlib import Path
 
 class TestRepoOrganization45(unittest.TestCase):
     def test_root_clean_shims_gathered(self):
-        # Record 46 (owner): the shims were re-export stubs with zero real
-        # code — deleted entirely after verifying no flat imports remain.
         root = Path(__file__).resolve().parent.parent
         root_pys = sorted(p.name for p in root.glob("*.py"))
-        self.assertEqual(root_pys, ["web_app.py"])  # الجذر: السيرفر بس
+        self.assertEqual(root_pys, ["web_app.py"])
         self.assertFalse((root / "shims").exists())
 
 
@@ -41,16 +39,15 @@ class TestVideoKnowledge45(unittest.TestCase):
         self.assertEqual(len(saved), 2)
         loaded = self.vs.load_video_knowledge("clip45")
         self.assertEqual(len(loaded), 2)
-        self.assertFalse(self.vs.knowledge_complete(loaded))  # seg2 unreadable
+        self.assertFalse(self.vs.knowledge_complete(loaded))
         src = Path(self.td.name) / "clip45.mp4"
         src.write_bytes(b"v" * 500)
         blocked = self.vs.purge_source(src)
         self.assertFalse(blocked["deleted"])
-        self.assertTrue(src.exists())  # الفهم الكامل الأول — المسح بعده
+        self.assertTrue(src.exists())
         forced = self.vs.purge_source(src, force=True)
         self.assertTrue(forced["deleted"])
         self.assertFalse(src.exists())
-        # المعرفة تبقى بعد المسح — بالاسم وفي مكانها
         self.assertEqual(len(self.vs.load_video_knowledge("clip45")), 2)
 
 
@@ -67,10 +64,10 @@ class TestPerPersonNames45(unittest.TestCase):
         self.assertEqual(self.mem.get_user_name("owner"), "دووز (DooZ)")
         self.assertEqual(self.mem.infer_user_name("u_karim", "أهلًا، اسمي كريم من القاهرة"), "كريم")
         self.assertEqual(self.mem.get_user_name("u_karim"), "كريم")
-        self.assertEqual(self.mem.get_user_name("u_other"), "")  # مش بياخد اسم غيره
+        self.assertEqual(self.mem.get_user_name("u_other"), "")
         block_k = self.mem.user_name_prompt_block("u_karim")
         self.assertIn("«كريم»", block_k)
-        self.assertIn("دووز", block_k)  # ممنوع تناديه باسم المالك
+        self.assertIn("دووز", block_k)
         block_o = self.mem.user_name_prompt_block("owner")
         self.assertIn("دووز", block_o)
         block_unknown = self.mem.user_name_prompt_block("u_stranger")
@@ -88,7 +85,7 @@ class TestPersonalities45(unittest.TestCase):
         self.assertEqual(normalize_style("hype"), "efficient")
         self.assertEqual(normalize_style("محلل"), "professional")
         hype = STYLES["efficient"]["directive_ar"]
-        self.assertIn("الحقائق", hype)  # التطبيل في الأسلوب — الحقائق تفضل صح
+        self.assertIn("الحقائق", hype)
 
     def test_adaptive_default_learns_profile(self):
         from zimil.ops.reply_styles import ReplyPrefs
@@ -97,7 +94,7 @@ class TestPersonalities45(unittest.TestCase):
             prefs = ReplyPrefs(Path(td) / "p.json")
             block = prefs.prompt_block("dual", "- [style] dialect: مصري مختصر")
             self.assertIn("المتكيّفة", block)
-            self.assertIn("مصري مختصر", block)  # أسلوب مبني من ملف الشخص نفسه
+            self.assertIn("مصري مختصر", block)
 
 
 class TestAudienceSemantics45(unittest.TestCase):
@@ -106,7 +103,7 @@ class TestAudienceSemantics45(unittest.TestCase):
 
         gate = tools_radar.request_tool("ffmpeg")
         self.assertTrue(gate["needs_audience"])
-        self.assertIn("الأول الأساسي", gate["question_ar"])  # «للمستخدم» = المالك + الكل
+        self.assertIn("الأول الأساسي", gate["question_ar"])
         chosen = tools_radar.request_tool("ffmpeg", audience="للمستخدم")
         self.assertEqual(chosen["audience"], "all")
         self.assertTrue(chosen["includes_owner"])
@@ -120,7 +117,7 @@ class TestTraining45(unittest.TestCase):
         for t in ("programming", "security", "general", "math", "science", "languages", "arabic"):
             self.assertIn(t, topics)
         first10 = [s["skill"] for s in tl.mixed_topic_order(200)[:10]]
-        self.assertEqual(set(topics) - set(first10), set())  # كل الموضوعات في العشرة
+        self.assertEqual(set(topics) - set(first10), set())
 
     def test_self_evaluation_grades(self):
         from zimil.ops import training_lab as tl
@@ -156,9 +153,9 @@ class TestCompany3d45(unittest.TestCase):
         self.assertIn("e00_head", script)
         self.assertIn("e19_body", script)
         self.assertIn("a19_body", script)
-        self.assertIn("sandbox_bench0", script)  # 51: sandbox zone in the live company
-        self.assertNotIn("\nscene = ", "\n" + script)  # 51: per-part export (--scene), no merged mesh
-        self.assertEqual(script, company3d.office_script(emps))  # deterministic
+        self.assertIn("sandbox_bench0", script)
+        self.assertNotIn("\nscene = ", "\n" + script)
+        self.assertEqual(script, company3d.office_script(emps))
 
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
@@ -211,7 +208,7 @@ class TestSeeds45(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
-            self.assertEqual(store.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed
+            self.assertEqual(store.ensure_defaults(), 63)
             titles = " ".join(r["title"] for r in store.list_rules())
             for needle in ("روابط النسخة المحدّثة", "«للمستخدم» معناها المالك",
                            "خلط الأسماء", "يُحفظ مسمّيًا", "تقرير مفصّل", "كل الموضوعات"):

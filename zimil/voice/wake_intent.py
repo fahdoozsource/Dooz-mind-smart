@@ -37,12 +37,6 @@ STRICT_WAKE_PHRASES: tuple[str, ...] = (
 _TASHKEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 _PUNCT_RE = re.compile(r"[^\w\s\u0600-\u06FF]+")
 
-# STRICT (Record 51, tightened 52, purified Record 53): ONE secret call ONLY,
-# at the START of the utterance. «يا زميلي» never matches (?=\s|$)
-# after «زميل»); anything before the phrase (any other wording) means
-# NO wake — the old standalone variants were deleted entirely, code
-# and all. Record 53: the bare «يا زميل» was deleted as a wake — the
-# ONE call «بقولك يا زميل» is the only thing that opens the ear.
 _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("بقولك يا زميل", re.compile(r"^بقول\s*ل?ك\s+يا\s*زميل(?=\s|$)")),
 )
@@ -51,9 +45,6 @@ _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 def normalize_wake_text(text: str) -> str:
     """Lowercase, strip diacritics/punctuation, unify Arabic alef/ya/ta marbuta."""
     s = _TASHKEEL_RE.sub("", str(text or "")).strip().lower()
-    # (older note) Arabic comma/semicolon/question marks survive the punct
-    # strip below (they are inside the Arabic block) and used to break the
-    # strict wake match ("بقولك يا زميل، عندي سؤال") — turn them into spaces.
     s = s.replace("،", " ").replace("؛", " ").replace("؟", " ")
     s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
     s = s.replace("ى", "ي").replace("ة", "ه")

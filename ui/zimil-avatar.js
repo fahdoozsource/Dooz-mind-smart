@@ -1,4 +1,3 @@
-/* ZiMiL — Full-body SVG companion CHARACTER (Record 31) + journey strip + proposal card */
 (function () {
   if (window.__zimilAvatarLoaded) return;
   window.__zimilAvatarLoaded = true;
@@ -19,9 +18,6 @@
   function getBrand() {
     try { return localStorage.getItem(BRAND_KEY) || ''; } catch (_) { return ''; }
   }
-  // Record 38: formal assistant names are chosen once (first use, server-
-  // stored, final) and must read identically everywhere; «زميلك» stays a
-  // device-local nickname on top of the formal name.
   const FORMAL_NAMES = ['ZiMiL', 'ZiMiLK DoOoZ'];
   function applyBrand(choice) {
     const isZamilek = choice === 'زميلك';
@@ -36,8 +32,6 @@
     if (banner) banner.style.display = 'none';
   }
 
-  // Record 38: pull the server-side formal name into the stage caption so
-  // it updates identically everywhere (the final name beats a nickname).
   async function syncNameFromServer() {
     try {
       const res = await fetch('/api/auth/status');
@@ -53,10 +47,6 @@
     const chatBox = document.getElementById('chat-box');
     if (!chatBox || document.getElementById('zimil-stage')) return;
 
-    // Record 40: the big stage is NO LONGER created on page load — the chat
-    // gets the full height and the assistant lives in the small floating
-    // ball (see the NOVA-40 block below). The classic stage builder is kept
-    // intact below and can be re-enabled from the hub (classic toggle).
     if (!window.__zimilWantClassicStage) return;
 
     const stage = document.createElement('section');
@@ -150,7 +140,21 @@
 
     chatBox.parentNode.insertBefore(stage, chatBox);
 
-    // Toggle collapse
+    /* Record 59 (owner): stage shows only inside chat; hide it when
+       any overlay/drawer/modal/live screen opens (fallback for
+       browsers without CSS :has — the CSS rule handles modern ones). */
+    const _zaSyncVis = () => {
+      try {
+        const _any = document.querySelector('.overlay.open, .drawer.open, .modal.open, #zimil-live-overlay.open');
+        stage.style.display = _any ? 'none' : '';
+      } catch (_) {}
+    };
+    try {
+      new MutationObserver(_zaSyncVis).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    } catch (_) {}
+    document.addEventListener('click', () => setTimeout(_zaSyncVis, 60), true);
+    _zaSyncVis();
+
     const tog = document.getElementById('za-toggle-btn');
     const wrap = document.getElementById('za-body-wrap');
     tog.onclick = () => {
@@ -159,7 +163,6 @@
       tog.textContent = closed ? 'تصغير' : 'إظهار';
     };
 
-    // Optional personal alias («زميلك»)
     const saved = getBrand();
     if (saved) {
       applyBrand(saved);
@@ -173,8 +176,6 @@
     stage.querySelectorAll('[data-alias]').forEach((btn) => {
       btn.onclick = async () => {
         applyBrand(btn.dataset.alias);
-        // Record 38: a formal-name pick is saved server-side too, so the
-        // same name shows identically on every device/surface.
         if (btn.dataset.alias === 'ZiMiL') {
           try {
             await fetch('/api/auth/assistant-name', {
@@ -187,7 +188,6 @@
         }
       };
     });
-    // Auto-enable lightweight mode on low-RAM Android devices (<= 2GB RAM) to save battery & CPU
     if ((navigator.deviceMemory && navigator.deviceMemory <= 3) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) {
       stage.classList.add('za-lite');
     }
@@ -211,7 +211,6 @@
     });
   }
 
-  // Smart 3-Option Proposal Card ONLY for big/open-ended tasks (never annoys simple Qs)
   const BIG_TASK_RE = /(ابني|صمم|اعمل لي|خطة|مشروع|تطبيق|موقع|تطوير|تعديل كبير|حملة|بحث شامل|تسويق|محتوى|استراتيجية|refactor|build|design|plan|create)/i;
   function maybeShowProposal(promptText) {
     const box = document.getElementById('za-proposal');
@@ -243,7 +242,6 @@
     });
   }
 
-  // Auto-wire to UI actions cleanly without touching core chat logic
   function hookEvents() {
     const sendBtn = document.getElementById('send-btn');
     const promptInp = document.getElementById('prompt');
@@ -258,7 +256,6 @@
         setTimeout(() => { setState('done'); setTimeout(() => setState('idle'), 2000); }, 4200);
       });
     }
-    // Sync speaking state + lightweight Web Audio Analyser lip-sync (runs ONLY while audio plays)
     let audioCtx = null, rafId = 0, srcMap = new WeakMap();
     function stopMeter() {
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
@@ -304,7 +301,6 @@
     }, true);
   }
 
-  // Optional device-local avatar accent theme (blue | emerald | violet | amber)
   const THEMES = { blue: '#339ec9', emerald: '#2ecc71', violet: '#a855f7', amber: '#f39c12' };
   function setTheme(name) {
     const col = THEMES[name] || THEMES.blue;
@@ -313,7 +309,6 @@
     if (stage) stage.style.setProperty('--za-accent', col);
   }
 
-  // Live SSE streaming helper driving avatar animations step-by-step (v2.4.2)
   async function streamWithAvatar(message, { onDelta, onEval, onDone, onError } = {}) {
     setState('thinking');
     try {
@@ -364,16 +359,9 @@
   }
 })();
 
-/* NOVA-START */
-/* ===== ZiMiL Nova character + hub (Record 38; lives inside the existing
-   stage when present so journey/proposal/rename/themes keep working) ===== */
 ;(()=>{const init=()=>{const $=i=>document.getElementById(i),chat=$('chat-box');if(!chat||$('nv-hero'))return;
 const hero=document.createElement('div');hero.id='nv-hero';hero.dataset.s='idle';hero.setAttribute('aria-hidden','true');
 hero.innerHTML='<svg viewBox="0 0 200 270"><g class="all"><g class="lL" data-p="leg"><path d="M82 190v54" stroke="#1e3a8a" stroke-width="18" stroke-linecap="round"/><ellipse cx="78" cy="254" rx="18" ry="10" fill="#f59e0b"/></g><g class="lR" data-p="leg"><path d="M118 190v54" stroke="#1e3a8a" stroke-width="18" stroke-linecap="round"/><ellipse cx="122" cy="254" rx="18" ry="10" fill="#f59e0b"/></g><path data-p="body" d="M66 138q34-16 68 0l6 56q-40 18-80 0Z" fill="#0ea5e9"/><path d="M88 134l12 20 12-20" fill="#e0f2fe"/><g class="aL" data-p="arm"><path d="M70 142L46 188" stroke="#0284c7" stroke-width="15" stroke-linecap="round"/><circle cx="44" cy="193" r="10" fill="#e9b48c"/></g><g class="aR" data-p="arm"><path d="M130 142l24 46" stroke="#0284c7" stroke-width="15" stroke-linecap="round"/><circle cx="156" cy="193" r="10" fill="#e9b48c"/></g><g class="head"><circle class="p ear" data-p="ear" cx="48" cy="84" r="13" fill="#e9b48c"/><circle class="p ear" data-p="ear" cx="152" cy="84" r="13" fill="#e9b48c"/><ellipse cx="100" cy="80" rx="52" ry="56" fill="#f2c29b"/><path class="p hair" data-p="hair" d="M46 76C36 30 78 8 112 20q14-18 34-10-14 6-11 18 30 18 19 54-8-30-28-38-30 20-70 12-8 8-10 20Z" fill="#14213d"/><path class="p brL" d="M66 63q11-7 23-1" stroke="#14213d" stroke-width="5" fill="none" stroke-linecap="round"/><path class="p brR" d="M111 62q12-6 23 1" stroke="#14213d" stroke-width="5" fill="none" stroke-linecap="round"/><g class="eye" data-p="eye"><ellipse cx="78" cy="80" rx="12" ry="11" fill="#fff"/><g class="pu"><circle cx="78" cy="80" r="6.5" fill="#0369a1"/><circle cx="80" cy="77" r="2" fill="#fff"/></g></g><g class="eye" data-p="eye"><ellipse cx="122" cy="80" rx="12" ry="11" fill="#fff"/><g class="pu"><circle cx="122" cy="80" r="6.5" fill="#0369a1"/><circle cx="124" cy="77" r="2" fill="#fff"/></g></g><path class="p" data-p="nose" d="M100 88q-9 15 3 15" stroke="#c98d66" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse id="nv-m" data-p="mouth" cx="100" cy="116" rx="13" ry="2.5" fill="#7f1d2d"/></g></g></svg>';
-/* Record 40 orb avatar: a small FLOATING transparent ball over the chat.
-   The five workflow steps orbit the ball as pills — فهم ① فكّر ② راجع ③
-   نفّذ ④ تم ✓ — each step has its own calm color; the ACTIVE step lights
-   up, grows and pulses; the assistant's name sits above the ball. */
 hero.id='nv-orb';
 hero.innerHTML='<div class="nv-name" id="nv-name-bar">ZiMiL</div>'+hero.innerHTML+
   '<span class="nv-step s1" data-step="1">① فهم</span>'+
@@ -384,8 +372,6 @@ hero.innerHTML='<div class="nv-name" id="nv-name-bar">ZiMiL</div>'+hero.innerHTM
   '<span class="nv-step s6" data-step="6">✓ تمّت كل حاجة</span>';
 document.body.appendChild(hero);
 const orbitState=()=>{const st=hero.dataset.s;
-  // Record 41: six owner-named steps — فهم ① فكّر ② بحث وتحليل ③ راجع ④
-  // نفّذ ⑤ تمّت كل حاجة ✓. Nova signals first, classic stage states win.
   let cur=st==='listen'?1:st==='think'?2:st==='ask'?3:st==='write'?4:(st==='talk'||st==='sad')?5:st==='happy'?6:0;
   const _stg=$('zimil-stage');
   if(_stg){const _sc=_stg.className;
@@ -433,4 +419,3 @@ svgEl.addEventListener('click',e=>{const p=e.target.closest('[data-p]');if(!p)re
 const state=()=>{const n=Date.now(),s=$('btn-stop-gen'),p=$('prompt');hero.dataset.s=n<talkUntil?'talk':s&&s.offsetParent?(n<writeUntil?'write':'think'):p&&p.value?'listen':n<moodUntil?mood:'idle';hero.classList.toggle('ball-big',hero.dataset.s==='think'||hero.dataset.s==='write'||hero.dataset.s==='talk');};
 setInterval(state,200)};
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init()})();
-/* NOVA-END */

@@ -40,13 +40,8 @@ from zimil.core.config import DATA_DIR
 
 _FILE = DATA_DIR / "linked_devices.json"
 _LOCK = threading.Lock()
-CODE_TTL_SEC = 300  # rotating code lives 5 minutes
+CODE_TTL_SEC = 300
 
-# Record 48 (owner): which IP exactly? The IPv4 line (192.168.x.x) — the
-# phone's own address on this Wi-Fi. MAC = hardware ID (ignore it here),
-# IPv6 = the long colon one (not used for linking), gateway 192.168.1.1 =
-# the ROUTER (not the phone). The serial number is accepted as a helpful
-# secondary identifier (better device fingerprint for remote control).
 IP_GUIDE_AR = (
     "• عنوان IPv4 (شكله 192.168.1.x) = هو ده المطلوب — عنوان التليفون نفسه على شبكة الواي فاي دي.\n"
     "• عنوان Mac = رقم تعريف الجهاز نفسه (سيبه — مش هو اللي بنحتاجه هنا).\n"
@@ -55,9 +50,6 @@ IP_GUIDE_AR = (
     "• إعدادات IP «ثابت» و«عنوان IP» اللي تحت = نفس رقم IPv4 مكرر — هو هو."
 )
 
-# Honest capability matrix for a LINKED device (ZiMiL installed + holder
-# granted the permissions once). Anything beyond this needs a native
-# companion service — we say so instead of faking it.
 DEVICE_CAPABILITIES = [
     {"key": "locate", "label_ar": "تحديد المكان (GPS/شبكة)", "needs": "إذن device_locator + Termux:API", "works_offline": False},
     {"key": "open_url", "label_ar": "فتح روابط وتطبيقات (يوتيوب/فيسبوك/تيك توك/بحث)", "needs": "إذن apps_browser", "works_offline": False},
@@ -76,7 +68,6 @@ PERMISSIONS_AT_LINK_AR = [
     "الإشعارات — عشان توصله رسايل المالك وتنبيهات الربط فورًا",
 ]
 
-# Record 49 (owner): how the two devices reach each other — said honestly.
 BRIDGE_MODES_AR = {
     "same_wifi": "نفس شبكة الواي فاي: الجهازان على نفس الشبكة المحلية بيوصلوا لبعض مباشرة من غير نت — فوري ومحلي بالكامل.",
     "any_network": "أي شبكة من أي مكان (بالنت): الجهاز المربوط بيتصل بكوبري زميل بأي نت — واي فاي أو بيانات موبايل — والأوامر بتوصله في أي مكان في العالم.",
@@ -176,9 +167,6 @@ def confirm_link(code: str, *, device_name: str = "", platform: str = "") -> dic
             "id": f"dev-{secrets.token_hex(6)}",
             "user_id": hit["user_id"], "ip": hit.get("ip") or "",
             "serial": hit.get("serial") or "",
-            # Record 48 (owner one-way rule): whoever ADDED the device
-            # controls it; the added device's holder does NOT control the
-            # adder's devices unless they link back explicitly.
             "direction": "added_by_controller",
             "label_ar": str(device_name or hit.get("label_ar") or "جهاز مربوط")[:60],
             "platform": str(platform or "")[:40],
@@ -236,14 +224,6 @@ def unlink_device(user_id: str, device_id: str) -> dict[str, Any]:
     return {"ok": True, "report_ar": "✅ اتفك ربط الجهاز من حسابك."}
 
 
-# ---------------------------------------------------------------------------
-# Record 48: remote command queue for linked devices.
-# The CONTROLLER (account that added the device) queues a command; the
-# linked device's ZiMiL polls (needs internet, or same-Wi-Fi LAN reach to
-# this server), executes it locally with its own granted permissions,
-# and reports the result. Commands created while the target is offline
-# stay queued and deliver on reconnect — never claimed otherwise.
-# ---------------------------------------------------------------------------
 COMMAND_KINDS = ("locate", "open_url", "platform_search", "camera_photo",
                  "open_camera", "torch_on", "torch_off", "sound_settings",
                  "open_settings", "message", "ping")

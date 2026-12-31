@@ -1,8 +1,15 @@
-/* ZiMiL v2.8.4 Hub Frontend (`ui/v250-hub.js`) — clean, zero-dependency, RTL Arabic. */
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function zimilOpenId58() {
+    try {
+      var v = sessionStorage.getItem('zimil-open-58');
+      if (!v) { v = Math.random().toString(16).slice(2) + Date.now().toString(16); sessionStorage.setItem('zimil-open-58', v); }
+      return v;
+    } catch (e) { return ''; }
+  }
 
   async function api(url, opts = {}) {
     const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -22,7 +29,6 @@
     });
   });
 
-  // #1 Weighted Decision Matrix
   async function loadMatrices() {
     const d = await api('/api/decision/matrix');
     const el = $('mx-list');
@@ -55,7 +61,6 @@
     if (d.ok) loadMatrices();
   };
 
-  // #2 Hypothesis Log
   async function loadHypotheses() {
     const d = await api('/api/hypotheses');
     if (!d.ok) return;
@@ -91,7 +96,6 @@
     if (d.ok) { $('hy-stmt').value = ''; $('hy-reason').value = ''; loadHypotheses(); }
   };
 
-  // #10 Synced Reminders
   async function loadReminders() {
     const d = await api('/api/reminders/sync');
     if (!d.ok) return;
@@ -130,7 +134,6 @@
       ? d.alerts.map((a) => `<div class="pill warn">${esc(a.message)}</div>`).join(' ')
       : '<span class="pill ok">مفيش فواتير أو مواعيد قريبة في الـ 3 أيام الجاية!</span>';
   };
-  // v2.4.2: Real browser/PWA local notifications (deduped in localStorage, 5-min gentle poll)
   function notifyDueAlerts() {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     api('/api/reminders/alerts').then((d) => {
@@ -157,7 +160,6 @@
   }
   setInterval(notifyDueAlerts, 300000);
 
-  // v2.4.2: Hybrid BM25 Search + Smart Task Router + Live SSE Stream + Self-Eval Rubric
   if ($('btn-sr-run')) {
     $('btn-sr-run').onclick = async () => {
       const d = await api('/api/search/all?q=' + encodeURIComponent($('sr-q').value));
@@ -205,7 +207,6 @@
     };
   }
 
-  // #8 Workspaces + #9 Flashcards
   async function loadWorkspaces() {
     const d = await api('/api/workspaces');
     const el = $('ws-list');
@@ -243,7 +244,6 @@
     if (d.ok) { $('fc-front').value = ''; $('fc-back').value = ''; loadFlashcards(); }
   };
 
-  // #7 Action Plan + #11 Digest
   $('btn-ap-run').onclick = async () => {
     const d = await api('/api/action-plan', { method: 'POST', body: JSON.stringify({ text: $('ap-txt').value }) });
     $('ap-out').innerHTML = d.ok
@@ -258,7 +258,6 @@
       : `<div class="pill bad">${esc(d.error)}</div>`;
   };
 
-  // #12 Provider Health + Clear Telegram Bot Link
   async function loadHealth() {
     const d = await api('/api/providers/health');
     if (!d.ok) return;
@@ -277,7 +276,6 @@
     }).join('');
   }
 
-  // v2.4.2: Agent Arena (Ranks, Fair 3-Strike Probation, Tool Approval Queue & Termux Error Explainer)
   async function loadArena() {
     const d = await api('/api/arena/board');
     if (!d.ok) { $('ar-board').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
@@ -330,7 +328,7 @@
   }
   if ($('btn-uc-run')) {
     $('btn-uc-run').onclick = async () => {
-      const d = await api('/api/command', { method: 'POST', body: JSON.stringify({ command: $('uc-cmd').value, channel: 'web' }) });
+      const d = await api('/api/command', { method: 'POST', body: JSON.stringify({ command: $('uc-cmd').value, channel: 'web', surface: 'hq', open_id: zimilOpenId58() }) });
       $('uc-out').innerHTML = `<div class="item" style="white-space:pre-wrap;">${esc(d.reply || d.error || '')}</div>`;
     };
   }
@@ -483,7 +481,7 @@
     if ($('btn-dt-ai')) $('btn-dt-ai').onclick = () => runThink(true);
   }
   async function loadApkBanner() {
-    const d = await api('/api/apk/latest?client_version=2.8.4');
+    const d = await api('/api/apk/latest?client_version=2.8.9');
     if (!d.ok) return;
     if ($('apk-ver')) $('apk-ver').textContent = 'v' + d.latest_version;
     if ($('apk-dl-btn')) $('apk-dl-btn').href = d.download_url;
@@ -507,7 +505,6 @@
     }).catch(() => {});
   }
 
-  // v2.4.7: Clean 4-Tab Hub Grouping (replaces crowded 8-pill wrap!)
   (function initFourTabs() {
     const bar = document.getElementById('hub-4tabs');
     if (!bar) return;

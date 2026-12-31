@@ -65,11 +65,6 @@ PERMISSION_SCOPES: dict[str, dict[str, Any]] = {
         "setup_cmd": "pkg install termux-api",
         "why": "نسخ النصوص أو قراءتها بأمرك لتوفير وقتك.",
     },
-    # Record 46 (owner): find HIS OWN device (where ZiMiL himself is
-    # installed and permission was granted by that device's holder) —
-    # the lawful "my phone was stolen/lost" case, on his own hardware.
-    # Record 48 (owner): hands-free device control (camera / settings /
-    # sound screens / torch) — one-time grant on THIS device by its holder.
     "device_control": {
         "label": "التحكم في إعدادات الجهاز والكاميرا بأوامر صوتية",
         "default": "ask",
@@ -392,7 +387,6 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
             "message": "⚠️ الطلب ده فيه حذف/تغيير حساس — لتأمين ملفاتك لازم تأكد بنفسك من زر الحذف جوه القائمة.",
         }
 
-    # 1) Create note
     m_note = re.match(r"^(?:اعمل|اكتب|سجل|سجّل|ضيف|حفظ|احفظ)?\s*(?:ملاحظة|ملاحظه|نوت|note)\s*[:\-]?\s*(.+)$", raw, re.I)
     if m_note:
         content = m_note.group(1).strip()
@@ -401,7 +395,6 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
         saved = add_note(db_path, owner_id, content)
         return {"ok": True, "executed": True, "action": "add_note", "item": saved, "message": f"✅ تم حفظ الملاحظة: {saved['title']}"}
 
-    # 2) Create task / reminder
     m_task = re.match(r"^(?:اعمل|ضيف|أضف|سجل|سجّل|فكرني\s*(?:ب|ان)?|ذكرني\s*(?:ب)?|task|todo)\s*(?:مهمة|مهمه)?\s*[:\-]?\s*(.+)$", raw, re.I)
     if m_task and any(k in low for k in ("مهمة", "مهمه", "فكرني", "ذكرني", "task", "todo")):
         ttl = m_task.group(1).strip()
@@ -410,7 +403,6 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
         saved = add_task(db_path, owner_id, ttl)
         return {"ok": True, "executed": True, "action": "add_task", "item": saved, "message": f"✅ تم إضافة المهمة: {saved['title']}"}
 
-    # 3) Search local notes / show tasks
     m_sn = re.match(r"^(?:ابحث|دور|فتش)\s*(?:في|فى)\s*(?:ملاحظات[يى]|الملاحظات|notes)\s*(?:عن)?\s*(.*)$", raw, re.I)
     if m_sn:
         q = m_sn.group(1).strip()
@@ -421,8 +413,6 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
         tasks = list_tasks(db_path, owner_id)
         return {"ok": True, "executed": True, "action": "list_tasks", "items": tasks, "message": f"عندك {len(tasks)} مهمة حالياً."}
 
-    # 4b) Record 48 (owner): platform searches by voice — YouTube /
-    # Facebook groups / TikTok — without touching the phone.
     _platforms = [
         (("يوتيوب", "youtube"), "يوتيوب",
          lambda q: "https://www.youtube.com/results?search_query=" + urllib.parse.quote(q)),
@@ -445,7 +435,6 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
                         "platform": _pname, "query": _q, "url": _url, "open_result": _opened,
                         "message": f"🔎 بدوّر في {_pname} عن «{_q}» وفتحتهولك على الجهاز."}
 
-    # 4) Web search on browser (one-time apps_browser permission!)
     m_ws = re.match(r"^(?:ابحث|دور|سرش|search)\s*(?:في\s*(?:جوجل|النت|المتصفح|google)|عن)?\s+(.+)$", raw, re.I)
     if m_ws:
         q = m_ws.group(1).strip()
@@ -455,9 +444,6 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
         opened = {"opened": False, "url": url} if dry_run else _try_open_url(url)
         return {"ok": True, "executed": True, "action": "web_search", "url": url, "open_result": opened, "message": f"🔎 جاهز للبحث عن «{q}»."}
 
-    # 4c) Record 48: sound control by voice (silent / ringtone screens) —
-    # Android asks YOUR tap for the actual switch (notification policy);
-    # ZiMiL opens the exact screen and stays listening to guide you.
     if any(k in low for k in ("صامت", "كتم", "اسكت التليفون", "سايلنت")) or \
             any(k in low for k in ("غير النغمه", "غير النغمة", "شغل نغمه", "شغل نغمة", "نغمات")):
         if get_permission_status(db_path, owner_id, "device_control") != "granted":
@@ -469,8 +455,6 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
                             if _silent else
                             "🎵 فتحتلك شاشة النغمات — جرّب النغمات واحدة واحدة، ولو قلتلي «اللي بعدها» أو «دي» هفهمك أنت وصلت لفين؛ الاختيار النهائي بلمستك أنت لحماية جهازك.")}
 
-    # 4d) Record 48: camera / settings / torch by voice (holder's device,
-    # one-time device_control grant).
     if any(k in low for k in ("افتح الكاميرا", "شغل الكاميرا", "الكاميرا")) and \
             not any(k in low for k in ("ابحث", "دور")):
         if get_permission_status(db_path, owner_id, "device_control") != "granted":
@@ -525,7 +509,6 @@ def execute_phone_intent(db_path: Path, owner_id: str, text: str, dry_run: bool 
                 opened = {"opened": False, "url": url} if dry_run else _try_open_url(url)
                 return {"ok": True, "executed": True, "action": "open_app", "app": name, "url": url, "open_result": opened, "message": f"🚀 فتح {name}: {url}"}
 
-    # 6) Save file / storage hint (one-time storage permission!)
     if any(k in low for k in ("ملفات الهاتف", "ذاكرة الهاتف", "حفظ ملف", "عدل ملف", "shared storage")):
         if get_permission_status(db_path, owner_id, "storage") != "granted":
             return _need_perm_reply("storage", "الوصول الآمن لمجلد ~/storage/shared")

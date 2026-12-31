@@ -70,10 +70,8 @@ class TestAuthAndBackup(unittest.TestCase):
         self.auth.revoke_session(tok)
         self.assertIsNone(self.auth.get_session_user(tok))
 
-        # Owner cannot be deleted via delete_user
         self.assertFalse(self.auth.delete_user(owner["id"]))
 
-        # Owner credentials update requires valid current password and rotates sessions
         old_tok, _ = self.auth.authenticate("owner", "owner-secret-1") or ("", {})
         with self.assertRaises(PermissionError):
             self.auth.update_owner(owner["id"], "wrong-pass", new_username="owner2")
@@ -99,7 +97,6 @@ class TestAuthAndBackup(unittest.TestCase):
         with self.assertRaises(ValueError):
             backup.read_local_backup_bytes("../secret.json", backups_dir=self.backups_dir)
 
-        # Delete from DB then restore -> MUST enter candidate review queue!
         lid = self.memory.list_lessons(5)[0]["id"]
         self.memory.delete_lesson(lid)
         self.assertEqual(self.memory.stats()["lessons"], 0)
@@ -121,8 +118,6 @@ class TestAuthAndBackup(unittest.TestCase):
             with mock.patch(
                 "zimil.ops.backup.urllib.request.urlopen",
                 side_effect=[
-                    # Record 36: upload first lists Drive (to stamp the next
-                    # version number), which takes its own token+list calls.
                     _FakeHttpResp({"access_token": "acc_1"}),
                     _FakeHttpResp({"access_token": "acc_1"}),
                     _FakeHttpResp({"files": [{"id": "file_00000004", "name": "dooz-memory-v004-20261220-120000.json", "size": 111}]}),
@@ -306,11 +301,9 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
         self.auth.setup_owner("owner", "owner-secret-1")
         user = self.auth.create_user("member1", "member-pass-1", "عضو", email="Member1@Example.com")
         self.assertEqual(user["email"], "member1@example.com")
-        # Login by username AND by email both work (new-phone restore identity).
         self.assertIsNotNone(self.auth.authenticate("member1", "member-pass-1"))
         self.assertIsNotNone(self.auth.authenticate("member1@example.com", "member-pass-1"))
         self.assertIsNone(self.auth.authenticate("member1@example.com", "wrong-pass"))
-        # Duplicate email and malformed email are rejected at creation.
         with self.assertRaises(ValueError):
             self.auth.create_user("member2", "member-pass-2", email="member1@example.com")
         with self.assertRaises(ValueError):
@@ -338,9 +331,7 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
         with sqlite3.connect(str(self.db_path)) as conn:
             conn.execute("UPDATE auth_users SET last_seen_at = ? WHERE id IN (?, ?)", (old_ts, stale["id"], owner["id"]))
             conn.commit()
-        # Stale user cannot log in anymore (self-purge on authenticate).
         self.assertIsNone(self.auth.authenticate("olduser", "member-pass-1"))
-        # Startup sweep: fresh user + owner survive regardless of age.
         purged = self.auth.purge_stale_users()
         self.assertNotIn(fresh["id"], purged)
         self.assertNotIn(owner["id"], purged)
@@ -359,12 +350,9 @@ class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
         self.memory.purge_user_data(user["id"])
         chats.purge_user(user["id"])
         self.assertFalse(self.memory.get_user_profile(user["id"]))
-        # Owner's default chat is untouched by a user purge.
         self.assertTrue(chats.summary_payload("owner", "owner")["chats"])
 
     def test_old_schema_db_migrates_email_columns(self) -> None:
-        # Pre-record-17 databases have no email/last_seen_at columns — opening
-        # them must migrate additively and keep existing logins working.
         import sqlite3
 
         legacy = self.root / "legacy.sqlite3"
@@ -462,7 +450,6 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertEqual(len(code), 6)
         self.assertFalse(self.auth.verify_email_code("fresh@example.com", "000000", "register"))
         self.assertTrue(self.auth.verify_email_code("fresh@example.com", code, "register"))
-        # single-use: the same code never works twice
         self.assertFalse(self.auth.verify_email_code("fresh@example.com", code, "register"))
         confirmed = self.auth.confirm_user_email("fresh@example.com")
         self.assertTrue(confirmed["email_verified"])
@@ -484,12 +471,10 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.auth.create_self_user("codes@example.com", "member-pass-9")
         code = self.auth.issue_email_code("codes@example.com", "register")
         with self.assertRaises(ValueError):
-            self.auth.issue_email_code("codes@example.com", "register")  # 60s cooldown
+            self.auth.issue_email_code("codes@example.com", "register")
         for _ in range(3):
             self.assertFalse(self.auth.verify_email_code("codes@example.com", "999999", "register"))
-        # three strikes kill the code — even the right one now fails
         self.assertFalse(self.auth.verify_email_code("codes@example.com", code, "register"))
-        # expired code fails too
         with sqlite3.connect(str(self.db_path)) as conn:
             conn.execute("UPDATE auth_email_codes SET last_sent_at = ?", (_time.time() - 120,))
             conn.commit()
@@ -504,16 +489,13 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         code = self.auth.issue_email_code("resetme@example.com", "reset")
         self.assertFalse(self.auth.reset_user_password_by_code("resetme@example.com", "000000", "new-pass-99"))
         with self.assertRaises(ValueError):
-            self.auth.reset_user_password_by_code("resetme@example.com", code, "123")  # too short — code kept
+            self.auth.reset_user_password_by_code("resetme@example.com", code, "123")
         self.assertTrue(self.auth.reset_user_password_by_code("resetme@example.com", code, "new-pass-99"))
         self.assertIsNone(self.auth.authenticate("resetme@example.com", "old-pass-99"))
         self.assertIsNotNone(self.auth.authenticate("resetme@example.com", "new-pass-99"))
-        # receiving the reset code proved ownership of the inbox
         self.assertTrue(self.auth.user_by_email("resetme@example.com")["email_verified"])
 
     def test_http_register_without_smtp_stays_pending(self) -> None:
-        # Record 31 (the owner): without SMTP no code can arrive, so the account
-        # stays PENDING — no session is ever issued before the emailed code.
         with tempfile.TemporaryDirectory() as td:
             server, thread, req = self._boot(td)
             try:
@@ -524,7 +506,6 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 self.assertFalse(body.get("ok"), body)
                 self.assertFalse(body.get("mail_sent"), body)
                 self.assertFalse(cks, "no session cookie may be issued before verification")
-                # login is gated until the inbox code is verified
                 st, body, _ = req("/api/auth/login", {"username": "newphone@example.com", "password": "member-pass-9"})
                 self.assertFalse(body.get("ok"), body)
                 self.assertTrue(body.get("needs_verification"), body)
@@ -560,11 +541,9 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                     self.assertTrue(body.get("needs_verification"), body)
                     self.assertEqual(captured.get("to"), "prove@example.com")
                     self.assertTrue(captured.get("code"))
-                    # password alone is NOT enough before the inbox is proven
                     st, body, cks2 = req("/api/auth/login", {"username": "prove@example.com", "password": "member-pass-9"})
                     self.assertTrue(body.get("needs_verification"), body)
                     self.assertFalse(cks2)
-                    # wrong code refused; right code opens the session
                     st, body, _ = req("/api/auth/verify-email", {"email": "prove@example.com", "code": "000000"})
                     self.assertEqual(st, 400, body)
                     st, body, cks3 = req("/api/auth/verify-email", {"email": "prove@example.com", "code": captured["code"]})
@@ -591,8 +570,6 @@ class TestAssistantNameStore(unittest.TestCase):
 
     def test_legacy_row_defaults_to_zamil(self) -> None:
         user = self.auth.user_by_email("old-db@example.com")
-        # raw column stays empty until the one-time choice; the accessor
-        # presents the «ZiMiL» base name for unchosen accounts.
         self.assertFalse(user["assistant_name"])
         self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiL")
 
@@ -620,7 +597,6 @@ class TestAssistantNameStore(unittest.TestCase):
         user = self.auth.user_by_email("old-db@example.com")
         self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiL"), "ZiMiL")
         self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiL")
-        # base name re-pick is a no-op; the final name is a one-way upgrade
         self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiL"), "ZiMiL")
         self.assertEqual(self.auth.set_assistant_name(user["id"], "ZiMiLK DoOoZ"), "ZiMiLK DoOoZ")
         self.assertEqual(self.auth.assistant_name(user["id"]), "ZiMiLK DoOoZ")
@@ -628,7 +604,6 @@ class TestAssistantNameStore(unittest.TestCase):
             self.auth.set_assistant_name(user["id"], "ZiMiL")
         with self.assertRaises(ValueError):
             self.auth.set_assistant_name(user["id"], "ZiMiLK DoOoZ")
-        # survives a store reopen; a missing account cannot be given a name
         reopened = AuthStore(self.db)
         self.assertEqual(reopened.assistant_name(user["id"]), "ZiMiLK DoOoZ")
         with self.assertRaises(ValueError):

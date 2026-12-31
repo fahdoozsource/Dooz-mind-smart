@@ -90,7 +90,6 @@ def _host_resolves(url: str, retries: int = 4, delay: float = 3.0) -> bool:
         except Exception:
             if attempt + 1 < retries:
                 time.sleep(delay)
-    # Fallback check via Cloudflare DoH (in case local mobile ISP DNS lags on fresh trycloudflare URLs)
     try:
         doh_url = f"https://1.1.1.1/dns-query?name={urllib.parse.quote(host)}&type=A"
         req = urllib.request.Request(doh_url, headers={"Accept": "application/dns-json"})
@@ -127,7 +126,6 @@ def main() -> int:
         print("[ERR] TELEGRAM_BOT_TOKEN not found in .env — run: dooz key")
         return 1
 
-    # Always resolve & show bot link FIRST (even if webhook fails later!)
     me = _tg_call(token, "getMe")
     if not me.get("ok"):
         print(f"[ERR] Telegram getMe failed: {me.get('description', 'unknown')}")
@@ -178,10 +176,8 @@ def main() -> int:
             print("[FIX] Option B (ZERO tunnel / works on ANY network!): run 'dooz tg-poll'")
         return 1
 
-    # Save last linked URL so watchdog avoids redundant calls
     (ROOT / "data" / ".last_tunnel_url").write_text(base_url.rstrip("/") + "\n", encoding="utf-8")
 
-    # Register slash commands menu automatically
     from zimil.web.telegram_bot import BOT_COMMANDS
     _tg_call(token, "setMyCommands", {"commands": BOT_COMMANDS})
 

@@ -220,7 +220,6 @@ def record_arena_outcome(
         )
         con.commit()
 
-    # Cross-agent mutual learning: confirmed errors enter the shared offline vault
     if act in ("penalize", "mistake") and prob:
         try:
             from zimil.memory.offline_vault import record_vault_entry

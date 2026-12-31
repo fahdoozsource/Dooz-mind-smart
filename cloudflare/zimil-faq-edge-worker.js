@@ -42,7 +42,6 @@ export default {
       return jsonResp({ ok: false, error: "الحد الأقصى للرسالة 600 حرف." }, 400, env);
     }
 
-    // Cache key normalized so repeated/common FAQs hit the edge in ~20ms
     const norm = message.toLowerCase().replace(/\s+/g, " ");
     const cacheKey = new Request(
       `${url.origin}/__zimil_faq_cache?q=${encodeURIComponent(norm)}`,
@@ -84,7 +83,6 @@ export default {
         source: String(data.source || "zimil"),
         edge_cache: false,
       };
-      // Cache verified public answers for 6 hours (adjust FAQ_CACHE_TTL if needed)
       const ttl = Number(env.FAQ_CACHE_TTL || 21600);
       if (payload.ok && payload.reply) {
         ctx.waitUntil(

@@ -6,16 +6,15 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-# ANSI colors optimized for dark Termux background
 RESET = "\033[0m"
 BOLD = "\033[1m"
-C_CYAN = "\033[1;36m"      # Core AI / Brain
-C_BLUE = "\033[1;34m"      # Web & UI
-C_GREEN = "\033[1;32m"     # Scripts & Automation
-C_YELLOW = "\033[1;33m"    # Security / Config / Env
-C_MAGENTA = "\033[1;35m"   # Cloudflare / Edge / Voice
-C_RED = "\033[1;31m"       # Tests & QA
-C_GRAY = "\033[0;37m"      # Docs & Misc
+C_CYAN = "\033[1;36m"
+C_BLUE = "\033[1;34m"
+C_GREEN = "\033[1;32m"
+C_YELLOW = "\033[1;33m"
+C_MAGENTA = "\033[1;35m"
+C_RED = "\033[1;31m"
+C_GRAY = "\033[0;37m"
 C_DIM = "\033[2;37m"
 
 GROUPS: list[tuple[str, str, list[str]]] = [
@@ -27,7 +26,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ("CLOUDFLARE & EDGE", C_MAGENTA, ["cloudflare"]),
     ("DATA & MEMORY", C_MAGENTA, ["data"]),
     ("TESTS & QA", C_RED, ["tests"]),
-    ("DOCS & NOTES", C_GRAY, ["README.md", "HANDOFF.md", "HANDOFF_PROMPT.md", "DOOZ_WORKFLOW.md", "CONTINUITY.md", "docs"]),
+    ("DOCS & NOTES", C_GRAY, ["README.md", "CONTINUITY.md", "docs"]),
     ("COMPAT SHIMS", C_GRAY, ["zimil", "accuracy_guard.py", "ad_studio.py", "agent.py", "agent_arena.py", "agents.py", "analyze_me.py", "apk_updater.py", "auth.py", "backup.py", "book_brain.py", "builder_architect.py", "builder_studio.py", "coaches_hub.py", "config.py", "conversation_memory.py", "cross_verify.py", "decision_lab.py", "deep_thinker.py", "digest_reports.py", "goal_hub.py", "goal_radar.py", "greeting_engine.py", "hunter.py", "knowledge_autopilot.py", "knowledge_tools.py", "logic_brain.py", "memory_fts.py", "memory_linker.py", "music_studio.py", "offline_stt.py", "offline_vault.py", "owner_biometrics.py", "phone_actions.py", "privacy_packs.py", "privacy_shield.py", "provider_health.py", "providers_extra.py", "quota_guard.py", "router_memory.py", "router_providers.py", "router_text_utils.py", "rules_guard.py", "security_sentinel.py", "self_eval.py", "shared_brain.py", "smart_router.py", "study_coach.py", "sync_reminders.py", "task_state.py", "telegram_bot.py", "termux_helper.py", "think_loop.py", "tool_catalog.py", "tools_radar.py", "trend_radar.py", "unified_commands.py", "v241_toolkit.py", "v250_routes.py", "v260_routes.py", "voice_guard.py", "wake_intent.py", "web_routes_hub.py", "zimil_suite.py"]),
 ]
 

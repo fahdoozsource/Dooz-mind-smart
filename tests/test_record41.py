@@ -68,7 +68,7 @@ class TestAiModelBan41(unittest.TestCase):
             )
             self.assertEqual(res.get("source"), "dooz-rule")
             self.assertIn("ممنوع منعاً باتاً", res.get("reply") or "")
-            self.assertIn("API", res.get("reply") or "")  # allowed alternative offered
+            self.assertIn("API", res.get("reply") or "")
 
     def test_ban_and_partner_seeds_present(self):
         import tempfile
@@ -77,7 +77,7 @@ class TestAiModelBan41(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(Path(td) / "r.db")
-            self.assertEqual(store.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed
+            self.assertEqual(store.ensure_defaults(), 63)
             titles = [r["title"] for r in store.list_rules()]
             self.assertTrue(any("بناء أو تدريب نماذج الذكاء" in t for t in titles))
             self.assertTrue(any("الأساسي والمساعد" in t for t in titles))
@@ -85,12 +85,9 @@ class TestAiModelBan41(unittest.TestCase):
 
 class TestPrimaryAssistantSemantics41(unittest.TestCase):
     def test_assistants_named_and_always_assisting(self):
-        # Record 42 (owner refinement): the assistant works in EVERY task
-        # as assistant under the primary's direction — the pair is always
-        # [primary, assistant] when the office has one.
         from zimil.brain.agents import PARTNER_ROSTER, get_agent, pick_partner
 
-        self.assertEqual(len(PARTNER_ROSTER), 25)  # 53  # 49: +krombo2/designauditor2  # 48: +maestro2
+        self.assertEqual(len(PARTNER_ROSTER), 25)
         for partner in PARTNER_ROSTER:
             self.assertTrue(partner["name"].startswith("مساعد "), partner["name"])
         self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer", "engineer2"])
@@ -130,15 +127,12 @@ class TestOrbWakeLiveUi41(unittest.TestCase):
         css = _read("ui/app.css")
         self.assertIn(".nv-step.s3{background:#14b8a6", css)
         self.assertIn(".nv-step.s6{background:#ec4899", css)
-        # the cartoon character itself is untouched (Record 38 Nova svg)
         self.assertIn('id="nv-m"', js)
 
     def test_wake_is_hands_free_and_call_button_opens_live(self):
         v2 = _read("ui/zimil-v2.js")
-        # auto-start no longer gated on a previously stored opt-in flag
         self.assertIn("visibilitychange", v2)
         self.assertNotIn("localStorage.getItem('zimil_wake_on') === '1'", v2)
-        # «كلمني» opens the live conversation directly
         self.assertIn("zEl('btn-wake-word').onclick", v2)
         self.assertIn("btn-live-voice-open", v2)
 
@@ -150,9 +144,9 @@ class TestOrbWakeLiveUi41(unittest.TestCase):
 
     def test_feedback_and_verdict_buttons_disappear_after_press(self):
         v2 = _read("ui/zimil-v2.js")
-        self.assertIn("btn.remove()", v2)  # 👎 report button removes itself
+        self.assertIn("btn.remove()", v2)
         app_js = _read("ui/app.js")
-        self.assertIn("hidePanel", app_js)  # verdict panel hides after voting
+        self.assertIn("hidePanel", app_js)
         self.assertIn("checkin.remove()", app_js)
 
 
@@ -223,7 +217,7 @@ Answer Key:
         self.assertTrue(all(s["access"] in ("public", "account") for s in CURATED_SOURCES))
         self.assertTrue(list_sources("security"))
         res = run_training(skill="security", fetch_fn=lambda _u: self._PAGE, max_rounds=2)
-        self.assertTrue(res["auto_searched"])  # searched by himself, no owner input
+        self.assertTrue(res["auto_searched"])
 
     def test_training_tool_owner_only_and_registered(self):
         from tools.registry import ToolContext, build_default_registry
@@ -266,7 +260,7 @@ class TestPlatformKey41(unittest.TestCase):
 
 class TestVersion41(unittest.TestCase):
     def test_version_279(self):
-        self.assertEqual(config.APP_VERSION, "2.8.4")
+        self.assertEqual(config.APP_VERSION, "2.8.9")
 
 
 if __name__ == "__main__":

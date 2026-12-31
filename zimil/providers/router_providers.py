@@ -17,19 +17,10 @@ from typing import Any
 from zimil.core import config
 from zimil.core.router_text_utils import _TOOL_OPEN_RE, _TOOL_TAG_RE, _USAGE_TLS, _scan_brace_json  # noqa: F401  (_TOOL_TAG_RE re-exported for the legacy top-level shim)
 
-# Record 33: multi-account key pools. The owner may configure several API
-# keys (several free accounts) per provider — GEMINI_API_KEY, GEMINI_API_KEY_2
-# ... GEMINI_API_KEY_9, and/or comma-separated inside one variable. When a
-# key exhausts its daily quota (429/401/403/quota errors) it is cooled down
-# and the next key takes over automatically — no restart, no manual switch.
 _KEY_COOLDOWN: dict[str, float] = {}
 _KEY_CURSOR: dict[str, int] = {}
 _KEY_LAST_ERROR: dict[str, str] = {}
 _KEY_QUOTA_WORDS = ("429", "quota", "resource_exhausted", "resource exhausted", "rate limit", "rate_limit", "401", "403", "unauthorized", "overloaded", "busy", "daily limit", "exceeded")
-# Record 37: transient provider faults (Gemini 503 high-demand / 504
-# deadline, Cohere connection reset Errno 104, generic timeouts) are retried
-# quickly on the SAME key, then on the next pool key — the user should
-# barely notice them; they are never silently submitted as final errors.
 _TRANSIENT_WORDS = (
     "503", "504", "502", "deadline_exceeded", "deadline exceeded", "unavailable",
     "connection reset", "errno 104", "econnreset", "connection aborted",
@@ -42,10 +33,7 @@ _PROVIDER_ENV_BASES = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
-    # Record 53 (owner): Nvidia NIM key pool (NVIDIA_API_KEY, _2, _3…).
     "nvidia": "NVIDIA_API_KEY",
-    # Record 38 (owner key audit): Mistral/Cohere/Cloudflare/Firecrawl pools
-    # join the organizer too (base + _2 + _3…, masked, never shown raw).
     "mistral": "MISTRAL_API_KEY",
     "cohere": "COHERE_API_KEY",
     "cloudflare": "CLOUDFLARE_API_TOKEN",
@@ -154,7 +142,6 @@ def _pool_call(provider: str, env_base: str, call: Any, *, max_tries: int = 4) -
                 _cool_key(provider, api_key)
                 continue
             if _is_transient_text(str(exc)):
-                # One quick same-key retry, then next key with a short cool.
                 try:
                     time.sleep(0.5)
                     return call(api_key)
@@ -269,12 +256,10 @@ def _call_gemini_with_key(
     if not api_key:
         raise RuntimeError("مفتاح GEMINI_API_KEY غير مضبوط.")
 
-    # Use native google-genai SDK if available, else stdlib REST API.
     try:
         from google import genai
         from google.genai import types
 
-        # Enforce explicit HTTP timeout on google-genai SDK (prevents 4+ minute hangs on Termux!)
         client_kwargs: dict[str, Any] = {"api_key": api_key}
         if hasattr(types, "HttpOptions"):
             try:
@@ -396,14 +381,10 @@ def _privacy_scrub(messages: list[dict[str, str]], system_instruction: str) -> t
         return messages, system_instruction
 
 
-def _call_openai_compatible(
-    provider: str,
-    model_id: str,
-    messages: list[dict[str, str]],
-    system_instruction: str,
-    timeout: int,
-) -> str:
-    messages, system_instruction = _privacy_scrub(messages, system_instruction)
+def _oai_cfg(provider: str, model_id: str) -> tuple[str, str, str]:
+    """Record 61: shared OpenAI-compatible provider config (env key
+    base, API base URL, cleaned model id) for the collected and the
+    streaming call paths — one definition, two transports."""
     clean_model = model_id
     env_base = "OPENAI_API_KEY"
     if provider == "groq":
@@ -421,20 +402,27 @@ def _call_openai_compatible(
             base_url += "/v1"
         clean_model = model_id.removeprefix("ollama/")
     elif provider == "deepseek":
-        # Record 36: DeepSeek direct (OpenAI-compatible) — strongest cheap code model.
         env_base = "DEEPSEEK_API_KEY"
         base_url = (os.environ.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").strip().rstrip("/")
         clean_model = model_id.removeprefix("deepseek-direct/")
     elif provider == "nvidia":
-        # Record 53 (owner): Nvidia NIM — OpenAI-compatible endpoint
-        # (integrate.api.nvidia.com). Model ids keep their full NIM
-        # path (e.g. meta/llama-3.3-70b-instruct) — no prefix strip.
         env_base = "NVIDIA_API_KEY"
         base_url = (os.environ.get("NVIDIA_BASE_URL") or "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
     else:
         base_url = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip().rstrip("/")
+    return env_base, base_url, clean_model
 
-    # Record 33: multi-account key pool with automatic quota failover.
+
+def _call_openai_compatible(
+    provider: str,
+    model_id: str,
+    messages: list[dict[str, str]],
+    system_instruction: str,
+    timeout: int,
+) -> str:
+    messages, system_instruction = _privacy_scrub(messages, system_instruction)
+    env_base, base_url, clean_model = _oai_cfg(provider, model_id)
+
     keys = ["ollama"] if provider == "ollama" else _env_keys(env_base)
     if provider != "ollama" and not keys:
         raise RuntimeError(f"مفتاح المزود {provider} غير مضبوط.")
@@ -651,3 +639,278 @@ def _format_json_block(title: str, payload: Any) -> str:
     return f"**{title}**\n\n```json\n{json.dumps(payload, ensure_ascii=False, indent=2)}\n```"
 
 
+
+
+# ---------------------------------------------------------------------------
+# Record 61 (owner): TRUE token streaming.
+#
+# The web chat used to Slice a finished reply into word-chunks and call
+# it streaming. These three functions stream provider tokens as they
+# are generated (SSE), calling on_delta(piece) per token-chunk and
+# returning the full text at the end (usage lands in _USAGE_TLS.last
+# exactly like the collected paths). Key failover happens only BEFORE
+# the first chunk (retrying after text was shown would duplicate it);
+# an error after chunks returns the partial text instead of raising,
+# so the router finalizes gracefully with what already streamed.
+# ---------------------------------------------------------------------------
+
+
+def _sse_data_lines(resp: Any):
+    for raw in resp:
+        line = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        line = line.strip()
+        if line.startswith("data:"):
+            yield line[5:].strip()
+
+
+def _stream_openai_compatible(
+    provider: str,
+    model_id: str,
+    messages: list[dict[str, str]],
+    system_instruction: str,
+    timeout: int,
+    on_delta: Any,
+) -> str:
+    messages, system_instruction = _privacy_scrub(messages, system_instruction)
+    env_base, base_url, clean_model = _oai_cfg(provider, model_id)
+    oai_messages = [{"role": "system", "content": system_instruction}]
+    for m in messages:
+        oai_messages.append(
+            {"role": "user" if m["role"] == "user" else "assistant", "content": m["content"]}
+        )
+    keys = ["ollama"] if provider == "ollama" else _env_keys(env_base)
+    if provider != "ollama" and not keys:
+        raise RuntimeError(f"مفتاح المزود {provider} غير مضبوط.")
+    ordered = ["ollama"] if provider == "ollama" else _key_order(provider, keys)[:4]
+    body: dict[str, Any] = {"model": clean_model, "messages": oai_messages, "stream": True}
+    if provider != "ollama":
+        body["stream_options"] = {"include_usage": True}
+    raw_body = json.dumps(body).encode("utf-8")
+    texts: list[str] = []
+    usage: dict[str, Any] = {}
+    last_exc: BaseException | None = None
+    for api_key in ordered:
+        yielded = False
+        try:
+            req = urllib.request.Request(
+                f"{base_url}/chat/completions",
+                data=raw_body,
+                method="POST",
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                for payload in _sse_data_lines(resp):
+                    if payload == "[DONE]":
+                        break
+                    try:
+                        obj = json.loads(payload)
+                    except Exception:
+                        continue
+                    if isinstance(obj.get("usage"), dict):
+                        usage = obj["usage"]
+                    for ch in obj.get("choices") or []:
+                        piece = (ch.get("delta") or {}).get("content")
+                        if piece:
+                            yielded = True
+                            texts.append(str(piece))
+                            on_delta(str(piece))
+            if not texts:
+                last_exc = RuntimeError(f"رد فارغ من {provider} في وضع البث.")
+                continue
+            p_details = usage.get("prompt_tokens_details") if isinstance(usage.get("prompt_tokens_details"), dict) else {}
+            _USAGE_TLS.last = {
+                "input_tokens": int(usage.get("prompt_tokens") or 0),
+                "output_tokens": int(usage.get("completion_tokens") or 0),
+                "cached_tokens": int(p_details.get("cached_tokens") or 0),
+                "thinking_tokens": 0,
+                "estimated": not bool(usage),
+            }
+            return "".join(texts).strip()
+        except Exception as exc:
+            last_exc = exc
+            _KEY_LAST_ERROR[f"{provider}:{api_key}"] = str(exc)[:200]
+            if yielded:
+                _USAGE_TLS.last = {
+                    "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
+                    "thinking_tokens": 0, "estimated": True,
+                }
+                return "".join(texts).strip()
+            if len(ordered) > 1 and _is_quota_error(exc):
+                _cool_key(provider, api_key)
+            continue
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError(f"تعذر البث من المزود {provider}.")
+
+
+def _stream_gemini(
+    model_id: str,
+    messages: list[dict[str, str]],
+    system_instruction: str,
+    thinking_level: str,
+    timeout: int,
+    include_thoughts: bool,
+    on_delta: Any,
+) -> tuple[str, str]:
+    """Gemini SSE streaming (REST :streamGenerateContent?alt=sse) —
+    same payload as the collected REST fallback, thoughts collected
+    separately and never streamed as answer text."""
+    messages, system_instruction = _privacy_scrub(messages, system_instruction)
+    keys = _env_keys("GEMINI_API_KEY")
+    if not keys:
+        raise RuntimeError("مفتاح GEMINI_API_KEY غير مضبوط.")
+    contents_json = [
+        {"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]}
+        for m in messages
+    ]
+    payload: dict[str, Any] = {
+        "systemInstruction": {"parts": [{"text": system_instruction}]},
+        "contents": contents_json,
+        "generationConfig": {"maxOutputTokens": 4096},
+    }
+    if model_id.startswith("gemini-3") or model_id.startswith("gemini-4"):
+        t_cfg: dict[str, Any] = {"thinkingLevel": thinking_level}
+        if include_thoughts:
+            t_cfg["includeThoughts"] = True
+        payload["generationConfig"]["thinkingConfig"] = t_cfg
+    raw_body = json.dumps(payload).encode("utf-8")
+    texts: list[str] = []
+    thoughts: list[str] = []
+    usage: dict[str, Any] = {}
+    last_exc: BaseException | None = None
+    for api_key in _key_order("gemini", keys)[:4]:
+        yielded = False
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:streamGenerateContent?alt=sse&key={api_key}"
+            req = urllib.request.Request(
+                url, data=raw_body, method="POST", headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                for line in _sse_data_lines(resp):
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    if isinstance(obj.get("usageMetadata"), dict):
+                        usage = obj["usageMetadata"]
+                    for cand in obj.get("candidates") or []:
+                        for part in ((cand.get("content") or {}).get("parts") or []):
+                            if not isinstance(part, dict) or not part.get("text"):
+                                continue
+                            if part.get("thought"):
+                                thoughts.append(str(part["text"]))
+                            else:
+                                yielded = True
+                                texts.append(str(part["text"]))
+                                on_delta(str(part["text"]))
+            if not texts:
+                last_exc = RuntimeError("لم يُرجع Gemini أي رد في وضع البث.")
+                continue
+            _USAGE_TLS.last = {
+                "input_tokens": int(usage.get("promptTokenCount") or 0),
+                "output_tokens": int(usage.get("candidatesTokenCount") or 0),
+                "cached_tokens": int(usage.get("cachedContentTokenCount") or 0),
+                "thinking_tokens": int(usage.get("thoughtsTokenCount") or 0),
+                "estimated": not bool(usage),
+            }
+            return "".join(texts).strip(), "\n".join(thoughts).strip()[:1600]
+        except Exception as exc:
+            last_exc = exc
+            _KEY_LAST_ERROR[f"gemini:{api_key}"] = str(exc)[:200]
+            if yielded:
+                _USAGE_TLS.last = {
+                    "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
+                    "thinking_tokens": 0, "estimated": True,
+                }
+                return "".join(texts).strip(), "\n".join(thoughts).strip()[:1600]
+            if len(keys) > 1 and _is_quota_error(exc):
+                _cool_key("gemini", api_key)
+            continue
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("تعذر البث من Gemini.")
+
+
+def _stream_anthropic(
+    model_id: str,
+    messages: list[dict[str, str]],
+    system_instruction: str,
+    timeout: int,
+    on_delta: Any,
+) -> str:
+    messages, system_instruction = _privacy_scrub(messages, system_instruction)
+    clean_model = model_id.removeprefix("anthropic/")
+    anth_messages = [
+        {"role": "user" if m["role"] == "user" else "assistant", "content": m["content"]}
+        for m in messages
+    ]
+    keys = _env_keys("ANTHROPIC_API_KEY")
+    if not keys:
+        raise RuntimeError("مفتاح ANTHROPIC_API_KEY غير مضبوط.")
+    body = {
+        "model": clean_model,
+        "max_tokens": 4096,
+        "system": system_instruction,
+        "messages": anth_messages,
+        "stream": True,
+    }
+    raw_body = json.dumps(body).encode("utf-8")
+    texts: list[str] = []
+    in_tok = 0
+    out_tok = 0
+    last_exc: BaseException | None = None
+    for api_key in _key_order("anthropic", keys)[:4]:
+        yielded = False
+        try:
+            req = urllib.request.Request(
+                "https://api.anthropic.com/v1/messages",
+                data=raw_body,
+                method="POST",
+                headers={
+                    "Content-Type": "application/json",
+                    "x-api-key": api_key,
+                    "anthropic-version": "2023-06-01",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                for line in _sse_data_lines(resp):
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    etype = obj.get("type") or ""
+                    if etype == "content_block_delta":
+                        piece = (obj.get("delta") or {}).get("text")
+                        if piece:
+                            yielded = True
+                            texts.append(str(piece))
+                            on_delta(str(piece))
+                    elif etype == "message_start":
+                        in_tok = int(((obj.get("message") or {}).get("usage") or {}).get("input_tokens") or 0)
+                    elif etype == "message_delta":
+                        out_tok = int((obj.get("usage") or {}).get("output_tokens") or out_tok)
+            if not texts:
+                last_exc = RuntimeError("رد فارغ من anthropic في وضع البث.")
+                continue
+            _USAGE_TLS.last = {
+                "input_tokens": in_tok,
+                "output_tokens": out_tok,
+                "cached_tokens": 0,
+                "thinking_tokens": 0,
+                "estimated": not (in_tok or out_tok),
+            }
+            return "".join(texts).strip()
+        except Exception as exc:
+            last_exc = exc
+            _KEY_LAST_ERROR[f"anthropic:{api_key}"] = str(exc)[:200]
+            if yielded:
+                _USAGE_TLS.last = {
+                    "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
+                    "thinking_tokens": 0, "estimated": True,
+                }
+                return "".join(texts).strip()
+            if len(keys) > 1 and _is_quota_error(exc):
+                _cool_key("anthropic", api_key)
+            continue
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("تعذر البث من anthropic.")

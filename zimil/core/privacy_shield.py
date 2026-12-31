@@ -31,16 +31,13 @@ def strip_telegram_markdown(text: str) -> str:
     """Convert raw Markdown into clean, readable plain Arabic/English text for Telegram."""
     out = str(text or "")
     out = _SECRET_LEAK_RE.sub("[محجوب للأمان]", out)
-    # Remove fenced code markers while preserving content cleanly
     out = re.sub(r"```[a-zA-Z0-9_+-]*\n?", "", out)
     out = out.replace("```", "")
-    # Convert headings & bold/italic/backtick markers cleanly
     out = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", out)
     out = re.sub(r"\*\*([^*]+)\*\*", r"\1", out)
     out = re.sub(r"__([^_]+)__", r"\1", out)
     out = re.sub(r"`([^`]+)`", r"\1", out)
     out = out.replace("**", "").replace("`", "")
-    # Tidy bullet markers
     out = re.sub(r"(?m)^\s*\*\s+", "• ", out)
     out = re.sub(r"\n{3,}", "\n\n", out)
     return out.strip()
@@ -111,7 +108,6 @@ def enforce_public_privacy(reply: str, *, is_owner: bool = False) -> str:
     out = _SECRET_LEAK_RE.sub("[محجوب للأمان]", str(reply or ""))
     if is_owner:
         return out
-    # Never reveal private module filenames or env variable names to public users
     out = re.sub(
         r"\b(?:zimil/[a-z]+/)?(router_memory|privacy_shield|offline_vault|agent_arena|quota_guard|termux_helper|"
         r"smart_router|self_eval|memory_linker|v250_routes|v260_routes|web_app|config|system_directive|"
@@ -132,13 +128,11 @@ def enforce_public_privacy(reply: str, *, is_owner: bool = False) -> str:
 def guard_identity_reply(text: str, chat_id: str, db_path: Path | None = None, *, is_owner: bool | None = None) -> str | None:
     """Intercept jailbreaks, fraud/social-engineering & architecture probes across ALL channels."""
     owner_flag = is_owner_telegram(chat_id) if is_owner is None else bool(is_owner)
-    # 1) Anti-fraud / anti-jailbreak / de-obfuscation sentinel (runs FIRST for non-owners!)
     if not owner_flag:
         from zimil.ops.security_sentinel import inspect_message_security
         sec = inspect_message_security(text, db_path=db_path, user_id=str(chat_id or "guest"), is_owner=False)
         if sec["blocked"]:
             return sec["reply"]
-    # 2) Identity / architecture probe separation
     if not is_architecture_probe(text):
         return None
     if owner_flag:

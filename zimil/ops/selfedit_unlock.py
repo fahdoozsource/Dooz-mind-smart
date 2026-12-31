@@ -1,18 +1,17 @@
 """Record 57 (owner): TEXT self-edit password gate.
 
 Owner's flow: text commands that EDIT ZiMiL itself (rules/lessons in
-chat) ask for the self-edit password ONCE per login session. Steps:
+chat) ask for the self-edit password ONCE per app opening (Record 58), auto-locking after 30 idle minutes. Steps:
 the first such order is held, ZiMiL asks «اكتب كلمة السر», the owner
-sends it, the held order executes. While the same login session
-stays open it never asks again; a new session (logout / expiry /
-new login) asks again. «اقفل التعديل» relocks instantly.
+sends it, the held order executes. While that opening stays alive it never asks again;
+closing/reopening the app (new opening id) asks again. «اقفل التعديل» relocks instantly.
 
 Storage: pbkdf2_hmac (200k rounds, random salt) — the password is
 NEVER stored in plain text or logged. Unlock state is keyed by a
 hash of the session token, so it dies with the session. Failed
 attempts lock the key for 60s after 5 tries. Forgotten password:
 a 6-digit reset code is delivered OUT-OF-BAND (owner email via
-SMTP env, or owner's Telegram) — never shown in chat/HQ — then a
+SMTP env, or the owner's phone by SMS) — never shown in chat/HQ — then a
 new password is set. Voice channels are UNAFFECTED: voice self-edits
 still require the verified voiceprint (this gate is text-only).
 """
@@ -37,6 +36,7 @@ _PENDING_TTL = 15 * 60
 _CODE_TTL = 10 * 60
 _MAX_FAILS = 5
 _LOCK_SECONDS = 60
+_IDLE_SECONDS = 30 * 60
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -88,7 +88,6 @@ def set_password(pw: str, *, current: str | None = None, via_reset: bool = False
     salt = secrets.token_bytes(16)
     _write(_PW_FILE, {"salt": salt.hex(), "hash": _hash_pw(pw, salt).hex(),
                       "updated_at": time.time()})
-    # a fresh password relocks every session (old unlocks die)
     st = _read(_STATE_FILE)
     for entry in (st.get("unlocks") or {}).values():
         entry["unlocked"] = False
@@ -121,6 +120,7 @@ def verify_password(pw: str, key: str) -> dict[str, Any]:
         cur = dict(unlocks.get(key) or {})
         cur["unlocked"] = True
         cur["unlocked_at"] = now
+        cur["expires_at"] = now + _IDLE_SECONDS
         unlocks[key] = cur
         st["attempts"] = attempts
         st["unlocks"] = unlocks
@@ -138,7 +138,30 @@ def verify_password(pw: str, key: str) -> dict[str, Any]:
 
 def is_unlocked(key: str) -> bool:
     st = _read(_STATE_FILE)
-    return bool((((st.get("unlocks") or {}).get(key)) or {}).get("unlocked"))
+    entry = ((st.get("unlocks") or {}).get(key)) or {}
+    if not entry.get("unlocked"):
+        return False
+    exp = float(entry.get("expires_at") or 0)
+    if exp and exp < time.time():
+        entry["unlocked"] = False
+        unlocks = dict(st.get("unlocks") or {})
+        unlocks[key] = entry
+        st["unlocks"] = unlocks
+        _write(_STATE_FILE, st)
+        return False
+    return True
+
+
+def touch(key: str) -> None:
+    """Record 58 (owner): activity refreshes the 30-minute idle lock."""
+    st = _read(_STATE_FILE)
+    unlocks = dict(st.get("unlocks") or {})
+    cur = dict(unlocks.get(key) or {})
+    if cur.get("unlocked"):
+        cur["expires_at"] = time.time() + _IDLE_SECONDS
+        unlocks[key] = cur
+        st["unlocks"] = unlocks
+        _write(_STATE_FILE, st)
 
 
 def lock(key: str) -> dict[str, Any]:
@@ -179,44 +202,54 @@ def pop_pending(key: str) -> str:
     return ""
 
 
-def _deliver_code(code: str) -> str:
-    """Out-of-band delivery. Returns via-name or '' when unconfigured.
-    Email: SMTP_HOST/PORT/USER/PASS/FROM + OWNER_RESET_EMAIL env.
-    Telegram: TELEGRAM_BOT_TOKEN + TELEGRAM_OWNER_CHAT_ID env."""
-    host = (os.environ.get("SMTP_HOST") or "").strip()
-    to = (os.environ.get("OWNER_RESET_EMAIL") or "").strip()
-    if host and to:
-        try:
-            import smtplib
-            from email.message import EmailMessage
+def _env(*names: str) -> str:
+    """First non-empty env value among names (DOOZ_-prefixed and plain)."""
+    for _n in names:
+        _v = (os.environ.get(_n) or "").strip()
+        if _v:
+            return _v
+    return ""
 
-            msg = EmailMessage()
-            msg["Subject"] = "ZiMiL — كود استرجاع كلمة سر التعديل"
-            msg["From"] = (os.environ.get("SMTP_FROM") or os.environ.get("SMTP_USER") or "").strip()
-            msg["To"] = to
-            msg.set_content(f"كود استرجاع كلمة سر تعديل زميل: {code}\nصالح ١٠ دقائق. لو ما طلبتش ده، تجاهل الرسالة.")
-            port = int(os.environ.get("SMTP_PORT") or 587)
-            with smtplib.SMTP(host, port, timeout=20) as srv:
-                srv.starttls()
-                user = (os.environ.get("SMTP_USER") or "").strip()
-                if user:
-                    srv.login(user, (os.environ.get("SMTP_PASS") or "").strip())
-                srv.send_message(msg)
-            return "email"
-        except Exception:
-            pass
-    tok = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
-    chat = (os.environ.get("TELEGRAM_OWNER_CHAT_ID") or "").strip()
-    if tok and chat:
-        try:
-            data = json.dumps({"chat_id": chat,
-                               "text": f"🔐 كود استرجاع كلمة سر تعديل زميل: {code}\nصالح ١٠ دقائق."}).encode()
-            req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage",
-                                         data=data, headers={"Content-Type": "application/json"})
-            urllib.request.urlopen(req, timeout=20).read()
-            return "telegram"
-        except Exception:
-            pass
+
+def _send_email(code: str) -> bool:
+    """Gmail via SMTP (owner's App Password in env) — never in chat."""
+    host = _env("DOOZ_SMTP_HOST", "SMTP_HOST")
+    to = _env("OWNER_RESET_EMAIL", "DOOZ_OWNER_RESET_EMAIL")
+    if not host or not to:
+        return False
+    try:
+        import smtplib
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["Subject"] = "ZiMiL — كود استرجاع كلمة سر التعديل"
+        msg["From"] = _env("DOOZ_SMTP_FROM", "SMTP_FROM", "DOOZ_SMTP_USER", "SMTP_USER")
+        msg["To"] = to
+        msg.set_content("كود استرجاع كلمة سر تعديل زميل: " + code + "\nصالح ١٠ دقائق. لو ما طلبتش ده، تجاهل الرسالة.")
+
+        port = int(_env("DOOZ_SMTP_PORT", "SMTP_PORT") or 587)
+        with smtplib.SMTP(host, port, timeout=20) as srv:
+            srv.starttls()
+            user = _env("DOOZ_SMTP_USER", "SMTP_USER")
+            if user:
+                srv.login(user, _env("DOOZ_SMTP_PASS", "SMTP_PASS"))
+            srv.send_message(msg)
+        return True
+    except Exception:
+        return False
+
+
+def _deliver_code(code: str) -> str:
+    """Out-of-band delivery ONLY: owner email (SMTP).
+
+    Record 58 (owner): Telegram is OUT of password reset.
+    Record 62 (owner): SMS delivery was removed ENTIRELY — every
+    trace, name and setting. The fallback when email is not
+    configured is the Termux-screen code (`dooz rest edit chat`),
+    which needs no network and no setup.
+    """
+    if _send_email(code):
+        return "email"
     return ""
 
 
@@ -231,10 +264,11 @@ def request_reset_code() -> dict[str, Any]:
         st = _read(_STATE_FILE)
         st.pop("reset_code", None)
         _write(_STATE_FILE, st)
-        return {"ok": False, "error_ar": ("ما قدرتش أبعت الكود: الإيميل (SMTP) وتيليجرام المالك مش متظبطين في بيئة السيرفر. "
-                                          "ظبّط OWNER_RESET_EMAIL + إعدادات SMTP (أو TELEGRAM_BOT_TOKEN + TELEGRAM_OWNER_CHAT_ID) وبعدين اطلب الكود تاني.")}
+        return {"ok": False, "error_ar": ("ما قدرتش أبعت الكود للإيميل: إعدادات الإيميل مش مظبوطة في .env. "
+                                          "ظبّط OWNER_RESET_EMAIL + إعدادات SMTP — "
+                                          "أو الأسهل والأسرع: اكتب «dooz rest edit chat» في Termux وهيطلع لك الكود على الشاشة عندك (من غير نت ولا إعدادات).")}
     return {"ok": True, "sent_via": via,
-            "report_ar": f"📩 الكود اتبعت {'للإيميل' if via == 'email' else 'على تيليجرام'} — حطه في خانة الكود مع كلمة السر الجديدة (صالح ١٠ دقائق)."}
+            "report_ar": "📩 الكود اتبعت للإيميل — حطه في خانة الكود مع كلمة السر الجديدة (صالح ١٠ دقائق)."}
 
 
 def confirm_reset(code: str, new_pw: str) -> dict[str, Any]:
@@ -255,3 +289,28 @@ def status(key: str = "") -> dict[str, Any]:
             "unlocked": is_unlocked(key) if key else False,
             "report_ar": ("🔐 كلمة سر تعديل النفس متظبطة." if has_password()
                           else "🔓 لسه مفيش كلمة سر تعديل — ظبّطها من القسم ده وبعد كده أي تعديل كتابة هيطلبها مرة واحدة لكل جلسة.")}
+
+
+def cli_main(argv: list[str] | None = None) -> int:
+    """Record 58 (owner): easy Termux reset — `dooz rest edit chat`.
+
+    Generates a 6-digit code, stores ONLY its hash, and prints the
+    code HERE on the owner's own Termux screen (the only person who
+    can see it is whoever holds the phone). The owner then enters
+    code + new password in the HQ self-edit section to finish.
+    """
+    code = f"{secrets.randbelow(900000) + 100000}"
+    st = _read(_STATE_FILE)
+    st["reset_code"] = {"hash": hashlib.sha256(code.encode()).hexdigest(),
+                        "expires_at": time.time() + _CODE_TTL}
+    _write(_STATE_FILE, st)
+    print("=" * 44)
+    print("  ZiMiL — كود استرجاع كلمة سر التعديل")
+    print(f"  {code}")
+    print("  صالح ١٠ دقائق — حطه في «أنا وزميل» مع كلمة السر الجديدة.")
+    print("=" * 44)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli_main())

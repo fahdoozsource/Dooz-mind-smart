@@ -145,7 +145,6 @@ def request_missing_builder_tools(db_path: Path, target: str = "website", extra_
         candidates.append(extra_tool)
 
     for c in candidates:
-        # Only queue tools not already clearly present as a matching binary name
         t_low = c["tool_name"].lower()
         if "node.js" in t_low and info["binary_status"].get("node"):
             continue

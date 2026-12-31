@@ -54,11 +54,10 @@ class TestReplaceMemory35(unittest.TestCase):
             counts = mem.replace_memory(payload)
             self.assertEqual(counts["verified"], 1)
             self.assertEqual(counts["candidate"], 1)
-            self.assertEqual(counts["deleted"], 1)  # the old verified lesson
+            self.assertEqual(counts["deleted"], 1)
             verified = mem.list_lessons(status="verified")
             self.assertEqual([v["title"] for v in verified], ["خطأ الدرايف المستبدل"])
             self.assertEqual(float(verified[0].get("created_at") or 0), 1700000000.0)
-            # second replace wipes the first copy entirely (new<->old both ways)
             mem.replace_memory({"verified": [], "candidates": payload["candidates"]})
             self.assertEqual(mem.list_lessons(status="verified"), [])
 
@@ -69,7 +68,7 @@ class TestRuleAudit35(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             rules = RulesStore(db_path=str(Path(td) / "m.sqlite3"))
-            self.assertEqual(rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)
+            self.assertEqual(rules.ensure_defaults(), 63)
             titles = [r.get("title") or "" for r in rules.list_rules()]
             self.assertTrue(any("جسر التطوير" in t for t in titles))
 
@@ -104,7 +103,7 @@ class TestHunterForEveryone35(unittest.TestCase):
         self.assertIn('tool_name in ("hunter_search", "hunter_prepare")', src)
 
     def test_hunter_descriptions_any_user(self) -> None:
-        src = Path("tools/builtin.py").read_text(encoding="utf-8") + Path("tools/builtin_register.py").read_text(encoding="utf-8")  # 53 split
+        src = Path("tools/builtin.py").read_text(encoding="utf-8") + Path("tools/builtin_register.py").read_text(encoding="utf-8")
         self.assertIn("خدمة جاهزة لأي مستخدم أو المالك", src)
 
 
@@ -157,10 +156,10 @@ class TestDriveAndPromptWiring35(unittest.TestCase):
                       Path("zimil/ops/backup.py").read_text(encoding="utf-8"))
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("احفظ نسخة السيرفر الحالي على Drive", idx)
-        self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)  # 36: versions list button
+        self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)
         v2 = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
         for needle in ("data-znotvoice2", "data-zruleaudit", "data-zrulereaffirm",
-                       "قديم — الأرشيف الموثّق", "جديد — لسه واصل", "open-version"):  # 38: branch pull (backend replace route kept)
+                       "قديم — الأرشيف الموثّق", "جديد — لسه واصل", "open-version"):
             self.assertIn(needle, v2)
 
     def test_prompt_lives_on_drive_not_repo(self) -> None:

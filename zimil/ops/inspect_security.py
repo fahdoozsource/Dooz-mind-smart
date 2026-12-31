@@ -84,7 +84,7 @@ def run_self_inspect(root: Path | None = None) -> dict[str, Any]:
     syntax_errors: list[dict[str, Any]] = []
     duplicate_defs: list[dict[str, Any]] = []
     todo_items: list[dict[str, Any]] = []
-    defined: dict[str, list[str]] = {}  # fn name -> files defining it
+    defined: dict[str, list[str]] = {}
     file_stats: list[dict[str, Any]] = []
     total_lines = 0
 
@@ -108,7 +108,7 @@ def run_self_inspect(root: Path | None = None) -> dict[str, Any]:
             syntax_errors.append({"path": rel, "line": exc.lineno or 0, "error": str(exc.msg)[:160]})
             continue
         seen_here: dict[str, int] = {}
-        for node in tree.body:  # top-level defs only — duplicates there shadow silently
+        for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 defined.setdefault(node.name, []).append(rel)
                 if node.name in seen_here:
@@ -116,15 +116,13 @@ def run_self_inspect(root: Path | None = None) -> dict[str, Any]:
                 seen_here[node.name] = node.lineno
         all_text_by_name[rel] = text
 
-    # Dead-code candidates: top-level functions whose name never appears
-    # anywhere else in the codebase (heuristic — report only, never delete).
     corpus = "\n".join(all_text_by_name.values())
     dead_candidates: list[dict[str, Any]] = []
     for name, files in sorted(defined.items()):
         if name.startswith("__") or name == "main":
             continue
         refs = len(re.findall(rf"\b{re.escape(name)}\b", corpus))
-        if refs <= len(files):  # only the definition(s) reference it
+        if refs <= len(files):
             dead_candidates.append({"name": name, "defined_in": files[0], "references": refs})
             if len(dead_candidates) >= 40:
                 break
@@ -301,7 +299,6 @@ def run_security_scan(root: Path | None = None, *, auto_fix: bool = True) -> dic
     def add(severity: str, title: str, detail: str, fix: str, *, auto_fixed: bool = False) -> None:
         findings.append({"severity": severity, "title": title, "detail": detail, "fix": fix, "auto_fixed": auto_fixed})
 
-    # 1) Secret literals in text files (.env itself excluded; tests downgraded).
     secret_hits = 0
     for p in _iter_files(root, _TEXT_SUFFIXES):
         rel = str(p.relative_to(root))
@@ -326,7 +323,6 @@ def run_security_scan(root: Path | None = None, *, auto_fix: bool = True) -> dic
             if secret_hits >= 40:
                 break
 
-    # 2) .env hygiene: tracked by git / gitignore gap / world-readable.
     env_path = root / ".env"
     if _git_ls_files(root, ".env"):
         add("critical", ".env مُتتبَّع في Git", "ملف .env (وكل المفاتيح فيه) قد يصل لمستودع GitHub.", "أزله من التتبع: git rm --cached .env — ودوّر كل المفاتيح داخله.")
@@ -361,7 +357,6 @@ def run_security_scan(root: Path | None = None, *, auto_fix: bool = True) -> dic
     else:
         add("info", "لا يوجد .env حالياً", "المفاتيح تُقرأ من بيئة عملية التشغيل.", "عند تجهيز المفاتيح أنشئ .env بصلاحيات 600 ولا تضعه في Git أبداً.")
 
-    # 3) Dangerous sinks inventory (many are intentional & owner-gated).
     for p in _iter_files(root, {".py"}):
         rel = str(p.relative_to(root))
         text = _read(p)
@@ -375,14 +370,12 @@ def run_security_scan(root: Path | None = None, *, auto_fix: bool = True) -> dic
                     "راجع أن كل استخدام خلف صلاحية مالك/معمل معزول، ولا تقبل كوداً من الويب أو المحادثات كأمر تنفيذي مباشر.",
                 )
 
-    # 4) Wildcard CORS with credentials combo risk.
     app_py = root / "web_app.py"
     if app_py.exists():
         t = _read(app_py)
         if "Access-Control-Allow-Origin" in t and '"*"' in t:
             add("info", "CORS مفتوح (*)", "الخادم يرد على أي أصل — مقبول لتطبيق محلي لكنه يوسّع سطح الهجوم لو تعرّض السيرفر للإنترنت.", "اجعله أصلاً محدداً (جهاز المالك) عند النشر العام؛ على الجهاز المحلي الخطر محدود.")
 
-    # 5) Known dependency vulnerabilities via pip-audit (when installed).
     vulns = _pip_audit_findings(root)
     if vulns is None:
         add("info", " pip-audit غير مثبّت", "لا أستطيع فحص ثغرات المكتبات المعروفة تلقائياً بدونه.", "ثبّته: pip install pip-audit — ثم سيظهر الفحص هنا (مع الإصلاحات المقترحة لكل حزمة).")
@@ -397,7 +390,6 @@ def run_security_scan(root: Path | None = None, *, auto_fix: bool = True) -> dic
     else:
         add("info", "المكتبات نظيفة من الثغرات المعروفة", "pip-audit لم يجد ثغرات معروفة في الحزم المثبتة الآن.", "كرر الفحص دورياً — أضيفه للفحص الدوري كل 12 ساعة مع باقي الفحص.")
 
-    # 6) Repo visibility + standing recommendations.
     add(
         "info",
         "المستودع العام: حذر مضاعف",

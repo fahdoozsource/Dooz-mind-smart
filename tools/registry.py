@@ -16,7 +16,7 @@ VALID_PERMISSIONS = ("read_only", "workspace_write", "shell_confirm")
 class ToolContext:
     """Runtime context passed into every tool handler."""
 
-    source: str = "web"  # "web", "cli", "agent"
+    source: str = "web"
     allow_write: bool = False
     memory_api: Any = None
     chats_api: Any = None
@@ -26,9 +26,7 @@ class ToolContext:
     user_id: str = "owner"
     user_role: str = "owner"
     event_cb: Callable[[str, dict[str, Any]], None] | None = None
-    assistant_name: str = ""  # batch 4: per-account display name (prompt persona)
-    # Record 39: optional owner-notification hook (title, body, kind) so tools
-    # like sandbox_credential_request can ping the owner directly.
+    assistant_name: str = ""
     notify_fn: Callable[[str, str, str], Any] | None = None
 
 
@@ -41,11 +39,8 @@ class ToolDefinition:
     permission: str
     handler: Callable[[dict[str, Any], ToolContext], dict[str, Any]]
     parameters: dict[str, str] = field(default_factory=dict)
-    origin: str = "builtin"  # "builtin" or "plugin:<filename>"
+    origin: str = "builtin"
     enabled: bool = True
-    # Record 39 audience toggle: "all" (every user) or "owner" (owner-only).
-    # The owner flips this per tool; owner-only tools are blocked at execute()
-    # for any non-owner actor regardless of chat wording.
     audience: str = "all"
 
     def to_public_dict(self) -> dict[str, Any]:
@@ -116,16 +111,12 @@ class ToolRegistry:
                 "tool": name,
                 "error": "هذه الأداة تتطلب صلاحية كتابة صريحة.",
             }
-        # Record 39 audience gate: owner-only tools never run for guest/user actors.
         if getattr(tool, "audience", "all") == "owner" and str(getattr(context, "user_role", "") or "") != "owner":
             return {
                 "ok": False,
                 "tool": name,
                 "error": "هذه الأداة للمالك فقط (مقفولة باختيار الجمهور).",
             }
-        # Record 39 privacy firewall: secret-bearing arguments never reach
-        # a handler (they would echo back through the model planning the
-        # call). Sandbox credentials travel via the owner endpoint instead.
         if name != "sandbox_verify":
             try:
                 from zimil.core.privacy_firewall import args_contain_secret, record_findings
@@ -145,9 +136,6 @@ class ToolRegistry:
                 return {"ok": True, "tool": name, "result": result}
             result.setdefault("ok", True)
             result.setdefault("tool", name)
-            # Record 39: tool results headed back to a model pass the
-            # privacy firewall too (e.g. a file read that surfaces secrets
-            # or owner data must not echo them to any provider).
             if getattr(context, "source", "web") != "test":
                 try:
                     from zimil.core.privacy_firewall import scrub_deep

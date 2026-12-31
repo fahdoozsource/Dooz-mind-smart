@@ -13,7 +13,13 @@
     <!-- Record 51: self-starting secret-word wake after reboot/update/unlock -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <queries>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+
     <application
+        android:networkSecurityConfig="@xml/zimil_network_security"
         android:allowBackup="false"
         android:label="ZiMiL"
         android:supportsRtl="true"

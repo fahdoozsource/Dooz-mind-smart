@@ -58,7 +58,6 @@ class TestAgentComms47(_TempCompany):
         comms = _c.list_comms()
         self.assertEqual(len(comms), 1)
         self.assertIn("بحث", comms[0]["text_ar"])
-        # both live boards show the exchange
         self.assertIn("seeker", _c.active_loads())
         self.assertTrue((self.company._current.get("engineer") or {}).get("task"))
 
@@ -101,14 +100,12 @@ class TestDeviceLink47(unittest.TestCase):
         r = self.dl.request_link_code("owner", "192.168.1.50", label_ar="موبايل أخوي")
         self.assertTrue(r["ok"])
         self.assertEqual(len(r["code"]), 6)
-        # pending visible to the target device by IP
         self.assertEqual(len(self.dl.pending_for_ip("192.168.1.50")), 1)
         bad = self.dl.confirm_link("000000", device_name="x")
         self.assertFalse(bad["ok"])
         ok = self.dl.confirm_link(r["code"], device_name="موبايل أخوي", platform="android")
         self.assertTrue(ok["ok"])
         self.assertEqual(ok["device"]["user_id"], "owner")
-        # single use
         again = self.dl.confirm_link(r["code"], device_name="x")
         self.assertFalse(again["ok"])
         mine = self.dl.list_devices("owner")
@@ -125,8 +122,7 @@ class TestDeviceLink47(unittest.TestCase):
         r2 = self.dl.request_link_code("owner", "10.0.0.9")
         self.assertNotEqual(r1["code"], r2["code"])
         stale = self.dl.confirm_link(r1["code"], device_name="قديم")
-        self.assertFalse(stale["ok"])  # rotated out
-        # expire the fresh code
+        self.assertFalse(stale["ok"])
         data = self.dl._read()
         data["pending"][0]["expires_at"] = _t.time() - 1
         self.dl._write(data)
@@ -144,7 +140,6 @@ class TestTwoDeskOffice47(unittest.TestCase):
         for token in ("e00_body", "e00_head", "a00_body", "a00_head",
                       "e00_desk", "a00_desk", "e00_trophy", "e00_warn"):
             self.assertIn(token, script)
-        # demotion: level drops → trophy/decor gone, warn panel stays
         emp2 = [{"id": "x", "level": "مبتدئ", "penalties": [{"note": "تأخير"}]}]
         script2 = _c3.office_script(emp2, dict(_c3._DEFAULT_DESIGN))
         self.assertNotIn("e00_trophy", script2)
@@ -188,7 +183,7 @@ class TestNameEditable47(unittest.TestCase):
             root = Path(td)
             mem = MemoryStore(db_path=root / "m.sqlite3", md_log_path=root / "l.md")
             self.assertTrue(mem.set_user_name("u9", "أحمد"))
-            self.assertTrue(mem.set_user_name("u9", "محمود"))  # editable anytime
+            self.assertTrue(mem.set_user_name("u9", "محمود"))
             self.assertEqual(mem.get_user_name("u9"), "محمود")
 
 

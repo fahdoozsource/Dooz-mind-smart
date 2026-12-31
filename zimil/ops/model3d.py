@@ -31,7 +31,6 @@ INSTALL_HINT_AR = ("عشان أشغّل ورشة النمذجة ثلاثية ا�
                    "pkg install nodejs-lts -y ثم npx -y sculta-3d --version "
                    "(أو نزّل النسخة الأصلية sculta-linux-aarch64 من GitHub Releases).")
 
-# A starter example ZiMiL can build on the first request (flanged plate).
 EXAMPLE_SCRIPT = '''units("mm")
 plate = box(40, 24, 6) | cut(cyl(5, 12))
 '''

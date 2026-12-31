@@ -16,7 +16,6 @@ import importlib.util
 import shutil
 from typing import Any
 
-# Curated strictly from official/trusted sources (Termux repo, PyPI, verified GitHub, F-Droid).
 TRUSTED_TOOLS_CATALOG: tuple[dict[str, str], ...] = (
     {
         "id": "sqlite",
@@ -299,16 +298,6 @@ def scan_tools_radar() -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------------------
-# Record 44 (owner directive): ANY tool can be asked for in plain words —
-# by its name, by the task it does, or by what it is for. ZiMiL identifies
-# it from the trusted catalog, asks the standing AUDIENCE question for
-# anything new («ليك إنت بس كمالك ولا لكل المستخدمين؟»), and once the
-# owner approves + answers, the tool is registered BY NAME as part of
-# ZiMiL (named index, audience recorded) with its exact install command.
-# Nothing installs silently: the command runs only with owner approval
-# (tools UI one-tap or the printed Termux command).
-# ---------------------------------------------------------------------------
 import json as _json
 import time as _time
 from pathlib import Path as _Path
@@ -361,10 +350,6 @@ def request_tool(query: str, *, audience: str | None = None) -> dict[str, Any]:
                 "error_ar": (f"دوّرت على «{query}» في كتالوج الأدوات الموثوقة وملقيتش أداة مطابقة. "
                              "قولي اسمها أو مهمتها بكلام تاني وأنا أدوّر تاني — ومفيش تثبيت من غير مصدر موثوق أبدًا.")}
     aud = str(audience or "").strip().lower()
-    # Record 45 (owner audience semantics): «للمستخدم»/«للكل»/user/all means
-    # the OWNER FIRST (primary #1) + all users after — user items are
-    # secondary extras included when mentioned. Only «ليا بس»/owner-only
-    # excludes users; nothing excludes the owner unless he says so plainly.
     _aud_alias = {"للمستخدم": "all", "للمستخدمين": "all", "للكل": "all", "user": "all",
                   "users": "all", "everyone": "all", "ليا بس": "owner", "للمالك": "owner",
                   "خاص": "owner", "private": "owner", "me": "owner", "لي فقط": "owner"}
@@ -405,6 +390,6 @@ def request_tool(query: str, *, audience: str | None = None) -> dict[str, Any]:
                "وأول ما يخلص هيبقى جزء مني ومسجل بالاسم ده.")
     return {"ok": True, "found": True, "needs_audience": False, "tool": entry,
             "status_now": status, "audience": aud,
-            "includes_owner": True,  # Record 45: the owner is ALWAYS #1
+            "includes_owner": True,
             "install_cmd": entry["install_cmd"],
             "report_ar": msg}

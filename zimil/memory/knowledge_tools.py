@@ -85,7 +85,6 @@ def _seed_workspaces_if_empty(con: sqlite3.Connection, user_id: str) -> None:
         con.commit()
 
 
-# ── #7 Voice -> Action Plan ─────────────────────────────────────────────
 def voice_to_action_plan(raw_text: str) -> dict[str, Any]:
     txt = re.sub(r"\s+", " ", str(raw_text or "")).strip()
     if len(txt) < 6:
@@ -109,7 +108,6 @@ def voice_to_action_plan(raw_text: str) -> dict[str, Any]:
     return {"summary_lines": summary, "tasks": tasks[:10], "dates": dates_found, "missing_questions": gaps}
 
 
-# ── #8 Isolated Workspaces ──────────────────────────────────────────────
 def list_workspaces(db_path: Path, user_id: str) -> list[dict[str, Any]]:
     with contextlib.closing(_conn(db_path)) as con:
         _ensure_tables(con)
@@ -151,7 +149,6 @@ def activate_workspace(db_path: Path, user_id: str, ws_id: int) -> dict[str, Any
     return dict(row)
 
 
-# ── #9 Spaced Repetition Flashcards ─────────────────────────────────────
 def add_flashcard(db_path: Path, user_id: str, front: str, back: str, domain: str = "general") -> dict[str, Any]:
     fr, bk = str(front or "").strip()[:260], str(back or "").strip()[:600]
     if len(fr) < 2 or len(bk) < 2:
@@ -214,7 +211,6 @@ def delete_flashcard(db_path: Path, user_id: str, card_id: int) -> bool:
         return cur.rowcount > 0
 
 
-# ── #11 SSRF-Safe Link / Text 5-Bullet Digest ───────────────────────────
 def _is_safe_public_url(url: str) -> bool:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
@@ -277,7 +273,6 @@ def digest_text_or_url(source_text: str = "", url: str = "") -> dict[str, Any]:
     sents = [s.strip() for s in re.split(r"(?<=[.!؟])\s+|\n+", raw) if len(s.strip()) >= 25]
     if not sents:
         sents = [raw[:260]]
-    # Score sentences cleanly by information density (numbers, key terms, balanced length)
     scored = sorted(
         enumerate(sents[:80]),
         key=lambda pair: (-(1 if re.search(r"\d", pair[1]) else 0) - (1 if 40 <= len(pair[1]) <= 200 else 0), pair[0]),

@@ -108,7 +108,6 @@ def compute_weighted_matrix(
     winner, runner = ranked[0], ranked[1]
     margin = round(winner["total"] - runner["total"], 2)
 
-    # Identify which single criterion drives the winner's lead most
     top_edge = max(
         zip(winner["breakdown"], runner["breakdown"]),
         key=lambda pair: pair[0]["contrib"] - pair[1]["contrib"],
@@ -190,7 +189,7 @@ def add_hypothesis(
     st = str(statement or "").strip()[:300]
     if len(st) < 5:
         raise ValueError("اكتب الفرضية أو التوقع بوضوح (5 حروف على الأقل).")
-    conf = max(5, min(99, int(confidence_pct)))  # never allow fake 100%+ certainty
+    conf = max(5, min(99, int(confidence_pct)))
     rev = str(review_date or "").strip()[:10]
     dom = str(domain or "general").strip()[:40] or "general"
     with contextlib.closing(_conn(db_path)) as con:

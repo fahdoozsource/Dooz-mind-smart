@@ -226,7 +226,6 @@ def _tool_github_list_account_repos(args: dict[str, Any], _ctx: ToolContext) -> 
         api_path = "/user/repos?per_page=50&sort=updated&affiliation=owner,collaborator"
         auth_mode = "token"
     elif token and username:
-        # Still try /user/repos when the configured token owns/accesses private repos.
         api_path = "/user/repos?per_page=50&sort=updated&affiliation=owner,collaborator"
         auth_mode = "token"
     else:
@@ -345,9 +344,6 @@ def _tool_github_status(_args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
             "dirty": len(status.splitlines()) > 1,
         }
     except Exception as exc:
-        # Record 48 (CI fix): a STATUS probe must report, not crash — in a
-        # fresh checkout/archive (no .git) or detached CI workspace git may
-        # be unavailable; that is a truthful status, not a request failure.
         return {
             "ok": True,
             "git_available": False,
@@ -407,7 +403,6 @@ def _tool_github_list_repo(args: dict[str, Any], ctx: ToolContext) -> dict[str, 
 
     data = _github_api_get(api_path)
     if isinstance(data, dict):
-        # Caller passed a file path instead of a directory.
         return {
             "ok": True,
             "repo": ref["full_name"],
@@ -535,7 +530,6 @@ def _tool_memory_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     limit = max(1, min(15, int(args.get("limit") or 5)))
     if ctx.memory_api is None:
         return {"ok": False, "error": "واجهة الذاكرة غير متصلة."}
-    # Record 39: non-owner actors only ever search owner-approved public items.
     _aud = None if str(getattr(ctx, "user_role", "") or "") == "owner" else "all"
     items = ctx.memory_api.search_lessons(query=query, limit=limit, audience=_aud)
     return {"ok": True, "query": query, "count": len(items), "items": items}
@@ -678,7 +672,6 @@ _PLUGIN_RISK_PATTERNS = (
 
 
 
-# ── Record 32: professional coding tools the owner approved (edit/grep/glob/diff/terminal) ──
 
 _TERMINAL_DENY = (
     "rm -rf /", "rm -rf /*", "mkfs", "dd if=", "shutdown", "reboot", "halt", "poweroff",
@@ -1054,7 +1047,6 @@ def create_github_pr_safe(
 
 
 
-# === ZiMiL v2.1.0 Power Tools (Termux-native, SSRF & secret-safe) ===
 
 _V21_SECRET_SCAN_RE = re.compile(
     r"(AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}|"
@@ -1102,8 +1094,6 @@ def _tool_fetch_webpage_clean(args: dict[str, Any], _ctx: ToolContext) -> dict[s
     if not ok_url:
         return {"ok": False, "error": info}
 
-    # Record 52 (owner): while the ad-block toggle is ON, ad-network
-    # URLs are refused before any fetch — ZiMiL's own layer stays clean.
     try:
         from zimil.ops.adblock import should_block as _should_block52
 
@@ -1149,7 +1139,6 @@ def _tool_fetch_webpage_clean(args: dict[str, Any], _ctx: ToolContext) -> dict[s
     extracted = ""
     extractor = "regex"
 
-    # 1) trafilatura (cleanest article extraction)
     try:
         import trafilatura  # type: ignore
 
@@ -1162,7 +1151,6 @@ def _tool_fetch_webpage_clean(args: dict[str, Any], _ctx: ToolContext) -> dict[s
     except Exception:
         pass
 
-    # 2) html2text fallback
     if not extracted:
         try:
             import html2text  # type: ignore
@@ -1176,7 +1164,6 @@ def _tool_fetch_webpage_clean(args: dict[str, Any], _ctx: ToolContext) -> dict[s
         except Exception:
             pass
 
-    # 3) BeautifulSoup fallback
     if not extracted:
         try:
             from bs4 import BeautifulSoup  # type: ignore
@@ -1320,9 +1307,6 @@ def extract_document_bytes(filename: str, raw_bytes: bytes, max_chars: int = 800
         return {"ok": False, "error": "حجم الملف يتجاوز 20MB."}
 
     try:
-        # Record 55 (owner-approved): Microsoft MarkItDown first when
-        # installed (clean Markdown, far fewer tokens); falls through
-        # to the proven extractors below otherwise.
         try:
             from zimil.ops.doc_convert import convert_bytes as _md_convert55
 
@@ -1462,7 +1446,6 @@ def extract_youtube_transcript(url: str, lang: str = "ar,en", max_chars: int = 8
                     "channel": str(info.get("channel") or info.get("uploader") or "")[:120],
                     "duration_sec": info.get("duration") or 0,
                     "description": str(info.get("description") or "")[:800],
-                    # Record 37: engagement counters for video research scoring.
                     "view_count": info.get("view_count") or 0,
                     "like_count": info.get("like_count") or 0,
                     "comment_count": info.get("comment_count") or 0,
@@ -1874,7 +1857,7 @@ def _firecrawl_mcp_call(tool_name: str, arguments: dict[str, Any], timeout: int 
                 if isinstance(item, dict) and item.get("type") == "text" and item.get("text"):
                     texts.append(str(item["text"]))
             return {"ok": True, "tool": tool_name, "text": "\n".join(texts)[:30000], "structured": result.get("structuredContent") or {}}
-        except Exception as exc:  # try next pool key
+        except Exception as exc:
             last_exc = exc
             continue
     raise RuntimeError(f"تعذر الاتصال بـ Firecrawl MCP: {last_exc}")
@@ -2061,14 +2044,9 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     if len(code) > 100_000 or len(test_code) > 60_000:
         return {"ok": False, "error": "حجم الكود أكبر من الحد المسموح للمعمل."}
 
-    # Record 39: each run lives in its own sealed profile home
-    # (work/experiments/media/web) instead of one shared runs folder.
     from zimil.ops.sandbox_profiles import consume_credential, ensure_profile
 
     _profile = str(args.get("profile") or "work")
-    # Record 51: if the calling agent identified himself (agent_id arg),
-    # he is visibly INSIDE the sandbox for the whole run in the live 3D
-    # company — the owner watches him work there, then move back.
     try:
         from zimil.ops import company as _cmp51
 
@@ -2083,8 +2061,6 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     run_dir = runs_root / f"run_{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    # Record 38 hardening: sandbox code never inherits provider keys or
-    # tokens — it runs in its own temp dir with a scrubbed environment.
     import os as _os
 
     _sandbox_env = {
@@ -2093,9 +2069,6 @@ def _tool_sandbox_verify(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
         if not any(s in k.upper() for s in ("API_KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "_KEY", "CREDENTIAL"))
     }
     _sandbox_env["PYTHONDONTWRITEBYTECODE"] = "1"
-    # Record 39 ephemeral credential: if the owner supplied a secret for this
-    # profile/request, it is injected into THIS run only and wiped from the
-    # store the moment it is consumed — never echoed in results or logs.
     _cred_used = ""
     try:
         _spent = consume_credential(
@@ -2259,7 +2232,6 @@ def _tool_sandbox_credential_request(args: dict[str, Any], ctx: ToolContext) -> 
     if not purpose:
         return {"ok": False, "error": "اكتب الغرض من السر (مثلاً: تسجيل دخول لوحة الراوتر) من غير السر نفسه."}
     req = request_credential(purpose, str(args.get("profile") or "work"))
-    # Ping the owner immediately (top-drop notification channel).
     try:
         if getattr(ctx, "notify_fn", None):
             ctx.notify_fn(
@@ -2341,7 +2313,6 @@ def _tool_github_branch_write(args: dict[str, Any], ctx: ToolContext) -> dict[st
         if branch == default_branch:
             return {"ok": False, "error": f"ممنوع الكتابة مباشرة على الفرع الافتراضي ({default_branch})."}
 
-        # Ensure target branch exists (branch off default branch if missing)
         try:
             _api("GET", f"/repos/{repo_slug}/git/ref/heads/{urllib.parse.quote(branch, safe='/')}")
         except Exception:
@@ -2351,7 +2322,6 @@ def _tool_github_branch_write(args: dict[str, Any], ctx: ToolContext) -> dict[st
                 raise RuntimeError("تعذر قراءة SHA للفرع الافتراضي.")
             _api("POST", f"/repos/{repo_slug}/git/refs", {"ref": f"refs/heads/{branch}", "sha": base_sha})
 
-        # Check existing file sha if updating
         existing_sha = ""
         enc_path = _encode_repo_path(rel_path)
         try:
@@ -2473,8 +2443,6 @@ def _tool_hunter_draft(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]
 
 
 def _hunter_slim(cand: dict[str, Any]) -> dict[str, Any]:
-    # Record 34: include the honest potential assessment + one-tap contact
-    # links so the owner can judge "عميل محتمل ولا لأ" and reach out fast.
     assessment = cand.get("assessment")
     links = cand.get("contact_links")
     if not isinstance(assessment, dict) or not isinstance(links, dict):
@@ -2712,7 +2680,7 @@ def _tool_create_office_document(args: dict[str, Any], _ctx: ToolContext) -> dic
                 for c_idx, cell in enumerate(cells, start=1):
                     ws.cell(row=r_idx, column=c_idx, value=cell.strip())
             wb.save(str(target))
-        else:  # pptx
+        else:
             try:
                 from pptx import Presentation  # type: ignore
             except ImportError:
@@ -2837,8 +2805,6 @@ def _tool_firecrawl_scrape(args: dict[str, Any], _ctx: ToolContext) -> dict[str,
     url = str(args.get("url") or "").strip()
     if not url.lower().startswith(("http://", "https://")):
         return {"ok": False, "error": "اكتب رابط صفحة ويب يبدأ بـ http/https."}
-    # Record 38: key harmony — try the whole FIRECRAWL_API_KEY pool
-    # (base, _2, _3…) in order before giving up to the free fallback.
     try:
         from zimil.providers.router_providers import _env_keys
 
@@ -2906,7 +2872,6 @@ def _tool_generate_image(args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
     prompt_img = str(args.get("prompt") or "").strip()
     if not prompt_img:
         return {"ok": False, "error": "اكتب وصف الصورة المطلوبة بالإنجليزية أو العربية."}
-    # Record 36: daily cap protects the provider token/credit pool.
     _img_cap = _media_daily_cap("ZIMIL_IMAGE_DAILY_CAP", 40)
     if _img_cap and _media_today_count(config.get_generated_dir(), r"zimil-img-(\d{13})") >= _img_cap:
         return {"ok": False, "error": f"وصلنا حد توليد الصور اليوم ({_img_cap} صورة) حمايةً للتوكن — جرّب بكرة، أو زوّد الحد من ZIMIL_IMAGE_DAILY_CAP."}
@@ -2935,15 +2900,11 @@ def _tool_generate_video(args: dict[str, Any], _ctx: ToolContext) -> dict[str, A
     prompt_v = str(args.get("prompt") or "").strip()
     if not prompt_v:
         return {"ok": False, "error": "اكتب وصف الفيديو المطلوب."}
-    # Record 36: video is far pricier than text — strict daily cap (default 3)
-    # so a busy day can never drain the token pool.
     _vid_cap = _media_daily_cap("ZIMIL_VIDEO_DAILY_CAP", 3)
     if _vid_cap and _media_today_count(config.get_generated_videos_dir(), r"zimil_(\d{10})_") >= _vid_cap:
         return {"ok": False, "error": f"وصلنا حد توليد الفيديو اليوم ({_vid_cap} فيديو) حمايةً للتوكن — جرّب بكرة، أو زوّد الحد من ZIMIL_VIDEO_DAILY_CAP."}
     dur = int(args.get("duration_sec") or 5)
     _vres = generate_video_storyboard(prompt_v, out_dir=config.get_generated_videos_dir(), duration_sec=dur)
-    # Record 38: record the generation recipe so the same creation can be
-    # replayed/refined later from ZiMiL's own log.
     try:
         if isinstance(_vres, dict) and _vres.get("ok", True):
             _vres = {**_vres, "recipe": _record_media_recipe("video", prompt_v, str(_vres.get("model") or "storyboard"), {"duration_sec": dur})}

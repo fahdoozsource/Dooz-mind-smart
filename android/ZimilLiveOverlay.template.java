@@ -41,6 +41,10 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.webkit.CookieManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.graphics.Bitmap;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -88,6 +92,22 @@ public class ZimilLiveOverlay extends Service {
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private volatile boolean listening;
+    // Record 60 (Claude live spec): orb state machine, mic RMS level,
+    // the in-bar mini orb, the collapse backdrop and cached state
+    // backgrounds (violet idle / magenta listening / amber speaking).
+    static final int MODE_IDLE = 0;
+    static final int MODE_LISTENING = 1;
+    static final int MODE_THINKING = 2;
+    static final int MODE_SPEAKING = 3;
+    private volatile int orbMode = MODE_IDLE;
+    private volatile float rmsLevel;
+    private View miniOrb;
+    private View backdropView;
+    private GradientDrawable orbIdleBg;
+    private GradientDrawable orbListenBg;
+    private GradientDrawable orbSpeakBg;
+    private ToneGenerator toneGen;
+    public static volatile boolean running;
     private boolean speakerOn = true;
     private boolean transcriptOn = true;
     private boolean destroyed;
@@ -131,6 +151,25 @@ public class ZimilLiveOverlay extends Service {
         }
     }
 
+    // Record 60 (Claude live spec bridge): the single entry point the
+    // app uses (JS `ZimilNative.startLive()`, the bubble, the panel).
+    // Live owns the microphone, so the secret-word wake service stops
+    // first — two recognizers must never fight over the mic.
+    public static void startLive(Context ctx) {
+        if (ctx == null) {
+            return;
+        }
+        try {
+            ctx.stopService(new Intent(ctx, ZimilWakeService.class));
+        } catch (Exception ignored) {
+        }
+        startFromApp(ctx);
+    }
+
+    public static void stopLive(Context ctx) {
+        stopFromApp(ctx);
+    }
+
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
                 getResources().getDisplayMetrics());
@@ -148,6 +187,7 @@ public class ZimilLiveOverlay extends Service {
 
     @Override
     public void onCreate() {
+        running = true;
         super.onCreate();
         createChannel();
         startForegroundWithNotif();
@@ -208,12 +248,15 @@ public class ZimilLiveOverlay extends Service {
         }
 
         // --- orb (the collapsed ball) ---
+        orbIdleBg = circle(0xFF7C3AED, 0xFFA855F7);
+        orbListenBg = circle(0xFFC026D3, 0xFFF0ABFC);
+        orbSpeakBg = circle(0xFFD97706, 0xFFFBBF24);
         TextView orb = new TextView(this);
-        orb.setBackground(circle(0xFF0284C7, 0xFF7DD3FC));
+        orb.setBackground(orbIdleBg);
         orb.setTextColor(Color.WHITE);
         orb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         orb.setGravity(Gravity.CENTER);
-        orb.setText("لايف");
+        orb.setText("زميل");
         orbView = orb;
         orbParams = new WindowManager.LayoutParams(dp(64), dp(64), overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
@@ -225,6 +268,28 @@ public class ZimilLiveOverlay extends Service {
         orb.setOnClickListener(v -> togglePanel());
         try {
             wm.addView(orb, orbParams);
+        } catch (Exception ignored) {
+        }
+        // Record 60 (Claude live spec): full-screen transparent
+        // backdrop BELOW the panel (added first, so the panel stays
+        // on top) — tap outside collapses the conversation to the
+        // ball while it keeps running underneath.
+        backdropView = new View(this);
+        backdropView.setBackgroundColor(Color.TRANSLUCENT);
+        WindowManager.LayoutParams bdLp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT, overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT);
+        backdropView.setVisibility(View.GONE);
+        backdropView.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                togglePanel();
+            }
+            return true;
+        });
+        try {
+            wm.addView(backdropView, bdLp);
         } catch (Exception ignored) {
         }
         buildPanel();
@@ -280,8 +345,8 @@ public class ZimilLiveOverlay extends Service {
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(999));
-        g.setColor(0xFF1F2937);
-        g.setStroke(dp(1), 0xFF38BDF8);
+        g.setColor(0xFF211736);
+        g.setStroke(dp(1), 0xFFA855F7);
         b.setBackground(g);
         b.setMinHeight(dp(46));
         b.setOnClickListener(cb);
@@ -291,16 +356,34 @@ public class ZimilLiveOverlay extends Service {
     private void buildPanel() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable pg = new GradientDrawable();
+        // Record 60 (Claude live identity): dark glass — deep violet
+        // gradient fill with a violet edge. No brand blue anywhere.
+        GradientDrawable pg = new GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{0xE6110B22, 0xE61E1040});
         pg.setCornerRadius(dp(20));
-        pg.setColor(0xF1082436);
-        pg.setStroke(dp(1), 0xFF38BDF8);
+        pg.setStroke(dp(1), 0xFFA855F7);
         panel.setBackground(pg);
         int pad = dp(12);
         panel.setPadding(pad, pad, pad, pad);
 
+        // Record 60 (Claude live spec): speaker + transcript toggles
+        // pinned at the top-start of the conversation card.
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.START);
+        topRow.addView(pill("🔊 المكبر", v -> {
+            speakerOn = !speakerOn;
+            toast(speakerOn ? "المكبر: شغال" : "المكبر: صامت");
+        }));
+        topRow.addView(pill("📝 النص", v -> {
+            transcriptOn = !transcriptOn;
+            transcriptView.setVisibility(transcriptOn ? View.VISIBLE : View.GONE);
+        }));
+        panel.addView(topRow);
+
         statusView = new TextView(this);
-        statusView.setTextColor(0xFFBAE6FD);
+        statusView.setTextColor(0xFFDDD6FE);
         statusView.setText("زميل لايف جاهز — اتكلم…");
         panel.addView(statusView);
 
@@ -320,14 +403,24 @@ public class ZimilLiveOverlay extends Service {
                 startListening();
             }
         }));
-        row.addView(pill("مكبر", v -> {
-            speakerOn = !speakerOn;
-            toast(speakerOn ? "المكبر: شغال" : "المكبر: صامت");
-        }));
-        row.addView(pill("نص", v -> {
-            transcriptOn = !transcriptOn;
-            transcriptView.setVisibility(transcriptOn ? View.VISIBLE : View.GONE);
-        }));
+        // Record 60 (Claude live spec): the animated orb lives in the
+        // bottom bar between mic and screen-share; tap toggles mic,
+        // and it pulses with the same state motion as the ball.
+        miniOrb = new View(this);
+        miniOrb.setBackground(circle(0xFF7C3AED, 0xFFE879F9));
+        LinearLayout.LayoutParams moLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        moLp.gravity = Gravity.CENTER_VERTICAL;
+        moLp.leftMargin = dp(8);
+        moLp.rightMargin = dp(8);
+        miniOrb.setLayoutParams(moLp);
+        miniOrb.setOnClickListener(v -> {
+            if (listening) {
+                stopListening();
+            } else {
+                startListening();
+            }
+        });
+        row.addView(miniOrb);
         row.addView(pill("شاشة", v -> launchShare("screen")));
         row.addView(pill("＋", v -> launchShare("attach")));
         panel.addView(row);
@@ -350,7 +443,56 @@ public class ZimilLiveOverlay extends Service {
         if (panelView == null) {
             return;
         }
-        panelView.setVisibility(panelView.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+        boolean show = panelView.getVisibility() != View.VISIBLE;
+        panelView.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (backdropView != null) {
+            backdropView.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    // Record 60 (Claude live spec): orb states drive colors + motion.
+    // IDLE still; LISTENING breathes with the live mic RMS; THINKING
+    // slow pulse; SPEAKING fast strong bounce — deliberately
+    // different from listening (owner rule, Record 60).
+    private void setOrbMode(final int mode) {
+        orbMode = mode;
+        main.post(() -> {
+            try {
+                if (orbView != null) {
+                    if (mode == MODE_LISTENING && orbListenBg != null) {
+                        orbView.setBackground(orbListenBg);
+                    } else if (mode == MODE_SPEAKING && orbSpeakBg != null) {
+                        orbView.setBackground(orbSpeakBg);
+                    } else if (orbIdleBg != null) {
+                        orbView.setBackground(orbIdleBg);
+                    }
+                    if (mode == MODE_IDLE) {
+                        orbView.setScaleX(1f);
+                        orbView.setScaleY(1f);
+                    }
+                }
+                if (miniOrb != null && mode == MODE_IDLE) {
+                    miniOrb.setScaleX(1f);
+                    miniOrb.setScaleY(1f);
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    // Record 61 (owner): short audible cues — the owner tells by ear
+    // (without looking at the screen) when ZiMiL starts hearing him
+    // and when he finished speaking. Short and quiet on purpose.
+    private void beep(final int tone) {
+        main.post(() -> {
+            try {
+                if (toneGen == null) {
+                    toneGen = new ToneGenerator(AudioManager.STREAM_MUSIC, 35);
+                }
+                toneGen.startTone(tone, 120);
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     private void toast(String msg) {
@@ -392,6 +534,25 @@ public class ZimilLiveOverlay extends Service {
             tts = new TextToSpeech(this, status -> {
                 if (status == TextToSpeech.SUCCESS && tts != null) {
                     tts.setLanguage(new Locale("ar", "EG"));
+                    // Record 60: the distinct speaking animation runs
+                    // only while ZiMiL's voice is actually playing.
+                    tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override public void onStart(String id) {
+                            setOrbMode(MODE_SPEAKING);
+                            pulse(true);
+                        }
+                        @Override public void onDone(String id) {
+                            beep(ToneGenerator.TONE_PROP_ACK);
+                            if (orbMode == MODE_SPEAKING) {
+                                setOrbMode(MODE_LISTENING);
+                            }
+                        }
+                        @Override public void onError(String id) {
+                            if (orbMode == MODE_SPEAKING) {
+                                setOrbMode(MODE_THINKING);
+                            }
+                        }
+                    });
                 }
             });
         } catch (Exception ignored) {
@@ -419,13 +580,21 @@ public class ZimilLiveOverlay extends Service {
                 if (recognizer == null) {
                     recognizer = SpeechRecognizer.createSpeechRecognizer(this);
                     recognizer.setRecognitionListener(new RecognitionListener() {
-                        @Override public void onReadyForSpeech(Bundle p) { setStatus("بسمعك…"); pulse(true); }
+                        @Override public void onReadyForSpeech(Bundle p) { setStatus("بسمعك…"); setOrbMode(MODE_LISTENING); pulse(true); beep(ToneGenerator.TONE_PROP_BEEP); }
                         @Override public void onBeginningOfSpeech() { }
-                        @Override public void onRmsChanged(float r) { }
+                        @Override public void onRmsChanged(float r) {
+                            // Record 60 (Claude spec): the orb follows
+                            // the real mic level while listening.
+                            float v = r / 10.0f;
+                            if (v < 0f) { v = 0f; }
+                            if (v > 1f) { v = 1f; }
+                            if (v > rmsLevel) { rmsLevel = v; }
+                        }
                         @Override public void onBufferReceived(byte[] b) { }
                         @Override public void onEndOfSpeech() { pulse(false); }
                         @Override public void onError(int e) {
                             pulse(false);
+                            setOrbMode(MODE_IDLE);
                             listening = false;
                             main.postDelayed(ZimilLiveOverlay.this::startListening, 2000);
                         }
@@ -462,6 +631,7 @@ public class ZimilLiveOverlay extends Service {
     private void stopListening() {
         listening = false;
         pulse(false);
+        setOrbMode(MODE_IDLE);
         main.post(() -> {
             try {
                 if (recognizer != null) {
@@ -481,6 +651,10 @@ public class ZimilLiveOverlay extends Service {
                     orbView.setScaleX(1f);
                     orbView.setScaleY(1f);
                 }
+                if (miniOrb != null) {
+                    miniOrb.setScaleX(1f);
+                    miniOrb.setScaleY(1f);
+                }
             });
             return;
         }
@@ -488,45 +662,165 @@ public class ZimilLiveOverlay extends Service {
     }
 
     private void pulseStep(int gen) {
-        if (destroyed || gen != pulseGen || !listening) {
+        if (destroyed || gen != pulseGen || (!listening && orbMode == MODE_IDLE)) {
             return;
         }
+        float s;
+        int delay;
+        if (orbMode == MODE_SPEAKING) {
+            boolean hi = (System.currentTimeMillis() / 140L) % 2L == 0L;
+            s = hi ? 1.20f : 1.02f;
+            delay = 140;
+        } else if (orbMode == MODE_THINKING) {
+            boolean hi = (System.currentTimeMillis() / 320L) % 2L == 0L;
+            s = hi ? 1.10f : 1.0f;
+            delay = 320;
+        } else {
+            rmsLevel *= 0.92f;
+            s = 1.05f + rmsLevel * 0.20f;
+            delay = 120;
+        }
         if (orbView != null) {
-            float s = orbView.getScaleX() > 1.05f ? 1.0f : 1.12f;
             orbView.setScaleX(s);
             orbView.setScaleY(s);
         }
-        main.postDelayed(() -> pulseStep(gen), 160);
+        if (miniOrb != null) {
+            miniOrb.setScaleX(s);
+            miniOrb.setScaleY(s);
+        }
+        main.postDelayed(() -> pulseStep(gen), delay);
     }
 
+    // Record 62 (owner): TRUE live streaming. The overlay asks the
+    // command endpoint for SSE (stream:true): unified intents still
+    // run server-side first (same semantics + voice gate), and plain
+    // conversation streams token-by-token — each complete sentence
+    // is spoken AS IT LANDS (analysis while speaking), instead of
+    // waiting for the whole reply. Before this, plain speech hit a
+    // commands-only endpoint and often got no reply at all.
     private void sendToZimil(final String text) {
         setStatus("بفكّر…");
+        setOrbMode(MODE_THINKING);
+        pulse(true);
         new Thread(() -> {
-            JSONObject payload = new JSONObject();
+            StringBuilder accum = new StringBuilder();
+            StringBuilder unspoken = new StringBuilder();
+            String finalReply = null;
+            boolean firstSeg = true;
+            HttpURLConnection conn = null;
             try {
+                JSONObject payload = new JSONObject();
                 payload.put("command", text);
                 payload.put("channel", "live");
                 // Native STT cannot verify a voiceprint: the server-side
                 // Record-53 gate keeps self-modifying commands refused.
                 payload.put("voice_command", true);
-            } catch (Exception ignored) {
-            }
-            JSONObject resp = postJson(BASE + "/api/command", payload);
-            String reply = "";
-            try {
-                if (resp != null) {
-                    reply = resp.optString("reply", "");
+                payload.put("stream", true);
+                conn = (HttpURLConnection) new URL(BASE + "/api/command").openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(120000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setRequestProperty("Accept", "text/event-stream");
+                try {
+                    String cookies = CookieManager.getInstance().getCookie(BASE);
+                    if (cookies != null && !cookies.isEmpty()) {
+                        conn.setRequestProperty("Cookie", cookies);
+                    }
+                } catch (Exception ignored) {
                 }
+                OutputStream os = conn.getOutputStream();
+                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                os.close();
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    throw new Exception("http " + code);
+                }
+                BufferedReader br = new BufferedReader(
+                        new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+                String ev = "";
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.startsWith("event:")) {
+                        ev = line.substring(6).trim();
+                        continue;
+                    }
+                    if (!line.startsWith("data:")) {
+                        continue;
+                    }
+                    String data = line.substring(5).trim();
+                    if (data.isEmpty()) {
+                        continue;
+                    }
+                    JSONObject obj = new JSONObject(data);
+                    if ("delta".equals(ev)) {
+                        String piece = obj.optString("text", "");
+                        if (!piece.isEmpty()) {
+                            accum.append(piece);
+                            unspoken.append(piece);
+                            int cut = lastSentenceEnd(unspoken);
+                            if (cut <= 0 && unspoken.length() > 160) {
+                                cut = unspoken.length();
+                            }
+                            if (cut > 0) {
+                                speakSegment(unspoken.substring(0, cut).trim(), firstSeg);
+                                firstSeg = false;
+                                unspoken.delete(0, cut);
+                            }
+                        }
+                    } else if ("done".equals(ev)) {
+                        finalReply = obj.optString("reply", "");
+                    } else if ("error".equals(ev)) {
+                        finalReply = "";
+                        break;
+                    }
+                    ev = "";
+                }
+                br.close();
             } catch (Exception ignored) {
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
             }
-            if (reply.isEmpty()) {
-                reply = "ما وصلنيش رد من السيرفر المحلي — اتأكد إن ZiMiL شغال على الجهاز.";
+            if (finalReply == null || finalReply.isEmpty()) {
+                finalReply = accum.toString();
             }
-            appendTranscript("زميل: " + reply);
-            speak(reply);
+            if (finalReply.isEmpty()) {
+                finalReply = "ما وصلنيش رد من السيرفر المحلي — اتأكد إن ZiMiL شغال على الجهاز.";
+            }
+            String tail = unspoken.toString().trim();
+            if (!tail.isEmpty()) {
+                speakSegment(tail, firstSeg);
+            }
+            appendTranscript("زميل: " + finalReply);
             setStatus("بسمعك…");
             main.postDelayed(ZimilLiveOverlay.this::startListening, 600);
         }).start();
+    }
+
+    private void speakSegment(final String text, final boolean flush) {
+        if (!speakerOn || tts == null || text == null || text.isEmpty()) {
+            return;
+        }
+        main.post(() -> {
+            try {
+                tts.speak(text, flush ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD,
+                        null, "zimil-live-seg");
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private int lastSentenceEnd(StringBuilder b) {
+        for (int i = b.length() - 1; i >= 0; i--) {
+            char c = b.charAt(i);
+            if (c == '.' || c == '!' || c == '؟' || c == '?' || c == '\n' || c == '…') {
+                return i + 1;
+            }
+        }
+        return 0;
     }
 
     private JSONObject postJson(String urlStr, JSONObject payload) {
@@ -538,6 +832,13 @@ public class ZimilLiveOverlay extends Service {
             conn.setReadTimeout(8000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
+            try {
+                String cookies = CookieManager.getInstance().getCookie(BASE);
+                if (cookies != null && !cookies.isEmpty()) {
+                    conn.setRequestProperty("Cookie", cookies);
+                }
+            } catch (Exception ignored) {
+            }
             OutputStream os = conn.getOutputStream();
             os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             os.close();
@@ -665,6 +966,14 @@ public class ZimilLiveOverlay extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
+        try {
+            if (toneGen != null) {
+                toneGen.release();
+                toneGen = null;
+            }
+        } catch (Exception ignored) {
+        }
         destroyed = true;
         stopScreenShare();
         pulseGen++;

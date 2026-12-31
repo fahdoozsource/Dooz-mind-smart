@@ -22,18 +22,17 @@ def _read(rel: str) -> str:
 
 class TestVersionAndApk40(unittest.TestCase):
     def test_version_current_everywhere(self):
-        self.assertEqual(config.APP_VERSION, "2.8.4")
-        self.assertIn('"version": "2.8.4"', _read("android/package.json"))
-        self.assertIn("zimil-v2.8.4", _read("ui/sw.js"))
-        self.assertIn("?v=2.8.4", _read("ui/index.html"))
+        self.assertEqual(config.APP_VERSION, "2.8.9")
+        self.assertIn('"version": "2.8.9"', _read("android/package.json"))
+        self.assertIn("zimil-v2.8.9", _read("ui/sw.js"))
+        self.assertIn("?v=2.8.9", _read("ui/index.html"))
 
     def test_workflow_publishes_versioned_apk_name(self):
         yml = _read(".github/workflows/build-apk.yml")
         self.assertIn("id: apkver", yml)
         self.assertIn('ZiMiL-v${VER}.apk', yml)
-        self.assertIn("zimil/core/config.py", yml)  # version read from source of truth
+        self.assertIn("zimil/core/config.py", yml)
         self.assertIn("steps.apkver.outputs.apk_name", yml)
-        # stable fallback name kept so latest/download never breaks
         self.assertIn("android/ZiMiL.apk", yml)
 
     def test_app_version_endpoint_prefers_versioned_url_with_fallback(self):
@@ -47,7 +46,7 @@ class TestHealthPingRootFix40(unittest.TestCase):
     def test_lightweight_ping_route_and_allowlist(self):
         src = _read("web_app.py")
         self.assertIn('path == "/health/ping"', src)
-        self.assertIn('"/health/ping"', src)  # auth allowlist next to /health/mind
+        self.assertIn('"/health/ping"', src)
 
     def test_ui_ping_drives_banner_with_four_failure_threshold(self):
         js = _read("ui/app.js")
@@ -69,9 +68,7 @@ class TestFastUpdate40(unittest.TestCase):
         self.assertIn("GIT_HTTP_LOW_SPEED_LIMIT=1500", sh)
         self.assertIn("GIT_HTTP_LOW_SPEED_TIME=6", sh)
         self.assertIn("timeout 30 git pull", sh)
-        # Drive backup no longer blocks the update return path
         self.assertIn("nohup python3 scripts/drive_backup.py --quiet", sh)
-        # quick check compiles the real packages, not every root shim
         self.assertIn("python3 -m compileall -q web_app.py zimil tools", sh)
 
 
@@ -79,7 +76,6 @@ class TestOrbAvatarAndPicker40(unittest.TestCase):
     def test_big_stage_no_longer_built_on_load(self):
         js = _read("ui/zimil-avatar.js")
         self.assertIn("__zimilWantClassicStage", js)
-        # classic builder retained dormant (old CSS/tests stay valid)
         self.assertIn("zhc-char", js)
 
     def test_orb_steps_name_and_brand_key(self):
@@ -88,7 +84,7 @@ class TestOrbAvatarAndPicker40(unittest.TestCase):
         for label in ("① فهم", "② فكّر", "③ بحث وتحليل", "④ راجع", "⑤ نفّذ", "✓ تمّت كل حاجة"):
             self.assertIn(label, js)
         self.assertIn("nv-name-bar", js)
-        self.assertIn("zimil_brand_alias", js)  # same key applyBrand uses
+        self.assertIn("zimil_brand_alias", js)
         self.assertIn("ball-big", js)
 
     def test_orb_css_and_sky_light(self):
@@ -116,9 +112,6 @@ class TestDigestVoiceAndLive40(unittest.TestCase):
         self.assertIn("x.kind === 'digest-voice'", v2)
 
     def test_digest_voice_actually_creates_bell_notification(self):
-        # Regression guard (ruff F821 catch): the module-level helper must
-        # resolve app_state from globals and really create the bell item —
-        # a silent NameError here would mean the browser never speaks it.
         import web_app
 
         created = {}
@@ -160,17 +153,14 @@ class TestPartnerAgents40(unittest.TestCase):
     def test_every_office_has_a_partner(self):
         from zimil.brain.agents import AGENT_PARTNERS, AGENT_ROSTER, PARTNER_ROSTER
 
-        self.assertEqual(len(AGENT_ROSTER), 25)  # 53  # 49: +krombo/designauditor  # 48: +maestro
-        self.assertEqual(len(PARTNER_ROSTER), 25)  # 53  # 49: +krombo2/designauditor2  # 48: +maestro2
+        self.assertEqual(len(AGENT_ROSTER), 25)
+        self.assertEqual(len(PARTNER_ROSTER), 25)
         for agent in AGENT_ROSTER:
             self.assertIn(agent["id"], AGENT_PARTNERS, agent["id"])
             partner_id = AGENT_PARTNERS[agent["id"]]
             self.assertTrue(any(p["id"] == partner_id for p in PARTNER_ROSTER))
 
     def test_partners_are_on_call_assistants_record41(self):
-        # Record 42 (owner refinement): the assistant works in EVERY task
-        # as assistant under the primary's direction — the pair is always
-        # [primary, assistant] (need_helper/parallel remain accepted hints).
         from zimil.brain.agents import pick_partner
 
         self.assertEqual([w["id"] for w in pick_partner("engineer")], ["engineer", "engineer2"])
@@ -192,21 +182,17 @@ class TestPartnerAgents40(unittest.TestCase):
 
         agent = get_agent("gamedesigner")
         self.assertEqual(agent["name"], "جيمينج جرافيتي")
-        self.assertEqual(agent["id"], "gamedesigner")  # keys/dispatch unchanged
+        self.assertEqual(agent["id"], "gamedesigner")
         self.assertEqual(get_agent("gamedesigner2")["name"], "مساعد جيمينج جرافيتي")
 
     def test_partner_model_inheritance_and_override(self):
         base = config.agent_model_preference("engineer")
         self.assertTrue(base)
-        # partner inherits the base office's model when it has no own entry
         self.assertEqual(config.agent_model_preference("engineer2"), base)
-        # env override wins for the named office (owner example)
         with mock.patch.dict(os.environ, {"ZIMIL_AGENT_MODELS": '{"engineer":"deepseek-chat"}'}):
             self.assertEqual(config.agent_model_preference("engineer"), "deepseek-chat")
-        # an explicit partner entry wins over inheritance
         with mock.patch.dict(os.environ, {"ZIMIL_AGENT_MODELS": '{"engineer2":"some/partner-model"}'}):
             self.assertEqual(config.agent_model_preference("engineer2"), "some/partner-model")
-        # JSON package stays valid + in sync
         pkg = json.loads(_read("android/package.json"))
         self.assertEqual(pkg["version"], config.APP_VERSION)
 

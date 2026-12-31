@@ -182,7 +182,6 @@ def handle_hub_get(handler: Any, app_state: Any, path: str, query: dict[str, lis
         handler._safe_write(raw)
         return True
 
-    # ── v2.4.1 Toolkit & Logic Brain GET ─────────────────────────────────────
     if path == "/api/brief":
         if not is_owner:
             handler._send_json({"ok": False, "error": "الملخص اليومي خاص بجهازك فقط."}, 403)
@@ -455,7 +454,6 @@ def handle_hub_post(handler: Any, app_state: Any, path: str, body: dict[str, Any
         handler._send_json({"ok": True, **dash})
         return True
 
-    # ── v2.4.1 Toolkit & Logic Brain POST ────────────────────────────────────
     if path == "/api/ocr":
         if not is_owner:
             handler._send_json({"ok": False, "error": "قارئ الصور متاح للمالك فقط."}, 403)

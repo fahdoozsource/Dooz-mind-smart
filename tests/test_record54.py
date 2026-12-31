@@ -77,7 +77,6 @@ class TestSecretIntake54(unittest.TestCase):
             self.assertIsNotNone(r)
             self.assertEqual(r["command"], "secret_intake")
             self.assertNotIn("gsk_1234567890xyz", r["reply"])
-            # voice channel: refused before anything is written
             r2 = handle_unified_command("خد المفتاح ده بتاع groq: gsk_1234567890xyz",
                                         db_path=db, channel="live",
                                         user_id="owner", is_owner=True, voice_verified=True)

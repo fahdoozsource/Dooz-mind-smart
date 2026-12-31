@@ -19,7 +19,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-# Practical starter logic rules across diverse domains
 _SEED_RULES: list[tuple[str, str, str, str, str]] = [
     ("عطل شحن وموت جهاز", "mobile_repair", "موبايل,فاصل,شاحن",
      "الخلل المرجح في دايرة الشحن أو البطارية أو سوكيت الشحن قبل افتراض تلف المعالج.",
@@ -57,7 +56,6 @@ _SEED_FACTS: list[tuple[str, str]] = [
     ("prediction", "الاحتمالات العلمية الحقيقية لا تصل إلى 200% — الدقة الصادقة تُحسب من التكرار الفعلي وتُسقف تحت 100%."),
 ]
 
-# Domain-agnostic cause -> effect concept edges: (domain, cause, effect, note)
 _SEED_EDGES: list[tuple[str, str, str, str]] = [
     ("mobile_repair", "شاحن بايظ", "شحن بطيء", "جهد أو أمبير غير مستقر يضعف سرعة الشحن"),
     ("mobile_repair", "شحن بطيء", "بطارية بتفصل", "دورات شحن ناقصة تجهد البطارية"),
@@ -171,7 +169,6 @@ def _ensure_tables(db_path: Path) -> None:
                     )
 
 
-# ── Contradiction Checker & Ranked Options ───────────────────────────────────
 
 def check_rule_contradictions(
     db_path: Path,
@@ -308,7 +305,6 @@ def add_logic_fact(db_path: Path, owner_id: str, fact_text: str, domain: str = "
     return {"id": fid, "domain": dom, "fact": ft, "created_at": now}
 
 
-# ── Domain-Agnostic Cause-Effect Concept Graph ───────────────────────────────
 
 def add_concept_edge(
     db_path: Path,
@@ -367,7 +363,6 @@ def trace_concept_chain(query: str, edges: list[dict[str, Any]], max_depth: int 
     seen_back: set[str] = set()
     seen_fwd: set[str] = set()
 
-    # Walk backward: effect -> cause
     frontier = list(matched_nodes[:6])
     for depth in range(1, max_depth + 1):
         nxt: list[str] = []
@@ -382,7 +377,6 @@ def trace_concept_chain(query: str, edges: list[dict[str, Any]], max_depth: int 
             break
         frontier = nxt
 
-    # Walk forward: cause -> effect
     frontier = list(matched_nodes[:6])
     for depth in range(1, max_depth + 1):
         nxt = []
@@ -400,7 +394,6 @@ def trace_concept_chain(query: str, edges: list[dict[str, Any]], max_depth: int 
     return {"matched_nodes": matched_nodes[:6], "root_causes": root_causes[:8], "downstream_impacts": impacts[:8]}
 
 
-# ── Evidence-Gated Pattern Predictor (ZERO fake "200%"!) ─────────────────────
 
 def record_user_pattern(db_path: Path, owner_id: str, pattern_key: str, outcome_label: str, matched: bool = True) -> dict[str, Any]:
     """Record a real user action/feedback event so predictions rest strictly on measured history."""
@@ -427,7 +420,6 @@ def record_user_pattern(db_path: Path, owner_id: str, pattern_key: str, outcome_
             ).fetchone()
     hits, misses = int(row[0]), int(row[1])
     total = hits + misses
-    # Laplace-smoothed realistic probability capped strictly at 99% (never fake 100%/200%!)
     prob = min(99, int(round(((hits + 1) / (total + 2)) * 100)))
     return {"pattern_key": pk, "outcome_label": ol, "hits": hits, "misses": misses, "total": total, "probability_pct": prob}
 
@@ -456,7 +448,6 @@ def predict_next_action(db_path: Path, owner_id: str, pattern_key: str = "") -> 
         consistency = int(hits) / total
         if consistency < 0.85:
             continue
-        # Honest Laplace-smoothed confidence capped at 99%
         prob = min(99, int(round(((int(hits) + 1) / (total + 2)) * 100)))
         strong.append({
             "pattern_key": rpk,

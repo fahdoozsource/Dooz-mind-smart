@@ -36,13 +36,13 @@ class TestRefinedSeeds(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_split_triple_and_privacy(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed  # 39: +privacy/audience/7x seed  # 38: +5 strict seeds (five-rounds/digits/free-chat/branch-drive/app-link)  # 33: +ask-owner-first seed
+        self.assertEqual(self.rules.ensure_defaults(), 63)
         self.assertEqual(self.rules.ensure_defaults(), 0)
         by_title = {str(r.get("title") or ""): r for r in self.rules.list_rules()}
         a1 = by_title["قاعدة صارمة: مراجعة ثلاثية عند تعديل زميل لنفسه (للمالك فقط)"]
         a2 = by_title["قاعدة صارمة: مراجعة ثلاثية لأي مهمة مطلوبة قبل وبعد تنفيذها"]
-        self.assertEqual(a1["audience"], "owner")  # self-edit: owner-only strict
-        self.assertEqual(a2["audience"], "all")  # any requested task: everyone
+        self.assertEqual(a1["audience"], "owner")
+        self.assertEqual(a2["audience"], "all")
         self.assertIn("قاعدة صارمة: تقارير الشغل للمالك فقط — ممنوع النشر العام", by_title)
         users = self.rules.active_prompt_block(audience="all")
         self.assertIn("أي مهمة يطلبها المالك أو أي مستخدم", users)
@@ -53,7 +53,6 @@ class TestRefinedSeeds(unittest.TestCase):
         self.assertIn("تقارير التطوير والتعديلات الداخلية", owner)
 
     def test_seed_upgrade_old_db(self) -> None:
-        # simulate a 32f-era phone DB with the shipped seed bodies
         self.rules.create(
             OLD_TRIPLE_BODY,
             title="قاعدة صارمة: مراجعة ثلاثية قبل وبعد أي تعديل على المشروع",
@@ -74,8 +73,8 @@ class TestRefinedSeeds(unittest.TestCase):
         self.assertNotIn("قاعدة صارمة: مراجعة ثلاثية قبل وبعد أي تعديل على المشروع", titles)
         self.assertIn("قاعدة صارمة: مراجعة ثلاثية عند تعديل زميل لنفسه (للمالك فقط)", titles)
         bodies = " ".join(str(r.get("body") or "") for r in self.rules.list_rules())
-        self.assertIn("سببها وإصلاحها", bodies)  # knows-everything upgraded
-        self.assertIn("نسخة المالك الخاصة — لا تلمسها الترقية", bodies)  # custom kept
+        self.assertIn("سببها وإصلاحها", bodies)
+        self.assertIn("نسخة المالك الخاصة — لا تلمسها الترقية", bodies)
         self.assertEqual(self.rules.ensure_defaults(), 0)
 
 
@@ -128,7 +127,6 @@ class TestMemoryMirrorStore(unittest.TestCase):
         upd = self.mem.update_lesson(lid, fix="حل معدّل", tags="demo,mirror")
         self.assertEqual(upd["fix"], "حل معدّل")
         self.assertIn("mirror", upd.get("tags") or "")
-        # untouched fields stay
         self.assertEqual(upd["title"], "درس مرآة تجريبي فريد")
         self.assertIsNone(self.mem.update_lesson(999999, fix="x"))
         self.assertTrue(self.mem.delete_lesson(lid))
@@ -188,7 +186,7 @@ class TestBuiltinTools32g(unittest.TestCase):
         for expected in ("create_office_document", "lecture_to_questions",
                          "generate_image", "generate_video", "github_branch_write", "sandbox_verify"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router  # 36: +firecrawl_scrape
+        self.assertEqual(len(names), 62)
 
     def test_lecture_to_questions(self) -> None:
         text = (

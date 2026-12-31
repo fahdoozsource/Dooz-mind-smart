@@ -26,7 +26,8 @@ class TestCiGitStatus48(unittest.TestCase):
 
 class TestTelegramWrite48(unittest.TestCase):
     def test_owner_telegram_can_write(self):
-        src = Path("web_app.py").read_text(encoding="utf-8")
+        # Record 61 split: telegram webhook lives in its own module.
+        src = Path("zimil/web/telegram_webhook.py").read_text(encoding="utf-8")
         self.assertIn("allow_write=bool(tg_is_owner)", src)
 
 
@@ -67,7 +68,6 @@ class TestRulesChat48(unittest.TestCase):
         v = huc("احذف القاعدة زيارات الوكلاء", db_path=self.db,
                 is_owner=True, voice_verified=False)
         self.assertIn("مش صوت المالك", v["reply"])
-        # rule survived
         self.assertTrue(self.store.list_rules())
 
 
@@ -152,10 +152,10 @@ class TestRareAndWeekly48(unittest.TestCase):
         self.assertEqual([s["title"] for s in res["saved"]], ["درس قديم موافق عليه"])
         self.assertEqual(mem.verified_ids, [1])
         awaiting_titles = [a["title"] for a in res["awaiting"]]
-        self.assertIn("درس جديد أول مرة", awaiting_titles)  # first time waits
-        self.assertIn("درس متعارض", awaiting_titles)          # conflict waits
+        self.assertIn("درس جديد أول مرة", awaiting_titles)
+        self.assertIn("درس متعارض", awaiting_titles)
         self.assertTrue(res["problems"])
-        self.assertIn("المفتّش كرومبو", res["report_ar"])  # 49: named reviewer
+        self.assertIn("المفتّش كرومبو", res["report_ar"])
 
 
 class TestPenaltyExpiry48(unittest.TestCase):
@@ -170,7 +170,6 @@ class TestPenaltyExpiry48(unittest.TestCase):
         r2 = comp.record_result("engineer", success=True, task_title="إنجاز")
         self.assertIn("قصّر", r2["reduction_note_ar"])
         self.assertLess(r2["penalty_state"]["remaining_sec"], big)
-        # backdate expiry → no longer penalized
         import json as _j
         data = _j.loads(comp._path.read_text(encoding="utf-8"))
         for pen in data["engineer"]["penalties"]:
@@ -185,9 +184,9 @@ class TestSecondCaptain48(unittest.TestCase):
     def test_maestro_pair_and_zones(self):
         from zimil.ops import harmony as h
 
-        self.assertEqual(h.total_agents(), 50)  # 53: 25 offices x2
+        self.assertEqual(h.total_agents(), 50)
         ps = h.pairs()
-        self.assertEqual(len(ps), 25)  # 53: +humaneditor/animalinguist
+        self.assertEqual(len(ps), 25)
         cap = next(p for p in ps if p["primary_id"] == "captain")
         mae = next(p for p in ps if p["primary_id"] == "maestro")
         self.assertIn("مساعد", mae["assistant_name"])
@@ -222,7 +221,6 @@ class TestDevicesV248(unittest.TestCase):
         self.assertEqual(ok["device"]["direction"], "added_by_controller")
         self.assertTrue(ok["permissions_checklist_ar"])
         dev_id = ok["device"]["id"]
-        # one-way: another account cannot queue commands on this device
         bad = self.dl.queue_command("brother", dev_id, "locate")
         self.assertFalse(bad["ok"])
         q = self.dl.queue_command("owner", dev_id, "platform_search",
@@ -255,7 +253,7 @@ class TestVoicesAndSeeds48(unittest.TestCase):
             st = RulesStore(Path(td) / "x.db")
             st.ensure_defaults()
             titles = [r["title"] for r in st.list_rules()]
-            self.assertEqual(len(titles), 57)  # 56  # 55  # 54: +no-notes/five-rounds/secrets seeds  # 52: +ask-first seed  # 50: +orthography seed  # 49: +learning seed
+            self.assertEqual(len(titles), 63)
             self.assertTrue(any("الحفاظ بدقة على تصميم زميل" in t for t in titles))
             self.assertTrue(any("تناغم الـ٤٦ وكيلًا" in t for t in titles))
 

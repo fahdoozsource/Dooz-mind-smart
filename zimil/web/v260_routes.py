@@ -57,7 +57,6 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/hq/self-proposals":
-        # Record 55: ZiMiL's self-improvement proposals (owner decides).
         if not is_owner:
             handler._send_json({"ok": False, "error": "اقتراحات زميل للمالك فقط."}, 403)
             return True
@@ -67,7 +66,6 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/hq/study":
-        # Record 55: today's 6+6 study plan (owner).
         if not is_owner:
             handler._send_json({"ok": False, "error": "خطة المذاكرة للمالك فقط."}, 403)
             return True
@@ -78,7 +76,6 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         return True
 
     if path == "/api/hq/state":
-        # Record 53: «المقرّ» HQ — owner-only, server-gated 403 to others.
         if not is_owner:
             handler._send_json({"ok": False, "error": "المقرّ للمالك فقط."}, 403)
             return True
@@ -139,25 +136,6 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         mode = (query.get("mode") or ["daily"])[0]
         offline = (query.get("offline") or ["0"])[0] == "1"
         handler._send_json(fetch_trends(geo=geo, mode=mode, allow_network=not offline))
-        return True
-
-    if path == "/api/handoff":
-        if not is_owner:
-            handler._send_json({"ok": False, "error": "برومت نقل المشروع متاح للمالك فقط."}, 403)
-            return True
-        from scripts.gen_handoff import build_handoff_markdown
-        md = build_handoff_markdown()
-        fmt = (query.get("format") or ["md"])[0].lower()
-        if fmt == "json":
-            handler._send_json({"ok": True, "filename": "HANDOFF_PROMPT.md", "markdown": md})
-            return True
-        raw = md.encode("utf-8")
-        handler.send_response(200)
-        handler.send_header("Content-Type", "text/markdown; charset=utf-8")
-        handler.send_header("Content-Disposition", 'attachment; filename="HANDOFF_PROMPT.md"')
-        handler.send_header("Content-Length", str(len(raw)))
-        handler.end_headers()
-        handler.wfile.write(raw)
         return True
 
     if path == "/api/tools/radar":
@@ -603,7 +581,6 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/hq/youtube":
-        # Record 54: YouTube studio controls (owner-only, drafts only).
         if not is_owner:
             handler._send_json({"ok": False, "error": "استوديو يوتيوب للمالك فقط."}, 403)
             return True
@@ -632,17 +609,86 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         return True
 
     if path == "/api/command":
+        # Record 62 (owner): live streaming for the Android overlay.
+        # The native live ball posts {stream: true} (owner only):
+        # unified intents still run first (same semantics + voice
+        # gate); when no intent matches, the reply is generated with
+        # TRUE token streaming and sent as SSE deltas so the overlay
+        # can start speaking sentence-by-sentence while ZiMiL writes.
+        # Plain JSON clients are completely unchanged.
+        if bool(body.get("stream")) and is_owner:
+            _cmd_text62 = str(body.get("command") or body.get("text") or "")
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            handler.send_header("Cache-Control", "no-cache")
+            handler.send_header("X-Accel-Buffering", "no")
+            handler.end_headers()
+
+            def _emit62(ev: str, data: dict[str, Any]) -> None:
+                handler.wfile.write(_sse_packet(ev, data))
+                handler.wfile.flush()
+
+            try:
+                _emit62("stage", {"state": "thinking"})
+                _res62 = handle_unified_command(
+                    _cmd_text62,
+                    db_path=db_path,
+                    channel=str(body.get("channel") or "live"),
+                    user_id=uid,
+                    is_owner=is_owner,
+                    voice_verified=False if body.get("voice_command") else None,
+                    session_key=str(body.get("open_id") or session_key),
+                    surface=(str(body.get("surface") or "")
+                             or ("ownerchat" if str(body.get("chat_id") or "").startswith("owner-") else "web")),
+                )
+                if _res62 is not None:
+                    _rep62 = str(_res62.get("reply") or "")
+                    if _rep62:
+                        _emit62("delta", {"text": _rep62})
+                    _emit62("done", {"ok": True, **_res62})
+                    return True
+                from tools.registry import ToolContext as _TC62
+
+                _ctx62 = _TC62(
+                    source="web-stream", allow_write=False,
+                    memory_api=app_state.memory if is_owner else None,
+                    chats_api=None, session_repo="", user_id=uid,
+                    user_role="owner" if is_owner else "user",
+                )
+
+                def _delta62(text: str) -> None:
+                    if text:
+                        _emit62("delta", {"text": text})
+
+                _gres62 = app_state.router.generate(
+                    [{"role": "user", "content": _cmd_text62}], _cmd_text62, _ctx62,
+                    allow_cache=True, stream_cb=_delta62,
+                )
+                _greply62 = enforce_public_privacy(str(_gres62.get("reply") or ""), is_owner=is_owner)
+                _emit62("done", {
+                    "ok": True, "command": "live-chat",
+                    "channel": str(body.get("channel") or "live"),
+                    "reply": _greply62,
+                    "source": str(_gres62.get("source") or ""),
+                })
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:
+                try:
+                    _emit62("error", {"error": str(exc)})
+                except Exception:
+                    pass
+            return True
         cmd_res = handle_unified_command(
             str(body.get("command") or body.get("text") or ""),
             db_path=db_path,
             channel=str(body.get("channel") or "web"),
             user_id=uid,
             is_owner=is_owner,
-            # Record 53: browser speech-to-text carries no verifiable
-            # voice — flag it so self-editing voice commands stay gated.
             voice_verified=False if body.get("voice_command") else None,
-            # Record 57: unlock key rides the login session token.
-            session_key=session_key,
+            session_key=str(body.get("open_id") or session_key),
+            surface=(str(body.get("surface") or "")
+                     or ("ownerchat" if str(body.get("chat_id") or "").startswith("owner-") else "web")),
         )
         if cmd_res is None:
             handler._send_json({"ok": False, "error": "هذا ليس أمر / معروف. جرّب /help"}, 400)
@@ -650,15 +696,13 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         handler._send_json({"ok": True, **cmd_res})
         return True
 
-    # Record 57 (owner): text self-edit password — set/unlock(once per
-    # login session)/lock/reset-by-code. Owner session required.
     if path.startswith("/api/selfedit/"):
         if not is_owner:
             handler._send_json({"ok": False, "error": "كلمة سر التعديل للمالك بس."}, 403)
             return True
         from zimil.ops import selfedit_unlock as _seu
 
-        _key57 = _seu.key_of(session_key, uid)
+        _key57 = _seu.key_of(str(body.get("open_id") or session_key), uid)
         if path == "/api/selfedit/status":
             handler._send_json({"ok": True, **_seu.status(_key57)})
         elif path == "/api/selfedit/set":
@@ -675,7 +719,7 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             if _pend:
                 _exec = handle_unified_command(
                     _pend, db_path=db_path, channel="web", user_id=uid,
-                    is_owner=True, voice_verified=None, session_key=session_key)
+                    is_owner=True, voice_verified=None, session_key=str(body.get("open_id") or session_key), surface="ownerchat")
                 if _exec is not None:
                     _extra = {"pending_reply": _exec.get("reply"),
                               "pending_command": _exec.get("command")}
@@ -693,7 +737,6 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
             handler._send_json({"ok": False, "error": "مسار تعديل غير معروف."}, 404)
         return True
 
-    # Record 57 (owner): monthly digest / languages / comment audit.
     if path == "/api/monthly-digest/build":
         if not is_owner:
             handler._send_json({"ok": False, "error": "التقرير الشهري للمالك فقط."}, 403)
@@ -818,24 +861,52 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 user_role="owner" if is_owner else "user",
             )
             emit("stage", {"state": "reviewing"})
+            _delta_count61 = {"n": 0}
             guarded = guard_identity_reply(prompt, uid, db_path, is_owner=is_owner)
             if guarded is not None:
                 reply = guarded
                 src = "privacy-shield"
                 ms = 0
             else:
-                res = app_state.router.generate([{"role": "user", "content": prompt}], prompt, ctx, allow_cache=True)
+                # Record 61 (owner): TRUE token streaming for the
+                # owner — deltas are emitted as the provider generates
+                # them, and step/thinking events forward live too.
+                # Guests keep the collected path: their reply is
+                # privacy-enforced first, then sliced into deltas, so
+                # raw model text never reaches a public surface.
+                def _on_delta61(text: str) -> None:
+                    if text:
+                        _delta_count61["n"] += 1
+                        emit("delta", {"text": text})
+
+                def _on_event61(ev: str, data: dict[str, Any]) -> None:
+                    if ev in ("step", "thinking"):
+                        emit(ev, data)
+
+                if is_owner:
+                    emit("stage", {"state": "writing"})
+                res = app_state.router.generate(
+                    [{"role": "user", "content": prompt}], prompt, ctx,
+                    allow_cache=True, event_cb=_on_event61,
+                    stream_cb=_on_delta61 if is_owner else None,
+                )
                 ms = int((time.time() - t0) * 1000)
                 src = str(res.get("source") or res.get("model") or route_plan["primary"]).split(":")[0]
                 record_provider_call(db_path, src, ok=True, latency_ms=ms)
                 reply = enforce_public_privacy(str(res.get("reply") or ""), is_owner=is_owner)
 
-            emit("stage", {"state": "writing"})
-            words = reply.split(" ")
-            step = max(1, min(6, len(words) // 16 or 1))
-            for i in range(0, len(words), step):
-                chunk = " ".join(words[i:i + step]) + (" " if i + step < len(words) else "")
-                emit("delta", {"text": chunk})
+            if not is_owner or _delta_count61["n"] == 0:
+                # Guests: privacy-enforced reply sliced into deltas.
+                # Owner with ZERO live deltas (local/demo or cached
+                # reply that never entered the model loop): slice the
+                # final reply the same way so the bubble still fills.
+                if not is_owner:
+                    emit("stage", {"state": "writing"})
+                words = reply.split(" ")
+                step = max(1, min(6, len(words) // 16 or 1))
+                for i in range(0, len(words), step):
+                    chunk = " ".join(words[i:i + step]) + (" " if i + step < len(words) else "")
+                    emit("delta", {"text": chunk})
 
             ev_res = evaluate_reply(prompt, reply)
             emit("eval", ev_res)

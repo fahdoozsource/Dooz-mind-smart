@@ -36,12 +36,6 @@ _LOCK = threading.Lock()
 DEFAULT_STYLE = "default"
 DEFAULT_LANG = "ar-EG"
 
-# Record 45 (owner): the five personalities by SELF-EXPLANATORY names —
-# each choice is a full personality (thinking, analysis, replies, manner),
-# and the name itself says what the replies will feel like:
-#   default=الافتراضي المتكيّف (learns THIS person), candid=صريح من غير مجاملة,
-#   professional=محلّل ذكي (reads the person, precise), friendly=الودود,
-#   efficient=مطبلاتي (Egyptian hype-man flatterer — a personality trait).
 STYLES: dict[str, dict[str, str]] = {
     "default": {
         "label_ar": "الافتراضي المتكيّف",
@@ -98,7 +92,6 @@ STYLES: dict[str, dict[str, str]] = {
     },
 }
 
-# Friendly aliases so any spelling of a personality name resolves.
 _STYLE_ALIASES = {
     "adaptive": "default", "متكيف": "default", "متكيّف": "default",
     "blunt": "candid", "صريح": "candid", "noflattery": "candid", "direct": "candid",
@@ -111,7 +104,6 @@ LANGUAGES: dict[str, dict[str, str]] = {
     "en": {"label_ar": "English", "label_en": "English", "dir": "ltr"},
 }
 
-# Precise UI translations for the main interface strings (data-i18n keys).
 I18N: dict[str, dict[str, str]] = {
     "nav_chats": {"ar-EG": "المحادثات", "en": "Chats"},
     "nav_new_chat": {"ar-EG": "محادثة جديدة", "en": "New chat"},

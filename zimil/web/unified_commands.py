@@ -55,7 +55,6 @@ _OWNER_OFF_PHRASES = (
     "شيل وضع المالك",
     "user mode",
 )
-# Record 17 (the owner): lent-phone restriction mode — «وضع الضيف».
 _GUEST_ON_PHRASES = ("وضع الضيف", "فعل وضع الضيف", "شغل وضع الضيف", "تفعيل وضع الضيف", "افتح وضع الضيف")
 _GUEST_OFF_PHRASES = ("الغاء وضع الضيف", "إلغاء وضع الضيف", "خرج من وضع الضيف", "رجعني من وضع الضيف", "الغاء تقييد التليفون")
 
@@ -82,10 +81,6 @@ def detect_guest_mode_phrase(text: Any) -> str | None:
     return None
 
 
-# Record 18 (the owner): voice/typed DICTATION of the lent-phone scopes —
-# «تلفوني هيكون مع صاحبي، خليه يقدر يستخدم المحادثة والذاكرة بس، وأي حاجة
-# تانية ممنوع الوصول ليها». The parser reads the allowed places out of the
-# sentence; everything not named stays forbidden (the record-17 gate).
 _GUEST_SCOPE_KEYWORDS: dict[str, tuple[str, ...]] = {
     "chat": ("محادثة", "المحادثة", "الشات", "دردشة", "الكلام مع زميل", "يكلم زميل", "الكتابة لزميل"),
     "voice": ("محادثة صوتية", "المحادثة الصوتية", "صوت مباشر", "الصوت المباشر", "مكالمة صوتية", "التحدث بصوت"),
@@ -174,8 +169,6 @@ def detect_owner_mode_phrase(text: str) -> str | None:
         if probe.startswith(pre):
             probe = probe[len(pre):].strip()
             break
-    # Reset intent (the owner's exact phrases): «اعاده تعيين (او تعيين) وضع المالك/دووز/fahdooooz go».
-    # Checked BEFORE plain 'on' so «اعاده تعيين وضع المالك» never just enables.
     if "اعاده تعيين" in probe and any(_normalize_ar(t) in probe for t in _OWNER_RESET_TARGETS):
         return "reset"
     for p in _OWNER_OFF_PHRASES:
@@ -212,6 +205,29 @@ def _rules_chat_find(store: Any, key_text: str) -> list[dict[str, Any]]:
 _VOICE_CHANNELS_53 = {"afar-wake", "voice", "live", "browser-voice", "wake"}
 
 
+def looks_like_rules_write(text: str) -> bool:
+    """Record 58: normalized probe — does this text look like a
+    rules/lesson WRITE (add/edit/delete/audience-change)? Used by
+    web_app to route owner-private-room texts deterministically and
+    to deflect them innocently in public chat."""
+    import re as _re2
+
+    s = _normalize_ar(str(text or ""))
+    if not s:
+        return False
+    t = s.strip()
+    if _re2.match(r"^(?:ضيف|زود|اعمل|حط|سجل)\s+(?:قاعدة|قاعده)\s*(?:جديده\s*)?[:：-]?\s*.+$", t, _re2.I | _re2.S):
+        return True
+    if _re2.match(r"^(?:عدل|غيّر|غير|حدث)\s+(?:القاعدة|القاعده)\s+.+?\s+(?:وخليها|وتبقى|وبدلها بـ|لتبقى)\s*[:：-]?\s*.+$", t, _re2.I | _re2.S):
+        return True
+    if _re2.match(r"^(?:احذف|امسح|شيل)\s+(?:القاعدة|القاعده)\s+.+$", t, _re2.I | _re2.S):
+        return True
+    if "قاعد" in s and any(w in s for w in ("تبقي", "تكون", "خليها")) and any(
+            w in s for w in ("للمستخدمين", "للمستخدم", "للمالك", "للكل")):
+        return True
+    return False
+
+
 def _voice_selfedit_refusal(channel: str, voice_verified: bool | None,
                             db_path: Path | None = None,
                             user_id: str = "") -> str | None:
@@ -228,7 +244,7 @@ def _voice_selfedit_refusal(channel: str, voice_verified: bool | None,
         if voice_verified is not True:
             _txt = refusal_ar(channel)
         elif db_path is None:
-            return None  # unverifiable here; callers with a db enforce fully
+            return None
         else:
             _ready, _st = voiceprint_fully_ready(db_path)
             if _ready:
@@ -247,13 +263,13 @@ def _voice_selfedit_refusal(channel: str, voice_verified: bool | None,
 
 
 def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
-                       is_owner: bool, voice_verified: bool | None, session_key: str = "", user_id: str = "owner") -> dict[str, Any] | None:
+                       is_owner: bool, voice_verified: bool | None, session_key: str = "", user_id: str = "owner", surface: str = "") -> dict[str, Any] | None:
     """Record 48 (owner): ask/edit rules & lessons from anywhere — chat,
     voice, live conversation, Telegram owner chat — no special place needed.
     Owner-only writes; voice must be the owner's when voiceprint is on."""
     import re as _re
 
-    s = _normalize_ar(s)  # match + extract on normalized text (shadda/أ/إ tolerant)
+    s = _normalize_ar(s)
     low = s
     is_query = bool(_re.search(
         r"(فيه|في|هل فيه|عندك|عندكم)\s+(قاعدة|قاعده|قوانين|قانون|حدود|درس|دروس|معلومة|معلومه)\s+"
@@ -262,8 +278,6 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
     m_add = _re.match(r"^(?:ضيف|زود|اعمل|حط|سجل)\s+(?:قاعدة|قاعده)\s*(?:جديده\s*)?[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
     m_edit = _re.match(r"^(?:عدل|غيّر|غير|حدث)\s+(?:القاعدة|القاعده)\s+(.+?)\s+(?:وخليها|وتبقى|وبدلها بـ|لتبقى)\s*[:：-]?\s*(.+)$", s.strip(), _re.I | _re.S)
     m_del = _re.match(r"^(?:احذف|امسح|شيل)\s+(?:القاعدة|القاعده)\s+(.+)$", s.strip(), _re.I | _re.S)
-    # Record 49 (owner): change WHO a rule applies to by just saying it —
-    # «القاعدة دي تبقى للمستخدمين بس» / «تبقى ليا بس» / «تبقى للكل».
     m_aud = None
     _aud_word = ""
     _aud_kw = ""
@@ -284,14 +298,13 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
     if not is_owner:
         return {"command": "rules_chat", "channel": channel,
                 "reply": "🔒 إدارة القواعد والدروس بالسؤال والتعديل من الشات للمالك بس يا صديقي — سجّل دخولك بحساب المالك واسألني وهجاوبك وأعدّل فورًا."}
-    # Record 53 (owner): by VOICE, rules (ask or edit) wait until the
-    # owner's voiceprint is fully learned AND this speaker is verified.
     _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
     if _gate53:
         return {"command": "rules_chat", "channel": channel, "reply": _gate53}
-    # Record 57 (owner): TEXT self-edits need the self-edit password
-    # ONCE per login session. Voice channels keep the voiceprint gate
-    # above (untouched); only text writes are held here.
+    if (m_add or m_edit or m_del or m_aud) and voice_verified is None \
+            and surface == "web" and channel != "telegram":
+        return {"command": "rules_chat", "channel": channel,
+                "reply": "😄 ها؟ أنا هنا عشان أساعدك وأجاوب على أسئلتك — قولي محتاج إيه وأنا معاك."}
     if (m_add or m_edit or m_del or m_aud) and voice_verified is None:
         try:
             from zimil.ops import selfedit_unlock as _se57
@@ -299,7 +312,9 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
             if _se57.has_password() and not _se57.is_unlocked(_se57key):
                 _se57.set_pending(_se57key, s)
                 return {"command": "rules_chat", "channel": channel,
-                        "reply": "🔐 أمر التعديل ده محتاج كلمة سر تعديل النفس الأول — اكتبها في خانة «كلمة سر التعديل» فوق في «أنا وزميل» (مرة واحدة بس في جلسة الدخول دي) وبعد كده هنفّذه فورًا."}
+                        "reply": "🔐 أمر التعديل ده محتاج كلمة سر تعديل النفس الأول — اكتبها في خانة «كلمة سر التعديل» فوق في «أنا وزميل» (مرة واحدة بس لكل فتح للتطبيق، وبتقفل لوحدها بعد ٣٠ دقيقة سكون) وبعد كده هنفّذه فورًا."}
+            elif _se57.has_password():
+                _se57.touch(_se57key)
         except Exception:
             pass
     from zimil.web.rules_guard import RulesStore
@@ -359,7 +374,6 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
         except Exception as exc:
             return {"command": cmd, "channel": channel,
                     "reply": f"حصلت مشكلة أثناء الحفظ: {exc} — جرّب تاني أو عدّل من تبويب القواعد."}
-    # -- query: explain simply what exists / what limits apply --
     q = _re.sub(r"^(?:فيه|في|هل فيه|عندك)\s+|.*?\b(?:عن|بتقول|بتتكلم عن|حول|بخصوص)\s+", "", s.strip(), flags=_re.I)
     q = _re.sub(r"\s*(؟|\?)\s*$", "", q).strip() or s.strip()
     hits = _rules_chat_find(store, q)
@@ -371,7 +385,6 @@ def _rules_chat_intent(s: str, *, db_path: Path, channel: str,
             parts.append(f"• «{h.get('title') or 'قاعدة'}»: {body}")
     else:
         parts.append("ما لقيتش قاعدة صريحة عن الموضوع ده عندي حاليًا — يعني مفيش حد/قيد مخصوص من القواعد هنا؛ بيطبق بس اللي موجود في باقي القواعد العامة.")
-    # lessons too (verified knowledge)
     try:
         from zimil.memory.router_memory import MemoryStore
 
@@ -542,7 +555,7 @@ def _company_seat_intent(s: str, *, channel: str, is_owner: bool,
         res = set_agent_hidden(aid, bool(hide))
         if res.get("ok"):
             done.append(f"«{name_ar}»")
-            if not hide:  # Record 51: coming back to the floor = back at his desk
+            if not hide:
                 try:
                     from zimil.ops.company import set_agent_place
 
@@ -651,14 +664,13 @@ def _company_place_intent(s: str, *, channel: str, is_owner: bool,
     _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
     if _gate53:
         return {"command": "company_place", "channel": channel, "reply": _gate53}
-    # match primary/assistant by full name from harmony pairs
     try:
         from zimil.ops.harmony import pairs as _pairs
 
         pair_list = _pairs()
     except Exception:
         return None
-    matched: list[tuple[str, str, bool]] = []  # (display, primary_id, is_assistant)
+    matched: list[tuple[str, str, bool]] = []
     for pr in pair_list:
         pid = str(pr.get("primary_id") or "")
         pname = _normalize_ar(str(pr.get("primary_name") or ""))
@@ -732,7 +744,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         if voice_verified is False:
             return {"command": "batch52", "channel": channel,
                     "reply": f"⛔ الصوت مش صوت المالك الموثّق — ما نفّذتش {what}. كلّمني بنفسك أو اكتب من حساب المالك."}
-        # Record 53: voice self-edits also wait for the FULL voiceprint.
         _gate53 = _voice_selfedit_refusal(channel, voice_verified, db_path)
         if _gate53:
             return {"command": "batch52", "channel": channel, "reply": _gate53}
@@ -743,7 +754,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
 
         return MemoryStore(db_path=db_path)
 
-    # --- live corrections: learn the right pronunciation/meaning now ---
     try:
         from zimil.voice.corrections import learn_correction, parse_correction_request
 
@@ -761,7 +771,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception:
             return None
 
-    # --- ad blocker toggle ---
     if "منع الاعلانات" in t or "منع الإعلانات" in t or (
             "اعلانات" in t and _re.search(r"فعل|اقفل|شغل|وقف|عطل|حاله|ازاي|كيف|امنع", t)):
         from zimil.ops import adblock as _adblock
@@ -785,7 +794,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         return {"command": "adblock", "channel": channel,
                 "reply": st["report_ar"] + "\n" + st["guide_ar"]}
 
-    # --- daily research x10 ---
     is_research = bool(_re.search(r"بحوث النهارده|بحوث اليوم|عشر بحوث|ابحث النهارده|ابحثلي النهارده|بحوثك النهارده", t))
     if is_research:
         locked = _lock("تشغيل بحوث النهارده")
@@ -802,7 +810,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception:
             return None
 
-    # --- GitHub watch: recommendations first, owner decides ---
     is_github = bool(_re.search(r"الجديد على جيتهب|رشح.*اضاف|رشحلي|اضافات جديده|مهارات جديده|ايه الجديد.*git", t))
     if is_github:
         locked = _lock("مسح جيتهب وترشيح الإضافات")
@@ -857,7 +864,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception:
             return None
 
-    # --- whole-project review ---
     if _re.search(r"راجع المشروع كله|راجع المشروع كامل|مراجعه المشروع كله", t):
         locked = _lock("مراجعة المشروع الشاملة")
         if locked:
@@ -870,7 +876,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception:
             return None
 
-    # --- live users view ---
     if _re.search(r"مين شغال على زميل|المستخدمين لايف|مين بيستخدم زميل|الناس اللي بتستخدم", t):
         locked = _lock("متابعة المستخدمين لايف")
         if locked:
@@ -888,7 +893,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception:
             return None
 
-    # --- humanlike analyst ---
     is_humanlike = bool(_re.search(r"حلل الكلام|ظبط الكلام|علامات الذكاء الاصطناعي|باين ان ده ذكاء اصطناعي|حلّل الكلام", t))
     if is_humanlike:
         body = raw
@@ -910,7 +914,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception:
             return None
 
-    # --- sandbox-first pipeline (explicit) ---
     is_pipeline = bool(_re.search(r"جرب في الساند بوكس|جرّب في الساند بوكس|شغل في الساند بوكس|نفذ في الساند بوكس|جربها في البئه|بيئه اختباريه الاول", t))
     if is_pipeline:
         task_tail = _re.sub(r"^(?:.*?(?:ساند بوكس|بيئه اختباريه الاول)[:\s]*)+", "", raw.strip())
@@ -924,7 +927,6 @@ def _batch52_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception:
             return None
 
-    # --- ask-first: explicit or a vague build request ---
     kind_req = bool(_re.search(r"^(عايز|عاوز|نفسي|اعمل|ابني|جهز|صمم|عايزني)", t)) and not _re.search(r"ازاي|كيف|اشرح|ايه هو", t)
     explicit_ask = bool(_re.search(r"اسألني الاول|اسالني الاول|اسأل الاول|قبل ما تبدا اسأل", t))
     if explicit_ask or kind_req:
@@ -950,8 +952,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
     text = str(s or "")
     low = text.lower()
 
-    # Record 54 (owner strict rule): verified owner hands ZiMiL a key
-    # or password in chat -> saved to .env silently, never echoed.
     try:
         from zimil.ops.secret_intake import handle_owner_handover as _secret54
 
@@ -966,7 +966,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
     def _out(cmd: str, reply: str) -> dict[str, Any]:
         return {"command": cmd, "channel": channel, "reply": reply}
 
-    # --- «المقرّ» HQ page (owner-only, hidden from regular users) ---
     hq_hit = ("المقر" in text and any(w in text for w in (
         "افتح", "صفحة", "روح", "دخول", "دخّلني", "زر", "هات", "المقرّ"))) \
         or text.strip() in ("المقر", "المقرّ", "المقر الرئيسي")
@@ -978,7 +977,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
                     "🏠 «المقرّ» جاهز: افتح صفحة /hq من نفس الجهاز (نفس تسجيل دخول المالك) — "
                     "هتلاقي النبض الحي والموظفين والمستخدمين والتقارير اليومية وكل الإعدادات في مكان واحد.")
 
-    # --- users list (owner-only summary; full detail inside «المقرّ») ---
     if any(w in text for w in ("المستخدمين", "المستخدمون", "حسابات المستخدمين", "مين مسجل", "المسجلين")):
         if not is_owner:
             return _out("hq_users", "قائمة المستخدمين للمالك فقط — وتفاصيلها الكاملة جوه «المقرّ».")
@@ -997,7 +995,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("hq_users", f"ما قدرتش أجيب قائمة المستخدمين دلوقتي ({str(exc)[:120]}) — جرّب من صفحة «المقرّ».")
 
-    # --- creature linguist («لغوي الكائنات») ---
     animal_words = ("قطة", "كلب", "عصفور", "طائر", "طيور", "بومة", "حصان", "بقرة",
                     "ضفدع", "دلفين", "أسد", "سمكة", "حيوان", "كائنات", "ببغاء", "لغة الكائنات")
     animal_hit = any(w in text for w in animal_words) and any(
@@ -1040,7 +1037,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("animal_analyze", f"التحليل وقف عند: {str(exc)[:160]}")
 
-    # --- daily model watch (owner-only report) ---
     if any(w in text for w in ("مراقبة الموديلات", "تقرير الموديلات", "موديلات زميل", "تقاعد الموديلات")):
         if not is_owner:
             return _out("model_watch", "تقرير الموديلات للمالك فقط.")
@@ -1052,7 +1048,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("model_watch", f"مراقبة الموديلات تعثّرت: {str(exc)[:160]}")
 
-    # --- daily design review (owner) ---
     if "مراجعة التصميم" in text or "تصميم اليوم" in text:
         if not is_owner:
             return _out("design_daily", "المراجعة اليومية للتصميم للمالك فقط.")
@@ -1064,7 +1059,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("design_daily", f"مراجعة التصميم تعثّرت: {str(exc)[:160]}")
 
-    # --- reverse-engineering learning track (defensive, owner) ---
     if "هندسة عكسية" in text or "الهندسة العكسية" in text or "عكس الهندسة" in text:
         if not is_owner:
             return _out("reveng_track", "مسار التعلم ده للمالك فقط.")
@@ -1082,7 +1076,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("reveng_track", f"مسار الهندسة العكسية تعثّر: {str(exc)[:160]}")
 
-    # --- Record 54: 6+6 study cycle (owner) ---
     if any(w in text for w in ("خطة المذاكرة", "دورة المذاكرة", "المذاكرة اليوم")):
         if not is_owner:
             return _out("study_cycle", "خطة المذاكرة والأبحاث للمالك فقط.")
@@ -1101,7 +1094,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("study_cycle", f"دورة المذاكرة تعثّرت: {str(exc)[:160]}")
 
-    # --- Record 54: install the real-screenshot browser (owner command only) ---
     if any(w in text for w in ("نزّل متصفح الفحص", "نزل متصفح الفحص", "ثبّت كروميوم", "نزّل كروميوم", "ثبت كروميوم")):
         if not is_owner:
             return _out("browser_install", "تثبيت الأدوات بأمر المالك فقط.")
@@ -1113,7 +1105,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("browser_install", f"تثبيت متصفح الفحص تعثّر: {str(exc)[:160]}")
 
-    # --- Record 54: YouTube studio (owner) ---
     if any(w in text for w in ("هوكات", "خطة قناتي", "خطة القناة", "رد على كومنت",
                                 "حلل أداء", "تحليل فيديو", "صوت قناتي", "بيانات قناتي",
                                 "عناوين فيديو", "قصات شورتس")):
@@ -1158,8 +1149,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("youtube_studio", f"استوديو يوتيوب تعثّر: {str(exc)[:160]}")
 
-    # --- Record 55 (owner): voice blends, self-proposals, blind exams,
-    # site readiness, catalog audit, project hygiene ---
     if any(w in text for w in ("صوت جديد", "اصنع صوت", "ابني صوت", "اخلط أصوات", "أصوات مبنية", "أصواتك المبنية", "أصوات زميل")):
         if not is_owner:
             return _out("voice_blend", "بناء الأصوات الجديدة للمالك فقط.")
@@ -1247,7 +1236,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("project_hygiene", f"نظافة المشروع تعثّرت: {str(exc)[:160]}")
 
-    # --- Record 56 (owner): night digest 23:30, focus mode, vault ---
     if any(w in text for w in ("تقرير الليل", "ملخص النهارده", "ملخص اليوم")):
         if not is_owner:
             return _out("night_digest", "تقرير الليل للمالك فقط.")
@@ -1261,7 +1249,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("night_digest", f"تقرير الليل تعثّر: {str(exc)[:160]}")
 
-    # --- Record 57 (owner): monthly digest, comment audit, languages ---
     if "التقرير الشهري" in text:
         if not is_owner:
             return _out("monthly_digest", "التقرير الشهري للمالك فقط.")
@@ -1328,7 +1315,6 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
         except Exception as exc:
             return _out("attachment_vault", f"خزنة المرفقات تعثّرت: {str(exc)[:160]}")
 
-    # --- Record 54: video production line (owner) ---
     if any(w in text for w in ("خط إنتاج فيديو", "فيديو جديد", "سجل شخصية", "شخصية جديدة",
                                 "دفتر المشاهد", "مرجع الشخصيات")):
         if not is_owner:
@@ -1355,6 +1341,37 @@ def _batch53_intent(s: str, *, db_path: Path, channel: str, is_owner: bool,
     return None
 
 
+def _rules_diet_intent(s: str, *, db_path: Path, channel: str = "",
+                       is_owner: bool = False, surface: str = "") -> dict[str, Any] | None:
+    """Record 59 (owner): «اضغط القواعد» — the rules-diet button that
+    only exists when the 25k alert fires. Owner surfaces only; lists
+    the longest active rules for one-by-one approved compression.
+    (The actual rewording is a later stage — no silent truncation.)"""
+    if not is_owner:
+        return None
+    if "اضغط القواعد" not in s and "دايت القواعد" not in s:
+        return None
+    if surface not in ("ownerchat", "hq") and channel != "telegram":
+        return None
+    try:
+        from zimil.web.rules_guard import RulesStore
+
+        store = RulesStore(db_path)
+        rules = [r for r in store.list_rules() if r.get("active", 1)]
+        total = sum(len(str(r.get("body") or "")) for r in rules)
+        top = sorted(rules, key=lambda r: -len(str(r.get("body") or "")))[:8]
+        lines = "\n".join(
+            f"• {r.get('title')}: {len(str(r.get('body') or ''))} حرف" for r in top)
+        reply = (
+            f"📏 دايت القواعد — حجم بلوك القواعد الحالي {total} حرف. أطول القواعد:\n"
+            f"{lines}\n"
+            "اختار قاعدة باسمها وأنا أجهّز لك صياغة أقصر منها بنفس المعنى — "
+            "ومش هتتحفظ إلا بعد موافقتك الصريحة عليها.")
+        return {"reply": reply, "handled": True, "intent": "rules_diet"}
+    except Exception:
+        return None
+
+
 def handle_unified_command(
     text: str,
     *,
@@ -1364,12 +1381,10 @@ def handle_unified_command(
     is_owner: bool = False,
     voice_verified: bool | None = None,
     session_key: str = "",
+    surface: str = "",
 ) -> dict[str, Any] | None:
     s = str(text or "").strip()
 
-    # Record 52 (owner): live usage watch — every unified command is an
-    # observable event in the HQ («المقرّ») live-users view. Guarded:
-    # recording never breaks command handling.
     try:
         from zimil.ops.usage_watch import record_event as _record_usage
 
@@ -1379,22 +1394,22 @@ def handle_unified_command(
     except Exception:
         pass
 
-    # Record 48 (owner): rules/lessons Q&A + immediate edit from ANY channel
-    # (chat / voice / live / Telegram owner) — sensitive spots stay in their
-    # own places, everything else answers where the owner asks.
+    _diet = _rules_diet_intent(s, db_path=db_path, channel=channel,
+                               is_owner=is_owner, surface=surface)
+    if _diet is not None:
+        return _diet
+
     _rc = _rules_chat_intent(s, db_path=db_path, channel=channel,
                              is_owner=is_owner, voice_verified=voice_verified,
-                             session_key=session_key, user_id=user_id)
+                             session_key=session_key, user_id=user_id, surface=surface)
     if _rc is not None:
         return _rc
 
-    # Record 49: company voice routing from anywhere (incl. far wake).
     _cg = _company_gather_intent(s, channel=channel, is_owner=is_owner,
                                  voice_verified=voice_verified, db_path=db_path)
     if _cg is not None:
         return _cg
 
-    # Record 50: live company seat edits + answer-from-own-memory.
     _seat = _company_seat_intent(s, channel=channel, is_owner=is_owner,
                                  voice_verified=voice_verified, db_path=db_path)
     if _seat is not None:
@@ -1406,9 +1421,6 @@ def handle_unified_command(
     _dl51 = _daily_learning_intent(s, db_path=db_path, channel=channel)
     if _dl51 is not None:
         return _dl51
-    # Record 52: daily research/GitHub reserves, ad-block, corrections,
-    # ask-first intake, sandbox pipeline, humanlike, project review,
-    # live users.
     _b52 = _batch52_intent(s, db_path=db_path, channel=channel,
                            is_owner=is_owner, voice_verified=voice_verified)
     if _b52 is not None:
@@ -1421,9 +1433,6 @@ def handle_unified_command(
     if _kb is not None:
         return _kb
 
-    # Guest / lent-phone restriction mode (the owner record 17): owner turns it on
-    # or off from ANY of his channels (Telegram owner chat = remote control);
-    # the lent device then only reaches the owner's allowed scopes.
     guest_dict = detect_guest_dictation(s)
     guest_phrase = detect_guest_mode_phrase(s)
     if guest_dict or guest_phrase:
@@ -1443,7 +1452,7 @@ def handle_unified_command(
         if _gate53:
             return {"command": "guest_mode", "channel": channel, "reply": _gate53}
         if guest_phrase == "off":
-            guest_dict = None  # explicit cancel always wins
+            guest_dict = None
         from zimil.ops.auth import AuthStore
 
         _gstore = AuthStore(db_path)
@@ -1482,7 +1491,6 @@ def handle_unified_command(
             "reply": "🔓 تم إلغاء وضع الضيف — كل حاجة رجعت زي ما كانت على كل الأجهزة.",
         }
 
-    # Owner-mode switch phrases (the owner: «كلمتين من الشات» — typed or spoken, everywhere).
     mode_phrase = detect_owner_mode_phrase(s)
     if mode_phrase == "reset":
         if channel == "telegram" and not is_owner:
@@ -1605,7 +1613,6 @@ def handle_unified_command(
                 "• /errors — صندوق أخطاء Termux وحلولها القابلة للنسخ (للمالك فقط).\n"
                 "• /tools — رادار الأدوات الموثوقة والموافقة (للمالك فقط).\n"
                 "• /security — سجل صدّ الاحتيال والهندسة الاجتماعية (للمالك فقط).\n"
-                "• /handoff — توليد برومت نقل المشروع لأي محادثة جديدة (للمالك فقط).\n"
                 "• /digest — أحدث تقرير مشروع دوري (للمالك فقط، من أي مكان).\n"
                 "• /notify — تنبيهات المالك المعلّقة (للمالك فقط، من أي مكان).\n"
                 "• /books — تغطية معرفة الكتب الموثّقة عبر كل المجالات (للمالك فقط).\n"
@@ -1673,7 +1680,6 @@ def handle_unified_command(
             return {"command": "remind", "channel": channel, "reply": str(exc)}
 
     if cmd == "/books":
-        # Record 32h: verified-books coverage across every field (owner only).
         if not is_owner:
             return {"command": "books", "channel": channel, "reply": "تقرير تغطية الكتب متاح للمالك فقط."}
         try:
@@ -1696,8 +1702,6 @@ def handle_unified_command(
             return {"command": "books", "channel": channel, "reply": f"تعذر قراءة تغطية الكتب: {_exc}"}
 
     if cmd == "/digest":
-        # Record 32g: the periodic project digest, reachable from ANY surface
-        # (this bot included) — owner only, like the bell.
         if not is_owner:
             return {"command": "digest", "channel": channel, "reply": "تقرير المشروع الدوري متاح للمالك فقط."}
         try:
@@ -1720,8 +1724,6 @@ def handle_unified_command(
         }
 
     if cmd == "/notify":
-        # Record 32g: pending owner pings on the bot too — if owner mode is on
-        # anywhere, the owner can pull his alerts from here.
         if not is_owner:
             return {"command": "notify", "channel": channel, "reply": "تنبيهات المالك الخاصة متاحة للمالك فقط."}
         try:
@@ -1761,8 +1763,6 @@ def handle_unified_command(
         except Exception:
             face_store, face_enrolled = None, False
         if face_enrolled and face_store is not None:
-            # Camera-first (the owner): the wipe itself waits for live face confirmation
-            # in the web/app; Telegram (owner chat only) issues the one-time code.
             chal = face_store.create_challenge(
                 owner_id, "owner_reset", channel=channel, chat_id=str(user_id) if channel == "telegram" else ""
             )
@@ -1856,17 +1856,6 @@ def handle_unified_command(
         status = f"هيرد ({w['mode']}): {w['ack_reply']}" if w["should_reply"] else "هيفضل ساكت (مش موجه لـ ZiMiL)"
         reason_line = " | ".join(w["reasons"][:3])
         return {"command": "wake", "channel": channel, "reply": f"🎙️ النتيجة: {status}\nالثقة: {int(w['confidence'] * 100)}% | النقاط: {w['score']}\nالسبب: {reason_line}"}
-
-    if cmd == "/handoff":
-        if not is_owner:
-            return {"command": "handoff", "channel": channel, "reply": "برومت نقل المشروع متاح للمالك فقط."}
-        from scripts.gen_handoff import write_handoff
-        p = write_handoff()
-        return {
-            "command": "handoff",
-            "channel": channel,
-            "reply": f"تم تحديث برومت نقل المشروع بنجاح: {p.name} ({p.stat().st_size} بايت، خالي من الأسرار).\n• تنزيل مباشر من المتصفح المحلي: /api/handoff\n• من Termux: zimil handoff",
-        }
 
     if cmd == "/tools":
         if not is_owner:
@@ -2024,8 +2013,6 @@ def handle_unified_command(
         }
 
     if cmd == "/weekly":
-        # Record 32h: this weekly learning digest predates /digest (project
-        # report, 32g) — renamed so both commands stay reachable (no shadow).
         from zimil.memory.memory_fts import weekly_digest
         d = weekly_digest(db_path, vault_path=db_path.parent / "learning_vault.jsonl")
         return {"command": "weekly", "channel": channel, "reply": d["summary_ar"]}

@@ -26,7 +26,7 @@ class TestV248StrictWake(unittest.TestCase):
 
         for good in (
             "بقولك يا زميل",
-            "بقولك يا زميل",  # accepted joined spelling
+            "بقولك يا زميل",
             "بقولك يا زميل افتح الكاميرا",
             "بقول لك يا زميل",
             "بقولك يا زميل افتح الكاميرا",
@@ -36,8 +36,6 @@ class TestV248StrictWake(unittest.TestCase):
     def test_rejected_phrases(self) -> None:
         from zimil.voice.wake_intent import evaluate_wake_intent
 
-        # Record 51 (owner): the secret words are «بقولك يا زميل» / «يا زميل»
-        # — utterances CONTAINING «يا زميل» now wake (incl. «بقولك يا زميل»).
         for bad in (
             "يا زميلي",
             "إيه يا زميلي عامل إيه",
@@ -53,25 +51,24 @@ class TestV248StrictWake(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
             help_res = handle_unified_command("/help", db_path=db, is_owner=True)
-            self.assertIn("اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط)", help_res["reply"])  # 53: ONE call
+            self.assertIn("اختبار ذكاء النداء الصارم («بقولك يا زميل» فقط)", help_res["reply"])
             self.assertNotIn("يا زميلي vs كلام الأصحاب", help_res["reply"])
 
             empty = handle_unified_command("/wake", db_path=db)
-            self.assertIn("مثال: /wake بقولك يا زميل افتح الكاميرا", empty["reply"])  # 51
+            self.assertIn("مثال: /wake بقولك يا زميل افتح الكاميرا", empty["reply"])
             self.assertNotIn("إيه يا زميلي", empty["reply"])
 
             ok = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
             self.assertIn("هيرد", ok["reply"])
 
             old = handle_unified_command("/wake بقولك يا زميل افتح الكاميرا", db_path=db)
-            self.assertIn("هيرد", old["reply"])  # 53: the ONE call
+            self.assertIn("هيرد", old["reply"])
 
 
 class TestV248WebhookFailClosed(unittest.TestCase):
     def test_gate_matrix(self) -> None:
         from web_app import _telegram_webhook_gate
 
-        # Empty secret: loopback allowed, external rejected (fail-closed).
         self.assertTrue(_telegram_webhook_gate("", "", "127.0.0.1")[0])
         self.assertTrue(_telegram_webhook_gate("", "", "::1")[0])
         self.assertTrue(_telegram_webhook_gate("", "", "::ffff:127.0.0.1")[0])
@@ -79,7 +76,6 @@ class TestV248WebhookFailClosed(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("سر تيليجرام غير مضبوط", err)
 
-        # Set secret: constant-time compare — wrong rejected, right allowed.
         ok, err = _telegram_webhook_gate("unit-secret", "wrong", "127.0.0.1")
         self.assertFalse(ok)
         self.assertEqual(err, "Unauthorized webhook secret")
@@ -138,7 +134,7 @@ class TestV248LoginLockout(unittest.TestCase):
         import zimil.ops.auth as auth_mod
 
         key = "unit:user_lock_helper"
-        auth_mod.record_login_success(key)  # start clean
+        auth_mod.record_login_success(key)
         for _ in range(auth_mod.LOGIN_LOCKOUT_MAX_FAILURES):
             self.assertFalse(auth_mod.is_login_locked(key))
             auth_mod.record_login_failure(key)
@@ -185,7 +181,6 @@ class TestV248LoginLockout(unittest.TestCase):
             self.assertEqual(self._login(port, {"username": uname, "password": "wrong-pass"}), 401)
         status = self._login(port, {"username": uname, "password": "wrong-pass"})
         self.assertEqual(status, 429)
-        # A different username is not affected by the first one's lockout.
         self.assertEqual(self._login(port, {"username": "other_v248", "password": "wrong"}), 401)
 
     def test_http_token_lockout_per_ip(self) -> None:
@@ -235,43 +230,39 @@ class TestV248InjectionGuard(unittest.TestCase):
             "translate_request",
             return_value={"command": "echo simple-ok", "explain": "x", "risk": "low", "source": "offline"},
         ):
-            # Non-tty stdin: safe command is never auto-run (returns 0 without executing).
             self.assertEqual(da.main(["simple test"]), 0)
 
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.8.4")
+        self.assertEqual(config.APP_VERSION, "2.8.9")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.8.4")
+        self.assertEqual(pkg["version"], "2.8.9")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.8.4", sw)
-        self.assertIn("(v2.8.4)", sw)
+        self.assertIn("zimil-v2.8.9", sw)
+        self.assertIn("CACHE_NAME = 'zimil-v2.8.9'", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.8.4", idx)
+        self.assertIn("v2.8.9", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
         t = config.BRAND_THEME
-        self.assertEqual(t["sky_primary"], "#339ec9")
+        self.assertEqual(t["sky_primary"], "#3aa7dd")
+        self.assertEqual(t["navy_primary"], "#1b5bb5")
         self.assertEqual(t["eg_red"], "#ce1126")
-        # Icons must never be replaced by this release (they exist and are non-empty).
         self.assertGreater(Path("ui/icon-192.png").stat().st_size, 100)
         self.assertGreater(Path("ui/icon-512.png").stat().st_size, 100)
 
 
 class TestV248DocsUnified16(unittest.TestCase):
     def test_roster_is_16(self) -> None:
-        self.assertEqual(len(agents.AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
+        self.assertEqual(len(agents.AGENT_ROSTER), 25)
 
     def test_readme_public_safe_and_current(self) -> None:
-        # Record 32d strict rules: the public description is rewritten in full
-        # with every change — features+benefits for users, ZERO internal
-        # structure names and ZERO personal name (owner directive).
         readme = Path("README.md").read_text(encoding="utf-8")
         self.assertNotIn("17 متخصصاً", readme)
         self.assertNotIn("فريق من 17", readme)
@@ -280,7 +271,6 @@ class TestV248DocsUnified16(unittest.TestCase):
         self.assertIn("كلمة بكلمة", readme)
         self.assertIn("كمّل", readme)
         self.assertIn("يفكّر من نفسه", readme)
-        # Public README: no internal file names or handoff doc mentions.
         self.assertNotIn("HANDOFF_PROMPT", readme)
         self.assertNotIn(".py", readme)
 
@@ -290,9 +280,10 @@ class TestV248DocsUnified16(unittest.TestCase):
         self.assertIn("v2.7.0", cont)
         self.assertIn("بقولك يا زميل", cont)
 
-        hand = Path("HANDOFF.md").read_text(encoding="utf-8")
-        self.assertIn("أرشيف تاريخي", hand.splitlines()[0])
-        self.assertIn("HANDOFF_PROMPT.md", hand.splitlines()[0])
+        # Record 59 (owner): static HANDOFF files deleted as useless;
+        # the handoff is generated on demand (scripts/gen_handoff.py).
+        self.assertFalse(Path("HANDOFF.md").exists())
+        self.assertFalse(Path("HANDOFF_PROMPT.md").exists())
 
     def test_system_directive_clean(self) -> None:
         directive = Path("system_directive.txt").read_text(encoding="utf-8")
@@ -312,7 +303,6 @@ class TestV248DocsUnified16(unittest.TestCase):
             "PUBLIC_BASE_URL",
         ):
             self.assertIn(f"{name}=", env_ex)
-        # Names only — no values assigned.
         for line in env_ex.splitlines():
             if line.split("=", 1)[0].strip() in {
                 "TELEGRAM_BOT_TOKEN",
@@ -325,45 +315,22 @@ class TestV248DocsUnified16(unittest.TestCase):
 
 class TestV248HandoffGenerated(unittest.TestCase):
     def test_generated_handoff_rules_and_notes(self) -> None:
-        from scripts.gen_handoff import FILE_NOTES, build_handoff_markdown
-
-        md = build_handoff_markdown()
-        # New strict wake rule (and old phrase explicitly rejected).
-        self.assertIn("«بقولك يا زميل»", md)
-        self.assertIn("«بقولك يا زميل»", md)  # mentioned as rejected
-        self.assertIn("20) " if False else "20. **تحديث إلزامي", md)
-        self.assertIn("19. **مقفول تماماً", md)
-        # Expanded bans.
-        self.assertIn("remotion-dev/remotion", md)
-        self.assertIn("HF_TOKEN", md)
-        self.assertIn("pip install rank-bm25", md)
-        # Visual identity pinned.
-        self.assertIn("#339ec9", md)
-        self.assertIn("icon-192.png", md)
-        # FILE_NOTES section + builder lock note.
-        self.assertIn("FILE_NOTES", md)
-        self.assertIn("zimil/studio/builder_studio.py", md)
-        notes = dict(FILE_NOTES)
-        self.assertIn("مقفول تماماً", notes["zimil/studio/builder_studio.py"])
-        self.assertIn("بقولك يا زميل", notes["zimil/voice/wake_intent.py"])
-        # Env names + CLI additions.
-        self.assertIn("TELEGRAM_WEBHOOK_SECRET", md)
-        self.assertIn("PUBLIC_BASE_URL", md)
-        self.assertIn("`rules`, `theme`", md)
-        # Secret-free.
-        self.assertNotIn("6030962164", md)
-        self.assertNotIn("fake_live_key_termux_sim", md)
-        self.assertNotIn("AIza", md)
-        self.assertNotIn("gsk_", md)
-
+        # Record 60 (owner): handoff feature removed entirely —
+        # static files (R59), then endpoint/command/button/generator.
+        self.assertFalse(Path("HANDOFF.md").exists())
+        self.assertFalse(Path("HANDOFF_PROMPT.md").exists())
+        self.assertFalse(Path("scripts/gen_handoff.py").exists())
+        v260 = Path("zimil/web/v260_routes.py").read_text(encoding="utf-8")
+        self.assertNotIn("/api/handoff", v260)
+        hub = Path("ui/v250-hub.html").read_text(encoding="utf-8")
+        self.assertNotIn("/api/handoff", hub)
 
 class TestV248DoozScriptHygiene(unittest.TestCase):
     def test_dooz_sh_no_auto_gen_handoff(self) -> None:
         dooz = Path("scripts/dooz.sh").read_text(encoding="utf-8")
-        # gen_handoff must appear exactly once — only the manual `dooz handoff` command.
-        self.assertEqual(dooz.count("gen_handoff.py"), 1)
-        self.assertIn("handoff)", dooz)
-        # New theme command + fixed help text.
+        # Record 60 (owner): handoff feature removed entirely.
+        self.assertEqual(dooz.count("gen_handoff.py"), 0)
+        self.assertNotIn("handoff)", dooz)
         self.assertIn("theme)", dooz)
         self.assertIn("18-agent Ranks", dooz)
         self.assertIn("بقولك يا زميل / بقول لك يا زميل only", dooz)
@@ -386,7 +353,6 @@ class TestV248DoozScriptHygiene(unittest.TestCase):
         self.assertIn(".git", dockerignore)
         self.assertIn(".env", dockerignore)
         self.assertIn("tests/", dockerignore)
-        # Static import completeness: every local module web_app imports must exist.
         import web_app  # noqa: F401  (import must succeed with the copied file set)
 
 
@@ -440,7 +406,6 @@ class TestV248DeferredFixes(unittest.TestCase):
 
     def test_voice_log_uses_tafreeq_not_tanseeff(self) -> None:
         self.assertNotIn("تنصيف", Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8"))
-        self.assertNotIn("تنصيف", Path("scripts/gen_handoff.py").read_text(encoding="utf-8"))
         self.assertIn("تفريغ الصوت", Path("zimil/web/telegram_bot.py").read_text(encoding="utf-8"))
 
 
@@ -448,12 +413,10 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
     """v2.4.9: voice-only wake gating + telegram voice replies + owner directive (bridge records 8-9)."""
 
     def test_webhook_voice_gated_by_strict_wake_only(self) -> None:
-        src = Path("web_app.py").read_text(encoding="utf-8")
+        # Record 61 split: the webhook flow now lives in
+        # zimil/web/telegram_webhook.py (web_app keeps the call site).
+        src = Path("zimil/web/telegram_webhook.py").read_text(encoding="utf-8")
         i_cmd = src.find("handle_bot_command(txt_tg")
-        # Record 18: the guest-dictation branch (lent-phone intent + obligatory
-        # owner-voiceprint proof) intentionally runs BEFORE the command
-        # delegation; the strict wake gate for every OTHER voice note still
-        # comes after the commands and silences everything else.
         self.assertIn("_verify_owner_voice_b64", src[:i_cmd])
         i_gate = src.find('if parsed_tg.get("input_type") == "voice":', i_cmd)
         self.assertGreater(i_cmd, 0)
@@ -463,7 +426,8 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
         self.assertIn('"wake": "silenced"', src)
 
     def test_telegram_voice_reply_wiring(self) -> None:
-        src = Path("web_app.py").read_text(encoding="utf-8")
+        # Record 61 split (see above).
+        src = Path("zimil/web/telegram_webhook.py").read_text(encoding="utf-8")
         self.assertIn("send_telegram_voice_bytes(", src)
         self.assertIn('prefs_tg["voice_reply"]', src)
         self.assertIn('"voice_sent": sent_voice_tg', src)
@@ -476,8 +440,6 @@ class TestV249VoiceWakeOwner(unittest.TestCase):
         self.assertIn("البث أولًا بأول", d)
         self.assertIn("المراجعة الخُماسية", d)
         self.assertIn("زميل يتعلّم ويحفظ ذاكرته الخاصة", d)
-        # Record 56: the workflow charter moved to the owner's Drive;
-        # the system directive (still in-repo config) keeps the markers:
         self.assertFalse(Path("DOOZ_WORKFLOW.md").exists())
 
 

@@ -43,7 +43,7 @@ def _register(file_path: Path, label: str, url: str, score: int | None) -> dict[
     stamp = int(time.time())
     dest_dir = _ROOT / f"{lab}-{stamp}"
     _n56 = 0
-    while dest_dir.exists():  # two captures in the same second stay distinct
+    while dest_dir.exists():
         _n56 += 1
         dest_dir = _ROOT / f"{lab}-{stamp}-{_n56}"
     dest_dir.mkdir(parents=True, exist_ok=True)

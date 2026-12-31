@@ -4,11 +4,11 @@
       --panel-2: #12273a;
       --surface: #17324a;
       --border: #214866;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #339ec9;
-      --accent-2: #4db6de;
-      --accent-dark: #247fa5;
+      --text: #edf7fc;
+      --muted: #9ac3d8;
+      --accent: #1b5bb5;
+      --accent-2: #2e7cd6;
+      --accent-dark: #0d3a75;
       --ok: #34d399;
       --warn: #fbbf24;
       --danger: #f87171;
@@ -42,7 +42,6 @@
       width: 100%;
     }
 
-    /* Header */
     header {
       flex-shrink: 0;
       display: flex;
@@ -186,7 +185,7 @@
       flex-shrink: 0;
     }
     .tool-chip.active {
-      background: rgba(51, 158, 201, 0.14);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
       border-color: var(--accent);
       color: var(--accent);
     }
@@ -195,7 +194,7 @@
       display: none;
       flex-shrink: 0;
       padding: 4px 12px;
-      background: rgba(51, 158, 201, 0.08);
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
       border-bottom: 1px solid var(--border);
       font-size: 0.72rem;
       color: var(--accent);
@@ -205,7 +204,6 @@
     }
     #status-line.show { display: block; }
 
-    /* Owner-only inline memory & pending approval bar on main page */
     #owner-mem-panel {
       display: none;
       flex-shrink: 0;
@@ -288,7 +286,7 @@
     }
     .tag-chip.active, .tag-chip:hover {
       border-color: var(--accent);
-      background: rgba(51, 158, 201, 0.18);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
       color: var(--accent);
     }
 
@@ -308,10 +306,9 @@
       direction: ltr;
       cursor: pointer;
     }
-    .gh-item:hover { border-color: var(--accent); background: rgba(51, 158, 201, 0.08); }
+    .gh-item:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
     .gh-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    /* Chat Area */
     #chat-box {
       flex: 1;
       overflow-y: auto;
@@ -389,7 +386,7 @@
     }
 
     .msg-row.user .msg-bubble {
-      background: linear-gradient(135deg, #247fa5, #1d6b8c);
+      background: linear-gradient(135deg, var(--accent-dark), #1d6b8c);
       color: #fff;
       border-bottom-right-radius: 5px;
       white-space: pre-wrap;
@@ -418,7 +415,7 @@
       margin: 8px 0;
       padding: 8px 12px;
       border-inline-start: 3px solid var(--accent);
-      background: rgba(51, 158, 201, 0.08);
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
       border-radius: 8px;
       color: #cbd5e1;
       font-size: 0.9rem;
@@ -512,9 +509,8 @@
       padding: 2px 5px;
       border-radius: 6px;
     }
-    .meta-action:hover { color: var(--accent); background: rgba(51, 158, 201, 0.1); }
+    .meta-action:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
-    /* Composer */
     #composer {
       flex-shrink: 0;
       padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
@@ -561,7 +557,7 @@
     }
     .send-btn:disabled {
       background: #334155;
-      color: #94a3b8;
+      color: #9ac3d8;
       cursor: not-allowed;
     }
 
@@ -582,7 +578,6 @@
       color: var(--danger);
     }
 
-    /* Drawers & Modals */
     .overlay {
       display: none;
       position: fixed;
@@ -682,7 +677,7 @@
     }
     .card.active {
       border-color: var(--accent);
-      background: rgba(51, 158, 201, 0.14);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
     }
 
     .card-row {
@@ -698,7 +693,7 @@
       border-radius: 999px;
       font-size: 0.68rem;
       font-weight: 700;
-      background: rgba(51, 158, 201, 0.16);
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
       color: var(--accent);
     }
     .badge.write { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
@@ -721,7 +716,7 @@
     .thinking-box {
       margin-bottom: 6px;
       border-radius: 12px;
-      border: 1px solid rgba(51, 158, 201, 0.28);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
       background: rgba(14, 24, 42, 0.78);
       overflow: hidden;
       font-size: 0.82rem;
@@ -736,7 +731,7 @@
     }
     .thinking-box summary::-webkit-details-marker { display: none; }
     .thinking-box[open] summary {
-      border-bottom: 1px solid rgba(51, 158, 201, 0.18);
+      border-bottom: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
     }
     .thinking-body {
       padding: 9px 11px;
@@ -770,7 +765,7 @@
     }
     .mem-tab.active {
       border-color: var(--accent);
-      background: rgba(51, 158, 201, 0.14);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
       color: var(--accent);
     }
     .tab-count {
@@ -783,7 +778,7 @@
       color: var(--text);
     }
     .mem-tab.active .tab-count {
-      background: rgba(51, 158, 201, 0.28);
+      background: color-mix(in srgb, var(--accent) 28%, transparent);
       color: var(--text);
     }
 
@@ -863,11 +858,10 @@
     .toast.show { display: block; }
 
 
-    /* Futuristic Execution Timeline (v2.2.0) */
     .steps-box {
       margin-bottom: 8px;
       border-radius: 16px;
-      border: 1px solid rgba(51, 158, 201, 0.28);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
       background: linear-gradient(160deg, rgba(10, 20, 40, 0.92), rgba(7, 15, 30, 0.88));
       box-shadow: 0 8px 26px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(125, 211, 252, 0.12);
       overflow: hidden;
@@ -896,8 +890,8 @@
     .steps-box[open] summary::after { transform: rotate(180deg); }
     .steps-box summary::-webkit-scrollbar, .steps-box summary::-webkit-details-marker { display: none; }
     .steps-box[open] summary {
-      border-bottom: 1px solid rgba(51, 158, 201, 0.18);
-      background: rgba(51, 158, 201, 0.06);
+      border-bottom: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+      background: color-mix(in srgb, var(--accent) 6%, transparent);
     }
     .steps-list {
       position: relative;
@@ -913,7 +907,7 @@
       bottom: 18px;
       right: 21px;
       width: 2px;
-      background: linear-gradient(180deg, rgba(51, 158, 201, 0.55), rgba(34, 211, 238, 0.14));
+      background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 55%, transparent), rgba(34, 211, 238, 0.14));
       border-radius: 99px;
       pointer-events: none;
     }
@@ -933,7 +927,7 @@
     }
     .step-item.is-done { border-color: rgba(52, 211, 153, 0.18); }
     .step-item.is-error { border-color: rgba(251, 191, 36, 0.35); background: rgba(120, 53, 15, 0.16); }
-    .step-item.is-running { border-color: rgba(51, 158, 201, 0.45); background: rgba(51, 158, 201, 0.1); }
+    .step-item.is-running { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
     .step-item-main { display: flex; gap: 9px; align-items: flex-start; min-width: 0; }
     .step-orb {
       width: 14px;
@@ -941,9 +935,9 @@
       border-radius: 50%;
       flex-shrink: 0;
       margin-top: 2px;
-      background: rgba(51, 158, 201, 0.25);
-      border: 2px solid #339ec9;
-      box-shadow: 0 0 10px rgba(51, 158, 201, 0.55);
+      background: color-mix(in srgb, var(--accent) 25%, transparent);
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
       position: relative;
       z-index: 1;
     }
@@ -961,14 +955,14 @@
       animation: zimilOrbPulse 1.15s ease-in-out infinite;
     }
     @keyframes zimilOrbPulse {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 6px rgba(51, 158, 201, 0.45); }
-      50% { transform: scale(1.22); box-shadow: 0 0 16px rgba(51, 158, 201, 0.95); }
+      0%, 100% { transform: scale(1); box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent); }
+      50% { transform: scale(1.22); box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 95%, transparent); }
     }
     .step-detail { color: var(--muted); font-size: 0.7rem; word-break: break-word; margin-top: 2px; }
     .step-ms {
       color: #7dd3fc;
-      background: rgba(51, 158, 201, 0.12);
-      border: 1px solid rgba(51, 158, 201, 0.22);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
       padding: 1px 6px;
       border-radius: 99px;
       font-size: 0.66rem;
@@ -978,21 +972,20 @@
       direction: ltr;
       flex-shrink: 0;
     }
-    /* Modern Saved Chats Cards & Tactile Micro-interactions (v2.2.0) */
     #drawer-chats .card {
       padding: 11px 12px;
       border-radius: 14px;
       background: linear-gradient(145deg, rgba(16, 29, 52, 0.85), rgba(10, 19, 36, 0.9));
-      border: 1px solid rgba(51, 158, 201, 0.12);
+      border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
       display: flex;
       flex-direction: column;
       gap: 8px;
       transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
-    #drawer-chats .card:hover { border-color: rgba(51, 158, 201, 0.35); transform: translateY(-1px); }
+    #drawer-chats .card:hover { border-color: color-mix(in srgb, var(--accent) 35%, transparent); transform: translateY(-1px); }
     #drawer-chats .card.active {
-      border-color: rgba(51, 158, 201, 0.75);
-      box-shadow: 0 0 0 1px rgba(51, 158, 201, 0.22), 0 8px 20px rgba(51, 158, 201, 0.14);
+      border-color: color-mix(in srgb, var(--accent) 75%, transparent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 8px 20px color-mix(in srgb, var(--accent) 14%, transparent);
       background: linear-gradient(145deg, rgba(14, 46, 78, 0.55), rgba(10, 22, 42, 0.92));
     }
     .chat-card-meta-pill {
@@ -1009,7 +1002,7 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .chat-card-meta-pill.repo { background: rgba(51, 158, 201, 0.14); color: #7dd3fc; }
+    .chat-card-meta-pill.repo { background: color-mix(in srgb, var(--accent) 14%, transparent); color: #7dd3fc; }
     .chat-card-ico-btn {
       width: 30px;
       height: 30px;
@@ -1024,9 +1017,8 @@
       font-size: 0.8rem;
       transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
     }
-    .chat-card-ico-btn:hover { border-color: var(--accent); color: #fff; background: rgba(51, 158, 201, 0.18); }
+    .chat-card-ico-btn:hover { border-color: var(--accent); color: #fff; background: color-mix(in srgb, var(--accent) 18%, transparent); }
     .chat-card-ico-btn.danger:hover { border-color: #f87171; color: #fecaca; background: rgba(239, 68, 68, 0.2); }
-    /* Global tactile ripple & press feedback */
     button, .tool-chip, .quick-btn, .zimil-menu-card-btn {
       position: relative;
       overflow: hidden;
@@ -1043,17 +1035,16 @@
     @keyframes zimilRippleAnim {
       to { transform: scale(2.9); opacity: 0; }
     }
-    /* Header version pill + sleek home polish */
     .brand-icon {
       border-radius: 10px !important;
-      box-shadow: 0 0 12px rgba(51, 158, 201, 0.32);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 32%, transparent);
     }
     .header-menu-btn {
       width: auto !important;
       padding: 0 10px !important;
       gap: 5px;
-      border-color: rgba(51, 158, 201, 0.45) !important;
-      background: linear-gradient(135deg, rgba(51, 158, 201, 0.18), rgba(34, 211, 238, 0.08)) !important;
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent) !important;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, transparent), rgba(34, 211, 238, 0.08)) !important;
       color: #e0f2fe !important;
       font-size: 0.74rem !important;
       font-weight: 700;
@@ -1064,7 +1055,7 @@
       max-width: 100%;
       border-radius: 14px;
       margin: 8px 0 4px;
-      border: 1px solid rgba(51, 158, 201, 0.35);
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
       box-shadow: 0 10px 28px rgba(2, 6, 23, 0.5);
     }
     .reminder-card {
@@ -1079,13 +1070,13 @@
       gap: 3px;
     }
     .reminder-card.info {
-      border-color: rgba(51, 158, 201, 0.32);
-      background: rgba(51, 158, 201, 0.08);
+      border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
     }
     .zimil-skill-card {
       padding: 10px 12px;
       border-radius: 12px;
-      border: 1px solid rgba(51, 158, 201, 0.22);
+      border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
       background: rgba(12, 24, 46, 0.72);
       display: flex;
       flex-direction: column;
@@ -1179,7 +1170,6 @@
       #model-select { max-width: 220px; }
     }
 
-    /* === ZiMiL v2.0.0 Modern SVG Icons & Micro-Interactions === */
     .svg-ico {
       width: 17px;
       height: 17px;
@@ -1207,14 +1197,14 @@
       transform: scale(1.12);
     }
     .zimil-hub-chip {
-      background: linear-gradient(135deg, rgba(51,158,201,0.22), rgba(167,139,250,0.22)) !important;
-      border-color: rgba(51,158,201,0.5) !important;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, transparent), rgba(167,139,250,0.22)) !important;
+      border-color: color-mix(in srgb, var(--accent) 50%, transparent) !important;
       color: #e0f2fe !important;
     }
     @keyframes zimilPulse {
-      0% { box-shadow: 0 0 0 0 rgba(51,158,201,0.55); }
-      70% { box-shadow: 0 0 0 11px rgba(51,158,201,0); }
-      100% { box-shadow: 0 0 0 0 rgba(51,158,201,0); }
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+      70% { box-shadow: 0 0 0 11px color-mix(in srgb, var(--accent) 0%, transparent); }
+      100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
     }
     .comp-icon-btn.recording {
       animation: zimilPulse 1.3s infinite;
@@ -1229,7 +1219,7 @@
       padding: 8px 12px;
       margin: 0 10px 6px;
       border-radius: 12px;
-      background: linear-gradient(90deg, rgba(251,191,36,0.14), rgba(51,158,201,0.12));
+      background: linear-gradient(90deg, rgba(251,191,36,0.14), color-mix(in srgb, var(--accent) 12%, transparent));
       border: 1px solid rgba(251,191,36,0.38);
       font-size: 0.78rem;
       color: #fef3c7;
@@ -1246,7 +1236,7 @@
       left: 50%;
       transform: translateX(-50%) translateY(18px);
       background: rgba(15,23,42,0.96);
-      border: 1px solid rgba(51,158,201,0.55);
+      border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
       color: #f0f9ff;
       padding: 9px 14px;
       border-radius: 14px;
@@ -1273,8 +1263,8 @@
       cursor: pointer;
     }
     .zimil-tab.active {
-      background: rgba(51,158,201,0.24);
-      border-color: rgba(51,158,201,0.65);
+      background: color-mix(in srgb, var(--accent) 24%, transparent);
+      border-color: color-mix(in srgb, var(--accent) 65%, transparent);
       color: #f0f9ff;
       font-weight: 600;
     }
@@ -1300,8 +1290,8 @@
     .zimil-prof-chip {
       padding: 7px 9px;
       border-radius: 10px;
-      background: rgba(51,158,201,0.1);
-      border: 1px solid rgba(51,158,201,0.28);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
       font-size: 0.76rem;
       display: flex;
       align-items: center;
@@ -1327,7 +1317,6 @@
     .zimil-down-btn:hover { background: rgba(251,113,133,0.15); }
     .zimil-gen-preview { width: 100%; max-height: 300px; object-fit: contain; border-radius: 12px; border: 1px solid rgba(148,163,184,0.3); margin-top: 8px; }
 
-    /* === ZiMiL v2.0.1 Mobile UX Fixes === */
     .toolbar-clean {
       display: flex !important;
       align-items: center;
@@ -1362,7 +1351,7 @@
       justify-content: center;
       position: relative;
       background: rgba(30,41,59,0.9) !important;
-      border: 1px solid rgba(51,158,201,0.4) !important;
+      border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent) !important;
     }
     .zimil-plus-btn.open .svg-ico { transform: rotate(45deg); }
     .zimil-plus-btn.rec-on {
@@ -1398,7 +1387,7 @@
       left: 10px;
       max-width: 340px;
       background: rgba(13,22,38,0.98);
-      border: 1px solid rgba(51,158,201,0.42);
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
       border-radius: 16px;
       padding: 8px;
       box-shadow: 0 18px 40px rgba(0,0,0,0.55);
@@ -1416,14 +1405,14 @@
       border-radius: 12px;
       border: 1px solid transparent;
       background: rgba(30,41,59,0.55);
-      color: #f1f5f9;
+      color: #edf7fc;
       font-size: 0.88rem;
       cursor: pointer;
       text-align: right;
     }
     .zimil-sheet-item:hover, .zimil-sheet-item:active {
-      background: rgba(51,158,201,0.2);
-      border-color: rgba(51,158,201,0.45);
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
     }
     .zimil-menu-grid {
       display: grid;
@@ -1444,14 +1433,14 @@
       border-radius: 12px;
       background: rgba(30,41,59,0.68);
       border: 1px solid rgba(148,163,184,0.22);
-      color: #f1f5f9;
+      color: #edf7fc;
       font-size: 0.79rem;
       cursor: pointer;
       text-align: right;
     }
     .zimil-menu-card-btn:hover, .zimil-menu-card-btn:active {
-      background: rgba(51,158,201,0.2);
-      border-color: rgba(51,158,201,0.5);
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      border-color: color-mix(in srgb, var(--accent) 50%, transparent);
     }
     #owner-mem-panel {
       padding: 4px 10px !important;
@@ -1477,14 +1466,13 @@
       opacity: 0.85;
     }
 
-    /* === ZiMiL v2.0.1 Owner/User Preview & Tools Catalog === */
     #preview-mode-bar {
       display: none;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       padding: 6px 12px;
-      background: linear-gradient(90deg, rgba(245,158,11,0.22), rgba(51,158,201,0.18));
+      background: linear-gradient(90deg, rgba(245,158,11,0.22), color-mix(in srgb, var(--accent) 18%, transparent));
       border-bottom: 1px solid rgba(251,191,36,0.55);
       color: #fde68a;
       font-size: 0.78rem;
@@ -1553,7 +1541,7 @@
       cursor: pointer;
     }
     .tools-filter-chip.active {
-      background: rgba(51,158,201,0.22);
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
       border-color: var(--accent);
       color: #e0f2fe;
     }
@@ -1564,9 +1552,9 @@
       width: 100%;
       padding: 12px 14px;
       border-radius: 14px;
-      border: 1px solid rgba(51,158,201,0.45);
-      background: linear-gradient(135deg, rgba(51,158,201,0.16), rgba(30,41,59,0.72));
-      color: #f1f5f9;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), rgba(30,41,59,0.72));
+      color: #edf7fc;
       font-size: 0.88rem;
       font-weight: 700;
       cursor: pointer;
@@ -1574,9 +1562,8 @@
     }
     .tools-catalog-launch:hover, .tools-catalog-launch:active {
       border-color: var(--accent);
-      background: rgba(51,158,201,0.26);
+      background: color-mix(in srgb, var(--accent) 26%, transparent);
     }
-    /* ZiMiL v2.4.2 sleek post-reply check-in bar */
     .zimil-checkin {
       display: flex;
       flex-wrap: wrap;
@@ -1591,7 +1578,7 @@
       color: #cbd5e1;
       max-width: 92%;
     }
-    .zimil-checkin .zc-q { color: #94a3b8; margin-inline-end: 2px; }
+    .zimil-checkin .zc-q { color: #9ac3d8; margin-inline-end: 2px; }
     .zimil-checkin button {
       background: rgba(30, 41, 59, 0.85);
       color: #e2e8f0;
@@ -1613,42 +1600,40 @@
     .zimil-checkin .zc-tweak input {
       flex: 1;
       background: #08131d;
-      color: #f1f5f9;
+      color: #edf7fc;
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 8px;
       padding: 5px 8px;
       font-size: 0.74rem;
     }
-    /* ZiMiL v2.4.3 — Interactive Full-Body 3D-Shaded SVG Companion (60 FPS, zero WebGL battery drain) */
     .za-stage {
       margin: 6px 10px 4px;
       padding: 8px 12px;
       border-radius: 16px;
       background: linear-gradient(135deg, rgba(15,23,42,0.88), rgba(8,47,73,0.48));
-      border: 1px solid rgba(51,158,201,0.28);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
       box-shadow: 0 6px 20px rgba(2,6,23,0.35);
     }
     .za-top-row { display:flex; align-items:center; justify-content:space-between; font-size:0.74rem; color:#cbd5e1; margin-bottom:4px; }
-    .za-cap strong { color:#339ec9; }
+    .za-cap strong { color:var(--accent); }
     .za-ctrl { display:flex; gap:6px; }
     .za-ctrl button { background:rgba(30,41,59,0.75); color:#e2e8f0; border:1px solid rgba(148,163,184,0.25); border-radius:999px; padding:2px 9px; font-size:0.68rem; cursor:pointer; }
-    .za-alias-banner { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:0.73rem; padding:6px 8px; margin-bottom:6px; border-radius:10px; background:rgba(2,132,199,0.16); border:1px solid rgba(51,158,201,0.35); color:#e0f2fe; }
+    .za-alias-banner { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:0.73rem; padding:6px 8px; margin-bottom:6px; border-radius:10px; background:rgba(2,132,199,0.16); border:1px solid color-mix(in srgb, var(--accent) 35%, transparent); color:#e0f2fe; }
     .za-pill-ok { background:#059669; color:#fff; border:0; border-radius:999px; padding:3px 10px; font-size:0.72rem; font-weight:700; cursor:pointer; }
     .za-pill-sec { background:#1e293b; color:#e2e8f0; border:1px solid rgba(148,163,184,0.35); border-radius:999px; padding:3px 10px; font-size:0.72rem; cursor:pointer; }
     .za-body-wrap { display:flex; align-items:center; gap:12px; }
-    .za-bot { width:84px; height:88px; flex-shrink:0; overflow:visible; filter:drop-shadow(0 6px 10px rgba(51,158,201,0.22)); }
+    .za-bot { width:84px; height:88px; flex-shrink:0; overflow:visible; filter:drop-shadow(0 6px 10px color-mix(in srgb, var(--accent) 22%, transparent)); }
     .za-side-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
     .za-journey { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:0.69rem; color:#64748b; }
     .za-journey i { font-style:normal; opacity:0.5; }
     .za-journey span { padding:2px 6px; border-radius:999px; border:1px solid transparent; transition:all 0.25s ease; }
-    .za-journey span.active { color:#339ec9; border-color:rgba(51,158,201,0.45); background:rgba(51,158,201,0.12); font-weight:700; }
+    .za-journey span.active { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 45%, transparent); background:color-mix(in srgb, var(--accent) 12%, transparent); font-weight:700; }
     .za-journey span.done { color:#6ee7b7; }
-    .za-proposal { background:rgba(15,23,42,0.72); border:1px solid rgba(51,158,201,0.28); border-radius:10px; padding:6px 8px; }
+    .za-proposal { background:rgba(15,23,42,0.72); border:1px solid color-mix(in srgb, var(--accent) 28%, transparent); border-radius:10px; padding:6px 8px; }
     .za-prop-h { font-size:0.71rem; color:#bae6fd; margin-bottom:4px; }
     .za-prop-row { display:flex; flex-wrap:wrap; gap:5px; }
     .za-prop-row button { background:#1e293b; color:#e2e8f0; border:1px solid rgba(148,163,184,0.28); border-radius:999px; padding:3px 9px; font-size:0.68rem; cursor:pointer; }
-    .za-prop-row button.rec { background:rgba(51,158,201,0.24); border-color:#339ec9; color:#fff; font-weight:700; }
-    /* Companion keyframes */
+    .za-prop-row button.rec { background:color-mix(in srgb, var(--accent) 24%, transparent); border-color:var(--accent); color:#fff; font-weight:700; }
     @keyframes zaFloat { 0%,100% { transform:translateY(0px); } 50% { transform:translateY(-4px); } }
     @keyframes zaBlink { 0%,92%,100% { transform:scaleY(1); } 96% { transform:scaleY(0.12); } }
     @keyframes zaSpeak { 0%,100% { transform:scaleY(1); } 50% { transform:scaleY(2.2); } }
@@ -1659,7 +1644,7 @@
     @keyframes zaScan { 0%,100% { transform:rotate(-8deg); } 50% { transform:rotate(8deg); } }
     @keyframes zaBounce { 0%,100% { transform:translateY(0); } 35% { transform:translateY(-10px); } 70% { transform:translateY(-4px); } }
     @keyframes zaPulseAnt { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.45); opacity:0.65; } }
-    .za-stage { --za-accent: #339ec9; border-color: color-mix(in srgb, var(--za-accent) 36%, transparent); }
+    .za-stage { --za-accent: var(--accent); border-color: color-mix(in srgb, var(--za-accent) 36%, transparent); }
     .za-cap strong { color: var(--za-accent); }
     .za-themes { display:inline-flex; gap:4px; align-items:center; margin-inline-end:4px; }
     .za-dot { width:11px; height:11px; border-radius:999px; border:1px solid rgba(255,255,255,0.45); cursor:pointer; padding:0; }
@@ -1682,8 +1667,8 @@
     .za-stage.state-thinking .za-core { fill:#fbbf24; }
     .za-stage.state-thinking .za-ant { animation:zaPulseAnt 0.7s ease-in-out infinite; fill:#fbbf24; }
     .za-stage.state-searching .za-head { animation:zaScan 0.8s ease-in-out infinite; }
-    .za-stage.state-searching .za-ant { animation:zaPulseAnt 0.45s ease-in-out infinite; fill:#339ec9; }
-    .za-stage.state-searching .za-core { fill:#339ec9; }
+    .za-stage.state-searching .za-ant { animation:zaPulseAnt 0.45s ease-in-out infinite; fill:var(--accent); }
+    .za-stage.state-searching .za-core { fill:var(--accent); }
     .za-stage.state-reviewing .za-head { animation:zaThink 1.6s ease-in-out infinite; }
     .za-stage.state-reviewing .za-core { fill:#a78bfa; }
     .za-stage.state-reviewing .za-arm-l { transform:rotate(25deg); }
@@ -1693,23 +1678,18 @@
     .za-stage.state-done .za-float { animation:zaBounce 0.7s ease-out 2; }
     .za-stage.state-done .za-core { fill:#34d399; }
     .za-stage.state-done .za-arm-r { transform:rotate(-145deg); }
-    /* Adaptive Lite Mode for weak/low-RAM phones & battery saver */
     .za-stage.za-lite * { animation:none !important; transition:none !important; }
     @media (prefers-reduced-motion: reduce) {
       .za-stage * { animation:none !important; transition:none !important; }
     }
 
-/* === ZiMiL v2.4.4 Arena-Style Ultra-Clean Home & Top-Center Avatar === */
 body.arena-clean header.arena-header { padding: 8px 12px; min-height: 50px; background: rgba(7,13,24,0.88); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(148,163,184,0.12); }
 body.arena-clean #owner-mem-panel,
 body.arena-clean #zimil-digest-banner,
 body.arena-clean .arena-hidden-bar,
 body.arena-clean .za-onboard,
 body.arena-clean #zimil-name-onboarding { display: none !important; }
-/* Record 31: full-body companion CHARACTER — colors + state animations.
-   Dark mode follows the chosen accent theme; light mode = deep sky-blue
-   (بين البينين) via --za-char override. */
-#zimil-stage { --za-char: var(--za-accent, #339ec9); }
+#zimil-stage { --za-char: var(--za-accent, var(--accent)); }
 body.z-light #zimil-stage { --za-char: #177fae; }
 .zhc-char { position: relative; width: 118px; height: 150px; flex: none; }
 .zhc-char svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -1775,7 +1755,7 @@ body.arena-clean #zimil-avatar-stage {
   padding: 10px 18px !important;
   border-radius: 22px !important;
   background: linear-gradient(145deg, rgba(15,23,42,0.74), rgba(8,47,73,0.34)) !important;
-  border: 1px solid rgba(51,158,201,0.22) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent) !important;
   box-shadow: 0 10px 28px rgba(0,0,0,0.32) !important;
   display: flex !important;
   flex-direction: column !important;
@@ -1826,7 +1806,6 @@ body.arena-clean #zimil-avatar-stage .za-toggle { display: none !important; }
 }
 #zimil-hub-tabs .zimil-tab { white-space: nowrap; text-align: center; font-size: 0.72rem; padding: 7px 6px; }
 
-/* === ZiMiL v2.4.5 Holographic 3D-Layered AI Core (Floating Dead-Center — No Box!) === */
 body.arena-clean #zimil-stage {
   background: transparent !important;
   border: none !important;
@@ -1852,18 +1831,18 @@ body.arena-clean #zimil-stage .za-ctrl { display: none !important; }
   position: absolute;
   inset: -14px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(51,158,201,.34), rgba(99,102,241,.16) 45%, transparent 72%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 34%, transparent), rgba(99,102,241,.16) 45%, transparent 72%);
   filter: blur(12px);
   animation: zhcPulse 3.6s ease-in-out infinite;
 }
 .zhc-ring {
   position: absolute;
   border-radius: 50%;
-  border: 1.5px solid rgba(51,158,201,.55);
-  box-shadow: 0 0 14px rgba(51,158,201,.35);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
   pointer-events: none;
 }
-.zhc-r1 { width: 108px; height: 108px; transform: rotateX(68deg) rotateZ(12deg); animation: zhcSpin1 7s linear infinite; border-color: rgba(51,158,201,.65); }
+.zhc-r1 { width: 108px; height: 108px; transform: rotateX(68deg) rotateZ(12deg); animation: zhcSpin1 7s linear infinite; border-color: color-mix(in srgb, var(--accent) 65%, transparent); }
 .zhc-r2 { width: 98px; height: 98px; transform: rotateY(64deg) rotateX(24deg); animation: zhcSpin2 5.4s linear infinite reverse; border-color: rgba(168,85,247,.55); }
 .zhc-r3 { width: 118px; height: 118px; transform: rotateX(74deg) rotateY(-30deg); animation: zhcSpin1 10s linear infinite; border-style: dashed; border-color: rgba(52,211,153,.4); }
 .zhc-sphere {
@@ -1872,15 +1851,15 @@ body.arena-clean #zimil-stage .za-ctrl { display: none !important; }
   height: 72px;
   border-radius: 50%;
   overflow: hidden;
-  background: radial-gradient(circle at 30% 25%, #e0f2fe 0%, #339ec9 22%, #1d4ed8 58%, #020617 100%);
-  box-shadow: inset 0 0 22px rgba(255,255,255,.38), inset -8px -10px 24px rgba(2,6,23,.85), 0 0 34px rgba(51,158,201,.5);
+  background: radial-gradient(circle at 30% 25%, #e0f2fe 0%, var(--accent) 22%, #1d4ed8 58%, #020617 100%);
+  box-shadow: inset 0 0 22px rgba(255,255,255,.38), inset -8px -10px 24px rgba(2,6,23,.85), 0 0 34px color-mix(in srgb, var(--accent) 50%, transparent);
   display: grid;
   place-items: center;
 }
 .zhc-plasma {
   position: absolute;
   inset: -25%;
-  background: conic-gradient(from 0deg, rgba(51,158,201,.75), rgba(168,85,247,.7), rgba(52,211,153,.65), rgba(51,158,201,.75));
+  background: conic-gradient(from 0deg, color-mix(in srgb, var(--accent) 75%, transparent), rgba(168,85,247,.7), rgba(52,211,153,.65), color-mix(in srgb, var(--accent) 75%, transparent));
   filter: blur(10px);
   opacity: .55;
   animation: zhcRotate 6s linear infinite;
@@ -1903,7 +1882,7 @@ body.arena-clean #zimil-stage .za-ctrl { display: none !important; }
 .zhc-waves i:nth-child(4) { animation-delay: .36s; }
 .zhc-waves i:nth-child(5) { animation-delay: .48s; }
 .za-stage.state-thinking .zhc-sphere { background: radial-gradient(circle at 30% 25%, #fef3c7 0%, #f59e0b 28%, #9333ea 65%, #020617 100%); }
-.za-stage.state-speaking .zhc-sphere { background: radial-gradient(circle at 30% 25%, #d1fae5 0%, #34d399 28%, #247fa5 65%, #020617 100%); transform: scale(1.06); }
+.za-stage.state-speaking .zhc-sphere { background: radial-gradient(circle at 30% 25%, #d1fae5 0%, #34d399 28%, var(--accent-dark) 65%, #020617 100%); transform: scale(1.06); }
 .za-stage.state-speaking .zhc-waves i { animation-duration: .45s; }
 .za-stage.za-lite .zhc-ring, .za-stage.za-lite .zhc-plasma { animation: none !important; }
 @keyframes zhcPulse { 0%,100%{transform:scale(.95);opacity:.72} 50%{transform:scale(1.08);opacity:1} }
@@ -1914,7 +1893,11 @@ body.arena-clean #zimil-stage .za-ctrl { display: none !important; }
 .hub-4tab-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
 .hub-4tab-bar .tab { text-align: center; padding: 8px 4px; font-size: 12px; border-radius: 10px; }
 
-/* === ZiMiL v2.4.7 Official Balanced Sky-Blue + Subtle Egyptian Tricolor Whisper === */
+/* Record 61: SINGLE SOURCE for all design tokens (colors, surfaces,
+   borders, accents). Dark values here; light values in body.z-light
+   below. Every page/button/popup reads var(--…) from here — rebrand
+   by editing these values once (ui/zimil-pages.css mirrors this
+   block for the standalone hub page). */
 :root {
   --bg: #08131d;
   --panel: #0d1d2b;
@@ -1923,15 +1906,14 @@ body.arena-clean #zimil-stage .za-ctrl { display: none !important; }
   --border: #214866;
   --text: #edf7fc;
   --muted: #9ac3d8;
-  --accent: #339ec9;
-  --accent-2: #4db6de;
-  --accent-dark: #247fa5;
+  --accent: #1b5bb5;
+  --accent-2: #2e7cd6;
+  --accent-dark: #0d3a75;
   --eg-red: rgba(206, 17, 38, 0.72);
   --eg-white: rgba(241, 245, 249, 0.78);
   --eg-black: rgba(11, 14, 20, 0.88);
 }
 
-/* Razor-thin architectural horizon line under header — fades cleanly into sky-blue */
 header.arena-header {
   position: relative;
 }
@@ -1946,20 +1928,19 @@ header.arena-header::after {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(51, 158, 201, 0.35) 14%,
+    color-mix(in srgb, var(--accent) 35%, transparent) 14%,
     var(--eg-red) 34%,
     var(--eg-red) 44%,
     var(--eg-white) 45%,
     var(--eg-white) 55%,
     var(--eg-black) 56%,
     var(--eg-black) 66%,
-    rgba(51, 158, 201, 0.35) 86%,
+    color-mix(in srgb, var(--accent) 35%, transparent) 86%,
     transparent 100%
   );
   opacity: 0.72;
 }
 
-/* Crisp understated 3-segment mark tucked right beside ZiMiL wordmark */
 .brand-eg-sig {
   display: inline-flex;
   align-items: center;
@@ -1978,7 +1959,6 @@ header.arena-header::after {
 .brand-eg-sig i:nth-child(2) { background: var(--eg-white); }
 .brand-eg-sig i:nth-child(3) { background: #141923; box-shadow: inset 0 0 0 0.5px rgba(241,245,249,0.22); }
 
-/* Whisper Egyptian tricolor orbital prism ring inside the balanced sky-blue AI Core */
 .zhc-eg-ring {
   position: absolute;
   width: 126px;
@@ -2007,24 +1987,19 @@ header.arena-header::after {
 }
 .za-stage.za-lite .zhc-eg-ring { animation: none !important; opacity: 0.62; }
 
-/* Balanced sky-blue sphere core default */
 .zhc-sphere {
-  background: radial-gradient(circle at 30% 25%, #e6f6fc 0%, #4db6de 24%, #339ec9 54%, #185c7a 82%, #08131d 100%);
-  box-shadow: 0 0 28px rgba(51, 158, 201, 0.42), inset 0 0 18px rgba(237, 247, 252, 0.25);
+  background: radial-gradient(circle at 30% 25%, #e6f6fc 0%, var(--accent-2) 24%, var(--accent) 54%, #185c7a 82%, #08131d 100%);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--accent) 42%, transparent), inset 0 0 18px rgba(237, 247, 252, 0.25);
 }
 .zhc-aura {
-  background: radial-gradient(circle, rgba(51, 158, 201, 0.34) 0%, rgba(36, 127, 165, 0.14) 45%, transparent 72%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 34%, transparent) 0%, color-mix(in srgb, var(--accent-dark) 14%, transparent) 45%, transparent 72%);
 }
 
-/* ===== Record 26 — Claude design proposal: «فانوس» companion + sky light theme + unified shell =====
-   Additive layer only: layout polish, glass-drop mascot restyle of the existing
-   avatar stage (#zimil-stage), light theme via variables, sidebar/composer unification.
-   Individual transform properties (translate/rotate/scale) are used in keyframes so they
-   compose with any existing centering transforms instead of replacing them. */
 body.z-light {
   --bg: #e9f4fb; --panel: #ffffff; --panel-2: #f1f8fe; --surface: #ffffff;
   --border: #bcdcf2; --text: #0a2e45; --muted: #4a6d82;
-  --shadow: 0 12px 32px rgba(36, 127, 165, 0.18);
+  --shadow: 0 12px 32px color-mix(in srgb, var(--accent-dark) 18%, transparent);
+  --accent: #3aa7dd; --accent-2: #7dd3fc; --accent-dark: #177fae;
 }
 #chat-box { max-width: 880px; margin-inline-start: auto; margin-inline-end: auto; }
 #composer {
@@ -2034,28 +2009,27 @@ body.z-light {
 }
 .drawer { width: min(340px, 90vw); }
 #drawer-account-btn { margin-top: 12px; width: 100%; }
-#btn-tools-visible { border-color: rgba(77,182,222,.55); color: #7dd3fc; background: rgba(51,158,201,.14); }
+#btn-tools-visible { border-color: color-mix(in srgb, var(--accent-2) 55%, transparent); color: #7dd3fc; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
-/* فانوس: a glass drop with a light inside, floating orbiting pieces, per-state motion */
 #zimil-stage { text-align: center; padding: 12px 12px 2px; }
 #zimil-stage .za-body-wrap { justify-content: center; align-items: center; flex-wrap: wrap; gap: 14px 22px; }
 #zimil-stage .za-holo-core { width: 118px; height: 140px; transition: scale .45s ease, height .45s ease; }
 #zimil-stage .zhc-sphere {
   border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
-  background: radial-gradient(120% 95% at 32% 16%, rgba(255,255,255,.60), rgba(255,255,255,.07) 44%, rgba(77,182,222,.12) 74%, rgba(36,127,165,.30) 100%);
+  background: radial-gradient(120% 95% at 32% 16%, rgba(255,255,255,.60), rgba(255,255,255,.07) 44%, color-mix(in srgb, var(--accent-2) 12%, transparent) 74%, color-mix(in srgb, var(--accent-dark) 30%, transparent) 100%);
   border: 1px solid rgba(147,213,245,.55);
-  box-shadow: inset 0 0 24px rgba(147,213,245,.35), inset 0 -16px 26px rgba(36,127,165,.38), 0 12px 30px rgba(0,0,0,.35);
+  box-shadow: inset 0 0 24px rgba(147,213,245,.35), inset 0 -16px 26px color-mix(in srgb, var(--accent-dark) 38%, transparent), 0 12px 30px rgba(0,0,0,.35);
   animation: zf-float 4.4s ease-in-out infinite;
 }
 #zimil-stage .zhc-plasma {
-  background: radial-gradient(circle at 50% 55%, rgba(190,235,255,.95), rgba(77,182,222,.55) 45%, rgba(36,127,165,0) 72%);
+  background: radial-gradient(circle at 50% 55%, rgba(190,235,255,.95), color-mix(in srgb, var(--accent-2) 55%, transparent) 45%, color-mix(in srgb, var(--accent-dark) 0%, transparent) 72%);
   animation: zf-core 2.6s ease-in-out infinite;
 }
 #zimil-stage .zhc-spec { top: 12%; left: 18%; width: 18%; height: 26%; opacity: .8; }
 #zimil-stage .zhc-ring { border: 1.5px dashed rgba(125,211,252,.55); opacity: .75; }
 #zimil-stage .zhc-ring.zhc-r2 { animation: zf-orbit 16s linear infinite; }
 #zimil-stage .zhc-ring.zhc-r3 { animation: zf-orbit-r 22s linear infinite; }
-#zimil-stage .zhc-aura { background: radial-gradient(circle, rgba(77,182,222,.28), transparent 65%); }
+#zimil-stage .zhc-aura { background: radial-gradient(circle, color-mix(in srgb, var(--accent-2) 28%, transparent), transparent 65%); }
 #zimil-stage .za-journey { justify-content: center; flex-wrap: wrap; }
 #zimil-stage.state-listening .zhc-sphere { animation: zf-tilt 2.1s ease-in-out infinite; }
 #zimil-stage.state-listening .zhc-plasma { filter: brightness(1.3); }
@@ -2067,7 +2041,7 @@ body.z-light {
 #zimil-stage.za-mini { padding-bottom: 0; }
 #zimil-stage.za-mini .za-holo-core { scale: .52; height: 78px; }
 #zimil-stage.za-mini .za-journey, #zimil-stage.za-mini .za-proposal { display: none; }
-body.z-light #zimil-stage .zhc-sphere { box-shadow: inset 0 0 24px rgba(36,127,165,.28), inset 0 -16px 26px rgba(36,127,165,.22), 0 12px 30px rgba(36,127,165,.22); }
+body.z-light #zimil-stage .zhc-sphere { box-shadow: inset 0 0 24px color-mix(in srgb, var(--accent-dark) 28%, transparent), inset 0 -16px 26px color-mix(in srgb, var(--accent-dark) 22%, transparent), 0 12px 30px color-mix(in srgb, var(--accent-dark) 22%, transparent); }
 @keyframes zf-float { 0%,100% { translate: 0 0; } 50% { translate: 0 -7px; } }
 @keyframes zf-tilt { 0%,100% { rotate: -4deg; translate: 0 -2px; } 50% { rotate: 4deg; translate: 0 -5px; } }
 @keyframes zf-pop { 0% { scale: 1; } 40% { scale: 1.09; translate: 0 -6px; } 100% { scale: 1; } }
@@ -2076,9 +2050,6 @@ body.z-light #zimil-stage .zhc-sphere { box-shadow: inset 0 0 24px rgba(36,127,1
 @keyframes zf-orbit-r { from { rotate: 360deg; } to { rotate: 0deg; } }
 @keyframes zf-core { 0%,100% { scale: 1; opacity: .9; } 50% { scale: 1.12; opacity: 1; } }
 
-/* ===== Record 27 — one clean design language on every surface (the owner) =====
-   Drawers, popups, hub panels, cards, fields and buttons now share the same
-   radii, spacing and focus treatment as the main page (original work). */
 .card { border-radius: 18px; }
 .drawer { background: var(--panel); }
 .drawer-head {
@@ -2099,11 +2070,6 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
 *::-webkit-scrollbar-track { background: transparent; }
 
-/* ===== Record 28 — the owner screenshot review fixes (measurements) =====
-   Goal: nothing important clips off a phone screen, and the companion reads
-   as one centered figure with its journey steps in a single row beneath it.
-   This is an additive override layer only; older layers stay untouched so
-   their states (listening/thinking/done/unsure/mini) keep working. */
 .arena-composer-meta {
   flex-wrap: wrap;
   row-gap: 6px;
@@ -2163,7 +2129,6 @@ body.arena-clean #zimil-stage {
   #zimil-stage .za-journey span { font-size: 0.68rem; padding: 2px 6px; }
 }
 
-/* Record 32: modern futuristic live/mic buttons + per-reply action rows */
 .arena-live-btn {
   background: linear-gradient(135deg, rgba(14,116,144,.92), rgba(37,99,235,.92)) !important;
   color: #e0f2fe !important;
@@ -2187,29 +2152,32 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 .zmsg-form textarea { width: 100%; }
 .zmsg-form .zmsg-form-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
-/* Record 32b: "تعالي ندردش" live screen — original polished design (no copy):
-   morphing gradient orb + equalizer bars + pill controls. */
 #zimil-live-overlay .zlive-orb {
   width: 152px !important; height: 152px !important;
   border-radius: 42% 58% 55% 45% / 48% 42% 58% 52% !important;
-  background: conic-gradient(from 210deg, #7dd3fc, #38bdf8, #818cf8, #34d399, #7dd3fc) !important;
-  box-shadow: 0 0 72px rgba(56,189,248,.45), inset 0 0 48px rgba(255,255,255,.30) !important;
-  animation: zl-breathe 4.5s ease-in-out infinite;
+  background: conic-gradient(from 210deg, #8b5cf6, #d946ef, #f59e0b, #8b5cf6) !important;
+  box-shadow: 0 0 72px rgba(217,70,239,.45), inset 0 0 48px rgba(255,255,255,.30) !important;
+  animation: none;
 }
 #zimil-live-overlay.zl-speaking .zlive-orb {
-  animation: zl-breathe 1.5s ease-in-out infinite, zl-hue 9s linear infinite;
-  box-shadow: 0 0 100px rgba(52,211,153,.60), inset 0 0 54px rgba(255,255,255,.38) !important;
+  animation: zl-speak .7s ease-in-out infinite;
+  box-shadow: 0 0 100px rgba(245,158,11,.55), inset 0 0 54px rgba(255,255,255,.38) !important;
 }
 #zimil-live-overlay.zl-thinking .zlive-orb {
-  animation: zl-breathe 2.4s ease-in-out infinite;
+  animation: zl-breathe 2.2s ease-in-out infinite;
   filter: hue-rotate(35deg) saturate(1.25);
 }
+/* Record 59 (owner): the orb only moves while ZiMiL is really hearing
+   the owner (zl-hearing set from live interim results) — frozen in
+   silence so he can tell at a glance whether it hears him. */
+#zimil-live-overlay.zl-hearing .zlive-orb { animation: zl-breathe 1.05s ease-in-out infinite; }
 @keyframes zl-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 @keyframes zl-hue { to { filter: hue-rotate(360deg); } }
+@keyframes zl-speak { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 .zlive-eq { display: flex; gap: 5px; align-items: flex-end; height: 26px; justify-content: center; }
-.zlive-eq span { width: 6px; height: 8px; border-radius: 99px; background: linear-gradient(#38bdf8, #34d399); opacity: .30; transition: opacity .3s; }
-#zimil-live-overlay.zl-listening .zlive-eq span { opacity: .65; animation: zl-eq 1.8s ease-in-out infinite; }
-#zimil-live-overlay.zl-speaking .zlive-eq span { opacity: 1; animation: zl-eq .85s ease-in-out infinite; }
+.zlive-eq span { width: 6px; height: 8px; border-radius: 99px; background: linear-gradient(#a78bfa, #d946ef); opacity: .30; transition: opacity .3s; }
+#zimil-live-overlay.zl-hearing .zlive-eq span { opacity: .85; animation: zl-eq 1.1s ease-in-out infinite; }
+#zimil-live-overlay.zl-speaking .zlive-eq span { opacity: 1; animation: zl-eq .55s ease-in-out infinite; }
 .zlive-eq span:nth-child(2) { animation-delay: .12s !important; }
 .zlive-eq span:nth-child(3) { animation-delay: .24s !important; }
 .zlive-eq span:nth-child(4) { animation-delay: .36s !important; }
@@ -2225,7 +2193,6 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
   background: linear-gradient(135deg, #f43f5e, #e11d48) !important; border: none !important;
   color: #fff !important; box-shadow: 0 6px 22px rgba(244,63,94,.45);
 }
-/* Record 32b: owner bell badge */
 #btn-owner-bell { position: relative; }
 .zbell-badge {
   position: absolute; top: -5px; inset-inline-end: -6px; background: #f43f5e; color: #fff;
@@ -2233,11 +2200,9 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
   box-shadow: 0 2px 8px rgba(244,63,94,.55);
 }
 
-/* Record 32c: stop-generation button + paused-task resume banner */
 #btn-stop-gen { background: linear-gradient(135deg, #f43f5e, #be123c) !important; color: #fff !important; }
-/* Record 32d: karaoke highlight for the segment being spoken (voice+text sync) */
 .zimil-karaoke {
-  background: linear-gradient(180deg, #2b8ab5, #247fa5);
+  background: linear-gradient(180deg, #2b8ab5, var(--accent-dark));
   color: #fff;
   border-radius: 5px;
   padding: 0 3px;
@@ -2252,9 +2217,6 @@ body.z-light .zmsg-act-btn { background: rgba(14,116,144,.12); color: #075985; b
 }
 body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,.15); }
 
-/* Record 37: cohesive responsive sizing — phone/desktop/Android, no overflow.
-   Long URLs/text always wrap inside cards; hub modal fits any screen;
-   tab labels may wrap instead of forcing horizontal scroll. */
 .zimil-decision-item,
 .zimil-agent-card,
 .card {
@@ -2293,9 +2255,6 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
   .zimil-decision-item { padding: 8px; }
 }
 
-/* Record 39 TRIAL (owner-approved, reversible): Arena-style gradually
-   fading sliding sheets. When window.ZIMIL_FADE_SHEET === false the JS
-   closes sheets instantly (old behaviour) — no CSS needed then. */
 #modal-zimil-hub .modal-card,
 #modal-media .modal-card,
 #modal-image-gen .modal-card {
@@ -2313,9 +2272,6 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
   transition: none;
 }
 
-/* ===== Record 40: orb avatar + project picker + sky-light ===== */
-/* Floating orb: small, transparent, never blocks the chat. Name above,
-   five workflow pills orbiting the ball — active step grows + glows. */
 #nv-orb{position:fixed;left:18px;top:calc(64px + env(safe-area-inset-top,0px));width:150px;height:132px;z-index:880;margin:0;padding:0;background:transparent;border:0;pointer-events:none}
 #nv-orb .nv-name{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-weight:800;font-size:15px;letter-spacing:.04em;color:var(--n-ink,#eaf4ff);text-shadow:0 1px 8px rgba(0,0,0,.45);white-space:nowrap;pointer-events:none}
 #nv-orb svg{position:absolute;inset:14px 0 0;width:100%;height:100px;cursor:pointer;pointer-events:auto;touch-action:manipulation;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
@@ -2329,22 +2285,17 @@ body.z-light .zimil-paused-banner { color: #92400e; background: rgba(245,158,11,
 #nv-orb .nv-step.s6{background:#ec4899;right:-2px;top:0}
 #nv-orb .nv-step.on{opacity:1;transform:scale(1.35);box-shadow:0 0 0 2px rgba(255,255,255,.85),0 0 16px currentColor}
 #nv-orb .nv-step.done{opacity:.9}
-/* project chips in the chat list (Record 40) */
 .proj-chip{padding:6px 12px;border-radius:999px;border:1px solid var(--n-line,#d5e5f5);background:var(--n-card,#fff);color:var(--n-ink,#0d1b2e);font-size:.8rem;font-weight:700;cursor:pointer;min-height:34px}
 .proj-chip.active{background:var(--n-glow,#0284c7);color:#fff;border-color:transparent}
 .chat-card-meta-pill.project{background:rgba(14,165,233,.16);color:#0369a1;border:1px solid rgba(14,165,233,.35)}
 body.z-dark .chat-card-meta-pill.project{color:#7dd3fc}
-/* light mode = calm sky blue everywhere (Record 40) */
 body.z-light{--n-bg:#e8f3fc;--n-card:#f4faff;--n-line:#bcd9f2;--n-ink:#0b2f4a;--n-glow:#0284c7}
 body.z-light .card,body.z-light .modal .card,body.z-light #app button:not(.btn-primary):not(.btn-danger){border-color:var(--n-line)}
 body.z-light input,body.z-light textarea,body.z-light select{background:#fff;border-color:var(--n-line)}
 body.z-light ::selection{background:#bae6fd}
-/* readable chat on small screens: the composer never covers the last reply */
 #chat-box{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 @media(max-width:640px){#nv-orb{transform:scale(.82);transform-origin:top left}}
 
-/* NOVA-START */
-/* ===== ZiMiL Nova design layer (Record 38) ===== */
 body.z-dark{--n-bg:#070d1a;--n-card:#0f1a2e;--n-line:#22365a;--n-ink:#eaf4ff;--n-glow:#38bdf8}
 body,body.z-light{--n-bg:#f3f8fd;--n-card:#fff;--n-line:#d5e5f5;--n-ink:#0d1b2e;--n-glow:#0284c7}
 body{background:radial-gradient(900px 420px at 50% -10%,color-mix(in srgb,var(--n-glow) 18%,transparent),transparent),var(--n-bg)!important;color:var(--n-ink)}
@@ -2362,7 +2313,6 @@ body{background:radial-gradient(900px 420px at 50% -10%,color-mix(in srgb,var(--
 .drawer,.modal>*,#composer-action-sheet{border-color:var(--n-line)!important;border-radius:22px}
 input,select,textarea{border-radius:12px}
 #zimil-toast,#zimil-offline-banner,#zimil-digest-banner{border:1px solid var(--n-glow)!important;border-radius:16px!important;box-shadow:0 12px 30px -14px var(--n-glow)}
-/* sizes (owner-controllable from the ✦ panel) */
 body{--nv-btn:44px;--nv-char:170px}
 #app button{min-height:calc(var(--nv-btn) - 4px);min-width:calc(var(--nv-btn) - 4px)}
 .drawer button,.modal button,#nv-hub button{min-height:var(--nv-btn)}
@@ -2370,7 +2320,6 @@ body{--nv-btn:44px;--nv-char:170px}
 .drawer{max-width:min(380px,90vw);box-sizing:border-box}
 #zimil-toast,#zimil-offline-banner,#zimil-digest-banner{max-width:min(520px,calc(100vw - 24px));box-sizing:border-box}
 #app input,#app select,.modal input,.modal select,.modal textarea{min-height:var(--nv-btn);max-width:100%;box-sizing:border-box;font-size:16px}
-/* character: in the page flow inside the stage, never over the chat */
 #nv-hero{flex:0 0 auto;display:flex;justify-content:center;padding:6px;transition:.4s}
 #nv-hero svg{width:auto;height:var(--nv-char);overflow:visible;cursor:pointer;touch-action:manipulation}
 #nv-hero.small svg{height:calc(var(--nv-char)*.52)}
@@ -2396,12 +2345,10 @@ body{--nv-btn:44px;--nv-char:170px}
 @keyframes nvw{50%{transform:rotate(-45deg)}}
 @keyframes nvn{50%{transform:rotate(3deg)}}
 @media(prefers-reduced-motion:reduce){#nv-hero *,#nv-orb *{animation:none!important}}
-/* Record 40: orb character keeps the Nova animations (float/blink/parts) */
 #nv-orb g,#nv-orb .p{transform-box:fill-box;transform-origin:center;transition:transform .25s}
 #nv-orb .all{animation:nvf 4s ease-in-out infinite}
 #nv-orb .aL,#nv-orb .aR,#nv-orb .lL,#nv-orb .lR{transform-origin:50% 0}
 #nv-orb .eye{animation:nvb 4.5s infinite}
-/* ✦ hub panel */
 #nv-fab{flex:0 0 auto;width:var(--nv-btn);height:var(--nv-btn);border:0;border-radius:14px;background:var(--n-glow);color:#fff;font-size:20px;cursor:pointer}
 #nv-hub{position:fixed;z-index:41;inset:auto 8px 8px 8px;max-height:75vh;overflow:auto;padding:14px;background:var(--n-card);color:var(--n-ink);border:1px solid var(--n-line);border-radius:24px;box-shadow:0 20px 60px -20px #000;direction:rtl}
 #nv-hub[hidden]{display:none}
@@ -2410,29 +2357,20 @@ body{--nv-btn:44px;--nv-char:170px}
 #nv-hub button{font:inherit;font-size:13px;padding:12px 6px;background:transparent;color:inherit;border:1px solid var(--n-line);border-radius:14px;cursor:pointer}
 #nv-hub label{display:block;font-size:12px;margin:8px 4px}#nv-hub input{width:100%}
 @media(min-width:1100px){#nv-hub,#nv-hub[hidden]{display:block;inset:64px 10px 10px auto;width:240px;max-height:none}#app{padding-right:256px;box-sizing:border-box}#nv-fab{display:none}}
-/* Record 38 free chat (owner strict rule 23): replies, steps and model
-   switches flow freely on the screen — no boxes/borders around prose.
-   Code blocks keep their surface (copyable, LTR) by design. */
 #chat-box .msg-row{background:transparent!important;border:0!important;box-shadow:none!important}
 #chat-box .msg-bubble{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding:2px 0;max-width:100%}
 #chat-box .msg-meta{background:transparent!important;border:0!important;box-shadow:none!important}
 #chat-box .zimil-checkin,#chat-box .zimil-correction-bar{background:transparent!important;border:0!important;box-shadow:none!important}
-/* Record 38: correction verdict bar + branch/drive banners */
 .zimil-correction-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:.78rem;color:#fcd34d}
 .zimil-correction-bar button{border-radius:999px;padding:3px 12px;cursor:pointer;font-weight:700}
 .zcb-ok{background:rgba(52,211,153,.18);border:1px solid rgba(52,211,153,.6);color:#6ee7b7}
 .zcb-no{background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.5);color:#cbd5e1}
-/* NOVA-END */
-/* Record 43: older chat messages compress upward (space-saving) — tap a
-   compressed message to expand it fully; nothing is ever deleted. */
 .msg-compressed .msg-bubble{font-size:.82em;padding:5px 10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}
 .msg-compressed.msg-expanded .msg-bubble{display:block;-webkit-line-clamp:unset;overflow:visible;}
 .msg-compressed .msg-meta{opacity:.65;font-size:.72em;}
 .msg-older-sentinel{text-align:center;margin:8px auto;padding:8px 14px;border:1px dashed rgba(56,189,248,.5);border-radius:999px;color:#7dd3fc;font-size:.8rem;cursor:pointer;max-width:92%;background:rgba(14,165,233,.07);}
 .msg-older-sentinel:active{transform:scale(.98);}
 
-/* Record 44: connections page (owner screenshot design), style options,
-   company chips and training candidate cards. */
 .conn-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 6px;border-bottom:1px solid var(--border,rgba(148,197,255,.14));}
 .conn-left{display:flex;align-items:center;gap:12px;min-width:0;}
 .conn-icon{font-size:1.25rem;line-height:1;}
@@ -2455,3 +2393,13 @@ body{--nv-btn:44px;--nv-char:170px}
 .company-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border,rgba(148,197,255,.2));background:rgba(56,189,248,.07);color:var(--text,#e8f4ff);border-radius:999px;padding:5px 11px;font-size:.78rem;cursor:pointer;}
 .company-chip.sel{border-color:#22d3ee;background:rgba(34,211,238,.18);}
 .cand-card{border:1px solid var(--border,rgba(148,197,255,.18));border-radius:12px;padding:10px 12px;line-height:1.7;}
+
+
+/* Record 59 (owner): the avatar stage lives top-center of the CHAT
+   only (same shape) and disappears whenever any overlay, drawer,
+   modal or the live voice screen opens. */
+#zimil-stage { margin-inline: auto; position: relative; z-index: 45; }
+body:has(.overlay.open) #zimil-stage,
+body:has(.drawer.open) #zimil-stage,
+body:has(.modal.open) #zimil-stage,
+body:has(#zimil-live-overlay.open) #zimil-stage { display: none !important; }

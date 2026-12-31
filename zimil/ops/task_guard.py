@@ -85,7 +85,7 @@ def run_guarded(name: str, work: Callable[[], Any], *,
     result = None
     try:
         result = work()
-    except Exception as exc:  # work blew up: guard reports honestly, stage=work
+    except Exception as exc:
         return {"ok": False, "stage": "work", "name": name, "attempts": 0,
                 "result": None,
                 "error_ar": f"الشغل وقع بخطأ: {exc.__class__.__name__}",

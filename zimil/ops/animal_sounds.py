@@ -37,10 +37,6 @@ _LIBRARY_FILE = DATA_DIR / "animal_library.json"
 _DAILY_FILE = DATA_DIR / "animal_daily.json"
 _SHOTS_DIR = DATA_DIR / "animal_shots"
 
-# ---------------------------------------------------------------------------
-# Verified starting profiles (enriched daily by the library block).
-# Meanings carry a confidence word; low ones are explicitly provisional.
-# ---------------------------------------------------------------------------
 SPECIES_PROFILES: list[dict[str, Any]] = [
     {"species_ar": "قطة", "species_en": "domestic cat", "kind_ar": "حيوان أليف",
      "sounds_ar": ["مواء", "خرخرة", "هسهسة", "زمجرة"],
@@ -140,7 +136,6 @@ def profile_for(text: str) -> dict[str, Any] | None:
     for prof in SPECIES_PROFILES:
         if prof["species_ar"] in t or prof["species_en"].lower() in low:
             return prof
-    # loose stem match (جمع/مفرد)
     for prof in SPECIES_PROFILES:
         stem = prof["species_ar"][:3]
         if len(stem) >= 3 and stem in t:
@@ -333,7 +328,6 @@ def daily_animal_session(mem: Any = None, *, fetcher: Callable[[str], bytes] | N
 
     day = _dt.date.today()
     prof = SPECIES_PROFILES[day.toordinal() % len(SPECIES_PROFILES)]
-    # --- library block: real sounds index + verified research lesson ---
     lib_hits = commons_library(prof["species_en"], fetcher=fetcher, limit=3)
     lib_state = _read(_LIBRARY_FILE)
     items = list(lib_state.get("items") or [])
@@ -358,7 +352,6 @@ def daily_animal_session(mem: Any = None, *, fetcher: Callable[[str], bytes] | N
             saved = "اتحفظت كدرس موثق" if r.get("saved") else "استنّى مراجعة المالك (تعارض أو ناقص توثيق)"
         except Exception:
             saved = "تعذّر الحفظ الآن"
-    # --- sandbox block: analyze one real clip (agent visibly in sandbox) ---
     clip_report = ""
     quiz = ""
     placed = False
@@ -382,7 +375,6 @@ def daily_animal_session(mem: Any = None, *, fetcher: Callable[[str], bytes] | N
                                  context_ar="جلسة تحليل يومية في الساند بوكس",
                                  runner=runner, mem=mem)
                 clip_report = str(a.get("report_ar") or a.get("error_ar") or "")
-                # weekly-style self quiz: hide the species, re-match by name text
                 guess = profile_for(f"صوت من {target.get('title') or ''} {target.get('species_ar') or ''}")
                 quiz = (f"اختبار ذاتي: التطابق طلع «{(guess or {}).get('species_ar', 'غير معروف')}» "
                         f"مقابل الحقيقي «{target.get('species_ar')}».")

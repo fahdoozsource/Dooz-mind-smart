@@ -315,7 +315,6 @@ def _gen_code() -> str:
     return "ZN-" + "".join(secrets.choice(alphabet) for _ in range(4))
 
 
-# ── 1) Partner / Relationship / Work Compatibility ──────────────────────────
 
 def _build_partner_report(name_a: str, ans_a: list[dict[str, Any]], name_b: str, ans_b: list[dict[str, Any]]) -> dict[str, Any]:
     scores_a = _score_answers(ans_a)
@@ -388,7 +387,6 @@ def _serialize_partner(row: tuple[Any, ...], viewer_id: str) -> dict[str, Any]:
         "partner_share_raw": bool(p_share),
         "mutual_raw_visible": both_consent,
         "my_answers": my_ans,
-        # HARD PRIVACY GATE: never return the other side's raw answers unless BOTH explicitly agreed!
         "other_raw_answers": (
             (p_ans if role == "creator" else c_ans)
             if (both_consent and role in ("creator", "partner"))
@@ -533,7 +531,6 @@ def delete_partner_session(db_path: Path, user_id: str, invite_code: str) -> boo
             return cur.rowcount > 0
 
 
-# ── 2) Interview Coach + Live Rephrasing + CV & Cover Letter ────────────────
 
 def _rephrase_feedback(question: str, answer: str, cues: dict[str, Any]) -> tuple[int, str, str]:
     words = answer.split()
@@ -723,7 +720,6 @@ def render_partner_qr_svg(join_url: str) -> dict[str, Any]:
     return {"ok": True, "has_qrencode": True, "join_url": url, "svg": proc.stdout}
 
 
-# ── 3) Calm Daily Coach & Max-3 Habits ───────────────────────────────────────
 
 def _day_keys_last_7() -> list[str]:
     base = time.time()
@@ -783,7 +779,6 @@ def get_habit_dashboard(db_path: Path, owner_id: str) -> dict[str, Any]:
             "SELECT habit_id, day_key, done FROM habit_logs WHERE owner_id = ? AND day_key >= ?",
             (uid, days[0]),
         ).fetchall()
-        # Gently pull completed tasks count if phone_actions created zimil_tasks
         tasks_done = 0
         try:
             t_row = conn.execute("SELECT COUNT(*) FROM zimil_tasks WHERE owner_id = ? AND done = 1", (uid,)).fetchone()

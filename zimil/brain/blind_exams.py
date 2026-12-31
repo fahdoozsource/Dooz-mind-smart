@@ -63,8 +63,6 @@ def _agent_material(agent: dict[str, Any]) -> str:
 def _exam_for_agent(agent: dict[str, Any], day: _dt.date) -> dict[str, Any]:
     material = _agent_material(agent)
     keys = _keywords(material)
-    # 6 questions: each asks for one concept; the canonical answer is
-    # the material itself -> coverage score is deterministic & honest.
     questions: list[dict[str, Any]] = []
     pool = keys or ["الأساسيات"]
     for i in range(min(6, len(pool))):

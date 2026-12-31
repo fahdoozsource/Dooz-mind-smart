@@ -41,7 +41,6 @@ def evaluate_reply(question: str, reply: str) -> dict[str, Any]:
             "fix_prompt": f"اشرح إجابة أوضح وأكثر تفصيلاً وخطوات عملية لسؤالي: {str(question or '')[:220]}",
         }
 
-    # 1) Coverage
     if q_toks:
         hits = sum(1 for t in q_toks if t in r_low or t[:4] in r_low)
         cov = round(hits * 100.0 / len(q_toks))
@@ -50,12 +49,10 @@ def evaluate_reply(question: str, reply: str) -> dict[str, Any]:
     if cov < 45:
         flags.append("في كلمات أساسية في السؤال متجاوبش عليها بوضوح.")
 
-    # 2) Evidence / honesty
     overclaim = bool(_OVERCLAIM_RE.search(r_text))
     if overclaim:
         flags.append("الرد فيه جملة يقين مبالغ فيها (100% مضمون / 200%) — محتاج دقة أكثر.")
 
-    # 3) Actionability / structure
     actionable = bool(_STEP_RE.search(r_text)) or len(r_text) >= 140
     if not actionable:
         flags.append("الرد ناقصه خطوات عملية مرقمة أو مثال واضح.")

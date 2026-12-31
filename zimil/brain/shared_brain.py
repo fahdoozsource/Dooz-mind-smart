@@ -15,7 +15,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-# Patterns stripped automatically before anything can enter the shared brain queue.
 _SCRUB_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[بريد-محذوف]"),
     (re.compile(r"\b(?:AIza|gsk_|sk-|ghp_|github_pat_|xoxb-|cfut_)[A-Za-z0-9_\-]{12,}\b"), "[مفتاح-محذوف]"),

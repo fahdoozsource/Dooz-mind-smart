@@ -25,7 +25,7 @@ from zimil.web.rules_guard import RulesStore, evaluate_rule_quality
 class TestRecord38Digits(unittest.TestCase):
     def test_normalize_digits(self):
         self.assertEqual(normalize_digits("السعر ١٢٣٤٥ والكمية ٦٧٨٩٠"), "السعر 12345 والكمية 67890")
-        self.assertEqual(normalize_digits("۱۲۳"), "123")  # extended arabic-indic
+        self.assertEqual(normalize_digits("۱۲۳"), "123")
 
     def test_sanitize_output_western_only(self):
         out = sanitize_output("النتيجة ٤٢ من ١٠٠")
@@ -97,7 +97,7 @@ class TestRecord38RulesSeeds(unittest.TestCase):
             store = RulesStore(Path(td) / "rules.sqlite3")
             store.ensure_defaults()
             rules = store.list_rules()
-            self.assertEqual(len(rules), 57)  # 56  # 55  # 54  # 52: +ask-first seed  # 50: +orthography seed  # 49: +learning seed
+            self.assertEqual(len(rules), 63)
             bodies = " ".join(r.get("body") or "" for r in rules)
             titles = " ".join(r.get("title") or "" for r in rules)
             self.assertIn("فرعاً معزولاً", titles + bodies)
@@ -158,10 +158,10 @@ class TestRecord38Faults(unittest.TestCase):
             problem_pct=70, benefit_pct=85, method="retry مجزأ", links=["https://example.com/x"],
         )
         self.assertEqual(rec["status"], "open")
-        self.assertIsNone(faults_mod.mark_fixed(rec["id"]))  # cannot skip approval
+        self.assertIsNone(faults_mod.mark_fixed(rec["id"]))
         prop = faults_mod.propose_fix(rec["id"], "تقسيم الصورة لقطع")
         self.assertEqual(prop["status"], "pending_approval")
-        self.assertIsNone(faults_mod.mark_fixed(rec["id"]))  # still gated
+        self.assertIsNone(faults_mod.mark_fixed(rec["id"]))
         self.assertEqual(faults_mod.approve_fault(rec["id"])["status"], "approved")
         self.assertEqual(faults_mod.mark_fixed(rec["id"])["status"], "fixed")
         grouped = faults_mod.grouped_faults()
@@ -181,12 +181,12 @@ class TestRecord38NewTools(unittest.TestCase):
         }
         for expected in ("puzzle_solver", "ai_pattern_check", "voice_lab", "firecrawl_mcp", "faults_log", "camera_motion_video"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 62)  # 52: +humanlike_check/browser_check/project_review  # 51: +agent_move  # 50: +project_preview  # 39: +sandbox_profiles/credential/knowledge/router
+        self.assertEqual(len(names), 62)
 
         guest = ToolContext(user_id="g1", user_role="guest")
         td = reg.get("faults_log")
         res = td.handler({"action": "approve", "fault_id": "fault-00000000"}, guest)
-        self.assertFalse(res["ok"])  # approval is owner-only
+        self.assertFalse(res["ok"])
 
     def test_puzzle_and_style(self):
         res = break_puzzle("ما هو ناتج 2 + 3 × 4؟")

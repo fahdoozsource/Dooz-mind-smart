@@ -116,6 +116,8 @@ case "$CMD" in
       echo "[FAST] Running quick syntax check (use 'dooz test' or 'dooz update full' for all tests)..."
       python3 -m compileall -q web_app.py zimil tools && bash -n scripts/*.sh
       echo "[OK] Quick check passed."
+      echo "[CHK] Running ZiMiL self-check (dooz check) after update..."
+      python3 scripts/selfcheck.py || true
     fi
     bash scripts/stop.sh
     DOOZ_HOST="$HOST" DOOZ_PORT="$PORT" bash scripts/start.sh
@@ -259,10 +261,6 @@ case "$CMD" in
     shift || true
     python3 -c "import sys, config, json; from zimil.voice.wake_intent import check_wake_intent; print(json.dumps(check_wake_intent(' '.join(sys.argv[1:]), db_path=config.DB_PATH), ensure_ascii=False, indent=2))" "$@"
     ;;
-  handoff)
-    python3 "$REPO_DIR/scripts/gen_handoff.py"
-    echo "[TIP] Copy HANDOFF_PROMPT.md into any new chat (zero secrets inside!)."
-    ;;
   tools)
     python3 -c "from zimil.studio.tools_radar import scan_tools_radar; r=scan_tools_radar(); print(f'Installed: {r[\"installed_count\"]} | Missing: {r[\"missing_count\"]} | APK planned: {r[\"apk_planned_count\"]}'); print('\n'.join(f'[{t[\"status\"]}] {t[\"name\"]} ({t[\"source\"]}) -> {t[\"install_cmd\"]}' for t in r['tools'])); print('\nCombined install (owner approval required):\n' + r['combined_install_cmd'])"
     ;;
@@ -387,7 +385,6 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz ads "<product>" Generate ready-to-publish ad campaign pack (hooks/copy/script)
   dooz know "<query>"  Search 5-round verified local knowledge vault (0 API)
   dooz security        Owner-only anti-fraud / jailbreak audit log (حارس)
-  dooz handoff         Refresh secret-free HANDOFF_PROMPT.md for any new chat
   dooz no-pull      Start immediately without checking GitHub
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server
@@ -402,7 +399,29 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz ask "..."    Translate plain English/Arabic request into a safe Termux command
   dooz safe-pip X   Safe wheel-only pip install (blocks heavy native pkgs like numpy)
   dooz cli          Run CLI agent (agent.py)
+  dooz rest edit chat  Reset text self-edit password (code printed on Termux)
+  dooz check           Self-check report after update (server, voice, ffmpeg, versions)
+  dooz fix             Auto-fix simple self-check issues (e.g. install ffmpeg)
 EOF
+    ;;
+  check)
+    python3 scripts/selfcheck.py
+    ;;
+  fix)
+    python3 scripts/selfcheck.py --fix
+    ;;
+  rest)
+    # Record 58 (owner): reset the TEXT self-edit password — easy form:
+    #   dooz rest edit chat
+    # Prints a 6-digit code on THIS Termux screen only (stored hashed);
+    # finish in HQ «أنا وزميل» with code + new password. Email/SMS paths
+    # also exist when configured in .env. Never Telegram.
+    if [ "${2:-}" = "edit" ] && [ "${3:-}" = "chat" ]; then
+      python3 -m zimil.ops.selfedit_unlock
+    else
+      echo "[ERR] Usage: dooz rest edit chat"
+      exit 1
+    fi
     ;;
   *)
     python3 -c "import sys, config; from zimil.ops.termux_helper import log_termux_error; log_termux_error(config.DB_PATH, 'zimil ' + sys.argv[1], 'Unknown command: ' + sys.argv[1])" "$CMD" >/dev/null 2>&1 || true

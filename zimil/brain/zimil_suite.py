@@ -20,7 +20,6 @@ from zimil.core import config
 
 _SUITE_LOCK = threading.RLock()
 
-# Free / trial LLM providers beyond Gemini & OpenRouter (user-connectable in 1 minute).
 FREE_PROVIDER_GUIDE: list[dict[str, str]] = [
     {
         "id": "groq",
@@ -161,7 +160,6 @@ def benchmark_model_quality(model_id: str, timeout: int = 15) -> dict[str, Any]:
             "error": err1 or "فشل اختبار الاتصال",
         }
 
-    # Arabic quality heuristic: actually replied in Arabic with core concepts.
     has_arabic = bool(re.search(r"[\u0600-\u06FF]{4,}", ar_txt))
     mentions_diff = any(w in ar_txt.lower() for w in ("مكرر", "تكرار", "ترتيب", "فريد", "مرتب", "duplicate", "unique", "order"))
     arabic_score = 10 if (has_arabic and mentions_diff and len(ar_txt) >= 20) else (6 if has_arabic else 3)
@@ -332,14 +330,12 @@ class AgentMemoryHub:
                     );
                     """
                 )
-                # Lightweight migration for older v2.3.2 DBs missing context_note
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(lesson_relations)").fetchall()}
                 if "context_note" not in cols:
                     conn.execute("ALTER TABLE lesson_relations ADD COLUMN context_note TEXT NOT NULL DEFAULT ''")
                 conn.commit()
                 return
 
-    # ---- Per-agent private memory ----
     def add_agent_memory(
         self,
         agent_id: str,
@@ -394,7 +390,6 @@ class AgentMemoryHub:
                 rows = conn.execute("SELECT agent_id, COUNT(*) AS cnt FROM agent_memories GROUP BY agent_id").fetchall()
                 return {str(r["agent_id"]): int(r["cnt"]) for r in rows}
 
-    # ---- Majority-vote peer error review ----
     def cast_peer_vote(
         self,
         proposal_id: str,
@@ -461,7 +456,6 @@ class AgentMemoryHub:
             out.append(d)
         return out
 
-    # ---- Practice Mode ----
     def record_practice(
         self,
         platform: str,
@@ -533,7 +527,6 @@ class AgentMemoryHub:
                 ).fetchall()
                 return [dict(r) for r in rows]
 
-    # ---- Periodic Auditor (dead models & duplicate/conflicting General Memory lessons) ----
     def list_audit_findings(self, status: str | None = "pending", limit: int = 50) -> list[dict[str, Any]]:
         with _SUITE_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
@@ -587,7 +580,6 @@ class AgentMemoryHub:
             }
 
         new_cnt = 0
-        # 1) Underperforming / dead models (requires owner approval before removing!)
         for mid in list(fallback_models or []):
             st = model_health.get(mid) or {}
             reqs = int(st.get("requests") or 0)
@@ -615,12 +607,10 @@ class AgentMemoryHub:
                 ):
                     new_cnt += 1
 
-        # 2) Duplicate or conflicting lessons in General Memory (verified) + Spaced-Repetition decay
         verified = memory_store.list_lessons(limit=200, status="verified")
         for i in range(len(verified)):
             a = verified[i]
             ta = str(a.get("title") or "").strip().lower()
-            # Spaced Repetition: flag verified lessons untouched & unverified for >= 60 days
             ref_ts = max(float(a.get("last_used_at") or 0.0), float(a.get("reviewed_at") or 0.0), float(a.get("created_at") or 0.0))
             if ref_ts and (now - ref_ts) >= (60 * 86400):
                 if self._add_finding_once(
@@ -707,7 +697,6 @@ def generate_video_storyboard(
     fname = f"zimil_{int(time.time())}_{uuid.uuid4().hex[:6]}.mp4"
     out_path = target_dir / fname
 
-    # Optional: try Cloudflare FLUX.1 hero frame so ffmpeg animates a real AI-generated visual (Ken Burns zoom!)
     frame_path: Path | None = Path(image_path) if (image_path and Path(image_path).is_file()) else None
     used_mode = "ffmpeg-gradient"
     if frame_path is None and os.environ.get("CLOUDFLARE_API_TOKEN") and os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
@@ -740,7 +729,6 @@ def generate_video_storyboard(
             str(out_path),
         ]
     else:
-        # Instant pure-ffmpeg sleek animated dark-cyan motion canvas (zero GPU / zero API cost!)
         cmd = [
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
             "-f", "lavfi",
@@ -829,7 +817,6 @@ def get_github_diff_summary(repo: str, branch: str = "") -> dict[str, Any]:
         return {"ok": False, "repo": clean_repo, "branch": branch, "error": str(exc)[:160]}
 
 
-# ==== 🧰 Tool & Cloud Connection Helper (جسر) + HR أفندي Coaching Toolkit ====
 HR_COACHING_TOOLS: list[str] = [
     "sandbox_verify",
     "auto_selftest_code_blocks",
@@ -993,13 +980,11 @@ def run_deep_maintenance(
     tags_normalized = 0
     with _SUITE_LOCK:
         with contextlib.closing(_connect(Path(db_path))) as conn:
-            # 1) Prune expired response cache entries (safe — re-fetched automatically if needed)
             try:
                 cur = conn.execute("DELETE FROM response_cache WHERE expires_at IS NOT NULL AND expires_at < ?", (now,))
                 expired_cache_removed = int(cur.rowcount or 0)
             except Exception:
                 expired_cache_removed = 0
-            # 2) Clean whitespace/duplicates in memory tags without touching lesson content
             try:
                 rows = conn.execute("SELECT id, tags FROM memory WHERE tags IS NOT NULL AND tags != ''").fetchall()
                 for r in rows:
@@ -1017,7 +1002,6 @@ def run_deep_maintenance(
             except Exception:
                 pass
 
-    # 3) Remove stale temp files older than 10 days inside data/tmp only
     if data_dir is not None:
         tmp_dir = Path(data_dir) / "tmp"
         if tmp_dir.is_dir():
@@ -1045,7 +1029,6 @@ def run_deep_maintenance(
     }
 
 
-# ==== v2.3.1 Brain Upgrades: Playbooks, JSONL Training Export & Quota Savings Meter ====
 def save_playbook(db_path: Path, title: str, steps: str, domain: str = "general", triggers: str = "", verified_by: str = "owner") -> dict[str, Any]:
     clean_title = (title or "").strip()[:140]
     clean_steps = (steps or "").strip()[:2400]
@@ -1117,7 +1100,6 @@ def compute_quota_savings(memory_store: Any, db_path: Path) -> dict[str, Any]:
     }
 
 
-# ==== v2.3.2 Brain Autonomy: Playbook One-Tap, Knowledge Graph, Contradiction Check & Zero-API Local Recall ====
 _POS_CUES = ("استخدم", "فعّل", "فعل", "دايماً", "مسموح", "أسرع", "صح", "always", "use ", "enable", "faster", "recommended")
 _NEG_CUES_PAIR = ("لا تستخدم", "تجنب", "ممنوع", "بلاش", "أبطأ", "غلط", "never", "avoid", "disable", "do not", "don't", "slower")
 _SKIP_LOCAL_RE = re.compile(
@@ -1137,7 +1119,6 @@ def increment_playbook_use(db_path: Path, playbook_id: int) -> dict[str, Any] | 
 
 def _polarity(text: str) -> int:
     low = (text or "").lower()
-    # Strip purpose clauses like "لتجنب الأخطاء" / "to avoid errors" which describe why a positive rule helps.
     cleaned = re.sub(r"(لتجنب|لمنع|عشان ما|علشان ما|to avoid|to prevent)\s+\S+(?:\s+\S+)?", " ", low)
     neg = any(c in cleaned for c in _NEG_CUES_PAIR)
     pos = any(c in cleaned for c in _POS_CUES)
@@ -1220,7 +1201,6 @@ def find_local_brain_answer(query: str, memory_store: Any, db_path: Path) -> dic
         return None
     q_set = set(q_toks)
 
-    # Check contradicting lesson IDs so we never blindly answer an ambiguous rule without an LLM!
     blocked_ids: set[int] = set()
     try:
         for rel in list_knowledge_graph(db_path, limit=200):
@@ -1230,7 +1210,6 @@ def find_local_brain_answer(query: str, memory_store: Any, db_path: Path) -> dic
     except Exception:
         pass
 
-    # 1) Exact / high-overlap match against verified lessons (confidence >= 0.90)
     hits = memory_store.search_lessons(q, limit=3, status="verified", count_use=False)
     for item in hits:
         lid = int(item.get("id") or 0)
@@ -1242,7 +1221,6 @@ def find_local_brain_answer(query: str, memory_store: Any, db_path: Path) -> dic
         coverage = len(q_set & t_toks) / max(1, len(q_set))
         title_sim = difflib.SequenceMatcher(None, q.lower(), str(item.get("title") or "").lower()).ratio()
         if coverage >= 0.72 or title_sim >= 0.78:
-            # Record real reuse so Savings Meter increments!
             memory_store.search_lessons(q, limit=1, status="verified", count_use=True)
             plain = str(item.get("plain_summary") or "").strip()
             cause = str(item.get("root_cause") or "").strip()
@@ -1257,7 +1235,6 @@ def find_local_brain_answer(query: str, memory_store: Any, db_path: Path) -> dic
             lines.append(f"\n*(المرجع الداخلي: درس #{lid} — لو عاوز تحليل إضافي أو تحديث حي اكتب «ابحث من النت».)*")
             return {"kind": "lesson", "id": lid, "reply": "\n\n".join(lines)}
 
-    # 2) High-overlap match against saved Playbooks
     for pb in list_playbooks(db_path, limit=40):
         pb_toks = set(_tokenize_query(f"{pb.get('title') or ''} {pb.get('triggers') or ''} {pb.get('domain') or ''}"))
         if not pb_toks:
@@ -1274,7 +1251,6 @@ def find_local_brain_answer(query: str, memory_store: Any, db_path: Path) -> dic
     return None
 
 
-# ==== v2.3.3: Contextual Conflict Notes ("When to use A vs B"), Auto-Regression & Universal Platform Connectors ====
 def set_relation_context(db_path: Path, rel_id: int, context_note: str) -> dict[str, Any] | None:
     clean = (context_note or "").strip()[:500]
     with _SUITE_LOCK:
@@ -1402,7 +1378,6 @@ def get_connector_guide(query: str = "") -> dict[str, Any]:
     }
 
 
-# ==== v2.3.4: Live Drift Guard, 13-Agent Leaderboard & Multi-Voice Catalog ====
 _DRIFT_TOPIC_RE = re.compile(
     r"(gemini|gpt|claude|llama|mistral|groq|openrouter|cloudflare|api|pricing|price|free tier|version|release|deprecated|نموذج|إصدار|سعر|تسعير|مجاني|باقة|محدث|تحديث)",
     re.I,
@@ -1501,7 +1476,6 @@ VOICE_PRESET_CATALOG: list[dict[str, Any]] = [
 ]
 
 
-# ==== v2.3.5: Ask My PDFs/Docs, Smart Routines, Telegram Daily Digest, Arena Compare & Zimil Templates ====
 def _chunk_text(text: str, size: int = 550, overlap: int = 80) -> list[str]:
     clean = re.sub(r"\r\n?", "\n", text or "").strip()
     if not clean:

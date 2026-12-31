@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 from typing import Any
 
-# Official 20 specialized agents — each strictly owns ONE office (zero overlap).
 AGENT_ROSTER: list[dict[str, str]] = [
     {
         "id": "captain",
@@ -191,8 +190,6 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#fbbf24",
         "description": "أرشيفي خارق الذكاء والدقة: يبحث في كل مجالات العالم (علوم ودين وتاريخ وتقنية ونفس وبرمجة ولغات العالم قديمها وحديثها ورموزها وبردياتها وخرائطها) واحداً واحداً بلا نسيان، يوحد المعلومات المتعارضة بعد خمس مراجعات، ويحفظ المؤكد فقط — لتصبح أي معلومة يحتاجها أي وكيل جاهزة وموثقة في الذاكرة.",
     },
-    # Record 39 (owner): specialist team completion — game designer +
-    # HR evaluator/accountability, working in harmony with the coders.
     {
         "id": "gamedesigner",
         "name": "جيمينج جرافيتي",
@@ -243,8 +240,6 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "color": "#38bdf8",
         "description": "مراجع التصميم: عين زميل على شكله — بيراجع المقاسات والأزرار والنصوص والترتيب بخمس جولات وبيطلع تقرير تصليح كامل للمالك.",
     },
-    # Record 53 (owner): two new offices — the humanlike editor seat and
-    # the creature-language specialist (each primary + its assistant).
     {
         "id": "humaneditor",
         "name": "البشري",
@@ -266,12 +261,6 @@ AGENT_ROSTER: list[dict[str, str]] = [
         "description": "لغوي الكائنات: بيسمع ويفهم أصوات الحيوانات والطيور والأسماك الحقيقية من فيديوهات وتسجيلات موثقة، ويربط كل صوت برد فعل صاحبه واللي حواليه وبالمعنى المقصود منه — وبيحلّل أي صوت تبعته له على طول.",
     },
 ]
-# Record 41 (owner strict rule, corrected from Record 40): the twenty
-# original offices are the PRIMARIES. Each primary gets exactly one
-# assistant named «مساعد <الأساسي>» (e.g. مساعد خوارزمي). The assistant is
-# on standby and works ONLY when the primary calls him — for a specific
-# help or extra speed — never independently; the primary stays in charge.
-# Any future new agent follows the same pair pattern: primary + assistant.
 PARTNER_ROSTER: list[dict[str, str]] = [
     {"id": "captain2", "name": "مساعد القبطان", "role": "مساعد القبطان — يشتغل لما الأساسي يطلبه", "office": "مكتب مساعد القبطان", "boundaries": "قاعدة صارمة: مساعد القبطان مساعد للأساسي القبطان فقط — لا يبدأ عملاً مستقلاً أبداً، ويشتغل فقط عندما يطلبه الأساسي لمساعدة محددة أو سرعة إضافية. حدود مكتبه زي الأساسي بالظبط: يوجّه ويوضح المطلوب في المهام المهمة، ويراجع ويحلّل كل المهام والأوامر والردود قبل التسليم — مراجعة خمسية كاملة مع المكتب المختص ومصادره، ولا يكتب كوداً ولا ينشر بنفسه.", "icon": "🧭", "color": "#7dd3fc", "description": "مساعد القبطان: يقف جاهزاً لمساعدة القبطان وقت ما يطلبه — سرعة ومساندة بنفس التخصص ونفس الذاكرة المشتركة."},
     {"id": "officer2", "name": "مساعد الظابط", "role": "مساعد الظابط — يشتغل لما الأساسي يطلبه", "office": "مكتب مساعد الظابط", "boundaries": "قاعدة صارمة: مساعد الظابط مساعد للأساسي الظابط فقط — لا يبدأ عملاً مستقلاً أبداً، ويشتغل فقط عندما يطلبه الأساسي لمساعدة محددة أو سرعة إضافية. حدود مكتبه زي الأساسي بالظبط: يراجع كل المهام والأوامر والردود مقابل قواعد المالك (القديمة والجديدة والمستقبلية) وينبّه المخالف فوراً ويذكّر الجميع بالقواعد باستمرار حتى لا ينساها أحد — لا يكتب كوداً ولا ينفّذ مهام تنفيذية، ويراجع نفسه بنفس القواعد قبل أي تسليم.", "icon": "🎖️", "color": "#fbbf24", "description": "مساعد الظابط: يقف جاهزاً لمساعدة الظابط وقت ما يطلبه — سرعة ومساندة بنفس التخصص ونفس الذاكرة المشتركة."},
@@ -300,7 +289,6 @@ PARTNER_ROSTER: list[dict[str, str]] = [
     {"id": "animalinguist2", "name": "مساعد كائنتجي", "role": "مساعد كائنتجي — يشتغل لما الأساسي يطلبه", "office": "مكتب مساعد كائنتجي", "boundaries": "قاعدة صارمة: مساعد كائنتجي مساعد للأساسي لغوي الكائنات فقط — لا يبدأ عملاً مستقلاً أبداً، ويشتغل فقط عندما يطلبه الأساسي لمساعدة محددة أو سرعة إضافية. حدود مكتبه زي الأساسي بالظبط: يحلّل الأصوات الحقيقية الموثقة فقط (تسجيلات علمية وفيديوهات حقيقية، ممنوع الأصوات المصنوعة بالذكاء الاصطناعي) مع سياقها الكامل: مين طلّع الصوت، رد فعله هو، رد فعل اللي قدامه، وإيه اللي حصل بعد كده — «سلسلة رد الفعل». المشاعر والمعاني (فرح/حزن/غضب/حماس/طلب/تزاوج) بأوصاف مدعومة بالمصدر ودرجة ثقة مكتوبة — ممنوع اختراع معنى. جدوله اليومي: ٦ ساعات ساند بوكس تحليل + ٦ ساعات مكتبة بحث موثق (علماء ومنصات وشركات)، وتقرير يومي مفصل مبسط للمالك. يقدر يخترع أدوات جديدة بس لازم يقول للمالك الأول بالتفاصيل (هيعمل إيه، هيفيد بإيه، إزاي، المشاكل وحلولها) ويستنى موافقته.", "icon": "🐾", "color": "#a7f3d0", "description": "مساعد كائنتجي: يقف جاهزاً لمساعدة لغوي الكائنات وقت ما يطلبه — سرعة ومساندة بنفس التخصص ونفس الذاكرة المشتركة."},
 ]
 
-# Map: base office id -> partner office id (same specialty).
 AGENT_PARTNERS: dict[str, str] = {a["id"][:-1]: a["id"] for a in PARTNER_ROSTER}
 
 def partner_for(agent_id: str) -> dict[str, str] | None:
@@ -327,7 +315,6 @@ def pick_partner(
     return [base, partner]
 
 
-# Record 31 (the owner directives): the five-review rule for EVERY agent + voice privacy.
 FIVE_REVIEW_RULE = (
     "قاعدة المراجعة الخمسية (ملزمة لكل مكتب): راجع شغلك بنفسك 5 مرات كاملة من الأول للآخر "
     "بدقة تحليل عالية (كود/أمر/فهم/تحليل/رد)، وراجع مع المكاتب المرتبطة بالأمر، وراجع "
@@ -365,8 +352,6 @@ _MEDIA_WORDS = ("صورة", "صور", "ارسم", "ولد صورة", "ولّد �
 _BEHAVIOR_WORDS = ("سلوك", "لغة جسد", "ملامح", "حركة عين", "نفسي", "شخصية", "حيوان", "قطة", "كلب", "مشاعر", "نبرة", "body language", "behavior", "emotion", "expression")
 _HR_WORDS = ("hr", "تقييم الوكلاء", "وكيل جديد", "تدريب وكيل", "تأهيل", "مهام الوكلاء", "تداخل الاختصاصات", "مكتب")
 _EVAL_WORDS = ("مقيّم", "مراقب المكاتب", "تقييم أداء", "مساءلة", "حساب الوكلاء", "أداء الوكلاء", "موارد بشرية", "hrevaluator", "performance review")
-# Record 39: game-DESIGN words only — build requests («اعمل لعبة») still
-# route to builder; design/controls/balance/sound reviews go to gamedesigner.
 _GAME_WORDS = ("تصميم لعبة", "قوانين اللعبة", "تحكم اللعبة", "تحكم", "مرحلة لعب", "مستوى لعبة", "توازن اللعبة", "مصمم ألعاب", "game design", "game designer", "score", "نقاط اللعبة")
 _AUDIT_WORDS = ("نموذج ميت", "نماذج بايظة", "مراجعة دورية", "دروس مكررة", "مراجعة الذاكرة", "تنظيف", "غربال", "audit models", "dead model", "cleanup")
 _BENCH_WORDS = ("اختبار سرعة", "اختبار جودة", "benchmark", "قياس أداء", "مختبرجي", "فحص النموذج", "تقييم نموذج")
@@ -382,7 +367,6 @@ _AMBIGUOUS_HINTS = ("اعمل لي مشروع", "اعمل تطبيق", "طورل
 
 
 def get_agent(agent_id: str) -> dict[str, str]:
-    # Record 40: partner offices («...2») resolve here too, not via captain.
     aid = str(agent_id or "").strip().lower()
     return dict(_AGENT_MAP.get(aid) or _PARTNER_MAP.get(aid) or _AGENT_MAP["captain"])
 
@@ -427,15 +411,12 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
     else:
         specialist = "captain"
 
-    # Maker ≠ Checker rule: run independent reviewer مرصاد ONLY on substantive/risky turns
-    # (never triple-bill free quota on casual greetings or simple /calc).
     needs_review = (
         tier == "deep"
         or specialist in ("engineer", "guardian")
         or any(w in low for w in ("راجع", "تحقق", "تأكد", "pr", "pull request", "ثغرة", "خطأ", "bug"))
     )
 
-    # Confirm Intent check for very broad/underspecified build requests
     confirm_needed = (
         len(text) < 70
         and any(h in low for h in _AMBIGUOUS_HINTS)
@@ -443,9 +424,6 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         and "؟" not in text
     )
 
-    # Record 42 (owner): the assistant works in every task AS assistant,
-    # moved/directed by the primary — harmony and zero-error aim. The
-    # «parallel» flag only marks deep tasks where both run simultaneously.
     parallel = tier == "deep"
     chosen = pick_partner(specialist, parallel=parallel)
     partner = partner_for(specialist)

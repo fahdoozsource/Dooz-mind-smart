@@ -25,8 +25,6 @@ class TestDesignAudit(unittest.TestCase):
             root = Path(td)
             ui = root / "ui"
             ui.mkdir()
-            # Old behaviour: rewriter only prefixes /api/, so /health/mind and
-            # /chat/stream would hit the bundled app's own localhost origin.
             (ui / "app.js").write_text(
                 "window.fetch = (input) => { if (typeof input === 'string' && input.startsWith('/api/')) input = 'http://127.0.0.1:8080' + input; };\n"
                 "async function loadHealth() { await fetch('/health/mind'); }\n"
@@ -51,8 +49,6 @@ class TestDesignAudit(unittest.TestCase):
             root = Path(td)
             ui = root / "ui"
             ui.mkdir()
-            # Generic rewriter passes fetch coverage, but there is no periodic
-            # health retry and the CSS lacks the record-28 phone layout rules.
             (ui / "app.js").write_text(
                 "window.fetch = (input) => { if (typeof input === 'string' && input.startsWith('/') && !input.startsWith('//')) input = 'http://127.0.0.1:8080' + input; };\n"
                 "async function loadHealth() { await fetch('/health/mind'); }\n"
@@ -78,7 +74,6 @@ class TestDesignAuditContrast(unittest.TestCase):
         audit = _load_audit()
         self.assertAlmostEqual(audit.contrast_ratio("#000000", "#ffffff"), 21.0, places=1)
         self.assertAlmostEqual(audit.contrast_ratio("#ffffff", "#000000"), 21.0, places=1)
-        # Classic borderline grey: just under the 4.5 AA threshold on white.
         self.assertLess(audit.contrast_ratio("#777777", "#ffffff"), 4.5)
         self.assertGreaterEqual(audit.contrast_ratio("#767676", "#ffffff"), 4.5)
 

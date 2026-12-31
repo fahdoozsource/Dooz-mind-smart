@@ -48,7 +48,6 @@ class TestPrivacyFirewall39(unittest.TestCase):
     def test_findings_log_has_no_content(self):
         from zimil.core.privacy_firewall import record_findings
 
-        # The findings log must contain only kind/count metadata.
         with tempfile.TemporaryDirectory() as td:
             target = Path(td) / "privacy_findings.jsonl"
             with mock.patch.object(config, "DATA_DIR", Path(td)):
@@ -71,9 +70,9 @@ class TestRegistryGates39(unittest.TestCase):
         register_builtin_tools(reg)
         return reg
 
-    def test_tools_62_and_new_present(self):  # 51: +agent_move  # 50: +project_preview
+    def test_tools_62_and_new_present(self):
         reg = self._registry()
-        self.assertEqual(len(reg._tools), 62)  # 52: +humanlike/browser/review
+        self.assertEqual(len(reg._tools), 62)
         for name in ("knowledge_lookup", "router_admin", "sandbox_profiles", "sandbox_credential_request"):
             self.assertIn(name, reg._tools)
 
@@ -142,7 +141,6 @@ class TestSandboxProfiles39(unittest.TestCase):
         spent = self._sp.consume_credential(rid, profile="work")
         self.assertEqual(spent["secret"], "s3cr3t-value")
         self.assertNotIn("s3cr3t-value", self._store.read_text(encoding="utf-8"))
-        # Second consume: gone forever.
         self.assertIsNone(self._sp.consume_credential(rid, profile="work"))
         pub = self._sp.public_requests()
         self.assertNotIn("secret", pub[0])
@@ -152,7 +150,7 @@ class TestSandboxProfiles39(unittest.TestCase):
         req = self._sp.request_credential("old key", "web")
         self.assertTrue(self._sp.set_credential(req["request_id"], "stale-secret", ttl_sec=60))
         store = json.loads(self._store.read_text(encoding="utf-8"))
-        store[req["request_id"]]["expires_at"] = 0  # force expiry
+        store[req["request_id"]]["expires_at"] = 0
         self._store.write_text(json.dumps(store), encoding="utf-8")
         self.assertIsNone(self._sp.consume_credential(req["request_id"]))
         self.assertNotIn("stale-secret", self._store.read_text(encoding="utf-8"))
@@ -188,7 +186,6 @@ class TestAudienceAndAttest39(unittest.TestCase):
         for _ in range(7):
             row = self.memory.attest_lesson(lid)
         self.assertEqual(row["attest_done"], 1)
-        # Flipping audience resets attestation and hides from public search.
         self.memory.set_lesson_audience(lid, "owner")
         row = self.memory.get_lesson(lid)
         self.assertEqual(row["audience"], "owner")
@@ -198,7 +195,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
         rules = self.rules.list_rules()
-        self.assertEqual(len(rules), 57)  # 56  # 55  # 54  # 52: +ask-first seed  # 50: +orthography seed  # 49: +learning seed
+        self.assertEqual(len(rules), 63)
         seed = [r for r in rules if "التأكيد السباعي" in str(r.get("title") or "")]
         self.assertEqual(len(seed), 1)
         self.assertEqual(seed[0]["audience"], "owner")
@@ -263,7 +260,6 @@ class TestKnowledgeBase39(unittest.TestCase):
         )
         self.assertTrue(entry["needs_owner_audience_decision"])
         self.assertEqual(entry["audience"], "owner")
-        # Owner-only: invisible to public lookup.
         self.assertEqual(self._kb.lookup("حقيقة جديدة للاختبار", audience="all"), [])
         self._kb.set_audience(entry["id"], "all")
         for _ in range(7):
@@ -275,7 +271,7 @@ class TestAgentsVoiceRouter39(unittest.TestCase):
     def test_roster_20_and_dispatch(self):
         from zimil.brain.agents import AGENT_ROSTER, assign_agents
 
-        self.assertEqual(len(AGENT_ROSTER), 25)  # 53: +humaneditor/animalinguist  # 49: +krombo/designauditor  # 48: +maestro
+        self.assertEqual(len(AGENT_ROSTER), 25)
         self.assertEqual(assign_agents("اعمل لعبة بمراحل وتحكم كويس")["specialist"]["id"], "gamedesigner")
         self.assertEqual(assign_agents("تقييم أداء الوكلاء ومساءلة المخطئ")["specialist"]["id"], "hrevaluator")
 
@@ -316,7 +312,7 @@ class TestWakeOnlyUi39(unittest.TestCase):
         self.assertIn("zimil-fading", css)
 
     def test_version_current(self):
-        self.assertEqual(config.APP_VERSION, "2.8.4")
+        self.assertEqual(config.APP_VERSION, "2.8.9")
 
 
 if __name__ == "__main__":

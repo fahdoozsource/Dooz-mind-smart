@@ -34,7 +34,6 @@ class TestCompany3dV246(unittest.TestCase):
         for needle in ("meettab", "meetseat0", "meetseat7", "restsofa",
                        "restseat0", "e00_body", "e00_head", "a00_body", "e00_trophy", "plant0"):
             self.assertIn(needle, script)
-        # unpromoted employee has no trophy decor
         self.assertNotIn("e01_trophy", script)
 
     def test_design_instructions_plain_words(self):
@@ -73,8 +72,8 @@ class TestHarmony46(unittest.TestCase):
 
     def test_forty_agents_paired(self):
         ps = self.h.pairs()
-        self.assertEqual(len(ps), 25)  # 53  # 49: +krombo/designauditor  # Record 48: +المايسترو pair
-        self.assertEqual(self.h.total_agents(), 50)  # 53: 25 offices x2  # 49: 23 offices x2
+        self.assertEqual(len(ps), 25)
+        self.assertEqual(self.h.total_agents(), 50)
         for p in ps:
             self.assertTrue(p["assistant_id"], p)
             self.assertIn("مساعد", p["assistant_name"])
@@ -83,13 +82,13 @@ class TestHarmony46(unittest.TestCase):
         plan = self.h.assign_plan("اكتب كود صفحة الشركة وعدّل التصميم")
         self.assertTrue(plan["primary_id"])
         self.assertIn("مساعد", plan["assistant_name"])
-        self.assertIn("officer", plan["reviewers"])  # zone captain reviews (captain or maestro)
+        self.assertIn("officer", plan["reviewers"])
         self.assertIn("إصلاح", " ".join(plan["steps_ar"]))
         s1 = self.h.suggest_key_slot("painter")
         s2 = self.h.suggest_key_slot("painter")
-        self.assertIn(s1["slot"], self.h._provider_slots())  # slot must come from configured providers
+        self.assertIn(s1["slot"], self.h._provider_slots())
         st = self.h.status()
-        self.assertEqual(st["total_agents"], 50)  # 53  # 49: 23 offices x2
+        self.assertEqual(st["total_agents"], 50)
         self.assertTrue(st["key_slots"])
 
 
@@ -113,7 +112,6 @@ class TestAgentRequests46(unittest.TestCase):
                                       detail_ar="أكمل بنفس الدرجة؟")
         self.assertEqual(req["status"], "pending")
         self.assertEqual(len(self.comp.list_requests(only_pending=True)), 1)
-        # the employee visibly waits for the owner on the live board
         snap = self.comp.snapshot()
         painter = next(e for e in snap["employees"] if e["id"] == "painter")
         self.assertIn("قرارك", painter["current_task"])
@@ -145,15 +143,15 @@ class TestCompanyRoutes46(unittest.TestCase):
 
         h = _FakeHandler()
         self.assertTrue(handle_company_get(h, "/api/company/status", is_owner=True))
-        self.assertEqual(h.sent["payload"]["company"]["total"], 25)  # 53  # 49  # Record 48
+        self.assertEqual(h.sent["payload"]["company"]["total"], 25)
         h2 = _FakeHandler()
         self.assertTrue(handle_company_get(h2, "/api/company/harmony", is_owner=True))
-        self.assertEqual(h2.sent["payload"]["harmony"]["total_agents"], 50)  # 53  # 49: 23 offices x2
+        self.assertEqual(h2.sent["payload"]["harmony"]["total_agents"], 50)
         h3 = _FakeHandler()
         self.assertTrue(handle_company_post(
             h3, "/api/company/record", {"agent_id": "painter", "success": True},
             is_owner=False))
-        self.assertEqual(h3.sent["status"], 403)  # للمالك فقط
+        self.assertEqual(h3.sent["status"], 403)
 
 
 class TestNamePlace46(unittest.TestCase):
@@ -163,7 +161,6 @@ class TestNamePlace46(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             mem = MemoryStore(db_path=root / "m.sqlite3", md_log_path=root / "l.md")
-            # owner session uid may differ from literal "owner" — role wins
             block = mem.user_name_prompt_block("dooz-admin", is_owner=True)
             self.assertIn("المالك دووز", block)
             mem.set_user_name("u1", "كريم")
@@ -202,7 +199,7 @@ class TestMutablatiLevel46(unittest.TestCase):
 
         d = STYLES["efficient"]["directive_ar"]
         self.assertIn("متوسط مائل للجنون والعفوية", d)
-        self.assertIn("الحقائق", d)  # الحقائق تفضل صح
+        self.assertIn("الحقائق", d)
 
 
 class TestSeeds46(unittest.TestCase):
@@ -211,7 +208,7 @@ class TestSeeds46(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
-            self.assertEqual(store.ensure_defaults(), 57)  # 56: +hardest/vault/voice-speed seeds  # 55: +hygiene/intent seeds  # 54: +3 strict seeds  # 52: +ask-first/sandbox/humanlike seed  # 50: +orthography seed  # 49: +learning seed
+            self.assertEqual(store.ensure_defaults(), 63)
             titles = " ".join(r["title"] for r in store.list_rules())
             self.assertIn("تناغم الـ٤٦ وكيلًا", titles)
 

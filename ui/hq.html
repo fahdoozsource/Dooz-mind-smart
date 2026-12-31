@@ -82,7 +82,7 @@
     <p class="mut">الإعدادات الكاملة والقواعد والأدوات موجودة برضه في الواجهة الرئيسية — المقرّ سطح ثانٍ بنفس البيانات.</p>
   </section>
   <section id="hq-selfedit-pw"><h2>🔐 كلمة سر تعديل النفس (بالتكتابة)</h2>
-    <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح/جلسة دخول</b> — وطالما إنت داخل الجلسة مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
+    <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح للتطبيق</b> — وطالما التطبيق مفتوح مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. وبتقفل تلقائيًا بعد ٣٠ دقيقة من غير استعمال. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
     <div style="display:grid;gap:8px;max-width:480px">
       <label>كلمة السر الحالية (للتغيير) <input type="password" id="seCur" autocomplete="current-password"></label>
       <label>كلمة سر جديدة <input type="password" id="seNew" autocomplete="new-password"></label>
@@ -97,6 +97,40 @@
       <button type="button" id="seResetGoBtn">استرجع بالكود وكلمة جديدة</button>
     </div>
     <pre id="seOut">…</pre>
+  </section>
+  <section id="hq-drive-test"><h2>🧪 اختبار الاستعادة من Drive</h2>
+    <p class="mut">الزر ده بينزّل أحدث «نسخة مشروع كاملة» من Google Drive وبيتأكد إنها سليمة وقابلة للاسترجاع على تيرمكس جديد (بيفحص المضغوط وكل الملفات من غير ما يطبّق أي حاجة على السيرفر الشغال). دستوره: نزّل النسخة ← فك الضغط ← شغّل سكربت الإعداد.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="driveTestBtn">اختبر الاستعادة من Drive دلوقتي</button>
+    </div>
+    <pre id="driveTestOut">لسه ما اتشغّلش.</pre>
+  </section>
+  <section id="hq-project-status"><h2>🧭 حالة المشروع الشاملة</h2>
+    <p class="mut">صورة واحدة بعربي واضح: آخر فحص ذاتي (بيشتغل عند كل تشغيل سيرفر ورجوع شبكة)، حداثة نسخة المشروع على Drive، وآخر اختبار استعادة أسبوعي تلقائي.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="projStatusBtn">حدّث حالة المشروع</button>
+      <button type="button" id="driveNowBtn">ارفع نسخة مشروع على Drive دلوقتي</button>
+    </div>
+    <pre id="projStatusOut">دوس «حدّث حالة المشروع».</pre>
+  </section>
+  <section id="hq-dev-terminal"><h2>⌨️ طرفية المطوّر (قراءة فقط)</h2>
+    <p class="mut">أوامر فحص ثابتة ومقفولة — مفيش كتابة ولا تنفيذ حر، تقارير بس: إيه بيحصل جوه المشروع دلوقتي.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px" id="devTermBtns">
+      <button type="button" data-cmd="status">حالة Git</button>
+      <button type="button" data-cmd="log">آخر التعديلات</button>
+      <button type="button" data-cmd="check">آخر فحص ذاتي</button>
+      <button type="button" data-cmd="disk">مساحة الجهاز</button>
+      <button type="button" data-cmd="version">الإصدار والبيئة</button>
+      <button type="button" data-cmd="drive">حالة Drive</button>
+    </div>
+    <pre id="devTermOut">اختار أمر من فوق.</pre>
+  </section>
+  <section id="hq-voice-test"><h2>🎙️ جرّب الصوت</h2>
+    <p class="mut">اختبار سريع في مكان واحد: الميك (هيقيس مستواه ١.٥ ثانية — اتكلم وقت الاختبار)، السماعة (هينطق جملة قصيرة)، وبصمة الصوت (متسجلة ولا لأ).</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="voiceTestBtn">شغّل اختبار الصوت</button>
+    </div>
+    <pre id="voiceTestOut">لسه ما اتشغّلش.</pre>
   </section>
 </main>
 <div class="locked" id="locked" hidden>
@@ -229,8 +263,10 @@
       .catch(function(){ alert("ما قدرتش أجيب نتيجة الامتحان — جرّب تاني"); });
   });
   // Record 57: self-edit password (set / unlock-once-per-session / lock / reset-by-code)
+  function zimilOpenId58(){ try{ var v=sessionStorage.getItem('zimil-open-58'); if(!v){ v=Math.random().toString(16).slice(2)+Date.now().toString(16); sessionStorage.setItem('zimil-open-58',v);} return v; }catch(e){ return ''; } }
   function sePost(path, body){
-    return fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})})
+    body = Object.assign({}, body||{}, {open_id: zimilOpenId58()});
+    return fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
       .then(function(r){ return r.json(); })
       .then(function(dd){
         var out = (dd && (dd.report_ar || dd.error_ar || dd.error)) || "تم.";
@@ -254,6 +290,110 @@
   });
   document.getElementById("seResetGoBtn").addEventListener("click", function(){
     sePost("/api/selfedit/reset-confirm", {code: document.getElementById("seCode").value, new_password: document.getElementById("seNew").value});
+  });
+  document.getElementById("driveTestBtn").addEventListener("click", async function(){
+    var out = document.getElementById("driveTestOut");
+    out.textContent = "بننزّل أحدث نسخة من Drive وبنفحصها…";
+    try {
+      var r = await fetch("/api/backups/drive-restore-test", {credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      if (d.ok) {
+        out.textContent = d.summary_ar + "\nالملف: " + (d.file_name||"") + "\nالحجم: " + d.size_mb + "MB | الملفات: " + d.entries + " | آخر تعديل: " + (d.modified_time||"؟");
+      } else {
+        out.textContent = "❌ " + (d.summary_ar || d.error || ("HTTP " + r.status));
+      }
+    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+  });
+  document.getElementById("projStatusBtn").addEventListener("click", async function(){
+    var out = document.getElementById("projStatusOut");
+    out.textContent = "بنقرا حالة المشروع…";
+    try {
+      var r = await fetch("/api/hq/project-status", {credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      if (!d.ok) { out.textContent = "❌ " + (d.error || ("HTTP " + r.status)); return; }
+      var lines = [];
+      var sc = d.selfcheck;
+      if (sc) {
+        lines.push("🩺 آخر فحص ذاتي: " + (sc.summary_ar || "—"));
+        (sc.results || []).forEach(function(row){
+          var icon = row.level === "fail" ? "❌" : (row.level === "warn" ? "⚠️" : "✅");
+          lines.push(icon + " " + row.name_ar + ": " + row.detail_ar);
+        });
+      } else {
+        lines.push("🩺 لسه ما فيش تقرير فحص ذاتي (بيشتغل عند تشغيل السيرفر ورجوع الشبكة).");
+      }
+      var dp = d.drive_project || {};
+      lines.push((dp.stale ? "💾" : "✅") + " نسخة المشروع على Drive: " + (dp.summary_ar || "—"));
+      var wt = d.weekly_test;
+      lines.push("🧪 اختبار الاستعادة الأسبوعي: " + (wt ? ((wt.ok ? "✅ " : "❌ ") + (wt.summary_ar || "")) : "لسه ما اشتغلش — هيشتغل تلقائيًا في الخلفية."));
+      lines.push("☁️ Drive مضبوط: " + (d.drive && d.drive.configured ? "أيوه" : "لأ — ظبّط مفاتيح Drive الأول"));
+      out.textContent = lines.join("\n");
+    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+  });
+  document.getElementById("driveNowBtn").addEventListener("click", async function(){
+    var out = document.getElementById("projStatusOut");
+    out.textContent = "بنرفع نسخة المشروع الكاملة على Drive في الخلفية…";
+    try {
+      var r = await fetch("/api/backups/drive-project-now", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      out.textContent = d.ok ? ("☁️ " + (d.report_ar || "بدأ الرفع.")) : ("❌ " + (d.error || ("HTTP " + r.status)));
+    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+  });
+  document.querySelectorAll("#devTermBtns button[data-cmd]").forEach(function(btn){
+    btn.addEventListener("click", async function(){
+      var out = document.getElementById("devTermOut");
+      var cmd = btn.getAttribute("data-cmd");
+      out.textContent = "بننفّذ «" + cmd + "» (قراءة بس)…";
+      try {
+        var r = await fetch("/api/dev/terminal?cmd=" + encodeURIComponent(cmd), {credentials:"same-origin"});
+        var d = await r.json().catch(function(){ return {}; });
+        out.textContent = d.ok ? (d.label_ar + ":\n" + d.output) : ("❌ " + (d.error || ("HTTP " + r.status)));
+      } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+    });
+  });
+  document.getElementById("voiceTestBtn").addEventListener("click", async function(){
+    var out = document.getElementById("voiceTestOut");
+    var lines = [];
+    out.textContent = "بنختبر الميك… اتكلم دلوقتي (١.٥ ثانية).";
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ac = new AC();
+      var srcNode = ac.createMediaStreamSource(stream);
+      var an = ac.createAnalyser();
+      an.fftSize = 512;
+      srcNode.connect(an);
+      var data = new Uint8Array(an.frequencyBinCount);
+      var peak = 0;
+      var t0 = Date.now();
+      await new Promise(function(res){
+        (function tick(){
+          an.getByteTimeDomainData(data);
+          for (var i = 0; i < data.length; i++) { var v = Math.abs(data[i] - 128) / 128; if (v > peak) peak = v; }
+          if (Date.now() - t0 < 1500) setTimeout(tick, 120); else res();
+        })();
+      });
+      stream.getTracks().forEach(function(t){ t.stop(); });
+      if (ac.close) ac.close();
+      lines.push(peak > 0.02 ? "✅ الميك شغال — وصلني صوتك (المستوى " + Math.round(peak * 100) + "٪)" : "⚠️ الميك وصل بس ما سمعتش حاجة في الوقت ده — اتكلم وقت الاختبار وجرّب تاني.");
+    } catch (e) { lines.push("❌ الميك: " + e.message); }
+    try {
+      if ("speechSynthesis" in window) {
+        var u = new SpeechSynthesisUtterance("زميل جاهز. الصوت والسماعة شغالين.");
+        u.lang = "ar-EG";
+        window.speechSynthesis.speak(u);
+        lines.push("✅ السماعة: اتكلّمت بصوت الجهاز — لو سمعتني الجملة يبقى كل حاجة تمام.");
+      } else {
+        lines.push("⚠️ المتصفح ده مش بيدعم نطق الصوت — جرّب من تطبيق ZiMiL.");
+      }
+    } catch (e) { lines.push("❌ السماعة: " + e.message); }
+    try {
+      var r = await fetch("/api/voice/selftest-status", {credentials:"same-origin"});
+      var d = await r.json().catch(function(){ return {}; });
+      if (d.ok) lines.push(d.enrolled ? ("✅ بصمة الصوت: متسجلة (" + d.samples + " عينة) — البوابة الصوتية جاهزة.") : "⚠️ بصمة الصوت: لسه ما اتسجلتش — سجّلها من إعدادات الصوت في الواجهة الرئيسية.");
+      else lines.push("❌ بصمة الصوت: " + (d.error || ("HTTP " + r.status)));
+    } catch (e) { lines.push("❌ بصمة الصوت: " + e.message); }
+    out.textContent = lines.join("\n");
   });
   document.getElementById("refreshBtn").addEventListener("click", load);
   load();

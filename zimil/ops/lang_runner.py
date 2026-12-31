@@ -17,7 +17,6 @@ from typing import Any
 _TIMEOUT = 30
 _CAP = 8000
 
-# key -> (display_ar, extensions, kind, [candidates...])
 _LANGS: dict[str, tuple[str, list[str], str, list[str]]] = {
     "python": ("بايثون", [".py"], "interp", [sys.executable]),
     "javascript": ("جافاسكريبت (Node)", [".js"], "interp", ["node"]),

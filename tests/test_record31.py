@@ -72,7 +72,6 @@ class TestOwnerResetCli(unittest.TestCase):
         self.assertEqual(self._count("auth_users"), 0)
         self.assertEqual(self._count("auth_sessions"), 0)
         self.assertEqual(self._count("auth_email_codes"), 0)
-        # Biometrics survive an account-only reset; chats/lessons always do.
         self.assertEqual(self._count("face_profiles"), 1)
         self.assertEqual(self._count("lessons"), 1)
         self.assertEqual(self._count("chats"), 1)
@@ -107,7 +106,7 @@ class TestEmailCodeIntegrity(unittest.TestCase):
         self.assertIn("EMAIL_UNVERIFIED", auth_src)
         web_src = Path("web_app.py").read_text(encoding="utf-8")
         self.assertIn("_owner_reset_email", web_src)
-        self.assertIn("ZIMIL_OWNER_EMAIL", web_src)  # Record 32d: env-only, zero hardcoded personal email
+        self.assertIn("ZIMIL_OWNER_EMAIL", web_src)
         self.assertNotIn("fahdfarouk94@gmail.com", web_src)
 
 
@@ -138,7 +137,6 @@ class TestVoiceprintAutoGate(unittest.TestCase):
             self.assertFalse(st["analysis_complete"])
             store.approve(owner_id="u1")
             self.assertTrue(store.get_settings("u1")["approved"])
-            # 121 one-minute samples push the corpus over the 120-min goal.
             long_feats = {"f0_hz": 150.0, "rms": 0.1, "duration_s": 60.0, "bands": [1.0, 2.0, 3.0, 4.0]}
             for _ in range(121):
                 store.enroll(long_feats, mood="normal", owner_id="u1")

@@ -34,14 +34,14 @@ class TestVersionRule43(unittest.TestCase):
     def test_current_version_is_281(self):
         from zimil.core.config import APP_VERSION
 
-        self.assertEqual(APP_VERSION, "2.8.4")
+        self.assertEqual(APP_VERSION, "2.8.9")
 
     def test_valid_version_gate(self):
         bump = _bump_module()
         self.assertTrue(bump.valid_version("2.8.0"))
         self.assertTrue(bump.valid_version("2.9.9"))
         self.assertTrue(bump.valid_version("3.0.0"))
-        self.assertFalse(bump.valid_version("2.7.10"))  # the mistake itself
+        self.assertFalse(bump.valid_version("2.7.10"))
         self.assertFalse(bump.valid_version("2.10.0"))
         self.assertFalse(bump.valid_version("2.8"))
         self.assertFalse(bump.valid_version("v2.8.0"))
@@ -69,7 +69,7 @@ class TestVersionRule43(unittest.TestCase):
             bodies = " ".join(str(r.get("body") or "") for r in store.list_rules())
         self.assertIn("2.7.9", bodies)
         self.assertIn("2.8.0", bodies)
-        self.assertIn("2.7.10", bodies)  # named as the forbidden mistake
+        self.assertIn("2.7.10", bodies)
 
 
 class _FakeMemory:
@@ -121,10 +121,8 @@ class TestBackupWatch43(unittest.TestCase):
         self.assertTrue(rep["notified"])
         self.assertEqual(len(state.notify.created), 1)
         self.assertEqual(state.notify.created[0]["kind"], "backup")
-        self.assertTrue(voiced)  # agreed voice note on a real problem
-        # local snapshot really landed
+        self.assertTrue(voiced)
         self.assertTrue(list(self.dir.glob("*.json")))
-        # report carries reason + fix + prevention, honestly
         self.assertIn("الوقاية", rep["report_ar"])
         self.assertIn("Drive", rep["report_ar"])
         fixmap = {f["action"]: f["ok"] for f in rep["fixes"]}
@@ -157,7 +155,7 @@ class TestBackupWatch43(unittest.TestCase):
             first = backup_watch.verify_and_report(state, backups_dir=self.dir)
             second = backup_watch.verify_and_report(state, backups_dir=self.dir)
         self.assertTrue(first["notified"])
-        self.assertFalse(second["notified"])  # same incident within 24h: no spam
+        self.assertFalse(second["notified"])
 
 
 _PAGE43 = """Practice Quiz
@@ -215,11 +213,9 @@ class TestTrainingSandbox43(unittest.TestCase):
         )
         self.assertTrue(res["ok"])
         self.assertEqual(res["final_score"], 100.0)
-        # hardest question attacked FIRST (answers keep session order)
         self.assertIn("Prove by induction", res["answers"][0]["question"])
         self.assertGreaterEqual(res["hardest"][0]["difficulty"], 50)
         self.assertIn("الأصعب", res["report_ar"])
-        # the exam was copied into ZiMiL's own sandbox workspace
         self.assertTrue(res["sandbox_copy"])
         sandbox_files = list((Path(self._tmp.name) / "training_sandbox").glob("*.txt"))
         self.assertEqual(len(sandbox_files), 1)

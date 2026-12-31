@@ -56,7 +56,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     findings: list[str] = []
     details: dict[str, Any] = {}
 
-    # 1) Syntax of every Python file.
     syntax_errors: list[str] = []
     py_files = _py_files(root)
     for p in py_files:
@@ -69,7 +68,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     if syntax_errors:
         findings.append(f"أخطاء صياغة في {len(syntax_errors)} ملف: " + "؛ ".join(syntax_errors[:5]))
 
-    # 2) Duplicate top-level definitions per file.
     duplicates: list[str] = []
     for p in py_files:
         try:
@@ -87,7 +85,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     if duplicates:
         findings.append(f"تعريفات مكررة ({len(duplicates)}): " + "؛ ".join(duplicates[:5]))
 
-    # 3) Debt markers.
     debt: list[str] = []
     for p in py_files:
         if "tests" in p.parts:
@@ -99,7 +96,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     if debt:
         findings.append(f"علامات ديون (TODO/FIXME) في {len(debt)} ملف — راجعها واحد واحد.")
 
-    # 4) Possibly-dead modules: zimil/** modules never referenced elsewhere.
     all_text = ""
     for p in py_files:
         try:
@@ -114,7 +110,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
                 continue
             stem = p.stem
             refs = all_text.count(stem)
-            # its own file may mention itself once or twice (docstrings)
             own = p.read_text(encoding="utf-8", errors="ignore").count(stem)
             if refs - own <= 0:
                 dead.append(str(p.relative_to(root)))
@@ -123,7 +118,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
         findings.append(f"وحدات ممكن تكون ميتة (مش متشابكة في أي مكان تاني) ({len(dead)}): "
                         + "، ".join(dead[:8]) + " — تأكد يدويًا قبل أي حذف؛ ممكن تكون مربوطة ديناميكيًا.")
 
-    # 5) Secret-shaped strings in non-test files.
     secrets: list[str] = []
     for p in py_files + [root / "ui" / "zimil-v2.js"]:
         if "tests" in p.parts or not p.exists():
@@ -139,7 +133,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     if secrets:
         findings.append(f"نصوص شبه أسرار في {len(secrets)} ملف: " + "، ".join(secrets[:6]))
 
-    # 6) Deleted-wake-phrase traces (must stay zero).
     traces: list[str] = []
     scan_exts = {".py", ".js", ".md", ".java", ".html", ".sh"}
     for p in root.rglob("*"):
@@ -157,7 +150,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     if traces:
         findings.append(f"آثار عبارات نداء محذوفة لسه في {len(traces)} ملف: " + "، ".join(traces[:8]))
 
-    # 7) Version consistency: one APP_VERSION definition.
     cfg = root / "zimil" / "core" / "config.py"
     version = ""
     version_defs = 0
@@ -171,7 +163,6 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     if version_defs != 1:
         findings.append(f"APP_VERSION معرف {version_defs} مرة — لازم مرة واحدة بالحرف.")
 
-    # 8) Giant files.
     giants: list[str] = []
     for p in py_files:
         try:

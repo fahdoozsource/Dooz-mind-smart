@@ -39,7 +39,6 @@ from zimil.core.config import DATA_DIR
 _STATE_FILE = DATA_DIR / "brain_research.json"
 _DAILY_SLOTS = 10
 
-# (topic_ar, area_ar, wiki search term for the auto-fetcher)
 _TOPIC_POOL: tuple[tuple[str, str, str], ...] = (
     ("التشفير وحماية الحسابات", "أمن سيبراني", "تشفير"),
     ("ثغرات الويب الشائعة وكيفية الوقاية", "أمن سيبراني", "أمن المعلومات"),
@@ -308,7 +307,6 @@ def auto_research_today(
     }
 
 
-# ---------------- GitHub watch + reserves ----------------
 
 GITHUB_QUERIES: tuple[tuple[str, str], ...] = (
     ("ai agent tools framework stars:>500", "وكلاء ذكاء اصطناعي"),
@@ -478,9 +476,6 @@ def suggest_reserve_for(task_ar: str) -> list[dict[str, Any]]:
         if r.get("status") not in ("reserve", "active"):
             continue
         hay = _tokens(f"{r.get('name')} {r.get('description')} {r.get('why_ar')}")
-        # tolerant match: shared token, or a stem overlap after
-        # stripping the Arabic definite article / plural endings
-        # (الواجهة/الواجهات, تصميم/التصميم) so variants still connect.
         def _core(w: str) -> str:
             w = w[2:] if w.startswith("ال") and len(w) > 4 else w
             for suf in ("ات", "ين", "ون", "ه"):

@@ -21,17 +21,12 @@ class TestWakeStrict50(unittest.TestCase):
         from zimil.ops.afar_wake import WakeFlow
 
         flow = WakeFlow(wake_timeout=4.0, silence_end=1.5)
-        # random speech WITHOUT the secret words: total silence
         self.assertEqual(flow.feed("النهاردة الجو حلو اوي", 100.0), [])
-        # secret word alone: woke, waiting
         ev = flow.feed("بقولك يا زميل", 101.0)
         self.assertEqual(ev[0]["type"], "woke")
-        # owner keeps talking: collecting
         ev = flow.feed("اجمعلي القبطان والمفتّش بقاعة الاجتماعات", 102.0)
         self.assertEqual(ev[0]["type"], "collecting")
-        # still talking soon after: no premature answer
         self.assertEqual(flow.tick(102.5), [])
-        # silence 1.5s: command ready with the full buffer
         ev = flow.tick(103.6)
         self.assertEqual(ev[0]["type"], "command_ready")
         self.assertIn("القبطان", ev[0]["text"])
@@ -40,7 +35,7 @@ class TestWakeStrict50(unittest.TestCase):
         from zimil.ops.afar_wake import WakeFlow
 
         flow = WakeFlow(wake_timeout=4.0, silence_end=1.5)
-        flow.feed("بقولك يا زميل", 200.0)  # 53: the ONE call
+        flow.feed("بقولك يا زميل", 200.0)
         self.assertEqual(flow.tick(202.0), [])
         ev = flow.tick(204.5)
         self.assertEqual(ev[0]["type"], "greeting_needed")
@@ -52,9 +47,9 @@ class TestWakeStrict50(unittest.TestCase):
         self.assertIn("_z47wakeFlush", js)
         self.assertIn("setTimeout(_z47wakeFlush, 1500)", js)
         self.assertIn("_z47wakeArmed", js)
-        self.assertIn("z50-pv-refresh", js)     # preview panel
-        self.assertIn("zgh-shortcuts", js)      # GitHub shortcuts
-        self.assertIn("_z50checkKrombo", js)    # Krombo report surfacing
+        self.assertIn("z50-pv-refresh", js)
+        self.assertIn("zgh-shortcuts", js)
+        self.assertIn("_z50checkKrombo", js)
 
 
 class TestOrthographyAndBridges50(unittest.TestCase):
@@ -65,7 +60,7 @@ class TestOrthographyAndBridges50(unittest.TestCase):
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
             store.ensure_defaults()
             rules = store.list_rules()
-            self.assertEqual(len(rules), 57)  # 56  # 55  # 54  # 52: +ask-first seed
+            self.assertEqual(len(rules), 63)
             seed = [r for r in rules if "الألف المقصورة" in str(r.get("title") or "")]
             self.assertEqual(len(seed), 1)
             self.assertIn("المعنى مش على الرسم", seed[0]["body"] + seed[0]["title"])
@@ -106,7 +101,6 @@ class TestKnowledgeBrain50(unittest.TestCase):
             self.assertIsNotNone(ans)
             self.assertTrue(ans["from_memory_only"])
             self.assertIn("تسجيل الدخول", ans["answer_ar"])
-            # unrelated question: no invention
             self.assertIsNone(answer_from_knowledge("ايه اخبار الطقس بكره؟", mem))
 
     def test_chat_trigger_from_memory_only(self):
@@ -147,17 +141,16 @@ class TestCompanySeats50(unittest.TestCase):
 
     def test_hide_show_seat_keeps_everything_else(self):
         snap0 = self.comp.snapshot()
-        self.assertEqual(snap0["total"], 25)  # 53: +humaneditor/animalinguist
+        self.assertEqual(snap0["total"], 25)
         r = self.comp.set_agent_hidden("krombo", True)
         self.assertTrue(r["ok"])
         snap1 = self.comp.snapshot()
-        self.assertEqual(snap1["total"], 24)  # 53: 25-1 hidden
+        self.assertEqual(snap1["total"], 24)
         self.assertEqual(snap1["hidden_offices"], ["krombo"])
         self.assertNotIn("krombo", {e["id"] for e in snap1["employees"]})
-        # unknown agent cannot be hidden
         self.assertFalse(self.comp.set_agent_hidden("nobody", True)["ok"])
         self.comp.set_agent_hidden("krombo", False)
-        self.assertEqual(self.comp.snapshot()["total"], 25)  # 53
+        self.assertEqual(self.comp.snapshot()["total"], 25)
 
     def test_seat_by_chat_gates(self):
         from zimil.web.unified_commands import _company_seat_intent
@@ -206,13 +199,11 @@ class TestProjectsPreview50(unittest.TestCase):
         self.assertEqual(rev["project"]["status"], "preview")
         app = self.pr.approve_project(pid)
         self.assertEqual(app["project"]["status"], "approved")
-        # access rules: owner sees all, creator own, strangers nothing
         self.assertTrue(self.pr.can_access(got["project"], "anyone", True))
         self.assertTrue(self.pr.can_access(got["project"], "owner", False))
         self.assertFalse(self.pr.can_access(got["project"], "stranger", False))
         self.assertEqual(len(self.pr.list_projects("owner")), 1)
         self.assertEqual(self.pr.list_projects("stranger"), [])
-        # empty preview is rejected honestly
         self.assertFalse(self.pr.create_preview("فاضي", "site", "   ", "owner")["ok"])
 
     def test_tool_creates_preview(self):
@@ -247,7 +238,6 @@ class TestDesignShots50(unittest.TestCase):
             mobile = next(s for s in out["shots"] if s["name"] == "mobile")
             self.assertEqual((mobile["width"], mobile["height"]), (414, 896))
             self.assertEqual(png_size(Path(mobile["path"])), (414, 896))
-            # audit picks the shots up and mentions them
             from zimil.ops.design_audit import audit_design
 
             res = audit_design(shots_dir=Path(td))

@@ -96,12 +96,10 @@ def build_report(db_path: Path | None = None,
         if prov == "openrouter":
             (ok_upstream if mid in upstream else missing_upstream).append(mid)
         elif prov in ("groq", "gemini", "deepseek", "mistral", "cohere", "anthropic", "openai", "nvidia"):
-            unchecked.append(mid)  # no public diff list used — telemetry judges
+            unchecked.append(mid)
         else:
             unchecked.append(mid)
 
-    # newer cousins upstream that we don't carry yet (same family stem,
-    # strictly higher version) — recommendations only, owner decides.
     suggestions: list[str] = []
     if upstream:
         known_stems: dict[str, tuple[int, ...]] = {}
