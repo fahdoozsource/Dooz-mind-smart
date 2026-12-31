@@ -3964,6 +3964,27 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "message": "✅ تم مسح حساب المالك وكل بصماته من السيرفر. أنشئ حساباً جديداً من تيليجرام بـ /ownercreate أو من الجهاز المحلي."})
                 return
 
+            # Native Android live overlay posts voice commands over loopback
+            # without a browser cookie. Keep this narrow: only local peers,
+            # only channel=live + voice_command=true, and never owner privilege.
+            if (
+                path == "/api/command"
+                and str(body.get("channel") or "").strip().lower() == "live"
+                and body.get("voice_command") is True
+            ):
+                try:
+                    _native_peer = ipaddress.ip_address(str(self.client_address[0]))
+                except (ValueError, TypeError, IndexError):
+                    _native_peer = None
+                if _native_peer is not None and _native_peer.is_loopback:
+                    if self._guest_blocked(path, "POST"):
+                        self._send_json({"ok": False, "error": "🔒 وضع الضيف يمنع الأمر الصوتي ده.", "guest_mode": True}, 403)
+                        return
+                    if handle_hub_post(self, app_state, path, body, "android-live", False, ""):
+                        return
+                    self._send_json({"ok": False, "error": "تعذر معالجة الأمر الصوتي المحلي."}, 404)
+                    return
+
             actor = self._resolve_actor()
             if not actor["authenticated"]:
                 self._send_json({"error": "مطلوب تسجيل الدخول أولاً.", "auth_mode": actor["auth_mode"], "device_challenge": bool(actor.get("device_challenge"))}, 401)

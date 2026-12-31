@@ -676,6 +676,18 @@ class TestWebAppServer(unittest.TestCase):
                 429,
             )
 
+        # Native live voice commands are loopback-only and always non-owner.
+        with mock.patch("zimil.web.v260_routes.handle_unified_command", return_value={"reply": "local live ok"}) as live_cmd:
+            live_status, live_raw, _ = self._req(
+                "/api/command", "POST",
+                {"command": "اختبر الأمر الصوتي", "channel": "live", "voice_command": True},
+            )
+            self.assertEqual(live_status, 200)
+            self.assertTrue(json.loads(live_raw).get("ok"))
+            self.assertEqual(live_cmd.call_args.kwargs["user_id"], "android-live")
+            self.assertFalse(live_cmd.call_args.kwargs["is_owner"])
+            self.assertIs(live_cmd.call_args.kwargs["voice_verified"], False)
+
         # Unauthenticated now gets 401
         status, _, _ = self._req("/api/chats")
         self.assertEqual(status, 401)
