@@ -78,7 +78,7 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "build-apk.yml").read_text(encoding="utf-8")
         config = json.loads((root / "android" / "capacitor.config.json").read_text(encoding="utf-8"))
-        self.assertIn("new ZimilNative(this)", workflow)
+        self.assertIn("new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString())", workflow)
         self.assertIn("requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101)", workflow)
         self.assertIn("onRequestPermissionsResult", workflow)
         self.assertIn("--java-dir android/app/src/main/java/ai/zimil/app", workflow)
@@ -86,6 +86,18 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         self.assertNotIn("android.intent.action.USER_PRESENT", workflow)
         self.assertFalse(config["server"]["cleartext"])
         self.assertFalse(config["android"]["allowMixedContent"])
+
+    def test_native_api_clients_forward_session_cookie_and_device_user_agent(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        for filename in (
+            "ZimilWakeService.template.java",
+            "ZimilLiveOverlay.template.java",
+            "ZimilShareActivity.template.java",
+        ):
+            source = (root / "android" / filename).read_text(encoding="utf-8")
+            self.assertIn('getCookie(', source)
+            self.assertIn('getString("web_user_agent"', source)
+            self.assertIn('setRequestProperty("User-Agent", ua)', source)
 
     def test_boot_receiver_does_not_start_microphone_service_from_background(self) -> None:
         root = Path(__file__).resolve().parents[1]
