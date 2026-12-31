@@ -636,15 +636,26 @@ class TestBiometricGateOverHttp(unittest.TestCase):
             server, thread, req = self._boot(td)
             db = Path(td) / "mind_memory.sqlite3"
             try:
-                st, body, _ = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
+                st, body, cks = req("/api/auth/setup", {"username": "owner", "password": "pw-12345"}, ua="PhoneUA-A")
                 self.assertEqual(st, 200, body)
+                cookie = cks[0].split(";")[0]
                 store = AuthStore(db)
                 owner_id = str(store.get_owner()["id"])
+                with sqlite3.connect(str(db)) as conn:
+                    conn.execute("UPDATE auth_users SET email = ? WHERE id = ?", ("owner@example.com", owner_id))
+                    conn.commit()
                 st, body, _ = req("/api/auth/biometric/challenge", {"action": "owner_reset"}, ua="PcUA-B")
                 self.assertEqual(st, 403, body)
                 st, body, _ = req("/api/auth/owner/reset", {"token": "any-token"}, ua="PcUA-B")
                 self.assertEqual(st, 403, body)
                 st, body, _ = req("/api/auth/password-reset", {"email": "owner@example.com"}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+                st, body, _ = req(
+                    "/api/auth/owner/update",
+                    {"new_password": "new-pass-456"},
+                    cookie=cookie,
+                    ua="PhoneUA-A",
+                )
                 self.assertEqual(st, 403, body)
                 st, body, _ = req(
                     "/api/auth/password-reset/confirm",
