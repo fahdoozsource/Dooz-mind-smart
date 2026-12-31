@@ -4,9 +4,25 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: "ZiMiL server URL baked into the APK (empty = bundled UI, set it in-app later)"
+        description: "ZiMiL server URL baked into the APK (empty = same-device Termux server)"
         required: false
         default: ""
+  workflow_call:
+    inputs:
+      server_url:
+        description: "ZiMiL server URL baked into the APK"
+        required: false
+        type: string
+        default: ""
+    secrets:
+      ZIMIL_KEYSTORE_B64:
+        required: false
+      ZIMIL_KEYSTORE_PASSWORD:
+        required: false
+      ZIMIL_KEY_PASSWORD:
+        required: false
+      ZIMIL_KEY_ALIAS:
+        required: false
   push:
     tags:
       - 'v*-apk'
