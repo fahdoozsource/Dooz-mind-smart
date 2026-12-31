@@ -31,13 +31,13 @@ class TestVersionRule(unittest.TestCase):
     def test_version_unified_everywhere(self) -> None:
         bump = _load_bump()
         spots = bump.collect_versions()
-        self.assertEqual(spots["config"], "2.9.2")
+        self.assertEqual(spots["config"], "2.9.3")
         for name, val in spots.items():
-            self.assertEqual(val, "2.9.2", f"version drift at {name}: {val}")
+            self.assertEqual(val, "2.9.3", f"version drift at {name}: {val}")
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.9.2", sw)
+        self.assertIn("zimil-v2.9.3", sw)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("?v=2.9.2", idx)
+        self.assertIn("?v=2.9.3", idx)
         self.assertNotIn("?v=2.6.0", idx)
         self.assertNotIn("?v=2.6.11", idx)
 
@@ -53,7 +53,7 @@ class TestNewStrictRules(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_ten_seeds_with_new_rules(self) -> None:
-        self.assertEqual(self.rules.ensure_defaults(), 63)
+        self.assertEqual(self.rules.ensure_defaults(), 64)
         self.assertEqual(self.rules.ensure_defaults(), 0)
         titles = " || ".join(str(r.get("title") or "") for r in self.rules.list_rules())
         self.assertIn("فحص التعريفات المكررة", titles)

@@ -208,7 +208,7 @@ class TestSeeds45(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             store = RulesStore(db_path=Path(td) / "r.sqlite3")
-            self.assertEqual(store.ensure_defaults(), 63)
+            self.assertEqual(store.ensure_defaults(), 64)
             titles = " ".join(r["title"] for r in store.list_rules())
             for needle in ("روابط النسخة المحدّثة", "«للمستخدم» معناها المالك",
                            "خلط الأسماء", "يُحفظ مسمّيًا", "تقرير مفصّل", "كل الموضوعات"):

@@ -235,18 +235,18 @@ class TestV248InjectionGuard(unittest.TestCase):
 
 class TestV248VersionAndBrand(unittest.TestCase):
     def test_version_pins(self) -> None:
-        self.assertEqual(config.APP_VERSION, "2.9.2")
+        self.assertEqual(config.APP_VERSION, "2.9.3")
         self.assertEqual(config.APP_NAME, "ZiMiL")
 
         pkg = json.loads(Path("android/package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.9.2")
+        self.assertEqual(pkg["version"], "2.9.3")
 
         sw = Path("ui/sw.js").read_text(encoding="utf-8")
-        self.assertIn("zimil-v2.9.2", sw)
-        self.assertIn("CACHE_NAME = 'zimil-v2.9.2'", sw)
+        self.assertIn("zimil-v2.9.3", sw)
+        self.assertIn("CACHE_NAME = 'zimil-v2.9.3'", sw)
 
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.9.2", idx)
+        self.assertIn("v2.9.3", idx)
         self.assertNotIn("?v=2.4.7", idx)
 
     def test_brand_theme_untouched(self) -> None:
