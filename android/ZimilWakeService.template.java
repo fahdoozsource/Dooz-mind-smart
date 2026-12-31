@@ -34,6 +34,7 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.widget.Toast;
+import android.webkit.CookieManager;
 
 import org.json.JSONObject;
 
@@ -497,6 +498,13 @@ public class ZimilWakeService extends Service {
             conn.setReadTimeout(6000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
+            try {
+                String cookies = CookieManager.getInstance().getCookie(BASE_URL);
+                if (cookies != null && !cookies.isEmpty()) {
+                    conn.setRequestProperty("Cookie", cookies);
+                }
+            } catch (Exception ignored) {
+            }
             OutputStream os = conn.getOutputStream();
             os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             os.close();
