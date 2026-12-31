@@ -33,7 +33,7 @@ class TestWakePurge52(unittest.TestCase):
         from zimil.ops.afar_wake import match_wake
         from zimil.voice.wake_intent import check_wake_intent
 
-        for ok in ("بقولك يا زميل", "بقول لك يا زميل افتح الباب", "بقولك يا زميل اعمل كذا"):
+        for ok in ("بقولك يازميل", "بقولك يا زميل افتح الباب", "بقولك يازميل اعمل كذا"):
             self.assertTrue(check_wake_intent(ok)["should_reply"], ok)
             self.assertTrue(match_wake(ok), ok)
         for no in (_OLD_A, _OLD_A + " افتح الباب", "ألو بقولك يا زميل",
