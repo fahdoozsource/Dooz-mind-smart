@@ -697,13 +697,9 @@ def _zimil_nightly_training_watch(app_state: Any) -> None:
 
 
 def _zimil_backup_watch(app_state: Any) -> None:
-    """Record 43 (owner strict rule): verify the project backup after
-    updates/edits — diagnose the real reason when it is missing/stale,
-    auto-fix (local snapshot + Drive upload), and tell the owner the
-    reason + the fix (notification + agreed voice note). Runs on startup
-    (delayed) and every 6 hours afterwards; silent when healthy so it
-    never spams, and recurrence-proof because the watch itself is the
-    prevention."""
+    """Legacy plaintext Drive memory-backup watch; off unless explicitly opted in."""
+    if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() != "1":
+        return
     from zimil.ops.backup_watch import verify_and_report as _verify_backup
 
     time.sleep(180)
