@@ -107,8 +107,12 @@ class TestTools(unittest.TestCase):
                 ),
             )
         )
-        with mock.patch.object(
-            privacy_firewall, "scrub_outbound", side_effect=RuntimeError("scrubber unavailable")
+        with (
+            mock.patch.object(privacy_firewall, "args_contain_secret", return_value=False),
+            mock.patch.object(privacy_firewall, "scrub_deep", return_value={}),
+            mock.patch.object(
+                privacy_firewall, "scrub_outbound", side_effect=RuntimeError("scrubber unavailable")
+            ),
         ):
             result = registry.execute("error_probe", {}, ToolContext(source="web"))
         self.assertFalse(result["ok"])
