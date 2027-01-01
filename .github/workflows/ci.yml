@@ -52,6 +52,9 @@ jobs:
           fi
           echo "[OK] zimil_tree clean (0 [OTHER])."
 
+      - name: Project structural review (blocking findings fail CI)
+        run: python3 scripts/project_review.py --strict
+
       - name: UI and design regression audit
         run: python3 scripts/design_audit.py .
 
