@@ -572,7 +572,8 @@ class TestCompanyUiAndEndpoints44(unittest.TestCase):
         js = (ROOT / "ui" / "zimil-v2.js").read_text(encoding="utf-8")
         for needle in ("_z44drawOffice", "_z44WakeOnly", "_z44WakeCommand",
                        "_z44refreshConnections", "_z44refreshCandidates",
-                       "_z44refreshCompany", "تحت أمرك يا دووز", "_z44applyLang"):
+                       "_z44refreshCompany", "تحت أمرك يا دووز", "_z44applyLang",
+                       'data-proxy="btn-company-open"'):
             self.assertIn(needle, js, needle)
 
     def test_css_has_new_styles(self):
