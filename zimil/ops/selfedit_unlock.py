@@ -64,7 +64,7 @@ def _write(path: Path, data: dict[str, Any]) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(json.dumps(data, ensure_ascii=False, indent=1))
-            handle.write("\\n")
+            handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(tmp, 0o600)
@@ -88,7 +88,10 @@ def key_of(session_key: str, user_id: str = "") -> str:
 
 
 def has_password() -> bool:
-    return bool(_read(_PW_FILE).get("hash"))
+    try:
+        return bool(_read(_PW_FILE).get("hash")) or _PW_FILE.exists()
+    except (OSError, ValueError):
+        return _PW_FILE.exists()
 
 
 def _hash_pw(pw: str, salt: bytes) -> bytes:
@@ -100,14 +103,24 @@ def set_password(pw: str, *, current: str | None = None, via_reset: bool = False
     if len(pw) < 8:
         return {"ok": False, "error_ar": "كلمة السر لازم تكون ٨ حروف على الأقل."}
     try:
-        cur = _read(_PW_FILE)
+        try:
+            cur = _read(_PW_FILE)
+        except (OSError, ValueError):
+            if not via_reset:
+                return {"ok": False, "error_ar": "ملف كلمة السر تالف؛ استخدم أمر Termux المحلي لإعادة ضبطه."}
+            cur = {}
         if _PW_FILE.exists() and not cur.get("hash") and not via_reset:
             return {"ok": False, "error_ar": "ملف كلمة السر تالف؛ استخدم أمر Termux المحلي لإعادة ضبطه."}
         if cur.get("hash") and not via_reset:
             if not current or not _verify_against(cur, str(current)):
                 return {"ok": False, "error_ar": "غيّر كلمة السر الحالية الأول من Termux إذا نسيتها، أو أدخل الحالية لتغييرها."}
         salt = os.urandom(16)
-        st = _read(_STATE_FILE)
+        try:
+            st = _read(_STATE_FILE)
+        except (OSError, ValueError):
+            if not via_reset:
+                return {"ok": False, "error_ar": "ملف جلسات تعديل النفس تالف؛ استخدم أمر Termux المحلي لإعادة ضبطه."}
+            st = {}
         for entry in (st.get("unlocks") or {}).values():
             if isinstance(entry, dict):
                 entry["unlocked"] = False
