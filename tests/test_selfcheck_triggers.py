@@ -50,8 +50,8 @@ def test_periodic_security_scan_saves_private_report_and_notifies_owner(tmp_path
             {"severity": "warning", "title": "تحذير", "detail": "تفصيل", "fix": "حل"},
         ],
     }
-    with mock.patch.object(config, "DATA_DIR", tmp_path), \\
-         mock.patch.object(config, "DB_PATH", tmp_path / "zimil.db"), \\
+    with mock.patch.object(config, "DATA_DIR", tmp_path), \
+         mock.patch.object(config, "DB_PATH", tmp_path / "zimil.db"), \
          mock.patch("zimil.ops.inspect_security.run_security_scan", return_value=report):
         result = selfcheck_triggers.run_security_scan_once()
 
