@@ -213,7 +213,7 @@ class TestTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             target = root / "sample.js"
-            original = "const VALUE = 1;\\n"
+            original = "const VALUE = 1;\n"
             target.write_text(original, encoding="utf-8")
             with mock.patch.object(config, "BASE_DIR", root), mock.patch(
                 "shutil.which", return_value=None
