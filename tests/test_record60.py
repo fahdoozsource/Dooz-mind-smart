@@ -135,8 +135,11 @@ class TestRecord60DriveRestoreTest(unittest.TestCase):
         self.assertEqual(out["entries"], 5)
         self.assertIn("drive-restore-test", _read("web_app.py"))
         hq = _read("ui/hq.html")
-        self.assertIn("اختبر الاستعادة من Drive", hq)
+        self.assertIn("اختبار الاستعادة من Termux", hq)
         self.assertIn('id="driveTestBtn"', hq)
+        self.assertRegex(hq, r'<button[^>]*id="driveTestBtn"[^>]*disabled')
+        self.assertIn("dooz backup-encrypted --restore-test FILE", hq)
+        self.assertNotIn("اختبر الاستعادة من Drive", hq)
 
 
 class TestRecord60CostCapSwitch(unittest.TestCase):
