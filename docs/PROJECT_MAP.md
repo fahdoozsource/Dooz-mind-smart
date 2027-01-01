@@ -141,12 +141,14 @@ Important distinctions:
 
 - `dooz start/status/stop/restart`: application lifecycle.
 - `dooz check` / self-check commands: diagnostics and health checks.
+- `dooz review`: bounded structural repository review; it reports possible dead modules but never deletes them.
 - `dooz owner password|phrase|mode|reset`: local owner administration.
 - `dooz backup`: memory-only backup path; not a full project backup.
 - `dooz backup-encrypted`: prepared full-project encrypted flow; requires explicit opt-in and recovery identity.
 - `scripts/design_audit.py`: static UI/design checks.
 - `scripts/ui_shot.py`: Playwright screenshot and viewport checks.
 - `scripts/zimil_tree.py`: project structure/import inventory helper.
+- `scripts/project_review.py` / `dooz review`: bounded structural review for Python syntax, duplicate definitions, secret-shaped strings, legacy traces and possible-dead-module candidates.
 - GitHub Actions: CI, UI screenshots and Android APK build validation.
 
 ## 11. Change-isolation and root-cause rules
