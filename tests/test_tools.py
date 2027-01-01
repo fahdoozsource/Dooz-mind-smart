@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -183,7 +185,23 @@ def handler(args, ctx):
             with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": ""}):
                 self.assertEqual(reg.load_plugins(plugin_dir), 0)
                 self.assertIsNone(reg.get("echo_test"))
-            with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": "1"}):
+            with mock.patch.dict(
+                "os.environ",
+                {"DOOZ_ENABLE_PLUGINS": "1", "DOOZ_PLUGIN_TRUSTED_SHA256": ""},
+            ):
+                self.assertEqual(reg.load_plugins(plugin_dir), 0)
+                self.assertTrue(any("no owner-approved" in item for item in reg.plugin_errors))
+            trusted = {
+                path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in plugin_dir.glob("*.py")
+            }
+            with mock.patch.dict(
+                "os.environ",
+                {
+                    "DOOZ_ENABLE_PLUGINS": "1",
+                    "DOOZ_PLUGIN_TRUSTED_SHA256": json.dumps(trusted),
+                },
+            ):
                 count = reg.load_plugins(plugin_dir)
             self.assertEqual(count, 2)
             self.assertEqual(reg.get("echo_test").audience, "owner")
