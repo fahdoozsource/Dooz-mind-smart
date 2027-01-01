@@ -150,7 +150,7 @@ case "$CMD" in
       python3 -m zimil.ops.selfedit_unlock
     else
       echo "[ERR] For owner recovery use: dooz owner password | phrase | mode | reset"
-      echo "[TIP] For text self-edit password use: dooz rest edit chat"
+      echo "[TIP] For text self-edit password use: dooz rest edit chat (hidden Termux prompt)"
       exit 1
     fi
     ;;
@@ -418,7 +418,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz ask "..."    Translate plain English/Arabic request into a safe Termux command
   dooz safe-pip X   Safe wheel-only pip install (blocks heavy native pkgs like numpy)
   dooz cli          Run CLI agent (agent.py)
-  dooz rest edit chat  Reset text self-edit password (code printed on Termux)
+  dooz rest edit chat  Reset text self-edit password locally (hidden prompt)
   dooz check           Self-check report after update (server, voice, ffmpeg, versions)
   dooz fix             Auto-fix simple self-check issues (e.g. install ffmpeg)
 EOF
