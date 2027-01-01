@@ -9,6 +9,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import sqlite3
 import subprocess
 import tempfile
@@ -23,7 +24,7 @@ from zimil.core import config
 DEFAULT_IDENTITY = Path.home() / ".config" / "zimil" / "backup.agekey"
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache",
-    ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".gradle", "build", "dist",
+    ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".gradle", "build", "dist", "backups",
     "allowed_external", ".uploads", ".ssh", "secrets", "secret", "vault", "credentials", "tokens", "keys",
 }
 EXCLUDED_SUFFIXES = {
@@ -33,6 +34,9 @@ EXCLUDED_SUFFIXES = {
 SQLITE_SUFFIXES = {".sqlite", ".sqlite3", ".db"}
 SECRET_FILE_NAMES = {"platform_keys.json", "server.log", "api_keys.json", "provider_keys.json", "secrets.json", "private_key.json", "tokens.json", "token.json"}
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+MAX_ARCHIVE_FILES = 100_000
+MAX_FILE_BYTES = 4 * 1024 * 1024 * 1024
+MAX_TOTAL_BYTES = 32 * 1024 * 1024 * 1024
 
 
 def _within(path: Path, parent: Path) -> bool:
@@ -166,17 +170,42 @@ def build_archive(target: BinaryIO, root: Path, data_dir: Path) -> dict[str, Any
 
 
 def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> dict[str, Any]:
-    names = zf.namelist()
+    infos = zf.infolist()
+    names = [info.filename for info in infos]
+    if len(infos) > MAX_ARCHIVE_FILES:
+        raise ValueError("Backup contains too many files.")
     if len(names) != len(set(names)):
         raise ValueError("Backup contains duplicate archive paths.")
-    for name in names:
+    total_declared = 0
+    info_by_name: dict[str, zipfile.ZipInfo] = {}
+    for info in infos:
+        name = info.filename
         posix = PurePosixPath(name)
-        if posix.is_absolute() or ".." in posix.parts or "\\" in name:
-            raise ValueError("Backup contains an unsafe archive path.")
-    try:
-        manifest_raw = zf.read("backup_manifest.json")
-    except KeyError as exc:
-        raise ValueError("Backup manifest is missing.") from exc
+        mode = info.external_attr >> 16
+        if (
+            not name
+            or name.endswith("/")
+            or posix.as_posix() != name
+            or posix.is_absolute()
+            or not posix.parts
+            or ".." in posix.parts
+            or "\\" in name
+            or info.is_dir()
+            or stat.S_ISLNK(mode)
+        ):
+            raise ValueError("Backup contains an unsafe archive path or link.")
+        if info.file_size < 0 or info.file_size > MAX_FILE_BYTES:
+            raise ValueError(f"Backup file exceeds the safe size limit: {name}.")
+        total_declared += info.file_size
+        if total_declared > MAX_TOTAL_BYTES:
+            raise ValueError("Backup exceeds the safe total uncompressed size limit.")
+        info_by_name[name] = info
+    manifest_info = info_by_name.get("backup_manifest.json")
+    if manifest_info is None:
+        raise ValueError("Backup manifest is missing.")
+    if manifest_info.file_size > MAX_MANIFEST_BYTES:
+        raise ValueError("Backup manifest is too large.")
+    manifest_raw = zf.read(manifest_info)
     if len(manifest_raw) > MAX_MANIFEST_BYTES:
         raise ValueError("Backup manifest is too large.")
     manifest = json.loads(manifest_raw.decode("utf-8"))
@@ -190,9 +219,11 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
         raise ValueError("Backup contents do not match the manifest.")
     verified_databases = 0
     verified_bytes = 0
+    extract_root: Path | None = None
     if extract_to is not None:
         extract_to.mkdir(parents=True, exist_ok=True)
         os.chmod(extract_to, 0o700)
+        extract_root = extract_to.resolve()
     for item in records:
         if not isinstance(item, dict):
             raise ValueError("Backup manifest entry is invalid.")
@@ -223,7 +254,11 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
         target = extract_to.joinpath(*posix_name.parts) if extract_to is not None else None
         if target is not None:
             target.parent.mkdir(parents=True, exist_ok=True)
-            output = target.open("wb")
+            if extract_root is None or not _within(target.parent.resolve(), extract_root):
+                raise ValueError("Backup extraction path escapes the staging directory.")
+            if target.exists() or target.is_symlink():
+                raise ValueError(f"Refusing to overwrite an existing restore target: {name}.")
+            output = target.open("xb")
         else:
             output = None
         try:
