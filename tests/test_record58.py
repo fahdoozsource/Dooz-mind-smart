@@ -165,6 +165,7 @@ class TestIdleLockAndReset(_PwPatch58):
             rc = self.su.cli_main(
                 server_running_fn=lambda: True,
                 input_fn=lambda _prompt: "OWNER",
+                tty_check_fn=lambda: True,
             )
         self.assertEqual(rc, 2)
         prompt.assert_not_called()
