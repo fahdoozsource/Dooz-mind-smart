@@ -79,22 +79,25 @@ class TestPersonalities45(unittest.TestCase):
         from zimil.ops.reply_styles import STYLES, normalize_style
 
         labels = {v["label_ar"] for v in STYLES.values()}
-        self.assertEqual(labels, {"الافتراضي المتكيّف", "صريح من غير مجاملة",
-                                  "محلّل ذكي", "الودود", "مطبلاتي"})
+        self.assertEqual(labels, {"الافتراضي", "الافتراضي المتكيّف",
+                                  "صريح من غير مجاملة", "محلّل ذكي", "الودود", "مطبلاتي"})
+        self.assertEqual(len(STYLES), 6)
         self.assertEqual(normalize_style("مطبلاتي"), "efficient")
         self.assertEqual(normalize_style("hype"), "efficient")
         self.assertEqual(normalize_style("محلل"), "professional")
         hype = STYLES["efficient"]["directive_ar"]
         self.assertIn("الحقائق", hype)
 
-    def test_adaptive_default_learns_profile(self):
+    def test_adaptive_sixth_learns_profile_over_base(self):
         from zimil.ops.reply_styles import ReplyPrefs
 
         with tempfile.TemporaryDirectory() as td:
             prefs = ReplyPrefs(Path(td) / "p.json")
+            prefs.set("dual", style="adaptive")
             block = prefs.prompt_block("dual", "- [style] dialect: مصري مختصر")
             self.assertIn("المتكيّفة", block)
             self.assertIn("مصري مختصر", block)
+            self.assertIn("الشخصية العامة الأساسية", block)
 
 
 class TestAudienceSemantics45(unittest.TestCase):
