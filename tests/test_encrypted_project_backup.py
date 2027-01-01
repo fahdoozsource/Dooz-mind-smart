@@ -160,6 +160,15 @@ class TestEncryptedProjectBackup(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "escapes the staging directory"):
                     validate_archive(archive, extract_to=stage)
 
+    def test_backup_creation_refuses_while_server_is_running(self) -> None:
+        with mock.patch.object(backup_module, "_server_running", return_value=True), mock.patch.object(
+            backup_module.shutil, "which", return_value="/usr/bin/age"
+        ):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                with self.assertRaisesRegex(RuntimeError, "dooz stop"):
+                    create_encrypted_backup(root, root / "data", root / "out", "age1testrecipient")
+
     def test_backup_creation_is_disabled_without_explicit_opt_in(self) -> None:
         with mock.patch.dict(os.environ, {"DOOZ_ENABLE_ENCRYPTED_PROJECT_BACKUP": ""}):
             self.assertEqual(main(["--create"]), 2)
