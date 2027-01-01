@@ -99,6 +99,18 @@ class TestPersonalities45(unittest.TestCase):
             self.assertIn("مصري مختصر", block)
             self.assertIn("الشخصية العامة الأساسية", block)
 
+    def test_owner_profile_is_not_injected_into_fixed_styles(self):
+        from zimil.ops.reply_styles import ReplyPrefs
+
+        with tempfile.TemporaryDirectory() as td:
+            prefs = ReplyPrefs(Path(td) / "p.json")
+            prefs.set("owner-id", style="default")
+            block = prefs.prompt_block("owner-id", owner_profile="OWNER_ONLY_PROFILE", is_owner=True)
+            self.assertNotIn("OWNER_ONLY_PROFILE", block)
+            prefs.set("owner-id", style="adaptive")
+            adaptive = prefs.prompt_block("owner-id", owner_profile="OWNER_ONLY_PROFILE", is_owner=True)
+            self.assertIn("OWNER_ONLY_PROFILE", adaptive)
+
 
 class TestAudienceSemantics45(unittest.TestCase):
     def test_user_means_owner_first(self):
