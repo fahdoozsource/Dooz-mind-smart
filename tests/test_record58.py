@@ -129,12 +129,31 @@ class TestIdleLockAndReset(_PwPatch58):
             "zimil.ops.selfedit_unlock.getpass.getpass",
             side_effect=["cli-new-password", "cli-new-password"],
         ) as prompt:
-            rc = self.su.cli_main()
+            rc = self.su.cli_main(
+                server_running_fn=lambda: False,
+                input_fn=lambda _prompt: "OWNER",
+            )
         self.assertEqual(rc, 0)
         self.assertEqual(prompt.call_count, 2)
         self.assertFalse(self.su.is_unlocked(key))
         self.assertEqual(self.su.pop_pending(key), "")
         self.assertTrue(self.su.verify_password("cli-new-password", key)["ok"])
+
+    def test_cli_refuses_reset_while_server_is_running(self):
+        from unittest import mock
+
+        with mock.patch(
+            "zimil.ops.selfedit_unlock.getpass.getpass",
+            side_effect=["should-not-be-read", "should-not-be-read"],
+        ) as prompt:
+            rc = self.su.cli_main(
+                server_running_fn=lambda: True,
+                input_fn=lambda _prompt: "OWNER",
+            )
+        self.assertEqual(rc, 2)
+        prompt.assert_not_called()
+        key = self.su.key_of("open58", "owner")
+        self.assertTrue(self.su.verify_password("gatepass58", key)["ok"])
 
     def test_corrupt_password_file_requires_local_reset(self):
         from unittest import mock
@@ -146,7 +165,13 @@ class TestIdleLockAndReset(_PwPatch58):
             "zimil.ops.selfedit_unlock.getpass.getpass",
             side_effect=["local-password-123", "local-password-123"],
         ):
-            self.assertEqual(self.su.cli_main(), 0)
+            self.assertEqual(
+                self.su.cli_main(
+                    server_running_fn=lambda: False,
+                    input_fn=lambda _prompt: "OWNER",
+                ),
+                0,
+            )
         key = self.su.key_of("open58", "owner")
         self.assertTrue(self.su.verify_password("local-password-123", key)["ok"])
 
