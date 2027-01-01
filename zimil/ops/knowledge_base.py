@@ -162,7 +162,11 @@ def lookup(query: str, *, audience: str | None = None, limit: int = 5) -> list[d
     seed_if_empty()
     rows = _load()
     if audience == "all":
-        rows = [r for r in rows if str(r.get("audience") or "owner") == "all"]
+        rows = [
+            r for r in rows
+            if str(r.get("audience") or "owner") == "all"
+            and str(r.get("knowledge_status") or "verified_legacy") in ("verified", "verified_legacy")
+        ]
     q_tokens = _tokens(query)
     if not q_tokens:
         return []
@@ -189,6 +193,7 @@ def add_entry(
     audience: str | None = None,
     evidence: list[dict[str, Any]] | None = None,
     verification_status: str = "unverified",
+    reviewer: str = "",
 ) -> dict[str, Any]:
     """Add a new stored fact. Runs the five-round audit with the current base.
 
@@ -207,7 +212,10 @@ def add_entry(
         existing=[{"title": r.get("title"), "body": r.get("body")} for r in _load()],
         sources=str(source or ""),
         evidence=evidence_rows,
-        verification_status=verification_status,
+        verification_status=(
+            "verified" if str(verification_status).lower() == "verified" and str(reviewer or "").strip()
+            else "unverified"
+        ),
         audience=audience or "owner",
     )
     verified = audit.get("factual_reliability_status") == "verified"
@@ -249,7 +257,7 @@ def add_entry(
         rows = _load()
         rows.append(entry)
         _save(rows)
-    entry["needs_owner_audience_decision"] = pending
+    entry["needs_owner_audience_decision"] = pending_audience
     return entry
 
 
