@@ -621,7 +621,12 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 side_effect=["new-selfedit-pass-2026", "new-selfedit-pass-2026"],
             ):
                 self.assertEqual(
-                    _seu.cli_main([], server_running_fn=lambda: False, input_fn=lambda _prompt: "OWNER"),
+                    _seu.cli_main(
+                        [],
+                        server_running_fn=lambda: False,
+                        input_fn=lambda _prompt: "OWNER",
+                        tty_check_fn=lambda: True,
+                    ),
                     0,
                 )
                 self.assertNotIn("new-selfedit-pass-2026", output.getvalue())
