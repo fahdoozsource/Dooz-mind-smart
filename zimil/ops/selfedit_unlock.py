@@ -21,6 +21,8 @@ import json
 import os
 import time
 import getpass
+import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -271,16 +273,69 @@ def status(key: str = "") -> dict[str, Any]:
                           else "🔓 لسه مفيش كلمة سر تعديل — ظبّطها من القسم ده وبعد كده أي تعديل كتابة هيطلبها مرة واحدة لكل جلسة.")}
 
 
-def cli_main(argv: list[str] | None = None) -> int:
-    """Local Termux-only reset: enter and confirm a new password with hidden input."""
+def _server_running(proc_root: Path = Path("/proc")) -> bool:
+    """Fail closed unless the local web server is confirmed stopped."""
+    pgrep = shutil.which("pgrep")
+    if pgrep:
+        try:
+            result = subprocess.run(
+                [pgrep, "-f", "[w]eb_app.py"],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
+            if result.returncode == 0:
+                return True
+            if result.returncode == 1:
+                return False
+            return True
+        except (OSError, subprocess.TimeoutExpired):
+            return True
+    if not proc_root.is_dir():
+        return True
+    try:
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                cmdline = (entry / "cmdline").read_bytes().replace(b"\\x00", b" ")
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return True
+            if b"web_app.py" in cmdline and b"selfedit_unlock.py" not in cmdline:
+                return True
+        return False
+    except OSError:
+        return True
+
+
+def cli_main(
+    argv: list[str] | None = None,
+    *,
+    server_running_fn: Any = None,
+    input_fn: Any = None,
+    getpass_fn: Any = None,
+) -> int:
+    """Local Termux-only reset; require a stopped server and explicit confirmation."""
     if argv:
         print("الاستخدام: dooz rest edit chat")
         return 2
+    server_check = server_running_fn or _server_running
+    ask = input_fn or input
+    hidden = getpass_fn or getpass.getpass
+    if server_check():
+        print("[ERR] أوقف زميل أولاً بالأمر: dooz stop — لم تتغير كلمة السر.")
+        return 2
     try:
-        first = getpass.getpass("كلمة سر تعديل زميل الجديدة (٨ أحرف على الأقل): ")
-        second = getpass.getpass("أعد كتابة كلمة السر للتأكيد: ")
+        if ask("للتأكيد على إعادة ضبط كلمة سر تعديل النفس اكتب OWNER: ").strip() != "OWNER":
+            print("[STOP] تم الإلغاء؛ لم تتغير كلمة السر.")
+            return 1
+        first = hidden("كلمة سر تعديل زميل الجديدة (٨ أحرف على الأقل): ")
+        second = hidden("أعد كتابة كلمة السر للتأكيد: ")
     except (EOFError, KeyboardInterrupt):
-        print("\n[STOP] تم إلغاء إعادة الضبط؛ لم تتغير كلمة السر.")
+        print("\\n[STOP] تم إلغاء إعادة الضبط؛ لم تتغير كلمة السر.")
         return 2
     if not hmac.compare_digest(first, second):
         print("[ERR] كلمتا السر غير متطابقتين؛ لم يتم تغيير أي شيء.")
