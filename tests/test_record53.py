@@ -115,6 +115,40 @@ class TestCreatureEar53(unittest.TestCase):
         self.assertIn("تقرير", r["report_ar"])
         self.assertGreaterEqual(r["library_count"], 1)
 
+    def test_commons_license_metadata_is_retained(self):
+        from zimil.ops.animal_sounds import commons_library
+
+        payload = {"query": {"pages": {"1": {
+            "title": "File:Bird.ogg",
+            "imageinfo": [{
+                "url": "https://example.com/bird.ogg",
+                "mime": "audio/ogg", "size": 1234, "duration": 4.0,
+                "extmetadata": {
+                    "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                    "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"},
+                    "Artist": {"value": "Example Recorder"},
+                    "AttributionRequired": {"value": "true"}
+                }
+            }]
+        }}}}
+        result = commons_library("bird", fetcher=lambda url: json.dumps(payload).encode())
+        self.assertEqual(len(result), 1)
+        self.assertTrue(result[0]["license_verified"])
+        self.assertEqual(result[0]["license_name"], "CC BY-SA 4.0")
+        self.assertTrue(result[0]["attribution_required"])
+        self.assertTrue(result[0]["training_eligible"])
+
+    def test_commons_missing_license_is_not_training_eligible(self):
+        from zimil.ops.animal_sounds import commons_library
+
+        payload = {"query": {"pages": {"1": {
+            "title": "File:Unknown.ogg",
+            "imageinfo": [{"url": "https://example.com/a.ogg", "mime": "audio/ogg"}]
+        }}}}
+        result = commons_library("bird", fetcher=lambda url: json.dumps(payload).encode())
+        self.assertFalse(result[0]["license_verified"])
+        self.assertFalse(result[0]["training_eligible"])
+
     def test_media_runner_never_invokes_a_shell(self):
         from types import SimpleNamespace
         from unittest.mock import patch
