@@ -1410,16 +1410,19 @@ def make_handler(app_state: DoozAppState):
             morsel = cookie.get(name)
             return morsel.value.strip() if morsel else ""
 
-        def _session_cookie_header(
-            self, token: str, clear: bool = False, max_age: int = SESSION_TTL_SECONDS
-        ) -> str:
+        def _cookie_secure_flag(self) -> str:
             peer_ip = self.client_address[0] if self.client_address else ""
             trusted_proxy = _is_trusted_proxy_peer(
                 peer_ip, os.environ.get("ZIMIL_TRUSTED_PROXY_CIDRS", "")
             )
             forwarded_proto = (self.headers.get("X-Forwarded-Proto") or "").split(",", 1)[0].strip().lower()
             direct_tls = isinstance(self.connection, ssl.SSLSocket)
-            secure_flag = "; Secure" if direct_tls or (trusted_proxy and forwarded_proto == "https") else ""
+            return "; Secure" if direct_tls or (trusted_proxy and forwarded_proto == "https") else ""
+
+        def _session_cookie_header(
+            self, token: str, clear: bool = False, max_age: int = SESSION_TTL_SECONDS
+        ) -> str:
+            secure_flag = self._cookie_secure_flag()
             if clear:
                 return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_flag}"
             return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max(0, int(max_age))}{secure_flag}"
@@ -3358,8 +3361,7 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "رمز الدخول غير صحيح."}, 401)
                     return
                 app_state.auth.record_login_success(_token_key)
-                proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
-                secure_flag = "; Secure" if proto == "https" else ""
+                secure_flag = self._cookie_secure_flag()
                 self._send_json(
                     {"ok": True, "auth_enabled": True, "is_owner": True},
                     extra_cookies=[f"dooz_token={provided}; HttpOnly; SameSite=Lax; Path=/{secure_flag}"],
@@ -3375,7 +3377,7 @@ def make_handler(app_state: DoozAppState):
                     extra_cookies=[
                         self._session_cookie_header("", clear=True),
                         "dooz_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
-                        + ("; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""),
+                        + self._cookie_secure_flag(),
                     ],
                 )
                 return
