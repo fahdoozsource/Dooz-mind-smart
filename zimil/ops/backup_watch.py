@@ -15,6 +15,7 @@ reported with its real reason instead of being hidden.
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -51,18 +52,27 @@ def diagnose(*, backups_dir: Path | None = None, now: float | None = None) -> di
             "reason_ar": f"آخر نسخة محلية من {local_age_days} أيام — أقدم من حد الأمان (7 أيام).",
         })
 
-    health = drive_health_status(backups_dir, now=current)
-    if health.get("due"):
-        if health.get("last_upload_at") is None:
-            problems.append({
-                "code": "no_drive_upload",
-                "reason_ar": "مفيش أي رفع على Google Drive مسجل من الجهاز ده قبل كده — يا إما Drive مش مضبوط/مش مصرح بيه، يا إما النسخ ما بدأتش خالص.",
-            })
-        else:
-            problems.append({
-                "code": "drive_upload_stale",
-                "reason_ar": f"آخر رفع على Drive من {health.get('age_hours')} ساعة — عدّى حد الـ48 ساعة، يعني النسخة الأخيرة ممكن تكون ضاعت لو حصل حاجة للجهاز.",
-            })
+    legacy_drive_enabled = os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() == "1"
+    if legacy_drive_enabled:
+        health = drive_health_status(backups_dir, now=current)
+        if health.get("due"):
+            if health.get("last_upload_at") is None:
+                problems.append({
+                    "code": "no_drive_upload",
+                    "reason_ar": "مفيش أي رفع على Google Drive مسجل من الجهاز ده قبل كده — يا إما Drive مش مضبوط/مش مصرح بيه، يا إما النسخ ما بدأتش خالص.",
+                })
+            else:
+                problems.append({
+                    "code": "drive_upload_stale",
+                    "reason_ar": f"آخر رفع على Drive من {health.get('age_hours')} ساعة — عدّى حد الـ48 ساعة.",
+                })
+    else:
+        health = {
+            "configured": False,
+            "disabled": True,
+            "due": False,
+            "summary_ar": "رفع واستعادة Drive القديمة غير المشفّرة متوقفة افتراضياً.",
+        }
 
     return {
         "ok": not problems,
@@ -94,18 +104,19 @@ def attempt_fixes(memory: Any, *, backups_dir: Path | None = None) -> list[dict[
             "detail_ar": f"النسخة المحلية فشلت: {exc.__class__.__name__} — {str(exc)[:160]}",
         })
 
-    try:
-        up = drive_upload_backup(memory)
-        fixes.append({
-            "action": "drive_upload", "ok": bool(up.get("ok")),
-            "detail_ar": f"رفعت نسخة على Drive: {up.get('name')} (نسخة رقم {up.get('version')})." if up.get("ok")
-                          else "رفع Drive رجع بنتيجة غير ناجحة.",
-        })
-    except Exception as exc:
-        fixes.append({
-            "action": "drive_upload", "ok": False,
-            "detail_ar": f"رفع Drive فشل بسبب: {str(exc)[:200]}",
-        })
+    if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() == "1":
+        try:
+            up = drive_upload_backup(memory)
+            fixes.append({
+                "action": "drive_upload", "ok": bool(up.get("ok")),
+                "detail_ar": f"رفعت نسخة على Drive: {up.get('name')} (نسخة رقم {up.get('version')})." if up.get("ok")
+                              else "رفع Drive رجع بنتيجة غير ناجحة.",
+            })
+        except Exception as exc:
+            fixes.append({
+                "action": "drive_upload", "ok": False,
+                "detail_ar": f"رفع Drive فشل بسبب: {str(exc)[:200]}",
+            })
     return fixes
 
 
@@ -161,10 +172,14 @@ def _report_text(problems: list[dict[str, Any]], fixes: list[dict[str, Any]], fi
         "✅ النسخ رجع سليم ومكتمل." if fixed_all
         else "لسه فيه حاجة محتاجة تدخلك — السبب مكتوب فوق بالحرف."
     )
-    lines.append(
-        "🛡️ الوقاية: فحص تلقائي كل 6 ساعات بيلاحظ أي تأخير في النسخ وبيصلحه وبيبلّغك — "
-        "وكمان تقدر تدوس «تحقق من النسخ الاحتياطي» في أي وقت من مركز التحكم."
-    )
+    if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() == "1":
+        lines.append(
+            "🛡️ الوقاية: فحص النسخ القديمة مفعّل باختيار صريح، ويمكن إيقافه بإزالة متغير التفعيل."
+        )
+    else:
+        lines.append(
+            "🛡️ الوقاية: الفحص المحلي فقط؛ رفع واستعادة Drive القديمة غير المشفّرة متوقفة."
+        )
     return "\n".join(lines)
 
 
@@ -232,6 +247,6 @@ def verify_and_report(
         "fixed_all": fixed_all,
         "notified": notified,
         "revisit": revisit_rep,
-        "report_ar": report_ar or "✅ النسخ الاحتياطي سليم: نسخة محلية حديثة ورفع Drive في وقته.",
+        "report_ar": report_ar or "✅ النسخة المحلية حديثة؛ رفع واستعادة Drive القديمة غير المشفّرة متوقفة.",
         "diagnosis": after,
     }
