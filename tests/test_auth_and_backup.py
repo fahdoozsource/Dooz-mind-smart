@@ -595,27 +595,6 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.auth.create_self_user("short@example.com", "123")
 
-    def test_owner_password_cannot_be_reset_by_email_code(self) -> None:
-        import sqlite3
-
-        owner = self.auth.setup_owner("owner", "owner-secret-1")
-        with sqlite3.connect(str(self.db_path)) as conn:
-            conn.execute(
-                "UPDATE auth_users SET email = ?, email_verified = 1 WHERE id = ?",
-                ("owner-recovery@example.com", owner["id"]),
-            )
-            conn.commit()
-
-        with self.assertRaisesRegex(ValueError, "Termux"):
-            self.auth.issue_email_code("owner-recovery@example.com", "reset")
-        self.assertFalse(
-            self.auth.reset_user_password_by_code(
-                "owner-recovery@example.com", "000000", "attacker-new-pass-1"
-            )
-        )
-        self.assertIsNotNone(self.auth.authenticate("owner", "owner-secret-1"))
-        self.assertIsNone(self.auth.authenticate("owner", "attacker-new-pass-1"))
-
     def test_code_cooldown_attempts_and_expiry(self) -> None:
         import sqlite3
         import time as _time
@@ -637,20 +616,21 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertFalse(self.auth.verify_email_code("codes@example.com", code2, "register"))
 
     def test_owner_password_cannot_be_reset_by_email_code(self) -> None:
-        import sqlite3 as _sqlite3
+        import sqlite3
 
         owner = self.auth.setup_owner("owner", "owner-secret-1")
-        with _sqlite3.connect(str(self.db_path)) as conn:
+        with sqlite3.connect(str(self.db_path)) as conn:
             conn.execute(
                 "UPDATE auth_users SET email = ?, email_verified = 1 WHERE id = ?",
                 ("owner-recovery@example.com", owner["id"]),
             )
             conn.commit()
 
-        code = self.auth.issue_email_code("owner-recovery@example.com", "reset")
+        with self.assertRaisesRegex(ValueError, "Termux"):
+            self.auth.issue_email_code("owner-recovery@example.com", "reset")
         self.assertFalse(
             self.auth.reset_user_password_by_code(
-                "owner-recovery@example.com", code, "attacker-new-pass-1"
+                "owner-recovery@example.com", "000000", "attacker-new-pass-1"
             )
         )
         self.assertIsNotNone(self.auth.authenticate("owner", "owner-secret-1"))
