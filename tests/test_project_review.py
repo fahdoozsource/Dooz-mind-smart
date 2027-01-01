@@ -54,7 +54,7 @@ class TestProjectReview(unittest.TestCase):
             base = Path(tmp)
             root = self._root(base)
             secret_file = root / "zimil" / "core" / "credential_probe.py"
-            secret_file.write_text('api_key = "long-private-test-value-12345"\n', encoding="utf-8")
+            secret_file.write_text('api_key = "long-private-value-12345"\n', encoding="utf-8")
             state_file = base / "state" / "project_review.json"
             with mock.patch.object(project_review, "_STATE_FILE", state_file):
                 report = project_review.review_project(root)
