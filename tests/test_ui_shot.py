@@ -18,6 +18,8 @@ class TestUiShot(unittest.TestCase):
         ui_shot = _load_ui_shot()
         self.assertEqual(ui_shot.parse_widths("360,390,430,1200"), (360, 390, 430, 1200))
         self.assertEqual(ui_shot.DEFAULT_WIDTHS, (360, 390, 430, 1200))
+        source = (Path(__file__).resolve().parents[1] / "scripts" / "ui_shot.py").read_text(encoding="utf-8")
+        self.assertIn('default=",".join(str(width) for width in DEFAULT_WIDTHS)', source)
         self.assertEqual(ui_shot.parse_widths(" 390 "), (390,))
         with self.assertRaises(ValueError):
             ui_shot.parse_widths("100")

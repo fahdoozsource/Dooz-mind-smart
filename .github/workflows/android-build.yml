@@ -8,6 +8,7 @@ on:
       - 'work/final-integration-review-*'
     paths:
       - 'android/**'
+      - 'ui/**'
       - 'scripts/configure_android_build.py'
       - '.github/workflows/build-apk.yml'
       - '.github/workflows/android-build.yml'
@@ -15,8 +16,10 @@ on:
     branches:
       - main
       - 'work/integration-*'
+      - 'work/final-integration-review-*'
     paths:
       - 'android/**'
+      - 'ui/**'
       - 'scripts/configure_android_build.py'
       - '.github/workflows/build-apk.yml'
       - '.github/workflows/android-build.yml'

@@ -77,6 +77,12 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         self.assertIn('decision = "unavailable"; // fail closed', wake)
         self.assertNotIn('decision = "proceed"; // recording/server issue: fail open', wake)
 
+    def test_android_build_runs_for_ui_changes_and_final_review_prs(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "android-build.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count("'ui/**'"), 2)
+        self.assertIn("work/final-integration-review-*", workflow)
+
     def test_apk_workflow_uses_native_context_and_blocks_unsigned_tag_release(self) -> None:
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "build-apk.yml").read_text(encoding="utf-8")

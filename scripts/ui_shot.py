@@ -487,9 +487,9 @@ def build_icon_sheet(out: Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="ZiMiL UI screenshot harness (phone widths + overflow)")
+    parser = argparse.ArgumentParser(description="ZiMiL UI screenshot harness (phone + desktop widths + overflow)")
     parser.add_argument("--base-url", default="", help="UI base URL (default: boot a throwaway local server)")
-    parser.add_argument("--widths", default="360,390,430", help="comma-separated viewport widths")
+    parser.add_argument("--widths", default=",".join(str(width) for width in DEFAULT_WIDTHS), help="comma-separated viewport widths")
     parser.add_argument("--out", default="", help="screenshot output dir (default: /tmp/zimil-shots)")
     parser.add_argument("--backend", choices=("auto", "playwright", "binary"), default="auto")
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON summary")
