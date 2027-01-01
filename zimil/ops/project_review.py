@@ -215,6 +215,7 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
             prefix=".project-review-", suffix=".tmp", dir=str(_STATE_FILE.parent)
         )
         try:
+            report["state_persisted"] = True
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump(report, handle, ensure_ascii=False, indent=1)
                 handle.flush()
