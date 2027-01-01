@@ -136,7 +136,9 @@ class TestMemoryAndChats(unittest.TestCase):
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "dummy-key"}, clear=False):
             with mock.patch.object(self.router, "_invoke_model_once", side_effect=fake_invoke):
                 res = self.router.generate([{"role": "user", "content": "مرحبا"}], "مرحبا", ctx)
-                self.assertEqual(res["model"], "gemini-3.8-flash")
+                # Public/user contexts intentionally hide the concrete model name.
+                self.assertEqual(res["model"], "zimil")
+                self.assertEqual(res["source"], "gemini")
                 self.assertIn("النموذج البديل", res["reply"])
                 self.assertEqual(res["thinking"], "خطوة تفكير تجريبية")
                 self.assertGreaterEqual(calls.count("gemini-3.8-flash"), 1)
