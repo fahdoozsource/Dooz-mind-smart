@@ -15,6 +15,7 @@ Facts encoded (verified on the owner's Termux):
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 from typing import Any
 
@@ -176,11 +177,15 @@ class ToolProposalsStore:
                         trust_ar TEXT NOT NULL DEFAULT '',
                         status TEXT NOT NULL DEFAULT 'proposed',
                         result_ar TEXT NOT NULL DEFAULT '',
+                        audit_json TEXT NOT NULL DEFAULT '{}',
                         created_at REAL NOT NULL,
                         updated_at REAL NOT NULL
                     )
                     """
                 )
+                columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(tool_proposals)").fetchall()}
+                if "audit_json" not in columns:
+                    conn.execute("ALTER TABLE tool_proposals ADD COLUMN audit_json TEXT NOT NULL DEFAULT '{}'")
                 conn.commit()
 
     def create(self, **fields: Any) -> dict[str, Any]:
@@ -200,14 +205,32 @@ class ToolProposalsStore:
         except Exception:
             data["strength_pct"] = 0
         now = _time.time()
+        from zimil.core.audit5 import audit_report
+
+        prior = self.list_proposals(limit=50)
+        audit, _audit_text = audit_report(
+            "tool-proposal",
+            str(data.get("title_ar") or data["name"]),
+            "\n".join((
+                str(data.get("purpose_ar") or ""),
+                str(data.get("why_ar") or ""),
+                str(data.get("trust_ar") or ""),
+                f"نوع الإضافة: {data['kind']} — قوة التوصية: {data['strength_pct']}%",
+            )),
+            existing=[{"title": r.get("title_ar") or r.get("name", ""),
+                       "body": str(r.get("purpose_ar") or "") + " " + str(r.get("why_ar") or "")}
+                      for r in prior],
+            verification_status="unverified",
+            audience="owner",
+        )
         cols = ", ".join(allowed)
         vals = ", ".join("?" for _ in allowed)
         with _PROP_LOCK:
             with _ctxlib.closing(_prop_connect(self.db_path)) as conn:
                 cur = conn.execute(
-                    f"INSERT INTO tool_proposals ({cols}, status, result_ar, created_at, updated_at) "
-                    f"VALUES ({vals}, 'proposed', '', ?, ?)",
-                    (*[data[k] for k in allowed], now, now),
+                    f"INSERT INTO tool_proposals ({cols}, audit_json, status, result_ar, created_at, updated_at) "
+                    f"VALUES ({vals}, ?, 'proposed', '', ?, ?)",
+                    (*[data[k] for k in allowed], json.dumps(audit, ensure_ascii=False), now, now),
                 )
                 conn.commit()
                 pid = int(cur.lastrowid or 0)
@@ -217,7 +240,20 @@ class ToolProposalsStore:
         with _PROP_LOCK:
             with _ctxlib.closing(_prop_connect(self.db_path)) as conn:
                 row = conn.execute("SELECT * FROM tool_proposals WHERE id = ?", (proposal_id,)).fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        out = dict(row)
+        try:
+            out["audit"] = json.loads(str(out.pop("audit_json") or "{}"))
+        except Exception:
+            out["audit"] = {}
+        if out["audit"]:
+            from zimil.core.audit5 import format_five_round_report
+
+            out["audit_text"] = format_five_round_report(out["audit"])
+        else:
+            out["audit_text"] = "⚠️ التدقيق الخماسي غير متاح لهذا الاقتراح القديم."
+        return out
 
     def list_proposals(self, *, limit: int = 50) -> list[dict[str, Any]]:
         with _PROP_LOCK:
@@ -225,7 +261,21 @@ class ToolProposalsStore:
                 rows = conn.execute(
                     "SELECT * FROM tool_proposals ORDER BY id DESC LIMIT ?", (int(limit),)
                 ).fetchall()
-        return [dict(r) for r in rows]
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["audit"] = json.loads(str(item.pop("audit_json") or "{}"))
+            except Exception:
+                item["audit"] = {}
+            if item["audit"]:
+                from zimil.core.audit5 import format_five_round_report
+
+                item["audit_text"] = format_five_round_report(item["audit"])
+            else:
+                item["audit_text"] = "⚠️ التدقيق الخماسي غير متاح لهذا الاقتراح القديم."
+            out.append(item)
+        return out
 
     def set_status(self, proposal_id: int, status: str, result_ar: str = "") -> dict[str, Any] | None:
         with _PROP_LOCK:
