@@ -63,6 +63,7 @@ class TestDigestStore(unittest.TestCase):
         self.assertEqual(len(row["audit"]["rounds"]), 5)
         self.assertEqual(row["audit"]["factual_reliability_status"], "unresolved")
         self.assertIn("نتيجة التدقيق الخماسي", row["body"])
+        self.assertIn("ملاحظات التدقيق", row["body"])
         self.assertEqual(self.store.pending_count(), 1)
         self.assertEqual(self.store.last_period_end(), 2.0)
         hidden = self.store.hide_report(row["id"])
