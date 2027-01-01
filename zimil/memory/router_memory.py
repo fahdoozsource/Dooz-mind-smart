@@ -395,11 +395,43 @@ class MemoryStore:
         clean_status = status if status in ("verified", "candidate") else "candidate"
         clean_source = (source_model or "user").strip()[:80]
         clean_conf = max(0.0, min(1.0, float(confidence)))
-        clean_ev = (evidence or "").strip()[:240]
         clean_tags = normalize_tags(tags)
         clean_audience = audience if str(audience or "").strip() in ("owner", "all") else "owner"
+        evidence_rows: list[dict[str, Any]] = []
+        if isinstance(evidence, list):
+            evidence_rows = [row for row in evidence if isinstance(row, dict)]
+            clean_ev = json.dumps(evidence_rows, ensure_ascii=False)[:4000]
+        else:
+            clean_ev = str(evidence or "").strip()[:4000]
+            try:
+                parsed = json.loads(clean_ev)
+                if isinstance(parsed, list):
+                    evidence_rows = [row for row in parsed if isinstance(row, dict)]
+            except (TypeError, ValueError):
+                evidence_rows = []
         if not clean_title or not clean_fix:
             raise ValueError("عنوان الدرس والحل مطلوبان.")
+
+        # Shared lessons must carry reviewable, structured source evidence.
+        # Unsupported/user-private material remains available owner-only.
+        if clean_audience == "all":
+            from zimil.core.change_policy import memory_admission
+
+            admission = memory_admission({
+                "source": next((str(row.get("source") or row.get("url") or "").strip()
+                                for row in evidence_rows
+                                if row.get("source") or row.get("url")), ""),
+                "captured_at": now if "now" in locals() else time.time(),
+                "category": clean_kind,
+                "access": clean_audience,
+                "review_status": clean_status,
+                "evidence": evidence_rows,
+                "freshness_valid": False,
+            })
+            if admission["tier"] != "verified_reusable":
+                clean_status = "candidate"
+                clean_audience = "owner"
+                clean_conf = min(clean_conf, 0.5)
 
         norm_title = _normalize_compare_text(clean_title)
         try:
