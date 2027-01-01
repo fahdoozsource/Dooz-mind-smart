@@ -2904,7 +2904,7 @@ class ModelRouter:
                 from zimil.ops.personality_learning import PersonalityLearningStore
 
                 _learning = PersonalityLearningStore()
-                _user_learned = _learning.user_prompt_context(_style_uid)
+                _user_learned = "" if _is_owner_style else _learning.user_prompt_context(_style_uid)
                 _owner_learned = _learning.owner_prompt_context(is_owner=_is_owner_style)
                 _sb = _style_block(
                     _style_uid,

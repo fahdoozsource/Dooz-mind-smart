@@ -17,9 +17,10 @@ from zimil.core.config import DATA_DIR
 _USER_FILE = DATA_DIR / "user_personality_profiles.json"
 _OWNER_FILE = DATA_DIR / "owner_personality_profile.json"
 _LOCK = threading.RLock()
+_MIN_REPEAT_COUNT = 2
 
 _SIGNAL_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
-    ("dialect", ("بالمصري", "عامية", "لهجة مصرية", "يا صاحبي", "يا زميلي", "كده", "عايز", "ازاي"), "مصري طبيعي وبسيط"),
+    ("dialect", ("بالمصري", "عامية مصرية", "بالعامية المصرية", "لهجة مصرية", "باللهجة المصرية", "اتكلم مصري", "كلمني مصري"), "مصري طبيعي وبسيط"),
     ("brevity", ("باختصار", "مختصر", "الزبدة", "من غير رغي", "سريع", "على طول"), "مختصر وعملي ويدخل في المطلوب"),
     ("detail", ("بالتفصيل", "اشرحلي خطوة", "افهمني", "واحدة واحدة", "خطوة بخطوة"), "شرح تدريجي بالتفصيل مع أمثلة"),
     ("directness", ("بصراحة", "قول الحقيقة", "خليك صريح", "دون مجاملة", "ما تجاملنيش"), "صريح ومباشر بلا مجاملة فارغة"),
@@ -125,7 +126,9 @@ class PersonalityLearningStore:
         for key, _, _ in _SIGNAL_RULES:
             trait = traits.get(key)
             if isinstance(trait, dict) and str(trait.get("value") or "").strip():
-                count = max(1, int(trait.get("count") or 1))
+                count = max(0, int(trait.get("count") or 0))
+                if count < _MIN_REPEAT_COUNT:
+                    continue
                 lines.append(f"- {trait['value']} (ملاحظة متكررة: {count})")
         return "\n".join(lines[:7])
 
