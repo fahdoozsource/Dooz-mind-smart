@@ -4,9 +4,9 @@ The self-check used to run only right after `dooz update`. The owner
 also wants it on EVERY server start and whenever the network comes
 back (server restarted / wifi dropped and returned), so a dead or
 broken part is reported instead of surprising him mid-conversation.
-Everything here is best-effort and quiet: failures inside the checker
-itself are swallowed, and runs are throttled to at most one per
-10 minutes so a flapping connection cannot spam the report.
+Everything here is best-effort and throttled to at most one run per
+10 minutes. Failures are logged with a bounded error type; they are not
+reported as successful checks.
 """
 
 from __future__ import annotations
@@ -51,11 +51,11 @@ def run_startup_check() -> None:
 def _online() -> bool:
     import socket
 
-    for host in ("dns.google", "one.one.one.one"):
+    for host in ("1.1.1.1", "8.8.8.8"):
         try:
-            socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
-            return True
-        except Exception:
+            with socket.create_connection((host, 443), timeout=3):
+                return True
+        except OSError:
             continue
     return False
 
@@ -85,11 +85,11 @@ def start_maintenance_watcher(interval: float = 3600.0) -> None:
     """Keep legacy full-project Drive automation disabled.
 
     The previous path creates an unencrypted source archive and is not
-    suitable for the owner's recovery requirements. This compatibility
-    entry point intentionally starts no background task; it can be
-    replaced only by the separately reviewed encrypted implementation.
+    suitable for the owner's recovery requirements. The encrypted CLI is
+    implemented separately but remains manual and disabled by default.
+    This compatibility entry point intentionally starts no background task.
     """
     _LOG.info(
-        "Full-project Drive automation is disabled pending encrypted backup implementation and owner approval."
+        "Full-project backup automation is disabled pending owner opt-in and restore verification."
     )
     return None
