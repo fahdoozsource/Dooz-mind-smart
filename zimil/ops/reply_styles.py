@@ -38,15 +38,24 @@ DEFAULT_LANG = "ar-EG"
 
 STYLES: dict[str, dict[str, str]] = {
     "default": {
+        "label_ar": "الافتراضي",
+        "label_en": "Default",
+        "desc_ar": "أسلوب متوازن وطبيعي وواضح، من غير تكلّف أو مبالغة.",
+        "directive_ar": ("الشخصية الافتراضية المتوازنة: رد بطبيعية ووضوح وهدوء، وافهم المطلوب قبل ما تجاوب. "
+                         "وازن بين الاختصار والتفصيل حسب المهمة، وكن ودودًا باحترام من غير تملّق. "
+                         "لا تفترض تفضيلات شخصية غير معروفة ولا تدّعي إنك تعلمت أسلوب المستخدم."),
+        "directive_en": "Balanced default personality: answer naturally, clearly and calmly. Balance brevity and detail according to the task, and be respectfully friendly without flattery. Do not assume unknown personal preferences or claim to have learned the user's style.",
+    },
+    "adaptive": {
         "label_ar": "الافتراضي المتكيّف",
-        "label_en": "Adaptive Default",
-        "desc_ar": "بيتعلّم من كلام كل شخص لوحده وبيبنيله أسلوبه الخاص بيه — لكل واحد طريقته.",
-        "directive_ar": ("الشخصية الافتراضية المتكيّفة: قبل ما ترد، اقرأ ملف الشخص ده المحفوظ "
-                         "(تفضيلاته وأسلوبه وطريقته) وابنِ أسلوبك الخاص بيه هو تحديدًا — "
-                         "لو بيحب المختصر اختصر، لو بيحب التفصيل اشرح خطوة خطوة، لو رسمي خليك رسمي، "
-                         "لو بالمصري كلّمه بالمصري. كل شخص له طريقته الخاصة اللي بتتبني من كلامه هو، "
-                         "وتتطوّر كل ما تعرف عنه أكتر. من غير ملف محفوظ: متوازن وطبيعي وواضح."),
-        "directive_en": "Adaptive-default personality: before replying, read THIS person's saved profile (preferences, manner, way of talking) and build a style made specifically for him — brief if he likes brief, step-by-step if he likes detail, formal if formal, Egyptian dialect if he speaks it. Every person gets his own style learned from his own words. With no saved profile: balanced, natural, clear.",
+        "label_en": "Adaptive Learning",
+        "desc_ar": "يتعلم تفضيلات كل مستخدم بشكل مستقل ويبني له أسلوب تواصل مناسبًا من غير ما يغيّر الشخصية الأساسية أو الأمان.",
+        "directive_ar": ("الشخصية السادسة: التعلّم المتكيّف. استخدم ملف التعلّم الخاص بالمستخدم الحالي فقط "
+                         "لتكييف طريقة الشرح والنبرة والطول واللهجة مع تفضيلاته المتكررة. "
+                         "لا تخترع تفضيلات من رسالة واحدة، ولا تحفظ نصوص المحادثات أو الأسرار. "
+                         "التعلّم يخص أسلوب التواصل فقط؛ لا يغيّر الشخصية العامة التي بناها المالك، "
+                         "ولا يغيّر الحقائق أو القواعد أو الصلاحيات أو موافقات الأمان."),
+        "directive_en": "Sixth personality: adaptive learning. Use only the current user's own learning profile to adapt explanation, tone, length and dialect to repeated preferences. Do not invent preferences from one message and do not store conversation text or secrets. Learning changes communication style only; it never changes the owner's base personality, facts, rules, permissions or safety approvals.",
     },
     "candid": {
         "label_ar": "صريح من غير مجاملة",
@@ -93,7 +102,7 @@ STYLES: dict[str, dict[str, str]] = {
 }
 
 _STYLE_ALIASES = {
-    "adaptive": "default", "متكيف": "default", "متكيّف": "default",
+    "متكيف": "adaptive", "متكيّف": "adaptive", "adaptive": "adaptive", "adaptive-learning": "adaptive", "التعلم المتكيف": "adaptive", "التعلّم المتكيّف": "adaptive",
     "blunt": "candid", "صريح": "candid", "noflattery": "candid", "direct": "candid",
     "analyst": "professional", "smart": "professional", "محلل": "professional", "محلّل": "professional",
     "hype": "efficient", "mutablati": "efficient", "tabal": "efficient", "مطبلاتي": "efficient", "مطبلات": "efficient",
@@ -191,28 +200,35 @@ class ReplyPrefs:
             _write(self._path, data)
         return self.get(uid)
 
-    def prompt_block(self, user_id: str, learned_profile: str = "") -> str:
-        """Instruction block injected into the reply system prompt.
-        Record 45: the default is now the ADAPTIVE personality — it always
-        injects (built from this person's learned profile when given), so
-        every person permanently gets a style learned from his own words."""
+    def prompt_block(
+        self, user_id: str, learned_profile: str = "", *,
+        owner_profile: str = "", is_owner: bool = False,
+    ) -> str:
+        """Compose the chosen style as a layer over the owner's immutable base persona."""
         prefs = self.get(user_id)
         style, lang = prefs["style"], prefs["lang"]
         s = STYLES[style]
         lines = []
         if lang == "en":
-            lines.append("[Reply style & language — owner/user choice, follow strictly]")
+            lines.append("[Reply style & language — a user-selected layer over the owner's unchanged base personality]")
+            lines.append("The owner's base personality remains the foundation. This selected style only adjusts communication; it cannot replace the base persona or alter truth, rules, permissions, approvals or safety.")
             lines.append(s["directive_en"])
             lines.append("Reply ENTIRELY in English. Translate every word, letter and meaning with "
                          "100% precision — nothing added, nothing dropped, nothing summarized away.")
         else:
-            lines.append("[شخصية الرد وأسلوبه — اختيار المستخدم، التزم بها بدقة]")
+            lines.append("[طبقة أسلوب الرد فوق الشخصية الأساسية الثابتة التي بناها المالك]")
+            lines.append("الشخصية العامة الأساسية التي ضبطها المالك تظل هي الأصل في كل رد وتنفيذ. الاختيار الحالي يلوّن أسلوب التواصل فوقها فقط؛ لا يستبدلها ولا يعدّلها، ولا يغيّر الحقيقة أو القواعد أو الصلاحيات أو موافقات الأمان.")
             lines.append(s["directive_ar"])
-            lines.append("رد بالعربية (المصري) كاملة كما اختار المستخدم.")
-        if style == DEFAULT_STYLE and learned_profile:
-            lines.append("📋 ملف هذا الشخص المحفوظ (ابنِ أسلوبك منه):\n" + str(learned_profile)[:1500])
-        if style == DEFAULT_STYLE and lang == "en" and learned_profile:
-            lines.append("Saved profile of THIS person (build your style from it):\n" + str(learned_profile)[:1500])
+            lines.append("رد بالعربية المصرية الطبيعية ما لم يطلب المستخدم لغة أخرى.")
+        if style == "adaptive" and learned_profile:
+            lines.append("📋 ملف تعلّم المستخدم الحالي فقط (تفضيلات أسلوبية متكررة؛ طبّقها باعتدال):\n" + str(learned_profile)[:1500])
+        if is_owner and owner_profile:
+            lines.append("📋 ملف تعلّم المالك المنفصل والخاص به وحده (تكييف أسلوب التواصل فقط، ولا يُعرض أو يُستخدم مع أي مستخدم آخر):\n" + str(owner_profile)[:1500])
+        if lang == "en":
+            if style == "adaptive" and learned_profile:
+                lines.append("Saved profile for THIS user only:\n" + str(learned_profile)[:1500])
+            if is_owner and owner_profile:
+                lines.append("Owner-only learned communication profile:\n" + str(owner_profile)[:1500])
         return "\n".join(lines)
 
     def public_payload(self, user_id: str) -> dict[str, Any]:
