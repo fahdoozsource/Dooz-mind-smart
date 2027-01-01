@@ -54,7 +54,7 @@ The branch currently contains 298 tracked files:
 - Duplicate tool names are rejected; a plugin cannot silently shadow a built-in.
 - If privacy inspection or error scrubbing fails, tool execution/results fail closed rather than exposing raw secret-bearing text.
 - Workspace edits are staged, checked, compared against the original content and atomically replaced. Invalid Python/JavaScript, binary or oversized files and failed replacements leave the original untouched.
-- The old unencrypted full-project backup path is retired/blocked. The encrypted age-based project backup is prepared but disabled unless the owner explicitly opts in; no upload or activation is performed by this branch work.
+- The old unencrypted full-project backup path is retired/blocked. The encrypted age-based project backup is prepared but disabled unless the owner explicitly opts in; creation requires the server to be stopped, and no upload or activation is performed by this branch work.
 - Encrypted backup policy excludes `.env`, provider/platform key material, credential files, logs, caches and prior backups. The archive includes a manifest and integrity checks and has a staging restore-test path.
 
 ## External integrations
