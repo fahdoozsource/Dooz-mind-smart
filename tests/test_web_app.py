@@ -92,6 +92,7 @@ class TestWebAppServer(unittest.TestCase):
     def test_legacy_drive_backup_and_restore_routes_are_locked(self) -> None:
         routes = (
             ("/api/backups/drive/upload", "POST"),
+            ("/api/backups/drive/list", "POST"),
             ("/api/backups/drive/restore", "POST"),
             ("/api/backups/drive/replace-latest", "POST"),
             ("/api/backups/drive/replace-version", "POST"),
@@ -109,6 +110,19 @@ class TestWebAppServer(unittest.TestCase):
                     )
                     self.assertEqual(status, 423, body)
                     self.assertTrue(json.loads(body).get("disabled"))
+
+    def test_local_backup_listing_never_polls_legacy_drive(self) -> None:
+        from zimil.ops import backup
+
+        with mock.patch.object(
+            backup, "drive_list_backups", side_effect=AssertionError("legacy Drive must not be polled")
+        ):
+            status, body, _ = self._req("/api/backups")
+        self.assertEqual(status, 200, body)
+        drive = json.loads(body)["drive"]
+        self.assertTrue(drive["disabled"])
+        self.assertFalse(drive["configured"])
+        self.assertEqual(drive["files"], [])
 
     def test_static_and_health_endpoints(self) -> None:
         status, html, hdrs = self._req("/")
