@@ -17,9 +17,7 @@ Styles (thinking/analysis/reply directives):
 Languages: ar-EG (مصري, default) and en (English). The chosen style +
 language are injected into the reply prompt (router_memory) per user;
 the UI switch translates the main interface strings via the I18N table
-below (ui/zimil-v2.js applies it to [data-i18n] elements). Default
-style+language injects NOTHING extra, so existing behavior is untouched
-until the owner (or a user) picks something else.
+below (ui/zimil-v2.js applies it to [data-i18n] elements). The owner's system directive remains the base personality in every reply. The five fixed styles only color communication; the sixth adaptive choice adds repeated, account-local preferences without replacing that base or changing permissions.
 """
 
 from __future__ import annotations
@@ -76,8 +74,8 @@ STYLES: dict[str, dict[str, str]] = {
         "label_en": "Smart Analyst",
         "desc_ar": "بيقرأ الشخص اللي بيكلمه ويفهمه، وردوده دقيقة وذكية واحترافية.",
         "desc_en": "Analytical and precise; adapts explanations to the other person and their goals.",
-        "directive_ar": ("شخصية المحلّل الذكي: قبل الرد حلّل الشخص اللي بتكلمه (مستواه، هدفه، "
-                         "طريقته، اللي وراء سؤاله) وردّ بالدقة والذكاء المناسبين له هو — "
+        "directive_ar": ("شخصية المحلّل الذكي: قبل الرد حدّد مستوى السؤال وهدفه الواضح من السياق، "
+                         "من غير تخمين صفات شخصية أو نوايا خفية، وردّ بالدقة والذكاء المناسبين للمهمة — "
                          "عناوين واضحة وخطوات مرقّمة وأدلة وأرقام ونتيجة وتوصية. لغة دقيقة "
                          "احترافية بلا حشو، وكل كلمة محسوبة في مكانها."),
         "directive_en": "Smart-analyst personality: before answering, analyze the person you are talking to (his level, goal, manner, what is behind his question) and reply with the precision and intelligence suited to HIM — clear headings, numbered steps, evidence, numbers, a conclusion and a recommendation. Precise professional language, no filler, every word placed deliberately.",
