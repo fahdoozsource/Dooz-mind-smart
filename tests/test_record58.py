@@ -97,45 +97,32 @@ class TestIdleLockAndReset(_PwPatch58):
         st2 = self.su._read(self.su._STATE_FILE)
         self.assertGreater(st2["unlocks"][key]["expires_at"], time.time() + 600)
 
-    def test_no_telegram_in_delivery(self):
+    def test_no_email_or_sms_recovery_code_path_exists(self):
         import inspect
 
         from zimil.ops import selfedit_unlock as su
 
-        src = inspect.getsource(su._send_email) + inspect.getsource(su._deliver_code)
-        low = src.lower()
-        self.assertNotIn("api.telegram.org", low)
-        self.assertNotIn("telegram_bot_token", low)
-        self.assertNotIn("telegram_owner_chat_id", low)
+        src = inspect.getsource(su).lower()
+        self.assertNotIn("smtplib", src)
+        self.assertNotIn("smtp_", src)
+        self.assertFalse(hasattr(su, "_send_email"))
+        self.assertFalse(hasattr(su, "_send_sms"))
+        request = su.request_reset_code()
+        confirm = su.confirm_reset("123456", "not-a-valid-web-reset")
+        self.assertFalse(request["ok"])
+        self.assertFalse(confirm["ok"])
+        self.assertIn("Termux فقط", request["error_ar"])
 
-    def test_delivery_unconfigured_is_honest(self):
-        r = self.su.request_reset_code()
-        self.assertFalse(r["ok"])
-        self.assertIn("dooz rest edit chat", r["error_ar"])
+    def test_termux_cli_resets_with_hidden_password_prompts(self):
+        from unittest import mock
 
-    def test_email_path_when_configured(self):
-        # Record 62 (owner): both SMS providers are GONE — reset codes
-        # go by email only (SMTP), or print on the Termux screen.
-        orig_e = self.su._send_email
-        self.assertFalse(hasattr(self.su, "_send_sms"))
-        self.su._send_email = lambda code: True
-        try:
-            r = self.su.request_reset_code()
-            self.assertTrue(r["ok"], r)
-            self.assertEqual(r["sent_via"], "email")
-        finally:
-            self.su._send_email = orig_e
-
-    def test_termux_cli_prints_working_code(self):
-        buf = io.StringIO()
-        with redirect_stdout(buf):
+        with mock.patch(
+            "zimil.ops.selfedit_unlock.getpass.getpass",
+            side_effect=["cli-new-password", "cli-new-password"],
+        ) as prompt:
             rc = self.su.cli_main()
         self.assertEqual(rc, 0)
-        m = re.search(r"\b(\d{6})\b", buf.getvalue())
-        self.assertIsNotNone(m)
-        # the printed code really resets (hash-only storage path)
-        r = self.su.confirm_reset(m.group(1), "cli-new-password")
-        self.assertTrue(r["ok"], r)
+        self.assertEqual(prompt.call_count, 2)
         key = self.su.key_of("open58", "owner")
         self.assertTrue(self.su.verify_password("cli-new-password", key)["ok"])
 
