@@ -40,8 +40,11 @@ class TestRecord63Security(unittest.TestCase):
             self.assertFalse(res.get("ok"), cmd)
         self.assertFalse(_rm_destructive("rm -rf ./build"))
         self.assertTrue(_rm_destructive("rm -rf ~"))
+        # The web context is denied even for the owner; shell execution is
+        # reserved for an explicitly confirmed local CLI context.
         ok = _tool_terminal_exec({"command": "echo zimil-r63-ok"}, owner)
-        self.assertTrue(ok.get("ok"), ok)
+        self.assertFalse(ok.get("ok"), ok)
+        self.assertIn("CLI", ok.get("error", ""))
 
 
 class TestRecord63DockerAndHub(unittest.TestCase):
