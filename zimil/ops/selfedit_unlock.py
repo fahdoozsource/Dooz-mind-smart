@@ -280,7 +280,7 @@ def cli_main(argv: list[str] | None = None) -> int:
         first = getpass.getpass("كلمة سر تعديل زميل الجديدة (٨ أحرف على الأقل): ")
         second = getpass.getpass("أعد كتابة كلمة السر للتأكيد: ")
     except (EOFError, KeyboardInterrupt):
-        print("\\n[STOP] تم إلغاء إعادة الضبط؛ لم تتغير كلمة السر.")
+        print("\n[STOP] تم إلغاء إعادة الضبط؛ لم تتغير كلمة السر.")
         return 2
     if not hmac.compare_digest(first, second):
         print("[ERR] كلمتا السر غير متطابقتين؛ لم يتم تغيير أي شيء.")
