@@ -68,7 +68,10 @@ class TestFastUpdate40(unittest.TestCase):
         self.assertIn("GIT_HTTP_LOW_SPEED_LIMIT=1500", sh)
         self.assertIn("GIT_HTTP_LOW_SPEED_TIME=6", sh)
         self.assertIn("timeout 30 git pull", sh)
-        self.assertIn("nohup python3 scripts/drive_backup.py --quiet", sh)
+        self.assertNotIn("nohup python3 scripts/drive_backup.py --quiet", sh)
+        legacy_backup = _read("scripts/drive_backup.py")
+        self.assertIn("Retired legacy unencrypted", legacy_backup)
+        self.assertIn("return 2", legacy_backup[legacy_backup.index("def main"):])
         self.assertIn("python3 -m compileall -q web_app.py zimil tools", sh)
 
 
