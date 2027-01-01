@@ -728,11 +728,13 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                                 **_extra})
         elif path == "/api/selfedit/lock":
             handler._send_json(_seu.lock(_key57))
-        elif path == "/api/selfedit/reset-request":
-            handler._send_json(_seu.request_reset_code())
-        elif path == "/api/selfedit/reset-confirm":
-            handler._send_json(_seu.confirm_reset(
-                str(body.get("code") or ""), str(body.get("new_password") or "")))
+        elif path in ("/api/selfedit/reset-request", "/api/selfedit/reset-confirm"):
+            # Owner-related password recovery is Termux-local only. Keep old
+            # endpoints as explicit denials so stale clients cannot reset by email/web.
+            handler._send_json({
+                "ok": False,
+                "error_ar": "استعادة كلمة سر تعديل زميل تتم محلياً من Termux فقط: dooz rest edit chat. لا يوجد استرجاع بالبريد أو من الويب.",
+            }, 403)
         else:
             handler._send_json({"ok": False, "error": "مسار تعديل غير معروف."}, 404)
         return True
