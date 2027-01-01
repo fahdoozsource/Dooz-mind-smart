@@ -19,7 +19,9 @@ class TestPersonalityLearningIsolation(unittest.TestCase):
 
     def test_user_profiles_are_isolated_and_never_read_owner_file(self):
         self.assertTrue(self.store.observe_message("u1", "عايز الرد بالمصري وباختصار"))
+        self.assertTrue(self.store.observe_message("u1", "خلّي الرد بالمصري وباختصار دايمًا"))
         self.assertTrue(self.store.observe_message("u2", "من فضلك اشرحلي بالتفصيل"))
+        self.assertTrue(self.store.observe_message("u2", "بحب الشرح بالتفصيل مع أمثلة"))
         u1 = self.store.user_prompt_context("u1")
         u2 = self.store.user_prompt_context("u2")
         self.assertIn("مصري طبيعي", u1)
@@ -30,6 +32,7 @@ class TestPersonalityLearningIsolation(unittest.TestCase):
 
     def test_owner_profile_is_separate_and_owner_only(self):
         self.assertTrue(self.store.observe_message("owner-id", "يا صاحبي عايز الشرح بالمصري", is_owner=True))
+        self.assertTrue(self.store.observe_message("owner-id", "كلمني بالمصري وبنفس الود", is_owner=True))
         owner = self.store.owner_prompt_context(is_owner=True)
         self.assertIn("مصري طبيعي", owner)
         self.assertIn("ودود", owner)
@@ -56,7 +59,9 @@ class TestPersonalityLearningIsolation(unittest.TestCase):
         with patch.object(personality_learning, "_USER_FILE", root / "users.json"), \
                 patch.object(personality_learning, "_OWNER_FILE", root / "owner.json"):
             memory.infer_profile_from_message("member-1", "عايز رد بالمصري وباختصار")
+            memory.infer_profile_from_message("member-1", "خلّي الرد بالمصري وباختصار دايمًا")
             memory.infer_profile_from_message("owner-id", "يا صاحبي عايز الشرح بالمصري", is_owner=True)
+            memory.infer_profile_from_message("owner-id", "كلمني بالمصري وبنفس الود", is_owner=True)
             store = personality_learning.PersonalityLearningStore()
             self.assertIn("مصري طبيعي", store.user_prompt_context("member-1"))
             self.assertIn("مصري طبيعي", store.owner_prompt_context(is_owner=True))
