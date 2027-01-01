@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-import importlib.util
+import hashlib
+import hmac
+import json
+import re
+import types
 import logging
 import os
 from dataclasses import dataclass, field
@@ -213,12 +217,21 @@ class ToolRegistry:
         )
 
     def load_plugins(self, plugins_dir: Path | None = None) -> int:
-        """Load owner-approved external plugins from tools/plugins/*.py.
+        """Load only exact owner-approved plugin bytes from tools/plugins/*.py.
 
-        Importing a plugin executes Python code, so discovery is disabled by
-        default and requires an explicit local environment opt-in.
+        Importing a plugin executes Python code, so loading is disabled by
+        default and requires both explicit opt-in and a SHA256 allowlist.
         """
         if os.environ.get("DOOZ_ENABLE_PLUGINS", "").strip() != "1":
+            return 0
+        trusted_raw = os.environ.get("DOOZ_PLUGIN_TRUSTED_SHA256", "").strip()
+        try:
+            trusted_hashes = json.loads(trusted_raw) if trusted_raw else {}
+        except json.JSONDecodeError:
+            self.plugin_errors.append("Plugin loading blocked: trusted SHA256 map is invalid JSON.")
+            return 0
+        if not isinstance(trusted_hashes, dict) or not trusted_hashes:
+            self.plugin_errors.append("Plugin loading blocked: no owner-approved plugin SHA256 hashes are configured.")
             return 0
         folder = plugins_dir or config.PLUGINS_DIR
         if not folder.exists():
@@ -228,11 +241,23 @@ class ToolRegistry:
             if path.name.startswith("_"):
                 continue
             try:
-                spec = importlib.util.spec_from_file_location(f"dooz_plugin_{path.stem}", path)
-                if not spec or not spec.loader:
-                    raise RuntimeError("Unable to create module spec")
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
+                if path.is_symlink() or not path.is_file():
+                    self.plugin_errors.append(f"{path.name}: blocked; plugin must be a regular file.")
+                    continue
+                expected_hash = trusted_hashes.get(path.name)
+                if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash):
+                    self.plugin_errors.append(f"{path.name}: blocked; no valid owner-approved SHA256 hash.")
+                    continue
+                plugin_source = path.read_bytes()
+                actual_hash = hashlib.sha256(plugin_source).hexdigest()
+                if not hmac.compare_digest(actual_hash, expected_hash.lower()):
+                    self.plugin_errors.append(f"{path.name}: blocked; SHA256 does not match the owner-approved value.")
+                    continue
+                # Execute the same in-memory bytes that were hashed, avoiding a
+                # path re-open between verification and execution (TOCTOU).
+                module = types.ModuleType(f"dooz_plugin_{path.stem}")
+                module.__file__ = str(path)
+                exec(compile(plugin_source, str(path), "exec"), module.__dict__)
                 manifest = getattr(module, "TOOL_MANIFEST", None)
                 handler = getattr(module, "handler", None)
                 if not isinstance(manifest, dict) or not callable(handler):
