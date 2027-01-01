@@ -1,21 +1,18 @@
 """Record 57 (owner): TEXT self-edit password gate.
 
-Owner's flow: text commands that EDIT ZiMiL itself (rules/lessons in
-chat) ask for the self-edit password ONCE per app opening (Record 58), auto-locking after 30 idle minutes. Steps:
-the first such order is held, ZiMiL asks «اكتب كلمة السر», the owner
-sends it, the held order executes. While that opening stays alive it never asks again;
-closing/reopening the app (new opening id) asks again. «اقفل التعديل» relocks instantly.
+Text edits to ZiMiL rules/lessons require the self-edit password once per
+app opening and auto-lock after 30 idle minutes. The first protected order
+is held until the owner verifies; «اقفل التعديل» relocks instantly.
 
-Storage: pbkdf2_hmac (200k rounds, random salt) — the password is
-NEVER stored in plain text or logged. Unlock state is keyed by a
-hash of the session token, so it dies with the session. Failed
-attempts lock the key for 60s after 5 tries. Forgotten password:
-a 6-digit reset code is delivered to the owner's recovery email via
-SMTP when configured, or generated locally by `dooz rest edit chat`
-and printed on the owner's Termux screen. The owner enters the code
-with the new password in HQ. Voice channels are UNAFFECTED: voice
-self-edits still require the verified voiceprint (this gate is text-only).
+Storage uses PBKDF2-HMAC-SHA256 (200k rounds, random salt). Passwords are
+never stored in plain text or logged. Unlock state is keyed by a hash of
+the session token. Five failed attempts trigger a 60-second lockout.
+Forgotten passwords are reset only from local Termux with
+`dooz rest edit chat`, which prompts twice with hidden input and invalidates
+all old unlock sessions. There is no email, SMS, or web reset path.
+Voice self-edits remain gated by the verified owner voiceprint.
 """
+
 from __future__ import annotations
 
 import hashlib
