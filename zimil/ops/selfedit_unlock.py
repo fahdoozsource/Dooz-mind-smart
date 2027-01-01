@@ -121,8 +121,12 @@ def set_password(pw: str, *, current: str | None = None, via_reset: bool = False
         for entry in (st.get("unlocks") or {}).values():
             if isinstance(entry, dict):
                 entry["unlocked"] = False
-        # Lock all sessions first. If the password write then fails, the old
-        # password remains valid but no stale session stays unlocked.
+                entry.pop("pending_command", None)
+                entry.pop("pending_ts", None)
+        st["attempts"] = {}
+        # Lock all sessions and discard pending edits first. If the password
+        # write then fails, the old password remains valid but no stale
+        # session or queued write can survive the attempted reset.
         _write(_STATE_FILE, st)
         _write(_PW_FILE, {"salt": salt.hex(), "hash": _hash_pw(pw, salt).hex(),
                           "updated_at": time.time()})
