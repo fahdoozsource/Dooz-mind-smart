@@ -270,49 +270,7 @@
       if (memBtn) memBtn.addEventListener('click', () => setTimeout(loadDecisions, 220));
 
       window.zimilDriveLatest = async () => {
-        try {
-          const _old36 = document.getElementById('zimil-drive-versions');
-          if (_old36) { _old36.remove(); return; }
-          const panel = document.createElement('div');
-          panel.id = 'zimil-drive-versions';
-          panel.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;max-height:62vh;overflow:auto;z-index:9999;background:#0f172a;border:1px solid #334155;border-radius:14px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:8px;';
-          panel.innerHTML = '<div class="small-muted">📥 بنجيب كل نسخ Drive المرقّمة…</div>';
-          document.body.appendChild(panel);
-          const rr = await fetch('/api/backups/drive/list');
-          const rd = await rr.json().catch(() => ({}));
-          const items = (rd && rd.items) || [];
-          if (!items.length) {
-            panel.innerHTML = '<div class="small-muted">مفيش أي نسخة على Drive لسه — ارفع نسخة السيرفر الحالي الأول من زرار «احفظ نسخة السيرفر الحالي على Drive».</div><button class="mini-btn" type="button" id="zdrive-close36">✕ قفل</button>';
-          } else {
-            panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong>📥 اسحب نسخة من Drive — اختار رقم التحديث</strong><button class="mini-btn" type="button" id="zdrive-close36">✕ قفل</button></div>'
-              + '<div class="small-muted">السحب آمن: النسخة بتتفتح في فرع معزول — والأحدث العايشة على السيرفر لا تُمسّ أبداً. ولما تخلص دوس «↩️ ارجع للأحدث» في الشريط اللي فوق فالفرع يتمسح نهائياً.</div>'
-              + items.map((x) => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid rgba(52,211,153,.25);border-radius:10px;">'
-                + '<span><strong>' + (x.version ? ('v' + String(x.version).padStart(3, '0')) : '—') + '</strong> • ' + esc(x.date_text || '') + ' ' + esc(x.time_text || '') + (x.is_latest ? ' <span class="badge ok">الأحدث</span>' : '') + '<br><span class="small-muted" dir="ltr">' + esc(x.name || '') + '</span></span>'
-                + '<button class="btn-primary" type="button" data-zdrivever="' + esc(x.id || '') + '" data-zdrivelatest="' + (x.is_latest ? '1' : '0') + '" style="padding:4px 10px;white-space:nowrap;">📥 اسحب دي</button></div>').join('');
-          }
-          const _close36 = panel.querySelector('#zdrive-close36');
-          if (_close36) _close36.onclick = () => panel.remove();
-          panel.querySelectorAll('[data-zdrivever]').forEach((b) => {
-            b.onclick = async () => {
-              const _msg = 'سحب آمن بفرع معزول: النسخة الأحدث على السيرفر هتفضل زي ما هي بالحرف، والنسخة اللي اخترتها هتتفتح في فرع/نسخة منفصلة تجرّب عليها براحتك.\nلو دوست «ارجع للأحدث» الفرع هيتمسح نهائياً وكأن لم يكن، والشغل يرجع للأحدث كما كان.\n\nأكمل؟';
-              if (!window.confirm(_msg)) return;
-              zToast('📥 بنسحب النسخة المختارة من Drive لفرع معزول…');
-              const r2 = await fetch('/api/backups/drive/open-version', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: b.dataset.zdrivever }) });
-              const d2 = await r2.json().catch(() => ({}));
-              if (r2.ok && d2.ok !== false) {
-                const rep = d2.counts || {};
-                zToast('✅ اتفتحت في فرع معزول (' + ((d2.branch || {}).name || '') + ') — موثّق: ' + (rep.verified || 0) + ' • مرشّح: ' + (rep.candidate || 0) + ' — الأحدث على السيرفر لم يتغير.');
-                panel.remove();
-                if (window.zimilShowBranchBanner) window.zimilShowBranchBanner(d2.branch || {});
-                setTimeout(() => location.reload(), 900);
-              } else {
-                zToast(d2.error || 'تعذر السحب من Drive — الزر ده للمالك فقط');
-              }
-            };
-          });
-        } catch (e) {
-          zToast('تعذر فتح قائمة نسخ Drive — جرّب تاني');
-        }
+        zToast('استعادة نسخ Drive القديمة غير المشفّرة متوقفة. استخدم النسخ المشفّر من Termux بعد موافقة المالك.');
       };
 
       window.zimilShowBranchBanner = (branch) => {
