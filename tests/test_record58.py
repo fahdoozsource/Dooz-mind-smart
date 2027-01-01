@@ -122,6 +122,31 @@ class TestIdleLockAndReset(_PwPatch58):
         key = self.su.key_of("open58", "owner")
         self.assertTrue(self.su.verify_password("cli-new-password", key)["ok"])
 
+    def test_corrupt_password_file_requires_local_reset(self):
+        from unittest import mock
+
+        self.su._PW_FILE.write_text("{broken", encoding="utf-8")
+        self.assertTrue(self.su.has_password())
+        self.assertFalse(self.su.set_password("web-password-123")["ok"])
+        with mock.patch(
+            "zimil.ops.selfedit_unlock.getpass.getpass",
+            side_effect=["local-password-123", "local-password-123"],
+        ):
+            self.assertEqual(self.su.cli_main(), 0)
+        key = self.su.key_of("open58", "owner")
+        self.assertTrue(self.su.verify_password("local-password-123", key)["ok"])
+
+    def test_failed_atomic_state_write_does_not_report_password_change(self):
+        from unittest import mock
+
+        self.assertTrue(self.su.set_password("original-password-58")["ok"])
+        with mock.patch("zimil.ops.selfedit_unlock.os.replace", side_effect=OSError("disk full")):
+            result = self.su.set_password("replacement-password-58", current="original-password-58")
+        self.assertFalse(result["ok"])
+        key = self.su.key_of("open58", "owner")
+        self.assertTrue(self.su.verify_password("original-password-58", key)["ok"])
+        self.assertFalse(self.su.verify_password("replacement-password-58", key)["ok"])
+
 
 class TestRulesSummarizedOpenCap(unittest.TestCase):
     def setUp(self):
