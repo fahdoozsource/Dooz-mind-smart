@@ -206,6 +206,26 @@ class TestTools(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), original)
             self.assertEqual([p.name for p in root.iterdir()], ["sample.py"])
 
+    def test_file_edit_rejects_javascript_when_node_validation_is_unavailable(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "sample.js"
+            original = "const VALUE = 1;\\n"
+            target.write_text(original, encoding="utf-8")
+            with mock.patch.object(config, "BASE_DIR", root), mock.patch(
+                "shutil.which", return_value=None
+            ):
+                result = _tool_file_edit(
+                    {"path": "sample.js", "find": "VALUE = 1", "replace": "VALUE = 2"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertFalse(result["verify"]["verified"])
+            self.assertEqual(target.read_text(encoding="utf-8"), original)
+
     def test_file_edit_rejects_binary_file_without_mutating_original(self) -> None:
         from zimil.core import config
         from tools.builtin import _tool_file_edit
