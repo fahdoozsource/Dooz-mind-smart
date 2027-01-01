@@ -136,7 +136,12 @@ class TestCreatureEar53(unittest.TestCase):
         self.assertTrue(result[0]["license_verified"])
         self.assertEqual(result[0]["license_name"], "CC BY-SA 4.0")
         self.assertTrue(result[0]["attribution_required"])
-        self.assertTrue(result[0]["training_eligible"])
+        self.assertTrue(result[0]["training_candidate"])
+        self.assertFalse(result[0]["training_eligible"])
+        self.assertFalse(result[0]["training_candidate"])
+        self.assertTrue(result[0]["reference_only"])
+        self.assertTrue(result[0]["reference_only"])
+        self.assertEqual(result[0]["training_review_status"], "pending_human_license_review")
 
     def test_commons_missing_license_is_not_training_eligible(self):
         from zimil.ops.animal_sounds import commons_library
