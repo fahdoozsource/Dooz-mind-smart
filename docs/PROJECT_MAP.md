@@ -4,13 +4,13 @@ This map describes the repository at the current integration-review branch. It i
 
 ## Repository inventory
 
-The branch currently contains 298 tracked files:
+The branch currently contains 300 tracked files:
 
 | Area | Files | Responsibility |
 |---|---:|---|
 | `zimil/` | 150 | ZiMiL runtime: brain, memory, providers, operations, web routes, voice and orchestration |
-| `tests/` | 57 | Unit, security, regression, integration and UI wiring tests |
-| `scripts/` | 28 | Termux CLI, lifecycle, maintenance, backup and build helpers |
+| `tests/` | 58 | Unit, security, regression, integration and UI wiring tests |
+| `scripts/` | 29 | Termux CLI, lifecycle, maintenance, backup and build helpers |
 | `ui/` | 25 | Browser/HQ interface, assets, styles and service worker |
 | `android/` | 14 | Capacitor/Android templates, native services, permissions and overlay |
 | `tools/` | 5 | Tool definitions, registry, built-ins and plugin loading |
