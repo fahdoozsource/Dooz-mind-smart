@@ -46,6 +46,23 @@ class TestPersonalityLearningIsolation(unittest.TestCase):
         self.assertNotIn("بالمصري وباختصار", raw)
         self.assertIn("dialect", raw)
 
+    def test_router_learning_uses_distinct_owner_and_user_files(self):
+        from unittest.mock import patch
+        from zimil.memory.router_memory import MemoryStore
+        from zimil.ops import personality_learning
+
+        root = Path(self.td.name)
+        memory = MemoryStore(db_path=root / "memory.sqlite3", md_log_path=root / "memory.md")
+        with patch.object(personality_learning, "_USER_FILE", root / "users.json"), \
+                patch.object(personality_learning, "_OWNER_FILE", root / "owner.json"):
+            memory.infer_profile_from_message("member-1", "عايز رد بالمصري وباختصار")
+            memory.infer_profile_from_message("owner-id", "يا صاحبي عايز الشرح بالمصري", is_owner=True)
+            store = personality_learning.PersonalityLearningStore()
+            self.assertIn("مصري طبيعي", store.user_prompt_context("member-1"))
+            self.assertIn("مصري طبيعي", store.owner_prompt_context(is_owner=True))
+            self.assertEqual(store.user_prompt_context("owner-id"), "")
+            self.assertEqual(store.owner_prompt_context(is_owner=False), "")
+
     def test_clear_user_requires_specific_user_and_owner_clear_requires_owner(self):
         self.store.observe_message("u1", "عايز رد مختصر")
         self.assertTrue(self.store.clear_user("u1"))
