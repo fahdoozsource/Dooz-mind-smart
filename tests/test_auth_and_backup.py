@@ -14,6 +14,13 @@ from zimil.ops.auth import AuthStore, hash_password, verify_password
 from zimil.memory.router_memory import MemoryStore
 
 
+def _record_login_failures_worker(db_path: str, key: str, count: int) -> None:
+    store = AuthStore(Path(db_path))
+    for _ in range(count):
+        store.record_login_failure(key)
+
+
+
 class _FakeHttpResp:
     def __init__(self, payload: dict | bytes) -> None:
         self._bytes = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
@@ -866,6 +873,29 @@ class TestPersistentLockouts(unittest.TestCase):
         reopened.record_login_success(key)
         self.assertFalse(reopened.login_locked(key))
         self.assertFalse(AuthStore(self.db).login_locked(key))
+
+    def test_login_lockout_updates_are_atomic_across_processes(self) -> None:
+        import multiprocessing
+
+        key = "user:multi-process@example.com"
+        ctx = multiprocessing.get_context("spawn")
+        workers = [
+            ctx.Process(
+                target=_record_login_failures_worker,
+                args=(str(self.db), key, 20),
+            )
+            for _ in range(3)
+        ]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(30)
+            if worker.is_alive():
+                worker.terminate()
+                worker.join()
+                self.fail("login lockout worker did not finish")
+            self.assertEqual(worker.exitcode, 0)
+        self.assertTrue(AuthStore(self.db).login_locked(key, max_failures=60))
 
     def test_login_lockout_is_per_key(self) -> None:
         for _ in range(5):
