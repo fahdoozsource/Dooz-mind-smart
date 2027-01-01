@@ -1,16 +1,9 @@
-"""Record 43 (owner strict rule): after EVERY update/edit, ZiMiL verifies
-the full project backup really landed. If it did not, he must (1) know
-the exact reason, (2) fix it himself when he can, (3) tell the owner the
-reason + how it was solved (normal notification, and a voice note like
-the agreed urgent pattern), and (4) prevent recurrence — a recurring
-watch every 6 hours plus a manual «تحقق من النسخ» endpoint, so an update
-never passes silently without a backup.
+"""Legacy memory-backup diagnostics.
 
-Checks: a fresh LOCAL snapshot exists (data/backups) and the Drive upload
-is not stale (>48h, the existing drive-health rule). Fixes attempted:
-create the local snapshot / upload to Drive now. Anything that cannot be
-fixed automatically (e.g. Drive not authorized on this device) is
-reported with its real reason instead of being hidden.
+Local memory snapshots can still be checked and repaired locally. Remote
+Drive upload/restore and the recurring watcher are disabled by default;
+they require the explicit legacy opt-in flag and are not the encrypted
+full-project backup workflow.
 """
 
 from __future__ import annotations
@@ -85,9 +78,7 @@ def diagnose(*, backups_dir: Path | None = None, now: float | None = None) -> di
 
 
 def attempt_fixes(memory: Any, *, backups_dir: Path | None = None) -> list[dict[str, Any]]:
-    """Try to repair what diagnose() found: fresh local snapshot first,
-    then a Drive upload. Every attempt reports honestly (done / failed +
-    the real error)."""
+    """Repair local memory snapshots; legacy Drive upload is opt-in only."""
     fixes: list[dict[str, Any]] = []
     if memory is None:
         return [{"action": "skip", "ok": False, "detail_ar": "مفيش ذاكرة متاحة للإصلاح التلقائي دلوقتي."}]
