@@ -360,13 +360,19 @@ def request_tool(query: str, *, audience: str | None = None) -> dict[str, Any]:
         data[rid] = {"id": rid, "tool_id": entry["id"], "query": str(query)[:160],
                      "status": "awaiting_audience", "at": _time.time()}
         _save_requests(data)
+        question = (f"لقيت الأداة: {entry['name']} — {entry['why']}\\n"
+                    "قبل ما أثبّتها: المهارة/الأداة دي ليك إنت بس يا دووز كمالك، "
+                    "ولا «للمستخدم» — وده معناه تلقائيًا: إنت الأول الأساسي + كل المستخدمين بعدك؟ "
+                    "رد «ليا بس» أو «للمستخدم» وأنا أثبّتها على طول بموافقتك.")
+        from zimil.core.audit5 import audit_report
+
+        five_rounds, question = audit_report(
+            "tool-proposal-report", f"مراجعة اقتراح أداة: {entry['name']}",
+            question, verification_status="unverified", audience="owner",
+        )
         return {"ok": True, "found": True, "needs_audience": True, "request_id": rid,
-                "tool": entry,
-                "question_ar": (f"لقيت الأداة: {entry['name']} — {entry['why']}\n"
-                                "قبل ما أثبّتها: المهارة/الأداة دي ليك إنت بس يا دووز كمالك، "
-                                "ولا «للمستخدم» — وده معناه تلقائيًا: إنت الأول الأساسي + كل المستخدمين بعدك؟ "
-                                "رد «ليا بس» أو «للمستخدم» وأنا أثبّتها على طول بموافقتك."),
-                "install_cmd": entry["install_cmd"]}
+                "tool": entry, "five_rounds": five_rounds,
+                "question_ar": question, "install_cmd": entry["install_cmd"]}
     status = _is_installed(entry)
     data = _load_requests()
     for rec in data.values():
@@ -388,8 +394,13 @@ def request_tool(query: str, *, audience: str | None = None) -> dict[str, Any]:
         msg = (f"تمام يا دووز، «{entry['name']}» ({'ليك بس' if aud == 'owner' else 'للكل'}) — "
                f"أمر التثبيت الجاهز: {entry['install_cmd']} — شغّله من Termux أو من زرار التثبيت في الأدوات، "
                "وأول ما يخلص هيبقى جزء مني ومسجل بالاسم ده.")
+    from zimil.core.audit5 import audit_report
+
+    five_rounds, msg = audit_report(
+        "tool-request-report", f"تقرير طلب أداة: {entry['name']}",
+        msg, verification_status="unverified", audience="owner",
+    )
     return {"ok": True, "found": True, "needs_audience": False, "tool": entry,
-            "status_now": status, "audience": aud,
-            "includes_owner": True,
-            "install_cmd": entry["install_cmd"],
+            "status_now": status, "audience": aud, "includes_owner": True,
+            "install_cmd": entry["install_cmd"], "five_rounds": five_rounds,
             "report_ar": msg}
