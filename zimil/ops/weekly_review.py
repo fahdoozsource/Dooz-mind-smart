@@ -384,6 +384,15 @@ def run_memory_review(db_path: Path, *, mem: Any = None, rules_store: Any = None
         *[f"• عدسة {name}: {txt}" for name, txt in lenses.items()],
         "• القاعدة الثابتة: المراجعة دي فحص وتقرير بس — مفيش حذف ولا حفظ جديد من غير موافقتك، والتقرير بيفضل موجود لحد ما تشوفه.",
     ])
+    from zimil.core.audit5 import audit_report
+
+    memory_audit, summary_ar = audit_report(
+        "memory-review-report",
+        "تقرير مراجعة الذاكرة والبيانات",
+        summary_ar,
+        verification_status="unverified",
+        audience="owner",
+    )
     try:
         import json
 
@@ -395,4 +404,4 @@ def run_memory_review(db_path: Path, *, mem: Any = None, rules_store: Any = None
             "last_at": now, "next_due_at": now + MEMORY_REVIEW_DAYS * 86400,
             "verified_lessons": len(verified), "pending_lessons": len(pending),
             "rules_count": rules_count, "lenses_ar": lenses,
-            "summary_ar": summary_ar, "at": now}
+            "five_rounds": memory_audit, "summary_ar": summary_ar, "at": now}
