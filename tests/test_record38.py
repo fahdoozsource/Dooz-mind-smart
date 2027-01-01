@@ -198,6 +198,30 @@ class TestRecord38NewTools(unittest.TestCase):
 
 
 class TestRecord38VoiceLab(unittest.TestCase):
+    def test_manifest_records_consent_and_measures_real_wav_duration(self):
+        import wave
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            lab = voice_lab_dir(base)
+            lab.mkdir(parents=True, exist_ok=True)
+            wav_path = lab / "owner.wav"
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(8000)
+                wf.writeframes(b"\\x00\\x00" * 8000)
+            result = prepare_manifest([{
+                "audio": "owner.wav", "text": "صباح الخير",
+                "source": "owner-recorded", "license": "owner consent",
+                "consent": True
+            }], base_dir=base)
+            self.assertEqual(result["added"], 1)
+            status = voice_lab_status(base_dir=base)
+            self.assertEqual(status["manifest_audio_seconds"], 1.0)
+            self.assertEqual(status["licensed_consent_audio_seconds"], 1.0)
+            self.assertEqual(status["manifest_valid_audio_files"], 1)
+
     def test_status_and_manifest_guard(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
