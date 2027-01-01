@@ -420,11 +420,15 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz cli          Run CLI agent (agent.py)
   dooz rest edit chat  Reset text self-edit password (code printed on Termux)
   dooz check           Self-check report after update (server, voice, ffmpeg, versions)
+  dooz review          Structural project review (syntax, duplicates, secrets, possible dead modules)
   dooz fix             Auto-fix simple self-check issues (e.g. install ffmpeg)
 EOF
     ;;
   check)
     python3 scripts/selfcheck.py
+    ;;
+  review)
+    python3 scripts/project_review.py --strict
     ;;
   fix)
     python3 scripts/selfcheck.py --fix
