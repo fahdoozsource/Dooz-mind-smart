@@ -55,24 +55,21 @@ class TestRecord62SmsProvidersGone(unittest.TestCase):
 
 class TestRecord62SmartNightlyBackup(unittest.TestCase):
     def test_fingerprint_skip_and_upload(self):
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location("db62", ROOT / "scripts/drive_backup.py")
-        m = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(m)
+        import hashlib
         from zimil.ops.backup import project_fingerprint, record_project_backup
 
         with tempfile.TemporaryDirectory() as td:
             td = pathlib.Path(td)
-            (td / "a.txt").write_text("hello", encoding="utf-8")
-            fp1 = m._fingerprint(td, [td / "a.txt"])
+            target = td / "a.txt"
+            target.write_text("hello", encoding="utf-8")
+            fp1 = hashlib.sha256(target.read_bytes()).hexdigest()
             record_project_backup(True, "name.zip", backups_dir=td, fingerprint=fp1)
             self.assertEqual(project_fingerprint(td), fp1)
             rec = record_project_backup(True, "", backups_dir=td, fingerprint=fp1, result="skipped_unchanged")
             self.assertEqual(rec["result"], "skipped_unchanged")
             self.assertEqual(rec["detail_ar"], "name.zip")  # original upload kept
-            (td / "a.txt").write_text("changed", encoding="utf-8")
-            fp2 = m._fingerprint(td, [td / "a.txt"])
+            target.write_text("changed", encoding="utf-8")
+            fp2 = hashlib.sha256(target.read_bytes()).hexdigest()
             self.assertNotEqual(fp1, fp2)
 
     def test_skip_keeps_fresh_status(self):
@@ -95,8 +92,11 @@ class TestRecord62SmartNightlyBackup(unittest.TestCase):
                 out = maybe_nightly_project_backup(pathlib.Path(td))
             self.assertTrue(out.get("skipped"))
 
-    def test_drive_script_flag(self):
-        self.assertIn("--if-changed", _read("scripts/drive_backup.py"))
+    def test_legacy_drive_script_is_only_a_retirement_stub(self):
+        script = _read("scripts/drive_backup.py")
+        self.assertIn("Retired legacy unencrypted", script)
+        self.assertNotIn("def _fingerprint", script)
+        self.assertNotIn("--if-changed", script)
 
     def test_container_and_git_ignore_private_key_material(self):
         dockerignore = _read(".dockerignore")
