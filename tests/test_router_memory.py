@@ -123,7 +123,7 @@ class TestMemoryAndChats(unittest.TestCase):
 
     def test_router_failover_and_caching(self) -> None:
         self.cfg.update({"active_model": "gemini-3.5-flash-lite", "fallback_models": ["gemini-3.8-flash"], "auto_failover": True})
-        ctx = ToolContext(source="cli", allow_write=True, memory_api=self.memory)
+        ctx = ToolContext(source="cli", allow_write=True, memory_api=self.memory, user_role="owner")
 
         calls = []
 
