@@ -204,6 +204,21 @@ def handler(args, ctx):
             ):
                 count = reg.load_plugins(plugin_dir)
             self.assertEqual(count, 2)
+            (plugin_dir / "echo_tool.py").write_text(
+                (plugin_dir / "echo_tool.py").read_text(encoding="utf-8") + "\\n# tampered after approval\\n",
+                encoding="utf-8",
+            )
+            tampered_registry = ToolRegistry()
+            with mock.patch.dict(
+                "os.environ",
+                {
+                    "DOOZ_ENABLE_PLUGINS": "1",
+                    "DOOZ_PLUGIN_TRUSTED_SHA256": json.dumps(trusted),
+                },
+            ):
+                self.assertEqual(tampered_registry.load_plugins(plugin_dir), 1)
+            self.assertIsNone(tampered_registry.get("echo_test"))
+            self.assertTrue(any("SHA256 does not match" in item for item in tampered_registry.plugin_errors))
             self.assertEqual(reg.get("echo_test").audience, "owner")
             self.assertFalse(reg.get("disabled_test").enabled)
             reg.apply_overrides([])
