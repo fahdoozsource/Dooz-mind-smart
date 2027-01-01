@@ -861,38 +861,34 @@ class TestPersistentLockouts(unittest.TestCase):
         self.assertEqual(reopened.bio_cooldown_until("unknown-key"), 0.0)
 
 
-class TestDriveBackupCollect(unittest.TestCase):
-    """Record 25: the automatic Drive project backup must never pack secrets."""
+class TestEncryptedBackupCollect(unittest.TestCase):
+    """The encrypted project archive includes the DB but excludes key material."""
 
-    def test_collect_excludes_secrets_and_databases(self) -> None:
-        import importlib.util
+    def test_collect_excludes_secrets_and_includes_database(self) -> None:
         import tempfile
         from pathlib import Path as _P
+        from scripts.encrypted_project_backup import iter_backup_files
 
-        spec = importlib.util.spec_from_file_location(
-            "zimil_drive_backup_script",
-            _P(__file__).resolve().parent.parent / "scripts" / "drive_backup.py",
-        )
-        self.assertIsNotNone(spec)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
         with tempfile.TemporaryDirectory() as td:
             root = _P(td)
             (root / ".env").write_text("SECRET=1", encoding="utf-8")
             (root / ".env.example").write_text("EXAMPLE=", encoding="utf-8")
             (root / "allowed_external").mkdir()
             (root / "allowed_external" / "vault.env").write_text("K=1", encoding="utf-8")
-            (root / "data").mkdir()
-            (root / "data" / "mind.sqlite3").write_text("x", encoding="utf-8")
+            data = root / "data"
+            data.mkdir()
+            (data / "mind.sqlite3").write_bytes(b"SQLite format 3\\x00" + b"snapshot")
+            (data / "provider_keys.json").write_text('{"OPENAI_API_KEY":"secret"}', encoding="utf-8")
             (root / "code.py").write_text("x = 1", encoding="utf-8")
             (root / "zimil-release.jks").write_bytes(b"PRIVATEKEY")
             (root / "keystore.b64.txt").write_text("QUJD", encoding="utf-8")
-            names = {p.relative_to(root).as_posix() for p in mod._collect_files(root)}
+            names = {arcname for _source, arcname in iter_backup_files(root, data)}
         self.assertIn(".env.example", names)
         self.assertIn("code.py", names)
+        self.assertIn("data/mind.sqlite3", names)
         self.assertNotIn(".env", names)
         self.assertNotIn("allowed_external/vault.env", names)
-        self.assertFalse(any(n.endswith(".sqlite3") for n in names))
+        self.assertNotIn("data/provider_keys.json", names)
         self.assertNotIn("zimil-release.jks", names)
         self.assertNotIn("keystore.b64.txt", names)
 
