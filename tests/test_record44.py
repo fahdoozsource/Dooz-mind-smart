@@ -346,9 +346,11 @@ class TestReplyStyles44(unittest.TestCase):
     def test_five_styles_egyptian_labels(self):
         from zimil.ops.reply_styles import STYLES
 
-        self.assertEqual(list(STYLES), ["default", "candid", "professional", "friendly", "efficient"])
+        self.assertEqual(list(STYLES), ["default", "adaptive", "candid", "professional", "friendly", "efficient"])
         labels = {v["label_ar"] for v in STYLES.values()}
-        self.assertEqual(len(labels), 5)
+        self.assertEqual(len(labels), 6)
+        self.assertIn("الافتراضي المتكيّف", labels)
+        self.assertIn("الافتراضي", labels)
         self.assertIn("صريح من غير مجاملة", labels)
         directives = {v["directive_ar"] for v in STYLES.values()}
         self.assertEqual(len(directives), 5)
@@ -359,7 +361,11 @@ class TestReplyStyles44(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             prefs = ReplyPrefs(Path(td) / "p.json")
             default_block = prefs.prompt_block("u1")
-            self.assertIn("المتكيّفة", default_block)
+            self.assertIn("الشخصية الأساسية", default_block)
+            self.assertNotIn("المتكيّفة", default_block)
+            learned = prefs.prompt_block("u1", "- [style] dialect: مصري")
+            self.assertNotIn("مصري", learned)
+            prefs.set("u1", style="adaptive")
             learned = prefs.prompt_block("u1", "- [style] dialect: مصري")
             self.assertIn("مصري", learned)
             prefs.set("u1", style="candid")
@@ -371,7 +377,7 @@ class TestReplyStyles44(unittest.TestCase):
             self.assertIn("100%", en_block)
             payload = prefs.public_payload("u1")
             self.assertEqual({s["id"] for s in payload["styles"]},
-                             {"default", "professional", "friendly", "candid", "efficient"})
+                             {"default", "adaptive", "professional", "friendly", "candid", "efficient"})
             self.assertIn("nav_company", payload["i18n"])
             self.assertEqual(payload["i18n"]["lang_switch"]["en"], "🌐 Switch language: العربية")
 
