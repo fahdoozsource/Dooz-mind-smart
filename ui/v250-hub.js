@@ -36,7 +36,7 @@
     el.innerHTML = d.items.map((m) => `
       <div class="item">
         <div><strong>${esc(m.title)}</strong><div class="muted">${esc(m.summary || '')}</div></div>
-        <button class="btn bad" data-del-mx="${m.id}">حذف</button>
+        <button type="button" class="btn bad" data-del-mx="${m.id}">حذف</button>
       </div>`).join('');
     el.querySelectorAll('[data-del-mx]').forEach((b) => b.onclick = async () => { await api('/api/decision/matrix?id=' + b.dataset.delMx, { method: 'DELETE' }); loadMatrices(); });
   }
@@ -79,7 +79,7 @@
           <div class="muted">ثقة: ${h.confidence_pct}% ${h.review_date ? '• مراجعة: ' + esc(h.review_date) : ''} ${h.status === 'resolved' ? '• <span class="pill ok">' + esc(h.outcome) + '</span>' : ''}</div>
         </div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;">
-          ${h.status === 'open' ? `<button class="btn ok" data-res="${h.id}:hit">صح ✓</button><button class="btn sec" data-res="${h.id}:partial">جزئي</button><button class="btn bad" data-res="${h.id}:miss">غلط ✕</button>` : ''}
+          ${h.status === 'open' ? `<button type="button" class="btn ok" data-res="${h.id}:hit">صح ✓</button><button type="button" class="btn sec" data-res="${h.id}:partial">جزئي</button><button type="button" class="btn bad" data-res="${h.id}:miss">غلط ✕</button>` : ''}
         </div>
       </div>`).join('') || '<span class="muted">مفيش فرضيات لسه.</span>';
     el.querySelectorAll('[data-res]').forEach((b) => b.onclick = async () => {
@@ -108,8 +108,8 @@
           <div class="muted">${esc(r.due_date)} ${esc(r.due_time)} ${r.amount ? '• ' + esc(r.amount) : ''} • <span class="pill">v${r.version}</span> • <span class="pill">${esc(r.source_channel)}</span></div>
         </div>
         <div style="display:flex;gap:6px;">
-          ${r.status !== 'done' ? `<button class="btn ok" data-rm-done="${esc(r.uid)}" data-rm-v="${r.version}">تم ✓</button>` : ''}
-          <button class="btn bad" data-rm-del="${esc(r.uid)}">حذف</button>
+          ${r.status !== 'done' ? `<button type="button" class="btn ok" data-rm-done="${esc(r.uid)}" data-rm-v="${r.version}">تم ✓</button>` : ''}
+          <button type="button" class="btn bad" data-rm-del="${esc(r.uid)}">حذف</button>
         </div>
       </div>`).join('') || '<span class="muted">لا توجد تذكيرات بعد.</span>';
     el.querySelectorAll('[data-rm-done]').forEach((b) => b.onclick = async () => {
@@ -210,7 +210,7 @@
   async function loadWorkspaces() {
     const d = await api('/api/workspaces');
     const el = $('ws-list');
-    el.innerHTML = (d.items || []).map((w) => `<button class="tab ${w.is_active ? 'active' : ''}" data-ws="${w.id}">${esc(w.name)}</button>`).join('');
+    el.innerHTML = (d.items || []).map((w) => `<button type="button" class="tab ${w.is_active ? 'active' : ''}" data-ws="${w.id}">${esc(w.name)}</button>`).join('');
     el.querySelectorAll('[data-ws]').forEach((b) => b.onclick = async () => {
       await api('/api/workspaces/activate', { method: 'POST', body: JSON.stringify({ id: Number(b.dataset.ws) }) });
       loadWorkspaces();
@@ -228,9 +228,9 @@
         <div class="item">
           <div><strong>${esc(f.front)}</strong><div class="muted">${esc(f.back)} • كل ${f.interval_days} يوم</div></div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="btn bad" data-fc="${f.id}:again">أعد</button>
-            <button class="btn ok" data-fc="${f.id}:good">تمام ✓</button>
-            <button class="btn sec" data-fc="${f.id}:easy">سهل</button>
+            <button type="button" class="btn bad" data-fc="${f.id}:again">أعد</button>
+            <button type="button" class="btn ok" data-fc="${f.id}:good">تمام ✓</button>
+            <button type="button" class="btn sec" data-fc="${f.id}:easy">سهل</button>
           </div>
         </div>`).join('');
     el.querySelectorAll('[data-fc]').forEach((b) => b.onclick = async () => {
@@ -284,16 +284,16 @@
       `${b.probation ? '<span class="pill bad">تحت المراقبة</span>' : ''} ` +
       `<div class="muted">${b.points} نقطة • مكافآت ${b.total_rewards} • أخطاء متتالية ${b.consecutive_errors}/3</div></div>` +
       `<div style="display:flex;gap:4px;flex-wrap:wrap;">` +
-      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','reward')">+مكافأة</button>` +
-      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','saver_badge')">⚡توفير</button>` +
-      `<button class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','pardon')">عفو</button></div></div>`
+      `<button type="button" class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','reward')">+مكافأة</button>` +
+      `<button type="button" class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','saver_badge')">⚡توفير</button>` +
+      `<button type="button" class="btn sec" onclick="window._arAct('${esc(b.agent_id)}','pardon')">عفو</button></div></div>`
     ).join('');
     $('ar-events').innerHTML = (d.events || []).slice(0, 8).map((e) =>
       `<div class="item"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.action)}</span> ${esc(e.reason)}</div><span class="pill">${e.delta >= 0 ? '+' + e.delta : e.delta}</span></div>`
     ).join('') || '<span class="muted">لا توجد أحداث مسجلة بعد.</span>';
     $('ar-tools').innerHTML = (d.tool_requests || []).map((q) =>
       `<div class="item"><div><strong>${esc(q.tool_name)}</strong> <span class="pill">${esc(q.status)}</span><div class="muted">${esc(q.why)}</div>${q.install_cmd ? `<code>${esc(q.install_cmd)}</code>` : ''}</div>` +
-      (q.status === 'pending' ? `<div style="display:flex;gap:4px;"><button class="btn" onclick="window._arTool(${q.id},true)">موافق</button><button class="btn sec" onclick="window._arTool(${q.id},false)">رفض</button></div>` : '') +
+      (q.status === 'pending' ? `<div style="display:flex;gap:4px;"><button type="button" class="btn" onclick="window._arTool(${q.id},true)">موافق</button><button type="button" class="btn sec" onclick="window._arTool(${q.id},false)">رفض</button></div>` : '') +
       `</div>`
     ).join('') || '<span class="muted">لا توجد طلبات أدوات معلّقة حالياً.</span>';
   }
@@ -410,7 +410,7 @@
       const d = await api('/api/knowledge/pending');
       $('kn-out').innerHTML = (d.pending || []).map((p) =>
         `<div class="item"><div><strong>${esc(p.topic)}</strong> <span class="pill warn">${p.combined_percent}% (ينتظر موافقتك)</span><div class="muted">${esc(p.claim)}</div></div>` +
-        `<div style="display:flex;gap:4px;"><button class="btn ok" onclick="window._knDec(${p.id},true)">موافقة</button><button class="btn bad" onclick="window._knDec(${p.id},false)">رفض</button></div></div>`
+        `<div style="display:flex;gap:4px;"><button type="button" class="btn ok" onclick="window._knDec(${p.id},true)">موافقة</button><button type="button" class="btn bad" onclick="window._knDec(${p.id},false)">رفض</button></div></div>`
       ).join('') || '<span class="muted">لا توجد معلومات معلّقة تحت 90%.</span>';
     };
   }
@@ -452,7 +452,7 @@
     if (!d.ok) { $('tx-inbox').innerHTML = `<span class="pill warn">${esc(d.error || 'للمالك فقط')}</span>`; return; }
     $('tx-inbox').innerHTML = (d.errors || []).map((e) =>
       `<div class="item"><div><strong>#${e.id} ${esc(e.where)}</strong> <span class="pill">${esc(e.importance_label)}</span><div class="muted">${esc(e.why)}</div><code>${esc(e.fix_cmd)}</code></div>` +
-      `<div style="display:flex;gap:4px;flex-wrap:wrap;"><button class="btn sec" onclick="navigator.clipboard?.writeText(${JSON.stringify(e.fix_cmd)})">نسخ الحل</button><button class="btn ok" onclick="window._txRes(${e.id},'resolved')">تم الحل</button><button class="btn bad" onclick="window._txRes(${e.id},'dismissed')">إلغاء</button></div></div>`
+      `<div style="display:flex;gap:4px;flex-wrap:wrap;"><button type="button" class="btn sec" onclick="navigator.clipboard?.writeText(${JSON.stringify(e.fix_cmd)})">نسخ الحل</button><button type="button" class="btn ok" onclick="window._txRes(${e.id},'resolved')">تم الحل</button><button type="button" class="btn bad" onclick="window._txRes(${e.id},'dismissed')">إلغاء</button></div></div>`
     ).join('') || '<span class="pill ok">✅ لا توجد أخطاء مفتوحة من Termux!</span>';
   }
   window._txRes = async (id, st) => {
