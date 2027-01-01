@@ -251,8 +251,9 @@ class TestWiringAndSweep36(unittest.TestCase):
         for needle in ("/api/backups/drive/replace-version", "_zimil_drive_health_check", "drive_health"):
             self.assertIn(needle, web)
         v2 = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
-        for needle in ("data-zdrivever", "data-znotdrive", "data-zmemverify", "بصمة صوتك بتتجهز", "open-version"):
+        for needle in ("data-zdrivever", "data-zmemverify", "بصمة صوتك بتتجهز", "open-version"):
             self.assertIn(needle, v2)
+        self.assertNotIn("data-znotdrive", v2)  # empty state is rendered as text, not a stale action
         self.assertIn("state.isOwner) ? vpSamples.map", v2)
         app = Path("ui/app.js").read_text(encoding="utf-8")
         self.assertIn("auth-phrase-input').value.trim()", app)
