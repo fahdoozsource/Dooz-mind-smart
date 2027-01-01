@@ -49,3 +49,7 @@ dooz start
 - **صور وفيديو:** ابعت اللي عايز تحلّله وهو هيقولك كل اللي فيه.
 
 زميل موجود عشان شغلك يمشي أسرع وأسهل — جرّبه وقوله عايز تعمل ايه.
+
+## Documentation
+
+- [Project map and runtime boundaries](docs/PROJECT_MAP.md)
