@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -294,7 +296,7 @@ class TestTools(unittest.TestCase):
         )
         self.assertFalse(res_denied["ok"])
 
-    def test_dynamic_plugin_loader(self) -> None:
+    def test_dynamic_plugin_loader_requires_owner_hash_approval(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             plugin_dir = Path(tmp)
             (plugin_dir / "echo_tool.py").write_text(
@@ -329,9 +331,40 @@ def handler(args, ctx):
             with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": ""}):
                 self.assertEqual(reg.load_plugins(plugin_dir), 0)
                 self.assertIsNone(reg.get("echo_test"))
-            with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": "1"}):
+            with mock.patch.dict(
+                "os.environ",
+                {"DOOZ_ENABLE_PLUGINS": "1", "DOOZ_PLUGIN_TRUSTED_SHA256": ""},
+            ):
+                self.assertEqual(reg.load_plugins(plugin_dir), 0)
+                self.assertTrue(any("no owner-approved" in item for item in reg.plugin_errors))
+            trusted = {
+                path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in plugin_dir.glob("*.py")
+            }
+            with mock.patch.dict(
+                "os.environ",
+                {
+                    "DOOZ_ENABLE_PLUGINS": "1",
+                    "DOOZ_PLUGIN_TRUSTED_SHA256": json.dumps(trusted),
+                },
+            ):
                 count = reg.load_plugins(plugin_dir)
             self.assertEqual(count, 2)
+            (plugin_dir / "echo_tool.py").write_text(
+                (plugin_dir / "echo_tool.py").read_text(encoding="utf-8") + "\n# tampered after approval\n",
+                encoding="utf-8",
+            )
+            tampered_registry = ToolRegistry()
+            with mock.patch.dict(
+                "os.environ",
+                {
+                    "DOOZ_ENABLE_PLUGINS": "1",
+                    "DOOZ_PLUGIN_TRUSTED_SHA256": json.dumps(trusted),
+                },
+            ):
+                self.assertEqual(tampered_registry.load_plugins(plugin_dir), 1)
+            self.assertIsNone(tampered_registry.get("echo_test"))
+            self.assertTrue(any("SHA256 does not match" in item for item in tampered_registry.plugin_errors))
             self.assertEqual(reg.get("echo_test").audience, "owner")
             self.assertFalse(reg.get("disabled_test").enabled)
             reg.apply_overrides([])
