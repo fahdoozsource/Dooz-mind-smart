@@ -90,6 +90,8 @@ class TestReportsStore(unittest.TestCase):
         items = self.reports.list_reports()
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["username"], "سامي")
+        self.assertEqual(len(items[0]["audit"]["rounds"]), 5)
+        self.assertIn("نتيجة التدقيق الخماسي", items[0]["audit_text"])
 
 
 class TestToolProposals(unittest.TestCase):
@@ -121,6 +123,8 @@ class TestToolProposals(unittest.TestCase):
         items = self.props.list_proposals()
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["status"], "proposed")
+        self.assertEqual(len(items[0]["audit"]["rounds"]), 5)
+        self.assertEqual(items[0]["audit"]["factual_reliability_status"], "unresolved")
 
 
 class TestFiveTools(unittest.TestCase):
