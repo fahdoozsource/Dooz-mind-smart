@@ -223,6 +223,18 @@ def add_entry(
         audience=audience or "owner",
     )
     verified = audit.get("factual_reliability_status") == "verified"
+    from zimil.core.change_policy import memory_admission
+
+    admission = memory_admission({
+        "source": str(source or "").strip(),
+        "captured_at": time.time(),
+        "category": clean_topic,
+        "access": str(audience or "owner"),
+        "review_status": "verified" if verified else "candidate",
+        "evidence": evidence_rows,
+        "freshness_valid": False,
+    })
+    verified = verified and admission["tier"] == "verified_reusable"
     aud = str(audience or "").strip()
     pending_audience = aud not in ("owner", "all")
     pending_verification = not verified
