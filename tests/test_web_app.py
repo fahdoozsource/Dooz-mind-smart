@@ -86,7 +86,29 @@ class TestWebAppServer(unittest.TestCase):
                 body={"audio_b64": "invalid"},
             )
         self.assertEqual(status, 403)
-        self.assertIn("جلسة ZiMiL", body)
+        self.assertIn("جلسة", body)
+        self.assertIn("ضيف", body)
+
+    def test_legacy_drive_backup_and_restore_routes_are_locked(self) -> None:
+        routes = (
+            ("/api/backups/drive/upload", "POST"),
+            ("/api/backups/drive/restore", "POST"),
+            ("/api/backups/drive/replace-latest", "POST"),
+            ("/api/backups/drive/replace-version", "POST"),
+            ("/api/backups/drive/open-version", "POST"),
+            ("/api/backups/drive-restore-test", "GET"),
+            ("/api/backups/drive-project-now", "POST"),
+        )
+        with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": ""}):
+            for path, method in routes:
+                with self.subTest(path=path):
+                    status, body, _ = self._req(
+                        path,
+                        method=method,
+                        body={"file_id": "legacy-test-id"} if method == "POST" else None,
+                    )
+                    self.assertEqual(status, 423, body)
+                    self.assertTrue(json.loads(body).get("disabled"))
 
     def test_static_and_health_endpoints(self) -> None:
         status, html, hdrs = self._req("/")
