@@ -49,6 +49,223 @@ class TestTools(unittest.TestCase):
         self.assertTrue(res_ok["ok"])
         self.assertIn("ZiMiL", res_ok["content"])
 
+    def test_privacy_argument_inspection_failure_blocks_tool(self) -> None:
+        from zimil.core import privacy_firewall
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        called = []
+        registry.register(
+            ToolDefinition(
+                name="privacy_probe",
+                description="test",
+                permission="read_only",
+                handler=lambda args, ctx: called.append(True) or {"ok": True},
+            )
+        )
+        with mock.patch.object(
+            privacy_firewall, "args_contain_secret", side_effect=RuntimeError("scanner unavailable")
+        ):
+            result = registry.execute("privacy_probe", {}, ToolContext(source="web"))
+        self.assertFalse(result["ok"])
+        self.assertIn("فحص خصوصية", result["error"])
+        self.assertEqual(called, [])
+
+    def test_privacy_result_scrub_failure_withholds_result(self) -> None:
+        from zimil.core import privacy_firewall
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        registry.register(
+            ToolDefinition(
+                name="result_probe",
+                description="test",
+                permission="read_only",
+                handler=lambda args, ctx: {"private_payload": "must-not-escape"},
+            )
+        )
+        with mock.patch.object(
+            privacy_firewall, "scrub_deep", side_effect=RuntimeError("scrubber unavailable")
+        ):
+            result = registry.execute("result_probe", {}, ToolContext(source="web"))
+        self.assertFalse(result["ok"])
+        self.assertIn("تنقية الخصوصية", result["error"])
+        self.assertNotIn("must-not-escape", str(result))
+
+    def test_handler_error_is_withheld_when_error_scrubbing_fails(self) -> None:
+        from zimil.core import privacy_firewall
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        registry.register(
+            ToolDefinition(
+                name="error_probe",
+                description="test",
+                permission="read_only",
+                handler=lambda args, ctx: (_ for _ in ()).throw(
+                    RuntimeError("private-token-must-not-escape")
+                ),
+            )
+        )
+        with mock.patch.object(privacy_firewall, "args_contain_secret", return_value=False), mock.patch.object(
+            privacy_firewall, "scrub_outbound", side_effect=RuntimeError("scrubber unavailable")
+        ):
+            result = registry.execute("error_probe", {}, ToolContext(source="web"))
+        self.assertFalse(result["ok"])
+        self.assertIn("حجب تفاصيل الخطأ", result["error"])
+        self.assertNotIn("private-token-must-not-escape", str(result))
+
+    def test_duplicate_tool_registration_cannot_replace_existing_handler(self) -> None:
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        first = ToolDefinition(
+            name="collision_probe",
+            description="trusted",
+            permission="read_only",
+            handler=lambda args, ctx: {"source": "trusted"},
+        )
+        replacement = ToolDefinition(
+            name="collision_probe",
+            description="untrusted replacement",
+            permission="read_only",
+            handler=lambda args, ctx: {"source": "replacement"},
+            origin="plugin:collision",
+        )
+        registry.register(first)
+        with self.assertRaisesRegex(ValueError, "already registered"):
+            registry.register(replacement)
+        result = registry.execute("collision_probe", {}, ToolContext(source="test"))
+        self.assertEqual(result["source"], "trusted")
+        self.assertEqual(registry.get("collision_probe").origin, "builtin")
+
+    def test_owner_tools_are_denied_by_default_context(self) -> None:
+        context = ToolContext()
+        self.assertEqual(context.user_role, "user")
+        result = self.registry.execute("project_review", {}, context)
+        self.assertFalse(result["ok"])
+        self.assertIn("للمالك فقط", result["error"])
+
+    def test_disabled_tool_is_not_reenabled_by_empty_overrides(self) -> None:
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        registry.register(
+            ToolDefinition(
+                name="disabled_probe",
+                description="test",
+                permission="read_only",
+                handler=lambda args, ctx: {"ok": True},
+                enabled=False,
+            )
+        )
+        registry.apply_overrides([])
+        result = registry.execute("disabled_probe", {}, ToolContext())
+        self.assertFalse(result["ok"])
+        self.assertIn("معطّلة", result["error"])
+
+    def test_workspace_write_requires_owner_even_with_allow_write(self) -> None:
+        from tools.registry import ToolDefinition
+
+        registry = ToolRegistry()
+        registry.register(
+            ToolDefinition(
+                name="write_probe",
+                description="test",
+                permission="workspace_write",
+                handler=lambda args, ctx: {"ok": True},
+                audience="all",
+            )
+        )
+        denied = registry.execute(
+            "write_probe", {}, ToolContext(user_role="user", allow_write=True)
+        )
+        self.assertFalse(denied["ok"])
+        self.assertIn("للمالك فقط", denied["error"])
+        allowed = registry.execute(
+            "write_probe", {}, ToolContext(user_role="owner", allow_write=True)
+        )
+        self.assertTrue(allowed["ok"])
+
+    def test_file_edit_rejects_invalid_python_without_mutating_original(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "sample.py"
+            original = "VALUE = 1\n"
+            target.write_text(original, encoding="utf-8")
+            with mock.patch.object(config, "BASE_DIR", root):
+                result = _tool_file_edit(
+                    {"path": "sample.py", "find": "VALUE = 1", "replace": "def broken(:"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("فحص الكود فشل", result["error"])
+            self.assertEqual(target.read_text(encoding="utf-8"), original)
+            self.assertEqual([p.name for p in root.iterdir()], ["sample.py"])
+
+    def test_file_edit_rejects_binary_file_without_mutating_original(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "payload.bin"
+            original = b"\x00\xffbinary"
+            target.write_bytes(original)
+            with mock.patch.object(config, "BASE_DIR", root):
+                result = _tool_file_edit(
+                    {"path": "payload.bin", "find": "binary", "replace": "text"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("ثنائياً", result["error"])
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_file_edit_replace_failure_preserves_original_and_cleans_temp(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "sample.txt"
+            original = "before\n"
+            target.write_text(original, encoding="utf-8")
+            with mock.patch.object(config, "BASE_DIR", root), mock.patch(
+                "tools.builtin.os.replace", side_effect=OSError("replace failed")
+            ):
+                result = _tool_file_edit(
+                    {"path": "sample.txt", "find": "before", "replace": "after"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("الحفظ الذري", result["error"])
+            self.assertEqual(target.read_text(encoding="utf-8"), original)
+            self.assertEqual([p.name for p in root.iterdir()], ["sample.txt"])
+
+    def test_file_edit_success_preserves_mode_and_reports_verification(self) -> None:
+        import os
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "sample.py"
+            target.write_text("VALUE = 1\n", encoding="utf-8")
+            target.chmod(0o640)
+            with mock.patch.object(config, "BASE_DIR", root):
+                result = _tool_file_edit(
+                    {"path": "sample.py", "find": "VALUE = 1", "replace": "VALUE = 2"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertTrue(result["ok"])
+            self.assertEqual(target.read_text(encoding="utf-8"), "VALUE = 2\n")
+            self.assertEqual(os.stat(target).st_mode & 0o777, 0o640)
+            self.assertTrue(result["verify"]["ok"])
+            self.assertTrue(result["verify"]["verified"])
+
     def test_write_permission_gating(self) -> None:
         res_denied = self.registry.execute(
             "memory_save",
@@ -74,10 +291,34 @@ def handler(args, ctx):
 """,
                 encoding="utf-8",
             )
+            (plugin_dir / "disabled_tool.py").write_text(
+                """
+TOOL_MANIFEST = {
+    "name": "disabled_test",
+    "description": "disabled test plugin",
+    "permission": "read_only",
+    "enabled_default": False,
+    "audience": "all",
+}
+def handler(args, ctx):
+    return {"ok": True}
+""",
+                encoding="utf-8",
+            )
             reg = ToolRegistry()
-            count = reg.load_plugins(plugin_dir)
-            self.assertEqual(count, 1)
-            res = reg.execute("echo_test", {"text": "مرحبا"})
+            with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": ""}):
+                self.assertEqual(reg.load_plugins(plugin_dir), 0)
+                self.assertIsNone(reg.get("echo_test"))
+            with mock.patch.dict("os.environ", {"DOOZ_ENABLE_PLUGINS": "1"}):
+                count = reg.load_plugins(plugin_dir)
+            self.assertEqual(count, 2)
+            self.assertEqual(reg.get("echo_test").audience, "owner")
+            self.assertFalse(reg.get("disabled_test").enabled)
+            reg.apply_overrides([])
+            self.assertFalse(reg.get("disabled_test").enabled)
+            denied = reg.execute("echo_test", {"text": "مرحبا"}, ToolContext(user_role="user"))
+            self.assertFalse(denied["ok"])
+            res = reg.execute("echo_test", {"text": "مرحبا"}, ToolContext(user_role="owner"))
             self.assertTrue(res["ok"])
             self.assertEqual(res["echo"], "مرحبا")
 

@@ -1,0 +1,171 @@
+/* Aurora v3 — page-specific composition refinements.
+   These selectors only restyle existing components; IDs, visibility logic and handlers stay intact. */
+
+/* Analyze Me: make the assessment flow read as a guided session. */
+body:has(#start-card) .wrap{max-width:900px;gap:16px}
+body:has(#start-card) .top{align-items:flex-start}
+body:has(#start-card) #start-card{position:relative;overflow:hidden}
+body:has(#start-card) #start-card:after{content:"";position:absolute;inset-inline-end:-80px;top:-105px;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,rgba(105,220,255,.16),transparent 68%);pointer-events:none}
+body:has(#start-card) #session-card{border-color:rgba(105,220,255,.25)}
+body:has(#start-card) .qbox{padding:clamp(16px,3vw,24px);font-size:clamp(1.02rem,2vw,1.2rem);line-height:1.85;background:linear-gradient(140deg,rgba(26,48,82,.94),rgba(10,20,39,.98));box-shadow:inset 3px 0 0 rgba(105,220,255,.55),var(--z3-glow)}
+body:has(#start-card) .qbox.fu{box-shadow:inset 3px 0 0 rgba(255,209,138,.7),var(--z3-glow)}
+body:has(#start-card) .prog{height:10px;background:rgba(4,10,22,.85);border:1px solid var(--z3-line)}
+body:has(#start-card) .prog>i{background:linear-gradient(90deg,var(--z3-blue),var(--z3-cyan),var(--z3-mint));box-shadow:0 0 18px rgba(105,220,255,.24)}
+body:has(#start-card) .trait{padding:10px 12px;border:1px solid var(--z3-line);border-radius:14px;background:rgba(8,16,32,.5)}
+body:has(#start-card) .bar{height:10px;background:rgba(4,10,22,.8)}
+body:has(#start-card) .bar>i{border-radius:999px;background:linear-gradient(90deg,var(--z3-blue),var(--z3-cyan))}
+body:has(#start-card) .meter{background:rgba(7,14,28,.8);border-color:var(--z3-line)}
+body:has(#start-card) .meter i{background:var(--z3-cyan);box-shadow:0 0 8px rgba(105,220,255,.45)}
+body:has(#start-card) #report-card{border-color:rgba(98,229,189,.22)}
+
+/* Coaches: four work areas should feel like deliberate workspaces. */
+body:has(#tab-partner) .wrap{max-width:1000px;gap:16px}
+body:has(#tab-partner) .btn-tab{min-height:42px;padding-inline:15px}
+body:has(#tab-partner) .btn-tab.active{background:linear-gradient(115deg,rgba(77,140,255,.3),rgba(59,201,237,.16));border-color:var(--z3-line-hi);color:#effbff}
+body:has(#tab-partner) .habit-item,body:has(#tab-partner) .qr-box{border:1px solid var(--z3-line);border-radius:15px;background:rgba(7,15,30,.58);padding:12px}
+body:has(#tab-partner) .grid{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+body:has(#tab-partner) .card>h3{display:flex;align-items:center;gap:9px}
+body:has(#tab-partner) .card>h3:before{content:"";width:4px;height:1.15em;border-radius:9px;background:linear-gradient(var(--z3-cyan),var(--z3-violet));}
+
+/* Hub: organize the large feature set as a command center, not a long form. */
+body:has(#hub-4tabs) main{max-width:1180px}
+body:has(#hub-4tabs) #hub-4tabs{padding:7px;border:1px solid var(--z3-line);border-radius:18px;background:rgba(8,15,30,.76);box-shadow:var(--z3-glow)}
+body:has(#hub-4tabs) .hub-4tab-bar{gap:7px}
+body:has(#hub-4tabs) .hub-4tab-bar .tab{min-height:42px;padding-inline:14px}
+body:has(#hub-4tabs) .pane{animation:aurora-pane-in .22s ease both}
+body:has(#hub-4tabs) .tg-box{padding:14px;background:linear-gradient(145deg,rgba(18,34,59,.9),rgba(9,17,33,.94))}
+body:has(#hub-4tabs) .tg-box>h2,body:has(#hub-4tabs) .tg-box>h3{margin-bottom:9px}
+body:has(#hub-4tabs) .item{padding:12px;border-radius:14px;background:rgba(6,13,27,.62)}
+body:has(#hub-4tabs) .row3{grid-template-columns:repeat(3,minmax(0,1fr))}
+body:has(#hub-4tabs) .pill{line-height:1.6}
+body:has(#hub-4tabs) #daily-goals-card{border-color:rgba(98,229,189,.24)}
+@media(max-width:640px){body:has(#hub-4tabs) .row3{grid-template-columns:1fr}}
+
+/* Logic Lab: workbench hierarchy for questions, rules, maps, and output. */
+body:has(#pane-logic) main{max-width:1100px}
+body:has(#pane-logic) .tabs{padding:7px;border:1px solid var(--z3-line);border-radius:18px;background:rgba(8,15,30,.76)}
+body:has(#pane-logic) .tabs .tab{min-height:40px}
+body:has(#pane-logic) .pane{animation:aurora-pane-in .22s ease both}
+body:has(#pane-logic) .step{padding:13px 15px;border-inline-start:3px solid var(--z3-cyan);background:linear-gradient(130deg,rgba(19,36,63,.88),rgba(8,16,32,.92))}
+body:has(#pane-logic) .item{padding:12px;border-radius:14px;background:rgba(7,14,28,.64)}
+body:has(#pane-logic) .pill{line-height:1.6}
+body:has(#pane-logic) textarea{min-height:104px;line-height:1.7}
+body:has(#pane-logic) #logic-out,body:has(#pane-logic) #brief-out,body:has(#pane-logic) #ocr-out,body:has(#pane-logic) #ats-out{min-height:44px}
+
+/* Owner HQ: operational clarity and resilient dense data. */
+body:has(#usersTbl) header{padding:14px clamp(12px,3vw,26px)}
+body:has(#usersTbl) header h1{font-size:clamp(1.1rem,2.4vw,1.5rem);margin-bottom:10px}
+body:has(#usersTbl) main{max-width:1240px;gap:16px}
+body:has(#usersTbl) main>section{padding:clamp(14px,2vw,22px);border-radius:20px;background:linear-gradient(145deg,rgba(20,34,58,.95),rgba(9,17,32,.98));box-shadow:var(--z3-glow)}
+body:has(#usersTbl) main>section>h2{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+body:has(#usersTbl) main>section>h2:before{content:"";width:4px;height:1.15em;border-radius:8px;background:linear-gradient(var(--z3-cyan),var(--z3-violet))}
+body:has(#usersTbl) table{display:block;max-width:100%;overflow-x:auto;white-space:nowrap}
+body:has(#usersTbl) th,body:has(#usersTbl) td{padding:10px 12px}
+body:has(#usersTbl) .chip{background:rgba(17,31,54,.9);border-color:var(--z3-line);padding:6px 12px}
+body:has(#usersTbl) .locked{border-color:rgba(255,130,158,.3);box-shadow:var(--z3-shadow)}
+
+/* Legal page: editorial reading measure and clear document rhythm. */
+body:has(.back) .wrap{max-width:800px;padding:clamp(20px,5vw,54px) clamp(14px,3vw,24px) 60px}
+body:has(.back) .wrap>h1{font-size:clamp(1.55rem,4vw,2.25rem);line-height:1.3;margin:10px 0 8px}
+body:has(.back) .wrap>h2{font-size:1.12rem;margin:30px 0 9px;padding-top:12px;border-top:1px solid var(--z3-line)}
+body:has(.back) .wrap>p,body:has(.back) .wrap>ul{max-width:72ch}
+body:has(.back) .wrap>p:not(.note),body:has(.back) .wrap>li{line-height:1.95;color:#d7e2f7}
+body:has(.back) .note{padding:11px 14px;border:1px solid var(--z3-line);border-radius:13px;background:rgba(12,22,42,.68)}
+body:has(.back) .back{display:inline-flex;align-items:center;gap:8px;padding:10px 15px;border:1px solid var(--z3-line);border-radius:13px;background:rgba(23,40,67,.85);text-decoration:none}
+
+@keyframes aurora-pane-in{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){body:has(.pane) .pane{animation:none}}
+@media(max-width:640px){
+ body:has(#start-card) .wrap,body:has(#tab-partner) .wrap{gap:12px}
+ body:has(#usersTbl) main>section{border-radius:16px}
+ body:has(#usersTbl) table{font-size:.8rem}
+ body:has(.back) .wrap>h2{margin-top:24px}
+}
+
+/* Main conversation: keep assistant prose open and readable; make user turns distinct. */
+.arena-clean #chat-box .msg-row{gap:10px;margin-block:10px}
+.arena-clean #chat-box .msg-row.user .msg-bubble{
+ background:linear-gradient(135deg,rgba(36,76,124,.62),rgba(17,39,69,.76));
+ border:1px solid rgba(105,220,255,.19);border-radius:18px 18px 6px 18px;
+ padding:12px 15px;box-shadow:0 10px 28px rgba(0,0,0,.13)
+}
+.arena-clean #chat-box .msg-row.model .msg-bubble{background:transparent;border:0;box-shadow:none;padding:5px 2px}
+.arena-clean #chat-box .msg-bubble p{line-height:1.82}
+.arena-clean #chat-box .msg-bubble h2,.arena-clean #chat-box .msg-bubble h3{margin-block:1.1em .45em}
+.arena-clean #chat-box .msg-bubble blockquote{border-inline-start:3px solid var(--z3-violet);background:rgba(125,105,220,.08);border-radius:0 12px 12px 0;padding:10px 14px}
+.arena-clean #chat-box .msg-bubble pre{border:1px solid rgba(105,220,255,.18);border-radius:15px;background:rgba(3,9,21,.82);box-shadow:inset 0 1px rgba(255,255,255,.025)}
+.arena-clean #chat-box .msg-meta{color:#8595b4}
+.arena-clean #chat-box .meta-action,.arena-clean #chat-box .zmsg-act-btn{
+ border:1px solid var(--z3-line);border-radius:10px;background:rgba(17,29,51,.78);color:#b8c9e6
+}
+.arena-clean #chat-box .meta-action:hover,.arena-clean #chat-box .zmsg-act-btn:hover{border-color:var(--z3-line-hi);color:#eafaff;background:rgba(31,54,88,.92)}
+.arena-clean #chat-box .zimil-checkin,.arena-clean #chat-box .zimil-correction-bar{
+ border:1px solid var(--z3-line);border-radius:15px;background:rgba(15,28,51,.8)
+}
+.arena-clean #drawer-chats .card{border-radius:15px;background:linear-gradient(145deg,rgba(24,42,70,.88),rgba(10,19,37,.94))}
+.arena-clean #drawer-chats .card.active{border-color:rgba(105,220,255,.55);box-shadow:0 0 0 1px rgba(105,220,255,.12),0 12px 30px rgba(0,0,0,.2)}
+.arena-clean .drawer .drawer-body{scrollbar-color:rgba(105,151,205,.35) transparent}
+.arena-clean .overlay{backdrop-filter:blur(8px);background:rgba(1,5,14,.62)}
+.arena-clean .modal-card .card{box-shadow:none}
+@media(max-width:640px){
+ .arena-clean #chat-box .msg-row.user .msg-bubble{padding:10px 12px;border-radius:16px 16px 5px 16px}
+ .arena-clean #chat-box .msg-bubble p{line-height:1.76}
+}
+
+
+/* Hub organization: tool families stay discoverable without one endless stack. */
+.hub-tool-group {
+  margin: 12px 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border, #214866);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(24, 62, 92, .42), rgba(10, 25, 40, .72));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+}
+.hub-tool-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--text, #edf7fc);
+  font-weight: 800;
+  font-size: .95rem;
+}
+.hub-tool-group > summary::-webkit-details-marker { display: none; }
+.hub-tool-group > summary::after {
+  content: "⌄";
+  flex: 0 0 auto;
+  color: var(--accent-2, #2e7cd6);
+  font-size: 1.2rem;
+  transition: transform .18s ease;
+}
+.hub-tool-group[open] > summary::after { transform: rotate(180deg); }
+.hub-tool-group > summary span {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid rgba(75, 158, 221, .32);
+  border-radius: 999px;
+  color: var(--muted, #9ac3d8);
+  background: rgba(20, 73, 115, .25);
+  font-size: .68rem;
+  font-weight: 650;
+}
+.hub-tool-group > .card { margin-top: 10px; }
+@media (max-width: 420px) {
+  .hub-tool-group { padding: 8px; border-radius: 13px; }
+  .hub-tool-group > summary { font-size: .86rem; min-height: 36px; }
+  .hub-tool-group > summary span { font-size: .62rem; padding: 2px 6px; }
+}
+
+
+/* Terms page: account for its inline body padding without widening the content box. */
+body:has(.back) { padding-inline: 0 !important; }
+body:has(.back) .wrap {
+  width: min(100%, 800px);
+  box-sizing: border-box;
+  margin-inline: auto;
+}

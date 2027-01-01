@@ -1,9 +1,9 @@
 """ZiMiL STRICT Wake-Word Filter (`wake_intent.py`).
 
 EXACT OWNER DIRECTIVE (Record 53 — ONE secret call only):
-- Accept **ONLY** **«بقولك يا زميل»**
-  (minor spacing tolerated: «بقول لك يا زميل» — the same two words).
-- The call «بقولك يا زميل» must START the utterance (alone or
+- Accept **ONLY** **«بقولك يازميل»**
+  (ASR may separate «يا» and «زميل», but «بقولك» must stay joined).
+- The call «بقولك يازميل» must START the utterance (alone or
   after «بقولك»); anything without them — «يا زميلي», casual friend-talk —
   is IGNORED (`should_reply=False`). Silence. The phrase alone = ack («تحت أمرك»); phrase + request =
   execute the tail. This filter is the single source of truth for the
@@ -31,14 +31,14 @@ WAKE_REPLIES_EN: tuple[str, ...] = (
 )
 
 STRICT_WAKE_PHRASES: tuple[str, ...] = (
-    "بقولك يا زميل",
+    "بقولك يازميل",
 )
 
 _TASHKEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 _PUNCT_RE = re.compile(r"[^\w\s\u0600-\u06FF]+")
 
 _STRICT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("بقولك يا زميل", re.compile(r"^بقول\s*ل?ك\s+يا\s*زميل(?=\s|$)")),
+    ("بقولك يازميل", re.compile(r"^بقولك\s*يا\s*زميل(?=\s|$)")),
 )
 
 
@@ -74,7 +74,7 @@ def _pick_next_reply(db_path: Path | None) -> str:
 
 def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_ok: bool | None = None) -> dict[str, Any]:
     """Return `should_reply=True` ONLY when the utterance STARTS with
-    «بقولك يا زميل» (or its spacing variant «بقول لك يا زميل»)."""
+    «بقولك يازميل» (ASR may separate «يا» and «زميل», but not «بقولك»)."""
     norm = normalize_wake_text(text)
     if not norm:
         return {
@@ -118,7 +118,7 @@ def evaluate_wake_intent(text: str, *, db_path: Path | None = None, owner_voice_
         "matched_phrase": "",
         "ack_reply": "",
         "command_tail": "",
-        "reasons": ["مرفوض — العبارات السرية المسموحة فقط: «بقولك يا زميل» أو «يا زميل»"],
+        "reasons": ["مرفوض — العبارات السرية المسموحة فقط: «بقولك يازميل» فقط"],
         "allowed_phrases": list(STRICT_WAKE_PHRASES),
     }
 
@@ -131,6 +131,6 @@ def check_wake_intent(
     owner_voice_match: bool | None = None,
     **_ignored: Any,
 ) -> dict[str, Any]:
-    """Back-compatible wrapper enforcing the strict 2-phrase wake rule."""
+    """Back-compatible wrapper enforcing the single exact wake phrase rule."""
     v_ok = is_owner_voice if is_owner_voice is not None else owner_voice_match
     return evaluate_wake_intent(text, db_path=db_path, owner_voice_ok=v_ok)

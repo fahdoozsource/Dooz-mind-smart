@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 FETCH_PATH_RE = re.compile(r"""\b(?:apiFetch|fetch)\s*\(\s*['"`](\/[^'"`$]*)""")
 STARTSWITH_RE = re.compile(r"""startsWith\(\s*['"]([^'"]*)['"]\s*\)""")
@@ -89,6 +90,122 @@ def audit_ui(root: Path) -> list[str]:
     ui = root / "ui"
     if not ui.is_dir():
         return [f"ui directory not found under {root}"]
+
+    index_html = _read(ui / "index.html")
+    if not index_html:
+        issues.append("ui/index.html is missing or unreadable")
+
+    html_files = sorted(ui.glob("*.html"))
+    for html_file in html_files:
+        html_text = _read(html_file)
+        # Ignore inline script/style source: strings and template literals may
+        # contain HTML-looking text that is not part of the parsed document.
+        html_markup = re.sub(
+            r"<script\b[^>]*>[\s\S]*?</script\s*>|<style\b[^>]*>[\s\S]*?</style\s*>",
+            "",
+            html_text,
+            flags=re.I,
+        )
+        html_ids = re.findall(r"""\bid=["']([^"']+)["']""", html_markup)
+        seen_ids: set[str] = set()
+        duplicate_ids: set[str] = set()
+        for html_id in html_ids:
+            if html_id in seen_ids:
+                duplicate_ids.add(html_id)
+            seen_ids.add(html_id)
+        if duplicate_ids:
+            issues.append(
+                f"{html_file.name}: duplicate HTML ids: " + ", ".join(sorted(duplicate_ids))
+            )
+        for number, attrs in enumerate(re.findall(r"<button\b([^>]*)>", html_markup, re.I), 1):
+            if not re.search(r"""\btype\s*=""", attrs, re.I):
+                issues.append(
+                    f"{html_file.name}: button #{number} has no explicit type; "
+                    "it may submit a surrounding form accidentally"
+                )
+
+    for js_file in sorted(ui.glob("*.js")):
+        js_text = _read(js_file)
+        for number, attrs in enumerate(re.findall(r"<button\b([^>]*)>", js_text, re.I), 1):
+            if not re.search(r"""\btype\s*=""", attrs, re.I):
+                issues.append(
+                    f"{js_file.name}: generated button #{number} has no explicit type; "
+                    "dynamic UI controls must declare type=button or type=submit"
+                )
+
+    # Verify local HTML links and assets against the actual server routes.
+    # This catches dead UI links even when the referenced file exists in ui/.
+    web_entry = root / "web_app.py"
+    if web_entry.is_file():
+        route_sources = [web_entry, *sorted((root / "zimil" / "web").glob("*.py"))]
+        served_routes: set[str] = {"/"}
+        for source_path in route_sources:
+            source = _read(source_path)
+            served_routes.update(
+                re.findall(r"""\bpath\s*==\s*["'](/[^"']*)["']""", source)
+            )
+            for route_block in re.findall(r"""\bpath\s+in\s*\(([^)]*)\)""", source, re.S):
+                served_routes.update(re.findall(r"""["'](/[^"']+)["']""", route_block))
+        for html_file in html_files:
+            html_text = _read(html_file)
+            html_markup = re.sub(
+                r"<script\b[^>]*>[\s\S]*?</script\s*>|<style\b[^>]*>[\s\S]*?</style\s*>",
+                "",
+                html_text,
+                flags=re.I,
+            )
+            for attr, raw_ref in re.findall(
+                r"""\b(href|src|poster|action)\s*=\s*["']([^"']+)["']""",
+                html_markup,
+                re.I,
+            ):
+                ref = raw_ref.strip()
+                if not ref or ref.startswith(("#", "//")) or re.match(
+                    r"^(?:https?:|data:|blob:|javascript:|mailto:|tel:)", ref, re.I
+                ):
+                    continue
+                local_path = urlsplit(ref).path
+                if not local_path:
+                    continue
+                if local_path.startswith("/"):
+                    if local_path not in served_routes:
+                        issues.append(
+                            f"{html_file.name}: unserved local {attr.lower()} reference {local_path!r}"
+                        )
+                else:
+                    candidate = (html_file.parent / local_path).resolve()
+                    try:
+                        candidate.relative_to(ui.resolve())
+                    except ValueError:
+                        issues.append(
+                            f"{html_file.name}: local {attr.lower()} reference escapes ui/: {ref!r}"
+                        )
+                    else:
+                        if not candidate.is_file():
+                            issues.append(
+                                f"{html_file.name}: missing local {attr.lower()} asset {ref!r}"
+                            )
+
+    # Legacy plaintext Drive upload controls must remain visibly disabled.
+    for page_name, control_id in (("index.html", "bak-drive-btn"), ("hq.html", "driveTestBtn")):
+        page_text = _read(ui / page_name)
+        match = re.search(
+            rf"""<button\\b(?=[^>]*\\bid=["']{re.escape(control_id)}["'])([^>]*)>""",
+            page_text,
+            re.I,
+        )
+        if match and not re.search(r"\\bdisabled\\b", match.group(1), re.I):
+            issues.append(f"{page_name}: legacy plaintext backup control {control_id!r} must be disabled")
+    for page_path in sorted(ui.iterdir()):
+        if page_path.is_file() and page_path.suffix.lower() in {".html", ".js"}:
+            page_text = _read(page_path)
+            for retired_route in (
+                "/api/backups/drive/upload",
+                "/api/backups/drive-project-now",
+                "/api/backups/drive-restore-test",
+            ):
+                if retired_route in page_text:
+                    issues.append(f"{page_path.name}: retired plaintext backup route is still referenced: {retired_route}")
 
     app_js = _read(ui / "app.js")
     if not app_js:
@@ -220,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f" - {issue}")
         return 1
     print(
-        "[OK] design audit passed: fetch coverage, health retry, composer wrap, "
+        "[OK] design audit passed: page links/assets, fetch coverage, health retry, composer wrap, "
         "avatar stack, icon safe-zone, tokens, contrast, screenshot harness"
     )
     return 0

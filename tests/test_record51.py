@@ -3,7 +3,7 @@ agents (primaries AND assistants) walk desk→sandbox→desk with the
 reason above their heads, watched/interacted live; long-press
 drag-to-move furniture with persisted layout; per-part Sculta export
 (--scene) so the viewer can really address persons; the secret-word
-wake unified on the server («بقولك يا زميل» only — Record 53); the APK
+wake unified on the server («بقولك يازميل» only — Record 53); the APK
 wake service autostarts with NO toggle (boot/unlock/app-open/bubble);
 daily learning + self-exams from verified memory with a fast cache."""
 import tempfile
@@ -270,8 +270,8 @@ class TestWakeAndApk51(unittest.TestCase):
     def test_server_secret_phrases_only(self):
         from zimil.voice.wake_intent import check_wake_intent
 
-        for ok_text in ("بقولك يا زميل", "بقول لك يا زميل",
-                        "بقولك يا زميل اجمع القبطان", "بقولك يا زميل افتح الباب"):
+        for ok_text in ("بقولك يازميل", "بقولك يا زميل",
+                        "بقولك يازميل اجمع القبطان", "بقولك يازميل افتح الباب"):
             self.assertTrue(check_wake_intent(ok_text)["should_reply"], ok_text)
         for no_text in ("يا زميلي", "إنت فين يا زميلي", "النهاردة الجو حلو",
                         "بقولك يا صاحبي", "زميل", "يا زميل",
@@ -288,9 +288,9 @@ class TestWakeAndApk51(unittest.TestCase):
     def test_far_ear_secret_phrases_only(self):
         from zimil.ops.afar_wake import WakeFlow, match_wake
 
-        for ok_text in ("بقولك يا زميل", "بقول لك يا زميل",
-                        "بقولك يا زميل اجمع القبطان",
-                        "بقولك يا زميل افتح الباب"):
+        for ok_text in ("بقولك يازميل", "بقولك يا زميل",
+                        "بقولك يازميل اجمع القبطان",
+                        "بقولك يازميل افتح الباب"):
             self.assertTrue(match_wake(ok_text), ok_text)
         _old52 = "رد " + "يا زميل"
         for no_text in ("يا زميلي", "إنت فين يا زميلي", "النهاردة الجو حلو",

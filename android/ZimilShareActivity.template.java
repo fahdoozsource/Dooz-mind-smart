@@ -9,7 +9,7 @@
 //   mode=attach  -> system file picker; the chosen file (<=20MB) is
 //                   base64-uploaded to the local server's
 //                   /api/attach/upload and saved under data/attachments.
-// No data leaves the phone: everything posts to 127.0.0.1.
+// The default build posts to loopback. Remote-server builds use the validated HTTPS base URL.
 package ai.zimil.app;
 
 import android.app.Activity;
@@ -21,6 +21,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.util.Base64;
+import android.webkit.CookieManager;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -255,6 +256,21 @@ public class ZimilShareActivity extends Activity {
             conn.setReadTimeout(20000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
+            try {
+                String ua = getSharedPreferences("zimil_native", MODE_PRIVATE)
+                        .getString("web_user_agent", "");
+                if (ua != null && !ua.isEmpty()) {
+                    conn.setRequestProperty("User-Agent", ua);
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                String cookies = CookieManager.getInstance().getCookie(BASE);
+                if (cookies != null && !cookies.isEmpty()) {
+                    conn.setRequestProperty("Cookie", cookies);
+                }
+            } catch (Exception ignored) {
+            }
             OutputStream os = conn.getOutputStream();
             os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             os.close();

@@ -177,16 +177,34 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
 
     score = max(0, 100 - 20 * len(syntax_errors) - 10 * len(duplicates)
                 - 15 * len(traces) - 15 * len(secrets) - 5 * len(debt))
+    details["scope"] = {
+        "python_syntax": "all Python files under zimil/, tools/, scripts/, tests/, plus web_app.py",
+        "duplicate_definitions": "top-level Python functions, async functions, and classes",
+        "todo_markers": "Python production files",
+        "secret_patterns": "Python files plus ui/zimil-v2.js (pattern-based heuristic)",
+        "legacy_phrase_traces": "tracked-style text scan for .py/.js/.md/.java/.html/.sh",
+        "possibly_dead_modules": "filename-reference heuristic only; dynamic imports and runtime registration require manual review",
+        "not_covered": [
+            "semantic line-by-line correctness",
+            "complete JavaScript/HTML/CSS/Android/YAML parsing",
+            "runtime integration with external providers and device permissions",
+            "proof that a symbol or module is dead",
+        ],
+    }
+    blocking_findings = bool(syntax_errors or duplicates or secrets or traces)
     report = {
         "ok": True,
+        "clean": not bool(findings),
+        "blocking_findings": blocking_findings,
         "ts": int(time.time()),
         "score": score,
         "app_version": version,
-        "findings_ar": findings or ["المشروع نضيف بنيويًا: صياغة تمام، مفيش تكرارات ولا آثار محذوفة ولا أسرار — صفر مشاكل بنيوية."],
+        "findings_ar": findings or ["الفحص البنيوي الآلي لم يجد مؤشرات ضمن نطاق الفحوصات المعلنة؛ ده لا يثبت خلو المشروع من كل العيوب."],
         "details": details,
         "report_ar": (
-            f"مراجعة المشروع كله (ملف ملف وسطر بسطر): النتيجة {score}/100 على «{version}». "
-            + ("صفر مشاكل بنيوية." if not findings else "النتائج: " + " ← ".join(findings))
+            f"الفحص البنيوي الآلي للمشروع: النتيجة {score}/100 على «{version}». "
+            "ده فحص آلي محدد النطاق، وليس مراجعة بشرية سطرًا بسطر أو ضمانًا لسلامة كل المسارات. "
+            + ("لم تظهر مؤشرات ضمن نطاق الفحص." if not findings else "النتائج: " + " ← ".join(findings))
         ),
     }
     try:

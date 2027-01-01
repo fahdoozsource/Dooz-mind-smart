@@ -92,6 +92,9 @@ class TestRecord63HonestyAndSetup(unittest.TestCase):
         js = _read("ui/app.js")
         self.assertIn("zimilSetupCardCheck", js)
         self.assertIn("/api/keys/status", js)
+        self.assertIn("zimil-setup-card-visible", js)
+        self.assertIn("body.zimil-setup-card-visible #zimil-stage", _read("ui/app.css"))
+        self.assertIn("body.zimil-setup-card-visible #nv-orb", _read("ui/app.css"))
 
 
 class TestRecord63LocalReminders(unittest.TestCase):

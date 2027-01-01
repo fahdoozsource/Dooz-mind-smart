@@ -49,6 +49,14 @@ class TestAuthAndBackup(unittest.TestCase):
         with self.assertRaises(ValueError):
             hash_password("123")
 
+    def test_password_verification_rejects_malformed_or_unbounded_hashes(self) -> None:
+        valid = hash_password("strong-pass-99")
+        _scheme, _rounds, salt, digest = valid.split("$", 3)
+        self.assertFalse(verify_password("strong-pass-99", f"pbkdf2_sha256$999999999${salt}${digest}"))
+        self.assertFalse(verify_password("strong-pass-99", f"pbkdf2_sha256$1${salt}${digest}"))
+        self.assertFalse(verify_password("strong-pass-99", "pbkdf2_sha256$200000$YQ==$Yg=="))
+        self.assertFalse(verify_password("strong-pass-99", "pbkdf2_sha256$200000$%%%$%%%"))
+
     def test_owner_and_user_lifecycle(self) -> None:
         self.assertFalse(self.auth.has_owner())
         owner = self.auth.setup_owner("owner", "owner-secret-1", "المالك")
@@ -77,11 +85,12 @@ class TestAuthAndBackup(unittest.TestCase):
             self.auth.update_owner(owner["id"], "wrong-pass", new_username="owner2")
         with self.assertRaises(ValueError):
             self.auth.update_owner(owner["id"], "owner-secret-1", new_username="member1")
-        updated = self.auth.update_owner(owner["id"], "owner-secret-1", new_username="owner_new", new_password="new-owner-password")
+        updated = self.auth.update_owner(owner["id"], "owner-secret-1", new_username="owner_new")
         self.assertEqual(updated["username"], "owner_new")
         self.assertIsNone(self.auth.get_session_user(old_tok))
         self.assertIsNone(self.auth.authenticate("owner", "owner-secret-1"))
-        self.assertIsNotNone(self.auth.authenticate("owner_new", "new-owner-password"))
+        self.assertIsNotNone(self.auth.authenticate("owner_new", "owner-secret-1"))
+        self.assertIsNone(self.auth.authenticate("owner_new", "new-owner-password"))
 
         self.assertTrue(self.auth.delete_user(user["id"]))
 
@@ -105,6 +114,14 @@ class TestAuthAndBackup(unittest.TestCase):
         self.assertEqual(self.memory.stats()["candidates"], 1)
         self.assertEqual(self.memory.stats()["verified"], 0)
 
+    def test_legacy_plaintext_drive_upload_is_disabled_by_default(self) -> None:
+        with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": ""}):
+            self.assertFalse(backup.drive_status()["legacy_plaintext_upload_enabled"])
+            with mock.patch("zimil.ops.backup._drive_get_access_token") as token:
+                with self.assertRaisesRegex(RuntimeError, "غير المشفرة"):
+                    backup.drive_upload_backup(self.memory)
+                token.assert_not_called()
+
     def test_google_drive_backup_mocked(self) -> None:
         self.memory.save_lesson("github", "درس سحابي", "سبب", "حل", status="verified")
         env = {
@@ -112,6 +129,7 @@ class TestAuthAndBackup(unittest.TestCase):
             "GOOGLE_DRIVE_CLIENT_SECRET": "csec",
             "GOOGLE_DRIVE_REFRESH_TOKEN": "rtok",
             "GOOGLE_DRIVE_FOLDER_ID": "folder123",
+            "DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": "1",
         }
         with mock.patch.dict("os.environ", env, clear=False):
             self.assertTrue(backup.drive_status()["configured"])
@@ -162,29 +180,107 @@ class TestAuthAndBackup(unittest.TestCase):
 class TestOwnerPhraseAndDevice(unittest.TestCase):
     """Owner recognition phrase + device binding + chat reset (owner-everywhere spec)."""
 
-    def test_passphrase_binding_and_reset_lifecycle(self) -> None:
+    def test_passphrase_binding_and_local_mode_reset_preserve_accounts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             store = AuthStore(Path(td) / "zimil.ops.auth.sqlite3")
-            self.assertFalse(store.set_owner_passphrase("abc"))
-            self.assertTrue(store.set_owner_passphrase("salam2026"))
+            owner = store.setup_owner("owner", "pw-12345")
+            with self.assertRaises(ValueError):
+                store.set_owner_passphrase_local("abc")
+            store.set_owner_passphrase_local("salam2026")
             self.assertTrue(store.has_owner_passphrase())
             self.assertTrue(store.verify_owner_passphrase("salam2026"))
             self.assertFalse(store.verify_owner_passphrase("wrong-phrase"))
-            store.setup_owner("owner", "pw-12345")
             store.bind_owner_device("fp-phone")
             self.assertEqual(store.owner_device_fp(), "fp-phone")
             store.create_user("guest1", "pw-12345")
-            res = store.reset_owner_account()
+            res = store.reset_owner_mode_local()
             self.assertTrue(res["ok"])
-            self.assertFalse(store.has_owner())
+            self.assertTrue(store.has_owner())
+            self.assertEqual(store.get_owner()["id"], owner["id"])
             self.assertEqual(store.owner_device_fp(), "")
             self.assertFalse(store.has_owner_passphrase())
+            self.assertIsNotNone(store.authenticate("owner", "pw-12345"))
             usernames = [u["username"] for u in store.list_users()]
             self.assertIn("guest1", usernames)
-            store.setup_owner("owner-new", "pw-67890")
+
+    def test_combined_owner_reset_is_atomic_across_auth_face_and_voice_stores(self) -> None:
+        import sqlite3
+
+        from tests.test_owner_biometrics import _feats, _frame
+        from zimil.voice.owner_biometrics import FaceProfileStore
+        from zimil.voice.voice_guard import VALID_MOODS, VoiceProfileStore
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "owner-atomic.sqlite3"
+            store = AuthStore(db)
+            owner = store.setup_owner("owner", "pw-12345")
+            owner_id = str(owner["id"])
+            store.set_owner_passphrase_local("owner-phrase-123")
+            store.bind_owner_device("phone-fingerprint")
+            token = store.create_session_for_user(owner_id)
+            faces = FaceProfileStore(db)
+            faces.enroll_face(owner_id, [_frame(24), _frame(26)])
+            voices = VoiceProfileStore(db)
+            for mood in VALID_MOODS:
+                voices.enroll(_feats(), mood=mood, owner_id=owner_id)
+
+            with sqlite3.connect(str(db)) as conn:
+                conn.execute(
+                    "CREATE TRIGGER reject_voice_clear BEFORE DELETE ON voice_profiles "
+                    "BEGIN SELECT RAISE(ABORT, 'forced test failure'); END"
+                )
+                conn.commit()
+
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.reset_owner_credentials_local("new-owner-pass-456")
+
+            # The failure must roll back every preceding delete/update.
+            self.assertTrue(store.has_owner_passphrase())
+            self.assertEqual(store.owner_device_fp(), "phone-fingerprint")
+            self.assertIsNotNone(store.get_session_user(token))
+            self.assertIsNotNone(store.authenticate("owner", "pw-12345"))
+            self.assertIsNone(store.authenticate("owner", "new-owner-pass-456"))
+            self.assertTrue(faces.has_face(owner_id))
+            self.assertTrue(voices.training_status(owner_id)["ready"])
+
+            with sqlite3.connect(str(db)) as conn:
+                conn.execute("DROP TRIGGER reject_voice_clear")
+                conn.commit()
+            store.reset_owner_credentials_local("new-owner-pass-456")
+            self.assertFalse(store.has_owner_passphrase())
+            self.assertEqual(store.owner_device_fp(), "")
+            self.assertIsNone(store.get_session_user(token))
+            self.assertIsNone(store.authenticate("owner", "pw-12345"))
+            self.assertIsNotNone(store.authenticate("owner", "new-owner-pass-456"))
+            self.assertFalse(faces.has_face(owner_id))
+            self.assertFalse(voices.training_status(owner_id)["ready"])
+
+    def test_termux_owner_recovery_keeps_account_and_revokes_sessions(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = AuthStore(Path(td) / "owner.sqlite3")
+            owner = store.setup_owner("owner", "old-pass-123")
+            store.bind_owner_device("phone-fingerprint")
+            store.set_owner_passphrase_local("owner-phrase-123")
+            old_token = store.create_session_for_user(owner["id"])
+            self.assertIsNotNone(store.get_session_user(old_token))
+
+            changed = store.reset_owner_password_local("new-pass-456")
+            self.assertEqual(changed["username"], "owner")
+            self.assertIsNone(store.get_session_user(old_token))
+            self.assertIsNone(store.authenticate("owner", "old-pass-123"))
+            self.assertIsNotNone(store.authenticate("owner", "new-pass-456"))
             self.assertTrue(store.has_owner())
-            self.assertTrue(store.reset_owner_account()["ok"])
-            self.assertFalse(store.has_owner())
+            self.assertTrue(store.verify_owner_passphrase("owner-phrase-123"))
+
+            mode_token = store.create_session_for_user(owner["id"])
+            self.assertIsNotNone(store.get_session_user(mode_token))
+            mode = store.reset_owner_mode_local()
+            self.assertEqual(mode["username"], "owner")
+            self.assertIsNone(store.get_session_user(mode_token))
+            self.assertTrue(store.has_owner())
+            self.assertFalse(store.has_owner_passphrase())
+            self.assertEqual(store.owner_device_fp(), "")
+            self.assertIsNotNone(store.authenticate("owner", "new-pass-456"))
 
     def test_owner_session_device_challenge_over_http(self) -> None:
         import threading
@@ -195,7 +291,7 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
         from web_app import create_server
 
         with tempfile.TemporaryDirectory() as td:
-            server, _state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+            server, state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
             port = server.server_address[1]
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -233,14 +329,24 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
                 self.assertFalse(body.get("authenticated"))
                 self.assertTrue(body.get("device_challenge"))
 
-                st, body, _ = req(
-                    "/api/auth/owner/passphrase",
-                    {"password": "pw-12345", "phrase": "salam2026"},
-                    cookie=cookie,
+                # Owner recognition phrases are set locally from Termux,
+                # never through the web API. Local phrase changes revoke old
+                # sessions, so log in again before checking the legacy route.
+                state.auth.set_owner_passphrase_local("salam2026")
+                st, body, cookies = req(
+                    "/api/auth/login",
+                    {"username": "owner", "password": "pw-12345"},
                     ua="PhoneUA-A",
                 )
                 self.assertEqual(st, 200, body)
-                self.assertTrue(body.get("ok"))
+                cookie = cookies[0].split(";")[0] if cookies else ""
+                st, body, _ = req(
+                    "/api/auth/owner/passphrase",
+                    {"password": "pw-12345", "phrase": "web-must-not-set"},
+                    cookie=cookie,
+                    ua="PhoneUA-A",
+                )
+                self.assertEqual(st, 404, body)
 
                 st, body, _ = req("/api/auth/owner/phrase", {"phrase": "nope99"}, ua="PcUA-B")
                 self.assertEqual(st, 401)
@@ -259,28 +365,22 @@ class TestOwnerPhraseAndDevice(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=5)
 
-    def test_owner_chat_reset_and_recreate_commands(self) -> None:
+    def test_owner_recovery_commands_are_termux_only(self) -> None:
         from zimil.web.unified_commands import handle_unified_command
 
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "u.sqlite3"
-            ref = handle_unified_command("/ownerreset", db_path=db, channel="telegram", user_id="999", is_owner=False)
-            self.assertIn("للمالك فقط", ref["reply"])
-            warn = handle_unified_command("/ownerreset", db_path=db, channel="telegram", user_id="999", is_owner=True)
-            self.assertIn("confirm", warn["reply"])
-            AuthStore(db).setup_owner("owner", "pw-12345")
-            done = handle_unified_command(
-                "/ownerreset confirm", db_path=db, channel="telegram", user_id="999", is_owner=True
-            )
-            self.assertIn("تم مسح", done["reply"])
-            self.assertFalse(AuthStore(db).has_owner())
-            made = handle_unified_command(
-                "/ownercreate owner2 pw-67890", db_path=db, channel="telegram", user_id="999", is_owner=True
-            )
-            self.assertIn("تم إنشاء", made["reply"])
             store = AuthStore(db)
+            store.setup_owner("owner", "pw-12345")
+            denied = handle_unified_command("/ownerreset confirm", db_path=db, channel="telegram", user_id="111", is_owner=True)
+            self.assertIn("Termux", denied["reply"])
             self.assertTrue(store.has_owner())
-            self.assertEqual(store.get_owner()["username"], "owner2")
+            made = handle_unified_command(
+                "/ownercreate owner2 pw-67890", db_path=db, channel="telegram", user_id="111", is_owner=True
+            )
+            self.assertIn("الجهاز المحلي", made["reply"])
+            self.assertTrue(store.has_owner())
+            self.assertEqual(store.get_owner()["username"], "owner")
 
 
 class TestRecord17EmailRestorePurgeGuest(unittest.TestCase):
@@ -484,16 +584,113 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             conn.commit()
         self.assertFalse(self.auth.verify_email_code("codes@example.com", code2, "register"))
 
+    def test_owner_password_cannot_be_reset_by_email_code(self) -> None:
+        import sqlite3 as _sqlite3
+
+        owner = self.auth.setup_owner("owner", "owner-secret-1")
+        with _sqlite3.connect(str(self.db_path)) as conn:
+            conn.execute(
+                "UPDATE auth_users SET email = ?, email_verified = 1 WHERE id = ?",
+                ("owner-recovery@example.com", owner["id"]),
+            )
+            conn.commit()
+
+        code = self.auth.issue_email_code("owner-recovery@example.com", "reset")
+        self.assertFalse(
+            self.auth.reset_user_password_by_code(
+                "owner-recovery@example.com", code, "attacker-new-pass-1"
+            )
+        )
+        self.assertIsNotNone(self.auth.authenticate("owner", "owner-secret-1"))
+        self.assertIsNone(self.auth.authenticate("owner", "attacker-new-pass-1"))
+
+    def test_selfedit_password_recovery_uses_termux_printed_code(self) -> None:
+        import contextlib as _contextlib
+        import io as _io
+        import re as _re
+        from unittest import mock as _mock
+
+        from zimil.ops import selfedit_unlock as _seu
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            output = _io.StringIO()
+            with _mock.patch.object(_seu, "_PW_FILE", root / "selfedit_password.json"), _mock.patch.object(
+                _seu, "_STATE_FILE", root / "selfedit_unlocks.json"
+            ), _contextlib.redirect_stdout(output):
+                self.assertEqual(_seu.cli_main([]), 0)
+                match = _re.search(r"\b(\d{6})\b", output.getvalue())
+                self.assertIsNotNone(match, output.getvalue())
+                code = match.group(1)
+                result = _seu.confirm_reset(code, "new-selfedit-pass-2026")
+                self.assertTrue(result.get("ok"), result)
+                self.assertTrue(_seu.has_password())
+                self.assertTrue(_seu.verify_password("new-selfedit-pass-2026", "termux-test")["ok"])
+
     def test_password_reset_by_email_code(self) -> None:
         self.auth.create_self_user("resetme@example.com", "old-pass-99")
+        # Password reset is only available to verified email accounts. Verify
+        # the address before creating sessions so this test exercises reset
+        # and session invalidation rather than the login verification gate.
+        self.auth.confirm_user_email("resetme@example.com")
+        old_session, _ = self.auth.authenticate("resetme@example.com", "old-pass-99") or ("", {})
+        second_session, _ = self.auth.authenticate("resetme@example.com", "old-pass-99") or ("", {})
+        self.assertTrue(old_session)
+        self.assertTrue(second_session)
+        self.assertIsNotNone(self.auth.get_session_user(old_session))
+        self.assertIsNotNone(self.auth.get_session_user(second_session))
         code = self.auth.issue_email_code("resetme@example.com", "reset")
         self.assertFalse(self.auth.reset_user_password_by_code("resetme@example.com", "000000", "new-pass-99"))
         with self.assertRaises(ValueError):
             self.auth.reset_user_password_by_code("resetme@example.com", code, "123")
         self.assertTrue(self.auth.reset_user_password_by_code("resetme@example.com", code, "new-pass-99"))
+        self.assertIsNone(self.auth.get_session_user(old_session))
+        self.assertIsNone(self.auth.get_session_user(second_session))
         self.assertIsNone(self.auth.authenticate("resetme@example.com", "old-pass-99"))
         self.assertIsNotNone(self.auth.authenticate("resetme@example.com", "new-pass-99"))
         self.assertTrue(self.auth.user_by_email("resetme@example.com")["email_verified"])
+
+    def test_owner_password_and_mode_reset_are_termux_only_over_http(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            server, thread, req = self._boot(td)
+            try:
+                status, body, cookies = req(
+                    "/api/auth/setup",
+                    {"username": "owner", "password": "owner-secret-1"},
+                )
+                self.assertEqual(status, 200, body)
+                self.assertTrue(body.get("is_owner"), body)
+                cookie = cookies[0].split(";")[0] if cookies else ""
+                self.assertTrue(cookie.startswith("dooz_session="), cookie)
+
+                status, body, _ = req("/api/auth/owner/reset", {"action": "reset"}, cookie=cookie)
+                self.assertEqual(status, 403, body)
+                self.assertIn("Termux", body.get("error", ""))
+
+                status, body, _ = req("/api/auth/owner/unbind", {}, cookie=cookie)
+                self.assertEqual(status, 403, body)
+                self.assertIn("dooz owner mode", body.get("error", ""))
+
+                status, body, _ = req(
+                    "/api/auth/biometric/challenge",
+                    {"action": "owner_reset"},
+                    cookie=cookie,
+                )
+                self.assertEqual(status, 403, body)
+                self.assertIn("Termux", body.get("error", ""))
+
+                status, body, _ = req(
+                    "/api/auth/owner/update",
+                    {"new_password": "attacker-chosen-password"},
+                    cookie=cookie,
+                )
+                self.assertEqual(status, 403, body)
+                self.assertIn("Termux", body.get("error", ""))
+
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
 
     def test_http_register_without_smtp_stays_pending(self) -> None:
         with tempfile.TemporaryDirectory() as td:

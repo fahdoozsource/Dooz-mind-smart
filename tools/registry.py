@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import logging
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -10,6 +12,7 @@ from typing import Any, Callable
 from zimil.core import config
 
 VALID_PERMISSIONS = ("read_only", "workspace_write", "shell_confirm")
+VALID_AUDIENCES = ("all", "owner")
 
 
 @dataclass
@@ -23,8 +26,8 @@ class ToolContext:
     status_fn: Callable[[], dict[str, Any]] | None = None
     chat_id: str | None = None
     session_repo: str = ""
-    user_id: str = "owner"
-    user_role: str = "owner"
+    user_id: str = ""
+    user_role: str = "user"
     event_cb: Callable[[str, dict[str, Any]], None] | None = None
     assistant_name: str = ""
     notify_fn: Callable[[str, str, str], Any] | None = None
@@ -67,6 +70,10 @@ class ToolRegistry:
             raise ValueError(f"Unsupported permission tier: {tool.permission}")
         if not tool.name or not tool.name.replace("_", "").isalnum():
             raise ValueError(f"Invalid tool name: {tool.name}")
+        if tool.audience not in VALID_AUDIENCES:
+            raise ValueError(f"Unsupported tool audience: {tool.audience}")
+        if tool.name in self._tools:
+            raise ValueError(f"Tool already registered: {tool.name}")
         self._tools[tool.name] = tool
 
     def get(self, name: str) -> ToolDefinition | None:
@@ -83,9 +90,11 @@ class ToolRegistry:
         return True
 
     def apply_overrides(self, disabled_names: list[str] | None) -> None:
-        disabled = set(disabled_names or [])
-        for name, tool in self._tools.items():
-            tool.enabled = name not in disabled
+        """Apply persisted disables without re-enabling manifest-disabled tools."""
+        for name in set(disabled_names or []):
+            tool = self._tools.get(name)
+            if tool is not None:
+                tool.enabled = False
 
     def execute(
         self,
@@ -105,12 +114,19 @@ class ToolRegistry:
                 "tool": name,
                 "error": "هذه الأداة محصورة في سطر الأوامر (CLI) وتتطلب تأكيداً يدوياً.",
             }
-        if tool.permission == "workspace_write" and not context.allow_write:
-            return {
-                "ok": False,
-                "tool": name,
-                "error": "هذه الأداة تتطلب صلاحية كتابة صريحة.",
-            }
+        if tool.permission == "workspace_write":
+            if context.user_role != "owner":
+                return {
+                    "ok": False,
+                    "tool": name,
+                    "error": "أدوات تعديل مساحة المشروع متاحة للمالك فقط.",
+                }
+            if not context.allow_write:
+                return {
+                    "ok": False,
+                    "tool": name,
+                    "error": "هذه الأداة تحتاج موافقة كتابة صريحة من المالك.",
+                }
         if getattr(tool, "audience", "all") == "owner" and str(getattr(context, "user_role", "") or "") != "owner":
             return {
                 "ok": False,
@@ -128,12 +144,20 @@ class ToolRegistry:
                         "tool": name,
                         "error": "تم حجب التنفيذ: المعاملات تحتوي على سر ظاهر. الأسرار لا تمر من الشات أبداً — استخدم قناة الأسرار الخاصة بالمالك.",
                     }
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).error(
+                    "Tool %s blocked because argument privacy inspection failed (%s)",
+                    name,
+                    type(exc).__name__,
+                )
+                return {
+                    "ok": False,
+                    "tool": name,
+                    "error": "تم إيقاف التنفيذ بأمان لأن فحص خصوصية معاملات الأداة تعذّر. أعد المحاولة بعد إصلاح خدمة الحماية.",
+                }
         try:
-            result = tool.handler(args or {}, context)
-            if not isinstance(result, dict):
-                return {"ok": True, "tool": name, "result": result}
+            raw_result = tool.handler(args or {}, context)
+            result = raw_result if isinstance(raw_result, dict) else {"result": raw_result}
             result.setdefault("ok", True)
             result.setdefault("tool", name)
             if getattr(context, "source", "web") != "test":
@@ -141,11 +165,35 @@ class ToolRegistry:
                     from zimil.core.privacy_firewall import scrub_deep
 
                     result, _found = scrub_deep(result, context=f"tool-result:{name}")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logging.getLogger(__name__).error(
+                        "Tool %s result withheld because privacy scrubbing failed (%s)",
+                        name,
+                        type(exc).__name__,
+                    )
+                    return {
+                        "ok": False,
+                        "tool": name,
+                        "error": "تم حجب نتيجة الأداة لأن تنقية الخصوصية تعذّرت. لم يتم إرجاع أي بيانات غير منقّاة.",
+                    }
             return result
         except Exception as exc:
-            return {"ok": False, "tool": name, "error": str(exc)}
+            logging.getLogger(__name__).error(
+                "Tool %s handler failed (%s)", name, type(exc).__name__
+            )
+            safe_error = "تعذّر تنفيذ الأداة بسبب خطأ داخلي."
+            try:
+                from zimil.core.privacy_firewall import scrub_outbound
+
+                safe_error, _found = scrub_outbound(str(exc))
+            except Exception as scrub_exc:
+                logging.getLogger(__name__).error(
+                    "Tool %s error details withheld because privacy scrubbing failed (%s)",
+                    name,
+                    type(scrub_exc).__name__,
+                )
+                safe_error = "تعذّر تنفيذ الأداة، وتم حجب تفاصيل الخطأ لأن فحص الخصوصية غير متاح."
+            return {"ok": False, "tool": name, "error": safe_error}
 
     def prompt_catalog(self) -> str:
         """Compact summary of enabled read-only tools for LLM tool-calling prompts."""
@@ -165,7 +213,13 @@ class ToolRegistry:
         )
 
     def load_plugins(self, plugins_dir: Path | None = None) -> int:
-        """Load external tool plugins from tools/plugins/*.py."""
+        """Load owner-approved external plugins from tools/plugins/*.py.
+
+        Importing a plugin executes Python code, so discovery is disabled by
+        default and requires an explicit local environment opt-in.
+        """
+        if os.environ.get("DOOZ_ENABLE_PLUGINS", "").strip() != "1":
+            return 0
         folder = plugins_dir or config.PLUGINS_DIR
         if not folder.exists():
             return 0
@@ -183,14 +237,27 @@ class ToolRegistry:
                 handler = getattr(module, "handler", None)
                 if not isinstance(manifest, dict) or not callable(handler):
                     raise RuntimeError("Plugin must define TOOL_MANIFEST dict and handler(args, ctx)")
+                plugin_name = manifest.get("name")
+                enabled_default = manifest.get("enabled_default", True)
+                parameters = manifest.get("parameters") or {}
+                audience = manifest.get("audience") or "owner"
+                if not isinstance(plugin_name, str) or not plugin_name.strip():
+                    raise ValueError("Plugin name must be a non-empty string")
+                if not isinstance(enabled_default, bool):
+                    raise ValueError("Plugin enabled_default must be a boolean")
+                if not isinstance(parameters, dict):
+                    raise ValueError("Plugin parameters must be a dictionary")
+                if not isinstance(audience, str) or audience not in VALID_AUDIENCES:
+                    raise ValueError("Plugin audience must be 'owner' or 'all'")
                 tool = ToolDefinition(
-                    name=str(manifest["name"]),
+                    name=plugin_name.strip(),
                     description=str(manifest.get("description") or "إضافة خارجية"),
                     permission=str(manifest.get("permission") or "read_only"),
-                    parameters=dict(manifest.get("parameters") or {}),
+                    parameters=dict(parameters),
                     handler=handler,
                     origin=f"plugin:{path.name}",
-                    enabled=bool(manifest.get("enabled_default", True)),
+                    enabled=enabled_default,
+                    audience=audience,
                 )
                 self.register(tool)
                 loaded += 1

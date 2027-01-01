@@ -2456,6 +2456,14 @@ class ModelRouter:
 
         if cmd == "/mem":
             if rest.lower().startswith("save "):
+                if getattr(ctx, "user_role", "") != "owner":
+                    return {
+                        "reply": "حفظ دروس في ذاكرة المشروع متاح للمالك فقط؛ تقدر تبحث في الدروس المشتركة من غير صلاحية كتابة.",
+                        "source": "tool:memory_save",
+                        "model": "local-command",
+                        "cached": False,
+                        "tools_used": [],
+                    }
                 raw_lesson = rest[5:].strip()
                 chunks = [c.strip() for c in raw_lesson.split("|")]
                 if len(chunks) < 2:
@@ -3178,6 +3186,9 @@ class ModelRouter:
             tier="deep" if thinking_level == "high" else ("balanced" if thinking_level == "medium" else "fast"),
             has_media=False,
         )
+        # Keep result metadata defined for every role; only owner contexts
+        # receive the internal agent roster.
+        team_list: list[dict[str, Any]] = []
         if getattr(ctx, "user_role", "") == "owner":
             team_list = [agent_plan["manager"]]
             if agent_plan["specialist"]["id"] != agent_plan["manager"]["id"]:

@@ -49,6 +49,8 @@
     }
   </style>
   <link rel="stylesheet" href="/zimil-pages.css?v=1">
+  <link rel="stylesheet" href="/zimil-aurora-v3.css?v=2.9.1">
+  <link rel="stylesheet" href="/zimil-aurora-pages-v3.css?v=2.9.1">
 </head>
 <body>
   <header>
@@ -77,10 +79,10 @@
       </div>
     </div>
     <div class="hub-4tab-bar" id="hub-4tabs">
-      <button class="tab active" data-group="arena">🤖 الأدوات والقدرات</button>
-      <button class="tab" data-group="learn">🧠 الذاكرة والتعلّم</button>
-      <button class="tab" data-group="plan">⚖️ القرارات والمشاريع</button>
-      <button class="tab" data-group="sys">⚙️ التطبيق والنظام</button>
+      <button type="button" class="tab active" data-group="arena">🤖 الأدوات والقدرات</button>
+      <button type="button" class="tab" data-group="learn">🧠 الذاكرة والتعلّم</button>
+      <button type="button" class="tab" data-group="plan">⚖️ القرارات والمشاريع</button>
+      <button type="button" class="tab" data-group="sys">⚙️ التطبيق والنظام</button>
     </div>
     <div id="hub-sub-note" class="muted" style="font-size:12px;margin-bottom:8px;">عرض مجمّع ونظيف — اختر القسم من الأعلى للوصول لأدواته بهدوء بدون ازدحام.</div>
 
@@ -91,7 +93,7 @@
         <input id="mx-title" placeholder="عنوان المقارنة (مثال: اختيار موبايل جديد)" />
         <textarea id="mx-crit" rows="2" placeholder="المعايير والأوزان (سطر لكل معيار بصيغة: الاسم:الوزن)&#10;السعر:40&#10;البطارية:35&#10;الضمان:25"></textarea>
         <textarea id="mx-opts" rows="3" placeholder="الخيارات ودرجاتها من 10 (سطر لكل خيار بصيغة: الاسم|السعر=8,البطارية=9,الضمان=7)"></textarea>
-        <button class="btn" id="btn-mx-run">احسب الترتيب واحفظ</button>
+        <button type="button" class="btn" id="btn-mx-run">احسب الترتيب واحفظ</button>
         <div id="mx-out" style="margin-top:10px;"></div>
       </div>
       <div class="card"><h3>المقارنات المحفوظة</h3><div id="mx-list" class="muted">جاري التحميل...</div></div>
@@ -108,7 +110,7 @@
           <input id="hy-reason" placeholder="السبب أو الدليل الحالي" />
           <input id="hy-conf" type="number" min="5" max="99" value="70" placeholder="درجة ثقتك % (الحد 99)" />
         </div>
-        <button class="btn" id="btn-hy-add">سجّل التوقع</button>
+        <button type="button" class="btn" id="btn-hy-add">سجّل التوقع</button>
       </div>
       <div class="card" id="hy-cal-box"><h3>مقياس صدق توقعاتك</h3><div class="muted">جاري التحميل...</div></div>
       <div class="card"><h3>قائمة الفرضيات</h3><div id="hy-list"></div></div>
@@ -128,10 +130,10 @@
           <input id="rm-cat" placeholder="التصنيف (فاتورة/ضمان/ميعاد)" />
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <button class="btn" id="btn-rm-add">إضافة ومزامنة</button>
+          <button type="button" class="btn" id="btn-rm-add">إضافة ومزامنة</button>
           <a class="btn sec" href="/api/reminders/feed.ics" target="_blank" style="text-decoration:none;display:inline-block;margin-top:8px;">📅 اشتراك تقويم (.ics)</a>
-          <button class="btn sec" id="btn-rm-alerts">فحص تنبيهات الـ 3 أيام واليوم</button>
-          <button class="btn sec" id="btn-rm-notif">🔔 تفعيل إشعارات المتصفح/PWA</button>
+          <button type="button" class="btn sec" id="btn-rm-alerts">فحص تنبيهات الـ 3 أيام واليوم</button>
+          <button type="button" class="btn sec" id="btn-rm-notif">🔔 تفعيل إشعارات المتصفح/PWA</button>
         </div>
         <div id="rm-alerts" style="margin-top:8px;"></div>
       </div>
@@ -146,7 +148,7 @@
           <input id="ws-name" placeholder="اسم مساحة جديدة" />
           <input id="ws-desc" placeholder="وصف قصير (اختياري)" />
         </div>
-        <button class="btn sec" id="btn-ws-add">إضافة مساحة</button>
+        <button type="button" class="btn sec" id="btn-ws-add">إضافة مساحة</button>
       </div>
       <div class="card">
         <h3>🃏 بطاقات الحفظ والمراجعة (يذكّرك تلقائياً قبل ما تنسى)</h3>
@@ -154,7 +156,7 @@
           <input id="fc-front" placeholder="السؤال / المصطلح" />
           <input id="fc-back" placeholder="الإجابة / المعلومة الأساسية" />
         </div>
-        <button class="btn" id="btn-fc-add">أضف بطاقة للمراجعة</button>
+        <button type="button" class="btn" id="btn-fc-add">أضف بطاقة للمراجعة</button>
         <div id="fc-list" style="margin-top:10px;"></div>
       </div>
     </section>
@@ -163,14 +165,14 @@
       <div class="card">
         <h3>🎙️ تحويل كلام طويل / تفريغ صوتي لخطة عمل مرقمة</h3>
         <textarea id="ap-txt" rows="3" placeholder="الصق كلامك العشوائي أو تفريغ فويس نوت... مثال: لازم أراجع عرض العميل بكرة وكمان أصلح بطارية الجهاز التاني"></textarea>
-        <button class="btn" id="btn-ap-run">حوّل لخطة عمل</button>
+        <button type="button" class="btn" id="btn-ap-run">حوّل لخطة عمل</button>
         <div id="ap-out" style="margin-top:10px;"></div>
       </div>
       <div class="card">
         <h3>📄 ملخّص أي رابط عام أو نص في 5 نقط عملية</h3>
         <input id="dg-url" placeholder="رابط HTTP/HTTPS عام (اختياري)" />
         <textarea id="dg-txt" rows="3" placeholder="أو الصق النص / نص صفحة PDF هنا مباشرة..."></textarea>
-        <button class="btn sec" id="btn-dg-run">لخّص في 5 نقط</button>
+        <button type="button" class="btn sec" id="btn-dg-run">لخّص في 5 نقط</button>
         <div id="dg-out" style="margin-top:10px;"></div>
       </div>
     </section>
@@ -179,24 +181,26 @@
       <div class="card">
         <h3>🔎 البحث الموحّد (BM25) في كل أدوات زميل</h3>
         <input id="sr-q" placeholder="ابحث عن أي موضوع (إنترنت، مبيعات، شاحن، موبايل...)" />
-        <button class="btn" id="btn-sr-run">ابحث في كل الأدوات</button>
+        <button type="button" class="btn" id="btn-sr-run">ابحث في كل الأدوات</button>
         <div id="sr-out" style="margin-top:8px;"></div>
       </div>
       <div class="card">
         <h3>🧭 الموجه الذكي للمزودين + بث SSE مباشر + تقييم ذاتي</h3>
         <textarea id="rt-q" rows="2" placeholder="اكتب سؤالاً لتجربة اختيار المزود الأنسب والبث المباشر والتقييم الذاتي..."></textarea>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn sec" id="btn-rt-plan">إيه المزود الأنسب؟</button>
-          <button class="btn" id="btn-rt-stream">بث الرد مباشر (SSE) + تقييم</button>
+          <button type="button" class="btn sec" id="btn-rt-plan">إيه المزود الأنسب؟</button>
+          <button type="button" class="btn" id="btn-rt-stream">بث الرد مباشر (SSE) + تقييم</button>
         </div>
         <div id="rt-out" style="margin-top:8px;"></div>
       </div>
     </section>
 
     <section id="pane-arena" class="pane hidden">
+      <details class="hub-tool-group" open>
+        <summary>🏆 إدارة النظام والجودة <span>3 مجموعات أدوات</span></summary>
       <div class="card">
         <h3>🏆 ساحة التقييم والجودة (رتب، مكافأة، عقاب عادل، ومراقبة بعد 3 أخطاء)</h3>
-        <button class="btn sec" id="btn-ar-load">تحديث جدول الرتب والسجل</button>
+        <button type="button" class="btn sec" id="btn-ar-load">تحديث جدول الرتب والسجل</button>
         <div id="ar-board" style="margin-top:8px;"></div>
         <h4 style="margin:12px 0 6px;">سجل الأسباب (ليه اترقى / اتعاقب / اتعفى عنه)</h4>
         <div id="ar-events"></div>
@@ -209,16 +213,19 @@
         <h3>🧹 التنظيف الذكي بموافقتك + شعار ZiMiL الرسمي</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
           <a class="btn" href="/api/logo/download" style="text-decoration:none;display:inline-block;">📥 تنزيل لوجو ZiMiL لتيليجرام</a>
-          <button class="btn sec" id="btn-cl-prev">فحص الملفات المؤقتة</button>
-          <button class="btn sec" id="btn-cl-go">تنظيف بعد حفظ الملخص</button>
+          <button type="button" class="btn sec" id="btn-cl-prev">فحص الملفات المؤقتة</button>
+          <button type="button" class="btn sec" id="btn-cl-go">تنظيف بعد حفظ الملخص</button>
         </div>
         <div id="cl-out" class="muted"></div>
         <div style="display:flex;gap:6px;margin-top:10px;">
           <input id="uc-cmd" placeholder="أمر موحّد (مثال: /arena أو /clean أو /logo أو /help)" />
-          <button class="btn" id="btn-uc-run">تشغيل</button>
+          <button type="button" class="btn" id="btn-uc-run">تشغيل</button>
         </div>
         <div id="uc-out" style="margin-top:6px;"></div>
       </div>
+      </details>
+      <details class="hub-tool-group">
+        <summary>🔎 البحث والرصد والأمان <span>4 أدوات</span></summary>
       <div class="card">
         <h3>📡 رادار الترندات وما يبحث عنه الناس</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
@@ -232,23 +239,26 @@
             <option value="daily">ترندات اليوم</option>
             <option value="tech">تقنية وAI (HN)</option>
           </select>
-          <button class="btn" id="btn-tr-load">جلب وتحليل</button>
+          <button type="button" class="btn" id="btn-tr-load">جلب وتحليل</button>
         </div>
         <div id="tr-out" class="muted"></div>
       </div>
       <div class="card">
-        <h3>🎤 جرّب فلتر النداء الصارم (يقبل فقط: «بقولك يا زميل» أو «بقول لك يا زميل»)</h3>
+        <h3>🎤 جرّب فلتر النداء الصارم (يقبل فقط: «بقولك يازميل» فقط)</h3>
         <div style="display:flex;gap:6px;">
           <input id="wk-txt" placeholder="مثال: إيه يا زميلي افتح الكاميرا — أو: إيه يا زميلي عامل إيه" />
-          <button class="btn" id="btn-wk-test">اختبار</button>
+          <button type="button" class="btn" id="btn-wk-test">اختبار</button>
         </div>
         <div id="wk-out" style="margin-top:6px;"></div>
       </div>
       <div class="card">
         <h3>🧰 رادار الأدوات الموثوقة (للمالك فقط — موافقتك شرط التثبيت)</h3>
-        <button class="btn" id="btn-trd-scan">فحص الأدوات المثبتة والناقصة</button>
+        <button type="button" class="btn" id="btn-trd-scan">فحص الأدوات المثبتة والناقصة</button>
         <div id="trd-out" style="margin-top:8px;"></div>
       </div>
+      </details>
+      <details class="hub-tool-group">
+        <summary>🎨 الإبداع والإنتاج والبناء <span>3 أدوات</span></summary>
       <div class="card">
         <h3>📣 استوديو الحملات الإعلانية (هوك + نص + فيديو + برومبت لتوليد الصورة)</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
@@ -262,7 +272,7 @@
             <option value="telegram">Telegram</option>
           </select>
           <input id="ad-goal" placeholder="الهدف (مبيعات / رسائل)" />
-          <button class="btn" id="btn-ad-gen">جهّز الإعلان</button>
+          <button type="button" class="btn" id="btn-ad-gen">جهّز الإعلان</button>
         </div>
         <div id="ad-out" class="muted"></div>
       </div>
@@ -270,8 +280,8 @@
         <h3>🛡️ درع صدّ الاحتيال والاختراق</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <input id="sc-txt" placeholder="جرّب جملة هجوم/احتيال كـ مستخدم عام..." />
-          <button class="btn" id="btn-sc-test">اختبر الدرع</button>
-          <button class="btn sec" id="btn-sc-log">عرض السجل</button>
+          <button type="button" class="btn" id="btn-sc-test">اختبر الدرع</button>
+          <button type="button" class="btn sec" id="btn-sc-log">عرض السجل</button>
         </div>
         <div id="sc-out" style="margin-top:6px;"></div>
       </div>
@@ -285,8 +295,8 @@
             <option value="game">لعبة 2D / 3D</option>
           </select>
           <input id="ba-goal" placeholder="اوصف المشروع الاحترافي المطلوب..." />
-          <button class="btn" id="btn-ba-plan">تخطيط وفحص الأدوات</button>
-          <button class="btn sec" id="btn-ba-req">اطلب الأدوات الناقصة لموافقتي</button>
+          <button type="button" class="btn" id="btn-ba-plan">تخطيط وفحص الأدوات</button>
+          <button type="button" class="btn sec" id="btn-ba-req">اطلب الأدوات الناقصة لموافقتي</button>
         </div>
         <div id="ba-out" class="muted"></div>
       </div>
@@ -301,16 +311,19 @@
           </select>
           <input id="bd-title" placeholder="اسم المشروع (مثال: سباق النجوم)" />
           <input id="bd-desc" placeholder="وصف مختصر..." />
-          <button class="btn" id="btn-bd-go">ابني المشروع</button>
+          <button type="button" class="btn" id="btn-bd-go">ابني المشروع</button>
         </div>
         <div id="bd-out" class="muted"></div>
       </div>
+      </details>
+      <details class="hub-tool-group">
+        <summary>🧠 التفكير والذاكرة والصيانة <span>4 أدوات</span></summary>
       <div class="card">
         <h3>🧠 التفكير العميق والتحليل (الذاكرة المحلية أولاً — 0 API!)</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <input id="dt-q" placeholder="اكتب سؤالاً أو مشكلة صعبة لتحليلها بعمق..." />
-          <button class="btn" id="btn-dt-go">حلّل بعمق</button>
-          <button class="btn sec" id="btn-dt-ai">حلّل بعمق + AI حي</button>
+          <button type="button" class="btn" id="btn-dt-go">حلّل بعمق</button>
+          <button type="button" class="btn sec" id="btn-dt-ai">حلّل بعمق + AI حي</button>
         </div>
         <div id="dt-out" style="margin-top:8px;"></div>
       </div>
@@ -318,10 +331,10 @@
         <h3>🧠 الذاكرة الموثّقة أوفلاين (5 جولات + عتبة 90% + الدمج الذكي)</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <input id="kn-q" placeholder="ابحث في الذاكرة الموثّقة محلياً..." />
-          <button class="btn" id="btn-kn-search">بحث</button>
-          <button class="btn sec" id="btn-kn-pend">بانتظار موافقتي (&lt;90%)</button>
-          <button class="btn sec" id="btn-kn-conf">التعارضات</button>
-          <button class="btn sec" id="btn-kn-src">المصادر العالمية</button>
+          <button type="button" class="btn" id="btn-kn-search">بحث</button>
+          <button type="button" class="btn sec" id="btn-kn-pend">بانتظار موافقتي (&lt;90%)</button>
+          <button type="button" class="btn sec" id="btn-kn-conf">التعارضات</button>
+          <button type="button" class="btn sec" id="btn-kn-src">المصادر العالمية</button>
         </div>
         <div id="kn-out" style="margin-top:6px;"></div>
       </div>
@@ -330,13 +343,14 @@
       </div>
       <div class="card">
         <h3>🩺 صندوق أخطاء Termux المباشر (للمالك فقط — يختفي بعد الحل)</h3>
-        <button class="btn sec" id="btn-tx-inbox">تحديث الأخطاء المفتوحة</button>
+        <button type="button" class="btn sec" id="btn-tx-inbox">تحديث الأخطاء المفتوحة</button>
         <div id="tx-inbox" style="margin-top:8px;"></div>
         <h4 style="margin:12px 0 4px;">أو الصق أي خطأ يدوياً:</h4>
         <textarea id="tx-err" rows="2" placeholder="الصق أي رسالة خطأ من Termux هنا..."></textarea>
-        <button class="btn" id="btn-tx-explain">اشرحلي وسجّل في الصندوق</button>
+        <button type="button" class="btn" id="btn-tx-explain">اشرحلي وسجّل في الصندوق</button>
         <div id="tx-out" style="margin-top:8px;"></div>
       </div>
+      </details>
     </section>
 
     <section id="pane-health" class="pane hidden">

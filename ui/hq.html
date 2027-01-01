@@ -15,6 +15,7 @@
   .chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px}
   .chip b{color:var(--acc)}
   main{padding:14px;display:grid;gap:14px;max-width:1100px;margin:0 auto}
+  main[hidden]{display:none!important}
   section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0;max-width:100%}
   h2{font-size:16px;margin:0 0 10px}
   .mut{color:var(--mut);font-size:13px}
@@ -28,13 +29,25 @@
   .emp{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
   .locked{max-width:520px;margin:12vh auto;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px}
 </style>
+<link rel="stylesheet" href="/zimil-pages.css?v=2.9.1">
+<link rel="stylesheet" href="/zimil-design-v4.css?v=2.9.1-v4">
+<link rel="stylesheet" href="/hq-immersive.css?v=2.9.1">
+<link rel="stylesheet" href="/hq-dashboard-v4.css?v=2">
 </head>
-<body>
+<body class="hq-dashboard">
 <header>
   <h1>المقرّ — غرفة تحكم المالك</h1>
   <div class="pulse" id="pulse"><span class="chip">جارٍ الاتصال بالمقرّ…</span></div>
 </header>
 <main id="main" hidden>
+  <section id="hq-immersive" aria-label="المقر الافتراضي ثلاثي الأبعاد">
+    <div class="hq3d-top">
+      <div><div class="hq3d-kicker">ZIMIL / LIVING HQ</div><h2 class="hq3d-title">المقر الافتراضي — نظرة تفاعلية</h2><div class="hq3d-sub">مشهد تفاعلي مرتبط ببطاقات الموظفين الموجودة في لوحة المقر.</div></div>
+      <div class="hq3d-actions"><button type="button" data-hq3d-zoom-in aria-label="تقريب">＋ تقريب</button><button type="button" data-hq3d-zoom-out aria-label="إبعاد">－ إبعاد</button><button type="button" data-hq3d-reset>إعادة ضبط</button></div>
+    </div>
+    <div class="hq3d-stage"><div class="hq3d-fallback"><div class="hq3d-world"><div class="hq3d-floor"></div><div class="hq3d-zone ops">OPERATIONS</div><div class="hq3d-zone lab">RESEARCH LAB</div><div class="hq3d-zone studio">CREATIVE STUDIO</div><div class="hq3d-zone learn">LEARNING</div></div></div><canvas class="hq3d-canvas" aria-label="مشهد ثلاثي الأبعاد للمقر الافتراضي"></canvas><div class="hq3d-loading" role="status">جارٍ تجهيز المقر ثلاثي الأبعاد…</div><div class="hq3d-detail" role="status" aria-live="polite" hidden></div></div>
+    <div class="hq3d-foot"><span>المشهد يستخدم بيانات الموظفين المعروضة أدناه.</span><span>لو WebGL مش متاح، لوحة الموظفين تفضل شغالة.</span></div>
+  </section>
   <section>
     <h2>المستخدمون</h2>
     <div style="overflow-x:auto"><table id="usersTbl">
@@ -84,6 +97,7 @@
   </section>
   <section id="hq-selfedit-pw"><h2>🔐 كلمة سر تعديل النفس (بالتكتابة)</h2>
     <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح للتطبيق</b> — وطالما التطبيق مفتوح مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. وبتقفل تلقائيًا بعد ٣٠ دقيقة من غير استعمال. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
+    <p class="mut">لو نسيت كلمة السر: اطلب كود على إيميل المالك من الزر أدناه، أو افتح Termux ونفّذ <code>dooz rest edit chat</code> ليظهر كود محلي على الشاشة، ثم أدخله هنا مع كلمة السر الجديدة.</p>
     <div style="display:grid;gap:8px;max-width:480px">
       <label>كلمة السر الحالية (للتغيير) <input type="password" id="seCur" autocomplete="current-password"></label>
       <label>كلمة سر جديدة <input type="password" id="seNew" autocomplete="new-password"></label>
@@ -99,18 +113,18 @@
     </div>
     <pre id="seOut">…</pre>
   </section>
-  <section id="hq-drive-test"><h2>🧪 اختبار الاستعادة من Drive</h2>
-    <p class="mut">الزر ده بينزّل أحدث «نسخة مشروع كاملة» من Google Drive وبيتأكد إنها سليمة وقابلة للاسترجاع على تيرمكس جديد (بيفحص المضغوط وكل الملفات من غير ما يطبّق أي حاجة على السيرفر الشغال). دستوره: نزّل النسخة ← فك الضغط ← شغّل سكربت الإعداد.</p>
+  <section id="hq-drive-test"><h2>🧪 اختبار استعادة النسخة المشفّرة</h2>
+    <p class="mut">اختبار النسخة المشفّرة يتم من Termux باستخدام مفتاح الاستعادة المنفصل. لا يتم تنزيل أو تطبيق النسخ القديمة غير المشفّرة من هذه اللوحة.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-      <button type="button" id="driveTestBtn">اختبر الاستعادة من Drive دلوقتي</button>
+      <button type="button" id="driveTestBtn" disabled title="استخدم أمر الاستعادة الآمن من Termux">اختبار الاستعادة من Termux</button>
     </div>
     <pre id="driveTestOut">لسه ما اتشغّلش.</pre>
   </section>
   <section id="hq-project-status"><h2>🧭 حالة المشروع الشاملة</h2>
-    <p class="mut">صورة واحدة بعربي واضح: آخر فحص ذاتي (بيشتغل عند كل تشغيل سيرفر ورجوع شبكة)، حداثة نسخة المشروع على Drive، وآخر اختبار استعادة أسبوعي تلقائي.</p>
+    <p class="mut">الحالة الفعلية للفحوصات والنسخ: النسخ الكامل المشفّر جاهز يدوياً لكنه غير مفعّل تلقائياً، ولا يوجد رفع أو اختبار استعادة مجدول.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
       <button type="button" id="projStatusBtn">حدّث حالة المشروع</button>
-      <button type="button" id="driveNowBtn">ارفع نسخة مشروع على Drive دلوقتي</button>
+      <button type="button" id="driveNowBtn">عرض أوامر النسخ المشفّر (Termux)</button>
     </div>
     <pre id="projStatusOut">دوس «حدّث حالة المشروع».</pre>
   </section>
@@ -299,19 +313,6 @@
   document.getElementById("seResetGoBtn").addEventListener("click", function(){
     sePost("/api/selfedit/reset-confirm", {code: document.getElementById("seCode").value, new_password: document.getElementById("seNew").value});
   });
-  document.getElementById("driveTestBtn").addEventListener("click", async function(){
-    var out = document.getElementById("driveTestOut");
-    out.textContent = "بننزّل أحدث نسخة من Drive وبنفحصها…";
-    try {
-      var r = await fetch("/api/backups/drive-restore-test", {credentials:"same-origin"});
-      var d = await r.json().catch(function(){ return {}; });
-      if (d.ok) {
-        out.textContent = d.summary_ar + "\nالملف: " + (d.file_name||"") + "\nالحجم: " + d.size_mb + "MB | الملفات: " + d.entries + " | آخر تعديل: " + (d.modified_time||"؟");
-      } else {
-        out.textContent = "❌ " + (d.summary_ar || d.error || ("HTTP " + r.status));
-      }
-    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
-  });
   document.getElementById("projStatusBtn").addEventListener("click", async function(){
     var out = document.getElementById("projStatusOut");
     out.textContent = "بنقرا حالة المشروع…";
@@ -330,22 +331,17 @@
       } else {
         lines.push("🩺 لسه ما فيش تقرير فحص ذاتي (بيشتغل عند تشغيل السيرفر ورجوع الشبكة).");
       }
-      var dp = d.drive_project || {};
-      lines.push((dp.stale ? "💾" : "✅") + " نسخة المشروع على Drive: " + (dp.summary_ar || "—"));
-      var wt = d.weekly_test;
-      lines.push("🧪 اختبار الاستعادة الأسبوعي: " + (wt ? ((wt.ok ? "✅ " : "❌ ") + (wt.summary_ar || "")) : "لسه ما اشتغلش — هيشتغل تلقائيًا في الخلفية."));
-      lines.push("☁️ Drive مضبوط: " + (d.drive && d.drive.configured ? "أيوه" : "لأ — ظبّط مفاتيح Drive الأول"));
+      lines.push("🔐 النسخ الكامل المشفّر: جاهز يدوياً، غير مفعّل افتراضياً.");
+      lines.push("🧪 اختبار الاستعادة: يتم من Termux بمفتاح الاستعادة المنفصل؛ لا يوجد اختبار تلقائي أو استبدال لقاعدة التشغيل.");
+      lines.push("☁️ رفع النسخ القديمة غير المشفّرة إلى Drive: متوقف افتراضياً.");
       out.textContent = lines.join("\n");
     } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
   });
-  document.getElementById("driveNowBtn").addEventListener("click", async function(){
-    var out = document.getElementById("projStatusOut");
-    out.textContent = "بنرفع نسخة المشروع الكاملة على Drive في الخلفية…";
-    try {
-      var r = await fetch("/api/backups/drive-project-now", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", credentials:"same-origin"});
-      var d = await r.json().catch(function(){ return {}; });
-      out.textContent = d.ok ? ("☁️ " + (d.report_ar || "بدأ الرفع.")) : ("❌ " + (d.error || ("HTTP " + r.status)));
-    } catch (e) { out.textContent = "❌ فشل الاتصال: " + e.message; }
+  document.getElementById("driveNowBtn").addEventListener("click", function(){
+    document.getElementById("projStatusOut").textContent =
+      "لإعداد مفتاح استعادة منفصل: dooz backup-encrypted --init-key\n" +
+      "بعد حفظ المفتاح الخاص خارج الهاتف/المشروع وإضافة المفتاح العام إلى .env، فعّل النسخ بموافقة المالك ثم نفّذ: dooz backup-encrypted --create\n" +
+      "اختبار الاستعادة: dooz backup-encrypted --restore-test FILE";
   });
   document.querySelectorAll("#devTermBtns button[data-cmd]").forEach(function(btn){
     btn.addEventListener("click", async function(){
@@ -429,5 +425,6 @@
   load();
 })();
 </script>
+<script src="/hq-immersive.js?v=2.9.1" defer></script>
 </body>
 </html>

@@ -1,17 +1,15 @@
 // TEMPLATE (Record 32g, Java edition) — ZiMiL Wake Service «النداء الصوتي».
 // Hands-free voice wake: a microphone foreground service that listens for
-// the owner calling ZiMiL by voice («بقولك يا زميل» / «بقول لك يا زميل») —
-// without touching anything. Every transcript goes to the local server
+// the owner calling ZiMiL by voice («بقولك يازميل» فقط) —
+// without touching anything. Every transcript goes to the configured ZiMiL server
 // (POST /api/wake/check), which is the single source of truth: casual
 // friend-talk («إنت فين يا زميلي») stays completely silent. On a real wake:
 // ZiMiL speaks an acknowledgment, posts a "live" bubble action so the UI
 // opens the live voice conversation, and launches the app.
-// Record 32h voiceprint gate: right after a wake phrase is heard, the
-// service records a short clip and asks the local server
-// (POST /api/wake/verify-voice) to compare it with the OWNER's enrolled
-// voiceprint. A stranger saying the phrase is silently ignored (decisions:
-// "owner" / other -> proceed; "not_owner" -> stay silent; "unavailable"
-// (no voiceprint enrolled yet) -> proceed).
+// Voiceprint gate: after a wake phrase is heard, the service records
+// a short clip and asks the configured ZiMiL server to compare it with
+// an enrolled voiceprint. Only "owner" or "user" decisions proceed;
+// "not_owner" and "unavailable" both fail closed.
 // The generated Capacitor project has no Kotlin plugin, so this is Java.
 package ai.zimil.app;
 
@@ -36,12 +34,15 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.widget.Toast;
+import android.webkit.CookieManager;
 
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -56,6 +57,7 @@ public class ZimilWakeService extends Service {
     private static final String CHANNEL_ID = "zimil_wake";
     private static final String PREFS = "zimil_prefs";
     private static final String KEY_WAKE = "wake_enabled";
+    private static final String BASE_URL = "http://127.0.0.1:8080";
     private static final long TRIGGER_COOLDOWN_MS = 8000L;
     private static final long RESUME_AFTER_ACK_MS = 4500L;
 
@@ -74,11 +76,11 @@ public class ZimilWakeService extends Service {
     }
 
     /** Record 51 (owner): NO-BUTTON autostart — the secret-word wake
-     *  («بقولك يا زميل») begins listening by itself whenever
-     *  the app opens, the device boots, or the bubble runs, as long as
-     *  the microphone permission is granted. Android 12+ may refuse a
-     *  background microphone foreground-service start; that attempt is
-     *  caught here and retried at the next foreground moment. */
+     *  («بقولك يازميل») begins listening by itself whenever
+     *  the app opens or the user explicitly starts the bubble, as long as
+     *  microphone permission and on-device speech recognition are available.
+     *  The app must be opened again after a device reboot; background boot
+     *  broadcasts cannot reliably start a microphone foreground service. */
     public static void startFromApp(Context ctx) {
         try {
             if (ctx == null) {
@@ -127,7 +129,7 @@ public class ZimilWakeService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "الاستماع للنداء الصوتي", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("زميل بيسمع كلمتك السرية «بقولك يا زميل»");
+            ch.setDescription("زميل بيسمع كلمتك السرية «بقولك يازميل»");
             if (nm != null) {
                 nm.createNotificationChannel(ch);
             }
@@ -168,7 +170,13 @@ public class ZimilWakeService extends Service {
         setWakePref(true);
         if (!running) {
             running = true;
-            initRecognizer();
+            if (!initRecognizer()) {
+                running = false;
+                setWakePref(false);
+                stopForeground(true);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             initTts();
             startListening();
         }
@@ -196,21 +204,19 @@ public class ZimilWakeService extends Service {
         }
     }
 
-    private void initRecognizer() {
+    private boolean initRecognizer() {
+        // Privacy invariant: never fall back to the generic recognizer,
+        // which may route microphone audio to a network speech service.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            recognizer = null;
+            return false;
+        }
         try {
-            SpeechRecognizer created = null;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                try {
-                    created = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
-                } catch (Exception ignored) {
-                    created = null;
-                }
+            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+            if (recognizer == null) {
+                return false;
             }
-            if (created == null) {
-                created = SpeechRecognizer.createSpeechRecognizer(this);
-            }
-            recognizer = created;
             recognizer.setRecognitionListener(new RecognitionListener() {
                 @Override public void onReadyForSpeech(Bundle params) { }
                 @Override public void onBeginningOfSpeech() { }
@@ -243,8 +249,10 @@ public class ZimilWakeService extends Service {
                 @Override
                 public void onEvent(int eventType, Bundle params) { }
             });
+            return true;
         } catch (Exception ignored) {
             recognizer = null;
+            return false;
         }
     }
 
@@ -301,7 +309,7 @@ public class ZimilWakeService extends Service {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                JSONObject resp = postJson("http://127.0.0.1:8080/api/wake/check",
+                JSONObject resp = postJson(BASE_URL + "/api/wake/check",
                         jsonPair("text", text));
                 if (resp == null || !resp.optBoolean("should_reply", false)) {
                     return; // silent — casual talk or no wake phrase
@@ -339,7 +347,7 @@ public class ZimilWakeService extends Service {
         // Record 61 (owner): calling ZiMiL from afar starts the LIVE
         // conversation itself — the ball appears over the current app
         // and owns the microphone (startLive stops this wake service;
-        // wake listening resumes at next app open/boot). The ball
+        // wake listening resumes after the app is opened again). The ball
         // exists ONLY for the live session: ending it (✕ button /
         // drag to the red zone / stop) removes it completely, and it
         // never autostarts on app open or boot.
@@ -350,10 +358,11 @@ public class ZimilWakeService extends Service {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                String decision = "proceed";
+                String decision = "unavailable";
                 MediaRecorder recorder = null;
+                File clip = new File(getCacheDir(), "zimil_wake_clip.m4a");
+                byte[] audioBytes = null;
                 try {
-                    File clip = new File(getCacheDir(), "zimil_wake_clip.m4a");
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         recorder = new MediaRecorder(ZimilWakeService.this);
                     } else {
@@ -375,18 +384,25 @@ public class ZimilWakeService extends Service {
                     }
                     recorder.release();
                     recorder = null;
-                    byte[] bytes = readAll(clip);
-                    if (bytes != null && bytes.length > 0) {
-                        String b64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
+                    audioBytes = readAll(clip);
+                    if (audioBytes != null && audioBytes.length > 0) {
+                        String b64 = Base64.encodeToString(audioBytes, Base64.NO_WRAP);
                         JSONObject resp = postJson(
-                                "http://127.0.0.1:8080/api/wake/verify-voice",
+                                BASE_URL + "/api/wake/verify-voice",
                                 jsonPair("audio_b64", b64));
-                        if (resp != null && "not_owner".equals(resp.optString("decision", ""))) {
-                            decision = "not_owner";
+                        java.util.Arrays.fill(audioBytes, (byte) 0);
+                        audioBytes = null;
+                        if (resp != null) {
+                            String verifiedDecision = resp.optString("decision", "");
+                            if ("owner".equals(verifiedDecision) || "user".equals(verifiedDecision)) {
+                                decision = "proceed";
+                            } else if ("not_owner".equals(verifiedDecision)) {
+                                decision = "not_owner";
+                            }
                         }
                     }
                 } catch (Exception ignored) {
-                    decision = "proceed"; // recording/server issue: fail open
+                    decision = "unavailable"; // fail closed: no voice proof, no wake action
                 } finally {
                     try {
                         if (recorder != null) {
@@ -394,15 +410,27 @@ public class ZimilWakeService extends Service {
                         }
                     } catch (Exception ignored) {
                     }
+                    try {
+                        if (clip.exists()) {
+                            clip.delete();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    if (audioBytes != null) {
+                        java.util.Arrays.fill(audioBytes, (byte) 0);
+                    }
                 }
                 final String verdict = decision;
                 main.post(new Runnable() {
                     @Override
                     public void run() {
-                        if ("not_owner".equals(verdict)) {
-                            Toast.makeText(ZimilWakeService.this,
-                                    "👂 الصوت ده مش متسجل عند زميل — تجاهلت النداء",
-                                    Toast.LENGTH_SHORT).show();
+                        if ("proceed".equals(verdict)) {
+                            proceedWake(ack);
+                        } else {
+                            String notice = "not_owner".equals(verdict)
+                                    ? "👂 الصوت ده مش متسجل عند زميل — تجاهلت النداء"
+                                    : "تعذّر التحقق من بصمة الصوت — تجاهلت النداء حفاظاً على الأمان";
+                            Toast.makeText(ZimilWakeService.this, notice, Toast.LENGTH_SHORT).show();
                             main.postDelayed(new Runnable() {
                                 @Override
                                 public void run() {
@@ -410,8 +438,6 @@ public class ZimilWakeService extends Service {
                                     startListening();
                                 }
                             }, 800L);
-                        } else {
-                            proceedWake(ack);
                         }
                     }
                 });
@@ -420,21 +446,20 @@ public class ZimilWakeService extends Service {
     }
 
     private byte[] readAll(File f) {
-        try {
-            FileInputStream fis = new FileInputStream(f);
-            byte[] buf = new byte[(int) Math.min(f.length(), 2_000_000L)];
-            int read = fis.read(buf);
-            fis.close();
-            if (read <= 0) {
-                return null;
+        try (FileInputStream fis = new FileInputStream(f);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = fis.read(buffer)) != -1) {
+                total += read;
+                if (total > 2_000_000) {
+                    return null;
+                }
+                out.write(buffer, 0, read);
             }
-            if (read == buf.length) {
-                return buf;
-            }
-            byte[] out = new byte[read];
-            System.arraycopy(buf, 0, out, 0, read);
-            return out;
-        } catch (Exception ignored) {
+            return total > 0 ? out.toByteArray() : null;
+        } catch (IOException ignored) {
             return null;
         }
     }
@@ -452,7 +477,7 @@ public class ZimilWakeService extends Service {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                postJson("http://127.0.0.1:8080/api/bubble/action",
+                postJson(BASE_URL + "/api/bubble/action",
                         jsonPair("action", "live"));
             }
         }).start();
@@ -486,6 +511,21 @@ public class ZimilWakeService extends Service {
             conn.setReadTimeout(6000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
+            try {
+                String ua = getSharedPreferences("zimil_native", MODE_PRIVATE)
+                        .getString("web_user_agent", "");
+                if (ua != null && !ua.isEmpty()) {
+                    conn.setRequestProperty("User-Agent", ua);
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                String cookies = CookieManager.getInstance().getCookie(BASE_URL);
+                if (cookies != null && !cookies.isEmpty()) {
+                    conn.setRequestProperty("Cookie", cookies);
+                }
+            } catch (Exception ignored) {
+            }
             OutputStream os = conn.getOutputStream();
             os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             os.close();

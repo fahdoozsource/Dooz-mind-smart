@@ -11,12 +11,14 @@ itself are swallowed, and runs are throttled to at most one per
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 
 _LAST_RUN = 0.0
 _LOCK = threading.Lock()
 _MIN_INTERVAL = 600.0
+_LOG = logging.getLogger(__name__)
 
 
 def _run(trigger_ar: str) -> dict:
@@ -30,8 +32,13 @@ def _run(trigger_ar: str) -> dict:
         from scripts.selfcheck import run_auto_check
 
         return run_auto_check(trigger_ar)
-    except Exception:
-        return {"ok": False, "trigger": trigger_ar}
+    except Exception as exc:
+        _LOG.error(
+            "Automatic self-check failed for trigger %s (%s)",
+            trigger_ar,
+            type(exc).__name__,
+        )
+        return {"ok": False, "trigger": trigger_ar, "error_type": type(exc).__name__}
 
 
 def run_startup_check() -> None:
@@ -64,35 +71,25 @@ def start_network_watcher(interval: float = 60.0) -> None:
                 if was_online is False and online:
                     _run("رجوع الشبكة")
                 was_online = online
-            except Exception:
-                pass
+            except Exception as exc:
+                _LOG.error(
+                    "Network self-check watcher iteration failed (%s)",
+                    type(exc).__name__,
+                )
             time.sleep(max(10.0, float(interval)))
 
     threading.Thread(target=_watch, daemon=True, name="zimil-selfcheck-net").start()
 
 
 def start_maintenance_watcher(interval: float = 3600.0) -> None:
-    """Record 61 (owner suggestions 2+5): every 12 hours — run the
-    weekly Drive restore test when due and alert once a day if the
-    newest project backup on Drive goes stale (>7 days / failed /
-    never). Quiet and best-effort by design."""
-    import time as _time61
+    """Keep legacy full-project Drive automation disabled.
 
-    def _maint() -> None:
-        _time61.sleep(120)
-        while True:
-            try:
-                from zimil.ops.backup import (
-                    check_drive_backup_staleness,
-                    maybe_nightly_project_backup,
-                    maybe_weekly_restore_test,
-                )
-
-                maybe_weekly_restore_test()
-                check_drive_backup_staleness()
-                maybe_nightly_project_backup()
-            except Exception:
-                pass
-            _time61.sleep(max(3600.0, float(interval)))
-
-    threading.Thread(target=_maint, daemon=True, name="zimil-maint-61").start()
+    The previous path creates an unencrypted source archive and is not
+    suitable for the owner's recovery requirements. This compatibility
+    entry point intentionally starts no background task; it can be
+    replaced only by the separately reviewed encrypted implementation.
+    """
+    _LOG.info(
+        "Full-project Drive automation is disabled pending encrypted backup implementation and owner approval."
+    )
+    return None

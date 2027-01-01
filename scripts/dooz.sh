@@ -127,10 +127,7 @@ case "$CMD" in
       echo $! > data/tg_poll.pid
       echo "[OK] Background tg-poll auto-synced & running (terminal stays FREE)."
     fi
-    # Record 25/40: refreshed Drive project backup in the BACKGROUND so the
-    # update returns fast (quietly skips when Drive keys are absent).
-    nohup python3 scripts/drive_backup.py --quiet >> data/drive_backup.log 2>&1 < /dev/null &
-    echo "[OK] Drive backup refreshing in background (update stays fast)."
+    echo "[INFO] Full-project backup remains disabled until the owner enables the encrypted flow and completes a restore test."
     open_browser_hint
     ;;
   test)
@@ -148,8 +145,21 @@ case "$CMD" in
     bash scripts/stop.sh
     echo "[OK] Stopped Zimil server, tg-poll, cloudflared tunnel, watchdog & released wake-lock."
     ;;
-  rest|reset)
-    python3 scripts/owner_reset_cli.py "${2:-}" "${3:-}"
+  rest)
+    if [ "${2:-}" = "edit" ] && [ "${3:-}" = "chat" ]; then
+      python3 -m zimil.ops.selfedit_unlock
+    else
+      echo "[ERR] For owner recovery use: dooz owner password | phrase | mode | reset"
+      echo "[TIP] For text self-edit password use: dooz rest edit chat"
+      exit 1
+    fi
+    ;;
+  reset)
+    python3 scripts/owner_reset_cli.py reset
+    ;;
+  owner)
+    shift || true
+    python3 scripts/owner_reset_cli.py "$@"
     ;;
   eco)
     mkdir -p data
@@ -212,6 +222,10 @@ case "$CMD" in
     ;;
   backup)
     bash scripts/daily_backup_rclone.sh
+    ;;
+  backup-encrypted)
+    shift || true
+    python3 scripts/encrypted_project_backup.py "$@"
     ;;
   widget-install)
     mkdir -p "$HOME/.shortcuts"
@@ -357,7 +371,8 @@ case "$CMD" in
     fi
     ;;
   backup-drive)
-    python3 scripts/drive_backup.py
+    echo "[ERR] Legacy plaintext full-project backup is retired. Use: dooz backup-encrypted --create"
+    exit 2
     ;;
   help|-h|--help)
     cat << 'EOF'
@@ -366,8 +381,12 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz panel        Start server and open the Arabic RTL web panel in Android browser
   dooz map          Show color-coded grouped map of Zimil project files
   dooz key          Quick safe .env key manager (set/gen/list/check - hidden input)
+  dooz owner password  Reset owner login password locally (hidden input; old sessions revoked)
+  dooz owner mode      Reset owner phrase/face/voice/device binding, keep account and password
+  dooz owner phrase    Set/change owner recognition phrase locally (hidden input)
+  dooz owner reset     Reset owner password + mode, keep owner account and all user data
   dooz mcp          Run Zimil stdio MCP server (for VS Code / Cursor)
-  dooz backup       Run crash-consistent SQLite backup (+ rclone Google Drive if set)
+  dooz backup       Run local memory snapshot (rclone upload only through a crypt remote)
   dooz widget-install  Install 1-tap Termux:Widget voice shortcut (~/.shortcuts/Zimil_Voice)
   dooz boot-install    Install Termux:Boot auto-start script (~/.termux/boot/start_zimil.sh)
   dooz tg-hook [URL]   Link Telegram Bot webhook (text + voice + commands) & print t.me link
@@ -380,7 +399,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz arena           Show 18-agent Ranks & Probation scoreboard right in Termux
   dooz clean [yes]     Preview/clean temp files after saving summary offline (alias: zimil)
   dooz trends [EG|tech] Live trends & search-intent radar (alias: zimil trends)
-  dooz wake "<text>"   Test strict wake-word filter (بقولك يا زميل / بقول لك يا زميل only)
+  dooz wake "<text>"   Test strict wake-word filter (بقولك يازميل only)
   dooz tools           Owner-only Trusted Tools Radar + 1-block missing installer
   dooz ads "<product>" Generate ready-to-publish ad campaign pack (hooks/copy/script)
   dooz know "<query>"  Search 5-round verified local knowledge vault (0 API)
@@ -389,7 +408,7 @@ dooz commands (Termux clean English output - use 'dooz panel' for full Arabic RT
   dooz update       Fast update from GitHub + syntax check (<2s) + restart server
   dooz update full  Pull updates + run full test suite + restart server
   dooz test         Run full offline unit test suite
-  dooz backup-drive Upload a fresh project backup zip to Google Drive (record 25)
+  dooz backup-encrypted --init-key   Create a separate offline age recovery identity\n  dooz backup-encrypted --create     Create encrypted full-project archive (owner opt-in required)\n  dooz backup-encrypted --create --upload  Upload via rclone crypt remote only\n  dooz backup-encrypted --restore-test FILE  Verify decryption, manifest, hashes and SQLite
   dooz restart      Restart server with update check
   dooz status       Show server status and recent logs
   dooz eco          Battery saver: stop tunnel & wake-lock (keeps local Zimil ready)
@@ -409,19 +428,6 @@ EOF
     ;;
   fix)
     python3 scripts/selfcheck.py --fix
-    ;;
-  rest)
-    # Record 58 (owner): reset the TEXT self-edit password — easy form:
-    #   dooz rest edit chat
-    # Prints a 6-digit code on THIS Termux screen only (stored hashed);
-    # finish in HQ «أنا وزميل» with code + new password. Email/SMS paths
-    # also exist when configured in .env. Never Telegram.
-    if [ "${2:-}" = "edit" ] && [ "${3:-}" = "chat" ]; then
-      python3 -m zimil.ops.selfedit_unlock
-    else
-      echo "[ERR] Usage: dooz rest edit chat"
-      exit 1
-    fi
     ;;
   *)
     python3 -c "import sys, config; from zimil.ops.termux_helper import log_termux_error; log_termux_error(config.DB_PATH, 'zimil ' + sys.argv[1], 'Unknown command: ' + sys.argv[1])" "$CMD" >/dev/null 2>&1 || true

@@ -11,6 +11,7 @@ import os
 import time
 import re
 import subprocess
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -707,11 +708,8 @@ def _rm_destructive(norm: str) -> bool:
 
 
 def _post_edit_verify(target: Path, text: str) -> dict[str, Any]:
-    """Record 32g hook: after ZiMiL edits a code file, auto-verify it —
-    Python syntax + duplicate top-level defs, JS via node --check when
-    available. Never raises; the edit itself already succeeded, this only
-    reports problems loudly so they get fixed immediately."""
-    out: dict[str, Any] = {"ok": True, "problems": []}
+    """Verify staged Python/JavaScript edits before they replace the original."""
+    out: dict[str, Any] = {"ok": True, "verified": True, "problems": []}
     try:
         suffix = target.suffix.lower()
         if suffix == ".py":
@@ -735,17 +733,23 @@ def _post_edit_verify(target: Path, text: str) -> dict[str, Any]:
             import shutil
 
             node = shutil.which("node")
-            if node:
+            if not node:
+                out["verified"] = False
+                out["problems"].append("node غير متاح؛ لم يتم إجراء فحص JavaScript.")
+            else:
                 proc = subprocess.run([node, "--check", str(target)], capture_output=True, text=True, timeout=15)
                 if proc.returncode != 0:
                     out["ok"] = False
                     out["problems"].append("node --check فشل: " + ((proc.stderr or proc.stdout or "")[:200]))
-    except Exception as exc:  # pragma: no cover - the hook must never break edits
-        out["problems"].append(f"verify skipped: {exc}")
+    except Exception as exc:
+        out["ok"] = False
+        out["verified"] = False
+        out["problems"].append(f"تعذّر إكمال فحص ما قبل الحفظ: {type(exc).__name__}")
     return out
 
 
 def _tool_file_edit(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+    """Stage, validate and atomically replace a UTF-8 text file without clobbering concurrent edits."""
     rel_path = str(args.get("path") or "").strip()
     find = str(args.get("find") or "")
     replace = str(args.get("replace") or "")
@@ -754,15 +758,58 @@ def _tool_file_edit(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     target = _resolve_sandbox_path(rel_path)
     if not target.is_file():
         return {"ok": False, "error": "الملف غير موجود."}
-    text = target.read_text(encoding="utf-8", errors="replace")
+    try:
+        original = target.read_bytes()
+        if len(original) > 5 * 1024 * 1024:
+            return {"ok": False, "error": "الملف أكبر من الحد الآمن للتعديل (5 ميجابايت)."}
+        if b"\x00" in original:
+            return {"ok": False, "error": "تم رفض التعديل: الملف يبدو ثنائياً وليس نصاً."}
+        text = original.decode("utf-8")
+    except UnicodeDecodeError:
+        return {"ok": False, "error": "تم رفض التعديل: الملف ليس نص UTF-8 صالحاً."}
+    except OSError as exc:
+        return {"ok": False, "error": f"تعذّرت قراءة الملف قبل التعديل ({type(exc).__name__})."}
     count = text.count(find)
     if count == 0:
         return {"ok": False, "error": "النص المطلوب مش موجود في الملف."}
     if count > 1 and not bool(args.get("replace_all")):
         return {"ok": False, "error": f"النص موجود {count} مرة — حدّد موضعاً أدق أو استخدم replace_all=true."}
     new_text = text.replace(find, replace)
-    target.write_text(new_text, encoding="utf-8")
-    return {"ok": True, "path": rel_path, "replacements": count, "verify": _post_edit_verify(target, new_text)}
+    temp_path: Path | None = None
+    try:
+        fd, temp_name = tempfile.mkstemp(
+            prefix=f".{target.stem}.zimil-",
+            suffix=target.suffix,
+            dir=str(target.parent),
+        )
+        temp_path = Path(temp_name)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(new_text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temp_path, target.stat().st_mode & 0o777)
+        verify = _post_edit_verify(temp_path, new_text)
+        if not verify["ok"]:
+            return {
+                "ok": False,
+                "path": rel_path,
+                "error": "تم رفض التعديل قبل الحفظ لأن فحص الكود فشل.",
+                "verify": verify,
+            }
+        if target.read_bytes() != original:
+            return {
+                "ok": False,
+                "path": rel_path,
+                "error": "الملف اتغيّر أثناء تجهيز التعديل؛ أعد قراءة النسخة الحالية قبل المحاولة.",
+            }
+        os.replace(temp_path, target)
+        temp_path = None
+        return {"ok": True, "path": rel_path, "replacements": count, "verify": verify}
+    except OSError as exc:
+        return {"ok": False, "path": rel_path, "error": f"فشل الحفظ الذري؛ النسخة الأصلية لم تُستبدل ({type(exc).__name__})."}
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 def _tool_grep_search(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
@@ -895,9 +942,20 @@ def _tool_owner_notify(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]
 
 
 def _tool_web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    query = str(args.get("query") or "")
+    # Reuse only a fresh prefetch owned by this exact authenticated account.
+    if str(getattr(ctx, "user_role", "") or "") == "owner":
+        try:
+            from zimil.voice.voice_fast import take_cached_research
+
+            cached = take_cached_research(query, owner_id=str(getattr(ctx, "user_id", "") or ""))
+            if cached is not None:
+                return cached
+        except Exception:
+            pass
     from zimil.providers.providers_extra import safe_web_search
 
-    return safe_web_search(str(args.get("query") or ""), max_results=5)
+    return safe_web_search(query, max_results=5)
 
 
 def _tool_open_phone_url(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:

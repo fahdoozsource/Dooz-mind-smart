@@ -60,13 +60,13 @@
             android:foregroundServiceType="microphone" />
 
         <!-- Record 51: secret-word wake service — listens by itself
-             («بقولك يا زميل» / «يا زميل»), no toggle, locked screen OK -->
+             («بقولك يازميل» فقط), no toggle, locked screen OK -->
         <service
             android:name=".ZimilWakeService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Record 51: start the wake service by itself (boot/update/unlock) -->
+        <!-- Record 51: boot receiver records a resume hint; the app must be opened to start microphone FGS. -->
         <receiver
             android:name=".ZimilBootReceiver"
             android:exported="true">
@@ -74,7 +74,6 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="android.intent.action.USER_PRESENT" />
             </intent-filter>
         </receiver>
     </application>

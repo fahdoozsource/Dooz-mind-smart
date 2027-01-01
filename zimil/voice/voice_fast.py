@@ -1,20 +1,132 @@
 """Record 56 (owner STRICT rule): FAST VOICE — analyze WHILE he speaks.
 
-The Live overlay sends interim (not-yet-final) transcript chunks to
-POST /api/voice/primer. This module classifies the partial intent
-LOCALly (keyword rules, zero model cost, milliseconds) and warms the
-exact caches the final answer will need (study plan, hygiene status,
-proposals, exams). When the owner stops talking, the final text hits
-a warm server: deterministic intents answer instantly, and model
-calls start with context already loaded — reply speed + accuracy,
-no waiting for analysis to begin after he finishes.
+The web and Android live listeners send interim transcript chunks to
+POST /api/voice/primer. This module classifies partial intent locally,
+warms safe status caches, and starts an owner-scoped, read-only web
+search in a background thread only when an explicit search request has
+enough words. A matching final web-search tool call may consume that
+short-lived prefetch; other accounts never see it.
 
-Honest scope: this primes and predicts; it never answers on behalf
-of the final text (the full pipeline still runs on the final words).
+Honest scope: partial text never executes commands or produces final
+answers. The final transcript remains authoritative, and normal search
+runs when the prefetch is missing, stale, or not a strong query match.
 """
 from __future__ import annotations
 
 from typing import Any
+import re
+import threading
+import time
+
+
+_RESEARCH_MARKERS = (
+    "ابحثلي عن", "ابحث عن", "دورلي على", "دور لي على", "هاتلي مصادر",
+    "هات مصادر", "آخر أخبار", "اخر اخبار", "search for", "research", "search",
+)
+_RESEARCH_LOCK = threading.Lock()
+_RESEARCH_CACHE: list[dict[str, Any]] = []
+_RESEARCH_PENDING: set[str] = set()
+_RESEARCH_LAST_SUBMIT: dict[str, float] = {}
+_RESEARCH_TTL_SECONDS = 75.0
+
+
+def _extract_research_query(raw: str) -> str:
+    """Extract only explicit, sufficiently formed search requests from interim speech."""
+    text = re.sub(r"^\s*بقولك\s*يا\s*زميل[\s،:؛-]*", "", str(raw or "").strip(), flags=re.IGNORECASE)
+    low = text.casefold()
+    found = [(low.find(marker), marker) for marker in _RESEARCH_MARKERS if low.find(marker) >= 0]
+    if not found:
+        return ""
+    at, marker = min(found, key=lambda item: item[0])
+    query = text[at + len(marker):].strip(" \t،:؛-—.!؟")
+    words = [word for word in re.split(r"\s+", query) if len(word) > 1]
+    return query[:180] if len(words) >= 3 and len(query) >= 10 else ""
+
+
+def _research_tokens(value: str) -> set[str]:
+    cleaned = re.sub(r"[^\w\s]", " ", str(value or "").casefold())
+    stop = {"من", "في", "على", "عن", "الى", "إلى", "مع", "و", "the", "for", "and"}
+    return {word for word in cleaned.split() if len(word) > 1 and word not in stop}
+
+
+def _run_research_prefetch(query: str, owner_id: str) -> None:
+    """Run read-only search off the request thread and keep a short owner-scoped cache."""
+    try:
+        from zimil.providers.providers_extra import safe_web_search
+        result = safe_web_search(query, max_results=5, timeout=4)
+        if not isinstance(result, dict) or not result.get("ok") or not result.get("results"):
+            return
+        with _RESEARCH_LOCK:
+            _RESEARCH_CACHE.append({
+                "owner_id": owner_id, "query": query,
+                "tokens": _research_tokens(query), "result": result,
+                "expires": time.monotonic() + _RESEARCH_TTL_SECONDS,
+            })
+            del _RESEARCH_CACHE[:-8]
+    except Exception:
+        return
+    finally:
+        with _RESEARCH_LOCK:
+            _RESEARCH_PENDING.discard(owner_id)
+
+
+def _schedule_research_prefetch(query: str, owner_id: str) -> str:
+    owner = str(owner_id or "").strip()
+    if not owner:
+        return "owner_required"
+    now = time.monotonic()
+    tokens = _research_tokens(query)
+    with _RESEARCH_LOCK:
+        _RESEARCH_CACHE[:] = [item for item in _RESEARCH_CACHE if item["expires"] > now]
+        if any(item["owner_id"] == owner and item["tokens"] == tokens for item in _RESEARCH_CACHE):
+            return "cached"
+        if owner in _RESEARCH_PENDING:
+            return "busy"
+        if now - _RESEARCH_LAST_SUBMIT.get(owner, 0.0) < 1.2:
+            return "throttled"
+        _RESEARCH_PENDING.add(owner)
+        _RESEARCH_LAST_SUBMIT[owner] = now
+    threading.Thread(
+        target=_run_research_prefetch, args=(query, owner),
+        name="zimil-voice-research-prefetch", daemon=True,
+    ).start()
+    return "started"
+
+
+def take_cached_research(query: str, owner_id: str) -> dict[str, Any] | None:
+    """Consume only a high-overlap prefetch belonging to the same owner account."""
+    owner = str(owner_id or "").strip()
+    tokens = _research_tokens(query)
+    if not owner or len(tokens) < 3:
+        return None
+    now = time.monotonic()
+    with _RESEARCH_LOCK:
+        _RESEARCH_CACHE[:] = [item for item in _RESEARCH_CACHE if item["expires"] > now]
+        best = None
+        best_score = 0.0
+        for item in _RESEARCH_CACHE:
+            if item["owner_id"] != owner:
+                continue
+            overlap = len(tokens & item["tokens"])
+            score = overlap / max(1, len(tokens | item["tokens"]))
+            if overlap >= 3 and score >= 0.72 and score > best_score:
+                best, best_score = item, score
+        if best is None:
+            return None
+        _RESEARCH_CACHE.remove(best)
+    result = dict(best["result"])
+    result["prefetched"] = True
+    result["prefetch_query"] = best["query"]
+    return result
+
+
+def _clear_research_cache() -> None:
+    """Test helper; clear only the in-process prefetch state."""
+    with _RESEARCH_LOCK:
+        _RESEARCH_CACHE.clear()
+        _RESEARCH_PENDING.clear()
+        _RESEARCH_LAST_SUBMIT.clear()
+
 
 _RULES: list[tuple[tuple[str, ...], str, tuple[tuple[str, str], ...]]] = [
     (("الامتحان الأعمى", "امتحانات", "امتحن"), "الامتحانات العمياء والتقييمات",
@@ -63,8 +175,8 @@ def classify_partial(text: str) -> dict[str, Any]:
     return {"intent_ar": "", "predicted_ar": "", "warms": [], "_warm_calls": []}
 
 
-def prime(text: str) -> dict[str, Any]:
-    """Classify + warm caches now, while he is still speaking."""
+def prime(text: str, owner_id: str = "owner") -> dict[str, Any]:
+    """Classify, warm safe local caches, and prefetch explicit read-only research."""
     got = classify_partial(text)
     warmed: list[str] = []
     for mod_name, fn_name in got.pop("_warm_calls", []):
@@ -75,5 +187,12 @@ def prime(text: str) -> dict[str, Any]:
         except Exception:
             continue
     got["warmed"] = warmed
+    research_query = _extract_research_query(text)
+    if research_query:
+        got["research_prefetch"] = {
+            "status": _schedule_research_prefetch(research_query, owner_id),
+            "query": research_query,
+            "read_only": True,
+        }
     got["ok"] = True
     return got

@@ -4,6 +4,10 @@
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+*.keystore
 *service-account*.json
 credentials*.json
 
@@ -42,7 +46,11 @@ allowed_external/*
 !allowed_external/.gitkeep
 !allowed_external/README.md
 
-# APK signing keystore (never commit, never back up)
+# Private credentials and signing material (never commit)
+*.pem
+*.key
+*.p12
+*.pfx
 *.jks
 *.keystore
 keystore.b64.txt
@@ -50,3 +58,5 @@ keystore.b64.txt
 
 # Internal agent working memory — local only, never published (Record 63)
 CONTINUITY.md
+*.agekey
+*.age

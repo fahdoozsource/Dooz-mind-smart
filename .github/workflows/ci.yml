@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -48,6 +52,14 @@ jobs:
           fi
           echo "[OK] zimil_tree clean (0 [OTHER])."
 
+      - name: UI and design regression audit
+        run: python3 scripts/design_audit.py .
+
+      - name: Install age for encrypted backup round-trip tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+
       - name: Unit tests (-W error::ResourceWarning)
         env:
           GEMINI_API_KEY: fake_live_key_termux_sim
@@ -66,15 +78,16 @@ jobs:
       - name: Surface failure summary (visible in annotations)
         if: failure()
         run: |
-          echo "::error::CI tests failed — full log is in the ci-test-log artifact."
-          grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -20 || true
-          {
-            echo "## CI test failure"
-            echo '```'
-            grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -30 || true
-            tail -40 ci-tests.log
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::---CI-FAIL-DETAIL---"
-          grep -E "^(FAIL|ERROR):" ci-tests.log | head -5 | while IFS= read -r line; do echo "::error::$line"; done || true
-          grep -E "AssertionError|ResourceWarning" ci-tests.log | head -5 | while IFS= read -r line; do echo "::error::$line"; done || true
+          echo "::error::CI failed — inspect the failed step and available artifacts."
+          if [ -f ci-tests.log ]; then
+            {
+              echo "## CI test failure"
+              echo '```'
+              grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -30 || true
+              tail -40 ci-tests.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            grep -E "^(FAIL|ERROR):|AssertionError|ResourceWarning" ci-tests.log | head -10 | while IFS= read -r line; do echo "::error::$line"; done || true
+          else
+            echo "## CI failed before the unit-test log was created." >> "$GITHUB_STEP_SUMMARY"
+          fi

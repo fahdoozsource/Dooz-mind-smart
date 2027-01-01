@@ -1,20 +1,15 @@
 """Owner face-confirmation engine (`owner_biometrics.py`) — camera-first gate.
 
-Design (the owner directive, development record 12 — December 2026):
+Design (owner biometric verification):
 - ZERO heavy/native dependencies (pure Python stdlib, runs on Termux & low-RAM phones).
 - The browser downscales the live selfie to a small grayscale vector (48x48);
-  the heavy lifting is one cosine similarity on the server — fast, no lag, no uploads
-  of full photos. Reference vectors live ONLY in the server database (never on devices).
+  reference vectors live ONLY in the server database (never on devices).
 - Liveness-lite: verification needs TWO frames taken ~0.7s apart and requires real
   motion between them, so a single static photo held to the camera fails.
-- Every sensitive switch (owner mode ON, resetting the password/passphrase,
-  wiping the owner account) first opens a short-lived challenge; the camera
-  check marks it, and only then may the operation proceed. Challenges are
-  single-use, expire in 3 minutes, and their tokens are stored hashed.
+- Biometric challenges protect owner-mode activation and enrollment. Owner password
+  and owner-mode recovery are local Termux operations, not web/Telegram actions.
 
-Honest scope note: this is a lightweight on-device matcher (like `voice_guard.py`),
-tuned to stop casual impersonation (a look-alike, a still photo, a borrowed phone).
-It is not bank-grade face recognition.
+Honest scope note: this is a lightweight matcher, not bank-grade face recognition.
 """
 
 from __future__ import annotations
@@ -38,10 +33,8 @@ FACE_EMBEDDING_THRESHOLD = 0.60
 MOTION_MIN = 0.0012
 CHALLENGE_TTL_SECONDS = 180
 MAX_FAILURES = 3
-EMAIL_CODE_TTL_SECONDS = 600
-EMAIL_CODE_COOLDOWN_SECONDS = 60
 
-VALID_ACTIONS = ("owner_on", "passphrase_set", "owner_update", "owner_reset", "voice_train")
+VALID_ACTIONS = ("owner_on", "owner_update", "voice_train")
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
@@ -423,7 +416,6 @@ class FaceProfileStore:
         chal["consumed"] = chal.get("consumed_at") is not None
         chal["face_ok"] = bool(chal["face_ok"])
         chal["voice_ok"] = bool(chal["voice_ok"])
-        chal["email_ok"] = bool(chal.get("email_ok"))
         chal["face_failures"] = int(chal.get("face_failures") or 0)
         chal["voice_failures"] = int(chal.get("voice_failures") or 0)
         return chal
@@ -448,16 +440,6 @@ class FaceProfileStore:
                 conn.commit()
                 return cur.rowcount > 0
 
-    def mark_email(self, token: str) -> bool:
-        with _BIO_LOCK:
-            with contextlib.closing(_connect(self.db_path)) as conn:
-                cur = conn.execute(
-                    "UPDATE biometric_challenges SET email_ok = 1 WHERE token_hash = ? AND consumed_at IS NULL",
-                    (_hash_token(token),),
-                )
-                conn.commit()
-                return cur.rowcount > 0
-
     def bump_failure(self, token: str, kind: str) -> int:
         """Count a failed face/voice attempt; returns the new failure count (0 if gone)."""
         col = "face_failures" if kind == "face" else "voice_failures"
@@ -473,53 +455,6 @@ class FaceProfileStore:
                 conn.commit()
                 return int(row["c"]) if row else 0
 
-
-    def last_email_code_at(self, owner_id: str) -> float:
-        with _BIO_LOCK:
-            with contextlib.closing(_connect(self.db_path)) as conn:
-                row = conn.execute(
-                    "SELECT MAX(created_at) AS m FROM email_codes WHERE owner_id = ?", (str(owner_id),)
-                ).fetchone()
-                return float(row["m"]) if row and row["m"] else 0.0
-
-    def create_email_code(self, owner_id: str, email: str) -> str:
-        code = f"{secrets.randbelow(1_000_000):06d}"
-        now = time.time()
-        with _BIO_LOCK:
-            with contextlib.closing(_connect(self.db_path)) as conn:
-                conn.execute(
-                    "INSERT INTO email_codes (owner_id, email, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-                    (str(owner_id), str(email), _hash_token(code), now, now + EMAIL_CODE_TTL_SECONDS),
-                )
-                conn.commit()
-        return code
-
-    def verify_email_code(self, owner_id: str, code: str) -> bool:
-        """Single-use, expiring, max-3-attempts check against the LATEST live code."""
-        clean = str(code or "").strip()
-        if not clean:
-            return False
-        now = time.time()
-        with _BIO_LOCK:
-            with contextlib.closing(_connect(self.db_path)) as conn:
-                row = conn.execute(
-                    """
-                    SELECT id, code_hash, attempts, expires_at FROM email_codes
-                    WHERE owner_id = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1
-                    """,
-                    (str(owner_id),),
-                ).fetchone()
-                if not row:
-                    return False
-                if float(row["expires_at"]) < now or int(row["attempts"]) >= MAX_FAILURES:
-                    return False
-                if _hash_token(clean) == row["code_hash"]:
-                    conn.execute("UPDATE email_codes SET used_at = ? WHERE id = ?", (now, row["id"]))
-                    conn.commit()
-                    return True
-                conn.execute("UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?", (row["id"],))
-                conn.commit()
-                return False
 
     def consume(self, token: str) -> bool:
         with _BIO_LOCK:

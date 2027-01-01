@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""ZiMiL project backup to Google Drive (record 25, the owner's standing rule).
+"""Retired legacy full-project Drive backup implementation.
 
-Zips the whole project (code, UI, scripts, Android templates, tests, docs —
-never .env, vault secrets, databases, signing keystores or .git) and uploads it to Google Drive
-with a clear dated Arabic name, then trashes older project backups keeping
-the newest three. Runs automatically at the end of `dooz update` (quietly
-skips when GOOGLE_DRIVE_* keys are not configured) and on demand via
-`dooz backup-drive`. Secrets are read only from the local .env / environment
-and are never printed.
+The former archive was unencrypted and excluded runtime data/database files,
+so it did not satisfy the owner's recovery requirements. The command entry
+point is hard-disabled; helper functions remain temporarily for compatibility
+with legacy tests and must not be used to upload or restore project backups.
 """
 
 from __future__ import annotations
@@ -224,52 +221,22 @@ def _cleanup_old(token: str, folder_id: str, keep: int = 3) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Upload a fresh ZiMiL project backup zip to Google Drive.")
-    ap.add_argument("--quiet", action="store_true", help="stay silent when Drive keys are not configured")
-    ap.add_argument("--if-changed", action="store_true", help="skip the upload when the project fingerprint matches the last uploaded one (nightly smart backup)")
+    ap = argparse.ArgumentParser(
+        description="Retired legacy unencrypted ZiMiL project backup command."
+    )
+    ap.add_argument("--quiet", action="store_true", help="suppress the retirement notice")
+    ap.add_argument(
+        "--if-changed",
+        action="store_true",
+        help="retired compatibility flag; it does not enable uploads",
+    )
     args = ap.parse_args(argv)
-
-    config.load_env()
-    status = drive_status()
-    if not status.get("configured"):
-        if not args.quiet:
-            print("[DRIVE] Google Drive مش مضبوط بعد — ضيف GOOGLE_DRIVE_CLIENT_ID/SECRET/REFRESH_TOKEN في .env (من dooz key أو تحرير .env على جهازك) عشان النسخ التلقائي يشتغل.")
-        return 0
-
-    root = Path(__file__).resolve().parent.parent
-    stamp = datetime.date.today().isoformat()
-    zip_path = config.get_backups_dir() / f"zimil-project-{stamp}.zip"
-    try:
-        files = _collect_files(root)
-        fp = _fingerprint(root, files)
-        if args.if_changed and fp and fp == project_fingerprint():
-            record_project_backup(True, "", fingerprint=fp, result="skipped_unchanged")
-            if not args.quiet:
-                print("[DRIVE] النسخة الليلية: المشروع مفيش فيه تغيير من آخر نسخة على Drive — اتخطت (مفيش نسخة مكررة).")
-            return 0
-        count, size = _build_zip(root, zip_path, files)
-        token = _drive_get_access_token(timeout=30)
-        folder_id = str(config.get_google_drive_config().get("folder_id") or "")
-        created = _upload(token, folder_id, f"{_NAME_PREFIX}{stamp}.zip", zip_path.read_bytes())
-        _cleanup_old(token, folder_id)
-        print(f"[DRIVE] ✅ اترفعت نسخة المشروع على Drive ({count} ملف، {size} بايت) — {created.get('name') or ''}")
-        try:
-            record_project_backup(True, str(created.get("name") or ""), fingerprint=fp)
-        except Exception:
-            pass
-        return 0
-    except Exception as exc:
-        print(f"[DRIVE] ⚠️ النسخ الاحتياطي على Drive فشل: {type(exc).__name__}: {str(exc)[:160]}")
-        try:
-            record_project_backup(False, f"{type(exc).__name__}: {str(exc)[:160]}")
-        except Exception:
-            pass
-        return 0
-    finally:
-        try:
-            zip_path.unlink(missing_ok=True)
-        except Exception:
-            pass
+    if not args.quiet:
+        print(
+            "[DRIVE] مسار النسخ الكامل القديم غير المشفر متوقف نهائياً. "
+            "النسخة المشفرة لم تُنفّذ أو تُعتمد للتفعيل بعد."
+        )
+    return 2
 
 
 if __name__ == "__main__":

@@ -94,6 +94,60 @@ class TestRecord62SmartNightlyBackup(unittest.TestCase):
     def test_drive_script_flag(self):
         self.assertIn("--if-changed", _read("scripts/drive_backup.py"))
 
+    def test_container_and_git_ignore_private_key_material(self):
+        dockerignore = _read(".dockerignore")
+        gitignore = _read(".gitignore")
+        for pattern in ("*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore"):
+            self.assertIn(pattern, dockerignore)
+            self.assertIn(pattern, gitignore)
+        self.assertIn("allowed_external/", dockerignore)
+        self.assertIn("data/", dockerignore)
+
+    def test_termux_cli_exposes_encrypted_backup_and_does_not_launch_legacy_upload(self):
+        script = _read("scripts/dooz.sh")
+        self.assertIn("backup-encrypted", script)
+        self.assertIn("encrypted_project_backup.py", script)
+        self.assertNotIn("nohup python3 scripts/drive_backup.py --quiet", script)
+        self.assertIn("Legacy plaintext full-project backup is retired", script)
+
+    def test_memory_backup_refuses_plaintext_rclone_remote(self):
+        script = _read("scripts/daily_backup_rclone.sh")
+        self.assertIn("umask 077", script)
+        self.assertIn('REMOTE_TYPE="$(rclone config get', script)
+        self.assertIn('if [ "$REMOTE_TYPE" = "crypt" ]', script)
+        self.assertIn("Refusing plaintext remote backup", script)
+
+    def test_legacy_unencrypted_full_project_backup_cannot_be_reenabled(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("db62_retired", ROOT / "scripts/drive_backup.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for flag in ("", "1", "true"):
+            with mock.patch.dict(os.environ, {"DOOZ_ENABLE_PROJECT_BACKUP": flag}):
+                self.assertEqual(module.main(["--quiet"]), 2)
+        watcher = _read("zimil/ops/selfcheck_triggers.py")
+        self.assertNotIn("DOOZ_ENABLE_PROJECT_BACKUP", watcher)
+        self.assertIn("starts no background task", watcher)
+        web = _read("web_app.py")
+        route = web.split('if path == "/api/backups/drive-project-now":', 1)[1].split('if path == ', 1)[0]
+        self.assertIn("disabled", route)
+        self.assertIn("423", route)
+
+
+class TestRecord62SelfcheckDiagnostics(unittest.TestCase):
+    def test_failed_selfcheck_reports_error_type(self):
+        from zimil.ops import selfcheck_triggers
+        from scripts import selfcheck
+
+        with mock.patch.object(selfcheck_triggers, "_LAST_RUN", 0.0), mock.patch.object(
+            selfcheck, "run_auto_check", side_effect=RuntimeError("private detail must not leak")
+        ):
+            result = selfcheck_triggers._run("اختبار")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error_type"], "RuntimeError")
+        self.assertNotIn("private detail", str(result))
+
 
 class TestRecord62VoiceTestButton(unittest.TestCase):
     def test_hq_has_button_and_js(self):
