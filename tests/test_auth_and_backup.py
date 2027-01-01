@@ -29,6 +29,14 @@ class _FakeHttpResp:
 
 
 class TestAuthAndBackup(unittest.TestCase):
+    def test_owner_reset_cli_rejects_non_interactive_password_input(self) -> None:
+        from unittest import mock
+        from scripts import owner_reset_cli
+
+        with mock.patch("scripts.owner_reset_cli.sys.stdin") as stdin:
+            stdin.isatty.return_value = False
+            self.assertEqual(owner_reset_cli.main(["password"]), 2)
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
