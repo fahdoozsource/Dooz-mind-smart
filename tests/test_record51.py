@@ -312,13 +312,20 @@ class TestWakeAndApk51(unittest.TestCase):
         self.assertIn("ZimilBootReceiver", manifest)
         self.assertIn("RECEIVE_BOOT_COMPLETED", manifest)
         self.assertIn("BOOT_COMPLETED", manifest)
-        self.assertIn("USER_PRESENT", manifest)
+        # Android may reject microphone foreground-service startup from a
+        # background unlock/boot broadcast. The receiver records a resume
+        # hint; the user opens ZiMiL to start listening after permission checks.
+        self.assertNotIn("USER_PRESENT", manifest)
+        boot_source = (ROOT / "android" / "ZimilBootReceiver.template.java").read_text(encoding="utf-8")
+        self.assertIn("resume_after_boot", boot_source)
+        self.assertNotIn("startFromApp", boot_source)
         svc = (ROOT / "android" / "ZimilWakeService.template.java") \
             .read_text(encoding="utf-8")
         self.assertIn("public static void startFromApp", svc)
         boot = ROOT / "android" / "ZimilBootReceiver.template.java"
         self.assertTrue(boot.exists())
-        self.assertIn("startFromApp", boot.read_text(encoding="utf-8"))
+        self.assertIn("resume_after_boot", boot.read_text(encoding="utf-8"))
+        self.assertNotIn("startFromApp", boot.read_text(encoding="utf-8"))
         shortcut = (ROOT / "android" / "ZimilBubbleShortcutActivity.template.java") \
             .read_text(encoding="utf-8")
         self.assertIn("ZimilWakeService.startFromApp(this)", shortcut)
