@@ -8,6 +8,7 @@ from pathlib import Path
 from scripts.configure_android_build import (
     DEFAULT_BASE_URL,
     configure_capacitor_config,
+    patch_main_activity,
     patch_native_server_urls,
     validate_server_url,
 )
