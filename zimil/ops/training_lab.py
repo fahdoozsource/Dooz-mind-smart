@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from zimil.core.audit5 import five_round_audit
+from zimil.core.audit5 import five_round_audit, format_five_round_report
 from zimil.core.config import DATA_DIR
 
 _LOCK = threading.Lock()
@@ -729,6 +729,7 @@ def run_training(
     )
     _self_eval = self_evaluation(final_score, audit)
     report_ar = report_ar + "\n🎓 " + _self_eval["report_line_ar"]
+    report_ar += format_five_round_report(audit)
     _rare_finding = None
     _src_entry = next((x for x in CURATED_SOURCES if x.get("url") == source_url), None)
     if _src_entry and str(_src_entry.get("access") or "public") != "public":
