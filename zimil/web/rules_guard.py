@@ -936,10 +936,14 @@ class ReportsStore:
                         reply_excerpt TEXT NOT NULL DEFAULT '',
                         note TEXT NOT NULL DEFAULT '',
                         media_json TEXT NOT NULL DEFAULT '[]',
+                        audit_json TEXT NOT NULL DEFAULT '{}',
                         created_at REAL NOT NULL
                     )
                     """
                 )
+                columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(user_reports)").fetchall()}
+                if "audit_json" not in columns:
+                    conn.execute("ALTER TABLE user_reports ADD COLUMN audit_json TEXT NOT NULL DEFAULT '{}'")
                 conn.commit()
 
     def create(
@@ -953,18 +957,34 @@ class ReportsStore:
         media: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         now = time.time()
+        clean_excerpt = str(reply_excerpt or "")[:600]
+        clean_note = str(note or "")[:2000]
+        from zimil.core.audit5 import audit_report
+
+        prior = self.list_reports(limit=30)
+        audit, _audit_text = audit_report(
+            "user-report",
+            f"بلاغ مستخدم: {str(username or user_id or 'غير معروف')[:80]}",
+            f"الرد محل البلاغ:\n{clean_excerpt}\nملاحظة المستخدم:\n{clean_note}",
+            existing=[{"title": r.get("username", "بلاغ مستخدم"),
+                       "body": str(r.get("note") or r.get("reply_excerpt") or "")}
+                      for r in prior],
+            verification_status="unverified",
+            audience="owner",
+        )
         with _LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 cur = conn.execute(
-                    "INSERT INTO user_reports (user_id, username, chat_id, reply_excerpt, note, media_json, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO user_reports (user_id, username, chat_id, reply_excerpt, note, media_json, audit_json, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         user_id,
                         username,
                         str(chat_id or "")[:80],
-                        str(reply_excerpt or "")[:600],
-                        str(note or "")[:2000],
+                        clean_excerpt,
+                        clean_note,
                         json.dumps(media or [], ensure_ascii=False),
+                        json.dumps(audit, ensure_ascii=False),
                         now,
                     ),
                 )
@@ -983,6 +1003,16 @@ class ReportsStore:
             out["media"] = json.loads(str(out.pop("media_json") or "[]"))
         except Exception:
             out["media"] = []
+        try:
+            out["audit"] = json.loads(str(out.pop("audit_json") or "{}"))
+        except Exception:
+            out["audit"] = {}
+        if out["audit"]:
+            from zimil.core.audit5 import format_five_round_report
+
+            out["audit_text"] = format_five_round_report(out["audit"])
+        else:
+            out["audit_text"] = "⚠️ التدقيق الخماسي غير متاح لهذا البلاغ القديم."
         return out
 
     def list_reports(self, *, limit: int = 100) -> list[dict[str, Any]]:
@@ -998,6 +1028,16 @@ class ReportsStore:
                 d["media"] = json.loads(str(d.pop("media_json") or "[]"))
             except Exception:
                 d["media"] = []
+            try:
+                d["audit"] = json.loads(str(d.pop("audit_json") or "{}"))
+            except Exception:
+                d["audit"] = {}
+            if d["audit"]:
+                from zimil.core.audit5 import format_five_round_report
+
+                d["audit_text"] = format_five_round_report(d["audit"])
+            else:
+                d["audit_text"] = "⚠️ التدقيق الخماسي غير متاح لهذا البلاغ القديم."
             out.append(d)
         return out
 
