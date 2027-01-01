@@ -89,7 +89,7 @@ def iter_backup_files(root: Path, data_dir: Path) -> list[tuple[Path, str]]:
             current_path = Path(current)
             dirs[:] = sorted(
                 d for d in dirs
-                if d not in EXCLUDED_DIRS and not (current_path == data_dir and d == "backups")
+                if d.casefold() not in EXCLUDED_DIRS and not (current_path == data_dir and d.casefold() == "backups")
             )
             for filename in sorted(files):
                 source = current_path / filename
@@ -158,7 +158,7 @@ def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, An
         "size": size,
         "sha256": digest.hexdigest(),
         "kind": "file",
-        "mode": stat.S_IMODE(source.stat().st_mode) & 0o777,
+        "mode": stat.S_IMODE(source.stat().st_mode) & 0o755,
     }
 
 
