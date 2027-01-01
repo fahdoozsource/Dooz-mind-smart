@@ -49,34 +49,16 @@ class TestRecord60OrbAndIdentity(unittest.TestCase):
         self.assertIn("conic-gradient(from 210deg, #8b5cf6, #d946ef, #f59e0b", css)
 
 
-class TestRecord60DriveBootstrap(unittest.TestCase):
-    def test_zip_carries_restore_bootstrap(self) -> None:
-        import importlib.util
-        import tempfile
-
-        spec = importlib.util.spec_from_file_location(
-            "zimil_drive_backup_script60", ROOT / "scripts" / "drive_backup.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "web_app.py").write_text("# zi", encoding="utf-8")
-            (root / "requirements.txt").write_text("", encoding="utf-8")
-            out = root / "out.zip"
-            count, _size = mod._build_zip(root, out)
-            self.assertGreaterEqual(count, 2)
-            with zipfile.ZipFile(out) as zf:
-                names = zf.namelist()
-                setup = zf.read("zimil-bootstrap/setup.sh").decode("utf-8")
-                start = zf.read("zimil-bootstrap/start.sh").decode("utf-8")
-                guide = zf.read(mod.RESTORE_DOC_NAME).decode("utf-8")
-        self.assertIn("zimil-bootstrap/setup.sh", names)
-        self.assertIn("zimil-bootstrap/start.sh", names)
-        self.assertIn("web_app.py", names)
-        self.assertIn("pkg install", setup)
-        self.assertIn("selfcheck", setup)
-        self.assertLess(start.index("selfcheck.py"), start.index("web_app.py"))
-        self.assertIn("zimil-backup-restore.zip", guide)
+class TestRecord60LegacyBackupRetired(unittest.TestCase):
+    def test_plaintext_zip_builder_is_removed_and_encrypted_restore_test_exists(self) -> None:
+        legacy = _read("scripts/drive_backup.py")
+        self.assertIn("Retired legacy unencrypted", legacy)
+        self.assertNotIn("def _build_zip", legacy)
+        self.assertNotIn("zimil-bootstrap", legacy)
+        encrypted = _read("scripts/encrypted_project_backup.py")
+        self.assertIn("def restore_test", encrypted)
+        self.assertIn("backup_manifest.json", encrypted)
+        self.assertIn("--restore-test FILE", _read("scripts/dooz.sh"))
 
 
 class TestRecord60SelfcheckTriggers(unittest.TestCase):
