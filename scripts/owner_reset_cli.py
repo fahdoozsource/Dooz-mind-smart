@@ -125,6 +125,9 @@ def main(argv: list[str] | None = None) -> int:
     if action not in ("password", "mode", "phrase", "reset"):
         print(usage)
         return 2
+    if not sys.stdin.isatty():
+        print("[ERR] افتح جلسة Termux تفاعلية؛ لن تُقرأ بيانات المالك من pipe أو سجل.")
+        return 2
     db_path = Path(config.DB_PATH)
     if not db_path.is_file():
         print(f"[ERR] Database not found: {db_path}")
