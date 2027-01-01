@@ -98,6 +98,12 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
     total_seconds = round(sum(float(m.get("seconds") or 0) for m in manifest), 1)
     lexicon = _read_lexicon(base)
     piper = shutil.which("piper")
+    try:
+        from zimil.voice.local_piper import local_piper_status
+
+        local_status = local_piper_status()
+    except Exception as exc:
+        local_status = {"available": False, "engine": "piper", "reason": str(exc)[:180]}
     readiness = (30 if piper else 0) + (35 if models else 0) + (20 if len(manifest) >= 50 else 8 if manifest else 0) + (15 if lexicon else 0)
     steps = [
         "1) على الهاتف دلوقتي: ثبّت Piper (محرك نطق محلي خفيف): pkg install -y piper-tts أو pip install piper-tts.",
@@ -115,6 +121,10 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
         "manifest_audio_seconds": total_seconds,
         "lexicon_words": len(lexicon),
         "readiness_pct": int(readiness),
+        "local_piper": local_status,
+        "local_inference_ready": bool(local_status.get("available")),
+        "custom_voice_training_ready": False,
+        "custom_voice_training_note": "وجود بصمة المتحدث أو 120 دقيقة لا يعني تدريب صوت ناطق. تدريب صوت زميل الأصلي يحتاج بيانات مرخّصة وموافقة صريحة ومرحلة تدريب GPU منفصلة.",
         "workflow_steps": steps,
         "verdict": (
             "✅ جاهز للنطق المحلي بصوت النموذج الموجود (Piper على الهاتف)." if (piper and models)
