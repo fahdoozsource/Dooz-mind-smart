@@ -77,6 +77,17 @@ class TestWebAppServer(unittest.TestCase):
             finally:
                 exc.close()
 
+    def test_remote_voice_verification_requires_a_valid_session(self) -> None:
+        handler = self.server.RequestHandlerClass
+        with mock.patch.object(handler, "_is_direct_local", return_value=False):
+            status, body, _ = self._req(
+                "/api/wake/verify-voice",
+                method="POST",
+                body={"audio_b64": "invalid"},
+            )
+        self.assertEqual(status, 403)
+        self.assertIn("جلسة ZiMiL", body)
+
     def test_static_and_health_endpoints(self) -> None:
         status, html, hdrs = self._req("/")
         self.assertEqual(status, 200)
@@ -104,6 +115,12 @@ class TestWebAppServer(unittest.TestCase):
         status, svg, _ = self._req("/icon.svg")
         self.assertEqual(status, 200)
         self.assertIn("<svg", svg)
+
+        status, logo, logo_headers = self._req_bytes("/api/logo/download")
+        self.assertEqual(status, 200)
+        self.assertTrue(logo.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertIn("attachment", logo_headers.get("Content-Disposition", ""))
+        self.assertIn("image/png", logo_headers.get("Content-Type", ""))
 
         status, manifest_raw, _ = self._req("/manifest.json")
         self.assertEqual(status, 200)
@@ -552,15 +569,24 @@ class TestWebAppServer(unittest.TestCase):
             )[0],
             403,
         )
-        upd_status, upd_raw, upd_hdrs = self._req(
+        denied_status, _, _ = self._req(
             "/api/auth/owner/update",
             "POST",
             {"current_password": "owner-password-1", "new_username": "owner_v2", "new_password": "owner-password-2"},
             headers={"Cookie": owner_cookie},
         )
+        self.assertEqual(denied_status, 403)
+        upd_status, upd_raw, upd_hdrs = self._req(
+            "/api/auth/owner/update",
+            "POST",
+            {"current_password": "owner-password-1", "new_username": "owner_v2"},
+            headers={"Cookie": owner_cookie},
+        )
         self.assertEqual(upd_status, 200)
         self.assertEqual(json.loads(upd_raw)["user"]["username"], "owner_v2")
         owner_cookie = (upd_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
+        self.assertIsNotNone(self.state.auth.authenticate("owner_v2", "owner-password-1"))
+        self.assertIsNone(self.state.auth.authenticate("owner_v2", "owner-password-2"))
 
         self.assertEqual(self._req(f"/api/auth/users?id={guest_id}", "DELETE", headers={"Cookie": owner_cookie})[0], 200)
 
