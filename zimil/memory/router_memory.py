@@ -374,7 +374,7 @@ class MemoryStore:
         status: str = "verified",
         source_model: str = "user",
         confidence: float = 1.0,
-        evidence: str = "",
+        evidence: str | list[dict[str, Any]] = "",
         tags: str | list[str] = "",
         plain_summary: str = "",
         audience: str = "owner",
