@@ -205,7 +205,7 @@ def handler(args, ctx):
                 count = reg.load_plugins(plugin_dir)
             self.assertEqual(count, 2)
             (plugin_dir / "echo_tool.py").write_text(
-                (plugin_dir / "echo_tool.py").read_text(encoding="utf-8") + "\\n# tampered after approval\\n",
+                (plugin_dir / "echo_tool.py").read_text(encoding="utf-8") + "\n# tampered after approval\n",
                 encoding="utf-8",
             )
             tampered_registry = ToolRegistry()
