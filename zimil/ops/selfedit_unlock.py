@@ -144,13 +144,16 @@ def _verify_against(rec: dict[str, Any], pw: str) -> bool:
 
 
 def verify_password(pw: str, key: str) -> dict[str, Any]:
-    st = _read(_STATE_FILE)
+    try:
+        st = _read(_STATE_FILE)
+        rec = _read(_PW_FILE)
+    except (OSError, ValueError):
+        return {"ok": False, "error_ar": "ملف حماية تعديل النفس تالف أو غير متاح؛ استخدم أمر Termux المحلي لإعادة ضبطه."}
     att = dict(((st.get("attempts") or {}).get(key)) or {})
     now = time.time()
     if float(att.get("lock_until") or 0) > now:
         return {"ok": False, "locked": True,
                 "error_ar": "محاولات كتير غلط — الكلمة مقفولة دقيقة على ما تهدى. جرّب تاني بعد شوية."}
-    rec = _read(_PW_FILE)
     ok = bool(rec.get("hash")) and _verify_against(rec, str(pw or ""))
     attempts = dict(st.get("attempts") or {})
     if ok:
@@ -176,7 +179,10 @@ def verify_password(pw: str, key: str) -> dict[str, Any]:
 
 
 def is_unlocked(key: str) -> bool:
-    st = _read(_STATE_FILE)
+    try:
+        st = _read(_STATE_FILE)
+    except (OSError, ValueError):
+        return False
     entry = ((st.get("unlocks") or {}).get(key)) or {}
     if not entry.get("unlocked"):
         return False
