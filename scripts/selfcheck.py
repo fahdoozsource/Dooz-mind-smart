@@ -10,14 +10,47 @@ Prints an Arabic report and saves it to data/selfcheck_report.json.
 from __future__ import annotations
 
 import json
+import logging
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+_LOG = logging.getLogger(__name__)
+
+
+def _write_report(payload: dict, data_dir: Path | None = None) -> tuple[bool, str]:
+    """Atomically persist the self-check report with owner-only file permissions."""
+    try:
+        if data_dir is None:
+            from zimil.core.config import DATA_DIR
+
+            data_dir = DATA_DIR
+        data_dir.mkdir(parents=True, exist_ok=True)
+        report_path = data_dir / "selfcheck_report.json"
+        fd, temp_name = tempfile.mkstemp(prefix=".selfcheck-report-", suffix=".tmp", dir=data_dir)
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(payload, ensure_ascii=False, indent=1))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(temp_path, 0o600)
+            os.replace(temp_path, report_path)
+            os.chmod(report_path, 0o600)
+        finally:
+            temp_path.unlink(missing_ok=True)
+        return True, ""
+    except Exception as exc:  # noqa: BLE001
+        _LOG.error("Unable to persist self-check report (%s)", type(exc).__name__)
+        return False, type(exc).__name__
 
 
 def _check(name_ar: str, level: str, detail_ar: str, fix_hint_ar: str = "") -> dict:
@@ -139,15 +172,17 @@ def run_auto_check(trigger_ar: str = "") -> dict:
         summary = "كل الفحوصات خضراء ✅ — المشروع سليم."
     if trigger_ar:
         summary = f"[{trigger_ar}] " + summary
-    try:
-        from zimil.core.config import DATA_DIR
-
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        (DATA_DIR / "selfcheck_report.json").write_text(json.dumps(
-            {"at": time.time(), "version": version, "trigger": trigger_ar,
-             "results": results, "summary_ar": summary}, ensure_ascii=False, indent=1), encoding="utf-8")
-    except Exception:
-        pass
+    report_ok, report_error = _write_report(
+        {"at": time.time(), "version": version, "trigger": trigger_ar,
+         "results": results, "summary_ar": summary}
+    )
+    if not report_ok:
+        results.append(_check("حفظ تقرير الفحص", "fail", f"تعذّر حفظ التقرير ({report_error})"))
+        fails = [r for r in results if r["level"] == "fail"]
+        warns = [r for r in results if r["level"] == "warn"]
+        summary = f"فشل حفظ تقرير الفحص ({report_error})؛ لا تعتبر الفحص ناجحاً."
+        if trigger_ar:
+            summary = f"[{trigger_ar}] " + summary
     return {"ok": not fails, "fails": len(fails), "warns": len(warns),
             "summary_ar": summary, "results": results}
 
@@ -179,15 +214,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         summary = "كل الفحوصات خضراء ✅ — التحديث سليم."
     print(f"🏁 {summary}")
-    try:
-        from zimil.core.config import DATA_DIR
-
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        (DATA_DIR / "selfcheck_report.json").write_text(json.dumps(
-            {"at": time.time(), "version": version, "results": all_rows,
-             "summary_ar": summary}, ensure_ascii=False, indent=1), encoding="utf-8")
-    except Exception:
-        pass
+    report_ok, report_error = _write_report(
+        {"at": time.time(), "version": version, "results": all_rows,
+         "summary_ar": summary}
+    )
+    if not report_ok:
+        print(f"❌ تعذّر حفظ تقرير الفحص ({report_error}) — راجع صلاحيات مجلد البيانات.")
+        return 2
     return 2 if fails else 0
 
 
