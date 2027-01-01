@@ -189,8 +189,14 @@ def commons_library(species_en: str, fetcher: Callable[[str], bytes] | None = No
             "artist": artist,
             "credit": credit,
             "attribution_required": attribution_required,
+            # Metadata presence is provenance, not a legal training approval.
+            # Every Commons item remains searchable as a reference; none enters
+            # a training set until a human has reviewed its exact license terms.
             "license_verified": bool(license_name and license_url),
-            "training_eligible": bool(license_name and license_url),
+            "training_candidate": bool(license_name and license_url),
+            "training_eligible": False,
+            "reference_only": True,
+            "training_review_status": "pending_human_license_review" if license_name and license_url else "reference_only_missing_license_metadata",
             "license_review": "metadata_present_needs_policy_check" if license_name and license_url else "missing_license_metadata",
         })
     return out
@@ -206,16 +212,22 @@ def collect_library(fetcher: Callable[[str], bytes] | None = None) -> dict[str, 
             items.append(hit)
     licensed = sum(1 for item in items if item.get("license_verified"))
     missing = len(items) - licensed
+    eligible = sum(1 for item in items if item.get("training_eligible") is True)
+    candidates = sum(1 for item in items if item.get("training_candidate") is True)
     state = {"updated_at": time.time(), "items": items,
              "profiles": len(SPECIES_PROFILES),
              "license_summary": {"metadata_present": licensed, "missing_metadata": missing,
-                                 "policy_review_required": licensed}}
+                                 "policy_review_required": candidates,
+                                 "approved_for_training": eligible,
+                                 "reference_only": len(items) - eligible}}
     _write(_LIBRARY_FILE, state)
     return {"ok": True, "count": len(items), "license_metadata_present": licensed,
             "license_metadata_missing": missing,
-            "training_eligible_count": licensed,
+            "training_candidate_count": candidates,
+            "training_eligible_count": eligible,
+            "reference_only_count": len(items) - eligible,
             "report_ar": (f"🎧 فهرس أصوات الكائنات: {len(items)} تسجيلًا؛ بيانات الترخيص موجودة لـ {licensed}، "
-                          f"ومفقودة لـ {missing}. وجود بيانات الترخيص لا يعني اعتماد التدريب قبل مراجعة شروطها.")}
+                          f"ومفقودة لـ {missing}. كل التسجيلات متاحة كمرجع؛ لا يدخل أي تسجيل التدريب قبل مراجعة الترخيص واعتماده يدويًا.")}
 
 
 def _probe_media(path: Path, runner: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
