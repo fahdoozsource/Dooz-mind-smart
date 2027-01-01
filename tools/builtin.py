@@ -734,8 +734,9 @@ def _post_edit_verify(target: Path, text: str) -> dict[str, Any]:
 
             node = shutil.which("node")
             if not node:
+                out["ok"] = False
                 out["verified"] = False
-                out["problems"].append("node غير متاح؛ لم يتم إجراء فحص JavaScript.")
+                out["problems"].append("node غير متاح؛ تم رفض التعديل لأن فحص JavaScript لم يُنفّذ.")
             else:
                 proc = subprocess.run([node, "--check", str(target)], capture_output=True, text=True, timeout=15)
                 if proc.returncode != 0:
