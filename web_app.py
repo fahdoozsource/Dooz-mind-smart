@@ -2883,9 +2883,11 @@ def make_handler(app_state: DoozAppState):
                 # native clients must present a valid ZiMiL session cookie.
                 if not self._is_direct_local():
                     _wake_actor = self._resolve_actor()
-                    if not _wake_actor.get("authenticated"):
+                    # A guest/local-open fallback is not a remote credential.
+                    # Require a server-issued session for every non-loopback client.
+                    if not _wake_actor.get("authenticated") or _wake_actor.get("auth_mode") != "session":
                         self._send_json(
-                            {"ok": False, "error": "التحقق الصوتي يتطلب جلسة ZiMiL مسجلة."},
+                            {"ok": False, "error": "التحقق الصوتي عن بُعد يتطلب جلسة ZiMiL مسجلة وصالحة."},
                             403,
                         )
                         return
