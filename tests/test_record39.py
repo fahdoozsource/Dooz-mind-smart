@@ -182,7 +182,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
         )
         self.assertTrue(ok)
         self.assertEqual(self.memory.search_lessons("سر مالك خاص", audience="all"), [])
-        owner_hits = self.memory.search_lessons("سر مالك خاص", audience="owner")
+        owner_hits = self.memory.search_lessons("سر مالك خاص", status=None, audience="owner")
         self.assertEqual(len(owner_hits), 1)
         self.assertEqual(owner_hits[0]["status"], "candidate")
         with self.assertRaises(ValueError):
