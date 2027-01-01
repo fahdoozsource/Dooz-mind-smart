@@ -267,10 +267,22 @@ def confirm_reset(code: str, new_pw: str) -> dict[str, Any]:
 
 
 def status(key: str = "") -> dict[str, Any]:
-    return {"ok": True, "has_password": has_password(),
+    try:
+        record = _read(_PW_FILE)
+        configured = bool(record.get("hash"))
+        corrupt = False
+    except (OSError, ValueError):
+        configured = _PW_FILE.exists()
+        corrupt = configured
+    report = (
+        "⚠️ ملف كلمة سر تعديل النفس تالف أو غير متاح؛ أوقف السيرفر ثم نفّذ dooz rest edit chat في Termux."
+        if corrupt else
+        ("🔐 كلمة سر تعديل النفس متظبطة." if configured
+         else "🔓 لم تُنشأ كلمة سر تعديل النفس بعد؛ أوقف السيرفر ثم نفّذ dooz rest edit chat في Termux.")
+    )
+    return {"ok": True, "has_password": configured,
             "unlocked": is_unlocked(key) if key else False,
-            "report_ar": ("🔐 كلمة سر تعديل النفس متظبطة." if has_password()
-                          else "🔓 لسه مفيش كلمة سر تعديل — ظبّطها من القسم ده وبعد كده أي تعديل كتابة هيطلبها مرة واحدة لكل جلسة.")}
+            "report_ar": report}
 
 
 def _server_running(proc_root: Path = Path("/proc")) -> bool:
