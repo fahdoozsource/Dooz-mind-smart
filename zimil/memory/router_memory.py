@@ -1613,10 +1613,19 @@ class MemoryStore:
         return ("قاعدة الاسم الصارمة: لسه ما تعرفش اسم الشخص ده — ما تنادِيهوش باسم «دووز» "
                 "(ده اسم المالك وحده) ولا بأي اسم تاني. لو عرّف بنفسه باسمه احفظه فورًا واعمل بيه.")
 
-    def infer_profile_from_message(self, user_id: str, text: str) -> list[str]:
+    def infer_profile_from_message(
+        self, user_id: str, text: str, *, is_owner: bool = False
+    ) -> list[str]:
         msg = (text or "").strip()
         if len(msg) < 6:
             return []
+        try:
+            from zimil.ops.personality_learning import PersonalityLearningStore
+
+            PersonalityLearningStore().observe_message(user_id, msg, is_owner=is_owner)
+        except Exception:
+            # Learning is optional and must never block the requested reply.
+            pass
         low = msg.lower()
         updated: list[str] = []
         if any(tok in msg for tok in ("AIza", "sk-", "gsk_", "ghp_", "github_pat_")):
@@ -2890,8 +2899,19 @@ class ModelRouter:
             try:
                 from zimil.ops.reply_styles import prompt_block as _style_block
 
-                _sb = _style_block(str(getattr(ctx, "user_id", "") or "owner"),
-                                   self.memory.profile_prompt_context(str(getattr(ctx, "user_id", "") or "owner")))
+                _style_uid = str(getattr(ctx, "user_id", "") or "owner")
+                _is_owner_style = str(getattr(ctx, "user_role", "") or "") == "owner"
+                from zimil.ops.personality_learning import PersonalityLearningStore
+
+                _learning = PersonalityLearningStore()
+                _user_learned = _learning.user_prompt_context(_style_uid)
+                _owner_learned = _learning.owner_prompt_context(is_owner=_is_owner_style)
+                _sb = _style_block(
+                    _style_uid,
+                    _user_learned,
+                    owner_profile=_owner_learned,
+                    is_owner=_is_owner_style,
+                )
                 if _sb:
                     sections.append(_sb)
             except Exception:
@@ -3279,7 +3299,10 @@ class ModelRouter:
 
         if not is_guest:
             try:
-                self.memory.infer_profile_from_message(ctx.user_id, prompt)
+                self.memory.infer_profile_from_message(
+                    ctx.user_id, prompt,
+                    is_owner=str(getattr(ctx, "user_role", "") or "") == "owner",
+                )
             except Exception:
                 pass
             try:
