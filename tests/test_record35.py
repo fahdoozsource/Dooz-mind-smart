@@ -155,8 +155,12 @@ class TestDriveAndPromptWiring35(unittest.TestCase):
         self.assertIn("drive_replace_latest",
                       Path("zimil/ops/backup.py").read_text(encoding="utf-8"))
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("احفظ نسخة السيرفر الحالي على Drive", idx)
+        self.assertIn('id="bak-drive-btn"', idx)
+        self.assertIn("رفع النسخة القديمة متوقف", idx)
+        self.assertRegex(idx, r'<button[^>]*id="bak-drive-btn"[^>]*disabled')
+        self.assertIn('id="bak-drive-latest-btn"', idx)
         self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)
+        self.assertNotIn("احفظ نسخة السيرفر الحالي على Drive", idx)
         v2 = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
         for needle in ("data-znotvoice2", "data-zruleaudit", "data-zrulereaffirm",
                        "قديم — الأرشيف الموثّق", "جديد — لسه واصل", "open-version"):
