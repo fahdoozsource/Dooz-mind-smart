@@ -706,9 +706,10 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         if path == "/api/selfedit/status":
             handler._send_json({"ok": True, **_seu.status(_key57)})
         elif path == "/api/selfedit/set":
-            handler._send_json(_seu.set_password(
-                str(body.get("new_password") or ""),
-                current=str(body.get("current_password") or "") or None))
+            handler._send_json({
+                "ok": False,
+                "error_ar": "تغيير أو استعادة كلمة سر تعديل زميل يتم من Termux فقط: dooz rest edit chat. الويب مخصص لفتح الجلسة أو قفلها فقط.",
+            }, 403)
         elif path == "/api/selfedit/unlock":
             _vr = _seu.verify_password(str(body.get("password") or ""), _key57)
             if not _vr.get("ok"):
