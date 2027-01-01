@@ -4673,15 +4673,37 @@ def make_handler(app_state: DoozAppState):
                 tts_model = str(body.get("model") or cfg.get("tts_model") or config.DEFAULT_TTS_MODELS[0]["id"]).strip()
                 tts_voice = str(body.get("voice") or cfg.get("tts_voice") or config.DEFAULT_TTS_VOICES[0]["id"]).strip()
                 tts_style = str(body.get("style") or cfg.get("tts_style") or "zimil_voice").strip()
+                engine = str(os.environ.get("ZIMIL_TTS_ENGINE") or "auto").strip().lower()
                 try:
-                    audio_bytes, mime, meta = synthesize_tts_gemini(text=text, model_id=tts_model, voice=tts_voice, style_key=tts_style)
+                    if engine == "piper":
+                        from zimil.voice.local_piper import synthesize_local_piper
+                        audio_bytes, mime, meta = synthesize_local_piper(text)
+                        model_name = meta["model"]
+                        voice_name = "local-piper"
+                        style_name = "zimil_voice"
+                        engine_name = "piper"
+                    elif engine in ("auto", "gemini", "provider"):
+                        try:
+                            audio_bytes, mime, meta = synthesize_tts_gemini(text=text, model_id=tts_model, voice=tts_voice, style_key=tts_style)
+                            model_name, voice_name, style_name = meta["model"], meta["voice"], meta["style"]
+                            engine_name = "gemini"
+                        except Exception:
+                            if engine != "auto":
+                                raise
+                            from zimil.voice.local_piper import synthesize_local_piper
+                            audio_bytes, mime, local_meta = synthesize_local_piper(text)
+                            model_name, voice_name, style_name = local_meta["model"], "local-piper", "zimil_voice"
+                            engine_name = "piper"
+                    else:
+                        raise ValueError("ZIMIL_TTS_ENGINE must be auto, gemini, or piper.")
                     self._send_bytes(
                         audio_bytes,
                         mime,
                         extra_headers={
-                            "X-Dooz-TTS-Model": meta["model"],
-                            "X-Dooz-TTS-Voice": meta["voice"],
-                            "X-Dooz-TTS-Style": meta["style"],
+                            "X-Dooz-TTS-Engine": engine_name,
+                            "X-Dooz-TTS-Model": model_name,
+                            "X-Dooz-TTS-Voice": voice_name,
+                            "X-Dooz-TTS-Style": style_name,
                         },
                     )
                 except ValueError as exc:
