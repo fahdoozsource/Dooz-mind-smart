@@ -1233,7 +1233,9 @@ public class ZimilLiveOverlay extends Service {
                             }
                             JSONObject resp = postJson(BASE + "/api/screen/frame", pl);
                             boolean ok = resp != null && resp.optBoolean("ok");
-                            setStatus(ok ? "الشاشة بتتبعت لزميل…" : "تعذّر إرسال لقطة الشاشة");
+                            if (screenSharing && sessionId == screenSession.get()) {
+                                setStatus(ok ? "الشاشة بتتبعت لزميل…" : "تعذّر إرسال لقطة الشاشة");
+                            }
                         }).start();
                     } catch (Exception ignored) {
                     } finally {
