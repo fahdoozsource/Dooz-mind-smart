@@ -170,6 +170,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
         self._td.cleanup()
 
     def test_lesson_audience_filter_and_attest_reset(self):
+        # An asserted "verified" flag without reviewable evidence must remain private.
         ok = self.memory.save_lesson(
             kind="knowledge",
             title="سر مالك خاص بالحساب",
@@ -180,7 +181,27 @@ class TestAudienceAndAttest39(unittest.TestCase):
             tags="private39",
         )
         self.assertTrue(ok)
-        hits = self.memory.search_lessons("سر مالك خاص", audience="all")
+        self.assertEqual(self.memory.search_lessons("سر مالك خاص", audience="all"), [])
+        owner_hits = self.memory.search_lessons("سر مالك خاص", audience="owner")
+        self.assertEqual(len(owner_hits), 1)
+        self.assertEqual(owner_hits[0]["status"], "candidate")
+
+        shared = self.memory.save_lesson(
+            kind="knowledge",
+            title="مرجع علمي موثق للمشاركة",
+            root_cause="مراجعة مصدر مستقل",
+            fix="يُستخدم النص الداعم بعد التحقق من المصدر وتاريخ الوصول.",
+            status="verified",
+            audience="all",
+            evidence=[{
+                "source": "https://example.org/article",
+                "accessed_at": "2027-01-01T10:00:00Z",
+                "passage": "النص الداعم الذي تمت مراجعته بصورة مباشرة.",
+            }],
+            tags="public39",
+        )
+        self.assertTrue(shared)
+        hits = self.memory.search_lessons("مرجع علمي موثق", audience="all")
         self.assertEqual(len(hits), 1)
         lid = hits[0]["id"]
         for _ in range(7):
@@ -190,7 +211,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
         row = self.memory.get_lesson(lid)
         self.assertEqual(row["audience"], "owner")
         self.assertEqual(row["attest_count"], 0)
-        self.assertEqual(self.memory.search_lessons("سر مالك خاص", audience="all"), [])
+        self.assertEqual(self.memory.search_lessons("مرجع علمي موثق", audience="all"), [])
 
     def test_rules_seed25_and_sevenfold(self):
         self.rules.ensure_defaults()
