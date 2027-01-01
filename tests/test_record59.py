@@ -51,18 +51,27 @@ class TestReadmePublicOnly(unittest.TestCase):
 
 
 class TestEnvDualPrefix(unittest.TestCase):
-    def test_doox_prefixed_smtp_env_is_honored(self):
-        from zimil.ops import selfedit_unlock as su
+    def test_regular_user_smtp_env_is_honored(self):
+        import smtplib
+        import web_app
 
-        env = {"DOOZ_SMTP_HOST": "relay.invalid", "OWNER_RESET_EMAIL": "o@example.com",
-               "DOOZ_SMTP_PORT": "2525", "DOOZ_SMTP_USER": "", "DOOZ_SMTP_PASS": ""}
+        env = {
+            "DOOZ_SMTP_HOST": "relay.invalid",
+            "DOOZ_SMTP_PORT": "2525",
+            "DOOZ_SMTP_USER": "sender@example.com",
+            "DOOZ_SMTP_PASS": "app-password",
+        }
         with mock.patch.dict(os.environ, env, clear=False):
-            for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASS", "SMTP_PORT"):
-                os.environ.pop(k, None)
-            self.assertEqual(su._env("DOOZ_SMTP_HOST", "SMTP_HOST"), "relay.invalid")
-            self.assertEqual(su._env("OWNER_RESET_EMAIL"), "o@example.com")
-            # unroutable host -> honest False, no exception escapes
-            self.assertFalse(su._send_email("123456"))
+            self.assertTrue(web_app._smtp_configured())
+            with mock.patch("smtplib.SMTP") as smtp:
+                self.assertTrue(web_app._zimil_send_smtp_email(
+                    "user@example.com", "verification", "one-time code"
+                ))
+                smtp.assert_called_once_with("relay.invalid", 2525, timeout=10)
+                smtp.return_value.__enter__.return_value.starttls.assert_called_once()
+                smtp.return_value.__enter__.return_value.login.assert_called_once_with(
+                    "sender@example.com", "app-password"
+                )
 
 
 class TestBrandColors(unittest.TestCase):
