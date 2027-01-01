@@ -2444,6 +2444,8 @@ body{--nv-btn:44px;--nv-char:170px}
    only (same shape) and disappears whenever any overlay, drawer,
    modal or the live voice screen opens. */
 #zimil-stage { margin-inline: auto; position: relative; z-index: 45; }
+body.zimil-setup-card-visible #zimil-stage { display: none !important; }
+body.zimil-setup-card-visible #nv-orb { display: none !important; }
 body:has(.overlay.open) #zimil-stage,
 body:has(.drawer.open) #zimil-stage,
 body:has(.modal.open) #zimil-stage,
