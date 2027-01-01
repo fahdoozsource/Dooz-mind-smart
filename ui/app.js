@@ -3293,8 +3293,8 @@
           const d = data.drive || {};
           const dBadge = el('drive-status-badge');
           if (dBadge) {
-            dBadge.textContent = d.configured ? 'Drive مربوط' : 'Drive غير مربوط';
-            dBadge.classList.toggle('ok', Boolean(d.configured));
+            dBadge.textContent = 'نسخ Drive القديمة متوقفة';
+            dBadge.classList.remove('ok');
           }
           const lList = el('bak-local-list');
           lList.innerHTML = '';
@@ -3332,32 +3332,12 @@
             lList.appendChild(row);
           }
           const dList = el('bak-drive-list');
-          dList.innerHTML = '';
-          if (d.error) {
+          if (dList) {
+            dList.innerHTML = '';
             const pe = document.createElement('p');
             pe.className = 'small-muted';
-            pe.textContent = 'Drive: ' + d.error;
+            pe.textContent = 'استعادة نسخ Drive القديمة غير المشفّرة متوقفة. النسخ الكاملة المشفّرة تُدار محلياً من Termux بعد موافقة المالك.';
             dList.appendChild(pe);
-          }
-          for (const f of (d.files || []).slice(0, 5)) {
-            const row = document.createElement('div');
-            row.className = 'backup-item';
-            const lbl = document.createElement('span');
-            lbl.dir = 'ltr';
-            lbl.textContent = '☁️ ' + (f.version ? ('v' + String(f.version).padStart(3, '0') + ' • ') : '') + f.name + ' (' + fmtBytes(f.size) + ')';
-            const rs = document.createElement('button');
-            rs.type = 'button';
-            rs.className = 'mini-btn';
-            rs.textContent = 'استيراد للمراجعة';
-            rs.onclick = async () => {
-              const r = await apiFetch('/api/backups/drive/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: f.id }) });
-              const rd = await r.json().catch(() => ({}));
-              toast(r.ok ? ('تم استعادة ' + (rd.imported || 0) + ' من Drive للمراجعة') : (rd.error || 'تعذرت الاستعادة'));
-              if (r.ok) { state.memTab = 'candidate'; await Promise.all([loadMemory(), loadOwnerMemoryPanel()]); }
-            };
-            row.appendChild(lbl);
-            row.appendChild(rs);
-            dList.appendChild(row);
           }
         } catch (err) {}
       }
@@ -3592,10 +3572,6 @@
         const r = await apiFetch('/api/backups/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         toast(r.ok ? 'تم إنشاء نسخة احتياطية محلية' : 'تعذر إنشاء النسخة');
         if (r.ok) loadBackups();
-      };
-      if (el('bak-drive-latest-btn')) el('bak-drive-latest-btn').onclick = async () => {
-        if (window.zimilDriveLatest) { await window.zimilDriveLatest(); }
-        else toast('جرّب تاني بعد تحديث الصفحة');
       };
       el('gh-session-unlink-btn').onclick = async () => {
         await apiFetch('/api/github/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: '' }) });
