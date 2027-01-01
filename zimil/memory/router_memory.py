@@ -421,7 +421,7 @@ class MemoryStore:
                 "source": next((str(row.get("source") or row.get("url") or "").strip()
                                 for row in evidence_rows
                                 if row.get("source") or row.get("url")), ""),
-                "captured_at": now if "now" in locals() else time.time(),
+                "captured_at": time.time(),
                 "category": clean_kind,
                 "access": clean_audience,
                 "review_status": clean_status,
