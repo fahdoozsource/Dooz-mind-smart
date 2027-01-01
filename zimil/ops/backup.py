@@ -394,11 +394,11 @@ def drive_restore_backup(memory: MemoryStore, file_id: str, timeout: int = 25) -
 
 
 def drive_replace_latest(memory: MemoryStore, timeout: int = 30) -> dict[str, Any]:
-    _require_legacy_drive_memory_opt_in()
     """Record 35 (owner two-button rule): pull the NEWEST Drive backup and
     FULLY replace ZiMiL's memory with it (old<->new both ways). A local
     safety snapshot of the current copy is taken first so the owner can
     always roll back. Owner-only is enforced by the route."""
+    _require_legacy_drive_memory_opt_in()
     items = drive_list_backups(limit=1, timeout=timeout)
     if not items:
         raise ValueError("مفيش أي نسخة على Drive لسه — ارفع نسخة السيرفر الحالي الأول.")
@@ -417,7 +417,6 @@ def drive_replace_latest(memory: MemoryStore, timeout: int = 30) -> dict[str, An
 
 
 def drive_replace_version(memory: MemoryStore, file_id: str, timeout: int = 30) -> dict[str, Any]:
-    _require_legacy_drive_memory_opt_in()
     """Record 36 (owner Drive versions): FULLY replace memory with one
     specific numbered Drive version. Memory lives server-side, so a pull
     from any device changes the server copy — safety therefore comes
@@ -425,6 +424,7 @@ def drive_replace_version(memory: MemoryStore, file_id: str, timeout: int = 30) 
     the newest) the current server copy is uploaded to Drive as a brand
     new numbered version before replacing, so the owner can test an old
     copy and roll straight back to the newest afterwards."""
+    _require_legacy_drive_memory_opt_in()
     clean = (file_id or "").strip()
     if not _DRIVE_FILE_ID_RE.match(clean):
         raise ValueError("معرّف نسخة Drive غير صالح.")
@@ -530,9 +530,9 @@ def delete_memory_branch(branch_id: str, base_dir: Path | None = None) -> bool:
 
 
 def drive_open_branch(file_id: str, timeout: int = 30, base_dir: Path | None = None) -> dict[str, Any]:
-    _require_legacy_drive_memory_opt_in()
     """Record 38: download one Drive version into an ISOLATED branch store.
     The live server memory is not modified in any way."""
+    _require_legacy_drive_memory_opt_in()
     clean = (file_id or "").strip()
     if not _DRIVE_FILE_ID_RE.match(clean):
         raise ValueError("معرّف نسخة Drive غير صالح.")
@@ -555,12 +555,8 @@ _ZIP_BACKUP_NAME_MARKER = "نسخة المشروع الكاملة"
 
 
 def drive_project_restore_test(timeout: int = 60) -> dict[str, Any]:
+    """Legacy plaintext Drive project restore test. Disabled unless explicitly opted in."""
     _require_legacy_drive_memory_opt_in()
-    """Record 60 (owner): prove the newest Drive PROJECT backup can
-    actually be restored — downloads it, parses the zip, CRC-checks
-    every entry and confirms the bootstrap (setup/start/restore
-    guide) and web_app.py are inside. Read-only: nothing is applied
-    to the running server, so it is safe to run any time."""
     token = _drive_get_access_token(timeout=timeout)
     cfg = config.get_google_drive_config()
     clauses = [f"name contains '{_ZIP_BACKUP_NAME_MARKER}'", "trashed = false"]
