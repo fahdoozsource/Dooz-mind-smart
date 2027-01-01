@@ -4927,7 +4927,8 @@
         pane.innerHTML =
           '<strong>🏢 الشركة ثلاثية الأبعاد (Sculta)</strong> — افتح المشهد ودوّره بالماوس أو اللمس، ودوس على أي موظف واقف على مكتبه عشان تشوف شكله ومهمته وحالته وتقييمه فورًا.<br>' +
           '<button id="btn-company3d-build" type="button" class="btn-primary" style="margin:4px 0;">🔨 ابنِ الشركة 3D بـ Sculta</button> ' +
-          '<button id="btn-company3d-view" type="button" class="btn-secondary" style="margin:4px 0;">🎥 افتح المشهد ثلاثي الأبعاد</button><br>' +
+          '<button id="btn-company3d-view" type="button" class="btn-secondary" style="margin:4px 0;">🎥 افتح المشهد ثلاثي الأبعاد</button> ' +
+          '<button id="btn-company3d-fullscreen" type="button" class="btn-primary" style="margin:4px 0;">🖥 افتح غرفة المقرّ الكاملة</button><br>' +
           '<span class="small-muted">التحكم في المشهد:</span> ' +
           '<button id="z45-zoomin" type="button" class="btn-secondary">🔍 قرّب (زوم إن)</button> ' +
           '<button id="z45-zoomout" type="button" class="btn-secondary">🔎 بعّد (زوم آوت)</button> ' +
@@ -4958,6 +4959,8 @@
         if (b) b.onclick = _z45build;
         const v = zEl('btn-company3d-view');
         if (v) v.onclick = _z45openViewer;
+        const full = zEl('btn-company3d-fullscreen');
+        if (full) full.onclick = () => { window.location.href = '/hq'; };
         const wire = (id, fn) => { const el = zEl(id); if (el) el.onclick = fn; };
         wire('z45-zoomin', () => _z45dolly(0.72));
         wire('z45-zoomout', () => _z45dolly(1.38));

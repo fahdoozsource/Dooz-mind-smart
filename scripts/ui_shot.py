@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ZiMiL UI screenshot harness — all public pages plus authenticated owner HQ 3D.
 
-Captures the real UI at phone widths (360 / 390 / 430) and, with the
+Captures the real UI at phone widths (360 / 390 / 430) plus desktop (1200), and, with the
 Playwright backend, also measures actual horizontal overflow in the rendered
 layout (elements whose bounding box sticks out of the viewport), so future
 design changes are verified against pixels, not impressions.
@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_WIDTHS = (360, 390, 430)
+DEFAULT_WIDTHS = (360, 390, 430, 1200)
 CHROME_CANDIDATES = (
     "google-chrome",
     "google-chrome-stable",

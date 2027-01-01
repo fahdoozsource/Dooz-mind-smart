@@ -13,10 +13,11 @@ to produce office.glb (interactive 3D, node names = eNN_<part>) and
 office.png (a rendered poster that works even offline).
 
 Honest limits, stated plainly:
-  - Sculta builds STATIC geometry (it is a modeling engine, not an
-    animation engine). Life/motion in the UI comes from the live
-    status layer (working/idle states from company.snapshot()) shown
-    alongside the 3D scene; persons do not walk with skeletal motion.
+  - Sculta builds the static office geometry. The Three.js viewer adds
+    procedural body/arm motion and tweened movement between desks,
+    meeting, sandbox, and rest areas, driven by live company state.
+    This is lightweight procedural animation, not full human skeletal
+    animation or a cinematic physics simulation.
   - The GLB has no per-person materials/colors (Sculta geometry only);
     the UI colors each employee by his roster color.
 """
@@ -357,7 +358,7 @@ def status() -> dict[str, Any]:
         "sandbox": True,
         "layout_moves": len(load_layout()),
         "note_ar": ("الشركة ثلاثية الأبعاد جاهزة: دوّر المشهد واسحب أي موظف لمعرفة تفاصيله. "
-                    "Sculta بيبني الشكل الحقيقي (ثابت هندسيًا)، وحركة الشغل (شغال/جاهز) بتظهر من الحالة الحية جنب المشهد."
+                    "Sculta بيبني هندسة المكتب، وطبقة Three.js بتحرّك الوكلاء إجرائياً وبتنقلهم بين المكاتب والاجتماع والساندبوكس والاستراحة حسب حالة الشركة الحية؛ الحركة مبسطة وليست محاكاة بشرية كاملة."
                     if built else
                     "لسه ما اتبنتش الشركة ثلاثية الأبعاد على الجهاز ده — دوس «ابنِ الشركة 3D بـ Sculta» وأنا أبنيها فورًا (محرك Sculta عبر npx، محتاج نود زي ما عندك في Termux)."),
     }

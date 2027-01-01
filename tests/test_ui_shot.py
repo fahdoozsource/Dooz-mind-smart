@@ -16,14 +16,15 @@ def _load_ui_shot():
 class TestUiShot(unittest.TestCase):
     def test_parse_widths(self) -> None:
         ui_shot = _load_ui_shot()
-        self.assertEqual(ui_shot.parse_widths("360,390,430"), (360, 390, 430))
+        self.assertEqual(ui_shot.parse_widths("360,390,430,1200"), (360, 390, 430, 1200))
+        self.assertEqual(ui_shot.DEFAULT_WIDTHS, (360, 390, 430, 1200))
         self.assertEqual(ui_shot.parse_widths(" 390 "), (390,))
         with self.assertRaises(ValueError):
             ui_shot.parse_widths("100")
         with self.assertRaises(ValueError):
             ui_shot.parse_widths("")
 
-    def test_phone_audit_covers_every_current_page_and_owner_hq(self) -> None:
+    def test_responsive_audit_covers_every_current_page_and_owner_hq(self) -> None:
         source = (Path(__file__).resolve().parents[1] / "scripts" / "ui_shot.py").read_text(encoding="utf-8")
         for route in ('("/", "home")', '("/hub", "hub")', '("/analyze-me", "analyze-me")',
                       '("/coaches", "coaches")', '("/hq", "hq")',
