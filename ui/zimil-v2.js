@@ -269,9 +269,7 @@
       const memBtn = zEl('btn-memory');
       if (memBtn) memBtn.addEventListener('click', () => setTimeout(loadDecisions, 220));
 
-      window.zimilDriveLatest = async () => {
-        zToast('استعادة نسخ Drive القديمة غير المشفّرة متوقفة. استخدم النسخ المشفّر من Termux بعد موافقة المالك.');
-      };
+      
 
       window.zimilShowBranchBanner = (branch) => {
         let banner = document.getElementById('zimil-branch-banner');
@@ -2253,13 +2251,6 @@
       if (hubTabsBar) hubTabsBar.addEventListener('click', (ev) => {
         const t = ev.target && ev.target.closest ? ev.target.closest('.zimil-tab[data-ztab]') : null;
         if (t) renderHubTab(t.dataset.ztab);
-      });
-      const driveLatestBtn = document.getElementById('btn-drive-latest');
-      if (driveLatestBtn) driveLatestBtn.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        if (window.zimilDriveLatest) {
-          try { window.zimilDriveLatest(); } catch (e) { zToast('تعذر فتح نسخ Drive — جرّب تاني'); }
-        }
       });
       const archivistBtn = document.getElementById('btn-archivist-open');
       if (archivistBtn) archivistBtn.addEventListener('click', (ev) => {
