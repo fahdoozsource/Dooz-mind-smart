@@ -1292,6 +1292,19 @@ def make_handler(app_state: DoozAppState):
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 
+        def _legacy_drive_memory_blocked(self) -> bool:
+            if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() == "1":
+                return False
+            self._send_json(
+                {
+                    "ok": False,
+                    "disabled": True,
+                    "error": "نسخ Drive القديمة غير المشفّرة متوقفة. استخدم مسار النسخ المشفّر من Termux بعد اعتماد المالك.",
+                },
+                423,
+            )
+            return True
+
         def _send_json(self, payload: Any, status: int = 200, extra_cookies: list[str] | None = None) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
@@ -2027,7 +2040,9 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive-restore-test":
-                # Record 60 (owner): one clearly-named button proves
+                if self._legacy_drive_memory_blocked():
+                    return
+                # Legacy plaintext Drive restore test is disabled.
                 # the newest Drive project backup restores cleanly.
                 if not is_owner:
                     self._send_json({"ok": False, "error": "اختبار استعادة Drive للمالك فقط."}, 403)
@@ -4372,14 +4387,7 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
-                if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() != "1":
-                    self._send_json(
-                        {
-                            "ok": False,
-                            "error": "رفع النسخ القديمة غير المشفرة متوقف؛ استخدم مسار النسخ المشفر.",
-                        },
-                        423,
-                    )
+                if self._legacy_drive_memory_blocked():
                     return
                 try:
                     res = backup.drive_upload_backup(app_state.memory)
@@ -4391,6 +4399,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive/restore":
+                if self._legacy_drive_memory_blocked():
+                    return
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
@@ -4405,6 +4415,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive/replace-latest":
+                if self._legacy_drive_memory_blocked():
+                    return
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
@@ -4418,6 +4430,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive/replace-version":
+                if self._legacy_drive_memory_blocked():
+                    return
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
@@ -4432,6 +4446,8 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/backups/drive/open-version":
+                if self._legacy_drive_memory_blocked():
+                    return
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
