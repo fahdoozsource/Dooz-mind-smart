@@ -82,7 +82,7 @@ jobs:
           if [ -f ZimilLiveOverlay.template.java ]; then cp ZimilLiveOverlay.template.java android/app/src/main/java/ai/zimil/app/ZimilLiveOverlay.java; fi
           if [ -f ZimilNative.template.java ]; then cp ZimilNative.template.java android/app/src/main/java/ai/zimil/app/ZimilNative.java; fi
           if [ -f ZimilShareActivity.template.java ]; then cp ZimilShareActivity.template.java android/app/src/main/java/ai/zimil/app/ZimilShareActivity.java; fi
-          python3 ../scripts/configure_android_build.py --config capacitor.config.json --java-dir android/app/src/main/java/ai/zimil/app
+          python3 ../scripts/configure_android_build.py --config capacitor.config.json --java-dir android/app/src/main/java/ai/zimil/app --main-activity android/app/src/main/java/ai/zimil/app/MainActivity.java
           python3 - <<'PY'
           import pathlib
           mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
@@ -95,6 +95,7 @@ jobs:
               "android.permission.MODIFY_AUDIO_SETTINGS",
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.SYSTEM_ALERT_WINDOW",
               "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -125,7 +126,7 @@ jobs:
           <service
               android:name=".ZimilLiveOverlay"
               android:exported="false"
-              android:foregroundServiceType="microphone" />
+              android:foregroundServiceType="microphone|mediaProjection" />
           <activity
               android:name=".ZimilShareActivity"
               android:exported="false"
@@ -171,44 +172,6 @@ jobs:
           s = s.replace("</application>", services + "</application>", 1)
           mp.write_text(s, encoding="utf-8")
           print("[OK] AndroidManifest patched with ZiMiL permissions + services")
-          PY
-          # Record 51: wake listening starts only while the app is foregrounded;
-          # the user must reopen the app after reboot because Android restricts boot-time mic FGS starts.
-          python3 - <<'PY'
-          import pathlib
-          mp2 = pathlib.Path("android/app/src/main/java/ai/zimil/app/MainActivity.java")
-          if mp2.exists():
-              s2 = mp2.read_text(encoding="utf-8")
-              hook = """        if (android.os.Build.VERSION.SDK_INT >= 23
-                      && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-                          != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                  requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101);
-              } else {
-                  try { ZimilWakeService.startFromApp(this); } catch (Exception ignored) { }
-              }"""
-              hook = """        try { getBridge().getWebView().addJavascriptInterface(new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString()), "ZimilNative"); } catch (Exception ignored) { }""" + "\n" + hook
-              if "ZimilWakeService.startFromApp" not in s2 and "super.onCreate(savedInstanceState);" in s2:
-                  s2 = s2.replace("super.onCreate(savedInstanceState);",
-                                  "super.onCreate(savedInstanceState);\\n" + hook, 1)
-                  if "onRequestPermissionsResult" not in s2:
-                      callback = """
-              @Override
-              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-                  if (requestCode == 5101 && grantResults.length > 0
-                          && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                      ZimilWakeService.startFromApp(this);
-                  }
-              }
-              """
-                      insert_at = s2.rfind("}")
-                      s2 = s2[:insert_at] + callback + s2[insert_at:]
-                  mp2.write_text(s2, encoding="utf-8")
-                  print("[OK] MainActivity requests microphone permission and starts local wake service")
-              else:
-                  print("[INFO] MainActivity wake hook already present or pattern changed — open ZiMiL in foreground to resume wake listening")
-          else:
-              print("[INFO] MainActivity.java not found — wake listening requires a foreground app launch")
           PY
           python3 ../scripts/generate_android_icons.py
           cd android
