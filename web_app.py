@@ -473,6 +473,8 @@ def _zimil_drive_health_check(app_state: Any) -> None:
     weekly report) with a one-tap button that uploads a fresh numbered
     copy right now. Server-alive only, like the other daily jobs."""
     try:
+        if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() != "1":
+            return
         from zimil.ops import backup as _bk
 
         if not _bk.drive_status().get("configured"):
@@ -1043,7 +1045,8 @@ class DoozAppState:
             "tools_count": len(self.registry.list_tools()),
             "search_engine": get_search_engine_label(),
             "auth_setup_required": not self.auth.has_owner(),
-            "drive_backup_configured": backup.drive_status()["configured"],
+            "drive_backup_configured": False,
+            "drive_backup_disabled": True,
             "providers_configured": [name for name, info in providers.items() if info["configured"]],
             "uptime_seconds": int(time.time() - self.started_at),
         }
@@ -2002,14 +2005,13 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "النسخ الاحتياطي متاح للمالك فقط."}, 403)
                     return
-                d_stat = backup.drive_status()
+                d_stat = {
+                    "configured": False,
+                    "disabled": True,
+                    "summary_ar": "نسخ Drive القديمة غير المشفّرة متوقفة؛ النسخ الكامل المشفّر لم يُفعّل بعد.",
+                }
                 d_files: list[dict[str, Any]] = []
-                d_err = ""
-                if d_stat["configured"]:
-                    try:
-                        d_files = backup.drive_list_backups()
-                    except Exception as exc:
-                        d_err = sanitize_output(str(exc))
+                d_err = "النسخ البعيد القديم متوقف افتراضياً."
                 self._send_json(
                     {
                         "ok": True,
@@ -2074,9 +2076,21 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({
                     "ok": True,
                     "selfcheck": _rep61,
-                    "drive_project": backup.project_backup_status(app_state.backups_dir),
-                    "weekly_test": backup.weekly_restore_test_state(app_state.backups_dir),
-                    "drive": backup.drive_status(),
+                    "drive_project": {
+                        "ok": False,
+                        "disabled": True,
+                        "summary_ar": "مسار النسخ الكامل القديم غير المشفّر متقاعد.",
+                    },
+                    "weekly_test": {
+                        "ok": False,
+                        "disabled": True,
+                        "summary_ar": "اختبار الاستعادة القديم من Drive متوقف.",
+                    },
+                    "drive": {
+                        "configured": False,
+                        "disabled": True,
+                        "summary_ar": "نسخ Drive القديمة غير المشفّرة متوقفة.",
+                    },
                 })
                 return
 
@@ -2695,7 +2709,7 @@ def make_handler(app_state: DoozAppState):
 
             if path == "/api/reminders":
                 rems = app_state.memory.build_proactive_reminders(
-                    drive_configured=bool(backup.drive_status().get("configured")) if is_owner else None
+                    drive_configured=False if is_owner else None
                 )
                 self._send_json({"ok": True, "items": rems})
                 return
@@ -2798,7 +2812,8 @@ def make_handler(app_state: DoozAppState):
                             "role": urole,
                         },
                         "categories": config.MEMORY_CATEGORIES,
-                        "drive_backup_configured": backup.drive_status()["configured"],
+                        "drive_backup_configured": False,
+                        "drive_backup_disabled": True,
                         "mode": "live" if config.has_live_provider() else "demo",
                     }
                 )
@@ -4380,6 +4395,8 @@ def make_handler(app_state: DoozAppState):
             if path == "/api/backups/drive/list":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
+                    return
+                if self._legacy_drive_memory_blocked():
                     return
                 try:
                     self._send_json({"ok": True, "items": backup.drive_list_backups()})
