@@ -38,6 +38,41 @@ def _tokens(text: str) -> set[str]:
     return {t for t in re.findall(r"[\w\u0600-\u06FF]{3,}", str(text or "").lower()) if len(t) >= 3}
 
 
+
+def format_five_round_report(audit: dict[str, Any]) -> str:
+    """Human-readable round-by-round audit summary for owner-facing reports."""
+    rows = audit.get("rounds") if isinstance(audit, dict) else []
+    lines = ["\n🔎 نتيجة التدقيق الخماسي:"]
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict):
+            lines.append(
+                f"• {row.get('name') or 'جولة'}: {int(row.get('score_pct') or 0)}% "
+                f"— {'اكتملت' if row.get('completed') else 'غير مكتملة'}"
+            )
+    lines.append(
+        f"• اكتمال الجولات: {int(audit.get('audit_completeness_pct') or 0)}% "
+        f"— موثوقية المعلومة: {audit.get('factual_reliability_status') or 'unresolved'}"
+    )
+    lines.append(f"• التوصية: {audit.get('recommendation') or 'مراجعة المالك مطلوبة.'}")
+    return "\n".join(lines)
+
+
+def audit_report(
+    kind: str, title: str, body: str, *,
+    existing: list[dict[str, Any]] | None = None,
+    sources: str = "",
+    evidence: list[dict[str, Any]] | None = None,
+    verification_status: str = "unverified",
+    audience: str = "owner",
+) -> tuple[dict[str, Any], str]:
+    """Audit an owner-facing report and return its data plus visible five-round summary."""
+    audit = five_round_audit(
+        kind, title, body, existing=existing, audience=audience,
+        sources=sources, evidence=evidence,
+        verification_status=verification_status,
+    )
+    return audit, str(body or "") + format_five_round_report(audit)
+
 def five_round_audit(
     kind: str,
     title: str,
