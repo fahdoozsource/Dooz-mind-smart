@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import os
+import os
 import re
 import secrets
 import time
@@ -26,6 +27,17 @@ _DRIVE_VERSION_RE = re.compile(r"^dooz-memory-(?:v(\d+)-)?(\d{8})-(\d{6})(?:-[A-
 _DRIVE_META_NAME = "drive_meta.json"
 HEALTH_MAX_AGE_SECONDS = 48 * 3600
 _MAX_LOCAL_BACKUPS = 30
+
+
+LEGACY_DRIVE_MEMORY_ENV = "DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP"
+
+
+def _require_legacy_drive_memory_opt_in() -> None:
+    if os.environ.get(LEGACY_DRIVE_MEMORY_ENV, "").strip() != "1":
+        raise RuntimeError(
+            "نسخ واستعادة ذاكرة Drive القديمة غير المشفّرة متوقفة افتراضياً. "
+            "لا تفعّلها إلا بقرار صريح؛ استخدم النسخ المحلي أو المسار المشفّر المعتمد."
+        )
 
 
 def _stamp() -> str:
@@ -247,10 +259,7 @@ def _drive_get_access_token(timeout: int = 15) -> str:
 
 def drive_upload_backup(memory: MemoryStore, timeout: int = 25) -> dict[str, Any]:
     """Upload a legacy plaintext JSON memory snapshot (disabled by default)."""
-    if os.environ.get("DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP", "").strip() != "1":
-        raise RuntimeError(
-            "رفع النسخ القديمة غير المشفرة إلى Google Drive متوقف. استخدم النسخ المشفر age."
-        )
+    _require_legacy_drive_memory_opt_in()
     token = _drive_get_access_token(timeout=timeout)
     cfg = config.get_google_drive_config()
     payload = memory.export_memory()
@@ -352,7 +361,8 @@ def drive_list_backups(limit: int = 15, timeout: int = 20) -> list[dict[str, Any
 
 
 def _drive_download_payload(file_id: str, timeout: int = 25) -> tuple[str, Any]:
-    """Record 35: shared Drive download+parse for restore/replace paths."""
+    """Record 35: shared Drive download+parse for legacy restore/replace paths."""
+    _require_legacy_drive_memory_opt_in()
     clean_id = (file_id or "").strip()
     if not _DRIVE_FILE_ID_RE.match(clean_id):
         raise ValueError("معرّف ملف Google Drive غير صالح.")
@@ -376,13 +386,15 @@ def _drive_download_payload(file_id: str, timeout: int = 25) -> tuple[str, Any]:
 
 
 def drive_restore_backup(memory: MemoryStore, file_id: str, timeout: int = 25) -> dict[str, Any]:
-    """Download a backup JSON from Google Drive and import strictly into candidate queue."""
+    """Download a legacy Drive JSON snapshot into the candidate queue (explicit opt-in only)."""
+    _require_legacy_drive_memory_opt_in()
     clean_id, payload = _drive_download_payload(file_id, timeout=timeout)
     result = memory.import_memory(payload, max_items=200)
     return {"file_id": clean_id, **result}
 
 
 def drive_replace_latest(memory: MemoryStore, timeout: int = 30) -> dict[str, Any]:
+    _require_legacy_drive_memory_opt_in()
     """Record 35 (owner two-button rule): pull the NEWEST Drive backup and
     FULLY replace ZiMiL's memory with it (old<->new both ways). A local
     safety snapshot of the current copy is taken first so the owner can
@@ -405,6 +417,7 @@ def drive_replace_latest(memory: MemoryStore, timeout: int = 30) -> dict[str, An
 
 
 def drive_replace_version(memory: MemoryStore, file_id: str, timeout: int = 30) -> dict[str, Any]:
+    _require_legacy_drive_memory_opt_in()
     """Record 36 (owner Drive versions): FULLY replace memory with one
     specific numbered Drive version. Memory lives server-side, so a pull
     from any device changes the server copy — safety therefore comes
@@ -517,6 +530,7 @@ def delete_memory_branch(branch_id: str, base_dir: Path | None = None) -> bool:
 
 
 def drive_open_branch(file_id: str, timeout: int = 30, base_dir: Path | None = None) -> dict[str, Any]:
+    _require_legacy_drive_memory_opt_in()
     """Record 38: download one Drive version into an ISOLATED branch store.
     The live server memory is not modified in any way."""
     clean = (file_id or "").strip()
@@ -541,6 +555,7 @@ _ZIP_BACKUP_NAME_MARKER = "نسخة المشروع الكاملة"
 
 
 def drive_project_restore_test(timeout: int = 60) -> dict[str, Any]:
+    _require_legacy_drive_memory_opt_in()
     """Record 60 (owner): prove the newest Drive PROJECT backup can
     actually be restored — downloads it, parses the zip, CRC-checks
     every entry and confirms the bootstrap (setup/start/restore
