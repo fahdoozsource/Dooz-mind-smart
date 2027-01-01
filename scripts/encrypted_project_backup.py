@@ -342,7 +342,7 @@ def _server_running(proc_root: Path = Path("/proc")) -> bool:
             if not entry.name.isdigit():
                 continue
             try:
-                cmdline = (entry / "cmdline").read_bytes().replace(b"\\x00", b" ")
+                cmdline = (entry / "cmdline").read_bytes().replace(b"\x00", b" ")
             except FileNotFoundError:
                 continue
             except OSError:
