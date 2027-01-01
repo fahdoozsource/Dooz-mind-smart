@@ -22,8 +22,9 @@ import hashlib
 import hmac
 import json
 import os
-import secrets
 import time
+import getpass
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,6 @@ _PW_FILE = DATA_DIR / "selfedit_password.json"
 _STATE_FILE = DATA_DIR / "selfedit_unlocks.json"
 _ROUNDS = 200_000
 _PENDING_TTL = 15 * 60
-_CODE_TTL = 10 * 60
 _MAX_FAILS = 5
 _LOCK_SECONDS = 60
 _IDLE_SECONDS = 30 * 60
@@ -41,27 +41,45 @@ _IDLE_SECONDS = 30 * 60
 
 def _read(path: Path) -> dict[str, Any]:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return {}
+    except OSError as exc:
+        raise OSError(f"تعذّرت قراءة ملف حماية تعديل النفس ({type(exc).__name__}).") from exc
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("ملف حماية تعديل النفس تالف؛ استخدم أمر Termux المحلي لإعادة ضبطه.") from exc
+    if not isinstance(value, dict):
+        raise ValueError("تنسيق ملف حماية تعديل النفس غير صالح.")
+    return value
 
 
 def _write(path: Path, data: dict[str, Any]) -> None:
+    """Durably replace private state; never report success after a silent write failure."""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(path.parent, 0o700)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp = Path(tmp_name)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(json.dumps(data, ensure_ascii=False, indent=1))
+            handle.write("\\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+        os.chmod(path, 0o600)
         try:
-            os.chmod(tmp, 0o600)
-        except Exception:
+            dir_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
             pass
-        tmp.replace(path)
-        try:
-            os.chmod(path, 0o600)
-        except Exception:
-            pass
-    except Exception:
-        pass
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def key_of(session_key: str, user_id: str = "") -> str:
@@ -81,18 +99,26 @@ def set_password(pw: str, *, current: str | None = None, via_reset: bool = False
     pw = str(pw or "")
     if len(pw) < 8:
         return {"ok": False, "error_ar": "كلمة السر لازم تكون ٨ حروف على الأقل."}
-    cur = _read(_PW_FILE)
-    if cur.get("hash") and not via_reset:
-        if not current or not _verify_against(cur, str(current)):
-            return {"ok": False, "error_ar": "غيّر كلمة السر الحالية الأول من خانة «الحالية» — أو استخدم استرجاع الكود لو نسيتها."}
-    salt = secrets.token_bytes(16)
-    _write(_PW_FILE, {"salt": salt.hex(), "hash": _hash_pw(pw, salt).hex(),
-                      "updated_at": time.time()})
-    st = _read(_STATE_FILE)
-    for entry in (st.get("unlocks") or {}).values():
-        entry["unlocked"] = False
-    _write(_STATE_FILE, st)
-    return {"ok": True, "report_ar": "🔐 كلمة سر تعديل النفس اتحفظت (مجزأة بأمان — مش نص صريح). من دلوقتي أي أمر تعديل كتابة هيطلبها مرة واحدة لكل جلسة دخول."}
+    try:
+        cur = _read(_PW_FILE)
+        if _PW_FILE.exists() and not cur.get("hash") and not via_reset:
+            return {"ok": False, "error_ar": "ملف كلمة السر تالف؛ استخدم أمر Termux المحلي لإعادة ضبطه."}
+        if cur.get("hash") and not via_reset:
+            if not current or not _verify_against(cur, str(current)):
+                return {"ok": False, "error_ar": "غيّر كلمة السر الحالية الأول من Termux إذا نسيتها، أو أدخل الحالية لتغييرها."}
+        salt = os.urandom(16)
+        st = _read(_STATE_FILE)
+        for entry in (st.get("unlocks") or {}).values():
+            if isinstance(entry, dict):
+                entry["unlocked"] = False
+        # Lock all sessions first. If the password write then fails, the old
+        # password remains valid but no stale session stays unlocked.
+        _write(_STATE_FILE, st)
+        _write(_PW_FILE, {"salt": salt.hex(), "hash": _hash_pw(pw, salt).hex(),
+                          "updated_at": time.time()})
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error_ar": f"ما قدرتش أحفظ كلمة السر بأمان ({type(exc).__name__}). لم يتم تأكيد التغيير."}
+    return {"ok": True, "report_ar": "🔐 كلمة سر تعديل النفس اتحفظت محلياً، واتقفلت كل جلسات التعديل القديمة. افتح التعديل بكلمة السر الجديدة."}
 
 
 def _verify_against(rec: dict[str, Any], pw: str) -> bool:
@@ -202,86 +228,20 @@ def pop_pending(key: str) -> str:
     return ""
 
 
-def _env(*names: str) -> str:
-    """First non-empty env value among names (DOOZ_-prefixed and plain)."""
-    for _n in names:
-        _v = (os.environ.get(_n) or "").strip()
-        if _v:
-            return _v
-    return ""
-
-
-def _send_email(code: str) -> bool:
-    """Gmail via SMTP (owner's App Password in env) — never in chat."""
-    host = _env("DOOZ_SMTP_HOST", "SMTP_HOST")
-    to = _env("OWNER_RESET_EMAIL", "DOOZ_OWNER_RESET_EMAIL")
-    if not host or not to:
-        return False
-    try:
-        import smtplib
-        from email.message import EmailMessage
-
-        msg = EmailMessage()
-        msg["Subject"] = "ZiMiL — كود استرجاع كلمة سر التعديل"
-        msg["From"] = _env("DOOZ_SMTP_FROM", "SMTP_FROM", "DOOZ_SMTP_USER", "SMTP_USER")
-        msg["To"] = to
-        msg.set_content("كود استرجاع كلمة سر تعديل زميل: " + code + "\nصالح ١٠ دقائق. لو ما طلبتش ده، تجاهل الرسالة.")
-
-        port = int(_env("DOOZ_SMTP_PORT", "SMTP_PORT") or 587)
-        with smtplib.SMTP(host, port, timeout=20) as srv:
-            srv.starttls()
-            user = _env("DOOZ_SMTP_USER", "SMTP_USER")
-            if user:
-                srv.login(user, _env("DOOZ_SMTP_PASS", "SMTP_PASS"))
-            srv.send_message(msg)
-        return True
-    except Exception:
-        return False
-
-
-def _deliver_code(code: str) -> str:
-    """Out-of-band delivery ONLY: owner email (SMTP).
-
-    Record 58 (owner): Telegram is OUT of password reset.
-    Record 62 (owner): SMS delivery was removed ENTIRELY — every
-    trace, name and setting. The fallback when email is not
-    configured is the Termux-screen code (`dooz rest edit chat`),
-    which needs no network and no setup.
-    """
-    if _send_email(code):
-        return "email"
-    return ""
-
-
 def request_reset_code() -> dict[str, Any]:
-    code = f"{secrets.randbelow(900000) + 100000}"
-    st = _read(_STATE_FILE)
-    st["reset_code"] = {"hash": hashlib.sha256(code.encode()).hexdigest(),
-                        "expires_at": time.time() + _CODE_TTL}
-    _write(_STATE_FILE, st)
-    via = _deliver_code(code)
-    if not via:
-        st = _read(_STATE_FILE)
-        st.pop("reset_code", None)
-        _write(_STATE_FILE, st)
-        return {"ok": False, "error_ar": ("ما قدرتش أبعت الكود للإيميل: إعدادات الإيميل مش مظبوطة في .env. "
-                                          "ظبّط OWNER_RESET_EMAIL + إعدادات SMTP — "
-                                          "أو الأسهل والأسرع: اكتب «dooz rest edit chat» في Termux وهيطلع لك الكود على الشاشة عندك (من غير نت ولا إعدادات).")}
-    return {"ok": True, "sent_via": via,
-            "report_ar": "📩 الكود اتبعت للإيميل — حطه في خانة الكود مع كلمة السر الجديدة (صالح ١٠ دقائق)."}
+    """Deprecated web/email reset path: intentionally disabled."""
+    return {
+        "ok": False,
+        "error_ar": "استعادة كلمة سر تعديل زميل تتم من Termux فقط: dooz rest edit chat. لا يوجد استرجاع بالبريد أو من الويب.",
+    }
 
 
 def confirm_reset(code: str, new_pw: str) -> dict[str, Any]:
-    st = _read(_STATE_FILE)
-    rec = dict(st.get("reset_code") or {})
-    if not rec or float(rec.get("expires_at") or 0) < time.time():
-        return {"ok": False, "error_ar": "الكود خلص أو مش موجود — اطلب كود جديد."}
-    got = hashlib.sha256(str(code or "").strip().encode()).hexdigest()
-    if not hmac.compare_digest(got, str(rec.get("hash") or "")):
-        return {"ok": False, "error_ar": "الكود غلط — جرّب تاني (أو اطلب كود جديد)."}
-    st.pop("reset_code", None)
-    _write(_STATE_FILE, st)
-    return set_password(new_pw, via_reset=True)
+    """Deprecated code submission endpoint: intentionally disabled."""
+    return {
+        "ok": False,
+        "error_ar": "إدخال كود استعادة كلمة سر تعديل زميل من الويب متوقف؛ استخدم dooz rest edit chat داخل Termux.",
+    }
 
 
 def status(key: str = "") -> dict[str, Any]:
@@ -292,25 +252,25 @@ def status(key: str = "") -> dict[str, Any]:
 
 
 def cli_main(argv: list[str] | None = None) -> int:
-    """Record 58 (owner): easy Termux reset — `dooz rest edit chat`.
-
-    Generates a 6-digit code, stores ONLY its hash, and prints the
-    code HERE on the owner's own Termux screen (the only person who
-    can see it is whoever holds the phone). The owner then enters
-    code + new password in the HQ self-edit section to finish.
-    """
-    code = f"{secrets.randbelow(900000) + 100000}"
-    st = _read(_STATE_FILE)
-    st["reset_code"] = {"hash": hashlib.sha256(code.encode()).hexdigest(),
-                        "expires_at": time.time() + _CODE_TTL}
-    _write(_STATE_FILE, st)
-    print("=" * 44)
-    print("  ZiMiL — كود استرجاع كلمة سر التعديل")
-    print(f"  {code}")
-    print("  صالح ١٠ دقائق — حطه في «أنا وزميل» مع كلمة السر الجديدة.")
-    print("=" * 44)
+    """Local Termux-only reset: enter and confirm a new password with hidden input."""
+    if argv:
+        print("الاستخدام: dooz rest edit chat")
+        return 2
+    try:
+        first = getpass.getpass("كلمة سر تعديل زميل الجديدة (٨ أحرف على الأقل): ")
+        second = getpass.getpass("أعد كتابة كلمة السر للتأكيد: ")
+    except (EOFError, KeyboardInterrupt):
+        print("\\n[STOP] تم إلغاء إعادة الضبط؛ لم تتغير كلمة السر.")
+        return 2
+    if not hmac.compare_digest(first, second):
+        print("[ERR] كلمتا السر غير متطابقتين؛ لم يتم تغيير أي شيء.")
+        return 2
+    result = set_password(first, via_reset=True)
+    if not result.get("ok"):
+        print("[ERR] " + str(result.get("error_ar") or "تعذّر حفظ كلمة السر."))
+        return 2
+    print("[OK] " + str(result.get("report_ar") or "تم تغيير كلمة السر محلياً."))
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(cli_main())
