@@ -49,10 +49,24 @@ def format_five_round_report(audit: dict[str, Any]) -> str:
                 f"• {row.get('name') or 'جولة'}: {int(row.get('score_pct') or 0)}% "
                 f"— {'اكتملت' if row.get('completed') else 'غير مكتملة'}"
             )
+    status = str(audit.get("factual_reliability_status") or "unresolved")
+    status_ar = {
+        "verified": "موثوقة بأدلة مسجلة",
+        "unresolved": "غير محسومة — الأدلة لا تكفي لإثباتها",
+        "not_applicable": "غير منطبق على هذا النوع من السجلات",
+    }.get(status, status)
     lines.append(
         f"• اكتمال الجولات: {int(audit.get('audit_completeness_pct') or 0)}% "
-        f"— موثوقية المعلومة: {audit.get('factual_reliability_status') or 'unresolved'}"
+        f"— موثوقية المعلومة: {status_ar}"
     )
+    problems = [str(x).strip() for x in (audit.get("problems") or []) if str(x).strip()]
+    solutions = [str(x).strip() for x in (audit.get("solutions") or []) if str(x).strip()]
+    if problems:
+        lines.append("• ملاحظات التدقيق:")
+        lines.extend(f"  - {item[:240]}" for item in problems[:6])
+    if solutions:
+        lines.append("• الحلول المقترحة:")
+        lines.extend(f"  - {item[:240]}" for item in solutions[:6])
     lines.append(f"• التوصية: {audit.get('recommendation') or 'مراجعة المالك مطلوبة.'}")
     return "\n".join(lines)
 
