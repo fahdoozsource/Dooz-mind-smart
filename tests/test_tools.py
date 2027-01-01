@@ -266,6 +266,71 @@ class TestTools(unittest.TestCase):
             self.assertTrue(result["verify"]["ok"])
             self.assertTrue(result["verify"]["verified"])
 
+    def test_file_edit_rejects_invalid_json_before_replacement(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "settings.json"
+            original = '{"enabled": true}\n'
+            target.write_text(original, encoding="utf-8")
+            with mock.patch.object(config, "BASE_DIR", root):
+                result = _tool_file_edit(
+                    {"path": "settings.json", "find": "true", "replace": "not-json"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("JSON غير صالح", str(result["verify"]["problems"]))
+            self.assertEqual(target.read_text(encoding="utf-8"), original)
+
+    def test_file_edit_rejects_invalid_shell_before_replacement(self) -> None:
+        import shutil
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        if not shutil.which("bash"):
+            self.skipTest("bash is unavailable")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target = root / "run.sh"
+            original = "#!/bin/sh\necho safe\n"
+            target.write_text(original, encoding="utf-8")
+            with mock.patch.object(config, "BASE_DIR", root):
+                result = _tool_file_edit(
+                    {"path": "run.sh", "find": "echo safe", "replace": "if then"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("bash -n فشل", str(result["verify"]["problems"]))
+            self.assertEqual(target.read_text(encoding="utf-8"), original)
+
+    def test_file_edit_rejects_nul_and_oversized_output(self) -> None:
+        from zimil.core import config
+        from tools.builtin import _tool_file_edit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            nul_target = root / "nul.txt"
+            nul_target.write_text("safe", encoding="utf-8")
+            large_target = root / "large.txt"
+            large_target.write_text("a", encoding="utf-8")
+            with mock.patch.object(config, "BASE_DIR", root):
+                nul_result = _tool_file_edit(
+                    {"path": "nul.txt", "find": "safe", "replace": "\x00"},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+                large_result = _tool_file_edit(
+                    {"path": "large.txt", "find": "a", "replace": "x" * (5 * 1024 * 1024)},
+                    ToolContext(user_role="owner", allow_write=True),
+                )
+            self.assertFalse(nul_result["ok"])
+            self.assertIn("NUL", nul_result["error"])
+            self.assertFalse(large_result["ok"])
+            self.assertIn("5 ميجابايت", large_result["error"])
+            self.assertEqual(nul_target.read_text(encoding="utf-8"), "safe")
+            self.assertEqual(large_target.read_text(encoding="utf-8"), "a")
+
     def test_write_permission_gating(self) -> None:
         res_denied = self.registry.execute(
             "memory_save",
