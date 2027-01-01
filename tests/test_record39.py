@@ -260,11 +260,37 @@ class TestKnowledgeBase39(unittest.TestCase):
         )
         self.assertTrue(entry["needs_owner_audience_decision"])
         self.assertEqual(entry["audience"], "owner")
+        self.assertEqual(entry["knowledge_status"], "candidate_unverified")
         self.assertEqual(self._kb.lookup("حقيقة جديدة للاختبار", audience="all"), [])
+        with self.assertRaises(ValueError):
+            self._kb.set_audience(entry["id"], "all")
+        verified = self._kb.verify_entry(
+            entry["id"],
+            reviewer="owner",
+            evidence=[{
+                "source": "https://example.org/fact",
+                "accessed_at": "2027-01-01T10:00:00Z",
+                "passage": "مقطع داعم مباشر للمعلومة الجديدة.",
+            }],
+        )
+        self.assertEqual(verified["knowledge_status"], "verified")
         self._kb.set_audience(entry["id"], "all")
+        self.assertTrue(self._kb.lookup("حقيقة جديدة للاختبار", audience="all"))
         for _ in range(7):
             row = self._kb.attest(entry["id"])
         self.assertEqual(row["attest_done"], 1)
+
+    def test_shared_candidate_stays_private_without_evidence(self):
+        self._kb.seed_if_empty()
+        entry = self._kb.add_entry(
+            title="معلومة غير مثبتة",
+            body="ادعاء جديد لم يرفق معه دليل مستقل بعد.",
+            source="https://example.org",
+            audience="all",
+        )
+        self.assertEqual(entry["audience"], "owner")
+        self.assertTrue(entry["pending_verification"])
+        self.assertEqual(self._kb.lookup("معلومة غير مثبتة", audience="all"), [])
 
 
 class TestAgentsVoiceRouter39(unittest.TestCase):
