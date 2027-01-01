@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import hmac
 import base64
 import json
 import os
 import re
+import ssl
 import sys
 import time
 import threading
@@ -104,6 +106,56 @@ from zimil.studio.tool_catalog import TRUSTED_SOURCES_NOTE, ToolProposalsStore, 
 
 _GUEST_RATE_LOCK = __import__("threading").Lock()
 _GUEST_RATE_BUCKETS: dict[str, list[float]] = {}
+
+
+def _is_trusted_proxy_peer(peer_ip: str, trusted_proxy_cidrs: str) -> bool:
+    """Return whether the TCP peer belongs to an explicitly trusted proxy CIDR."""
+    peer = str(peer_ip or "").strip()
+    if not peer:
+        return False
+    try:
+        peer_addr = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    if getattr(peer_addr, "ipv4_mapped", None):
+        peer_addr = peer_addr.ipv4_mapped
+    for raw_cidr in str(trusted_proxy_cidrs or "").split(","):
+        cidr = raw_cidr.strip()
+        if not cidr:
+            continue
+        try:
+            network = ipaddress.ip_network(cidr, strict=False)
+        except ValueError:
+            continue
+        candidate = peer_addr
+        if candidate.version != network.version and getattr(candidate, "ipv4_mapped", None):
+            candidate = candidate.ipv4_mapped
+        if candidate.version == network.version and candidate in network:
+            return True
+    return False
+
+
+def _resolve_trusted_client_ip(
+    peer_ip: str,
+    cf_ray: str,
+    cf_connecting_ip: str,
+    trusted_proxy_cidrs: str,
+) -> str:
+    """Trust Cloudflare's client IP only when the TCP peer is an allowlisted proxy.
+
+    Forwarded headers are attacker-controlled on a directly exposed origin.
+    An empty ZIMIL_TRUSTED_PROXY_CIDRS deliberately trusts no forwarded IPs.
+    """
+    peer = str(peer_ip or "").strip()
+    if not peer or not str(cf_ray or "").strip() or not str(cf_connecting_ip or "").strip():
+        return peer
+    if not _is_trusted_proxy_peer(peer, trusted_proxy_cidrs):
+        return peer
+    try:
+        forwarded = ipaddress.ip_address(str(cf_connecting_ip).strip())
+    except ValueError:
+        return peer
+    return str(forwarded)
 
 
 def _smtp_configured() -> bool:
@@ -1361,16 +1413,25 @@ def make_handler(app_state: DoozAppState):
         def _session_cookie_header(
             self, token: str, clear: bool = False, max_age: int = SESSION_TTL_SECONDS
         ) -> str:
-            proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
-            secure_flag = "; Secure" if proto == "https" else ""
+            peer_ip = self.client_address[0] if self.client_address else ""
+            trusted_proxy = _is_trusted_proxy_peer(
+                peer_ip, os.environ.get("ZIMIL_TRUSTED_PROXY_CIDRS", "")
+            )
+            forwarded_proto = (self.headers.get("X-Forwarded-Proto") or "").split(",", 1)[0].strip().lower()
+            direct_tls = isinstance(self.connection, ssl.SSLSocket)
+            secure_flag = "; Secure" if direct_tls or (trusted_proxy and forwarded_proto == "https") else ""
             if clear:
                 return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_flag}"
             return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max(0, int(max_age))}{secure_flag}"
 
         def _trusted_client_ip(self) -> str:
-            if self.headers.get("CF-Ray") and self.headers.get("CF-Connecting-IP"):
-                return str(self.headers.get("CF-Connecting-IP")).strip()
-            return str(self.client_address[0] if self.client_address else "") or ""
+            peer = str(self.client_address[0] if self.client_address else "") or ""
+            return _resolve_trusted_client_ip(
+                peer,
+                self.headers.get("CF-Ray") or "",
+                self.headers.get("CF-Connecting-IP") or "",
+                os.environ.get("ZIMIL_TRUSTED_PROXY_CIDRS", ""),
+            )
 
         def _owner_device_fp(self) -> str:
             ua = (self.headers.get("User-Agent") or "").strip()
@@ -3240,7 +3301,7 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/auth/login":
-                _client_ip = str(self.client_address[0] or "unknown")
+                _client_ip = self._trusted_client_ip() or "unknown"
                 if body.get("username") or body.get("password"):
                     _uname_key = "user:" + str(body.get("username") or "").strip().lower()
                     _ip_key = "ipuser:" + _client_ip
