@@ -353,7 +353,7 @@ class TestReplyStyles44(unittest.TestCase):
         self.assertIn("الافتراضي", labels)
         self.assertIn("صريح من غير مجاملة", labels)
         directives = {v["directive_ar"] for v in STYLES.values()}
-        self.assertEqual(len(directives), 5)
+        self.assertEqual(len(directives), 6)
 
     def test_default_injects_nothing_chosen_injects(self):
         from zimil.ops.reply_styles import ReplyPrefs
@@ -363,8 +363,8 @@ class TestReplyStyles44(unittest.TestCase):
             default_block = prefs.prompt_block("u1")
             self.assertIn("الشخصية الأساسية", default_block)
             self.assertNotIn("المتكيّفة", default_block)
-            learned = prefs.prompt_block("u1", "- [style] dialect: مصري")
-            self.assertNotIn("مصري", learned)
+            learned = prefs.prompt_block("u1", "PROFILE_MARKER_ONLY")
+            self.assertNotIn("PROFILE_MARKER_ONLY", learned)
             prefs.set("u1", style="adaptive")
             learned = prefs.prompt_block("u1", "- [style] dialect: مصري")
             self.assertIn("مصري", learned)
