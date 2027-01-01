@@ -390,6 +390,15 @@ def create_encrypted_backup(root: Path, data_dir: Path, output_dir: Path, recipi
             process.wait()
             output.unlink(missing_ok=True)
             raise
+        finally:
+            # Popen owns pipe wrappers in the parent too; explicitly close
+            # both ends after success or failure to avoid descriptor leaks.
+            for stream in (process.stdin, process.stderr):
+                if stream is not None and not stream.closed:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
     return output
 
 
