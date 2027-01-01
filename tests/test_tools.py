@@ -253,7 +253,7 @@ class TestTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             target = root / "sample.py"
-            target.write_text("VALUE = 1\\n", encoding="utf-8")
+            target.write_text("VALUE = 1\n", encoding="utf-8")
             target.chmod(0o640)
             with mock.patch.object(config, "BASE_DIR", root):
                 result = _tool_file_edit(
