@@ -138,8 +138,6 @@ class TestCreatureEar53(unittest.TestCase):
         self.assertTrue(result[0]["attribution_required"])
         self.assertTrue(result[0]["training_candidate"])
         self.assertFalse(result[0]["training_eligible"])
-        self.assertFalse(result[0]["training_candidate"])
-        self.assertTrue(result[0]["reference_only"])
         self.assertTrue(result[0]["reference_only"])
         self.assertEqual(result[0]["training_review_status"], "pending_human_license_review")
 
@@ -152,7 +150,9 @@ class TestCreatureEar53(unittest.TestCase):
         }}}}
         result = commons_library("bird", fetcher=lambda url: json.dumps(payload).encode())
         self.assertFalse(result[0]["license_verified"])
+        self.assertFalse(result[0]["training_candidate"])
         self.assertFalse(result[0]["training_eligible"])
+        self.assertTrue(result[0]["reference_only"])
 
     def test_media_runner_never_invokes_a_shell(self):
         from types import SimpleNamespace
