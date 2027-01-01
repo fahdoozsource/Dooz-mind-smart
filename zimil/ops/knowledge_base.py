@@ -175,7 +175,11 @@ def lookup(query: str, *, audience: str | None = None, limit: int = 5) -> list[d
         hay = f"{r.get('title') or ''} {r.get('body') or ''} {r.get('topic') or ''}".lower()
         toks = _tokens(hay)
         hits = len(q_tokens & toks)
-        if hits == 0:
+        # A single shared word is not enough to establish relevance for a
+        # multi-word query. Requiring independent token overlap prevents
+        # unrelated legacy entries from leaking into candidate lookups.
+        min_hits = 1 if len(q_tokens) <= 1 else max(2, (len(q_tokens) + 1) // 2)
+        if hits < min_hits:
             continue
         title_hits = len(q_tokens & _tokens(str(r.get("title") or "")))
         score = hits + title_hits * 2
