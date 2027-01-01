@@ -209,6 +209,16 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
             + ("لم تظهر مؤشرات ضمن نطاق الفحص." if not findings else "النتائج: " + " ← ".join(findings))
         ),
     }
+    from zimil.core.audit5 import audit_report
+
+    five_rounds, report["report_ar"] = audit_report(
+        "project-review-report",
+        "تقرير المراجعة البنيوية للمشروع",
+        report["report_ar"],
+        verification_status="unverified",
+        audience="owner",
+    )
+    report["five_rounds"] = five_rounds
     try:
         _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(
