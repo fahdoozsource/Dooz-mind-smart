@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import zimil.core.config as config
-from web_app import create_server
+from web_app import _resolve_trusted_client_ip, create_server
 
 
 _ISOLATED_ENV = {
@@ -24,7 +24,32 @@ _ISOLATED_ENV = {
     "OLLAMA_BASE_URL": "",
     "DOOZ_ACCESS_TOKEN": "",
     "GITHUB_TOKEN": "",
+    "ZIMIL_TRUSTED_PROXY_CIDRS": "",
 }
+
+
+class TestTrustedProxyClientIp(unittest.TestCase):
+    def test_forwarded_ip_requires_an_allowlisted_proxy_peer(self) -> None:
+        self.assertEqual(
+            _resolve_trusted_client_ip("203.0.113.10", "fake-ray", "198.51.100.7", ""),
+            "203.0.113.10",
+        )
+        self.assertEqual(
+            _resolve_trusted_client_ip("203.0.113.10", "fake-ray", "198.51.100.7", "10.0.0.0/8"),
+            "203.0.113.10",
+        )
+
+    def test_forwarded_ip_is_used_for_allowlisted_proxy(self) -> None:
+        self.assertEqual(
+            _resolve_trusted_client_ip("10.0.0.2", "cloudflare-ray", "198.51.100.7", "10.0.0.0/8"),
+            "198.51.100.7",
+        )
+
+    def test_invalid_forwarded_ip_falls_back_to_peer(self) -> None:
+        self.assertEqual(
+            _resolve_trusted_client_ip("10.0.0.2", "cloudflare-ray", "not-an-ip", "10.0.0.0/8"),
+            "10.0.0.2",
+        )
 
 
 class TestWebAppServer(unittest.TestCase):
@@ -76,6 +101,26 @@ class TestWebAppServer(unittest.TestCase):
                 return exc.code, exc.read(), exc.headers
             finally:
                 exc.close()
+
+    def test_login_throttle_uses_trusted_proxy_client_ip(self) -> None:
+        with mock.patch.dict("os.environ", {"ZIMIL_TRUSTED_PROXY_CIDRS": "127.0.0.1/32"}):
+            headers = {"CF-Ray": "test-ray", "CF-Connecting-IP": "198.51.100.7"}
+            for index in range(15):
+                status, _, _ = self._req(
+                    "/api/auth/login",
+                    "POST",
+                    {"username": f"missing-user-{index}", "password": "invalid-password"},
+                    headers=headers,
+                )
+                self.assertEqual(status, 401)
+            self.assertTrue(self.state.auth.login_locked("ipuser:198.51.100.7", max_failures=15))
+            status, _, _ = self._req(
+                "/api/auth/login",
+                "POST",
+                {"username": "another-missing-user", "password": "invalid-password"},
+                headers=headers,
+            )
+            self.assertEqual(status, 429)
 
     def test_remote_voice_verification_requires_a_valid_session(self) -> None:
         handler = self.server.RequestHandlerClass
