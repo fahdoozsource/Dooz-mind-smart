@@ -80,14 +80,84 @@ class TestAndroidWakeSecurity(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "build-apk.yml").read_text(encoding="utf-8")
         config = json.loads((root / "android" / "capacitor.config.json").read_text(encoding="utf-8"))
-        self.assertIn("new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString())", workflow)
-        self.assertIn("requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101)", workflow)
-        self.assertIn("onRequestPermissionsResult", workflow)
+        helper = (root / "scripts" / "configure_android_build.py").read_text(encoding="utf-8")
+        self.assertIn("--main-activity android/app/src/main/java/ai/zimil/app/MainActivity.java", workflow)
+        self.assertIn("new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString())", helper)
+        self.assertIn("requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101)", helper)
+        self.assertIn("requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5102)", helper)
+        self.assertIn("onRequestPermissionsResult", helper)
         self.assertIn("--java-dir android/app/src/main/java/ai/zimil/app", workflow)
         self.assertIn("Refusing to publish a tag release without a real release keystore", workflow)
         self.assertNotIn("android.intent.action.USER_PRESENT", workflow)
         self.assertFalse(config["server"]["cleartext"])
         self.assertFalse(config["android"]["allowMixedContent"])
+
+    def test_main_activity_patch_is_idempotent_and_requests_permissions(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "MainActivity.java"
+            path.write_text(
+                "package ai.zimil.app;\n"
+                "public class MainActivity extends BridgeActivity {\n"
+                "  public void onCreate(Bundle savedInstanceState) {\n"
+                "    super.onCreate(savedInstanceState);\n"
+                "  }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(patch_main_activity(path))
+            patched = path.read_text(encoding="utf-8")
+            self.assertIn("new ZimilNative(this, getBridge().getWebView().getSettings().getUserAgentString())", patched)
+            self.assertIn("requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5101)", patched)
+            self.assertIn("requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5102)", patched)
+            self.assertIn("ZIMIL_WAKE_PERMISSION_CALLBACK", patched)
+            self.assertFalse(patch_main_activity(path))
+            self.assertEqual(patched.count("ZIMIL_NATIVE_WAKE_HOOK"), 1)
+
+    def test_main_activity_patch_creates_on_create_when_generated_class_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "MainActivity.java"
+            path.write_text(
+                "package ai.zimil.app;\n"
+                "public class MainActivity extends BridgeActivity {}\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(patch_main_activity(path))
+            patched = path.read_text(encoding="utf-8")
+            self.assertIn("public void onCreate(android.os.Bundle savedInstanceState)", patched)
+            self.assertIn("ZIMIL_NATIVE_WAKE_HOOK", patched)
+
+    def test_main_activity_patch_merges_existing_permission_callback(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "MainActivity.java"
+            path.write_text(
+                "public class MainActivity extends BridgeActivity {\n"
+                "  public void onCreate(Bundle savedInstanceState) { super.onCreate(savedInstanceState); }\n"
+                "  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {\n"
+                "    super.onRequestPermissionsResult(requestCode, permissions, grantResults);\n"
+                "  }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(patch_main_activity(path))
+            patched = path.read_text(encoding="utf-8")
+            self.assertEqual(patched.count("public void onRequestPermissionsResult"), 1)
+            self.assertIn("ZIMIL_WAKE_PERMISSION_CALLBACK", patched)
+
+    def test_screen_share_declares_and_uses_media_projection_foreground_service(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        manifest = (root / "android" / "AndroidManifest.template.xml").read_text(encoding="utf-8")
+        workflow = (root / ".github" / "workflows" / "build-apk.yml").read_text(encoding="utf-8")
+        overlay = (root / "android" / "ZimilLiveOverlay.template.java").read_text(encoding="utf-8")
+        self.assertIn("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", manifest)
+        self.assertIn('android:foregroundServiceType="microphone|mediaProjection"', manifest)
+        self.assertIn("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", workflow)
+        self.assertIn('android:foregroundServiceType="microphone|mediaProjection"', workflow)
+        self.assertIn("FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION", overlay)
+        self.assertIn("projection.registerCallback(projectionCallback, main)", overlay)
+        self.assertIn("public void onStop()", overlay)
+        self.assertIn("AtomicBoolean frameSending", overlay)
+        self.assertIn("AtomicLong screenSession", overlay)
+        self.assertIn("screenSharing && sessionId == screenSession.get()", overlay)
 
     def test_native_api_clients_forward_session_cookie_and_device_user_agent(self) -> None:
         root = Path(__file__).resolve().parents[1]
