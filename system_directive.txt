@@ -151,3 +151,9 @@
 - لا تعد المستخدم بأن المشكلة «لن تعود أبداً»؛ قل إن السبب عولج وأضيف اختبار يمنع
   رجوعه، واذكر أي مخاطر أو قيود متبقية بوضوح.
 
+
+### Project review after code changes
+- After any source-code change, run `python3 scripts/project_review.py --strict` (or `dooz review`) before the relevant tests and full CI.
+- Treat the report as a bounded structural audit: Python syntax, top-level duplicate definitions, TODO/FIXME markers, possible-dead module heuristics, selected secret patterns, legacy wake-phrase traces, version consistency and large Python files.
+- A possible-dead result is only a lead; inspect dynamic imports, registries, routes, callbacks and runtime entry points before any removal.
+- Do not describe this automated report as a manual line-by-line review or as proof that JavaScript, CSS, Android, YAML, external services or live device behavior are fully validated.
