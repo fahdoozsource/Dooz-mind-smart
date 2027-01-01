@@ -210,7 +210,7 @@ class TestRecord38VoiceLab(unittest.TestCase):
                 wf.setnchannels(1)
                 wf.setsampwidth(2)
                 wf.setframerate(8000)
-                wf.writeframes(b"\\x00\\x00" * 8000)
+                wf.writeframes(bytes(2) * 8000)
             result = prepare_manifest([{
                 "audio": "owner.wav", "text": "صباح الخير",
                 "source": "owner-recorded", "license": "owner consent",
