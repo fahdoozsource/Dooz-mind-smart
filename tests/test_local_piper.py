@@ -30,7 +30,7 @@ class LocalPiperTests(unittest.TestCase):
             Path(str(model) + ".json").write_text("{}", encoding="utf-8")
             def fake_run(args, **kwargs):
                 out = Path(args[args.index("--output_file") + 1])
-                out.write_bytes(b"RIFF" + b"\\x00" * 4 + b"WAVE" + b"\\x00" * 40)
+                out.write_bytes(b"RIFF" + b"\x00" * 4 + b"WAVE" + b"\x00" * 40)
                 self.assertFalse(kwargs.get("shell", True))
                 self.assertEqual(kwargs["input"], "أهلا يا زميل\n")
                 return mock.Mock(returncode=0, stdout="", stderr="")
