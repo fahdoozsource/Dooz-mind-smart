@@ -95,7 +95,7 @@ class TestPersonalities45(unittest.TestCase):
             prefs = ReplyPrefs(Path(td) / "p.json")
             prefs.set("dual", style="adaptive")
             block = prefs.prompt_block("dual", "- [style] dialect: مصري مختصر")
-            self.assertIn("المتكيّفة", block)
+            self.assertIn("الافتراضي المتكيّف", block)
             self.assertIn("مصري مختصر", block)
             self.assertIn("الشخصية العامة الأساسية", block)
 
