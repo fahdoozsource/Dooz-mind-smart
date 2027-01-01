@@ -54,11 +54,15 @@ class DigestStore:
                     period_start REAL NOT NULL DEFAULT 0,
                     period_end REAL NOT NULL DEFAULT 0,
                     stats_json TEXT NOT NULL DEFAULT '{}',
+                    audit_json TEXT NOT NULL DEFAULT '{}',
                     status TEXT NOT NULL DEFAULT 'pending',
                     created_at REAL NOT NULL DEFAULT 0
                 )
                 """
             )
+            columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(project_digests)").fetchall()}
+            if "audit_json" not in columns:
+                conn.execute("ALTER TABLE project_digests ADD COLUMN audit_json TEXT NOT NULL DEFAULT '{}'")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS daily_state (
@@ -150,10 +154,22 @@ class DigestStore:
 
     def save_report(self, *, title: str, body: str, period_start: float, period_end: float, stats: dict[str, Any]) -> dict[str, Any]:
         now = time.time()
+        from zimil.core.audit5 import audit_report
+
+        prior = self.list_reports(limit=20)
+        audit, audited_body = audit_report(
+            "project-digest",
+            str(title or ""),
+            str(body or ""),
+            existing=[{"title": r.get("title", ""), "body": r.get("body", "")} for r in prior],
+            verification_status="unverified",
+            audience="owner",
+        )
         with _LOCK, closing(self._conn()) as conn:
             cur = conn.execute(
-                "INSERT INTO project_digests (title, body, period_start, period_end, stats_json, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
-                (str(title or ""), str(body or ""), float(period_start), float(period_end), json.dumps(stats or {}, ensure_ascii=False), now),
+                "INSERT INTO project_digests (title, body, period_start, period_end, stats_json, audit_json, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)",
+                (str(title or ""), audited_body, float(period_start), float(period_end),
+                 json.dumps(stats or {}, ensure_ascii=False), json.dumps(audit, ensure_ascii=False), now),
             )
             conn.commit()
             rid = cur.lastrowid
@@ -173,6 +189,16 @@ class DigestStore:
             d["stats"] = json.loads(d.pop("stats_json") or "{}")
         except Exception:
             d["stats"] = {}
+        try:
+            d["audit"] = json.loads(d.pop("audit_json") or "{}")
+        except Exception:
+            d["audit"] = {}
+        if d["audit"]:
+            from zimil.core.audit5 import format_five_round_report
+
+            d["audit_text"] = format_five_round_report(d["audit"])
+        else:
+            d["audit_text"] = "⚠️ التدقيق الخماسي غير متاح لهذا التقرير القديم."
         return d
 
     def list_reports(self, *, limit: int = 20, status: str | None = None) -> list[dict[str, Any]]:
