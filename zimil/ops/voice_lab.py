@@ -95,7 +95,29 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
     base = Path(base_dir).resolve() if base_dir is not None else config.DATA_DIR
     models = sorted(_models_dir(base).glob("*.onnx")) if _models_dir(base).exists() else []
     manifest = _read_manifest(base)
-    total_seconds = round(sum(float(m.get("seconds") or 0) for m in manifest), 1)
+    # Re-measure audio from files; never trust seconds copied into JSONL.
+    measured_seconds = 0.0
+    valid_audio = 0
+    missing_audio = 0
+    licensed_seconds = 0.0
+    transcript_chars = 0
+    for item in manifest:
+        rel = str(item.get("audio") or "")
+        target = (voice_lab_dir(base) / rel).resolve()
+        if voice_lab_dir(base).resolve() not in target.parents or not target.is_file():
+            missing_audio += 1
+            continue
+        seconds = _wav_seconds(target)
+        if seconds <= 0:
+            missing_audio += 1
+            continue
+        valid_audio += 1
+        measured_seconds += seconds
+        transcript_chars += len(str(item.get("text") or "").strip())
+        if item.get("license") and item.get("consent") is True:
+            licensed_seconds += seconds
+    total_seconds = round(measured_seconds, 1)
+    licensed_seconds = round(licensed_seconds, 1)
     lexicon = _read_lexicon(base)
     piper = shutil.which("piper")
     try:
@@ -119,8 +141,13 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
         "local_models": [str(m.name) for m in models],
         "manifest_pairs": len(manifest),
         "manifest_audio_seconds": total_seconds,
+        "manifest_valid_audio_files": valid_audio,
+        "manifest_missing_or_invalid_audio": missing_audio,
+        "licensed_consent_audio_seconds": licensed_seconds,
+        "transcript_characters": transcript_chars,
         "lexicon_words": len(lexicon),
         "readiness_pct": int(readiness),
+        "readiness_pct_note": "تقدير تجهيز تقني فقط، وليس نسبة اكتمال أو جودة الصوت المتدرّب.",
         "local_piper": local_status,
         "local_inference_ready": bool(local_status.get("available")),
         "custom_voice_training_ready": False,
@@ -165,7 +192,16 @@ def prepare_manifest(pairs: list[dict[str, Any]], base_dir: Path | None = None) 
             skipped.append(f"مكرر: {audio_rel}")
             continue
         seen.add(audio_rel)
-        new_lines.append(json.dumps({"audio": audio_rel, "text": text[:500], "seconds": _wav_seconds(target), "added_at": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False))
+        license_name = str(pair.get("license") or "").strip()[:160]
+        source = str(pair.get("source") or "").strip()[:300]
+        consent = pair.get("consent") is True
+        new_lines.append(json.dumps({
+            "audio": audio_rel, "text": text[:500],
+            "seconds": _wav_seconds(target), "source": source,
+            "license": license_name, "consent": consent,
+            "training_eligible": bool(license_name and consent),
+            "added_at": time.strftime("%Y-%m-%d %H:%M:%S")
+        }, ensure_ascii=False))
         added += 1
     if new_lines:
         mp = _manifest_path(base)
