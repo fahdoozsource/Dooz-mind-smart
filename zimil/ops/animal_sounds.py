@@ -116,9 +116,11 @@ def _write(path: Path, data: dict[str, Any]) -> None:
 
 def _subprocess_runner(cmd: str) -> dict[str, Any]:
     try:
-        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=120)
+        # Fixed ffmpeg/ffprobe commands only; never invoke a shell.
+        argv = shlex.split(cmd, posix=True)
+        r = subprocess.run(argv, shell=False, capture_output=True, text=True, timeout=120)
         return {"ok": r.returncode == 0, "ran": True,
-                "output_ar": ((r.stdout or "") + (r.stderr or ""))[:2000]}
+                "output_ar": ((r.stdout or "") + (r.stderr or ""))[-2000:]}
     except Exception as exc:
         return {"ok": False, "ran": True, "output_ar": str(exc)[:300]}
 
@@ -203,7 +205,7 @@ def _probe_media(path: Path, runner: Callable[[str], dict[str, Any]]) -> dict[st
             info["duration_s"] = float(m.group(1))
         info["is_video"] = "codec_type=video" in out
         return info
-    r2 = runner(f"ffmpeg -hide_banner -i {q} -af volumedetect -f null - 2>&1 | tail -5")
+    r2 = runner(f"ffmpeg -hide_banner -i {q} -af volumedetect -f null -")
     if r2.get("ok") or r2.get("output_ar"):
         info["ffmpeg"] = True
         out = str(r2.get("output_ar") or "")
