@@ -2560,6 +2560,7 @@
           </div>
           <div class="zimil-menu-group-title zimil-owner-only">الفريق والأدوات (للمالك فقط)</div>
           <div class="zimil-menu-grid zimil-owner-only">
+            <button class="zimil-menu-card-btn" type="button" data-proxy="btn-company-open">🏢 <span>المقرّ ثلاثي الأبعاد والموظفون</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="agents">👑 <span>القدرات الداخلية (9)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="skills">📦 <span>المهارات (Skills)</span></button>
             <button class="zimil-menu-card-btn" type="button" data-zhub="reminders">🔔 <span>تنبيهات ذكية</span></button>
