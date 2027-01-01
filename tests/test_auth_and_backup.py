@@ -876,9 +876,11 @@ class TestPersistentLockouts(unittest.TestCase):
 
     def test_login_lockout_updates_are_atomic_across_processes(self) -> None:
         import multiprocessing
+        import time
 
         key = "user:multi-process@example.com"
-        ctx = multiprocessing.get_context("spawn")
+        method = "fork" if "fork" in multiprocessing.get_all_start_methods() else "spawn"
+        ctx = multiprocessing.get_context(method)
         workers = [
             ctx.Process(
                 target=_record_login_failures_worker,
@@ -888,12 +890,15 @@ class TestPersistentLockouts(unittest.TestCase):
         ]
         for worker in workers:
             worker.start()
+        deadline = time.monotonic() + 30
         for worker in workers:
-            worker.join(30)
-            if worker.is_alive():
-                worker.terminate()
-                worker.join()
-                self.fail("login lockout worker did not finish")
+            worker.join(max(0.0, deadline - time.monotonic()))
+        alive = [worker for worker in workers if worker.is_alive()]
+        for worker in alive:
+            worker.terminate()
+            worker.join(5)
+        self.assertFalse(alive, "login lockout workers did not finish within 30 seconds")
+        for worker in workers:
             self.assertEqual(worker.exitcode, 0)
         self.assertTrue(AuthStore(self.db).login_locked(key, max_failures=60))
 
