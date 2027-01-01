@@ -12,11 +12,13 @@ on:
     branches:
       - redesign/zimil-mainline-ui
       - work/integration-*
+      - work/final-integration-review-*
   push:
     branches:
       - main
       - redesign/zimil-mainline-ui
       - work/integration-*
+      - work/final-integration-review-*
     paths:
       - 'ui/**'
       - 'scripts/ui_shot.py'
