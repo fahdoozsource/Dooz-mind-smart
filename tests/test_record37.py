@@ -276,7 +276,9 @@ class TestUiWiring37(unittest.TestCase):
         self.assertIn("async function _renderHubTabInner", v2)
         self.assertIn("async function renderHubTab", v2)
         self.assertIn("z37-retry", v2)
-        self.assertIn("hubTabsBar.addEventListener", v2)
+        # Record 67: hub tabs delegation moved to the top of the IIFE
+        # (fault isolation) under the name _hubTabs67.
+        self.assertIn("_hubTabs67.addEventListener", v2)
         self.assertIn("btn-drive-latest", v2)
         self.assertIn("zaud-inspect", v2)
         self.assertIn("zaud-security", v2)

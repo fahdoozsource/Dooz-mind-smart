@@ -95,6 +95,21 @@
         toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
       }
 
+      // Record 67 (owner): never fail silently — the first UI script
+      // error per page load surfaces as the slim top toast (shared
+      // once-flag with zimil-v2.js; app.js loads first so this wins).
+      if (!window.__zimilUiTrap) {
+        window.__zimilUiTrap = true;
+        window.addEventListener('error', (ev) => {
+          if (window.__zimilUiErrShown) return;
+          window.__zimilUiErrShown = true;
+          try {
+            const msg = String((ev && ev.message) || 'خطأ غير معروف').slice(0, 90);
+            toast('⚠️ حصل خطأ في الواجهة: ' + msg + ' — دوّن الرسالة دي وابعتهالي.');
+          } catch (_) {}
+        });
+      }
+
       function setStatus(msg) {
         statusLine.textContent = msg || '';
         statusLine.classList.toggle('show', Boolean(msg));
