@@ -160,6 +160,25 @@ class TestEncryptedProjectBackup(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "escapes the staging directory"):
                     validate_archive(archive, extract_to=stage)
 
+    def test_backup_closes_age_pipes_after_success(self) -> None:
+        import io
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            stdin = io.BytesIO()
+            stderr = io.BytesIO(b"")
+            fake = SimpleNamespace(stdin=stdin, stderr=stderr, returncode=0,
+                                   wait=lambda: 0, kill=lambda: None)
+            with mock.patch.object(backup_module, "_server_running", return_value=False), \
+                 mock.patch.object(backup_module.shutil, "which", return_value="/usr/bin/age"), \
+                 mock.patch.object(backup_module.subprocess, "Popen", return_value=fake), \
+                 mock.patch.object(backup_module, "build_archive", return_value={"files": 1}):
+                archive = create_encrypted_backup(root, root / "data", root / "out", "age1testrecipient")
+            self.assertTrue(archive.is_file())
+            self.assertTrue(stdin.closed)
+            self.assertTrue(stderr.closed)
+
     def test_backup_creation_refuses_while_server_is_running(self) -> None:
         with mock.patch.object(backup_module, "_server_running", return_value=True), mock.patch.object(
             backup_module.shutil, "which", return_value="/usr/bin/age"
