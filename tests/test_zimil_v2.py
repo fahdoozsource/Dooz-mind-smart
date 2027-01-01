@@ -1639,14 +1639,14 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             w_db = Path(td) / "wake.sqlite3"
-            w_cmd = check_wake_intent("بقولك يا زميل افتح الكاميرا", db_path=w_db)
+            w_cmd = check_wake_intent("بقولك يازميل افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_cmd["should_reply"])
             self.assertEqual(w_cmd["mode"], "execute")
 
             w_old = check_wake_intent("بقولك يا زميل افتح الكاميرا", db_path=w_db)
             self.assertTrue(w_old["should_reply"])
 
-            r1 = check_wake_intent("بقول لك يا زميل", db_path=w_db)
+            r1 = check_wake_intent("بقولك يازميل", db_path=w_db)
             r2 = check_wake_intent("بقولك يا زميل", db_path=w_db)
             self.assertTrue(r1["should_reply"] and r2["should_reply"])
             self.assertNotEqual(r1["ack_reply"], r2["ack_reply"])
@@ -2057,9 +2057,9 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         from zimil.studio.music_studio import draft_song, list_music_genres, produce_song
         from zimil.voice.wake_intent import evaluate_wake_intent
 
+        self.assertTrue(evaluate_wake_intent("بقولك يازميل")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
-        self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
-        self.assertTrue(evaluate_wake_intent("بقول لك يا زميل افتح الكاميرا")["should_reply"])
+        self.assertTrue(evaluate_wake_intent("بقولك يازميل افتح الكاميرا")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
         self.assertTrue(evaluate_wake_intent("بقولك يا زميل")["should_reply"])
         self.assertFalse(evaluate_wake_intent("يا زميلي عامل إيه")["should_reply"])
