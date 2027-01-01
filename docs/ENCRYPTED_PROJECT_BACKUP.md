@@ -70,3 +70,10 @@ dooz backup-encrypted --restore-test data/backups/encrypted/zimil-project-....zi
 - `scripts/daily_backup_rclone.sh`: لقطة ذاكرة محلية منفصلة، بصلاحيات 700 للمجلد و600 للملفات؛ لا يرفع إلى rclone إلا إذا كان remote من النوع `crypt`. هذه اللقطة ليست نسخة المشروع الكاملة المشفّرة.
 
 لا يتم تفعيل النسخ المجدول أو الرفع التلقائي قبل موافقة المالك بعد اختبار الاستعادة.
+
+
+### Restore safety and fidelity
+
+Format version 2 records each file's safe POSIX permission bits in the authenticated manifest. The restore validator applies those modes in its isolated staging directory, so executable Termux scripts do not silently lose their executable bit. It rejects non-canonical paths, case-insensitive secret/credential names, symlink-like path tricks, oversized individual files, and archives whose total uncompressed size or file count exceeds the restore limits. The staging restore test validates hashes, SQLite integrity, and restored modes without touching the live project.
+
+The restore test is intentionally non-destructive: it extracts only into a private temporary staging directory and never overwrites the running project. A live in-place restore command is not enabled or claimed as complete; it requires a separate owner-approved transactional restore workflow and rollback plan.

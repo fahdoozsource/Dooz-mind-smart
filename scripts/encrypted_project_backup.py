@@ -10,6 +10,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import stat
 import subprocess
 import tempfile
 import time
@@ -33,6 +34,10 @@ EXCLUDED_SUFFIXES = {
 SQLITE_SUFFIXES = {".sqlite", ".sqlite3", ".db"}
 SECRET_FILE_NAMES = {"platform_keys.json", "server.log", "api_keys.json", "provider_keys.json", "secrets.json", "private_key.json", "tokens.json", "token.json"}
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+MAX_ARCHIVE_FILES = 50_000
+MAX_SINGLE_FILE_BYTES = 8 * 1024 * 1024 * 1024
+MAX_TOTAL_UNCOMPRESSED_BYTES = 20 * 1024 * 1024 * 1024
+MAX_SQLITE_SNAPSHOT_BYTES = 512 * 1024 * 1024
 
 
 def _within(path: Path, parent: Path) -> bool:
@@ -44,11 +49,11 @@ def _within(path: Path, parent: Path) -> bool:
 
 
 def _excluded(path: Path, root: Path, data_dir: Path) -> bool:
-    parts = path.parts
     name = path.name
-    if name == ".env" or (name.startswith(".env.") and name != ".env.example"):
+    folded = name.casefold()
+    if folded == ".env" or (folded.startswith(".env.") and folded != ".env.example"):
         return True
-    if name in SECRET_FILE_NAMES or name.startswith("credentials") or "service-account" in name.lower():
+    if folded in SECRET_FILE_NAMES or folded.startswith("credentials") or "service-account" in folded:
         return True
     if _within(path.resolve(), data_dir) and re.search(
         r"(?:^|[_-])(api[_-]?key|provider[_-]?key|access[_-]?token|refresh[_-]?token|private[_-]?key|secret)(?:$|[_-])",
@@ -56,15 +61,17 @@ def _excluded(path: Path, root: Path, data_dir: Path) -> bool:
         re.I,
     ):
         return True
-    if path.suffix.lower() in EXCLUDED_SUFFIXES:
+    if path.suffix.casefold() in EXCLUDED_SUFFIXES:
         return True
-    if name.endswith(("-wal", "-shm")):
+    if folded.endswith(("-wal", "-shm")):
         return True
-    if any(part in EXCLUDED_DIRS for part in parts):
+    if any(part.casefold() in EXCLUDED_DIRS for part in path.parts):
         return True
-    if _within(path.resolve(), data_dir) and "backups" in path.relative_to(data_dir).parts:
+    if _within(path.resolve(), data_dir) and "backups" in {
+        part.casefold() for part in path.relative_to(data_dir).parts
+    }:
         return True
-    if name in {"keystore.b64.txt", "id_rsa", "id_ed25519", "id_ecdsa"}:
+    if folded in {"keystore.b64.txt", "id_rsa", "id_ed25519", "id_ecdsa"}:
         return True
     return False
 
@@ -113,6 +120,8 @@ def _sqlite_snapshot(path: Path) -> bytes:
 
 
 def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, Any]:
+    if source.stat().st_size > MAX_SINGLE_FILE_BYTES:
+        raise ValueError(f"Project file exceeds the safe backup size limit: {arcname}.")
     suffix = source.suffix.lower()
     is_sqlite = suffix in SQLITE_SUFFIXES
     if is_sqlite:
@@ -123,8 +132,16 @@ def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, An
             is_sqlite = False
     if is_sqlite:
         raw = _sqlite_snapshot(source)
+        if len(raw) > MAX_SQLITE_SNAPSHOT_BYTES:
+            raise ValueError(f"SQLite database exceeds the safe snapshot limit: {arcname}.")
         zf.writestr(arcname, raw)
-        return {"path": arcname, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "kind": "sqlite_snapshot"}
+        return {
+            "path": arcname,
+            "size": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "kind": "sqlite_snapshot",
+            "mode": stat.S_IMODE(source.stat().st_mode) & 0o755,
+        }
 
     digest = hashlib.sha256()
     size = 0
@@ -136,17 +153,32 @@ def _write_file(zf: zipfile.ZipFile, source: Path, arcname: str) -> dict[str, An
             digest.update(chunk)
             size += len(chunk)
             target.write(chunk)
-    return {"path": arcname, "size": size, "sha256": digest.hexdigest(), "kind": "file"}
+    return {
+        "path": arcname,
+        "size": size,
+        "sha256": digest.hexdigest(),
+        "kind": "file",
+        "mode": stat.S_IMODE(source.stat().st_mode) & 0o777,
+    }
 
 
 def build_archive(target: BinaryIO, root: Path, data_dir: Path) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
+    total_bytes = 0
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as zf:
         for source, arcname in iter_backup_files(root, data_dir):
-            files.append(_write_file(zf, source, arcname))
+            if len(files) >= MAX_ARCHIVE_FILES:
+                raise ValueError("Project contains too many files for a safe backup.")
+            record = _write_file(zf, source, arcname)
+            if record["size"] > MAX_SINGLE_FILE_BYTES:
+                raise ValueError(f"Project file exceeds the safe backup size limit: {arcname}.")
+            total_bytes += int(record["size"])
+            if total_bytes > MAX_TOTAL_UNCOMPRESSED_BYTES:
+                raise ValueError("Project exceeds the total safe backup size limit.")
+            files.append(record)
         manifest = {
             "format": "zimil-encrypted-project-backup",
-            "format_version": 1,
+            "format_version": 2,
             "app_version": config.APP_VERSION,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "file_count": len(files),
@@ -158,21 +190,41 @@ def build_archive(target: BinaryIO, root: Path, data_dir: Path) -> dict[str, Any
                 "logs, temporary files, caches, build outputs and prior backups",
             ],
         }
-        zf.writestr(
-            "backup_manifest.json",
-            json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
-        )
+        manifest_raw = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+        if total_bytes + len(manifest_raw) > MAX_TOTAL_UNCOMPRESSED_BYTES:
+            raise ValueError("Project plus backup manifest exceeds the total safe backup size limit.")
+        zf.writestr("backup_manifest.json", manifest_raw)
     return manifest
 
 
 def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> dict[str, Any]:
-    names = zf.namelist()
+    infos = zf.infolist()
+    names = [info.filename for info in infos]
+    if len(names) > MAX_ARCHIVE_FILES + 1:
+        raise ValueError("Backup contains too many files.")
     if len(names) != len(set(names)):
         raise ValueError("Backup contains duplicate archive paths.")
-    for name in names:
+    total_uncompressed = 0
+    for info in infos:
+        name = info.filename
         posix = PurePosixPath(name)
-        if posix.is_absolute() or ".." in posix.parts or "\\" in name:
-            raise ValueError("Backup contains an unsafe archive path.")
+        segments = name.split("/")
+        if (
+            not name
+            or "\x00" in name
+            or "\\" in name
+            or name.startswith("/")
+            or re.match(r"^[A-Za-z]:", name)
+            or any(part in {"", ".", ".."} for part in segments)
+            or posix.is_absolute()
+            or posix.as_posix() != name
+        ):
+            raise ValueError("Backup contains an unsafe or non-canonical archive path.")
+        if info.file_size < 0 or info.file_size > MAX_SINGLE_FILE_BYTES:
+            raise ValueError("Backup contains a file larger than the restore safety limit.")
+        total_uncompressed += info.file_size
+        if total_uncompressed > MAX_TOTAL_UNCOMPRESSED_BYTES:
+            raise ValueError("Backup exceeds the total uncompressed restore safety limit.")
     try:
         manifest_raw = zf.read("backup_manifest.json")
     except KeyError as exc:
@@ -180,7 +232,9 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
     if len(manifest_raw) > MAX_MANIFEST_BYTES:
         raise ValueError("Backup manifest is too large.")
     manifest = json.loads(manifest_raw.decode("utf-8"))
-    if manifest.get("format") != "zimil-encrypted-project-backup" or manifest.get("format_version") != 1:
+    if not isinstance(manifest, dict):
+        raise ValueError("Backup manifest must be a JSON object.")
+    if manifest.get("format") != "zimil-encrypted-project-backup" or manifest.get("format_version") != 2:
         raise ValueError("Unsupported backup format.")
     records = manifest.get("files")
     if not isinstance(records, list) or len(records) != int(manifest.get("file_count") or -1):
@@ -198,13 +252,32 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
             raise ValueError("Backup manifest entry is invalid.")
         name = str(item.get("path") or "")
         posix_name = PurePosixPath(name)
+        mode = item.get("mode")
+        expected_size = item.get("size")
+        expected_hash = item.get("sha256")
+        kind = item.get("kind")
+        if type(mode) is not int or mode < 0 or mode & ~0o755:
+            raise ValueError(f"Backup file mode is invalid for {name}.")
+        if type(expected_size) is not int or expected_size < 0 or expected_size > MAX_SINGLE_FILE_BYTES:
+            raise ValueError(f"Backup file size is invalid for {name}.")
+        if kind not in {"file", "sqlite_snapshot"}:
+            raise ValueError(f"Backup file kind is invalid for {name}.")
+        if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+            raise ValueError(f"Backup SHA-256 value is invalid for {name}.")
         if (
-            posix_name.name in SECRET_FILE_NAMES
-            or posix_name.name == ".env"
-            or (posix_name.name.startswith(".env.") and posix_name.name != ".env.example")
-            or posix_name.name.startswith("credentials")
-            or posix_name.suffix.lower() in EXCLUDED_SUFFIXES
-            or any(part in EXCLUDED_DIRS for part in posix_name.parts)
+            posix_name.name.casefold() in SECRET_FILE_NAMES
+            or posix_name.name.casefold() == ".env"
+            or (
+                posix_name.name.casefold().startswith(".env.")
+                and posix_name.name.casefold() != ".env.example"
+            )
+            or posix_name.name.casefold().startswith("credentials")
+            or "service-account" in posix_name.name.casefold()
+            or posix_name.name.casefold() in {
+                "keystore.b64.txt", "id_rsa", "id_ed25519", "id_ecdsa"
+            }
+            or posix_name.suffix.casefold() in EXCLUDED_SUFFIXES
+            or any(part.casefold() in EXCLUDED_DIRS for part in posix_name.parts)
             or (
                 bool(posix_name.parts)
                 and posix_name.parts[0] in {"data", "runtime_data"}
@@ -214,12 +287,14 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
                     re.I,
                 )
             )
-            or "backups" in posix_name.parts
+            or any(part.casefold() == "backups" for part in posix_name.parts)
         ):
             raise ValueError(f"Backup contains a prohibited secret or recursive-backup path: {name}.")
         digest = hashlib.sha256()
         size = 0
         is_database = str(item.get("kind")) == "sqlite_snapshot"
+        if is_database and zf.getinfo(name).file_size > MAX_SQLITE_SNAPSHOT_BYTES:
+            raise ValueError(f"SQLite snapshot exceeds the safe validation limit: {name}.")
         target = extract_to.joinpath(*posix_name.parts) if extract_to is not None else None
         if target is not None:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -252,10 +327,10 @@ def validate_archive(zf: zipfile.ZipFile, *, extract_to: Path | None = None) -> 
         finally:
             if output is not None:
                 output.close()
-        if digest.hexdigest() != item.get("sha256") or size != int(item.get("size") or -1):
+        if digest.hexdigest() != expected_hash or size != expected_size:
             raise ValueError(f"Backup integrity check failed for {name}.")
         if target is not None:
-            os.chmod(target, 0o600)
+            os.chmod(target, mode)
         verified_bytes += size
     return {
         "ok": True,
@@ -324,6 +399,8 @@ def restore_test(archive_path: Path, identity_path: Path) -> dict[str, Any]:
     identity = identity_path.expanduser().resolve()
     if not identity.is_file():
         raise FileNotFoundError("Recovery identity file was not found.")
+    if identity.stat().st_mode & 0o077:
+        raise PermissionError("Recovery identity must be private (chmod 600).")
     with tempfile.TemporaryFile(mode="w+b") as decrypted:
         result = subprocess.run(
             ["age", "-d", "-i", str(identity), str(archive_path)],

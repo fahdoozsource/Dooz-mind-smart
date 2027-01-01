@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -30,6 +31,7 @@ class TestEncryptedProjectBackup(unittest.TestCase):
         (root / "src" / "module.py").write_text("VALUE = 7\n", encoding="utf-8")
         (root / ".env").write_text("OPENAI_API_KEY=must-not-be-backed-up\n", encoding="utf-8")
         (root / ".env.example").write_text("OPENAI_API_KEY=\n", encoding="utf-8")
+        (root / ".ENV").write_text("OPENAI_API_KEY=case-insensitive-secret\n", encoding="utf-8")
         (root / "private.key").write_text("private-key-material\n", encoding="utf-8")
         (root / "allowed_external").mkdir()
         (root / "allowed_external" / "vault.json").write_text("secret-vault\n", encoding="utf-8")
@@ -55,6 +57,7 @@ class TestEncryptedProjectBackup(unittest.TestCase):
             self.assertIn("data/chats_history.json", names)
             self.assertIn("data/mind_memory.sqlite3", names)
             self.assertNotIn(".env", names)
+            self.assertNotIn(".ENV", names)
             self.assertNotIn("private.key", names)
             self.assertNotIn("allowed_external/vault.json", names)
             self.assertNotIn("data/platform_keys.json", names)
@@ -73,6 +76,86 @@ class TestEncryptedProjectBackup(unittest.TestCase):
             self.assertTrue(report["ok"])
             self.assertGreaterEqual(report["verified_databases"], 1)
             self.assertEqual(report["verified_files"], manifest["file_count"])
+
+    def test_manifest_preserves_executable_modes_in_restore_staging(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root, data = self._fixture(Path(td))
+            scripts = root / "scripts"
+            scripts.mkdir()
+            executable = scripts / "run.sh"
+            executable.write_text("#!/bin/sh\necho safe\n", encoding="utf-8")
+            executable.chmod(0o755)
+            payload = io.BytesIO()
+            manifest = build_archive(payload, root, data)
+            self.assertEqual(manifest["format_version"], 2)
+            record = next(item for item in manifest["files"] if item["path"] == "scripts/run.sh")
+            self.assertEqual(record["mode"], 0o755)
+            payload.seek(0)
+            with zipfile.ZipFile(payload, "r") as archive, tempfile.TemporaryDirectory() as staging:
+                report = validate_archive(archive, extract_to=Path(staging))
+                restored = Path(staging) / "scripts" / "run.sh"
+                self.assertTrue(report["ok"])
+                self.assertEqual(restored.stat().st_mode & 0o777, 0o755)
+
+    def test_restore_validation_rejects_noncanonical_and_secret_paths(self) -> None:
+        cases = ("../escape.txt", "data/Provider_Keys.JSON", "data/ID_RSA", "data/folder/./file.txt", "data/service-account.JSON")
+        for name in cases:
+            with self.subTest(name=name):
+                payload = io.BytesIO()
+                raw = b"must-not-restore"
+                record = {
+                    "path": name,
+                    "size": len(raw),
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "kind": "file",
+                    "mode": 0o600,
+                }
+                manifest = {
+                    "format": "zimil-encrypted-project-backup",
+                    "format_version": 2,
+                    "file_count": 1,
+                    "files": [record],
+                }
+                with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                    archive.writestr(name, raw)
+                    archive.writestr("backup_manifest.json", json.dumps(manifest))
+                payload.seek(0)
+                with zipfile.ZipFile(payload, "r") as archive:
+                    with self.assertRaises(ValueError):
+                        validate_archive(archive)
+
+    def test_build_archive_obeys_total_restore_size_limit(self) -> None:
+        from scripts import encrypted_project_backup as backup
+
+        with tempfile.TemporaryDirectory() as td:
+            root, data = self._fixture(Path(td))
+            with mock.patch.object(backup, "MAX_TOTAL_UNCOMPRESSED_BYTES", 1):
+                with self.assertRaisesRegex(ValueError, "total safe backup size limit"):
+                    build_archive(io.BytesIO(), root, data)
+
+    def test_restore_validation_rejects_unsafe_permission_bits(self) -> None:
+        payload = io.BytesIO()
+        raw = b"script"
+        record = {
+            "path": "scripts/run.sh",
+            "size": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "kind": "file",
+            "mode": 0o777,
+        }
+        manifest = {
+            "format": "zimil-encrypted-project-backup",
+            "format_version": 2,
+            "file_count": 1,
+            "files": [record],
+        }
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("scripts/run.sh", raw)
+            archive.writestr("backup_manifest.json", json.dumps(manifest))
+        payload.seek(0)
+        with zipfile.ZipFile(payload, "r") as archive:
+            with self.assertRaisesRegex(ValueError, "file mode is invalid"):
+                validate_archive(archive)
 
     def test_backup_creation_is_disabled_without_explicit_opt_in(self) -> None:
         with mock.patch.dict(os.environ, {"DOOZ_ENABLE_ENCRYPTED_PROJECT_BACKUP": ""}):
