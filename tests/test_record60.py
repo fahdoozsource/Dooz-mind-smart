@@ -186,21 +186,21 @@ class TestRecord60AndroidLive(unittest.TestCase):
 
 
 class TestRecord60FreeSms(unittest.TestCase):
-    def test_sms_services_fully_removed_record62(self) -> None:
-        # Record 62 (owner): both SMS providers removed entirely —
-        # no code, no names, no settings anywhere. Reset delivery is
-        # email (SMTP) or the Termux-screen code only.
+    def test_sms_and_email_recovery_services_removed_from_owner_selfedit(self) -> None:
+        # Owner self-edit credentials are Termux-only. Regular-user email
+        # verification remains in web_app.py, not in this owner reset module.
         src = _read("zimil/ops/selfedit_unlock.py").lower()
         self.assertNotIn("twi" + "lio", src)
         self.assertNotIn("text" + "belt", src)
         self.assertNotIn("_send_sms", src)
+        self.assertNotIn("_send_email", src)
+        self.assertNotIn("_deliver_code", src)
         self.assertNotIn("owner_phone", src)
+        self.assertNotIn("smtp_", src)
         env = _read(".env.example").lower()
         self.assertNotIn("twi" + "lio", env)
         self.assertNotIn("text" + "belt", env)
-        body = _read("zimil/ops/selfedit_unlock.py")
-        deliver = body[body.index("def _deliver_code"):]
-        self.assertIn("_send_email(code)", deliver)
+        self.assertNotIn("owner_reset_email", env)
 
 
 if __name__ == "__main__":
