@@ -225,8 +225,13 @@ def add_entry(
     verified = audit.get("factual_reliability_status") == "verified"
     from zimil.core.change_policy import memory_admission
 
+    evidence_source = next(
+        (str(row.get("source") or row.get("url") or "").strip()
+         for row in evidence_rows if row.get("source") or row.get("url")),
+        "",
+    )
     admission = memory_admission({
-        "source": str(source or "").strip(),
+        "source": str(source or evidence_source).strip(),
         "captured_at": time.time(),
         "category": clean_topic,
         "access": str(audience or "owner"),
@@ -285,8 +290,23 @@ def set_audience(entry_id: str, audience: str) -> dict[str, Any] | None:
         rows = _load()
         for r in rows:
             if str(r.get("id") or "") == str(entry_id):
-                if aud == "all" and str(r.get("knowledge_status") or "candidate_unverified") not in ("verified", "verified_legacy"):
+                status = str(r.get("knowledge_status") or "candidate_unverified")
+                if aud == "all" and status not in ("verified", "verified_legacy"):
                     raise ValueError("لا يمكن مشاركة معلومة قبل توثيقها والتحقق من أدلتها.")
+                if aud == "all" and status == "verified":
+                    from zimil.core.change_policy import memory_admission
+
+                    admission = memory_admission({
+                        "source": str(r.get("source") or "").strip(),
+                        "captured_at": r.get("created_at"),
+                        "category": str(r.get("topic") or "عام"),
+                        "access": "all",
+                        "review_status": str(r.get("verification_status") or "candidate"),
+                        "evidence": r.get("evidence") or [],
+                        "freshness_valid": False,
+                    })
+                    if admission["tier"] != "verified_reusable":
+                        raise ValueError("لا يمكن مشاركة المعلومة: سجل الأدلة غير مكتمل أو غير قابل للمراجعة.")
                 r["audience"] = aud
                 r["pending_audience"] = False
                 r["attest_count"] = 0
@@ -316,6 +336,19 @@ def verify_entry(
             )
             if audit.get("factual_reliability_status") != "verified":
                 raise ValueError("الأدلة غير مكتملة: يلزم مصدر وتاريخ وصول ونص داعم.")
+            from zimil.core.change_policy import memory_admission
+
+            admission = memory_admission({
+                "source": str(row.get("source") or "").strip(),
+                "captured_at": row.get("created_at"),
+                "category": str(row.get("topic") or "عام"),
+                "access": str(row.get("audience") or "owner"),
+                "review_status": "verified",
+                "evidence": rows_evidence,
+                "freshness_valid": False,
+            })
+            if admission["tier"] != "verified_reusable":
+                raise ValueError("الأدلة لا تستوفي سياسة قبول المعرفة المشتركة.")
             row["evidence"] = rows_evidence
             row["verification_status"] = "verified"
             row["verified_by"] = str(reviewer or "owner")[:80]
