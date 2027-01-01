@@ -4133,8 +4133,12 @@
           const b = document.createElement('button');
           b.type = 'button';
           b.className = 'style-opt' + (_z44.prefs.style === s.id ? ' sel' : '');
-          b.innerHTML = '<span>' + esc(en ? s.label_en : s.label_ar) + '</span>' +
-            (_z44.prefs.style === s.id ? '<span class="style-check">✓</span>' : '');
+          const label = en ? s.label_en : s.label_ar;
+          const description = en ? (s.desc_en || '') : (s.desc_ar || '');
+          b.innerHTML = '<span style="display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;">' +
+            '<strong>' + esc(label) + '</strong>' +
+            (description ? '<small style="opacity:.78;line-height:1.45;text-align:start;">' + esc(description) + '</small>' : '') +
+            '</span>' + (_z44.prefs.style === s.id ? '<span class="style-check">✓</span>' : '');
           b.onclick = () => _z44saveStyle({ style: s.id });
           box.appendChild(b);
         });
