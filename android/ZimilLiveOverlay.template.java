@@ -77,6 +77,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -136,9 +138,13 @@ public class ZimilLiveOverlay extends Service {
     private boolean dragging;
     // Record 54 phase 2: consented screen capture (owner approves each time)
     private MediaProjection projection;
+    private MediaProjection.Callback projectionCallback;
     private VirtualDisplay vDisplay;
     private ImageReader screenReader;
     private volatile long lastFrameMs;
+    private volatile boolean screenSharing;
+    private final AtomicBoolean frameSending = new AtomicBoolean(false);
+    private final AtomicLong screenSession = new AtomicLong(0);
 
     public static void startFromApp(Context ctx) {
         try {
@@ -229,6 +235,10 @@ public class ZimilLiveOverlay extends Service {
     }
 
     private void startForegroundWithNotif() {
+        startForegroundWithNotif(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+    }
+
+    private void startForegroundWithNotif(int serviceTypes) {
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
@@ -237,7 +247,7 @@ public class ZimilLiveOverlay extends Service {
                 .setContentText("كرة عائمة داخل تطبيق ZiMiL — اسحبها لأسفل للإنهاء")
                 .build();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            startForeground(NOTIF_ID, n, serviceTypes);
         } else {
             startForeground(NOTIF_ID, n);
         }
@@ -1200,45 +1210,92 @@ public class ZimilLiveOverlay extends Service {
     private void startScreenShare(int resultCode, Intent data) {
         main.post(() -> {
             try {
+                if (projection != null) {
+                    stopScreenShare();
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    startForegroundWithNotif(
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                                    | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+                }
                 MediaProjectionManager mpm = (MediaProjectionManager)
                         getSystemService(MEDIA_PROJECTION_SERVICE);
                 projection = mpm.getMediaProjection(resultCode, data);
+                if (projection == null) {
+                    throw new IllegalStateException("MediaProjection permission was not granted.");
+                }
+                projectionCallback = new MediaProjection.Callback() {
+                    @Override
+                    public void onStop() {
+                        main.post(() -> {
+                            projection = null;
+                            stopScreenShare();
+                            setStatus("مشاركة الشاشة توقفت من النظام");
+                        });
+                    }
+                };
+                projection.registerCallback(projectionCallback, main);
+                if (projection == null) {
+                    throw new IllegalStateException("Screen projection stopped before capture started.");
+                }
+                screenSession.incrementAndGet();
+                screenSharing = true;
                 final int w = 720;
                 final int h = 1280;
                 screenReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
                 screenReader.setOnImageAvailableListener(r -> {
                     Image img = null;
+                    Bitmap bmp = null;
+                    ByteArrayOutputStream baos = null;
                     try {
+                        final long sessionId = screenSession.get();
+                        if (!screenSharing) {
+                            return;
+                        }
                         img = r.acquireLatestImage();
                         if (img == null) {
                             return;
                         }
                         long now = System.currentTimeMillis();
-                        if (now - lastFrameMs < 2500) {
+                        if (now - lastFrameMs < 2500 || !frameSending.compareAndSet(false, true)) {
                             return;
                         }
                         lastFrameMs = now;
                         Image.Plane plane = img.getPlanes()[0];
-                        Bitmap bmp = Bitmap.createBitmap(img.getWidth(), img.getHeight(),
-                                Bitmap.Config.ARGB_8888);
+                        bmp = Bitmap.createBitmap(img.getWidth(), img.getHeight(), Bitmap.Config.ARGB_8888);
                         bmp.copyPixelsFromBuffer(plane.getBuffer());
-                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        baos = new ByteArrayOutputStream();
                         bmp.compress(Bitmap.CompressFormat.JPEG, 70, baos);
                         final String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                         new Thread(() -> {
-                            JSONObject pl = new JSONObject();
                             try {
+                                if (!screenSharing || sessionId != screenSession.get()) {
+                                    return;
+                                }
+                                JSONObject pl = new JSONObject();
                                 pl.put("image_b64", b64);
+                                JSONObject resp = postJson(BASE + "/api/screen/frame", pl);
+                                boolean ok = resp != null && resp.optBoolean("ok");
+                                if (screenSharing && sessionId == screenSession.get()) {
+                                    setStatus(ok ? "الشاشة بتتبعت لزميل…" : "تعذّر إرسال لقطة الشاشة");
+                                }
+                            } catch (Exception ignored) {
+                            } finally {
+                                frameSending.set(false);
+                            }
+                        }, "zimil-screen-frame").start();
+                    } catch (Exception ignored) {
+                        frameSending.set(false);
+                    } finally {
+                        if (bmp != null && !bmp.isRecycled()) {
+                            bmp.recycle();
+                        }
+                        if (baos != null) {
+                            try {
+                                baos.close();
                             } catch (Exception ignored) {
                             }
-                            JSONObject resp = postJson(BASE + "/api/screen/frame", pl);
-                            boolean ok = resp != null && resp.optBoolean("ok");
-                            if (screenSharing && sessionId == screenSession.get()) {
-                                setStatus(ok ? "الشاشة بتتبعت لزميل…" : "تعذّر إرسال لقطة الشاشة");
-                            }
-                        }).start();
-                    } catch (Exception ignored) {
-                    } finally {
+                        }
                         if (img != null) {
                             img.close();
                         }
@@ -1250,26 +1307,45 @@ public class ZimilLiveOverlay extends Service {
                 setStatus("مشاركة الشاشة شغالة — لقطات بتتبعت لزميل");
                 appendTranscript("زميل: مشاركة الشاشة بدأت — اسحب الكرة لأسفل للإنهاء.");
             } catch (Exception e) {
+                stopScreenShare();
+                startForegroundWithNotif();
                 toast("مشاركة الشاشة ما بدأتش — جرّب تاني ووافق على طلب النظام");
             }
         });
     }
 
     private void stopScreenShare() {
-        try {
-            if (vDisplay != null) {
+        screenSharing = false;
+        screenSession.incrementAndGet();
+        MediaProjection activeProjection = projection;
+        MediaProjection.Callback activeCallback = projectionCallback;
+        projection = null;
+        projectionCallback = null;
+        if (activeProjection != null && activeCallback != null) {
+            try {
+                activeProjection.unregisterCallback(activeCallback);
+            } catch (Exception ignored) {
+            }
+        }
+        if (activeProjection != null) {
+            try {
+                activeProjection.stop();
+            } catch (Exception ignored) {
+            }
+        }
+        if (vDisplay != null) {
+            try {
                 vDisplay.release();
-                vDisplay = null;
+            } catch (Exception ignored) {
             }
-            if (screenReader != null) {
+            vDisplay = null;
+        }
+        if (screenReader != null) {
+            try {
                 screenReader.close();
-                screenReader = null;
+            } catch (Exception ignored) {
             }
-            if (projection != null) {
-                projection.stop();
-                projection = null;
-            }
-        } catch (Exception ignored) {
+            screenReader = null;
         }
     }
 
