@@ -49,13 +49,14 @@ def run_startup_check() -> None:
 
 
 def _online() -> bool:
+    """Require an actual outbound TCP connection, not DNS resolution alone."""
     import socket
 
-    for host in ("dns.google", "one.one.one.one"):
+    for address in (("1.1.1.1", 443), ("8.8.8.8", 443)):
         try:
-            socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
-            return True
-        except Exception:
+            with socket.create_connection(address, timeout=3):
+                return True
+        except OSError:
             continue
     return False
 
