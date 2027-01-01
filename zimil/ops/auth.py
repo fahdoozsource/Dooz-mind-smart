@@ -604,6 +604,12 @@ class AuthStore:
         addr = self._normalize_email(email)
         if not addr:
             raise ValueError("اكتب إيميلك الأول.")
+        if purpose == "reset":
+            account = self.user_by_email(addr)
+            if not account or str(account.get("role") or "") != "user":
+                raise ValueError(
+                    "استرداد كلمة مرور المالك محلياً من Termux فقط؛ كود البريد متاح لحسابات المستخدمين العاديين."
+                )
         code = f"{secrets.randbelow(1000000):06d}"
         now = time.time()
         with _AUTH_LOCK:
