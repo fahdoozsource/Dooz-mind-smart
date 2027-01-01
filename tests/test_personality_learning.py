@@ -22,12 +22,16 @@ class TestPersonalityLearningIsolation(unittest.TestCase):
         self.assertTrue(self.store.observe_message("u1", "خلّي الرد بالمصري وباختصار دايمًا"))
         self.assertTrue(self.store.observe_message("u2", "من فضلك اشرحلي بالتفصيل"))
         self.assertTrue(self.store.observe_message("u2", "بحب الشرح بالتفصيل مع أمثلة"))
+        self.assertTrue(self.store.observe_message("u2", "اديني مثال عملي وخطوة بخطوة"))
+        self.assertTrue(self.store.observe_message("u2", "بحب الأمثلة العملية والشرح بالترتيب"))
         u1 = self.store.user_prompt_context("u1")
         u2 = self.store.user_prompt_context("u2")
         self.assertIn("مصري طبيعي", u1)
         self.assertIn("مختصر", u1)
         self.assertNotIn("تفصيل", u1)
         self.assertIn("تفصيل", u2)
+        self.assertIn("أمثلة عملية", u2)
+        self.assertIn("خطوة بخطوة", u2)
         self.assertNotIn("مصري طبيعي", u2)
 
     def test_owner_profile_is_separate_and_owner_only(self):
