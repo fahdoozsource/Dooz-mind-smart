@@ -270,8 +270,18 @@ def run_weekly_review(db_path: Path, *, fetch: Callable[[str], bool] | None = No
         f"• تقييمي لنفسي الأسبوع ده: {self_eval} — القاعدة الثابتة: أول مرة تستنى موافقتك دايمًا، واللي اتوافق عليه قبل كده وطلع ١٠٠٪ في المراجعة الدورية بيتحفظ ويتذكر هنا في التقرير الأسبوعي.",
         "• التقرير ده بيفضل ظاهر كـ«مش متشاف» لحد ما تشوفه وتعلّمه متشاف — وبعد ٢٠ يوم بعمل مراجعة كاملة للذاكرة والبيانات كلها بخمس عدسات وأجيبلك ملخصها.",
     ])
+    from zimil.core.audit5 import audit_report
+
+    five_rounds, report_ar = audit_report(
+        "weekly-review-report",
+        "تقرير المفتش كرومبو الأسبوعي",
+        report_ar,
+        verification_status="unverified",
+        audience="owner",
+    )
     result: dict[str, Any] = {
         "ok": True, "reviewer": REVIEWER_NAME_AR, "deep_passes": DEEP_PASSES,
+        "five_rounds": five_rounds,
         "reviewed": reviewed, "saved": saved, "awaiting": awaiting,
         "problems": problems, "solutions": solutions,
         "sources_checked": sorted(sources_used), "rare_open": rare_open,
