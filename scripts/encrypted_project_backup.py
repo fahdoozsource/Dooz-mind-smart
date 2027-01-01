@@ -379,12 +379,21 @@ def create_encrypted_backup(root: Path, data_dir: Path, output_dir: Path, recipi
             manifest = build_archive(process.stdin, root, data_dir)
             process.stdin.close()
             stderr = process.stderr.read().decode("utf-8", errors="replace") if process.stderr else ""
+            if process.stderr and not process.stderr.closed:
+                process.stderr.close()
             code = process.wait()
             if code != 0:
                 raise RuntimeError(f"age encryption failed ({code}): {stderr[:200]}")
         except Exception:
+            for stream in (process.stdin, process.stderr):
+                try:
+                    if stream and not stream.closed:
+                        stream.close()
+                except Exception:
+                    pass
             try:
-                process.kill()
+                if process.poll() is None:
+                    process.kill()
             except ProcessLookupError:
                 pass
             process.wait()
