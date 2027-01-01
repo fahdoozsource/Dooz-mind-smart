@@ -37,6 +37,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -106,6 +107,8 @@ public class ZimilLiveOverlay extends Service {
     private volatile int segGen;
     private volatile boolean segServerDown;
     private volatile boolean listening;
+    private volatile String lastPrimedTranscript = "";
+    private Runnable voicePrimerTask;
     // Record 60 (Claude live spec): orb state machine, mic RMS level,
     // the in-bar mini orb, the collapse backdrop and cached state
     // backgrounds (violet idle / magenta listening / amber speaking).
@@ -144,6 +147,9 @@ public class ZimilLiveOverlay extends Service {
             }
             if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
                 return;
             }
             Intent i = new Intent(ctx, ZimilLiveOverlay.class);
@@ -636,6 +642,8 @@ public class ZimilLiveOverlay extends Service {
                         @Override public void onResults(Bundle r) {
                             listening = false;
                             pulse(false);
+                            if (voicePrimerTask != null) main.removeCallbacks(voicePrimerTask);
+                            lastPrimedTranscript = "";
                             ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                             String text = (m != null && !m.isEmpty()) ? m.get(0) : "";
                             if (text != null && !text.trim().isEmpty()) {
@@ -645,7 +653,10 @@ public class ZimilLiveOverlay extends Service {
                                 main.postDelayed(ZimilLiveOverlay.this::startListening, 800);
                             }
                         }
-                        @Override public void onPartialResults(Bundle p) { }
+                        @Override public void onPartialResults(Bundle p) {
+                            ArrayList<String> partial = p.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                            if (partial != null && !partial.isEmpty()) primeVoicePartial(partial.get(0));
+                        }
                         @Override public void onEvent(int t, Bundle b) { }
                     });
                 }
@@ -653,7 +664,7 @@ public class ZimilLiveOverlay extends Service {
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                         RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
-                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 recognizer.startListening(intent);
                 listening = true;
             } catch (Exception e) {
@@ -661,6 +672,40 @@ public class ZimilLiveOverlay extends Service {
                 toast("التعرف الصوتي مش متاح هنا — جرّب من الواجهة نفسها");
             }
         });
+    }
+
+    // Partial text only primes safe caches; final transcript remains authoritative.
+    private void primeVoicePartial(String raw) {
+        final String partial = raw == null ? "" : raw.trim();
+        if (partial.length() < 3 || partial.equals(lastPrimedTranscript)) return;
+        lastPrimedTranscript = partial;
+        if (voicePrimerTask != null) main.removeCallbacks(voicePrimerTask);
+        voicePrimerTask = () -> new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("text", partial);
+                conn = (HttpURLConnection) new URL(BASE + "/api/voice/primer").openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(1800);
+                conn.setReadTimeout(2500);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json");
+                try {
+                    String cookies = CookieManager.getInstance().getCookie(BASE);
+                    if (cookies != null && !cookies.isEmpty()) conn.setRequestProperty("Cookie", cookies);
+                } catch (Exception ignored) { }
+                OutputStream os = conn.getOutputStream();
+                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                os.close();
+                conn.getInputStream().close();
+            } catch (Exception ignored) {
+                // Optimization only: never block the final command path.
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }, "zimil-voice-primer").start();
+        main.postDelayed(voicePrimerTask, 280L);
     }
 
     private void stopListening() {
@@ -1086,6 +1131,14 @@ public class ZimilLiveOverlay extends Service {
             conn.setReadTimeout(8000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
+            try {
+                String ua = getSharedPreferences("zimil_native", MODE_PRIVATE)
+                        .getString("web_user_agent", "");
+                if (ua != null && !ua.isEmpty()) {
+                    conn.setRequestProperty("User-Agent", ua);
+                }
+            } catch (Exception ignored) {
+            }
             try {
                 String cookies = CookieManager.getInstance().getCookie(BASE);
                 if (cookies != null && !cookies.isEmpty()) {
