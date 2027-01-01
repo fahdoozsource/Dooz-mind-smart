@@ -97,19 +97,16 @@
   </section>
   <section id="hq-selfedit-pw"><h2>🔐 كلمة سر تعديل النفس (بالتكتابة)</h2>
     <p class="mut">أي أمر تعديل قواعد/دروس <b>بالتكتابة</b> هيطلب كلمة السر دي <b>مرة واحدة في كل فتح للتطبيق</b> — وطالما التطبيق مفتوح مش هتتسأل تاني. لو قفلت زميل وفتحته من جديد، أول تعديل هيطلبها تاني. وبتقفل تلقائيًا بعد ٣٠ دقيقة من غير استعمال. الصوت ليه بصمة الصوت زي ما هو (البوابة الصوتية ما اتغيرتش).</p>
-    <p class="mut">لو نسيت كلمة السر: اطلب كود على إيميل المالك من الزر أدناه، أو افتح Termux ونفّذ <code>dooz rest edit chat</code> ليظهر كود محلي على الشاشة، ثم أدخله هنا مع كلمة السر الجديدة.</p>
+    <p class="mut">لو نسيت كلمة السر: افتح Termux ونفّذ <code>dooz rest edit chat</code>. هتدخل كلمة سر جديدة مرتين بشكل مخفي، وتتقفل كل جلسات التعديل القديمة. استعادة كلمة السر بالبريد أو من الويب متوقفة نهائياً.</p>
     <div style="display:grid;gap:8px;max-width:480px">
       <label>كلمة السر الحالية (للتغيير) <input type="password" id="seCur" autocomplete="current-password"></label>
       <label>كلمة سر جديدة <input type="password" id="seNew" autocomplete="new-password"></label>
       <label>افتح للجلسة دي — اكتب كلمة السر <input type="password" id="seUnlock" autocomplete="current-password"></label>
-      <label>كود الاسترجاع (لو نسيتها) <input type="text" id="seCode" inputmode="numeric" autocomplete="one-time-code"></label>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
       <button type="button" id="seSetBtn">حفظ / تغيير كلمة السر</button>
       <button type="button" id="seUnlockBtn">افتح للجلسة دي</button>
       <button type="button" id="seLockBtn">اقفل التعديل</button>
-      <button type="button" id="seResetBtn">نسيتها — ابعت الكود لإيميلي</button>
-      <button type="button" id="seResetGoBtn">استرجع بالكود وكلمة جديدة</button>
     </div>
     <pre id="seOut">…</pre>
   </section>
@@ -306,12 +303,6 @@
   });
   document.getElementById("seLockBtn").addEventListener("click", function(){
     sePost("/api/selfedit/lock", {});
-  });
-  document.getElementById("seResetBtn").addEventListener("click", function(){
-    sePost("/api/selfedit/reset-request", {});
-  });
-  document.getElementById("seResetGoBtn").addEventListener("click", function(){
-    sePost("/api/selfedit/reset-confirm", {code: document.getElementById("seCode").value, new_password: document.getElementById("seNew").value});
   });
   document.getElementById("projStatusBtn").addEventListener("click", async function(){
     var out = document.getElementById("projStatusOut");
