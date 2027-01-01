@@ -889,24 +889,34 @@ def _tool_text_diff(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
 
 
 def _tool_terminal_exec(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    import shlex as _shlex
     import subprocess as _sp
 
     if getattr(ctx, "user_role", "") != "owner":
         return {"ok": False, "error": "تنفيذ الأوامر الطرفية للمالك فقط وبموافقته الصريحة."}
-    # Record 63: defense in depth — even for the owner role, the caller
-    # must explicitly grant write intent (chat loop does; raw/read-only
-    # contexts and guest-adjacent paths do not).
+    if getattr(ctx, "source", "") != "cli":
+        return {"ok": False, "error": "تنفيذ أوامر النظام محصور في CLI ويتطلب تأكيداً يدوياً؛ تشغيله من الويب مرفوض."}
     if not getattr(ctx, "allow_write", False):
-        return {"ok": False, "error": "تنفيذ الأوامر الطرفية محتاج سياق كتابة مصرّح (من الشات)."}
+        return {"ok": False, "error": "تنفيذ الأوامر الطرفية محتاج سياق كتابة مصرّح."}
     cmd = str(args.get("command") or "").strip()
     if not cmd:
         return {"ok": False, "error": "لازم command."}
-    low = " ".join(cmd.lower().split())  # collapsed spacing defeats double-space tricks
+    low = " ".join(cmd.lower().split())
     if any(d in low for d in _TERMINAL_DENY) or _rm_destructive(low):
         return {"ok": False, "error": "الأمر ده ممنوع لأسباب الأمان."}
     try:
+        from zimil.brain.agent import has_injection_chars, is_dangerous_command
+
+        if is_dangerous_command(cmd) or has_injection_chars(cmd):
+            return {"ok": False, "error": "الأمر خطر أو مركّب — نفّذه يدوياً بعد مراجعته."}
+        parts = _shlex.split(cmd)
+        if not parts:
+            return {"ok": False, "error": "الأمر فارغ."}
+        answer = input(f"تأكيد تنفيذ الأمر [{cmd}]؟ (y/N): ").strip().lower()
+        if answer not in ("y", "yes", "نعم"):
+            return {"ok": False, "cancelled": True, "error": "تم إلغاء التنفيذ."}
         proc = _sp.run(
-            cmd, shell=True, cwd=str(config.BASE_DIR), timeout=30,
+            parts, shell=False, cwd=str(config.BASE_DIR), timeout=30,
             capture_output=True, text=True,
         )
         return {
