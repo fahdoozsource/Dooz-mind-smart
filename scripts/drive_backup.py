@@ -7,8 +7,6 @@ owner-opt-in encrypted age workflow instead.
 """
 from __future__ import annotations
 
-import sys
-
 
 def main(argv: list[str] | None = None) -> int:
     del argv
