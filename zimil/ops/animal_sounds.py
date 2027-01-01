@@ -152,7 +152,7 @@ def commons_library(species_en: str, fetcher: Callable[[str], bytes] | None = No
     q = urllib.parse.quote(f"filetype:audio {species_en}")
     url = ("https://commons.wikimedia.org/w/api.php?action=query&format=json"
            f"&generator=search&gsrsearch={q}&gsrnamespace=6&gsrlimit={limit}"
-           "&prop=imageinfo&iiprop=url|mime|size|duration")
+           "&prop=imageinfo&iiprop=url|mime|size|duration|extmetadata")
     try:
         data = json.loads(fetch(url).decode("utf-8", "ignore"))
     except Exception:
@@ -164,12 +164,35 @@ def commons_library(species_en: str, fetcher: Callable[[str], bytes] | None = No
         if not infos:
             continue
         ii = infos[0]
+        meta = ii.get("extmetadata") or {}
+
+        def meta_value(key: str) -> str:
+            value = meta.get(key) or {}
+            raw = value.get("value") if isinstance(value, dict) else ""
+            # Commons metadata is HTML; retain plain text only.
+            return re.sub(r"<[^>]*>", " ", str(raw or "")).replace("&nbsp;", " ").strip()[:1200]
+
+        license_name = meta_value("LicenseShortName")
+        license_url = meta_value("LicenseUrl")
+        artist = meta_value("Artist")
+        credit = meta_value("Credit")
+        attribution_required = meta_value("AttributionRequired").lower() in ("true", "yes", "1")
         out.append({
             "title": str(page.get("title") or ""),
             "url": str(ii.get("url") or ""),
             "mime": str(ii.get("mime") or ""),
+            "size_bytes": ii.get("size"),
             "duration_s": ii.get("duration"),
-            "source_ar": "Wikimedia Commons — تسجيل حقيقي موثّق",
+            "source": "Wikimedia Commons",
+            "source_page": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(str(page.get("title") or "").replace(" ", "_")),
+            "license_name": license_name,
+            "license_url": license_url,
+            "artist": artist,
+            "credit": credit,
+            "attribution_required": attribution_required,
+            "license_verified": bool(license_name and license_url),
+            "training_eligible": bool(license_name and license_url),
+            "license_review": "metadata_present_needs_policy_check" if license_name and license_url else "missing_license_metadata",
         })
     return out
 
@@ -182,13 +205,18 @@ def collect_library(fetcher: Callable[[str], bytes] | None = None) -> dict[str, 
             hit = dict(hit)
             hit["species_ar"] = prof["species_ar"]
             items.append(hit)
+    licensed = sum(1 for item in items if item.get("license_verified"))
+    missing = len(items) - licensed
     state = {"updated_at": time.time(), "items": items,
-             "profiles": len(SPECIES_PROFILES)}
+             "profiles": len(SPECIES_PROFILES),
+             "license_summary": {"metadata_present": licensed, "missing_metadata": missing,
+                                 "policy_review_required": licensed}}
     _write(_LIBRARY_FILE, state)
-    return {"ok": True, "count": len(items),
-            "report_ar": (f"🎧 مكتبة أصوات الكائنات الحقيقية: {len(items)} تسجيل موثّق "
-                          f"لـ {len(SPECIES_PROFILES)} نوع (حيوانات وطيور وأسماك) — "
-                          "كلها تسجيلات حقيقية من مكتبات موثقة، مفيش صوت مصنوع.")}
+    return {"ok": True, "count": len(items), "license_metadata_present": licensed,
+            "license_metadata_missing": missing,
+            "training_eligible_count": licensed,
+            "report_ar": (f"🎧 فهرس أصوات الكائنات: {len(items)} تسجيلًا؛ بيانات الترخيص موجودة لـ {licensed}، "
+                          f"ومفقودة لـ {missing}. وجود بيانات الترخيص لا يعني اعتماد التدريب قبل مراجعة شروطها.")}
 
 
 def _probe_media(path: Path, runner: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
