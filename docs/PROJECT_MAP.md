@@ -4,13 +4,13 @@ This map describes the repository at the current integration-review branch. It i
 
 ## Repository inventory
 
-The branch currently contains 300 tracked files:
+The branch currently contains 303 tracked files:
 
 | Area | Files | Responsibility |
 |---|---:|---|
-| `zimil/` | 150 | ZiMiL runtime: brain, memory, providers, operations, web routes, voice and orchestration |
-| `tests/` | 58 | Unit, security, regression, integration and UI wiring tests |
-| `scripts/` | 29 | Termux CLI, lifecycle, maintenance, backup and build helpers |
+| `zimil/` | 151 | ZiMiL runtime: brain, memory, providers, operations, web routes, voice and orchestration |
+| `tests/` | 59 | Unit, security, regression, integration and UI wiring tests |
+| `scripts/` | 30 | Termux CLI, lifecycle, maintenance, backup and build helpers |
 | `ui/` | 25 | Browser/HQ interface, assets, styles and service worker |
 | `android/` | 14 | Capacitor/Android templates, native services, permissions and overlay |
 | `tools/` | 5 | Tool definitions, registry, built-ins and plugin loading |
@@ -35,7 +35,7 @@ The branch currently contains 300 tracked files:
 
 ### Termux and owner operations
 
-- `scripts/dooz.sh` is the operator command surface for starting/stopping, status, updates, owner recovery and maintenance.
+- `scripts/dooz.sh` is the operator command surface for starting/stopping, status, updates, owner recovery, maintenance and `dooz review` structural auditing.
 - `scripts/owner_reset_cli.py` performs owner login-password, recognition phrase and owner-mode recovery locally. It requires the server to be stopped, interactive Termux input and explicit confirmation.
 - `zimil/ops/selfedit_unlock.py` protects text-based self-editing. Its password can only be created/changed/reset locally with `dooz stop` followed by `dooz rest edit chat`; hidden input is required, all prior unlocks and queued edits are invalidated, and web/email reset endpoints deny the operation.
 - Regular user account verification/reset may use SMTP; owner credentials never use that path.
@@ -50,6 +50,7 @@ The branch currently contains 300 tracked files:
 ## Security and data boundaries
 
 - Owner login password, owner mode, owner recognition phrase and self-edit password are Termux-local operations; there is no owner web/email reset.
+- The owner-only `project_review` tool and `dooz review` CLI run a bounded read-only structural audit; they do not delete or rewrite project files.
 - Tool write operations require an owner context and explicit write permission. CLI-confirmed and external/destructive operations remain separate permission tiers.
 - Duplicate tool names are rejected; a plugin cannot silently shadow a built-in.
 - If privacy inspection or error scrubbing fails, tool execution/results fail closed rather than exposing raw secret-bearing text.
@@ -63,7 +64,7 @@ The codebase has boundaries for AI model providers, SMTP (regular-user email onl
 
 ## Quality gates
 
-The GitHub CI workflow checks Python compilation, Ruff, version consistency, shell syntax, JavaScript syntax/runtime smoke, module-tree mapping, design regressions, encrypted-backup round-trip tests and the unit suite; it also builds the Docker image and checks that the app imports/starts. The UI workflow captures public pages and owner HQ at mobile widths. The Android build workflow is separate and must be run on the integration branch before claiming APK build validation.
+The GitHub CI workflow checks Python compilation, Ruff, version consistency, shell syntax, JavaScript syntax/runtime smoke, module-tree mapping, bounded structural project review, design regressions, encrypted-backup round-trip tests and the unit suite; it also builds the Docker image and checks that the app imports/starts. The UI workflow captures public pages and owner HQ at mobile widths. The Android build workflow is separate and must be run on the integration branch before claiming APK build validation.
 
 ## Root-cause repair standard
 
