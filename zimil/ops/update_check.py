@@ -138,12 +138,21 @@ def start_update(base_dir: Path) -> dict:
         (base / "data").mkdir(parents=True, exist_ok=True)
         lock = _lock_path(base)
         lock.write_text(str(time.time()), encoding="utf-8")
-        log = open(base / "data" / "ui_update.log", "ab")
-        proc = subprocess.Popen(
-            ["bash", "scripts/dooz.sh", "update"],
-            cwd=str(base), stdin=subprocess.DEVNULL,
-            stdout=log, stderr=log, start_new_session=True,
-        )
+        log_path = base / "data" / "ui_update.log"
+        log_path.touch(mode=0o600, exist_ok=True)
+        log_path.chmod(0o600)
+        # Popen duplicates stdout/stderr into the child. Close the parent's
+        # descriptor immediately so repeated update checks do not leak FDs.
+        with log_path.open("ab") as log:
+            proc = subprocess.Popen(
+                ["bash", "scripts/dooz.sh", "update"],
+                cwd=str(base), stdin=subprocess.DEVNULL,
+                stdout=log, stderr=log, start_new_session=True,
+            )
         return {"ok": True, "started": True, "pid": proc.pid}
     except Exception as exc:  # pragma: no cover - exercised via mock in tests
+        try:
+            _lock_path(base).unlink(missing_ok=True)
+        except OSError:
+            pass
         return {"ok": False, "error": f"تعذر بدء التحديث: {type(exc).__name__}: {str(exc)[:140]}"}
