@@ -42,8 +42,8 @@ COMMON_KEYS: list[tuple[str, str]] = [
     ("NVIDIA_API_KEY_3", "Nvidia NIM key 3 — pool auto-rotates on quota"),
     ("ANTHROPIC_API_KEY", "Anthropic Claude API key (optional)"),
     ("DOOZ_ACCESS_TOKEN", "Optional extra API access token (use gen)"),
-    ("DOOZ_SMTP_USER", "Gmail address ZiMiL SENDS codes from (usually your recovery Gmail itself — the same address you save in ZiMiL owner settings; it is NOT your owner username/password)"),
-    ("DOOZ_SMTP_PASS", "Gmail App Password (16 chars from Google Account > Security > App passwords) for DOOZ_SMTP_USER — NOT your Gmail login password and NOT the owner-mode password"),
+    ("DOOZ_SMTP_USER", "Sender Gmail address for regular-user account verification/reset emails only; never used for owner credentials"),
+    ("DOOZ_SMTP_PASS", "Gmail App Password for regular-user account verification/reset emails only; never used for owner credentials"),
 ]
 
 _KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
