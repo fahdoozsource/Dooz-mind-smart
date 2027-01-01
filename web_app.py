@@ -19,7 +19,7 @@ from typing import Any
 
 from zimil.ops import backup
 from zimil.core import config
-from zimil.ops.auth import OWNER_SESSION_TTL_SECONDS, SESSION_COOKIE_NAME, AuthStore
+from zimil.ops.auth import OWNER_SESSION_TTL_SECONDS, SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, AuthStore
 from zimil.web.web_routes_hub import handle_hub_delete, handle_hub_get, handle_hub_post
 from zimil.memory.router_memory import (
     ChatStore,
@@ -1358,12 +1358,14 @@ def make_handler(app_state: DoozAppState):
             morsel = cookie.get(name)
             return morsel.value.strip() if morsel else ""
 
-        def _session_cookie_header(self, token: str, clear: bool = False) -> str:
+        def _session_cookie_header(
+            self, token: str, clear: bool = False, max_age: int = SESSION_TTL_SECONDS
+        ) -> str:
             proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
             secure_flag = "; Secure" if proto == "https" else ""
             if clear:
                 return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_flag}"
-            return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={30 * 86400}{secure_flag}"
+            return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max(0, int(max_age))}{secure_flag}"
 
         def _trusted_client_ip(self) -> str:
             if self.headers.get("CF-Ray") and self.headers.get("CF-Connecting-IP"):
@@ -3229,7 +3231,7 @@ def make_handler(app_state: DoozAppState):
                     app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": owner, "is_owner": True},
-                        extra_cookies=[self._session_cookie_header(token)],
+                        extra_cookies=[self._session_cookie_header(token, max_age=OWNER_SESSION_TTL_SECONDS)],
                     )
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
@@ -3271,7 +3273,7 @@ def make_handler(app_state: DoozAppState):
                         app_state.auth.bind_owner_device(self._owner_device_fp())
                     self._send_json(
                         {"ok": True, "user": user, "is_owner": user["role"] == "owner"},
-                        extra_cookies=[self._session_cookie_header(token)],
+                        extra_cookies=[self._session_cookie_header(token, max_age=OWNER_SESSION_TTL_SECONDS if user.get("role") == "owner" else SESSION_TTL_SECONDS)],
                     )
                     return
 
@@ -3350,7 +3352,7 @@ def make_handler(app_state: DoozAppState):
                 app_state.auth.bind_owner_device(self._owner_device_fp())
                 self._send_json(
                     {"ok": True, "is_owner": True, "user": owner_row},
-                    extra_cookies=[self._session_cookie_header(token)],
+                    extra_cookies=[self._session_cookie_header(token, max_age=OWNER_SESSION_TTL_SECONDS)],
                 )
                 return
 
@@ -4011,10 +4013,10 @@ def make_handler(app_state: DoozAppState):
                         new_display_name=str(body.get("new_display_name") or ""),
                     )
                     self._consume_biometric(_bio_tok)
-                    fresh_token = app_state.auth.create_session_for_user(updated["id"])
+                    fresh_token = app_state.auth.create_session_for_user(updated["id"], ttl_seconds=OWNER_SESSION_TTL_SECONDS)
                     self._send_json(
                         {"ok": True, "user": updated, "is_owner": True},
-                        extra_cookies=[self._session_cookie_header(fresh_token)],
+                        extra_cookies=[self._session_cookie_header(fresh_token, max_age=OWNER_SESSION_TTL_SECONDS)],
                     )
                 except PermissionError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 403)
