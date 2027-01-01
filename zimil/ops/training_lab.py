@@ -314,7 +314,7 @@ def self_evaluation(final_score: float, audit: dict[str, Any] | None) -> dict[st
     score = float(final_score or 0)
     audit_mean = 0.0
     if isinstance(audit, dict):
-        vals = [audit.get("accuracy_pct"), audit.get("overall_pct"), audit.get("mean_pct")]
+        vals = [audit.get("heuristic_quality_pct"), audit.get("overall_pct"), audit.get("mean_pct")]
         for v in vals:
             try:
                 if v is not None:
@@ -604,7 +604,7 @@ def run_training(
 
     answer_key = extract_answer_key(text)
     covered = {i: v for i, v in answer_key.items() if 1 <= i <= len(questions)}
-    basis = "مفتاح إجابات الصفحة" if len(covered) >= max(1, len(questions) // 2) else "فحص خماسي ذاتي"
+    basis = "مفتاح إجابات الصفحة" if len(covered) >= max(1, len(questions) // 2) else "لا يوجد مفتاح إجابات — الإجابات غير محسومة"
 
     rounds: list[dict[str, Any]] = []
     last_answers: list[dict[str, Any]] = []
@@ -627,9 +627,11 @@ def run_training(
                     scored += 1
                 ok = idx in covered and _is_correct(given, expected, q["choices"])
             else:
+                # A self-audit can assess completeness/quality, not whether an answer is true.
+                # Without an answer key or independently verified evidence, do not score it correct.
                 scored += 1
                 audit = five_round_audit("answer", q["question"][:120], given or "—", sources=source_url)
-                ok = bool(given) and int(audit.get("accuracy_pct") or 0) >= 80
+                ok = False
             if ok:
                 correct += 1
                 locked[idx] = given
@@ -756,6 +758,7 @@ def run_training(
         "research_found": _research_found,
         "weak_focus_count": len(_prior_weak),
         "score_basis": basis,
+        "unverified_answers": max(0, len(questions) - len(covered)),
         "answers": last_answers,
         "five_rounds": audit,
         "self_evaluation": _self_eval,
