@@ -523,7 +523,9 @@ class TestWebAppServer(unittest.TestCase):
 
         status, setup_raw, setup_hdrs = self._req("/api/auth/setup", "POST", {"username": "owner", "password": "owner-password-1"})
         self.assertEqual(status, 200)
-        owner_cookie = (setup_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
+        owner_set_cookie = setup_hdrs.get("Set-Cookie") or ""
+        self.assertIn("Max-Age=21600", owner_set_cookie)
+        owner_cookie = owner_set_cookie.split(";", 1)[0]
         self.assertIn("dooz_session=", owner_cookie)
 
         status, _, _ = self._req("/api/chats")
@@ -538,7 +540,9 @@ class TestWebAppServer(unittest.TestCase):
         status, lg_raw, lg_hdrs = self._req("/api/auth/login", "POST", {"username": "guest1", "password": "user-password-1"})
         self.assertEqual(status, 200)
         self.assertFalse(json.loads(lg_raw)["is_owner"])
-        user_cookie = (lg_hdrs.get("Set-Cookie") or "").split(";", 1)[0]
+        user_set_cookie = lg_hdrs.get("Set-Cookie") or ""
+        self.assertIn("Max-Age=2592000", user_set_cookie)
+        user_cookie = user_set_cookie.split(";", 1)[0]
 
         u_chats = json.loads(self._req("/api/chats", headers={"Cookie": user_cookie})[1])["chats"]
         self.assertTrue(all("سر المالك" not in (c.get("summary") or "") for c in u_chats))
