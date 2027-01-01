@@ -856,6 +856,13 @@ def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
         except Exception:
             pass
         cand["explain_ar"] = explain_candidate(cand)
+        from zimil.core.audit5 import audit_report
+
+        cand["five_rounds"], cand["explain_ar"] = audit_report(
+            "training-candidate", f"اقتراح تدريب: {cand.get('name') or cand.get('skill')}",
+            cand["explain_ar"], sources=str(cand.get("url") or ""),
+            verification_status="unverified", audience="owner",
+        )
         cands.append(cand)
     if len(cands) < DAILY_CANDIDATE_CAP and CURATED_SOURCES:
         skills = tuple(all_topics())
@@ -873,6 +880,13 @@ def plan_today(*, fetch_fn: Callable[[str], str] | None = None,
         extra["hardest_sample"] = ""
         extra["fetched_ok"] = False
         extra["explain_ar"] = explain_candidate(extra)
+        from zimil.core.audit5 import audit_report
+
+        extra["five_rounds"], extra["explain_ar"] = audit_report(
+            "training-candidate", f"اقتراح تدريب: {extra.get('name') or extra.get('skill')}",
+            extra["explain_ar"], sources=str(extra.get("url") or ""),
+            verification_status="unverified", audience="owner",
+        )
         cands.append(extra)
     cands = cands[:DAILY_CANDIDATE_CAP]
     days[today] = {"candidates": cands}
