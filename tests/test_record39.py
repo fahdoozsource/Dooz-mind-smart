@@ -280,6 +280,11 @@ class TestKnowledgeBase39(unittest.TestCase):
             row = self._kb.attest(entry["id"])
         self.assertEqual(row["attest_done"], 1)
 
+    def test_lookup_rejects_single_token_false_positive(self):
+        self._kb.seed_if_empty()
+        self.assertEqual(self._kb.lookup("معلومة غير مثبتة", audience="all"), [])
+        self.assertTrue(self._kb.lookup("ميكلسون مورلي الأثير", audience="all"))
+
     def test_shared_candidate_stays_private_without_evidence(self):
         self._kb.seed_if_empty()
         entry = self._kb.add_entry(
