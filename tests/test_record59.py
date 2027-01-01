@@ -52,7 +52,6 @@ class TestReadmePublicOnly(unittest.TestCase):
 
 class TestEnvDualPrefix(unittest.TestCase):
     def test_regular_user_smtp_env_is_honored(self):
-        import smtplib
         import web_app
 
         env = {
