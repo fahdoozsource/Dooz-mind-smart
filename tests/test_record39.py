@@ -185,6 +185,8 @@ class TestAudienceAndAttest39(unittest.TestCase):
         owner_hits = self.memory.search_lessons("سر مالك خاص", audience="owner")
         self.assertEqual(len(owner_hits), 1)
         self.assertEqual(owner_hits[0]["status"], "candidate")
+        with self.assertRaises(ValueError):
+            self.memory.set_lesson_audience(owner_hits[0]["id"], "all")
 
         shared = self.memory.save_lesson(
             kind="knowledge",
