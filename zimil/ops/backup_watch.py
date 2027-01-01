@@ -194,6 +194,15 @@ def verify_and_report(
     if fixed_all and before["problems"]:
         _ledger_record_solved(before["problems"], fixes)
     report_ar = _report_text(before["problems"], fixes, fixed_all) if before["problems"] else ""
+    from zimil.core.audit5 import audit_report
+
+    five_rounds, report_ar = audit_report(
+        "backup-report",
+        "تقرير سلامة النسخ الاحتياطي",
+        report_ar or "النسخ الاحتياطي سليم: نسخة محلية حديثة وحالة الرفع مفحوصة.",
+        verification_status="unverified",
+        audience="owner",
+    )
 
     notified = False
     if before["problems"]:
@@ -234,4 +243,5 @@ def verify_and_report(
         "revisit": revisit_rep,
         "report_ar": report_ar or "✅ النسخ الاحتياطي سليم: نسخة محلية حديثة ورفع Drive في وقته.",
         "diagnosis": after,
+        "five_rounds": five_rounds,
     }
