@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import importlib.util
+import json
 import logging
 import os
 from dataclasses import dataclass, field
@@ -213,6 +216,15 @@ class ToolRegistry:
         """
         if os.environ.get("DOOZ_ENABLE_PLUGINS", "").strip() != "1":
             return 0
+        trusted_raw = os.environ.get("DOOZ_PLUGIN_TRUSTED_SHA256", "").strip()
+        try:
+            trusted_hashes = json.loads(trusted_raw) if trusted_raw else {}
+        except json.JSONDecodeError:
+            self.plugin_errors.append("Plugin loading blocked: trusted SHA256 map is invalid JSON.")
+            return 0
+        if not isinstance(trusted_hashes, dict) or not trusted_hashes:
+            self.plugin_errors.append("Plugin loading blocked: no owner-approved plugin SHA256 hashes are configured.")
+            return 0
         folder = plugins_dir or config.PLUGINS_DIR
         if not folder.exists():
             return 0
@@ -221,6 +233,14 @@ class ToolRegistry:
             if path.name.startswith("_"):
                 continue
             try:
+                expected_hash = trusted_hashes.get(path.name)
+                if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash):
+                    self.plugin_errors.append(f"{path.name}: blocked; no valid owner-approved SHA256 hash.")
+                    continue
+                actual_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+                if not hmac.compare_digest(actual_hash, expected_hash.lower()):
+                    self.plugin_errors.append(f"{path.name}: blocked; SHA256 does not match the owner-approved value.")
+                    continue
                 spec = importlib.util.spec_from_file_location(f"dooz_plugin_{path.stem}", path)
                 if not spec or not spec.loader:
                     raise RuntimeError("Unable to create module spec")
