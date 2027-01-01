@@ -566,7 +566,34 @@ class AuthStore:
 
     @staticmethod
     def _email_code_hash(addr: str, purpose: str, code: str) -> str:
-        return hashlib.sha256(f"{addr}:{purpose}:{code}".encode("utf-8")).hexdigest()
+        """Store a salted, deliberately expensive hash for a six-digit code."""
+        salt = secrets.token_bytes(16)
+        payload = f"{addr}:{purpose}:{code}".encode("utf-8")
+        digest = hashlib.pbkdf2_hmac("sha256", payload, salt, _PBKDF2_ROUNDS)
+        salt_b64 = base64.b64encode(salt).decode("ascii")
+        digest_b64 = base64.b64encode(digest).decode("ascii")
+        return f"pbkdf2_email_sha256${_PBKDF2_ROUNDS}${salt_b64}${digest_b64}"
+
+    @staticmethod
+    def _email_code_matches(addr: str, purpose: str, code: str, stored_hash: str) -> bool:
+        """Verify PBKDF2 codes and accept unexpired legacy SHA-256 rows once."""
+        try:
+            scheme, rounds_s, salt_b64, digest_b64 = str(stored_hash or "").split("$", 3)
+            if scheme == "pbkdf2_email_sha256":
+                rounds = int(rounds_s)
+                if rounds != _PBKDF2_ROUNDS:
+                    return False
+                salt = base64.b64decode(salt_b64.encode("ascii"), validate=True)
+                expected = base64.b64decode(digest_b64.encode("ascii"), validate=True)
+                if len(salt) != 16 or len(expected) != hashlib.sha256().digest_size:
+                    return False
+                payload = f"{addr}:{purpose}:{code}".encode("utf-8")
+                actual = hashlib.pbkdf2_hmac("sha256", payload, salt, rounds)
+                return hmac.compare_digest(actual, expected)
+        except Exception:
+            pass
+        legacy = hashlib.sha256(f"{addr}:{purpose}:{code}".encode("utf-8")).hexdigest()
+        return _hash_matches(legacy, stored_hash)
 
     def issue_email_code(self, email: str, purpose: str) -> str:
         """Generate a fresh 6-digit code (purpose: register/reset). The caller
@@ -614,7 +641,7 @@ class AuthStore:
                     conn.execute("DELETE FROM auth_email_codes WHERE email = ? AND purpose = ?", (addr, purpose))
                     conn.commit()
                     return False
-                if _hash_matches(self._email_code_hash(addr, purpose, clean), row["code_hash"]):
+                if self._email_code_matches(addr, purpose, clean, row["code_hash"]):
                     conn.execute("DELETE FROM auth_email_codes WHERE email = ? AND purpose = ?", (addr, purpose))
                     conn.commit()
                     return True
