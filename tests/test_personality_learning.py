@@ -23,7 +23,7 @@ class TestPersonalityLearningIsolation(unittest.TestCase):
         self.assertTrue(self.store.observe_message("u2", "من فضلك اشرحلي بالتفصيل"))
         self.assertTrue(self.store.observe_message("u2", "بحب الشرح بالتفصيل مع أمثلة"))
         self.assertTrue(self.store.observe_message("u2", "اديني مثال عملي وخطوة بخطوة"))
-        self.assertTrue(self.store.observe_message("u2", "بحب الأمثلة العملية والشرح بالترتيب"))
+        self.assertTrue(self.store.observe_message("u2", "بحب مثال عملي واضح والشرح بالترتيب"))
         u1 = self.store.user_prompt_context("u1")
         u2 = self.store.user_prompt_context("u2")
         self.assertIn("مصري طبيعي", u1)
