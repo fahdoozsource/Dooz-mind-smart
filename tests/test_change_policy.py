@@ -22,7 +22,12 @@ class TestChangePolicy(unittest.TestCase):
         result = memory_admission({
             "source": "https://example.org", "captured_at": "2027-01-01",
             "category": "science", "access": "public",
-            "review_status": "candidate", "evidence": ["snippet"],
+            "review_status": "candidate",
+            "evidence": [{
+                "source": "https://example.org/article",
+                "accessed_at": "2027-01-01T10:00:00Z",
+                "passage": "source passage",
+            }],
         })
         self.assertEqual(result["tier"], "candidate_review_required")
         self.assertFalse(result["reusable_without_fresh_search"])
@@ -32,7 +37,12 @@ class TestChangePolicy(unittest.TestCase):
         item = {
             "source": "https://example.org", "captured_at": "2027-01-01",
             "category": "science", "access": "public",
-            "review_status": "verified", "evidence": ["source passage"],
+            "review_status": "verified",
+            "evidence": [{
+                "source": "https://example.org/article",
+                "accessed_at": "2027-01-01T10:00:00Z",
+                "passage": "source passage",
+            }],
             "freshness_valid": True,
         }
         self.assertTrue(memory_admission(item)["reusable_without_fresh_search"])
