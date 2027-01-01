@@ -190,17 +190,21 @@ def audit_ui(root: Path) -> list[str]:
     for page_name, control_id in (("index.html", "bak-drive-btn"), ("hq.html", "driveTestBtn")):
         page_text = _read(ui / page_name)
         match = re.search(
-            rf"""<button\\b(?=[^>]*\\bid=["']{re.escape(control_id)}["'])([^>]*)>""",
+            rf"""<button\b(?=[^>]*\bid=["']{re.escape(control_id)}["'])([^>]*)>""",
             page_text,
             re.I,
         )
-        if match and not re.search(r"\\bdisabled\\b", match.group(1), re.I):
+        if match and not re.search(r"\bdisabled\b", match.group(1), re.I):
             issues.append(f"{page_name}: legacy plaintext backup control {control_id!r} must be disabled")
     for page_path in sorted(ui.iterdir()):
         if page_path.is_file() and page_path.suffix.lower() in {".html", ".js"}:
             page_text = _read(page_path)
             for retired_route in (
                 "/api/backups/drive/upload",
+                "/api/backups/drive/restore",
+                "/api/backups/drive/replace-latest",
+                "/api/backups/drive/replace-version",
+                "/api/backups/drive/open-version",
                 "/api/backups/drive-project-now",
                 "/api/backups/drive-restore-test",
             ):
