@@ -135,14 +135,16 @@ class TestWebAppServer(unittest.TestCase):
                     "/api/auth/login", "POST", {"token": "legacy-test-token"}, headers=headers
                 )
                 self.assertEqual(status, 200)
-                self.assertTrue(any("dooz_token=legacy-test-token" in cookie for cookie in cookies))
-                self.assertFalse(any("dooz_token=legacy-test-token" in cookie and "Secure" in cookie for cookie in cookies))
+                cookie_values = cookies.get_all("Set-Cookie") or []
+                self.assertTrue(any("dooz_token=legacy-test-token" in cookie for cookie in cookie_values))
+                self.assertFalse(any("dooz_token=legacy-test-token" in cookie and "Secure" in cookie for cookie in cookie_values))
             with mock.patch.dict("os.environ", {"ZIMIL_TRUSTED_PROXY_CIDRS": "127.0.0.1/32"}):
                 status, _, cookies = self._req(
                     "/api/auth/login", "POST", {"token": "legacy-test-token"}, headers=headers
                 )
                 self.assertEqual(status, 200)
-                self.assertTrue(any("dooz_token=legacy-test-token" in cookie and "Secure" in cookie for cookie in cookies))
+                cookie_values = cookies.get_all("Set-Cookie") or []
+                self.assertTrue(any("dooz_token=legacy-test-token" in cookie and "Secure" in cookie for cookie in cookie_values))
 
     def test_remote_voice_verification_requires_a_valid_session(self) -> None:
         handler = self.server.RequestHandlerClass
