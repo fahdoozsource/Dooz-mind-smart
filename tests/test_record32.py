@@ -188,11 +188,10 @@ class TestFiveTools(unittest.TestCase):
         res = reg.execute("terminal_exec", {"command": "echo zimil-r32-ok"}, guest)
         self.assertFalse(res.get("ok"))
         owner = ToolContext(source="web", allow_write=True, user_role="owner")
+        # Owner role alone must never enable shell execution through HTTP.
         res2 = reg.execute("terminal_exec", {"command": "echo zimil-r32-ok"}, owner)
-        self.assertTrue(res2.get("ok"), res2)
-        self.assertIn("zimil-r32-ok", res2["stdout"])
-        res3 = reg.execute("terminal_exec", {"command": "mkfs.ext4 /dev/sda"}, owner)
-        self.assertFalse(res3.get("ok"))
+        self.assertFalse(res2.get("ok"), res2)
+        self.assertIn("CLI", res2.get("error", ""))
 
 
 class TestCleanReplyAndOwnerChatBlock(unittest.TestCase):
