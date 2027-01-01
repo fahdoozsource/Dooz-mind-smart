@@ -92,6 +92,7 @@ class TestReportsStore(unittest.TestCase):
         self.assertEqual(items[0]["username"], "سامي")
         self.assertEqual(len(items[0]["audit"]["rounds"]), 5)
         self.assertIn("نتيجة التدقيق الخماسي", items[0]["audit_text"])
+        self.assertIn("ملاحظات التدقيق", items[0]["audit_text"])
 
 
 class TestToolProposals(unittest.TestCase):
