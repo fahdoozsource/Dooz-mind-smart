@@ -122,6 +122,9 @@ class TestIdleLockAndReset(_PwPatch58):
     def test_termux_cli_resets_with_hidden_password_prompts(self):
         from unittest import mock
 
+        key = self.su.key_of("open58", "owner")
+        self.assertTrue(self.su.verify_password("gatepass58", key)["ok"])
+        self.su.set_pending(key, "ضيف قاعدة معلّقة لا يجب تنفيذها بعد إعادة الضبط")
         with mock.patch(
             "zimil.ops.selfedit_unlock.getpass.getpass",
             side_effect=["cli-new-password", "cli-new-password"],
@@ -129,7 +132,8 @@ class TestIdleLockAndReset(_PwPatch58):
             rc = self.su.cli_main()
         self.assertEqual(rc, 0)
         self.assertEqual(prompt.call_count, 2)
-        key = self.su.key_of("open58", "owner")
+        self.assertFalse(self.su.is_unlocked(key))
+        self.assertEqual(self.su.pop_pending(key), "")
         self.assertTrue(self.su.verify_password("cli-new-password", key)["ok"])
 
     def test_corrupt_password_file_requires_local_reset(self):
