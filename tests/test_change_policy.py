@@ -33,6 +33,19 @@ class TestChangePolicy(unittest.TestCase):
         self.assertFalse(result["reusable_without_fresh_search"])
         self.assertTrue(result["requires_conflict_check"])
 
+    def test_source_label_without_structured_evidence_is_not_verified(self):
+        result = memory_admission({
+            "source": "https://example.org",
+            "captured_at": "2027-01-01",
+            "category": "science",
+            "access": "public",
+            "review_status": "verified",
+            "evidence": ["a source name is not a supporting passage"],
+        })
+        self.assertEqual(result["tier"], "candidate_incomplete")
+        self.assertIn("evidence", result["missing_metadata"])
+        self.assertEqual(result["evidence_records_count"], 0)
+
     def test_verified_memory_requires_freshness(self):
         item = {
             "source": "https://example.org", "captured_at": "2027-01-01",
