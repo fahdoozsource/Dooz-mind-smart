@@ -489,7 +489,6 @@ class AuthStore:
             )
         elif row:
             conn.execute("DELETE FROM auth_login_failures WHERE key = ?", (key,))
-        conn.commit()
         return stamps
 
     def login_locked(self, key: str, max_failures: int = LOGIN_LOCKOUT_MAX_FAILURES) -> bool:
@@ -498,7 +497,10 @@ class AuthStore:
             return False
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
-                return len(self._lockout_stamps(conn, k, time.time())) >= int(max_failures)
+                conn.execute("BEGIN IMMEDIATE")
+                locked = len(self._lockout_stamps(conn, k, time.time())) >= int(max_failures)
+                conn.commit()
+                return locked
 
     def record_login_failure(self, key: str) -> None:
         k = str(key or "")
@@ -506,6 +508,7 @@ class AuthStore:
             return
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("BEGIN IMMEDIATE")
                 now = time.time()
                 stamps = self._lockout_stamps(conn, k, now)
                 stamps.append(now)
