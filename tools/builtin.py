@@ -793,7 +793,7 @@ def _tool_file_edit(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     if count > 1 and not bool(args.get("replace_all")):
         return {"ok": False, "error": f"النص موجود {count} مرة — حدّد موضعاً أدق أو استخدم replace_all=true."}
     new_text = text.replace(find, replace)
-    if "\\x00" in new_text:
+    if "\x00" in new_text:
         return {"ok": False, "error": "تم رفض التعديل: النص الجديد يحتوي على محرف NUL."}
     if len(new_text.encode("utf-8")) > 5 * 1024 * 1024:
         return {"ok": False, "error": "النص الناتج أكبر من الحد الآمن للتعديل (5 ميجابايت)."}
