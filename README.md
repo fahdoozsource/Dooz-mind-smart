@@ -44,7 +44,7 @@ ZiMiL is an Arabic-first AI assistant and agent workspace. It supports chat, voi
 ## الفحوصات
 
     dooz review
-    dooz selfcheck
+    dooz check
 
 فحص الواجهة يلتقط صفحات المشروع على عروض 360 و390 و430 و1200 بكسل، ويقيس التجاوز الأفقي عند توفر Playwright. نجاح الاختبارات الآلية لا يغني عن اختبار الميكروفون والكاميرا والإشعارات والواجهة على هاتف Android فعلي.
 
