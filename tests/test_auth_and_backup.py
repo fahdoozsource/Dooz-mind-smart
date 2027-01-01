@@ -554,11 +554,34 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         user = self.auth.create_self_user("Fresh@Example.com", "member-pass-9")
         self.assertEqual(user["email"], "fresh@example.com")
         self.assertFalse(user["email_verified"])
+        import hashlib
+        import sqlite3
+
         code = self.auth.issue_email_code("fresh@example.com", "register")
         self.assertEqual(len(code), 6)
+        with sqlite3.connect(str(self.db_path)) as conn:
+            stored_hash = conn.execute(
+                "SELECT code_hash FROM auth_email_codes WHERE email=? AND purpose='register'",
+                ("fresh@example.com",),
+            ).fetchone()[0]
+        self.assertTrue(stored_hash.startswith("pbkdf2_email_sha256$"))
         self.assertFalse(self.auth.verify_email_code("fresh@example.com", "000000", "register"))
         self.assertTrue(self.auth.verify_email_code("fresh@example.com", code, "register"))
         self.assertFalse(self.auth.verify_email_code("fresh@example.com", code, "register"))
+
+        # A still-live code from the previous release remains verifiable during rollout.
+        legacy_code = "654321"
+        legacy_hash = hashlib.sha256(
+            f"fresh@example.com:register:{legacy_code}".encode("utf-8")
+        ).hexdigest()
+        with sqlite3.connect(str(self.db_path)) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO auth_email_codes(email,purpose,code_hash,expires_at,attempts,last_sent_at) "
+                "VALUES(?,?,?,?,0,?)",
+                ("fresh@example.com", "register", legacy_hash, __import__("time").time() + 600, __import__("time").time() - 60),
+            )
+            conn.commit()
+        self.assertTrue(self.auth.verify_email_code("fresh@example.com", legacy_code, "register"))
         confirmed = self.auth.confirm_user_email("fresh@example.com")
         self.assertTrue(confirmed["email_verified"])
         self.assertIsNotNone(self.auth.authenticate("fresh@example.com", "member-pass-9"))
