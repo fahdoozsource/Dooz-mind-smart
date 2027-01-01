@@ -334,7 +334,10 @@ class TestWakeAndApk51(unittest.TestCase):
             .read_text(encoding="utf-8")
         self.assertIn("ZimilBootReceiver.template.java", workflow)
         self.assertIn("MainActivity.java", workflow)
-        self.assertIn("ZimilWakeService.startFromApp(this)", workflow)
+        configure = (ROOT / "scripts" / "configure_android_build.py").read_text(encoding="utf-8")
+        self.assertIn("ZimilWakeService.startFromApp(this)", configure)
+        self.assertIn("ZIMIL_NATIVE_WAKE_HOOK", configure)
+        self.assertIn("ZIMIL_WAKE_PERMISSION_CALLBACK", configure)
 
 
 if __name__ == "__main__":
