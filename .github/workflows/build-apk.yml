@@ -7,9 +7,28 @@ on:
         description: "ZiMiL server URL baked into the APK (empty = bundled UI, set it in-app later)"
         required: false
         default: ""
+  pull_request:
+    branches:
+      - main
+      - work/integration-*
+    paths:
+      - 'android/**'
+      - 'ui/**'
+      - 'scripts/configure_android_build.py'
+      - 'web_app.py'
+      - '.github/workflows/build-apk.yml'
   push:
+    branches:
+      - main
+      - work/integration-*
     tags:
       - 'v*-apk'
+    paths:
+      - 'android/**'
+      - 'ui/**'
+      - 'scripts/configure_android_build.py'
+      - 'web_app.py'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: write
