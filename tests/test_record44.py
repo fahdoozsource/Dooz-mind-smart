@@ -354,6 +354,7 @@ class TestReplyStyles44(unittest.TestCase):
         self.assertIn("صريح من غير مجاملة", labels)
         directives = {v["directive_ar"] for v in STYLES.values()}
         self.assertEqual(len(directives), 6)
+        self.assertTrue(all(v.get("desc_ar") and v.get("desc_en") for v in STYLES.values()))
 
     def test_default_injects_nothing_chosen_injects(self):
         from zimil.ops.reply_styles import ReplyPrefs
