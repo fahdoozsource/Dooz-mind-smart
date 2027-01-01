@@ -98,45 +98,29 @@ class TestRecord60SelfcheckTriggers(unittest.TestCase):
 
 
 class TestRecord60DriveRestoreTest(unittest.TestCase):
-    def test_restore_test_validates_zip(self) -> None:
+    def test_restore_test_uses_encrypted_staging_and_legacy_drive_is_locked(self) -> None:
         from zimil.ops import backup
 
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w") as zf:
-            zf.writestr("web_app.py", "# zi")
-            zf.writestr("requirements.txt", "")
-            zf.writestr("zimil-bootstrap/setup.sh", "#!/bin/bash\n")
-            zf.writestr("zimil-bootstrap/start.sh", "#!/bin/bash\n")
-            zf.writestr("استعادة-زميل-على-تيرمكس-جديد.txt", "guide")
-        zip_bytes = buf.getvalue()
-        listing = json.dumps({"files": [{
-            "id": "AbCdEfGh12345678",
-            "name": "ZiMiL — نسخة المشروع الكاملة — 2026-12-24.zip",
-            "modifiedTime": "2026-12-24T00:00:00Z",
-        }]}).encode("utf-8")
+        with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": ""}):
+            with self.assertRaisesRegex(RuntimeError, "غير المشفّرة متوقفة"):
+                backup.drive_project_restore_test(timeout=5)
 
-        class _Resp:
-            def __init__(self, data):
-                self._data = data
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-            def read(self, _n=-1):
-                return self._data
-
-        with mock.patch.object(backup, "_drive_get_access_token", return_value="tok"), \
-                mock.patch("urllib.request.urlopen", side_effect=[_Resp(listing), _Resp(zip_bytes)]):
-            out = backup.drive_project_restore_test(timeout=5)
-        self.assertTrue(out["ok"], out)
-        self.assertEqual(out["entries"], 5)
-        self.assertIn("drive-restore-test", _read("web_app.py"))
+        encrypted = _read("scripts/encrypted_project_backup.py")
+        self.assertIn("def restore_test", encrypted)
+        self.assertIn("age", encrypted)
+        self.assertIn("validate_archive", encrypted)
+        self.assertIn("TemporaryDirectory", encrypted)
+        self.assertIn("format_version", encrypted)
+        doc = _read("docs/ENCRYPTED_PROJECT_BACKUP.md")
+        self.assertIn("format version 2", doc.lower())
+        self.assertIn("non-destructive", doc.lower())
         hq = _read("ui/hq.html")
-        self.assertIn("اختبر الاستعادة من Drive", hq)
-        self.assertIn('id="driveTestBtn"', hq)
+        self.assertIn('id="driveTestBtn" disabled', hq)
+        self.assertIn("اختبار الاستعادة من Termux", hq)
+        self.assertNotIn("اختبر الاستعادة من Drive", hq)
+        web = _read("web_app.py")
+        route = web.split('if path == "/api/backups/drive-restore-test":', 1)[1].split('if path == ', 1)[0]
+        self.assertIn("_legacy_drive_memory_blocked", route)
 
 
 class TestRecord60CostCapSwitch(unittest.TestCase):

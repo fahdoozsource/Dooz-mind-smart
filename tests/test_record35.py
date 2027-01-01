@@ -149,18 +149,24 @@ class TestDigestQuality35(unittest.TestCase):
 
 
 class TestDriveAndPromptWiring35(unittest.TestCase):
-    def test_drive_replace_wiring(self) -> None:
-        self.assertIn("/api/backups/drive/replace-latest",
-                      Path("web_app.py").read_text(encoding="utf-8"))
-        self.assertIn("drive_replace_latest",
-                      Path("zimil/ops/backup.py").read_text(encoding="utf-8"))
+    def test_drive_replace_wiring_is_legacy_gated(self) -> None:
+        web = Path("web_app.py").read_text(encoding="utf-8")
+        self.assertIn("/api/backups/drive/replace-latest", web)
+        self.assertIn("_legacy_drive_memory_blocked", web)
+        backup = Path("zimil/ops/backup.py").read_text(encoding="utf-8")
+        self.assertIn("drive_replace_latest", backup)
+        self.assertIn("_require_legacy_drive_memory_opt_in", backup)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
-        self.assertIn("احفظ نسخة السيرفر الحالي على Drive", idx)
-        self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)
+        self.assertIn('id="bak-drive-latest-btn"', idx)
+        self.assertIn('disabled aria-disabled="true"', idx)
+        self.assertNotIn("احفظ نسخة السيرفر الحالي على Drive", idx)
+        self.assertNotIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)
         v2 = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
         for needle in ("data-znotvoice2", "data-zruleaudit", "data-zrulereaffirm",
-                       "قديم — الأرشيف الموثّق", "جديد — لسه واصل", "open-version"):
+                       "قديم — الأرشيف الموثّق", "جديد — لسه واصل"):
             self.assertIn(needle, v2)
+        self.assertNotIn("open-version", v2)
+        self.assertNotIn("data-zdrivever", v2)
 
     def test_prompt_lives_on_drive_not_repo(self) -> None:
         self.assertFalse(Path("PHOTO_CHAT_PROMPT.md").exists())

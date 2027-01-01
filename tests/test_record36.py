@@ -103,7 +103,8 @@ class TestDriveVersions36(unittest.TestCase):
                 calls.append("upload")
                 return {"name": "dooz-memory-v006-20261224-130000.json", "version": 6, "ok": True}
 
-            with mock.patch.object(bk, "drive_list_backups", return_value=items), \
+            with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": "1"}), \
+                 mock.patch.object(bk, "drive_list_backups", return_value=items), \
                  mock.patch.object(bk, "drive_upload_backup", side_effect=fake_upload), \
                  mock.patch.object(bk, "_drive_download_payload", return_value=("oldver0002", payload_old)) as dl, \
                  mock.patch.object(bk, "create_local_backup", return_value={"filename": "safety.json"}):
@@ -248,18 +249,23 @@ class TestWiringAndSweep36(unittest.TestCase):
 
     def test_backend_and_ui_wiring(self) -> None:
         web = Path("web_app.py").read_text(encoding="utf-8")
-        for needle in ("/api/backups/drive/replace-version", "_zimil_drive_health_check", "drive_health"):
+        for needle in ("/api/backups/drive/replace-version", "_zimil_drive_health_check", "drive_health",
+                       "_legacy_drive_memory_blocked"):
             self.assertIn(needle, web)
         v2 = Path("ui/zimil-v2.js").read_text(encoding="utf-8")
-        for needle in ("data-zdrivever", "data-znotdrive", "data-zmemverify", "بصمة صوتك بتتجهز", "open-version"):
+        for needle in ("data-zmemverify", "بصمة صوتك بتتجهز"):
             self.assertIn(needle, v2)
+        self.assertNotIn("data-zdrivever", v2)
+        self.assertNotIn("open-version", v2)
         self.assertIn("state.isOwner) ? vpSamples.map", v2)
         app = Path("ui/app.js").read_text(encoding="utf-8")
         self.assertIn("auth-phrase-input').value.trim()", app)
         self.assertNotIn("owner-phrase-input", app)
+        self.assertNotIn("/api/backups/drive/restore", app)
         idx = Path("ui/index.html").read_text(encoding="utf-8")
         self.assertIn("dooz owner phrase", idx)
-        self.assertIn("اسحب نسخة من Drive (كل النسخ المرقّمة)", idx)
+        self.assertIn("Drive القديمة متوقفة", idx)
+        self.assertIn('id="btn-drive-latest"', idx)
         auth = Path("zimil/ops/auth.py").read_text(encoding="utf-8")
         self.assertIn("كلمة التعرف قصيرة جداً", auth)
 
