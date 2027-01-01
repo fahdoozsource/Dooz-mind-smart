@@ -6402,11 +6402,15 @@ def main() -> None:
     try:
         # Record 60 (owner): self-check on every server start, and
         # again whenever the network comes back after being down.
-        from zimil.ops.selfcheck_triggers import run_startup_check, start_network_watcher, start_maintenance_watcher
+        from zimil.ops.selfcheck_triggers import (
+            run_startup_check, start_network_watcher, start_maintenance_watcher,
+            start_security_watcher,
+        )
 
         run_startup_check()
         start_network_watcher()
         start_maintenance_watcher()
+        start_security_watcher()
     except Exception:
         pass
     try:
