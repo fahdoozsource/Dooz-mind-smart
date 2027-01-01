@@ -101,7 +101,8 @@ class TestBackupWatch43(unittest.TestCase):
         diag = diagnose(backups_dir=self.dir)
         codes = {p["code"] for p in diag["problems"]}
         self.assertIn("no_local_backup", codes)
-        self.assertIn("no_drive_upload", codes)
+        self.assertNotIn("no_drive_upload", codes)
+        self.assertTrue(diag["drive"]["disabled"])
         self.assertFalse(diag["ok"])
 
     def test_verify_fixes_local_reports_drive_reason_and_notifies(self):
@@ -113,7 +114,8 @@ class TestBackupWatch43(unittest.TestCase):
         def _boom(_mem, timeout=25):
             raise RuntimeError("Drive غير مصرح به على الجهاز ده")
 
-        with mock.patch.object(backup_watch, "drive_upload_backup", _boom):
+        with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": "1"}), \
+             mock.patch.object(backup_watch, "drive_upload_backup", _boom):
             rep = backup_watch.verify_and_report(
                 state, voice_fn=voiced.append, backups_dir=self.dir, force_report=True
             )
@@ -129,6 +131,19 @@ class TestBackupWatch43(unittest.TestCase):
         self.assertTrue(fixmap.get("local_backup"))
         self.assertFalse(fixmap.get("drive_upload"))
 
+    def test_legacy_drive_watch_is_disabled_without_optin(self):
+        from zimil.ops import backup_watch
+
+        state = type("S", (), {"memory": _FakeMemory(), "notify": _FakeNotify()})()
+        with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": ""}), \
+             mock.patch.object(backup_watch, "drive_upload_backup", side_effect=AssertionError("must not upload")) as upload:
+            diag = backup_watch.diagnose(backups_dir=self.dir)
+            self.assertTrue(diag["drive"]["disabled"])
+            rep = backup_watch.verify_and_report(state, backups_dir=self.dir, force_report=True)
+        upload.assert_not_called()
+        self.assertTrue(rep["fixed_all"])
+        self.assertNotIn("drive_upload", {f["action"] for f in rep["fixes"]})
+
     def test_healthy_is_silent(self):
         from zimil.ops import backup_watch
         from zimil.ops.backup import create_local_backup
@@ -137,7 +152,8 @@ class TestBackupWatch43(unittest.TestCase):
         state = type("S", (), {"memory": _FakeMemory(), "notify": _FakeNotify()})()
         healthy = {"last_upload_at": 9999999999.0, "last_name": "x", "last_version": 1,
                    "age_hours": 1.0, "due": False}
-        with mock.patch.object(backup_watch, "drive_health_status", return_value=healthy):
+        with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": "1"}), \
+             mock.patch.object(backup_watch, "drive_health_status", return_value=healthy):
             rep = backup_watch.verify_and_report(state, backups_dir=self.dir)
         self.assertTrue(rep["ok"])
         self.assertFalse(rep["notified"])
@@ -151,7 +167,8 @@ class TestBackupWatch43(unittest.TestCase):
         def _boom(_mem, timeout=25):
             raise RuntimeError("nope")
 
-        with mock.patch.object(backup_watch, "drive_upload_backup", _boom):
+        with mock.patch.dict("os.environ", {"DOOZ_ENABLE_LEGACY_PLAINTEXT_DRIVE_BACKUP": "1"}), \
+             mock.patch.object(backup_watch, "drive_upload_backup", _boom):
             first = backup_watch.verify_and_report(state, backups_dir=self.dir)
             second = backup_watch.verify_and_report(state, backups_dir=self.dir)
         self.assertTrue(first["notified"])
