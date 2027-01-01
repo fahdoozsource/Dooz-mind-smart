@@ -756,6 +756,38 @@ class MemoryStore:
         now = time.time()
         with _DB_LOCK:
             with contextlib.closing(_connect_db(self.db_path)) as conn:
+                current = conn.execute(
+                    "SELECT kind, status, source_model, evidence, created_at FROM memory WHERE id = ?",
+                    (int(lesson_id),),
+                ).fetchone()
+                if current is None:
+                    return None
+                if aud == "all":
+                    evidence_rows: list[dict[str, Any]] = []
+                    try:
+                        parsed = json.loads(str(current["evidence"] or ""))
+                        if isinstance(parsed, list):
+                            evidence_rows = [row for row in parsed if isinstance(row, dict)]
+                    except (TypeError, ValueError):
+                        evidence_rows = []
+                    from zimil.core.change_policy import memory_admission
+
+                    evidence_source = next(
+                        (str(row.get("source") or row.get("url") or "").strip()
+                         for row in evidence_rows if row.get("source") or row.get("url")),
+                        "",
+                    )
+                    admission = memory_admission({
+                        "source": evidence_source,
+                        "captured_at": current["created_at"],
+                        "category": str(current["kind"] or "lesson"),
+                        "access": "all",
+                        "review_status": str(current["status"] or "candidate"),
+                        "evidence": evidence_rows,
+                        "freshness_valid": False,
+                    })
+                    if admission["tier"] != "verified_reusable":
+                        raise ValueError("لا يمكن مشاركة الدرس: يلزم تحقق موثق وأدلة منظمة قابلة للمراجعة.")
                 cur = conn.execute(
                     "UPDATE memory SET audience = ?, attest_count = 0, attest_done = 0, updated_at = ? WHERE id = ?",
                     (aud, now, int(lesson_id)),
