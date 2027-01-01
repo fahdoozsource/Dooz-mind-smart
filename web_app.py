@@ -2898,9 +2898,13 @@ def make_handler(app_state: DoozAppState):
                 # native clients must present a valid ZiMiL session cookie.
                 if not self._is_direct_local():
                     _wake_actor = self._resolve_actor()
-                    if not _wake_actor.get("authenticated"):
+                    if (
+                        not _wake_actor.get("authenticated")
+                        or _wake_actor.get("auth_mode") != "session"
+                        or _wake_actor.get("role") not in {"owner", "user"}
+                    ):
                         self._send_json(
-                            {"ok": False, "error": "التحقق الصوتي يتطلب جلسة ZiMiL مسجلة."},
+                            {"ok": False, "error": "التحقق الصوتي يحتاج جلسة مستخدم أو مالك صالحة؛ وضع الضيف لا يكفي."},
                             403,
                         )
                         return
