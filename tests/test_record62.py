@@ -43,10 +43,14 @@ class TestRecord62SmsProvidersGone(unittest.TestCase):
             for n in self._names():
                 self.assertNotIn(n, low, rel)
 
-    def test_email_path_remains(self):
-        src = _read("zimil/ops/selfedit_unlock.py")
-        self.assertIn("smtp", src.lower())
-        self.assertIn("_deliver_code", src)
+    def test_regular_user_email_path_remains_but_owner_reset_does_not(self):
+        src = _read("web_app.py")
+        self.assertIn("_zimil_send_smtp_email", src)
+        self.assertIn("DOOZ_SMTP_HOST", src)
+        owner_src = _read("zimil/ops/selfedit_unlock.py")
+        self.assertNotIn("SMTP_", owner_src)
+        self.assertNotIn("_deliver_code", owner_src)
+        self.assertNotIn("OWNER_RESET_EMAIL", _read(".env.example"))
 
 
 class TestRecord62SmartNightlyBackup(unittest.TestCase):
