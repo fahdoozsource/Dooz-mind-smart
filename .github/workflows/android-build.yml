@@ -1,0 +1,36 @@
+name: ZiMiL Android compile verification
+
+on:
+  push:
+    branches:
+      - main
+      - 'work/integration-*'
+      - 'work/final-integration-review-*'
+    paths:
+      - 'android/**'
+      - 'scripts/configure_android_build.py'
+      - '.github/workflows/build-apk.yml'
+      - '.github/workflows/android-build.yml'
+  pull_request:
+    branches:
+      - main
+      - 'work/integration-*'
+    paths:
+      - 'android/**'
+      - 'scripts/configure_android_build.py'
+      - '.github/workflows/build-apk.yml'
+      - '.github/workflows/android-build.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  android-compile:
+    uses: ./.github/workflows/build-apk.yml
+    with:
+      server_url: ""
+    secrets: inherit
