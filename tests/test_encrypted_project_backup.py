@@ -5,11 +5,14 @@ import json
 import os
 import shutil
 import sqlite3
+import stat
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
+
+import scripts.encrypted_project_backup as backup_module
 
 from scripts.encrypted_project_backup import (
     build_archive,
@@ -39,6 +42,10 @@ class TestEncryptedProjectBackup(unittest.TestCase):
         (data / "server.log").write_text("private log\n", encoding="utf-8")
         (data / "backups").mkdir()
         (data / "backups" / "old.zip").write_bytes(b"old backup")
+        (root / "backups").mkdir()
+        (root / "backups" / "legacy.zip").write_bytes(b"root backup")
+        (root / "src" / "backups").mkdir()
+        (root / "src" / "backups" / "nested.zip").write_bytes(b"nested backup")
         db_path = data / "mind_memory.sqlite3"
         with sqlite3.connect(db_path) as db:
             db.execute("CREATE TABLE sample (value TEXT)")
@@ -60,6 +67,8 @@ class TestEncryptedProjectBackup(unittest.TestCase):
             self.assertNotIn("data/platform_keys.json", names)
             self.assertNotIn("data/server.log", names)
             self.assertNotIn("data/backups/old.zip", names)
+            self.assertNotIn("backups/legacy.zip", names)
+            self.assertNotIn("src/backups/nested.zip", names)
 
     def test_manifest_integrity_and_database_restore_validation(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -73,6 +82,83 @@ class TestEncryptedProjectBackup(unittest.TestCase):
             self.assertTrue(report["ok"])
             self.assertGreaterEqual(report["verified_databases"], 1)
             self.assertEqual(report["verified_files"], manifest["file_count"])
+
+    def test_archive_rejects_traversal_and_noncanonical_paths(self) -> None:
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w") as archive:
+            archive.writestr("../escape.txt", "escape")
+            archive.writestr("backup_manifest.json", json.dumps({
+                "format": "zimil-encrypted-project-backup",
+                "format_version": 1,
+                "file_count": 1,
+                "files": [{"path": "../escape.txt", "sha256": "0" * 64, "size": 6}],
+            }))
+        payload.seek(0)
+        with zipfile.ZipFile(payload, "r") as archive:
+            with self.assertRaisesRegex(ValueError, "unsafe archive path"):
+                validate_archive(archive)
+
+    def test_archive_rejects_symlink_entries_and_declared_size_bombs(self) -> None:
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w") as archive:
+            link = zipfile.ZipInfo("link")
+            link.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive.writestr(link, "outside")
+            archive.writestr("backup_manifest.json", json.dumps({
+                "format": "zimil-encrypted-project-backup",
+                "format_version": 1,
+                "file_count": 1,
+                "files": [{"path": "link", "sha256": "0" * 64, "size": 7}],
+            }))
+        payload.seek(0)
+        with zipfile.ZipFile(payload, "r") as archive:
+            with self.assertRaisesRegex(ValueError, "unsafe archive path"):
+                validate_archive(archive)
+
+        oversized = io.BytesIO()
+        with zipfile.ZipFile(oversized, "w") as archive:
+            archive.writestr("large.txt", "1234")
+            archive.writestr("backup_manifest.json", json.dumps({
+                "format": "zimil-encrypted-project-backup",
+                "format_version": 1,
+                "file_count": 1,
+                "files": [{"path": "large.txt", "sha256": "0" * 64, "size": 4}],
+            }))
+        oversized.seek(0)
+        with zipfile.ZipFile(oversized, "r") as archive, mock.patch.object(
+            backup_module, "MAX_FILE_BYTES", 3
+        ):
+            with self.assertRaisesRegex(ValueError, "safe size limit"):
+                validate_archive(archive)
+
+    def test_manifest_size_is_checked_before_decompression(self) -> None:
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w") as archive:
+            archive.writestr("backup_manifest.json", "x" * 64)
+        payload.seek(0)
+        with zipfile.ZipFile(payload, "r") as archive, mock.patch.object(
+            backup_module, "MAX_MANIFEST_BYTES", 16
+        ):
+            with self.assertRaisesRegex(ValueError, "manifest is too large"):
+                validate_archive(archive)
+
+    def test_extract_target_cannot_escape_staging_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root, data = self._fixture(Path(td) / "project")
+            payload = io.BytesIO()
+            build_archive(payload, root, data)
+            payload.seek(0)
+            stage = Path(td) / "stage"
+            outside = Path(td) / "outside"
+            stage.mkdir()
+            outside.mkdir()
+            try:
+                (stage / "data").symlink_to(outside, target_is_directory=True)
+            except OSError:
+                self.skipTest("directory symlinks unavailable")
+            with zipfile.ZipFile(payload, "r") as archive:
+                with self.assertRaisesRegex(ValueError, "escapes the staging directory"):
+                    validate_archive(archive, extract_to=stage)
 
     def test_backup_creation_is_disabled_without_explicit_opt_in(self) -> None:
         with mock.patch.dict(os.environ, {"DOOZ_ENABLE_ENCRYPTED_PROJECT_BACKUP": ""}):
