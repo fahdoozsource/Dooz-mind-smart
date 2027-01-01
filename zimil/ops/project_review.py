@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import ast
 import json
+import os
+import tempfile
 import re
 import time
 from pathlib import Path
@@ -28,7 +30,7 @@ from zimil.core.config import DATA_DIR
 
 _STATE_FILE = DATA_DIR / "project_review.json"
 _ROOT = Path(__file__).resolve().parents[2]
-_SKIP_DIRS = {".git", "__pycache__", "node_modules", ".arena", "data"}
+_SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".arena", ".pytest_cache", "data", "backups", "allowed_external", "secrets", "build", "dist"}
 _OLD_WAKE_1 = "رد " + "يا زميل"
 _OLD_WAKE_2 = "يا زميل" + " رد"
 _SECRET_RE = re.compile(
@@ -44,7 +46,7 @@ def _py_files(root: Path) -> list[Path]:
     for base in ("zimil", "tools", "scripts", "tests"):
         d = root / base
         if d.exists():
-            out += [p for p in d.rglob("*.py") if not any(s in p.parts for s in _SKIP_DIRS)]
+            out += [p for p in d.rglob("*.py") if not p.is_symlink() and not any(s in p.parts for s in _SKIP_DIRS)]
     f = root / "web_app.py"
     if f.exists():
         out.append(f)
@@ -136,7 +138,7 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     traces: list[str] = []
     scan_exts = {".py", ".js", ".md", ".java", ".html", ".sh"}
     for p in root.rglob("*"):
-        if not p.is_file() or p.suffix not in scan_exts:
+        if not p.is_file() or p.is_symlink() or p.suffix not in scan_exts:
             continue
         if any(s in p.parts for s in _SKIP_DIRS) or p.name == "project_review.py":
             continue
@@ -209,9 +211,31 @@ def review_project(root: Path | None = None) -> dict[str, Any]:
     }
     try:
         _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _STATE_FILE.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
-    except Exception:
-        pass
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=".project-review-", suffix=".tmp", dir=str(_STATE_FILE.parent)
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(report, handle, ensure_ascii=False, indent=1)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(tmp_name, 0o600)
+            os.replace(tmp_name, _STATE_FILE)
+            os.chmod(_STATE_FILE, 0o600)
+        finally:
+            try:
+                os.unlink(tmp_name)
+            except FileNotFoundError:
+                pass
+        report["state_persisted"] = True
+    except Exception as exc:
+        report["state_persisted"] = False
+        report["state_error_type"] = type(exc).__name__
+        report["blocking_findings"] = True
+        report["clean"] = False
+        report["findings_ar"].append(
+            f"تعذّر حفظ سجل المراجعة بأمان ({type(exc).__name__})؛ لم يتم تجاهل فشل التسجيل."
+        )
     return report
 
 
