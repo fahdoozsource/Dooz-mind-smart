@@ -4,7 +4,7 @@ This map describes the repository at the current integration-review branch. It i
 
 ## Repository inventory
 
-The branch currently contains 297 tracked files:
+The branch currently contains 298 tracked files:
 
 | Area | Files | Responsibility |
 |---|---:|---|
@@ -15,7 +15,7 @@ The branch currently contains 297 tracked files:
 | `android/` | 14 | Capacitor/Android templates, native services, permissions and overlay |
 | `tools/` | 5 | Tool definitions, registry, built-ins and plugin loading |
 | `.github/` | 3 | CI, UI screenshots and Android build workflows |
-| `docs/` | 4 | Architecture and engineering standards |
+| `docs/` | 5 | Architecture, project map and engineering standards |
 | `allowed_external/` | 2 | External-service allowlist and secret-boundary support |
 | `cloudflare/` | 1 | Cloudflare deployment/configuration support |
 | root files | 8 | Project entry points, dependency/configuration and top-level directives |
