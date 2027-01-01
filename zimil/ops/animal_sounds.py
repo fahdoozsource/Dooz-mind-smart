@@ -8,12 +8,11 @@ reacted, how the animal in front of it reacted, and what happened next
 only when a verified source supports them, with a written confidence;
 anything else is honestly marked ``يحتاج تحقق``. No meaning is invented.
 
-Daily rhythm (owner): a 6-hour sandbox analysis block (clips, frames,
-spectrograms — the agent works visibly in the sandbox zone) and a
-6-hour library block (verified science: ethology research saved
-through the research governance), ending in one detailed daily report
-in simple Arabic. On a phone these are scheduled work blocks whenever
-ZiMiL is active; the daily report is guaranteed on the day's first use.
+Daily rhythm: each invocation performs one bounded research + sandbox
+pass and records its real duration. It does NOT claim to run for 6 hours
+or guarantee background execution. A real 6h+6h schedule requires an
+external scheduler/service to invoke the passes; reports distinguish
+scheduled, started, and completed work.
 
 Any NEW tool/method the agent invents follows the owner's standing
 rule: it is presented to the owner in full detail FIRST (what, why it
@@ -350,14 +349,13 @@ def analyze_clip(source: str, *, species_hint: str = "", context_ar: str = "",
 
 def daily_animal_session(mem: Any = None, *, fetcher: Callable[[str], bytes] | None = None,
                          runner: Callable[[str], dict[str, Any]] | None = None) -> dict[str, Any]:
-    """The owner's daily rhythm for the creature linguist:
-    library block (6h: verified research rotating by day) + sandbox
-    block (6h: analyze real clips, agent visibly in the sandbox),
-    one detailed report. Deterministic in tests via injected fetcher/runner."""
+    """Run one bounded daily research/sandbox pass and report measured work.
+    This function is not a 12-hour worker or a persistent scheduler."""
     import datetime as _dt
 
     day = _dt.date.today()
     prof = SPECIES_PROFILES[day.toordinal() % len(SPECIES_PROFILES)]
+    started = time.monotonic()
     lib_hits = commons_library(prof["species_en"], fetcher=fetcher, limit=3)
     lib_state = _read(_LIBRARY_FILE)
     items = list(lib_state.get("items") or [])
@@ -417,19 +415,28 @@ def daily_animal_session(mem: Any = None, *, fetcher: Callable[[str], bytes] | N
                                 reason_ar="خلّص جلسة التحليل ورجع المكتبة")
             except Exception:
                 pass
+    elapsed = round(time.monotonic() - started, 2)
+    licensed = sum(1 for item in items if item.get("license_verified"))
+    missing_license = sum(1 for item in items if not item.get("license_verified"))
     report = (
         f"🐾 تقرير «كائنتجي» — {day.isoformat()}\n"
-        f"• مكتبة البحث (٦ ساعات): راجعت «{prof['species_ar']}» — لقيت {len(lib_hits)} تسجيل حقيقي جديد من المكتبات الموثقة، والمكتبة دلوقتي {len(items)} تسجيل. {saved}\n"
-        f"• الساند بوكس (٦ ساعات): {clip_report.splitlines()[1] if len(clip_report.splitlines()) > 1 else 'حلّلت مقطع اليوم من المكتبة.'}\n"
+        f"• جلسة فعلية مدتها {elapsed} ثانية؛ دي دورة واحدة وليست ٦ ساعات بحث + ٦ ساعات ساندبوكس.\n"
+        f"• البحث: راجعت «{prof['species_ar']}» — لقيت {len(lib_hits)} تسجيل جديد، والمكتبة دلوقتي {len(items)} تسجيل. بيانات الترخيص موجودة لـ {licensed} ومفقودة لـ {missing_license}؛ وجودها لا يغني عن مراجعة شروط الاستخدام. {saved}\n"
+        f"• الساندبوكس: {clip_report.splitlines()[1] if len(clip_report.splitlines()) > 1 else 'حلّلت مقطع اليوم من المكتبة.'}\n"
         f"• {quiz}\n"
         f"• المشاكل والحلول: لو ffmpeg مش موجود على الجهاز التحليل البصري (سبيكتروغرام ولقطات) بيقف وبنكمل بالوصفي — وهنقولك دايمًا إيه اللي ناقص بالظبط.\n"
         f"• بكرة الدور على: «{SPECIES_PROFILES[(day.toordinal() + 1) % len(SPECIES_PROFILES)]['species_ar']}»."
     )
     state = _read(_DAILY_FILE)
     hist = list(state.get("history") or [])
-    hist.append({"date": day.isoformat(), "ts": time.time(), "report_ar": report})
+    hist.append({"date": day.isoformat(), "ts": time.time(), "duration_seconds": elapsed,
+                 "library_added": len(lib_hits), "license_metadata_present": licensed,
+                 "license_metadata_missing": missing_license, "report_ar": report})
     _write(_DAILY_FILE, {"last": hist[-1] if hist else {}, "history": hist[-30:]})
-    return {"ok": True, "report_ar": report, "library_count": len(items)}
+    return {"ok": True, "report_ar": report, "library_count": len(items),
+            "duration_seconds": elapsed, "license_metadata_present": licensed,
+            "license_metadata_missing": missing_license,
+            "background_schedule_configured": False}
 
 
 def status() -> dict[str, Any]:
@@ -438,4 +445,6 @@ def status() -> dict[str, Any]:
     last = daily.get("last") or {}
     return {"ok": True, "profiles": len(SPECIES_PROFILES),
             "library_count": len(lib.get("items") or []),
-            "last_daily": last.get("date", ""), "last_report_ar": str(last.get("report_ar") or "")[:600]}
+            "last_daily": last.get("date", ""), "last_duration_seconds": last.get("duration_seconds", 0),
+            "background_schedule_configured": False,
+            "last_report_ar": str(last.get("report_ar") or "")[:600]}
