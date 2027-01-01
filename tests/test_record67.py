@@ -68,10 +68,22 @@ class TestStartUpdate(unittest.TestCase):
                 self.assertEqual(args[0], ["bash", "scripts/dooz.sh", "update"])
                 self.assertTrue(kwargs.get("start_new_session"))
                 self.assertEqual(kwargs.get("cwd"), str(base))
+                self.assertTrue(kwargs["stdout"].closed)
+                self.assertTrue(kwargs["stderr"].closed)
                 # second tap while the lock is fresh: refused, no respawn
                 r2 = uc.start_update(base)
                 self.assertFalse(r2["ok"])
                 self.assertEqual(popen.call_count, 1)
+
+    def test_spawn_failure_removes_stale_update_lock(self):
+        from zimil.ops import update_check as uc
+
+        with tempfile.TemporaryDirectory() as td:
+            base = pathlib.Path(td)
+            with mock.patch.object(uc.subprocess, "Popen", side_effect=OSError("spawn failed")):
+                result = uc.start_update(base)
+            self.assertFalse(result["ok"])
+            self.assertFalse(uc._lock_path(base).exists())
 
 
 class TestWiring(unittest.TestCase):
