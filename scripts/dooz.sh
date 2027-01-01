@@ -127,7 +127,7 @@ case "$CMD" in
       echo $! > data/tg_poll.pid
       echo "[OK] Background tg-poll auto-synced & running (terminal stays FREE)."
     fi
-    echo "[INFO] Full-project backup remains disabled until the owner enables the encrypted flow and completes a restore test."
+    echo "[INFO] Legacy plaintext full-project backup is retired; encrypted backup remains opt-in and disabled until owner approval."
     open_browser_hint
     ;;
   test)
