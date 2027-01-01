@@ -42,11 +42,20 @@ def _has_value(value: Any) -> bool:
 
 
 def memory_admission(item: dict[str, Any]) -> dict[str, Any]:
-    """Classify knowledge for reuse without silently promoting it to verified."""
+    """Classify knowledge for reuse; a source label alone is never evidence."""
     required = ("source", "captured_at", "category", "access", "review_status")
     missing = [key for key in required if not _has_value(item.get(key))]
+    evidence_rows = [
+        row for row in (item.get("evidence") or [])
+        if isinstance(row, dict)
+        and _has_value(row.get("source") or row.get("url"))
+        and _has_value(row.get("accessed_at") or row.get("captured_at"))
+        and _has_value(row.get("passage") or row.get("snippet"))
+    ] if isinstance(item.get("evidence"), list) else []
+    if not evidence_rows:
+        missing.append("evidence")
     status = str(item.get("review_status") or "candidate").lower()
-    verified = status == "verified" and not missing and bool(item.get("evidence"))
+    verified = status == "verified" and not missing and bool(evidence_rows)
     if missing:
         tier = "candidate_incomplete"
     elif verified:
@@ -57,6 +66,7 @@ def memory_admission(item: dict[str, Any]) -> dict[str, Any]:
         "tier": tier,
         "reusable_without_fresh_search": verified and bool(item.get("freshness_valid", False)),
         "missing_metadata": missing,
+        "evidence_records_count": len(evidence_rows),
         "requires_freshness_check": not bool(item.get("freshness_valid", False)),
         "requires_conflict_check": True,
         "requires_access_check": True,
