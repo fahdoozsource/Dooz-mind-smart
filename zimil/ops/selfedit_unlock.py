@@ -299,7 +299,7 @@ def _server_running(proc_root: Path = Path("/proc")) -> bool:
             if not entry.name.isdigit():
                 continue
             try:
-                cmdline = (entry / "cmdline").read_bytes().replace(b"\\x00", b" ")
+                cmdline = (entry / "cmdline").read_bytes().replace(b"\x00", b" ")
             except FileNotFoundError:
                 continue
             except OSError:
@@ -335,7 +335,7 @@ def cli_main(
         first = hidden("كلمة سر تعديل زميل الجديدة (٨ أحرف على الأقل): ")
         second = hidden("أعد كتابة كلمة السر للتأكيد: ")
     except (EOFError, KeyboardInterrupt):
-        print("\\n[STOP] تم إلغاء إعادة الضبط؛ لم تتغير كلمة السر.")
+        print("\n[STOP] تم إلغاء إعادة الضبط؛ لم تتغير كلمة السر.")
         return 2
     if not hmac.compare_digest(first, second):
         print("[ERR] كلمتا السر غير متطابقتين؛ لم يتم تغيير أي شيء.")
