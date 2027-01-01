@@ -23,6 +23,7 @@ import time
 import getpass
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -329,6 +330,7 @@ def cli_main(
     server_running_fn: Any = None,
     input_fn: Any = None,
     getpass_fn: Any = None,
+    tty_check_fn: Any = None,
 ) -> int:
     """Local Termux-only reset; require a stopped server and explicit confirmation."""
     if argv:
@@ -337,6 +339,10 @@ def cli_main(
     server_check = server_running_fn or _server_running
     ask = input_fn or input
     hidden = getpass_fn or getpass.getpass
+    tty_check = tty_check_fn or sys.stdin.isatty
+    if not tty_check():
+        print("[ERR] افتح جلسة Termux تفاعلية؛ لن تُقرأ كلمة السر من pipe أو سجل.")
+        return 2
     if server_check():
         print("[ERR] أوقف زميل أولاً بالأمر: dooz stop — لم تتغير كلمة السر.")
         return 2
