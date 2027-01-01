@@ -67,6 +67,33 @@ class TestRecord38FiveRounds(unittest.TestCase):
         bad = five_round_audit("rule", "x", "y")
         self.assertLess(bad["accuracy_pct"], good["accuracy_pct"])
 
+    def test_completeness_is_not_factual_accuracy(self):
+        res = five_round_audit(
+            "research", "ادعاء تجريبي",
+            "هذا نص طويل نسبيًا يصف ادعاءً يحتاج إلى تحقق من مصدر مستقل.",
+            sources="https://example.org",
+        )
+        self.assertEqual(res["audit_completeness_pct"], 100)
+        self.assertEqual(res["factual_reliability_status"], "unresolved")
+        self.assertIsNone(res["confidence_pct"])
+        self.assertTrue(res["accuracy_metric_deprecated"])
+
+    def test_structured_evidence_and_explicit_verification(self):
+        res = five_round_audit(
+            "research", "ادعاء تجريبي",
+            "هذا نص طويل يصف ادعاءً تم التحقق منه من مصدر موثق ومراجعة المقطع الداعم.",
+            evidence=[{
+                "source": "https://example.org/article",
+                "accessed_at": "2027-01-01T10:00:00Z",
+                "passage": "النص الذي يدعم الادعاء بصورة مباشرة.",
+            }],
+            verification_status="verified",
+        )
+        self.assertEqual(res["factual_reliability_status"], "verified")
+        self.assertEqual(res["evidence_records_count"], 1)
+        self.assertEqual(len(res["rounds"]), 5)
+        self.assertTrue(all(r["completed"] for r in res["rounds"]))
+
     def test_secret_rejected(self):
         fake = "sk-" + "proj-" + ("A1" * 10)
         res = five_round_audit("lesson", "مفتاحي", f"المفتاح هو {fake} احفظه", audience="owner")
