@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import importlib.util
+import re
+import types
 import json
 import logging
 import os
@@ -237,15 +238,14 @@ class ToolRegistry:
                 if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash):
                     self.plugin_errors.append(f"{path.name}: blocked; no valid owner-approved SHA256 hash.")
                     continue
-                actual_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+                plugin_source = path.read_bytes()
+                actual_hash = hashlib.sha256(plugin_source).hexdigest()
                 if not hmac.compare_digest(actual_hash, expected_hash.lower()):
                     self.plugin_errors.append(f"{path.name}: blocked; SHA256 does not match the owner-approved value.")
                     continue
-                spec = importlib.util.spec_from_file_location(f"dooz_plugin_{path.stem}", path)
-                if not spec or not spec.loader:
-                    raise RuntimeError("Unable to create module spec")
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
+                module = types.ModuleType(f"dooz_plugin_{path.stem}")
+                module.__file__ = str(path)
+                exec(compile(plugin_source, str(path), "exec"), module.__dict__)
                 manifest = getattr(module, "TOOL_MANIFEST", None)
                 handler = getattr(module, "handler", None)
                 if not isinstance(manifest, dict) or not callable(handler):
