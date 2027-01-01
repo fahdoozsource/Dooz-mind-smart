@@ -877,7 +877,7 @@ class TestEncryptedBackupCollect(unittest.TestCase):
             (root / "allowed_external" / "vault.env").write_text("K=1", encoding="utf-8")
             data = root / "data"
             data.mkdir()
-            (data / "mind.sqlite3").write_bytes(b"SQLite format 3\\x00" + b"snapshot")
+            (data / "mind.sqlite3").write_bytes(b"SQLite format 3\x00" + b"snapshot")
             (data / "provider_keys.json").write_text('{"OPENAI_API_KEY":"secret"}', encoding="utf-8")
             (root / "code.py").write_text("x = 1", encoding="utf-8")
             (root / "zimil-release.jks").write_bytes(b"PRIVATEKEY")
