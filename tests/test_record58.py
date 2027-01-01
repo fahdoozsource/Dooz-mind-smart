@@ -108,6 +108,16 @@ class TestIdleLockAndReset(_PwPatch58):
         self.assertFalse(request["ok"])
         self.assertFalse(confirm["ok"])
         self.assertIn("Termux فقط", request["error_ar"])
+        root = Path(__file__).resolve().parents[1]
+        routes = (root / "zimil" / "web" / "v260_routes.py").read_text(encoding="utf-8")
+        hq = (root / "ui" / "hq.html").read_text(encoding="utf-8")
+        self.assertNotIn("_seu.set_password(", routes)
+        self.assertNotIn("_seu.request_reset_code()", routes)
+        self.assertNotIn("_seu.confirm_reset(", routes)
+        self.assertNotIn("/api/selfedit/set", hq)
+        self.assertNotIn("/api/selfedit/reset-request", hq)
+        self.assertNotIn("/api/selfedit/reset-confirm", hq)
+        self.assertNotIn("seSetBtn", hq)
 
     def test_termux_cli_resets_with_hidden_password_prompts(self):
         from unittest import mock
