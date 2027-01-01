@@ -1,18 +1,14 @@
 """Record 58 (owner corrections): text self-edit surface rule (HQ /
 owner-private room only; public chat = innocent deflection), unlock
-once per app OPENING + 30-min idle auto-lock, reset code via email/
-SMS/Termux command only (never Telegram), rules summarized to 1-2
-sentences with OPEN cap + 10k-crossing alerts, safe comment deletion
-(tokenizer-exact for Python, directives/docstrings kept), and the
-phase-1 file split (split_tts_segments moved to voice/stream_tts)."""
+once per app OPENING + 30-min idle auto-lock, Termux-only local password
+reset, rules summarized to 1-2 sentences with OPEN cap + 10k-crossing
+alerts, safe comment deletion (tokenizer-exact for Python, directives/
+docstrings kept), and the phase-1 voice module split."""
 from __future__ import annotations
 
-import io
-import re
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
 
 
