@@ -47,6 +47,8 @@ def five_round_audit(
     created_at: float | None = None,
     audience: str = "owner",
     sources: str = "",
+    evidence: list[dict[str, Any]] | None = None,
+    verification_status: str = "unverified",
 ) -> dict[str, Any]:
     """Run the five strict rounds over one item. `existing` (optional) is a
     list of sibling items ({title, body}) used for conflict/duplicate checks."""
@@ -130,13 +132,25 @@ def five_round_audit(
         "advice": _advice,
     }
 
-    r3 = 45
-    has_source = bool(_SOURCE_HINT_RE.search(text) or _SOURCE_HINT_RE.search(str(sources or "")))
-    if has_source:
-        r3 += 30
+    r3 = 35
+    evidence_rows = [e for e in (evidence or []) if isinstance(e, dict)]
+    valid_evidence = [
+        e for e in evidence_rows
+        if str(e.get("source") or e.get("url") or "").strip()
+        and str(e.get("accessed_at") or "").strip()
+        and str(e.get("passage") or "").strip()
+    ]
+    # A URL or source label is provenance metadata, not proof of the claim.
+    if valid_evidence:
+        r3 += 25
     else:
-        problems.append("مفيش مصدر مذكور (رابط/كتاب/دراسة) — الدقة غير مثبتة.")
-        solutions.append("ضيف المصدر أو لينك التحقق جنب المعلومة قبل الاعتماد.")
+        problems.append("لا توجد أدلة داعمة قابلة للمراجعة (مصدر + تاريخ وصول + نص داعم) — صحة المعلومة غير محسومة.")
+        solutions.append("أرفق المقطع الداعم وتاريخ الوصول، ثم راجع هل يدعم المصدر الادعاء فعلًا.")
+    if str(verification_status or "").lower() == "verified" and valid_evidence:
+        r3 += 20
+    else:
+        problems.append("التحقق الموضوعي من الادعاء لم يُثبت — وجود رابط وحده لا يكفي.")
+        solutions.append("نفّذ مراجعة مصدرية فعلية وسجّل حالة التحقق بصورة منفصلة عن اكتمال التدقيق.")
     years = [int(y) for y in _YEAR_RE.findall(text)]
     now_year = time.localtime().tm_year
     if years:
@@ -183,36 +197,56 @@ def five_round_audit(
         problems.append("فيه أمر/نمط تنفيذ خطير مذكور — يحتاج سياق صلاحية واضح.")
         solutions.append("وضّح إن التنفيذ خلف صلاحية المالك/المعمل المعزول فقط.")
 
+    round_values = [
+        ("1) الوضوح والبنية", r1),
+        ("2) الاتساق والتعارض", r2),
+        ("3) الأدلة والحداثة", r3),
+        ("4) الفايدة والأهمية", r4),
+        ("5) الأمان والخصوصية", r5),
+    ]
     rounds = [
-        {"name": "1) الوضوح والبنية", "score_pct": _pct(r1)},
-        {"name": "2) الاتساق والتعارض", "score_pct": _pct(r2)},
-        {"name": "3) الأدلة والحداثة", "score_pct": _pct(r3)},
-        {"name": "4) الفايدة والأهمية", "score_pct": _pct(r4)},
-        {"name": "5) الأمان والخصوصية", "score_pct": _pct(r5)},
+        {"name": name, "score_pct": _pct(score), "completed": True,
+         "findings": ([p for p in problems] if idx == 3 else [])}
+        for idx, (name, score) in enumerate(round_values, start=1)
     ]
     scores = [r["score_pct"] for r in rounds]
-    accuracy = _pct(sum(scores) / len(scores) * 0.8 + min(scores) * 0.2)
-    benefit = _pct(r4 * 0.7 + accuracy * 0.3)
+    heuristic_quality = _pct(sum(scores) / len(scores) * 0.8 + min(scores) * 0.2)
+    benefit = _pct(r4 * 0.7 + heuristic_quality * 0.3)
     risk = _pct(100 - (r5 * 0.6 + r2 * 0.4))
+    factual_status = (
+        "verified" if str(verification_status or "").lower() == "verified" and valid_evidence
+        else "unresolved"
+    )
+    audit_completeness = _pct(sum(1 for r in rounds if r["completed"]) / 5 * 100)
 
-    if secrets_found or accuracy < 50:
-        recommendation = "⛔ متوقف: صلّح المشاكل بالأعلى الأول وبعدين ارجع للاعتماد."
+    if secrets_found:
+        recommendation = "⛔ مرفوض أمنيًا: عالج مشكلة السر/البيانات الحساسة قبل أي اعتماد."
         verdict = "reject"
-    elif accuracy >= 80 and not problems:
-        recommendation = "✅ جاهز للاعتماد كما هو (وهيفضل يُعاد فحصه مع كل مراجعة دورية)."
+    elif factual_status == "unresolved":
+        recommendation = "⚠️ غير محسوم: اكتمل الفحص الشكلي، لكن الأدلة لا تثبت صحة الادعاء."
+        verdict = "unresolved"
+    elif heuristic_quality >= 80 and not problems:
+        recommendation = "✅ اجتاز المراجعة المسجلة؛ راجع الحداثة والتعارض دوريًا."
         verdict = "approve"
-    elif accuracy >= 60:
-        recommendation = "👌 مقبول بعد معالجة ملاحظات الجولات بالأعلى — راجع الحلول المقترحة."
+    elif heuristic_quality >= 60:
+        recommendation = "👌 يحتاج معالجة الملاحظات قبل الاعتماد."
         verdict = "fix_first"
     else:
-        recommendation = "⚠️ محتاج شغل قبل الاعتماد — شوف المشاكل والحلول في كل جولة."
+        recommendation = "⚠️ يحتاج مراجعة إضافية قبل الاعتماد."
         verdict = "fix_first"
 
     return {
         "kind": str(kind or "item"),
         "rounds": rounds,
-        "accuracy_pct": accuracy,
-        "confidence_pct": _pct(min(scores) * 0.5 + accuracy * 0.5),
+        "audit_completeness_pct": audit_completeness,
+        "heuristic_quality_pct": heuristic_quality,
+        "factual_reliability_status": factual_status,
+        "evidence_records_count": len(valid_evidence),
+        # Deprecated compatibility aliases: these are heuristic quality only,
+        # never factual accuracy or calibrated confidence.
+        "accuracy_pct": heuristic_quality,
+        "confidence_pct": None,
+        "accuracy_metric_deprecated": True,
         "benefit_pct": benefit,
         "risk_pct": risk,
         "problems": problems,
