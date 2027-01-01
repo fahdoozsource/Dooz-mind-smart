@@ -741,6 +741,24 @@ def _post_edit_verify(target: Path, text: str) -> dict[str, Any]:
                 if proc.returncode != 0:
                     out["ok"] = False
                     out["problems"].append("node --check فشل: " + ((proc.stderr or proc.stdout or "")[:200]))
+        elif suffix == ".json":
+            try:
+                json.loads(text)
+            except json.JSONDecodeError as exc:
+                out["ok"] = False
+                out["problems"].append(f"JSON غير صالح (line {exc.lineno}, column {exc.colno}).")
+        elif suffix in {".sh", ".bash"}:
+            import shutil
+
+            bash = shutil.which("bash")
+            if not bash:
+                out["verified"] = False
+                out["problems"].append("bash غير متاح؛ لم يتم إجراء فحص Shell.")
+            else:
+                proc = subprocess.run([bash, "-n", str(target)], capture_output=True, text=True, timeout=15)
+                if proc.returncode != 0:
+                    out["ok"] = False
+                    out["problems"].append("bash -n فشل: " + ((proc.stderr or proc.stdout or "")[:200]))
     except Exception as exc:
         out["ok"] = False
         out["verified"] = False
@@ -775,6 +793,10 @@ def _tool_file_edit(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
     if count > 1 and not bool(args.get("replace_all")):
         return {"ok": False, "error": f"النص موجود {count} مرة — حدّد موضعاً أدق أو استخدم replace_all=true."}
     new_text = text.replace(find, replace)
+    if "\\x00" in new_text:
+        return {"ok": False, "error": "تم رفض التعديل: النص الجديد يحتوي على محرف NUL."}
+    if len(new_text.encode("utf-8")) > 5 * 1024 * 1024:
+        return {"ok": False, "error": "النص الناتج أكبر من الحد الآمن للتعديل (5 ميجابايت)."}
     temp_path: Path | None = None
     try:
         fd, temp_name = tempfile.mkstemp(
