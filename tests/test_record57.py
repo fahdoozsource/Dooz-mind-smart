@@ -1,5 +1,5 @@
 """Record 57 (owner): text self-edit password (set/unlock-once-per-
-session/pending/lock/reset-by-code + unified gate), streaming TTS
+session/pending/lock/Termux-only reset + unified gate), streaming TTS
 segments emitted before the chunk iterator drains, pre-arrival
 compression (files/text/images), all-languages runner, comment
 audit (propose-only), monthly digest from git history."""
@@ -67,23 +67,17 @@ class TestSelfEditPassword(_PwPatch):
         self.assertEqual(su.pop_pending(key), "ضيف قاعدة: اختبار ٥٧")
         self.assertEqual(su.pop_pending(key), "")
 
-    def test_reset_code_flow_via_captured_delivery(self):
+    def test_web_and_email_reset_paths_are_disabled(self):
         su = self.su
         su.set_password("forgotten-password")
-        captured: dict[str, str] = {}
-        orig = su._deliver_code
-        su._deliver_code = lambda code: (captured.__setitem__("code", code), "email")[1]
-        try:
-            r = su.request_reset_code()
-            self.assertTrue(r["ok"], r)
-            code = captured["code"]
-            self.assertEqual(len(code), 6)
-            self.assertFalse(su.confirm_reset("000000", "brand-new-password")["ok"])
-            self.assertTrue(su.confirm_reset(code, "brand-new-password")["ok"])
-        finally:
-            su._deliver_code = orig
+        request = su.request_reset_code()
+        confirm = su.confirm_reset("123456", "brand-new-password")
+        self.assertFalse(request["ok"])
+        self.assertFalse(confirm["ok"])
+        self.assertIn("Termux فقط", request["error_ar"])
         key = su.key_of("s9", "owner")
-        self.assertTrue(su.verify_password("brand-new-password", key)["ok"])
+        self.assertTrue(su.verify_password("forgotten-password", key)["ok"])
+        self.assertFalse(su.verify_password("brand-new-password", key)["ok"])
 
     def test_unified_gate_holds_then_executes_after_unlock(self):
         su = self.su
