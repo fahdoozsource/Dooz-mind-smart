@@ -595,10 +595,11 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             )
             conn.commit()
 
-        code = self.auth.issue_email_code("owner-recovery@example.com", "reset")
+        with self.assertRaisesRegex(ValueError, "Termux"):
+            self.auth.issue_email_code("owner-recovery@example.com", "reset")
         self.assertFalse(
             self.auth.reset_user_password_by_code(
-                "owner-recovery@example.com", code, "attacker-new-pass-1"
+                "owner-recovery@example.com", "000000", "attacker-new-pass-1"
             )
         )
         self.assertIsNotNone(self.auth.authenticate("owner", "owner-secret-1"))
