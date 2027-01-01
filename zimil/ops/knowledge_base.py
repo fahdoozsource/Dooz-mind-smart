@@ -128,6 +128,9 @@ def seed_if_empty() -> int:
                     "body": e["body"],
                     "source": e["source"],
                     "audience": "all",
+                    "knowledge_status": "verified_legacy",
+                    "evidence": [],
+                    "pending_verification": False,
                     "pending_audience": False,
                     "attest_count": ATTEST_TARGET,
                     "attest_done": 1,
@@ -145,7 +148,11 @@ def list_entries(*, topic: str | None = None, audience: str | None = None, limit
     if topic:
         rows = [r for r in rows if str(r.get("topic") or "") == topic]
     if audience == "all":
-        rows = [r for r in rows if str(r.get("audience") or "owner") == "all"]
+        rows = [
+            r for r in rows
+            if str(r.get("audience") or "owner") == "all"
+            and str(r.get("knowledge_status") or "verified_legacy") in ("verified", "verified_legacy")
+        ]
     rows.sort(key=lambda r: float(r.get("created_at") or 0))
     return rows[: max(1, min(500, int(limit)))]
 
@@ -180,6 +187,8 @@ def add_entry(
     topic: str = "عام",
     source: str = "",
     audience: str | None = None,
+    evidence: list[dict[str, Any]] | None = None,
+    verification_status: str = "unverified",
 ) -> dict[str, Any]:
     """Add a new stored fact. Runs the five-round audit with the current base.
 
@@ -190,17 +199,26 @@ def add_entry(
     from zimil.core.audit5 import five_round_audit
 
     clean_topic = topic if topic in TOPICS else "عام"
+    evidence_rows = [e for e in (evidence or []) if isinstance(e, dict)]
     audit = five_round_audit(
         title=str(title or ""),
         body=str(body or ""),
         kind="knowledge",
         existing=[{"title": r.get("title"), "body": r.get("body")} for r in _load()],
         sources=str(source or ""),
+        evidence=evidence_rows,
+        verification_status=verification_status,
         audience=audience or "owner",
     )
+    verified = audit.get("factual_reliability_status") == "verified"
     aud = str(audience or "").strip()
-    pending = aud not in ("owner", "all")
-    if pending:
+    pending_audience = aud not in ("owner", "all")
+    pending_verification = not verified
+    # An unverified candidate is always private, even if "all" was requested.
+    if not verified:
+        aud = "owner"
+        pending_audience = str(audience or "").strip() == "all" or pending_audience
+    elif pending_audience:
         aud = "owner"
     now = time.time()
     entry = {
@@ -210,13 +228,19 @@ def add_entry(
         "body": str(body or "").strip()[:4000],
         "source": str(source or "").strip()[:300],
         "audience": aud,
-        "pending_audience": pending,
+        "knowledge_status": "verified" if verified else "candidate_unverified",
+        "evidence": evidence_rows,
+        "verification_status": "verified" if verified else "unverified",
+        "pending_verification": pending_verification,
+        "pending_audience": pending_audience,
         "attest_count": 0,
         "attest_done": 0,
         "created_at": now,
         "updated_at": now,
         "audit": {
-            "accuracy_pct": audit.get("accuracy_pct"),
+            "audit_completeness_pct": audit.get("audit_completeness_pct"),
+            "heuristic_quality_pct": audit.get("heuristic_quality_pct"),
+            "factual_reliability_status": audit.get("factual_reliability_status"),
             "verdict": audit.get("verdict"),
             "merge_advice": audit.get("merge_advice"),
         },
@@ -237,6 +261,8 @@ def set_audience(entry_id: str, audience: str) -> dict[str, Any] | None:
         rows = _load()
         for r in rows:
             if str(r.get("id") or "") == str(entry_id):
+                if aud == "all" and str(r.get("knowledge_status") or "candidate_unverified") not in ("verified", "verified_legacy"):
+                    raise ValueError("لا يمكن مشاركة معلومة قبل توثيقها والتحقق من أدلتها.")
                 r["audience"] = aud
                 r["pending_audience"] = False
                 r["attest_count"] = 0
@@ -244,6 +270,42 @@ def set_audience(entry_id: str, audience: str) -> dict[str, Any] | None:
                 r["updated_at"] = time.time()
                 _save(rows)
                 return dict(r)
+    return None
+
+
+def verify_entry(
+    entry_id: str, *, evidence: list[dict[str, Any]], reviewer: str,
+) -> dict[str, Any] | None:
+    """Promote a candidate only after structured evidence and explicit review."""
+    from zimil.core.audit5 import five_round_audit
+
+    rows_evidence = [e for e in evidence if isinstance(e, dict)]
+    with _LOCK:
+        rows = _load()
+        for row in rows:
+            if str(row.get("id") or "") != str(entry_id):
+                continue
+            audit = five_round_audit(
+                "knowledge", str(row.get("title") or ""), str(row.get("body") or ""),
+                evidence=rows_evidence, verification_status="verified",
+                audience=str(row.get("audience") or "owner"),
+            )
+            if audit.get("factual_reliability_status") != "verified":
+                raise ValueError("الأدلة غير مكتملة: يلزم مصدر وتاريخ وصول ونص داعم.")
+            row["evidence"] = rows_evidence
+            row["verification_status"] = "verified"
+            row["verified_by"] = str(reviewer or "owner")[:80]
+            row["knowledge_status"] = "verified"
+            row["pending_verification"] = False
+            row["audit"] = {
+                "audit_completeness_pct": audit.get("audit_completeness_pct"),
+                "heuristic_quality_pct": audit.get("heuristic_quality_pct"),
+                "factual_reliability_status": audit.get("factual_reliability_status"),
+                "verdict": audit.get("verdict"),
+            }
+            row["updated_at"] = time.time()
+            _save(rows)
+            return dict(row)
     return None
 
 
@@ -274,6 +336,7 @@ __all__ = [
     "lookup",
     "add_entry",
     "set_audience",
+    "verify_entry",
     "attest",
     "pending_audience_entries",
 ]
