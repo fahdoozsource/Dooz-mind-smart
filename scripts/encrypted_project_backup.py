@@ -316,7 +316,47 @@ def generate_identity(identity_path: Path) -> str:
     return match.group(1)
 
 
+def _server_running(proc_root: Path = Path("/proc")) -> bool:
+    """Fail closed unless the project web server is confirmed stopped."""
+    pgrep = shutil.which("pgrep")
+    if pgrep:
+        try:
+            result = subprocess.run(
+                [pgrep, "-f", "[w]eb_app.py"],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
+            if result.returncode == 0:
+                return True
+            if result.returncode == 1:
+                return False
+            return True
+        except (OSError, subprocess.TimeoutExpired):
+            return True
+    if not proc_root.is_dir():
+        return True
+    try:
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                cmdline = (entry / "cmdline").read_bytes().replace(b"\\x00", b" ")
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return True
+            if b"web_app.py" in cmdline:
+                return True
+        return False
+    except OSError:
+        return True
+
+
 def create_encrypted_backup(root: Path, data_dir: Path, output_dir: Path, recipient: str) -> Path:
+    if _server_running():
+        raise RuntimeError("Stop ZiMiL first with 'dooz stop' before creating a consistent project backup.")
     if not shutil.which("age"):
         raise RuntimeError("age is not installed.")
     if not recipient.startswith("age1"):
