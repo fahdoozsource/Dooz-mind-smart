@@ -178,7 +178,7 @@ class TestIdleLockAndReset(_PwPatch58):
     def test_failed_atomic_state_write_does_not_report_password_change(self):
         from unittest import mock
 
-        self.assertTrue(self.su.set_password("original-password-58")["ok"])
+        self.assertTrue(self.su.set_password("original-password-58", current="gatepass58")["ok"])
         with mock.patch("zimil.ops.selfedit_unlock.os.replace", side_effect=OSError("disk full")):
             result = self.su.set_password("replacement-password-58", current="original-password-58")
         self.assertFalse(result["ok"])
