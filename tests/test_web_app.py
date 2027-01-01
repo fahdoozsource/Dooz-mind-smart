@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import zimil.core.config as config
+import web_app as web_app_module
 from web_app import _resolve_trusted_client_ip, create_server
 
 
@@ -121,6 +122,27 @@ class TestWebAppServer(unittest.TestCase):
                 headers=headers,
             )
             self.assertEqual(status, 429)
+
+    def test_legacy_token_cookie_secure_flag_requires_trusted_proxy(self) -> None:
+        headers = {
+            "CF-Ray": "test-ray",
+            "CF-Connecting-IP": "198.51.100.7",
+            "X-Forwarded-Proto": "https",
+        }
+        with mock.patch.object(web_app_module.config, "get_access_token", return_value="legacy-test-token"):
+            with mock.patch.dict("os.environ", {"ZIMIL_TRUSTED_PROXY_CIDRS": ""}):
+                status, _, cookies = self._req(
+                    "/api/auth/login", "POST", {"token": "legacy-test-token"}, headers=headers
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(any("dooz_token=legacy-test-token" in cookie for cookie in cookies))
+                self.assertFalse(any("dooz_token=legacy-test-token" in cookie and "Secure" in cookie for cookie in cookies))
+            with mock.patch.dict("os.environ", {"ZIMIL_TRUSTED_PROXY_CIDRS": "127.0.0.1/32"}):
+                status, _, cookies = self._req(
+                    "/api/auth/login", "POST", {"token": "legacy-test-token"}, headers=headers
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(any("dooz_token=legacy-test-token" in cookie and "Secure" in cookie for cookie in cookies))
 
     def test_remote_voice_verification_requires_a_valid_session(self) -> None:
         handler = self.server.RequestHandlerClass
