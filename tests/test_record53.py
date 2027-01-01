@@ -115,6 +115,18 @@ class TestCreatureEar53(unittest.TestCase):
         self.assertIn("تقرير", r["report_ar"])
         self.assertGreaterEqual(r["library_count"], 1)
 
+    def test_media_runner_never_invokes_a_shell(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from zimil.ops.animal_sounds import _subprocess_runner
+
+        with patch("zimil.ops.animal_sounds.subprocess.run",
+                   return_value=SimpleNamespace(returncode=0, stdout="ok", stderr="")) as run:
+            result = _subprocess_runner("ffprobe -v error -show_entries format=duration")
+        self.assertTrue(result["ok"])
+        self.assertFalse(run.call_args.kwargs["shell"])
+        self.assertIsInstance(run.call_args.args[0], list)
+
     def test_no_file_no_invention(self):
         from zimil.ops.animal_sounds import analyze_clip
 
