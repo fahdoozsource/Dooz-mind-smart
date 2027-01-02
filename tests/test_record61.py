@@ -324,3 +324,14 @@ class TestTelegramVoiceprintConsent61(unittest.TestCase):
         self.assertIn('get_settings(_voice_uid)', block)
         self.assertIn('_voice_settings.get("approved")', block)
         self.assertLess(block.index('_voice_settings.get("approved")'), block.index("app_state.voice.enroll("))
+
+    def test_owner_ui_explains_and_requests_independent_voiceprint_opt_in(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "ui/index.html").read_text(encoding="utf-8")
+        js = (root / "ui/app.js").read_text(encoding="utf-8")
+        self.assertIn('id="owner-voiceprint-consent"', html)
+        self.assertIn("موافقة منفصلة عن موافقة تدريب الصوت العام", html)
+        self.assertIn("fetch('/api/voice/approve'", js)
+        self.assertIn("bioState.voiceConsentApproved", js)
