@@ -319,7 +319,41 @@ class TestHqState53(unittest.TestCase):
         hq = (root / "ui" / "hq.html").read_text(encoding="utf-8")
         self.assertIn("/api/hq/user?id=", hq)
         self.assertIn('id="userRevokeSessionsBtn"', hq)
+        self.assertIn("data-permission-scope", hq)
         self.assertIn("/api/hq/user/action", hq)
+
+    def test_hq_owner_can_change_one_user_permission_and_audit_it(self):
+        from types import SimpleNamespace
+        from zimil.ops.auth import AuthStore
+        from zimil.web.v260_routes import handle_v260_post
+
+        class Handler:
+            def __init__(self):
+                self.payload = None
+                self.status = None
+
+            def _send_json(self, payload, status=200):
+                self.payload = payload
+                self.status = status
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "db.sqlite3"
+            user = AuthStore(db_path=db).create_user(
+                "permission-user", "member-pass-123", "Member", email="permission@example.com"
+            )
+            handler = Handler()
+            app_state = SimpleNamespace(memory=SimpleNamespace(db_path=db))
+            handled = handle_v260_post(
+                handler, app_state, "/api/hq/user/action",
+                {"user_id": user["id"], "action": "set_permission",
+                 "scope": "microphone", "status": "denied", "confirm": True},
+                "owner-id", True,
+            )
+            self.assertTrue(handled)
+            self.assertEqual(handler.status, 200)
+            self.assertTrue(handler.payload["ok"])
+            from zimil.ops.phone_actions import get_permission_status
+            self.assertEqual(get_permission_status(db, user["id"], "microphone"), "denied")
 
     def test_hq_user_detail_api_rejects_non_owner(self):
         from types import SimpleNamespace
