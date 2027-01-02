@@ -1469,7 +1469,7 @@ def make_handler(app_state: DoozAppState):
                 return False
             p = path or ""
             if (
-                p in ("/api/auth/status", "/api/auth/logout", "/api/auth/guest", "/api/health", "/health/mind", "/health/ping", "/api/auth/login", "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-code", "/api/auth/password-reset", "/api/auth/password-reset/confirm")
+                p in ("/api/auth/status", "/api/auth/logout", "/api/auth/guest", "/api/health", "/health/mind", "/health/ping", "/api/auth/login", "/api/auth/register", "/api/auth/register/start", "/api/auth/verify-email", "/api/auth/resend-code", "/api/auth/password-reset", "/api/auth/password-reset/confirm")
                 or p.startswith("/api/auth/biometric/")
             ):
                 return False
@@ -3163,102 +3163,121 @@ def make_handler(app_state: DoozAppState):
                 })
                 return
 
+            if path == "/api/auth/register/start":
+                if not app_state.auth.has_owner():
+                    self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
+                    return
+                if not _smtp_configured():
+                    self._send_json({"ok": False, "error": "تأكيد البريد غير متاح حالياً لأن SMTP مش مهيأ على السيرفر. الحساب مش هيتعمل قبل نجاح التأكيد."}, 503)
+                    return
+                try:
+                    _reg_email = app_state.auth.begin_self_registration(str(body.get("email") or ""))
+                    _reg_code = app_state.auth.issue_email_code(_reg_email, "register")
+                    _mail_sent = _zimil_send_smtp_email(
+                        _reg_email,
+                        "ZiMiL — كود تأكيد بريدك",
+                        f"كود تأكيد بريدك لإنشاء حساب ZiMiL هو: {_reg_code}\\n"
+                        "الكود صالح 10 دقائق ويُستخدم مرة واحدة. لو ما طلبتش التسجيل، تجاهل الرسالة.",
+                    )
+                    if not _mail_sent:
+                        self._send_json({"ok": False, "error": "تعذر إرسال كود التأكيد. الحساب لم يتم إنشاؤه؛ حاول بعد دقيقة أو تواصل مع الإدارة لضبط SMTP."}, 503)
+                        return
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({"ok": True, "needs_verification": True, "email": _reg_email, "message": "📧 بعتنا كود التأكيد. اكتب الكود قبل إنشاء الحساب."})
+                return
+
             if path == "/api/auth/register":
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
                     return
                 if body.get("accept_terms") is not True:
-                    self._send_json({"ok": False, "error": "لازم توافق على شروط الاستخدام علشان تكمل التسجيل."}, 400)
-                    return
-                _voice_consent = body.get("voice_training_consent")
-                if _voice_consent is not None and not isinstance(_voice_consent, bool):
-                    self._send_json({"ok": False, "error": "اختيار موافقة تدريب الصوت غير صالح."}, 400)
+                    self._send_json({"ok": False, "error": "لازم توافق على شروط الاستخدام كاملة علشان تكمل التسجيل."}, 400)
                     return
                 try:
-                    _reg_user = app_state.auth.create_self_user(
-                        str(body.get("email") or ""), str(body.get("password") or ""),
-                        voice_training_consent=_voice_consent,
+                    _reg_user = app_state.auth.complete_self_registration(
+                        str(body.get("email") or ""),
+                        str(body.get("password") or ""),
+                        str(body.get("registration_ticket") or ""),
                     )
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                     return
-                if _smtp_configured():
-                    _mail_sent = False
-                    try:
-                        _reg_code = app_state.auth.issue_email_code(_reg_user["email"], "register")
-                        _mail_sent = _zimil_send_smtp_email(
-                            _reg_user["email"],
-                            "ZiMiL — كود تأكيد حسابك",
-                            f"كود تأكيد حسابك في ZiMiL هو: {_reg_code}\n"
-                            "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
-                        )
-                    except ValueError:
-                        _mail_sent = False
-                    if not _mail_sent:
-                        self._send_json({"ok": False, "error": "الحساب اتعمل لكن تعذّر إرسال كود التأكيد إلى إيميلك — تأكد من ضبط SMTP على السيرفر بأمر (dooz key) في Termux ثم اطلب كوداً جديداً من زر «إعادة إرسال الكود». لن يتم أي تسجيل دخول قبل تأكيد الإيميل بالكود.", "mail_sent": False, "email": _reg_user["email"]}, 503)
-                        return
-                    self._send_json({"ok": True, "needs_verification": True, "email": _reg_user["email"], "mail_sent": _mail_sent, "message": "📧 الحساب اتعمل — اكتب كود التأكيد اللي وصلّك على إيميلك (صالح 10 دقائق)."})
-                    return
-                self._send_json({"ok": False, "error": "الحساب اتعمل لكن سيرفر الإيميل (SMTP) مش مضبوط على السيرفر بعد، فمفيش كود تأكيد هيوصلك دلوقتي. من فضلك كلّم الإدارة تضبط SMTP بأمر (dooz key) في Termux، وبعدين اطلب كود جديد من زر «ابعت تاني» — الحساب هيتفعّل فوراً أول ما تكتب الكود. لن يتم أي تسجيل دخول قبل تأكيد الإيميل.", "mail_sent": False, "email": _reg_user["email"]}, 503)
+                _reg_token = app_state.auth.create_session_for_user(_reg_user["id"])
+                self._send_json(
+                    {"ok": True, "user": _reg_user, "is_owner": False,
+                     "message": "✅ اتأكد بريدك واتعمل حسابك — أهلاً بيك في ZiMiL."},
+                    extra_cookies=[self._session_cookie_header(_reg_token)],
+                )
                 return
 
             if path == "/api/auth/verify-email":
                 _ver_email = str(body.get("email") or "")
-                if app_state.auth.verify_email_code(_ver_email, str(body.get("code") or ""), "register"):
-                    _ver_user = app_state.auth.confirm_user_email(_ver_email)
-                    if not _ver_user:
-                        self._send_json({"ok": False, "error": "الحساب مش موجود."}, 404)
+                _ver_user = app_state.auth.user_by_email(_ver_email)
+                # Backward compatibility for accounts created by older releases.
+                if _ver_user and not bool(_ver_user.get("email_verified")):
+                    if app_state.auth.verify_email_code(_ver_email, str(body.get("code") or ""), "register"):
+                        _ver_user = app_state.auth.confirm_user_email(_ver_email)
+                        if not _ver_user:
+                            self._send_json({"ok": False, "error": "الحساب مش موجود."}, 404)
+                            return
+                        _ver_token = app_state.auth.create_session_for_user(_ver_user["id"])
+                        self._send_json(
+                            {"ok": True, "legacy_account_verified": True,
+                             "user": {"id": _ver_user["id"], "username": _ver_user["username"],
+                                      "display_name": _ver_user["display_name"], "role": _ver_user["role"],
+                                      "email": _ver_user["email"], "email_verified": True},
+                             "message": "✅ إيميلك اتأكد — أهلاً بيك في ZiMiL."},
+                            extra_cookies=[self._session_cookie_header(_ver_token)],
+                        )
                         return
-                    _ver_token = app_state.auth.create_session_for_user(_ver_user["id"])
-                    self._send_json(
-                        {"ok": True, "user": {"id": _ver_user["id"], "username": _ver_user["username"], "display_name": _ver_user["display_name"], "role": _ver_user["role"], "email": _ver_user["email"], "email_verified": True}, "message": "✅ إيميلك اتأكد — أهلاً بيك في ZiMiL."},
-                        extra_cookies=[self._session_cookie_header(_ver_token)],
-                    )
-                    return
+                else:
+                    try:
+                        _reg_ticket = app_state.auth.verify_self_registration_email(
+                            _ver_email, str(body.get("code") or "")
+                        )
+                    except ValueError as exc:
+                        self._send_json({"ok": False, "error": str(exc)}, 400)
+                        return
+                    if _reg_ticket:
+                        self._send_json({"ok": True, "registration_ticket": _reg_ticket,
+                                         "email": _ver_email.strip().lower(),
+                                         "message": "✅ البريد اتأكد. كمّل بيانات حسابك."})
+                        return
                 self._send_json({"ok": False, "error": "الكود غلط أو انتهى (10 دقائق/3 محاولات) — اطلب كود جديد."}, 400)
                 return
 
             if path in ("/api/auth/resend-code", "/api/auth/password-reset"):
                 _rc_purpose = "reset" if path == "/api/auth/password-reset" else "register"
                 _rc_email = str(body.get("email") or "")
-                if _rc_purpose == "reset":
-                    _rc_user = app_state.auth.user_by_email(_rc_email)
-                    _rc_role = ""
-                    if _rc_user:
-                        try:
-                            _rc_role = str(_rc_user.get("role") or "")  # type: ignore[attr-defined]
-                        except Exception:
-                            try:
-                                _rc_role = str(_rc_user["role"] or "")  # type: ignore[index]
-                            except Exception:
-                                _rc_role = ""
-                    if _rc_role == "owner":
-                        self._send_json({"ok": False, "error": "استرداد كلمة مرور المالك يتم من Termux فقط: dooz owner password (أوقف السيرفر أولاً بـ dooz stop)."}, 403)
-                        return
                 if not _smtp_configured():
                     self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
                     return
-                if app_state.auth.user_by_email(_rc_email):
-                    try:
-                        _rc_code = app_state.auth.issue_email_code(_rc_email, _rc_purpose)
-                        if _rc_purpose == "reset":
-                            _zimil_send_smtp_email(
-                                _rc_email.strip().lower(),
-                                "ZiMiL — كود استرداد كلمة المرور",
-                                f"كود استرداد كلمة مرور حسابك في ZiMiL هو: {_rc_code}\n"
-                                "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش الاسترداد، تجاهل الرسالة وغيّر كلمة مرور بريدك لو حد غيرك طلبه.",
-                            )
-                        else:
-                            _zimil_send_smtp_email(
-                                _rc_email.strip().lower(),
-                                "ZiMiL — كود تأكيد حسابك",
-                                f"كود تأكيد حسابك في ZiMiL هو: {_rc_code}\n"
-                                "الكود صالح 10 دقائق واستخدام واحد فقط. لو ما طلبتش إنشاء الحساب، تجاهل الرسالة.",
-                            )
-                    except ValueError:
-                        pass
-                    except Exception:
-                        pass
+                _rc_user = app_state.auth.user_by_email(_rc_email)
+                if _rc_purpose == "reset" and _rc_user and str(_rc_user.get("role") or "") == "owner":
+                    self._send_json({"ok": False, "error": "استرداد كلمة مرور المالك يتم من Termux فقط."}, 403)
+                    return
+                if _rc_purpose == "register" and _rc_user and bool(_rc_user.get("email_verified")):
+                    self._send_json({"ok": True})
+                    return
+                if _rc_purpose == "reset" and (not _rc_user or str(_rc_user.get("role") or "") != "user"):
+                    self._send_json({"ok": True})
+                    return
+                try:
+                    if _rc_purpose == "register" and not _rc_user:
+                        _rc_email = app_state.auth.begin_self_registration(_rc_email)
+                    _rc_code = app_state.auth.issue_email_code(_rc_email, _rc_purpose)
+                    _rc_subject = "ZiMiL — كود استرداد كلمة المرور" if _rc_purpose == "reset" else "ZiMiL — كود تأكيد بريدك"
+                    _rc_body = (
+                        f"كود استرداد كلمة مرور حسابك في ZiMiL هو: {_rc_code}\\n"
+                        if _rc_purpose == "reset"
+                        else f"كود تأكيد بريدك لإنشاء حساب ZiMiL هو: {_rc_code}\\n"
+                    ) + "الكود صالح 10 دقائق ويُستخدم مرة واحدة. لو ما طلبتش العملية، تجاهل الرسالة."
+                    _zimil_send_smtp_email(_rc_email.strip().lower(), _rc_subject, _rc_body)
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
                 self._send_json({"ok": True})
                 return
 
