@@ -230,6 +230,11 @@ class RulesStore:
         aud = str(audience or "owner").strip()
         if aud not in ("owner", "all"):
             aud = "owner"
+        prior_rules = self.list_rules()
+        duplicate_titles = [
+            str(row.get("title") or "") for row in prior_rules
+            if str(row.get("title") or "").strip().casefold() == ttl.casefold()
+        ]
         now = time.time()
         with _LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
@@ -240,7 +245,26 @@ class RulesStore:
                 )
                 conn.commit()
                 rid = int(cur.lastrowid or 0)
-        return self._attach_size_alert(self.get(rid)) or {}
+        result = self._attach_size_alert(self.get(rid)) or {}
+        try:
+            from zimil.ops.change_log import record_change
+
+            record_change(
+                entity_type="rule", entity_id=rid, action="create",
+                requested_by=str(source or "owner"), reason=text, summary=ttl,
+                scope=aud, owner_approved=str(source or "").lower() == "owner",
+                interface="RulesStore.create", dependencies=["owner_rules SQLite store"],
+                preserve=["existing rules remain unchanged"],
+                tests=["rule length and category validation", "five-round audit available for review"],
+                rollback=["mark this rule deleted; do not erase its history"],
+                duplicate_check=["exact-title check: " + ("duplicate found" if duplicate_titles else "no exact duplicate")],
+                replaced_item="none — new rule",
+                tested=False, test_details="write-time validation only; project CI result is tracked separately",
+            )
+            result["change_log_status"] = "recorded"
+        except Exception:
+            result["change_log_status"] = "unavailable"
+        return result
 
     def get(self, rule_id: int) -> dict[str, Any] | None:
         with _LOCK:
@@ -269,6 +293,9 @@ class RulesStore:
         patch = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if not patch:
             return self.get(rule_id)
+        previous = self.get(rule_id)
+        if previous is None:
+            return None
         if "audience" in patch and str(patch["audience"]) not in ("owner", "all", "users"):
             patch["audience"] = "owner"
         if "category" in patch and patch["category"] not in RULE_CATEGORIES:
@@ -282,7 +309,31 @@ class RulesStore:
             with contextlib.closing(_connect(self.db_path)) as conn:
                 conn.execute(f"UPDATE owner_rules SET {sets} WHERE id = ?", (*patch.values(), rule_id))
                 conn.commit()
-        return self._attach_size_alert(self.get(rule_id))
+        result = self._attach_size_alert(self.get(rule_id))
+        try:
+            from zimil.ops.change_log import record_change
+
+            new_row = result or {}
+            record_change(
+                entity_type="rule", entity_id=rule_id, action="update",
+                requested_by="owner", reason="تعديل قاعدة محفوظة من لوحة المالك",
+                summary="تعديل: " + ", ".join(sorted(patch.keys())),
+                scope=str(new_row.get("audience") or previous.get("audience") or "owner"),
+                owner_approved=True, interface="RulesStore.update",
+                dependencies=["owner_rules SQLite store"],
+                preserve=["all fields not named in the patch remain unchanged"],
+                tests=["field allowlist", "attestation counter reset on content/scope changes"],
+                rollback=["restore the previous rule fields from the change record"],
+                duplicate_check=["existing rule ID and prior row inspected"],
+                replaced_item=json.dumps(previous, ensure_ascii=False),
+                tested=False, test_details="write-time validation only; project CI result is tracked separately",
+            )
+            if result is not None:
+                result["change_log_status"] = "recorded"
+        except Exception:
+            if result is not None:
+                result["change_log_status"] = "unavailable"
+        return result
 
     def delete(self, rule_id: int) -> dict[str, Any] | None:
         return self.update(rule_id, status="deleted")
