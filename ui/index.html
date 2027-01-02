@@ -613,6 +613,13 @@
           <strong>المالك:</strong> يتحكم بكل شيء (الذاكرة، التكلفة، الإعدادات، المفاتيح، GitHub، المستخدمين).<br>
           <strong>المستخدم العادي:</strong> يدردش في محادثاته المعزولة فقط، ولا يرى الذاكرة الخاصة أو التكلفة أو الإعدادات.
         </p>
+        <div id="voice-training-consent-box" style="margin:8px 0;padding:10px;border:1px solid rgba(124,196,255,.22);border-radius:10px;">
+          <strong style="font-size:0.86rem;">🎙️ خصوصية تدريب صوت زميل</strong>
+          <p class="small-muted" style="margin:5px 0;">الموافقة دي منفصلة عن شروط الاستخدام، واختيارية. المحادثة الصوتية تفضل شغالة حتى لو رفضت التدريب.</p>
+          <label style="display:block;font-size:0.85rem;"><input type="checkbox" id="voice-training-consent-toggle"> أسمح باستخدام مقاطع الكلام الواضح من محادثاتي الصوتية لتدريب صوت زميل المصري.</label>
+          <button class="btn-secondary" id="voice-training-consent-save" type="button" style="margin-top:7px;">حفظ اختياري / سحب الموافقة</button>
+          <div id="voice-training-consent-status" class="small-muted" style="margin-top:5px;" aria-live="polite"></div>
+        </div>
         <div id="auth-users-box" style="display:none;flex-direction:column;gap:6px;">
           <div id="auth-users-list" style="display:flex;flex-direction:column;gap:4px;"></div>
           <div style="display:flex;gap:6px;">
@@ -693,7 +700,11 @@
         <div id="register-step-1">
           <input class="field-input" id="reg-email-input" type="email" placeholder="بريدك الإلكتروني" dir="ltr" autocomplete="email" style="margin-top:6px;">
           <input class="field-input" id="reg-pass-input" type="password" placeholder="كلمة مرور جديدة (٦ حروف على الأقل)" dir="ltr" autocomplete="new-password" style="margin-top:6px;">
-          <label style="display:block;margin-top:6px;font-size:0.85rem;"><input type="checkbox" id="reg-accept-terms"> أوافق على <a href="/terms" target="_blank" rel="noopener">شروط الاستخدام</a></label>
+          <label style="display:block;margin-top:6px;font-size:0.85rem;"><input type="checkbox" id="reg-accept-terms"> أوافق على <a href="/terms" target="_blank" rel="noopener">شروط الاستخدام</a> (مطلوبة)</label>
+          <div style="margin-top:8px;padding:9px;border:1px solid rgba(124,196,255,.22);border-radius:10px;">
+            <label style="display:block;font-size:0.85rem;"><input type="checkbox" id="reg-voice-training-consent"> أوافق بشكل اختياري على استخدام مقاطع الكلام الواضح من محادثاتي الصوتية في تدريب وتحسين صوت زميل المصري الخاص.</label>
+            <p class="small-muted" style="margin:5px 0 0;">اختياري تمامًا؛ لو ما وافقتش هتقدر تستخدم المحادثة الصوتية عادي. مش بنسجل في الخلفية، ومش بنستخدم الصوت للتدريب من غير الاختيار ده. تقدر تسحب موافقتك من إعدادات الحساب.</p>
+          </div>
           <button class="btn-secondary" id="reg-submit-btn" type="button" style="width:100%;margin-top:6px;">📧 إنشاء الحساب وبعتلي كود التأكيد</button>
         </div>
         <div id="register-step-2" style="display:none;margin-top:6px;">
