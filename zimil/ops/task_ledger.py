@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from contextlib import contextmanager
 import time
 import uuid
@@ -14,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from zimil.core.config import DATA_DIR
+
+_JOURNAL_MODE_LOCK = threading.Lock()
 
 
 class TaskLedger:
@@ -32,7 +35,6 @@ class TaskLedger:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=15.0)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=10000")
         return conn
 
@@ -49,6 +51,11 @@ class TaskLedger:
             conn.close()
 
     def _init_db(self) -> None:
+        with _JOURNAL_MODE_LOCK:
+            with self._connection() as conn:
+                mode = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+                if mode != "wal":
+                    conn.execute("PRAGMA journal_mode=WAL")
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             conn.execute(
