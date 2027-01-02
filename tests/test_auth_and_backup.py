@@ -613,9 +613,10 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
             self.auth.complete_self_registration(email, "member-pass-9", "wrong-ticket")
 
-        created = self.auth.complete_self_registration(email, "member-pass-9", ticket or "")
+        created = self.auth.complete_self_registration(email, "member-pass-9", ticket or "", "Test Member")
         self.assertTrue(created["email_verified"])
         self.assertEqual(created["email"], email)
+        self.assertEqual(created["display_name"], "Test Member")
         self.assertIsNotNone(self.auth.authenticate(email, "member-pass-9"))
         consent = self.auth.voice_training_consent_status(created["id"])
         self.assertTrue(consent["recorded"])
