@@ -8,7 +8,7 @@ call needed):
   3) evidence & freshness     — sources present? stale?
   4) benefit & importance     — who gains what from it?
   5) safety & privacy         — secrets, personal data, dangerous content?
-The result carries per-round percentages, an overall accuracy/confidence,
+The result carries per-round review-completion scores and a separate evidence-backed reliability status,
 the problems found (in Arabic), their solutions, the owner's benefit, and a
 plain recommendation (approve / fix first / reject). It NEVER auto-acts:
 the owner reviews and decides. Even owner-approved items are re-audited on
@@ -98,6 +98,8 @@ def five_round_audit(
     sources: str = "",
     evidence: list[dict[str, Any]] | None = None,
     verification_status: str = "unverified",
+    reviewer: str = "",
+    freshness_max_age_days: int = 365,
 ) -> dict[str, Any]:
     """Run the five strict rounds over one item. `existing` (optional) is a
     list of sibling items ({title, body}) used for conflict/duplicate checks."""
@@ -183,40 +185,43 @@ def five_round_audit(
 
     r3 = 35
     evidence_rows = [e for e in (evidence or []) if isinstance(e, dict)]
+    from zimil.core.change_policy import freshness_check
+
+    freshness = freshness_check({"evidence": evidence_rows, "freshness_max_age_days": freshness_max_age_days})
     valid_evidence = [
         e for e in evidence_rows
         if str(e.get("source") or e.get("url") or "").strip()
-        and str(e.get("accessed_at") or "").strip()
-        and str(e.get("passage") or "").strip()
+        and str(e.get("passage") or e.get("snippet") or "").strip()
+        and freshness_check({"evidence": [e], "freshness_max_age_days": freshness_max_age_days})["freshness_status"] != "unknown"
     ]
-    # A URL or source label is provenance metadata, not proof of the claim.
     if valid_evidence:
         r3 += 25
     else:
-        problems.append("لا توجد أدلة داعمة قابلة للمراجعة (مصدر + تاريخ وصول + نص داعم) — صحة المعلومة غير محسومة.")
-        solutions.append("أرفق المقطع الداعم وتاريخ الوصول، ثم راجع هل يدعم المصدر الادعاء فعلًا.")
-    if str(verification_status or "").lower() == "verified" and valid_evidence:
+        problems.append("لا توجد أدلة قابلة للمراجعة بتاريخ وصول صالح ومقطع داعم — صحة المعلومة غير محسومة.")
+        solutions.append("أرفق المصدر وتاريخ الوصول الصحيح والمقطع الذي يدعم الادعاء.")
+    verified_review = str(verification_status or "").lower() == "verified" and bool(str(reviewer or "").strip())
+    if verified_review and valid_evidence:
         r3 += 20
     else:
-        problems.append("التحقق الموضوعي من الادعاء لم يُثبت — وجود رابط وحده لا يكفي.")
-        solutions.append("نفّذ مراجعة مصدرية فعلية وسجّل حالة التحقق بصورة منفصلة عن اكتمال التدقيق.")
+        problems.append("لا يوجد اعتماد تحقق مسجل باسم مراجع — وجود رابط وحده لا يكفي.")
+        solutions.append("سجّل المراجع الذي فحص الادعاء والمقاطع الداعمة بصورة مستقلة.")
+    if freshness["freshness_valid"] and valid_evidence:
+        r3 += 25
+    elif freshness["freshness_status"] == "stale":
+        problems.append("الأدلة المسجلة قديمة وفق سياسة حداثة المعرفة.")
+        solutions.append("أعد فحص المصدر وسجّل تاريخ وصول حديثًا قبل إعادة الاستخدام.")
+    else:
+        problems.append("حداثة الأدلة غير معروفة — لا يمكن اعتماد إعادة الاستخدام.")
+        solutions.append("سجّل تاريخ وصول صالحًا لكل مقطع داعم.")
     years = [int(y) for y in _YEAR_RE.findall(text)]
     now_year = time.localtime().tm_year
-    if years:
-        newest = max(years)
-        if newest >= now_year - 1:
-            r3 += 25
-        elif newest >= now_year - 3:
-            r3 += 10
-        else:
-            problems.append(f"أحدث بتاريخ مذكور {newest} — معلومة قديمة محتاجة تحديث.")
-            solutions.append("حدّث المعلومة من مصدر أحدث أو وضّح إنها تاريخية.")
+    if years and max(years) < now_year - 3:
+        problems.append(f"النص يتضمن تاريخًا قديمًا ({max(years)}) — راجع هل هو تاريخي أم يحتاج تحديثًا.")
     if created_at:
         age_days = (time.time() - float(created_at)) / 86400.0
         if age_days > _STALE_DAYS:
-            problems.append(f"الحفظ من {_pct(age_days)} يوم من غير مراجعة حديثة — احتمال القدم عالٍ.")
-            solutions.append("أعد فحصها من جديد: قارن بمصدر حديث وحدّث تاريخها.")
-            r3 -= 10
+            problems.append(f"مرّ {_pct(age_days)} يومًا على إنشاء السجل دون مراجعة حديثة.")
+            solutions.append("أعد فحصه وقارن الأدلة بمصدر حديث أو صنّفه كمعلومة تاريخية.")
 
     r4 = 40
     strict_hits = sum(text.count(w) for w in ("ممنوع", "صارمة", "أبداً", "لازم", "دايماً", "إلا"))
@@ -262,10 +267,7 @@ def five_round_audit(
     heuristic_quality = _pct(sum(scores) / len(scores) * 0.8 + min(scores) * 0.2)
     benefit = _pct(r4 * 0.7 + heuristic_quality * 0.3)
     risk = _pct(100 - (r5 * 0.6 + r2 * 0.4))
-    factual_status = (
-        "verified" if str(verification_status or "").lower() == "verified" and valid_evidence
-        else "unresolved"
-    )
+    factual_status = "verified" if verified_review and valid_evidence and freshness["freshness_valid"] else "unresolved"
     audit_completeness = _pct(sum(1 for r in rounds if r["completed"]) / 5 * 100)
 
     if secrets_found:
@@ -290,6 +292,9 @@ def five_round_audit(
         "audit_completeness_pct": audit_completeness,
         "heuristic_quality_pct": heuristic_quality,
         "factual_reliability_status": factual_status,
+        "evidence_freshness_status": freshness["freshness_status"],
+        "evidence_age_days": freshness["age_days"],
+        "reviewer": str(reviewer or "").strip(),
         "evidence_records_count": len(valid_evidence),
         # Deprecated compatibility aliases: these are heuristic quality only,
         # never factual accuracy or calibrated confidence.
