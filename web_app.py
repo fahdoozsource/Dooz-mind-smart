@@ -3200,6 +3200,7 @@ def make_handler(app_state: DoozAppState):
                         str(body.get("email") or ""),
                         str(body.get("password") or ""),
                         str(body.get("registration_ticket") or ""),
+                        str(body.get("display_name") or ""),
                     )
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
