@@ -22,8 +22,9 @@ class TestHygiene55(unittest.TestCase):
             (root / "main.py").write_text("print(1)", encoding="utf-8")
             (root / "README.md").write_text("desc", encoding="utf-8")
             r = clean_project(root)
-            self.assertTrue(r["deleted"])
-            self.assertFalse((root / "تقرير-النهارده.md").exists())
+            self.assertEqual(r["deleted"], [])
+            self.assertEqual(r["proposed"], ["تقرير-النهارده.md"])
+            self.assertTrue((root / "تقرير-النهارده.md").exists())
             self.assertTrue((root / "main.py").exists())
             self.assertTrue((root / "README.md").exists())
 
