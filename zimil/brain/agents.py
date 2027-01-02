@@ -368,7 +368,7 @@ _ARCHIVIST_WORDS = (
     "لغات قديمة", "اللغات القديمة", "لغات حديثة", "اللغات الحديثة", "نقوش", "كتابات مسمارية",
     "هيروغليفية", "هيراطيقية", "ديموطيقية", "قبطية", "سريانية", "لاتينية", "يونانية قديمة",
     "مصرية قديمة", "آرامية", "فينيقية", "مخطوطات رقمية", "علم المخطوطات", "علم الخرائط",
-    "book", "books", "document", "documents", "manuscript", "manuscripts", "archive", "archives",
+    "books", "document", "documents", "manuscript", "manuscripts", "archive", "archives",
     "papyrus", "papyri", "ancient map", "historical map", "old maps", "cartography",
     "ancient language", "ancient languages", "classical language", "epigraphy", "cuneiform",
     "hieroglyph", "hieroglyphics", "paleography", "inscription", "inscriptions",
