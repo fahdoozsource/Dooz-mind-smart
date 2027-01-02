@@ -5,6 +5,7 @@ privileged actions or claim that a source is true merely because it is cited.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 _REQUIRED = ("owner", "interface", "dependencies", "preserve", "tests", "rollback")
@@ -41,37 +42,91 @@ def _has_value(value: Any) -> bool:
     return True
 
 
+def _parse_timestamp(value: Any) -> float | None:
+    """Parse numeric or ISO-8601 evidence timestamps without guessing."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        stamp = float(value)
+        return stamp if stamp > 0 else None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def freshness_check(item: dict[str, Any], *, now: float | None = None) -> dict[str, Any]:
+    """Check evidence recency from recorded access timestamps, never a caller flag."""
+    import time
+    current = float(now if now is not None else time.time())
+    try:
+        max_age_days = max(1, min(3650, int(item.get("freshness_max_age_days") or 365)))
+    except (TypeError, ValueError):
+        max_age_days = 365
+    stamps = []
+    rows = item.get("evidence") if isinstance(item.get("evidence"), list) else []
+    for row in rows:
+        if isinstance(row, dict):
+            stamp = _parse_timestamp(row.get("accessed_at") or row.get("captured_at"))
+            if stamp is not None and stamp <= current + 86400:
+                stamps.append(stamp)
+    if not stamps:
+        return {"freshness_valid": False, "freshness_status": "unknown", "age_days": None, "max_age_days": max_age_days}
+    age_days = max(0.0, (current - max(stamps)) / 86400.0)
+    valid = age_days <= max_age_days
+    return {"freshness_valid": valid, "freshness_status": "fresh" if valid else "stale", "age_days": round(age_days, 2), "max_age_days": max_age_days}
+
+
 def memory_admission(item: dict[str, Any]) -> dict[str, Any]:
-    """Classify knowledge for reuse; a source label alone is never evidence."""
+    """Classify knowledge for reuse; evidence, freshness, access and owner review are separate gates."""
     required = ("source", "captured_at", "category", "access", "review_status")
     missing = [key for key in required if not _has_value(item.get(key))]
+    access = str(item.get("access") or "").strip().lower()
+    if access not in ("owner", "all"):
+        missing.append("valid_access_scope")
     evidence_rows = [
         row for row in (item.get("evidence") or [])
         if isinstance(row, dict)
         and _has_value(row.get("source") or row.get("url"))
-        and _has_value(row.get("accessed_at") or row.get("captured_at"))
+        and _parse_timestamp(row.get("accessed_at") or row.get("captured_at")) is not None
         and _has_value(row.get("passage") or row.get("snippet"))
     ] if isinstance(item.get("evidence"), list) else []
     if not evidence_rows:
         missing.append("evidence")
     status = str(item.get("review_status") or "candidate").lower()
-    verified = status == "verified" and not missing and bool(evidence_rows)
+    reviewer = str(item.get("reviewer") or "").strip()
+    if status == "verified" and not reviewer:
+        missing.append("reviewer")
+    owner_approved = bool(item.get("owner_approved", False))
+    if access == "all" and not owner_approved:
+        missing.append("owner_approval")
+    freshness = freshness_check({**item, "evidence": evidence_rows})
+    verified = status == "verified" and not missing and bool(evidence_rows) and freshness["freshness_valid"]
     if missing:
         tier = "candidate_incomplete"
+    elif not freshness["freshness_valid"]:
+        tier = "candidate_stale" if freshness["freshness_status"] == "stale" else "candidate_freshness_unknown"
     elif verified:
         tier = "verified_reusable"
     else:
         tier = "candidate_review_required"
     return {
         "tier": tier,
-        "reusable_without_fresh_search": verified and bool(item.get("freshness_valid", False)),
+        "reusable_without_fresh_search": verified,
         "missing_metadata": missing,
         "evidence_records_count": len(evidence_rows),
-        "requires_freshness_check": not bool(item.get("freshness_valid", False)),
+        **freshness,
+        "requires_freshness_check": not freshness["freshness_valid"],
         "requires_conflict_check": True,
         "requires_access_check": True,
+        "requires_owner_approval": access == "all" and not owner_approved,
     }
-
 
 def owner_approval_gate(action: str, *, owner_approved: bool,
                         legally_permitted: bool, platform_permitted: bool,
