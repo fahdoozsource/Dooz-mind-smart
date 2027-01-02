@@ -610,7 +610,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertTrue(ticket)
         self.assertIsNone(self.auth.user_by_email(email))
 
-        with self.assertRaisesRegex(ValueError, "أكد بريدك"):
+        with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
             self.auth.complete_self_registration(email, "member-pass-9", "wrong-ticket")
 
         created = self.auth.complete_self_registration(email, "member-pass-9", ticket or "")
