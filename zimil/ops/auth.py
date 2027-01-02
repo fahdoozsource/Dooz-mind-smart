@@ -350,6 +350,21 @@ class AuthStore:
                 conn.commit()
         return {"id": uid, "username": uname, "display_name": disp, "role": "user", "email": addr, "email_verified": True, "created_at": now}
 
+    def get_user_by_id(self, user_id: str) -> dict[str, Any] | None:
+        """Return safe account metadata only; never expose password hashes."""
+        uid = str(user_id or "").strip()
+        if not uid:
+            return None
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT id, username, display_name, role, email, email_verified, "
+                    "last_seen_at, created_at, assistant_name "
+                    "FROM auth_users WHERE id = ?",
+                    (uid,),
+                ).fetchone()
+        return dict(row) if row else None
+
     def list_users(self) -> list[dict[str, Any]]:
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
