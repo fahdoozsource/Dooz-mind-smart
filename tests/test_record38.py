@@ -261,6 +261,35 @@ class TestRecord38VoiceLab(unittest.TestCase):
             self.assertTrue(manifest["training_eligible"])
             self.assertTrue(manifest["quality_approved"])
 
+    def test_silence_is_not_training_eligible_even_with_rights_and_consent(self):
+        import wave
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            lab = voice_lab_dir(base)
+            lab.mkdir(parents=True, exist_ok=True)
+            wav_path = lab / "silent.wav"
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(8000)
+                wf.writeframes(bytes(2) * 8000)
+            result = prepare_manifest([{
+                "audio": "silent.wav", "text": "صباح الخير",
+                "source": "owner-recorded", "license": "owner consent",
+                "consent": True, "rights_verified": True,
+                "quality_approved": True, "transcript_verified": True,
+                "reviewer": "owner",
+            }], base_dir=base)
+            self.assertEqual(result["added"], 1)
+            import json
+            manifest = json.loads((lab / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
+            self.assertFalse(manifest["quality_screen"]["passed"])
+            self.assertFalse(manifest["training_eligible"])
+            status = voice_lab_status(base_dir=base)
+            self.assertEqual(status["licensed_consent_audio_seconds"], 0.0)
+            self.assertEqual(status["quality_rejected_audio_files"], 1)
+
     def test_status_and_manifest_guard(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
