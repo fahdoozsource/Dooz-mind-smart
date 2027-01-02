@@ -49,7 +49,7 @@ class TestChangePolicy(unittest.TestCase):
     def test_verified_memory_requires_freshness(self):
         item = {
             "source": "https://example.org", "captured_at": "2027-01-01",
-            "category": "science", "access": "public",
+            "category": "science", "access": "all",
             "review_status": "verified",
             "reviewer": "owner",
             "owner_approved": True,
