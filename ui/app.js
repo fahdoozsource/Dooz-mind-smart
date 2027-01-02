@@ -1296,7 +1296,9 @@
             const profile = await profileResponse.json().catch(() => ({}));
             bioState.voiceConsentApproved = Boolean(profileResponse.ok && profile.ok && profile.settings && profile.settings.approved);
             const consentWrap = el('owner-voiceprint-consent-wrap');
+            const revokeButton = el('owner-voiceprint-revoke-btn');
             if (consentWrap) consentWrap.style.display = bioState.voiceConsentApproved ? 'none' : '';
+            if (revokeButton) revokeButton.style.display = bioState.voiceConsentApproved ? '' : 'none';
           } catch (e) {
             bioState.voiceConsentApproved = false;
           }
@@ -1637,7 +1639,9 @@
             if (!approval.ok || !approvalData.ok) throw new Error(approvalData.error || 'تعذر حفظ موافقة بصمة الصوت');
             bioState.voiceConsentApproved = true;
             const consentWrap = el('owner-voiceprint-consent-wrap');
+            const revokeButton = el('owner-voiceprint-revoke-btn');
             if (consentWrap) consentWrap.style.display = 'none';
+            if (revokeButton) revokeButton.style.display = '';
           } catch (error) {
             bioStatus(error.message || 'تعذر حفظ موافقة بصمة الصوت');
             bioState.busy = false;
@@ -3725,6 +3729,24 @@
       };
       if (el('owner-cam-stop-btn')) el('owner-cam-stop-btn').onclick = () => { bioStopCamera(); };
       if (el('owner-voice-btn')) el('owner-voice-btn').onclick = () => { bioRecordVoice(); };
+      if (el('owner-voiceprint-revoke-btn')) el('owner-voiceprint-revoke-btn').onclick = async () => {
+        if (!confirm('سحب الموافقة هيحذف عينات بصمة الهوية المحفوظة ويوقف استخدامها. متأكد؟')) return;
+        try {
+          const r = await fetch('/api/voice/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !d.ok) throw new Error(d.error || 'تعذر سحب موافقة بصمة الصوت');
+          bioState.voiceConsentApproved = false;
+          bioState.voiceReady = false;
+          const consentWrap = el('owner-voiceprint-consent-wrap');
+          const revokeButton = el('owner-voiceprint-revoke-btn');
+          if (consentWrap) consentWrap.style.display = '';
+          if (revokeButton) revokeButton.style.display = 'none';
+          const consent = el('owner-voiceprint-consent');
+          if (consent) consent.checked = false;
+          bioVoiceStatus({ ready: false, message: 'تم حذف عينات بصمة الهوية وسحب الموافقة.' });
+          toast(d.message || 'تم سحب موافقة بصمة الصوت');
+        } catch (error) { toast(error.message || 'تعذر سحب موافقة بصمة الصوت'); }
+      };
       if (el('owner-face-btn')) el('owner-face-btn').onclick = async () => {
         openModal('modal-auth');
         const pc = el('owner-phrase-card'); if (pc && !state.faceEnrolled) pc.style.display = 'none';
