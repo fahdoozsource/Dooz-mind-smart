@@ -123,21 +123,27 @@ def handle_telegram_webhook(handler: Any, app_state: Any, path: str, body: dict)
     tg_is_owner = is_owner_telegram(chat_id_tg)
     if tg_is_owner and parsed_tg.get("input_type") == "voice" and parsed_tg.get("audio_b64"):
         try:
-            from zimil.web.telegram_bot import convert_audio_to_wav16
-            from zimil.voice.voice_guard import classify_voice_state
+            # A normal voice message is not consent to create/update an identity
+            # voiceprint. Only the separately approved voiceprint setting opens
+            # this optional owner learning path.
+            _voice_uid = handler._canonical_owner_id()
+            _voice_settings = app_state.voice.get_settings(_voice_uid)
+            if _voice_settings.get("approved"):
+                from zimil.web.telegram_bot import convert_audio_to_wav16
+                from zimil.voice.voice_guard import classify_voice_state
 
-            _raw = base64.b64decode(str(parsed_tg["audio_b64"]))
-            _wav = convert_audio_to_wav16(_raw, ".ogg")
-            if _wav:
-                _feats = extract_wav_features(_wav)
-                if float(_feats.get("duration_s") or 0.0) >= 1.2:
-                    _mood = str((classify_voice_state(_feats) or {}).get("state") or "normal")
-                    if _mood not in ("normal", "tired", "happy", "calm", "loud"):
-                        _mood = "normal"
-                    app_state.voice.enroll(
-                        _feats, mood=_mood, label="محادثة صوتية",
-                        owner_id=handler._canonical_owner_id(),
-                    )
+                _raw = base64.b64decode(str(parsed_tg["audio_b64"]))
+                _wav = convert_audio_to_wav16(_raw, ".ogg")
+                if _wav:
+                    _feats = extract_wav_features(_wav)
+                    if float(_feats.get("duration_s") or 0.0) >= 1.2:
+                        _mood = str((classify_voice_state(_feats) or {}).get("state") or "normal")
+                        if _mood not in ("normal", "tired", "happy", "calm", "loud"):
+                            _mood = "normal"
+                        app_state.voice.enroll(
+                            _feats, mood=_mood, label="محادثة صوتية",
+                            owner_id=_voice_uid,
+                        )
         except Exception:
             pass
     conf_tg = consume_pending_confirmation(app_state.memory.db_path, chat_id_tg, txt_tg)
