@@ -3521,6 +3521,15 @@
             el('auth-role-badge').textContent = state.isOwner ? (d.has_owner ? 'مالك' : 'مالك (محلي)') : (state.role === 'user' ? 'مستخدم' : 'زائر');
             el('auth-role-badge').classList.toggle('ok', state.isOwner);
           }
+          if (el('voice-training-consent-toggle') && d.voice_training_consent) {
+            el('voice-training-consent-toggle').checked = Boolean(d.voice_training_consent.granted);
+          }
+          if (el('voice-training-consent-status')) {
+            const _vc = d.voice_training_consent;
+            el('voice-training-consent-status').textContent = !_vc || !_vc.recorded
+              ? 'لم تمنح موافقة تدريب الصوت. المحادثة الصوتية العادية متاحة.'
+              : (_vc.granted ? 'الموافقة الاختيارية مفعّلة.' : 'الموافقة غير مفعّلة — لا يوجد إذن باستخدام صوتك للتدريب.');
+          }
           if (el('auth-setup-box')) el('auth-setup-box').style.display = (!d.has_owner && state.isOwner) ? 'flex' : 'none';
           if (el('auth-users-box')) el('auth-users-box').style.display = (d.has_owner && state.isOwner) ? 'flex' : 'none';
           if (el('logout-btn')) el('logout-btn').style.display = (d.auth_mode === 'session' || d.auth_mode === 'token') ? '' : 'none';
@@ -3663,6 +3672,26 @@
         loadAuthStatus();
       };
       if (el('owner-cam-btn')) el('owner-cam-btn').onclick = () => { bioConfirmCamera(); };
+      if (el('voice-training-consent-save')) el('voice-training-consent-save').onclick = async () => {
+        const granted = Boolean(el('voice-training-consent-toggle') && el('voice-training-consent-toggle').checked);
+        try {
+          const response = await apiFetch('/api/privacy/voice-training-consent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ granted })
+          });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.error || 'تعذر حفظ الاختيار');
+          if (el('voice-training-consent-status')) {
+            el('voice-training-consent-status').textContent = granted
+              ? 'الموافقة الاختيارية محفوظة. لا تُستخدم التسجيلات قبل وجود موافقتك المسجلة.'
+              : 'تم سحب الموافقة. لن تُستخدم تسجيلات جديدة منك للتدريب.';
+          }
+          toast(data.message || 'تم حفظ اختيار الخصوصية');
+        } catch (error) {
+          toast(error.message || 'تعذر حفظ اختيار الخصوصية');
+        }
+      };
       if (el('owner-cam-stop-btn')) el('owner-cam-stop-btn').onclick = () => { bioStopCamera(); };
       if (el('owner-voice-btn')) el('owner-voice-btn').onclick = () => { bioRecordVoice(); };
       if (el('owner-face-btn')) el('owner-face-btn').onclick = async () => {
@@ -4172,7 +4201,11 @@ ${url}`;
         const password = el('reg-pass-input').value;
         const _termsOk = el('reg-accept-terms') && el('reg-accept-terms').checked;
         if (!_termsOk) { el('auth-err').textContent = 'لازم توافق على شروط الاستخدام الأول علشان تكمل التسجيل.'; return; }
-        const { data } = await regPost('/api/auth/register', { email, password, accept_terms: true });
+        const voiceTrainingConsent = Boolean(el('reg-voice-training-consent') && el('reg-voice-training-consent').checked);
+        const { data } = await regPost('/api/auth/register', {
+          email, password, accept_terms: true,
+          voice_training_consent: voiceTrainingConsent
+        });
         if (data.ok && data.needs_verification) {
           el('auth-err').textContent = '';
           state.regEmail = data.email || email;
