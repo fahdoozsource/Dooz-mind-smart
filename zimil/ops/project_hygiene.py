@@ -1,4 +1,4 @@
-"""Record 55 (owner strict rule): DAILY PROJECT HYGIENE.
+"""Record 55 (owner strict rule): READ-ONLY DAILY PROJECT HYGIENE.
 
 Every day ZiMiL reviews its own files code-by-code, file-by-file,
 line-by-line. The project holds RUNNING CODE + its operating config
@@ -107,24 +107,31 @@ def scan_project(root: Path | None = None) -> dict[str, Any]:
             "decision_files": decision_files}
 
 
-def clean_project(root: Path | None = None, *, apply: bool = True) -> dict[str, Any]:
-    """Delete flagged note files (never code, never exempt) + report."""
+def clean_project(
+    root: Path | None = None, *, apply: bool = False,
+    owner_approved: bool = False,
+) -> dict[str, Any]:
+    """Scan by default; deletion requires explicit owner approval per call."""
     base = Path(root or _REPO_ROOT)
     scan = scan_project(base)
     deleted: list[str] = []
+    approval_blocked = bool(apply and not owner_approved)
     for item in scan["note_files"]:
         target = base / item["path"]
-        if apply:
-            try:
-                target.unlink()
-                deleted.append(item["path"])
-            except Exception:
-                pass
+        if apply and owner_approved:
+            # Re-check the candidate immediately before unlinking so a changed
+            # file is not deleted under a stale scan result.
+            if not target.is_file() or _sha(target) != item["sha256"]:
+                continue
+            target.unlink()
+            deleted.append(item["path"])
         else:
-            deleted.append(item["path"] + " (تجريبي — لم يُمسح)")
-    lines = [f"🧹 نظافة المشروع اليومية: فُحص {scan['scanned_files']} ملف.",
-             f"• ملفات كتابة زائدة اتمسحت ({len(deleted)}): "
-             + ("، ".join(deleted) if deleted else "مفيش — المشروع نضيف ✅")]
+            deleted.append(item["path"] + " (مقترح — لم يُمسح)")
+    lines = [f"🧹 نظافة المشروع: فُحص {scan['scanned_files']} ملف.",
+             ("• الحذف محظور: لا توجد موافقة صريحة من المالك." if approval_blocked
+              else "• وضع الفحص فقط — لم يتم حذف أي ملف." if not apply
+              else f"• ملفات حُذفت بعد موافقة المالك ({len([x for x in deleted if 'مقترح' not in x])}): "
+              + ("، ".join(x for x in deleted if "مقترح" not in x) or "لا يوجد"))]
     if scan.get("decision_files"):
         lines.append("• ملفات وصف قديمة بانتظار كلمة المالك (مش هتتمسح تلقائيًا): "
                      + "، ".join(scan["decision_files"]))
@@ -152,7 +159,9 @@ def daily_hygiene(*, root: Path | None = None, day: _dt.date | None = None) -> d
     if state.get("date") == d and state.get("report_ar"):
         return {"ok": True, "cached": True, "report_ar": state["report_ar"],
                 "deleted": state.get("deleted") or []}
-    result = clean_project(root, apply=True)
+    # Scheduled hygiene is strictly read-only. Deletion is a separate,
+    # explicit owner-approved action and is never part of the daily sweep.
+    result = clean_project(root, apply=False)
     scan = result["scan"]
     try:
         from zimil.ops.five_rounds import attach as _attach55
