@@ -1214,7 +1214,7 @@
       }
 
       // ---- Owner biometrics: camera first, then voice degrees (all data server-side only) ----
-      const bioState = { token: '', action: 'owner_on', faceEnrolled: false, faceOk: false, voiceOk: false, emailOk: false, voiceNeeded: false, voiceReady: false, stream: null, busy: false };
+      const bioState = { token: '', action: 'owner_on', faceEnrolled: false, faceOk: false, voiceOk: false, emailOk: false, voiceNeeded: false, voiceReady: false, voiceConsentApproved: false, stream: null, busy: false };
       function bioStatus(msg) { const s = el('owner-bio-status'); if (s) s.textContent = msg; }
       function bioVoiceStatus(vt) {
         const s = el('owner-voice-status');
@@ -1291,6 +1291,15 @@
           bioState.faceEnrolled = !!d.face_enrolled;
           bioState.voiceNeeded = !!d.voice_needed;
           bioVoiceStatus(d.voice_training);
+          try {
+            const profileResponse = await fetch('/api/voice/profile', { headers: { 'Accept': 'application/json' } });
+            const profile = await profileResponse.json().catch(() => ({}));
+            bioState.voiceConsentApproved = Boolean(profileResponse.ok && profile.ok && profile.settings && profile.settings.approved);
+            const consentWrap = el('owner-voiceprint-consent-wrap');
+            if (consentWrap) consentWrap.style.display = bioState.voiceConsentApproved ? 'none' : '';
+          } catch (e) {
+            bioState.voiceConsentApproved = false;
+          }
           bioStatus(bioState.faceEnrolled
             ? '📷 الكاميرا بتفتح لوحدها دلوقتي… خليك قدامها ثانيتين.'
             : 'لسه مفيش بصمة وش — اكتب كلمة التعرف وادخل، وبعدين نسجلها.');
@@ -1613,6 +1622,28 @@
         bioState.busy = true;
         const moodEl = el('owner-voice-mood');
         const mood = auto ? '' : (moodEl ? moodEl.value : 'normal');
+        if (!bioState.voiceConsentApproved) {
+          const consent = el('owner-voiceprint-consent');
+          if (!consent || !consent.checked) {
+            bioStatus('قبل تسجيل بصمة الهوية، لازم توافق على استخدامها بشكل مستقل. موافقة تدريب الصوت العام مش بديل عنها.');
+            bioState.busy = false;
+            return;
+          }
+          try {
+            const approval = await fetch('/api/voice/approve', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+            });
+            const approvalData = await approval.json().catch(() => ({}));
+            if (!approval.ok || !approvalData.ok) throw new Error(approvalData.error || 'تعذر حفظ موافقة بصمة الصوت');
+            bioState.voiceConsentApproved = true;
+            const consentWrap = el('owner-voiceprint-consent-wrap');
+            if (consentWrap) consentWrap.style.display = 'none';
+          } catch (error) {
+            bioStatus(error.message || 'تعذر حفظ موافقة بصمة الصوت');
+            bioState.busy = false;
+            return;
+          }
+        }
         if (typeof MediaRecorder === 'undefined') { bioStatus('متصفحك ما يدعمش التسجيل الصوتي (MediaRecorder) — جرّب Chrome أو Edge الحديث.'); bioState.busy = false; return; }
         try {
           if (!bioState.token) await bioStart(bioState.action);
