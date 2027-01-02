@@ -711,7 +711,7 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertEqual(st_revoke, 200, revoke)
         self.assertFalse(revoke["settings"]["approved"])
         self.assertFalse(revoke["settings"]["lock_enabled"])
-        self.assertEqual(self.state.voice.list_samples(self.state.auth.get_owner()["id"]), [])
+        self.assertEqual(self.state.voice.list_samples("owner"), [])
         st_after_revoke, denied_after_revoke = self._req(
             "POST", "/api/voice/enroll", {"features": feat_owner}
         )
