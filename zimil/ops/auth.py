@@ -574,9 +574,23 @@ class AuthStore:
         ticket = str(registration_ticket or "").strip()
         if not addr or not ticket:
             raise ValueError("أكد بريدك الإلكتروني الأول قبل إنشاء الحساب.")
+        now = time.time()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                pending = conn.execute(
+                    "SELECT ticket_hash, expires_at FROM auth_registration_tickets WHERE email = ?",
+                    (addr,),
+                ).fetchone()
+        if (
+            not pending
+            or float(pending["expires_at"] or 0) <= now
+            or not _hash_matches(str(pending["ticket_hash"] or ""), _hash_token(ticket))
+        ):
+            raise ValueError("انتهت صلاحية تأكيد البريد — اطلب كود تأكيد جديد.")
+        # Only a valid, short-lived email-verification ticket may trigger
+        # the expensive password hash operation.
         pw_hash = hash_password(password)
         disp = addr.split("@", 1)[0][:60] or addr[:60]
-        now = time.time()
         uid = f"u_{secrets.token_hex(8)}"
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
