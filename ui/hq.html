@@ -65,7 +65,10 @@
   <section id="userDetailPanel" hidden>
     <div class="user-detail-toolbar">
       <div><h2 id="userDetailTitle">ملف المستخدم</h2><p class="mut">بيانات الحساب ومحتواه المحفوظ — عرض للمالك فقط، دون إظهار كلمات المرور أو مفاتيح الدخول.</p></div>
-      <button type="button" id="userDetailClose">إغلاق التفاصيل</button>
+      <div class="row">
+        <button type="button" id="userRevokeSessionsBtn">إلغاء جلسات المستخدم</button>
+        <button type="button" id="userDetailClose">إغلاق التفاصيل</button>
+      </div>
     </div>
     <div id="userDetailContent" class="user-detail-grid"><div class="mut">اختار مستخدم من الجدول لعرض بياناته.</div></div>
   </section>
@@ -249,6 +252,7 @@
     var u = d.user || {};
     document.getElementById("userDetailTitle").textContent =
       "ملف المستخدم: " + (u.display_name || u.email || u.id || "");
+    document.getElementById("userDetailPanel").dataset.userId = String(u.id || "");
     addCard("بيانات الحساب", {
       id:u.id, username:u.username, display_name:u.display_name, email:u.email,
       email_verified:u.email_verified, role:u.role, created_at:u.created_at,
@@ -292,6 +296,23 @@
   });
   document.getElementById("userDetailClose").addEventListener("click", function(){
     document.getElementById("userDetailPanel").hidden = true;
+  });
+  document.getElementById("userRevokeSessionsBtn").addEventListener("click", function(){
+    var panel = document.getElementById("userDetailPanel");
+    var userId = panel.dataset.userId || "";
+    if(!userId || !window.confirm("إلغاء كل جلسات هذا المستخدم؟ هيتطلب منه تسجيل الدخول من جديد على أجهزته.")) return;
+    var button = document.getElementById("userRevokeSessionsBtn");
+    button.disabled = true;
+    fetch("/api/hq/user/action", {
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify({user_id:userId,action:"revoke_sessions",confirm:true})
+    }).then(function(r){return r.json();}).then(function(d){
+      if(!d || !d.ok){alert((d && d.error) || "تعذر تنفيذ الإجراء.");return;}
+      alert(d.message || "تم إلغاء الجلسات.");
+      loadUserDetail(userId);
+    }).catch(function(){alert("تعذر الاتصال بالخادم.");})
+      .finally(function(){button.disabled = false;});
   });
   function load(){
     fetch("/api/hq/state", {headers:{"Accept":"application/json"}})
