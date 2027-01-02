@@ -28,6 +28,7 @@ EMAIL_CODE_MAX_ATTEMPTS = 3
 EMAIL_CODE_COOLDOWN_SECONDS = 60
 ASSISTANT_NAMES = ("ZiMiL", "ZiMiLK DoOoZ")
 VOICE_TRAINING_CONSENT_VERSION = "terms-2027-01-02"
+TERMS_VERSION = "terms-2027-01-02"
 GUEST_SCOPES = ("chat", "voice", "memory", "tools", "pages")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SESSION_COOKIE_NAME = "dooz_session"
@@ -221,6 +222,22 @@ class AuthStore:
                         FOREIGN KEY(user_id) REFERENCES auth_users(id) ON DELETE CASCADE
                     )
                     """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS auth_terms_acceptances (
+                        id TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        terms_version TEXT NOT NULL,
+                        accepted_at REAL NOT NULL,
+                        source TEXT NOT NULL DEFAULT 'registration',
+                        FOREIGN KEY(user_id) REFERENCES auth_users(id) ON DELETE CASCADE
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_terms_acceptance_user "
+                    "ON auth_terms_acceptances(user_id, accepted_at DESC)"
                 )
                 conn.execute(
                     """
@@ -623,6 +640,12 @@ class AuthStore:
                     "(id, user_id, granted, policy_version, source, created_at) "
                     "VALUES (?, ?, 1, ?, 'registration-terms', ?)",
                     (secrets.token_hex(16), uid, VOICE_TRAINING_CONSENT_VERSION, now),
+                )
+                conn.execute(
+                    "INSERT INTO auth_terms_acceptances"
+                    "(id, user_id, terms_version, accepted_at, source) "
+                    "VALUES (?, ?, ?, ?, 'registration')",
+                    (secrets.token_hex(16), uid, TERMS_VERSION, now),
                 )
                 conn.execute("DELETE FROM auth_registration_tickets WHERE email = ?", (addr,))
                 conn.execute(
