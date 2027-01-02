@@ -17,7 +17,9 @@ Nothing here downloads media or voices from the internet on its own.
 from __future__ import annotations
 
 import json
+import math
 import shutil
+import struct
 import time
 import wave
 from pathlib import Path
@@ -62,6 +64,64 @@ def _wav_seconds(path: Path) -> float:
         return 0.0
 
 
+def _wav_quality(path: Path) -> dict[str, Any]:
+    """Conservative PCM screen; it cannot identify speakers or prove transcript accuracy."""
+    try:
+        with wave.open(str(path), "rb") as wf:
+            channels = wf.getnchannels()
+            width = wf.getsampwidth()
+            rate = wf.getframerate()
+            frames = wf.getnframes()
+            duration = frames / float(rate or 1)
+            if wf.getcomptype() != "NONE" or width != 2 or channels not in (1, 2):
+                return {"passed": False, "reasons": ["unsupported_pcm_format"], "duration_s": round(duration, 2)}
+            if rate < 8000 or rate > 48000:
+                return {"passed": False, "reasons": ["sample_rate_out_of_range"], "duration_s": round(duration, 2)}
+            if duration < 0.5 or duration > 15.0:
+                return {"passed": False, "reasons": ["segment_duration_out_of_range"], "duration_s": round(duration, 2)}
+            raw = wf.readframes(frames)
+        count = len(raw) // 2
+        if count <= 0:
+            return {"passed": False, "reasons": ["empty_audio"], "duration_s": round(duration, 2)}
+        samples = struct.unpack("<" + ("h" * count), raw[: count * 2])
+        normalized = [value / 32768.0 for value in samples]
+        rms = math.sqrt(sum(value * value for value in normalized) / count)
+        peak = max(abs(value) for value in normalized)
+        clipped = sum(1 for value in samples if abs(value) >= 32700) / count
+        window = max(1, int(rate * channels * 0.02))
+        active = 0
+        windows = 0
+        for start in range(0, count, window):
+            segment = normalized[start : start + window]
+            if not segment:
+                continue
+            windows += 1
+            segment_rms = math.sqrt(sum(value * value for value in segment) / len(segment))
+            if segment_rms >= 0.012:
+                active += 1
+        active_ratio = active / max(1, windows)
+        reasons = []
+        if rms < 0.006 or peak < 0.025:
+            reasons.append("too_quiet_or_silent")
+        if active_ratio < 0.12:
+            reasons.append("insufficient_active_audio")
+        if clipped > 0.01:
+            reasons.append("clipping_detected")
+        return {
+            "passed": not reasons,
+            "reasons": reasons,
+            "duration_s": round(duration, 2),
+            "rms": round(rms, 5),
+            "peak": round(peak, 5),
+            "active_ratio": round(active_ratio, 3),
+            "clipped_ratio": round(clipped, 4),
+            "manual_review_required": True,
+            "limitations": ["screening does not prove clear speech, single speaker, or transcript accuracy"],
+        }
+    except (OSError, ValueError, EOFError, struct.error, wave.Error):
+        return {"passed": False, "reasons": ["unreadable_wav"]}
+
+
 def _read_manifest(base: Path) -> list[dict[str, Any]]:
     p = _manifest_path(base)
     if not p.exists():
@@ -101,20 +161,31 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
     missing_audio = 0
     licensed_seconds = 0.0
     transcript_chars = 0
+    quality_rejected = 0
+    awaiting_manual_review = 0
     for item in manifest:
         rel = str(item.get("audio") or "")
         target = (voice_lab_dir(base) / rel).resolve()
         if voice_lab_dir(base).resolve() not in target.parents or not target.is_file():
             missing_audio += 1
             continue
-        seconds = _wav_seconds(target)
+        quality = _wav_quality(target)
+        seconds = float(quality.get("duration_s") or _wav_seconds(target))
         if seconds <= 0:
             missing_audio += 1
             continue
         valid_audio += 1
         measured_seconds += seconds
         transcript_chars += len(str(item.get("text") or "").strip())
-        if item.get("license") and item.get("consent") is True:
+        if not quality.get("passed"):
+            quality_rejected += 1
+        elif not (item.get("quality_approved") is True and str(item.get("reviewer") or "").strip()):
+            awaiting_manual_review += 1
+        if (
+            item.get("license") and item.get("consent") is True
+            and quality.get("passed") and item.get("quality_approved") is True
+            and str(item.get("reviewer") or "").strip()
+        ):
             licensed_seconds += seconds
     total_seconds = round(measured_seconds, 1)
     licensed_seconds = round(licensed_seconds, 1)
@@ -143,6 +214,8 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
         "manifest_audio_seconds": total_seconds,
         "manifest_valid_audio_files": valid_audio,
         "manifest_missing_or_invalid_audio": missing_audio,
+        "quality_rejected_audio_files": quality_rejected,
+        "awaiting_manual_quality_review": awaiting_manual_review,
         "licensed_consent_audio_seconds": licensed_seconds,
         "transcript_characters": transcript_chars,
         "lexicon_words": len(lexicon),
@@ -195,11 +268,17 @@ def prepare_manifest(pairs: list[dict[str, Any]], base_dir: Path | None = None) 
         license_name = str(pair.get("license") or "").strip()[:160]
         source = str(pair.get("source") or "").strip()[:300]
         consent = pair.get("consent") is True
+        quality = _wav_quality(target)
+        reviewer = str(pair.get("reviewer") or "").strip()[:100]
+        quality_approved = pair.get("quality_approved") is True and bool(reviewer)
         new_lines.append(json.dumps({
             "audio": audio_rel, "text": text[:500],
             "seconds": _wav_seconds(target), "source": source,
             "license": license_name, "consent": consent,
-            "training_eligible": bool(license_name and consent),
+            "quality_screen": quality,
+            "quality_approved": quality_approved,
+            "reviewer": reviewer,
+            "training_eligible": bool(license_name and consent and quality.get("passed") and quality_approved),
             "added_at": time.strftime("%Y-%m-%d %H:%M:%S")
         }, ensure_ascii=False))
         added += 1
