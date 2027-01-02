@@ -248,7 +248,8 @@ class TestRecord38VoiceLab(unittest.TestCase):
                 "audio": "owner.wav", "text": "صباح الخير",
                 "source": "owner-recorded", "license": "owner consent",
                 "consent": True, "rights_verified": True,
-                "quality_approved": True, "reviewer": "owner"
+                "quality_approved": True, "transcript_verified": True,
+                "reviewer": "owner"
             }], base_dir=base)
             self.assertEqual(result["added"], 1)
             status = voice_lab_status(base_dir=base)
