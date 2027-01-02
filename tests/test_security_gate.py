@@ -129,12 +129,44 @@ class TestSecurityGate(_SecurityGateServerCase):
         status, text, _ = self._req(
             "/api/auth/register",
             method="POST",
-            body={"email": "newuser@example.com", "password": "user-pass-123", "accept_terms": True},
+            body={"email": "newuser@example.com", "password": "user-pass-123", "accept_terms": True, "voice_training_consent": True},
         )
         self.assertEqual(status, 503, text)
         _payload = json.loads(text)
         self.assertFalse(_payload.get("ok"))
         self.assertFalse(_payload.get("mail_sent"))
+        _registered = self.state.auth.user_by_email("newuser@example.com")
+        self.assertIsNotNone(_registered)
+        _consent = self.state.auth.voice_training_consent_status(_registered["id"])
+        self.assertTrue(_consent["recorded"])
+        self.assertTrue(_consent["granted"])
+
+    def test_voice_training_consent_can_be_withdrawn_via_account_api(self) -> None:
+        from zimil.ops.auth import SESSION_COOKIE_NAME
+
+        status, text, _ = self._setup_owner()
+        self.assertEqual(status, 200, text)
+        user = self.state.auth.create_self_user("consent@example.com", "user-pass-123")
+        token = self.state.auth.create_session_for_user(user["id"])
+        cookie = f"{SESSION_COOKIE_NAME}={token}"
+
+        status, text, _ = self._req(
+            "/api/privacy/voice-training-consent", method="POST",
+            body={"granted": True}, headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 200, text)
+        self.assertTrue(json.loads(text)["voice_training_consent"]["granted"])
+
+        status, text, _ = self._req(
+            "/api/privacy/voice-training-consent", method="POST",
+            body={"granted": False}, headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 200, text)
+        self.assertFalse(json.loads(text)["voice_training_consent"]["granted"])
+
+        status, text, _ = self._req("/api/auth/status", headers={"Cookie": cookie})
+        self.assertEqual(status, 200, text)
+        self.assertFalse(json.loads(text)["voice_training_consent"]["granted"])
 
     def test_assistant_name_chosen_once_per_account(self) -> None:
         from zimil.ops.auth import ASSISTANT_NAMES, SESSION_COOKIE_NAME
