@@ -4193,42 +4193,97 @@ ${url}`;
       function showRegisterStep2(email) {
         if (el('register-step-1')) el('register-step-1').style.display = 'none';
         if (el('register-step-2')) el('register-step-2').style.display = '';
+        if (el('register-step-3')) el('register-step-3').style.display = 'none';
         if (email && el('reg-email-input')) el('reg-email-input').value = email;
         const c = el('reg-code-input'); if (c) c.focus();
       }
-      if (el('reg-submit-btn')) el('reg-submit-btn').onclick = async () => {
+      function showRegisterStep3(email, ticket) {
+        state.regEmail = String(email || state.regEmail || '').trim().toLowerCase();
+        state.regTicket = String(ticket || '');
+        if (el('register-step-1')) el('register-step-1').style.display = 'none';
+        if (el('register-step-2')) el('register-step-2').style.display = 'none';
+        if (el('register-step-3')) el('register-step-3').style.display = '';
+        if (el('reg-pass-input')) el('reg-pass-input').focus();
+      }
+      if (el('reg-send-code-btn')) el('reg-send-code-btn').onclick = async () => {
         const email = el('reg-email-input').value.trim();
-        const password = el('reg-pass-input').value;
-        const _termsOk = el('reg-accept-terms') && el('reg-accept-terms').checked;
-        if (!_termsOk) { el('auth-err').textContent = 'لازم توافق على شروط الاستخدام الأول علشان تكمل التسجيل.'; return; }
-        const voiceTrainingConsent = Boolean(el('reg-voice-training-consent') && el('reg-voice-training-consent').checked);
-        const { data } = await regPost('/api/auth/register', {
-          email, password, accept_terms: true,
-          voice_training_consent: voiceTrainingConsent
-        });
-        if (data.ok && data.needs_verification) {
-          el('auth-err').textContent = '';
-          state.regEmail = data.email || email;
-          showRegisterStep2(state.regEmail);
-          toast(data.mail_sent === false ? 'الحساب اتعمل — تعذّر إرسال الكود دلوقتي (راجع ضبط SMTP على السيرفر)، جرّب «ابعت تاني»' : '📧 الكود وصلّك على بريدك — اكتبه هنا (صالح ١٠ دقائق)');
-        } else if (data.ok) {
-          el('auth-err').textContent = '';
-          el('reg-pass-input').value = '';
-          toast(data.message || '✅ أهلاً بيك في ZiMiL');
-          closeAll();
-          await boot();
-        } else {
-          el('auth-err').textContent = data.error || 'تعذر إنشاء الحساب';
+        if (!email) { el('auth-err').textContent = 'اكتب بريدك الإلكتروني الأول.'; return; }
+        const btn = el('reg-send-code-btn');
+        btn.disabled = true;
+        try {
+          const { data } = await regPost('/api/auth/register/start', { email });
+          if (data.ok && data.needs_verification) {
+            el('auth-err').textContent = '';
+            state.regEmail = data.email || email;
+            showRegisterStep2(state.regEmail);
+            toast(data.message || '📧 بعتنا كود التأكيد لبريدك.');
+          } else {
+            el('auth-err').textContent = data.error || 'تعذر إرسال كود التأكيد.';
+          }
+        } catch (_) {
+          el('auth-err').textContent = 'تعذر الاتصال بالسيرفر — حاول مرة تانية.';
+        } finally {
+          btn.disabled = false;
         }
       };
       if (el('reg-verify-btn')) el('reg-verify-btn').onclick = async () => {
-        const { data } = await regPost('/api/auth/verify-email', { email: state.regEmail || el('reg-email-input').value.trim(), code: el('reg-code-input').value.trim() });
-        if (data.ok) { el('auth-err').textContent = ''; el('reg-code-input').value = ''; closeAll(); toast(data.message || '✅ أهلاً بيك'); await boot(); }
-        else el('auth-err').textContent = data.error || 'الكود غير صحيح';
+        const email = state.regEmail || el('reg-email-input').value.trim();
+        const code = el('reg-code-input').value.trim();
+        const btn = el('reg-verify-btn');
+        btn.disabled = true;
+        try {
+          const { data } = await regPost('/api/auth/verify-email', { email, code });
+          if (data.ok && data.legacy_account_verified) {
+            el('auth-err').textContent = '';
+            el('reg-code-input').value = '';
+            closeAll();
+            toast(data.message || '✅ أهلاً بيك');
+            await boot();
+          } else if (data.ok && data.registration_ticket) {
+            el('auth-err').textContent = '';
+            el('reg-code-input').value = '';
+            showRegisterStep3(data.email || email, data.registration_ticket);
+            toast(data.message || '✅ البريد اتأكد. كمّل بيانات حسابك.');
+          } else {
+            el('auth-err').textContent = data.error || 'الكود غير صحيح';
+          }
+        } catch (_) {
+          el('auth-err').textContent = 'تعذر الاتصال بالسيرفر — حاول مرة تانية.';
+        } finally {
+          btn.disabled = false;
+        }
+      };
+      if (el('reg-complete-btn')) el('reg-complete-btn').onclick = async () => {
+        const password = el('reg-pass-input').value;
+        const termsOk = el('reg-accept-terms') && el('reg-accept-terms').checked;
+        if (!termsOk) { el('auth-err').textContent = 'لازم توافق على شروط الاستخدام كاملة علشان تكمل التسجيل.'; return; }
+        if (!state.regTicket) { el('auth-err').textContent = 'أكد بريدك الإلكتروني الأول.'; showRegisterStep2(state.regEmail); return; }
+        const btn = el('reg-complete-btn');
+        btn.disabled = true;
+        try {
+          const { data } = await regPost('/api/auth/register', {
+            email: state.regEmail, password, accept_terms: true,
+            registration_ticket: state.regTicket
+          });
+          if (data.ok) {
+            state.regTicket = '';
+            el('reg-pass-input').value = '';
+            el('auth-err').textContent = '';
+            closeAll();
+            toast(data.message || '✅ أهلاً بيك في ZiMiL');
+            await boot();
+          } else {
+            el('auth-err').textContent = data.error || 'تعذر إنشاء الحساب';
+          }
+        } catch (_) {
+          el('auth-err').textContent = 'تعذر الاتصال بالسيرفر — حاول مرة تانية.';
+        } finally {
+          btn.disabled = false;
+        }
       };
       if (el('reg-resend-btn')) el('reg-resend-btn').onclick = async () => {
         const { data } = await regPost('/api/auth/resend-code', { email: state.regEmail || el('reg-email-input').value.trim(), purpose: 'register' });
-        if (data.ok) toast('📧 بعتنا كود جديد (لو طلبته من أقل من دقيقة استنى شوية)');
+        if (data.ok) toast('📧 لو البريد متاح، بعتنا كود جديد (قد تحتاج تنتظر دقيقة قبل إعادة الإرسال).');
         else { el('auth-err').textContent = data.error || ''; toast(data.error || 'تعذر الإرسال'); }
       };
       if (el('reset-send-btn')) el('reset-send-btn').onclick = async () => {
