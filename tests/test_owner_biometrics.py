@@ -382,6 +382,16 @@ class TestBiometricGateOverHttp(unittest.TestCase):
                 self.assertEqual(st, 403, body)
                 st, body, _ = req("/api/auth/biometric/face/verify", {"token": vtok, "frames": frames_good}, ua="PcUA-B")
                 self.assertTrue(body.get("face_ok"), body)
+                st, body, _ = req("/api/auth/biometric/voice/verify", {"token": vtok, "wav_b64": wav_b64, "mood": "normal"}, ua="PcUA-B")
+                self.assertEqual(st, 403, body)
+                self.assertTrue(body.get("voiceprint_consent_required"), body)
+                self.assertEqual(state.voice.list_samples(state.auth.get_owner()["id"]), [])
+                st, body, _ = req("/api/voice/approve", {}, cookie=cookie_b, ua="PcUA-B")
+                self.assertEqual(st, 200, body)
+                st, body, _ = req("/api/auth/biometric/challenge", {"action": "voice_train"}, ua="PcUA-B")
+                vtok = body["token"]
+                st, body, _ = req("/api/auth/biometric/face/verify", {"token": vtok, "frames": frames_good}, ua="PcUA-B")
+                self.assertTrue(body.get("face_ok"), body)
                 for mood, freq in zip(VALID_MOODS, (130.0, 124.0, 142.0, 118.0, 152.0)):
                     st, body, _ = req(
                         "/api/auth/biometric/voice/verify",
