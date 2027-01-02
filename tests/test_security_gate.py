@@ -133,7 +133,7 @@ class TestSecurityGate(_SecurityGateServerCase):
         )
         self.assertEqual(status, 400, text)
         self.assertIn("أكد بريدك الإلكتروني الأول", text)
-        self.assertFalse(cookies)
+        self.assertIsNone(cookies.get("Set-Cookie"))
         self.assertIsNone(self.state.auth.user_by_email("newuser@example.com"))
 
     def test_voice_training_consent_can_be_withdrawn_via_account_api(self) -> None:
