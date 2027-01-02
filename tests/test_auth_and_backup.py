@@ -611,9 +611,9 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertIsNone(self.auth.user_by_email(email))
 
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
-            self.auth.complete_self_registration(email, "member-pass-9", "wrong-ticket")
+            self.auth.complete_self_registration(email, "member-pass-9", "wrong-ticket", accept_terms=True)
 
-        created = self.auth.complete_self_registration(email, "member-pass-9", ticket or "", "Test Member")
+        created = self.auth.complete_self_registration(email, "member-pass-9", ticket or "", "Test Member", accept_terms=True)
         self.assertTrue(created["email_verified"])
         self.assertEqual(created["email"], email)
         self.assertEqual(created["display_name"], "Test Member")
@@ -631,7 +631,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertEqual(accepted[0], "terms-2027-01-02")
 
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
-            self.auth.complete_self_registration(email, "member-pass-10", ticket or "")
+            self.auth.complete_self_registration(email, "member-pass-10", ticket or "", accept_terms=True)
 
     def test_owner_can_revoke_regular_user_sessions_without_touching_owner(self) -> None:
         user = self.auth.create_user("revoke-me", "member-pass-9", "Member", email="revoke@example.com")
