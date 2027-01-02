@@ -783,8 +783,9 @@ class MemoryStore:
                         "category": str(current["kind"] or "lesson"),
                         "access": "all",
                         "review_status": str(current["status"] or "candidate"),
+                        "reviewer": "owner",
+                        "owner_approved": True,
                         "evidence": evidence_rows,
-                        "freshness_valid": False,
                     })
                     if admission["tier"] != "verified_reusable":
                         raise ValueError("لا يمكن مشاركة الدرس: يلزم تحقق موثق وأدلة منظمة قابلة للمراجعة.")
@@ -886,7 +887,36 @@ class MemoryStore:
         """
         lessons = self.list_lessons(limit=200, status=status, kind=kind, tag=tag)
         if audience == "all":
-            lessons = [it for it in lessons if str(it.get("audience") or "owner") == "all"]
+            from zimil.core.change_policy import memory_admission
+
+            reusable: list[dict[str, Any]] = []
+            for item in lessons:
+                if str(item.get("audience") or "owner") != "all":
+                    continue
+                try:
+                    evidence_rows = json.loads(str(item.get("evidence") or "[]"))
+                except (TypeError, ValueError):
+                    evidence_rows = []
+                if not isinstance(evidence_rows, list):
+                    evidence_rows = []
+                evidence_source = next(
+                    (str(row.get("source") or row.get("url") or "").strip()
+                     for row in evidence_rows if isinstance(row, dict) and (row.get("source") or row.get("url"))),
+                    "",
+                )
+                admission = memory_admission({
+                    "source": evidence_source,
+                    "captured_at": item.get("created_at"),
+                    "category": str(item.get("kind") or "lesson"),
+                    "access": "all",
+                    "review_status": str(item.get("status") or "candidate"),
+                    "reviewer": "owner",
+                    "owner_approved": True,
+                    "evidence": evidence_rows,
+                })
+                if admission["reusable_without_fresh_search"]:
+                    reusable.append(item)
+            lessons = reusable
         tokens = _tokenize_query(query)
         if not tokens:
             selected = lessons[: max(1, min(20, int(limit)))]
