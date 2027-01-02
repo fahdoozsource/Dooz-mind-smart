@@ -88,6 +88,7 @@ class TestRecord38FiveRounds(unittest.TestCase):
                 "passage": "النص الذي يدعم الادعاء بصورة مباشرة.",
             }],
             verification_status="verified",
+            reviewer="owner-test",
         )
         self.assertEqual(res["factual_reliability_status"], "verified")
         self.assertEqual(res["evidence_records_count"], 1)
