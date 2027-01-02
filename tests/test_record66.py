@@ -63,9 +63,6 @@ class TestRecord66Version(unittest.TestCase):
         self.assertEqual(config.APP_VERSION, "2.9.4")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TestOwnerChangeLog66(unittest.TestCase):
     def setUp(self):
@@ -123,3 +120,19 @@ class TestOwnerChangeLog66(unittest.TestCase):
         self.assertEqual(changed.get("change_log_status"), "recorded")
         rows = self._log.list_changes(entity_type="rule")
         self.assertEqual([r["action"] for r in rows], ["update", "create"])
+
+class TestChangeLogWiring66(unittest.TestCase):
+    def test_owner_endpoint_and_hq_panel_exist(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        routes = (root / "zimil/web/v260_routes.py").read_text(encoding="utf-8")
+        hq = (root / "ui/hq.html").read_text(encoding="utf-8")
+        self.assertIn('path == "/api/hq/change-log"', routes)
+        route = routes[routes.index('path == "/api/hq/change-log"'):][:500]
+        self.assertIn("if not is_owner", route)
+        self.assertIn('id="hq-change-log"', hq)
+        self.assertIn('id="changeLogOut"', hq)
+        self.assertIn('fetch("/api/hq/change-log"', hq)
+
+
+if __name__ == "__main__":
+    unittest.main()
