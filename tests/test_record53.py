@@ -276,6 +276,7 @@ class TestHqState53(unittest.TestCase):
             self.assertEqual(detail["notes"][0]["content"], "target note")
             self.assertEqual(detail["tasks"][0]["title"], "target task")
             self.assertEqual(detail["access_audit"][0]["actor_user_id"], "owner-id")
+            self.assertEqual(detail["data_errors"], [])
 
     def test_hq_user_session_action_requires_explicit_confirmation(self):
         from types import SimpleNamespace
