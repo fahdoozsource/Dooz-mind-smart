@@ -258,6 +258,21 @@ class TestSecurityGate(_SecurityGateServerCase):
             "/api/voice/enroll", method="POST",
             body={"features": mine, "mood": "normal"}, headers={"Cookie": cookie},
         )
+        self.assertEqual(status, 403, text)
+        self.assertTrue(json.loads(text).get("voiceprint_consent_required"))
+        status, text, _ = self._req(
+            "/api/voice/lock", method="POST",
+            body={"enabled": True, "threshold": 0.85}, headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 403, text)
+        status, text, _ = self._req(
+            "/api/voice/approve", method="POST", body={}, headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 200, text)
+        status, text, _ = self._req(
+            "/api/voice/enroll", method="POST",
+            body={"features": mine, "mood": "normal"}, headers={"Cookie": cookie},
+        )
         self.assertEqual(status, 200, text)
         self.assertTrue(json.loads(text).get("ok"))
         status, text, _ = self._req(
