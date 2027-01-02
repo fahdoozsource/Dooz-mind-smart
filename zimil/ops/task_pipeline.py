@@ -23,52 +23,20 @@ happens by the agents/tools — it never pretends a check it didn't run.
 
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 from typing import Any, Callable
 
 from zimil.brain.task_intake import intake_card
 from zimil.core.config import DATA_DIR
+from zimil.ops.task_ledger import TaskLedger
 
 _STATE_FILE = DATA_DIR / "task_pipeline.json"
 
 
-def _read_state() -> dict[str, Any]:
-    try:
-        return json.loads(_STATE_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        return {"runs": []}
+def _ledger() -> TaskLedger:
+    return TaskLedger(legacy_json_path=_STATE_FILE)
 
-
-def _write_state(state: dict[str, Any]) -> None:
-    """Persist task state atomically; persistence failure must fail closed."""
-    _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = _STATE_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(_STATE_FILE)
-
-
-def _pick_agent(task_ar: str) -> tuple[str, str]:
-    """(agent_id, name_ar): the named colleague if the task names one."""
-    try:
-        from zimil.ops import company as _company
-
-        snap = _company.snapshot()
-        for emp in snap.get("employees") or []:
-            name = str(emp.get("name_ar") or "")
-            first = name.split()[0] if name.split() else ""
-            if first and first in str(task_ar or ""):
-                return str(emp.get("id") or ""), name
-        prim = next((e for e in snap.get("employees") or [] if e.get("id") == "seeker"), None)
-        if prim:
-            return str(prim.get("id")), str(prim.get("name_ar") or "")
-        emps = snap.get("employees") or []
-        if emps:
-            return str(emps[0].get("id") or ""), str(emps[0].get("name_ar") or "")
-    except Exception:
-        pass
-    return "", ""
 
 
 def _default_runner(cmd: Any) -> dict[str, Any]:
@@ -220,19 +188,18 @@ def run_pipeline(
 
 
 def _append(record: dict[str, Any]) -> None:
-    state = _read_state()
-    runs = state.setdefault("runs", [])
-    runs.append(record)
-    state["runs"] = runs[-60:]
-    _write_state(state)
+    task_id = _ledger().append(record)
+    record["task_id"] = task_id
 
 
 def status() -> dict[str, Any]:
-    runs = _read_state().get("runs", [])
-    return {
-        "ok": True,
-        "runs_total": len(runs),
-        "last_runs": runs[-5:],
-        "report_ar": (f"خط الساند بوكس الأول: {len(runs)} مهمة متسجلة (أسئلة أولًا ← ساند بوكس ← مراجعة بشرية ← تسليم)."
-                      if runs else "لسه مفيش مهام معدية على خط الساند بوكس الأول."),
-    }
+    result = _ledger().status(limit=5)
+    counts = result.get("status_counts") or {}
+    result["report_ar"] = (
+        f"سجل المهام الدائم: {result['runs_total']} مهمة؛ "
+        f"حالات التنفيذ: {counts or 'لا توجد مهام مسجلة'}. "
+        "وجود سجل دائم لا يعني أن مشغّل التنفيذ الخلفي أصبح موصولًا."
+    )
+    result["worker_connected"] = False
+    result["recovery_available"] = True
+    return result
