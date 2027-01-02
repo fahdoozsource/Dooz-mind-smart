@@ -51,6 +51,9 @@ class TestZimilDooZV2Core(unittest.TestCase):
         self.assertEqual(agents.assign_agents("تقييم الوكلاء وتأهيل وكيل جديد HR")["specialist"]["id"], "trainer")
         self.assertEqual(agents.assign_agents("شغل مراجعة دورية على نموذج ميت")["specialist"]["id"], "maintainer")
         self.assertEqual(agents.assign_agents("اعمل اختبار سرعة وجودة للنموذج مختبرجي")["specialist"]["id"], "tester")
+        self.assertEqual(agents.assign_agents("ابحث في البرديات والخرائط التاريخية واللغات المصرية القديمة")["specialist"]["id"], "archivist")
+        self.assertEqual(agents.assign_agents("compare ancient manuscripts and cuneiform inscriptions")["specialist"]["id"], "archivist")
+        self.assertEqual(agents.assign_agents("ابحث عن آخر أخبار التقنية على الويب")["specialist"]["id"], "seeker")
         names_by_id = {a["id"]: a["name"] for a in agents.AGENT_ROSTER}
         self.assertEqual(names_by_id["captain"], "القبطان")
         self.assertEqual(names_by_id["watcher"], "مرصاد")
