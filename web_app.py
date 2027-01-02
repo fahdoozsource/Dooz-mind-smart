@@ -3557,6 +3557,13 @@ def make_handler(app_state: DoozAppState):
                         return
                     _vset = app_state.voice.get_settings(_oid)
                     _vbefore = app_state.voice.training_status(_oid)
+                    if not _vset.get("approved"):
+                        self._send_json({
+                            "ok": False,
+                            "error": "موافقة بصمة الهوية المستقلة مطلوبة قبل تسجيل عينات الصوت.",
+                            "voiceprint_consent_required": True,
+                        }, 403)
+                        return
                     if _vbefore.get("ready") and _vset.get("lock_enabled"):
                         _vr = app_state.voice.verify(_feats, owner_id=_oid)
                         _voice_cap = 6 if _chal.get("face_ok") else _BIO_MAX_FAILURES
@@ -5087,6 +5094,14 @@ def make_handler(app_state: DoozAppState):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تسجّل بصمة صوتك على حسابك."}, 403)
                     return
                 try:
+                    voice_settings = app_state.voice.get_settings(uid)
+                    if not voice_settings.get("approved"):
+                        self._send_json({
+                            "ok": False,
+                            "error": "تسجيل بصمة الهوية يحتاج موافقة مستقلة وصريحة أولاً من إعدادات بصمة الصوت.",
+                            "voiceprint_consent_required": True,
+                        }, 403)
+                        return
                     feats = body.get("features")
                     if not feats and body.get("wav_b64"):
                         feats = extract_wav_features(base64.b64decode(str(body["wav_b64"]), validate=True))
@@ -5122,9 +5137,18 @@ def make_handler(app_state: DoozAppState):
                 if not uid or uid in ("guest", "guest-widget"):
                     self._send_json({"ok": False, "error": "سجّل دخولك الأول عشان تفعّل قفل بصمة صوتك على حسابك."}, 403)
                     return
+                enable_lock = bool(body.get("enabled", False))
+                voice_settings = app_state.voice.get_settings(uid)
+                if enable_lock and not voice_settings.get("approved"):
+                    self._send_json({
+                        "ok": False,
+                        "error": "تفعيل قفل بصمة الصوت يحتاج موافقة مستقلة وصريحة أولاً.",
+                        "voiceprint_consent_required": True,
+                    }, 403)
+                    return
                 thr = body.get("threshold")
                 st_v = app_state.voice.set_lock(
-                    enabled=bool(body.get("enabled", False)),
+                    enabled=enable_lock,
                     threshold=float(thr) if thr is not None else None,
                     owner_id=uid,
                 )
