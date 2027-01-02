@@ -269,7 +269,32 @@
     addCard("موافقة معالجة الصوت", d.voice_training_consent || {});
     addCard("الأجهزة المرتبطة", d.devices || []);
     addCard("أوامر الأجهزة", d.device_commands || []);
-    addCard("أذونات الحساب والهاتف", d.permissions || []);
+    var permCard = document.createElement("section");
+    permCard.className = "user-detail-card";
+    var permTitle = document.createElement("h3");
+    permTitle.textContent = "أذونات الحساب والهاتف";
+    permCard.appendChild(permTitle);
+    (d.permissions || []).forEach(function(permission){
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)";
+      var label = document.createElement("span");
+      label.textContent = (permission.label || permission.scope) + " — الحالة: " + (permission.status || "ask");
+      row.appendChild(label);
+      var actions = document.createElement("div");
+      actions.className = "row";
+      [["السماح","granted"],["الرفض","denied"],["اسأل كل مرة","ask"]].forEach(function(option){
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "user-detail-open";
+        btn.textContent = option[0];
+        btn.setAttribute("data-permission-scope", permission.scope || "");
+        btn.setAttribute("data-permission-status", option[1]);
+        actions.appendChild(btn);
+      });
+      row.appendChild(actions);
+      permCard.appendChild(row);
+    });
+    target.appendChild(permCard);
     addCard("سجل وصول المالك إلى الملف", d.access_audit || []);
     document.getElementById("userDetailPanel").hidden = false;
     document.getElementById("userDetailPanel").scrollIntoView({behavior:"smooth",block:"start"});
@@ -310,6 +335,26 @@
     }).then(function(r){return r.json();}).then(function(d){
       if(!d || !d.ok){alert((d && d.error) || "تعذر تنفيذ الإجراء.");return;}
       alert(d.message || "تم إلغاء الجلسات.");
+      loadUserDetail(userId);
+    }).catch(function(){alert("تعذر الاتصال بالخادم.");})
+      .finally(function(){button.disabled = false;});
+  });
+  document.getElementById("userDetailContent").addEventListener("click", function(ev){
+    var button = ev.target && ev.target.closest ? ev.target.closest("[data-permission-scope]") : null;
+    if(!button) return;
+    var panel = document.getElementById("userDetailPanel");
+    var userId = panel.dataset.userId || "";
+    var scope = button.getAttribute("data-permission-scope") || "";
+    var status = button.getAttribute("data-permission-status") || "";
+    if(!userId || !scope || !["granted","denied","ask"].includes(status)) return;
+    if(!window.confirm("تأكيد تغيير إذن "+scope+" لهذا المستخدم إلى "+status+"؟")) return;
+    button.disabled = true;
+    fetch("/api/hq/user/action", {
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify({user_id:userId,action:"set_permission",scope:scope,status:status,confirm:true})
+    }).then(function(r){return r.json();}).then(function(d){
+      if(!d || !d.ok){alert((d && d.error) || "تعذر تحديث الإذن.");return;}
       loadUserDetail(userId);
     }).catch(function(){alert("تعذر الاتصال بالخادم.");})
       .finally(function(){button.disabled = false;});
