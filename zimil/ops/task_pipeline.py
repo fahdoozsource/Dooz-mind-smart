@@ -24,9 +24,6 @@ happens by the agents/tools — it never pretends a check it didn't run.
 from __future__ import annotations
 
 import json
-import os
-import shlex
-import subprocess
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -76,21 +73,22 @@ def _pick_agent(task_ar: str) -> tuple[str, str]:
 
 
 def _default_runner(cmd: Any) -> dict[str, Any]:
-    argv = cmd if isinstance(cmd, list) else shlex.split(str(cmd or ""))
-    if not argv:
-        return {"ok": False, "output_ar": "مفيش أمر تجربة — التحقق الحقيقي بيتم بأداة الساند بوكس (sandbox_verify) للكود.", "ran": False}
-    env = {k: v for k, v in os.environ.items()
-           if not any(s in k.upper() for s in ("API_KEY", "TOKEN", "SECRET", "PASSWORD", "_KEY"))}
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
-    try:
-        proc = subprocess.run([str(a) for a in argv], cwd=str(_ROOT),
-                              capture_output=True, text=True, timeout=60, env=env)
-        out = ((proc.stdout or "") + (proc.stderr or "")).strip()[-2000:]
-        return {"ok": proc.returncode == 0, "output_ar": out or "(من غير مخرجات)", "ran": True,
-                "returncode": proc.returncode}
-    except Exception as exc:
-        return {"ok": False, "output_ar": f"التجربة وقفت: {type(exc).__name__}", "ran": True}
+    """Fail closed: never execute a supplied command in the live project tree.
 
+    Production callers must inject a runner backed by the isolated sandbox
+    service and return a sandboxed result with a verification identifier.
+    """
+    if cmd:
+        reason = "تم رفض تشغيل أمر مباشرة داخل مجلد المشروع؛ يلزم مشغّل الساند بوكس المعزول."
+    else:
+        reason = "لا يوجد أمر تحقق أو مشغّل ساند بوكس موصول."
+    return {
+        "ok": False,
+        "ran": False,
+        "sandboxed": False,
+        "output_ar": reason,
+        "blocked": True,
+    }
 
 RunnerFn = Callable[[Any], dict[str, Any]]
 
@@ -165,15 +163,15 @@ def run_pipeline(
         record["design_reference_title_ar"] = design_card["title_ar"]
 
     fixes: list[str] = []
-    if verify.get("ran") is not True or verify.get("ok") is not True:
-        fixes.append("التحقق الفعلي غير مكتمل أو فشل — ممنوع التسليم قبل تشغيل اختبار ناجح موثّق.")
+    if not sandbox_verified:
+        fixes.append("التحقق المعزول غير مكتمل أو بلا معرّف إثبات — ممنوع التسليم قبل تجربة ساند بوكس ناجحة موثّقة.")
     if human is not None and human["human_score"] < 85:
         fixes.append(f"النص لسه شكله آلي (نقاط بشرية {human['human_score']}/100) — عدّل العلامات: "
                      + "؛ ".join(t["tell_ar"] for t in human["tells"][:4]))
     if intake["task_kind"] in ("site", "app", "design", "game", "video", "image") and not design_card:
         fixes.append("الشغل البصري محتاج مراجعة تصميم بلقطات قبل التسليم.")
 
-    ready = bool(verify.get("ran") is True and verify.get("ok") is True and not fixes)
+    ready = bool(sandbox_verified and not fixes)
     record["verdict"] = "ready" if ready else "fix_needed"
     record["fixes_ar"] = fixes
     _append(record)
