@@ -27,6 +27,7 @@ EMAIL_CODE_TTL_SECONDS = 600
 EMAIL_CODE_MAX_ATTEMPTS = 3
 EMAIL_CODE_COOLDOWN_SECONDS = 60
 ASSISTANT_NAMES = ("ZiMiL", "ZiMiLK DoOoZ")
+VOICE_TRAINING_CONSENT_VERSION = "voice-training-2027-01-02"
 GUEST_SCOPES = ("chat", "voice", "memory", "tools", "pages")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SESSION_COOKIE_NAME = "dooz_session"
@@ -208,7 +209,72 @@ class AuthStore:
                     )
                     """
                 )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS auth_voice_training_consents (
+                        id TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        granted INTEGER NOT NULL CHECK(granted IN (0, 1)),
+                        policy_version TEXT NOT NULL,
+                        source TEXT NOT NULL DEFAULT 'account',
+                        created_at REAL NOT NULL,
+                        FOREIGN KEY(user_id) REFERENCES auth_users(id) ON DELETE CASCADE
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_voice_consent_user_created "
+                    "ON auth_voice_training_consents(user_id, created_at DESC)"
+                )
                 conn.commit()
+
+    def voice_training_consent_status(self, user_id: str) -> dict[str, Any]:
+        uid = str(user_id or "").strip()
+        if not uid:
+            return {"granted": False, "recorded": False, "policy_version": ""}
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT granted, policy_version, source, created_at "
+                    "FROM auth_voice_training_consents WHERE user_id = ? "
+                    "ORDER BY created_at DESC, id DESC LIMIT 1",
+                    (uid,),
+                ).fetchone()
+        if not row:
+            return {"granted": False, "recorded": False, "policy_version": ""}
+        return {
+            "granted": bool(row["granted"]),
+            "recorded": True,
+            "policy_version": str(row["policy_version"] or ""),
+            "source": str(row["source"] or ""),
+            "updated_at": float(row["created_at"] or 0),
+        }
+
+    def set_voice_training_consent(
+        self, user_id: str, granted: bool, *, source: str = "account"
+    ) -> dict[str, Any]:
+        if not isinstance(granted, bool):
+            raise ValueError("اختيار موافقة تدريب الصوت لازم يكون نعم أو لا.")
+        uid = str(user_id or "").strip()
+        if not uid:
+            raise ValueError("الحساب غير معروف.")
+        now = time.time()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                user = conn.execute(
+                    "SELECT id FROM auth_users WHERE id = ?", (uid,)
+                ).fetchone()
+                if not user:
+                    raise ValueError("الحساب غير موجود.")
+                conn.execute(
+                    "INSERT INTO auth_voice_training_consents"
+                    "(id, user_id, granted, policy_version, source, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (secrets.token_hex(16), uid, int(granted),
+                     VOICE_TRAINING_CONSENT_VERSION, str(source or "account")[:40], now),
+                )
+                conn.commit()
+        return self.voice_training_consent_status(uid)
 
     def has_owner(self) -> bool:
         with _AUTH_LOCK:
@@ -389,7 +455,10 @@ class AuthStore:
         }
         return token, user
 
-    def create_self_user(self, email: str, password: str) -> dict[str, Any]:
+    def create_self_user(
+        self, email: str, password: str, *,
+        voice_training_consent: bool | None = None,
+    ) -> dict[str, Any]:
         """Register a regular account from the email itself (the owner: «المستخدم
         نفسه يكتب إيميله» — the owner does not create accounts one by one).
         The email becomes the username; the account starts UNverified until
@@ -415,6 +484,16 @@ class AuthStore:
                     "INSERT INTO auth_users(id, username, display_name, password_hash, role, email, email_verified, last_seen_at, created_at) VALUES (?, ?, ?, ?, 'user', ?, 0, ?, ?)",
                     (uid, addr, disp, pw_hash, addr, now, now),
                 )
+                if voice_training_consent is not None:
+                    if not isinstance(voice_training_consent, bool):
+                        raise ValueError("اختيار موافقة تدريب الصوت غير صالح.")
+                    conn.execute(
+                        "INSERT INTO auth_voice_training_consents"
+                        "(id, user_id, granted, policy_version, source, created_at) "
+                        "VALUES (?, ?, ?, ?, 'registration', ?)",
+                        (secrets.token_hex(16), uid, int(voice_training_consent),
+                         VOICE_TRAINING_CONSENT_VERSION, now),
+                    )
                 conn.commit()
         return {"id": uid, "username": addr, "display_name": disp, "role": "user", "email": addr, "email_verified": False, "created_at": now}
 
