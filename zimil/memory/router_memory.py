@@ -507,8 +507,29 @@ class MemoryStore:
                 )
                 conn.commit()
 
-        if inserted and clean_status == "verified":
-            self._sync_markdown_log(clean_kind, clean_title, clean_cause, clean_fix, clean_tags)
+        if inserted:
+            lesson_id = int(cur.lastrowid or 0)
+            if clean_status == "verified":
+                self._sync_markdown_log(clean_kind, clean_title, clean_cause, clean_fix, clean_tags)
+            try:
+                from zimil.ops.change_log import record_change
+
+                record_change(
+                    entity_type="memory_lesson", entity_id=lesson_id, action="save",
+                    requested_by=clean_source, reason=clean_cause or clean_title,
+                    summary=clean_title, scope=clean_audience,
+                    owner_approved=clean_source.lower() == "owner" and clean_audience == "owner",
+                    interface="MemoryStore.save_lesson",
+                    dependencies=["memory SQLite store", "duplicate-title and polarity checks"],
+                    preserve=["existing lessons retained; new record is append-only"],
+                    tests=["required title/fix validation", "duplicate guard", "shared-audience evidence gate"],
+                    rollback=["revert status to candidate or set audience to owner; do not erase history"],
+                    duplicate_check=["near-duplicate title and fix comparison performed"],
+                    replaced_item="none — new lesson",
+                    tested=False, test_details="write-time validation; full project CI tracked separately",
+                )
+            except Exception:
+                pass
         return inserted
 
     def update_lesson_audit(
@@ -797,7 +818,27 @@ class MemoryStore:
                     return None
                 conn.commit()
                 updated = conn.execute(f"SELECT {_MEMORY_COLS} FROM memory WHERE id = ? ORDER BY id", (int(lesson_id),)).fetchone()
-        return _enrich_lesson_row(dict(updated), now=now) if updated else None
+        result = _enrich_lesson_row(dict(updated), now=now) if updated else None
+        if result is not None:
+            try:
+                from zimil.ops.change_log import record_change
+
+                record_change(
+                    entity_type="memory_lesson", entity_id=lesson_id, action="set_audience",
+                    requested_by="owner", reason="قرار المالك بشأن مشاركة الدرس",
+                    summary=str(result.get("title") or "")[:160], scope=aud,
+                    owner_approved=True, interface="MemoryStore.set_lesson_audience",
+                    dependencies=["structured evidence", "memory audience gate"],
+                    preserve=["lesson content and existing record ID retained"],
+                    tests=["freshness and evidence admission check", "owner-only caller boundary"],
+                    rollback=["set audience back to owner; keep the prior audit record"],
+                    duplicate_check=["existing lesson ID checked"],
+                    replaced_item="previous audience value",
+                    tested=True, test_details="audience admission gate passed",
+                )
+            except Exception:
+                pass
+        return result
 
     def attest_lesson(self, lesson_id: int) -> dict[str, Any] | None:
         """One owner attestation («نعم / احفظها تاني») toward the 7× settle gate."""
