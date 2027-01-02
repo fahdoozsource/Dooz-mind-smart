@@ -335,3 +335,5 @@ class TestTelegramVoiceprintConsent61(unittest.TestCase):
         self.assertIn("موافقة منفصلة عن موافقة تدريب الصوت العام", html)
         self.assertIn("fetch('/api/voice/approve'", js)
         self.assertIn("bioState.voiceConsentApproved", js)
+        self.assertIn('id="owner-voiceprint-revoke-btn"', html)
+        self.assertIn("fetch('/api/voice/revoke'", js)
