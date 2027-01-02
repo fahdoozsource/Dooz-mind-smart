@@ -314,25 +314,44 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
         if body.get("confirm") is not True:
             handler._send_json({"ok": False, "error": "أكد العملية صراحة قبل تنفيذها."}, 400)
             return True
-        if action != "revoke_sessions":
-            handler._send_json({"ok": False, "error": "الإجراء المطلوب غير مدعوم."}, 400)
-            return True
         try:
-            from zimil.ops.auth import AuthStore
             from zimil.ops.hq_state import _record_user_detail_access
 
-            revoked = AuthStore(db_path=db_path).revoke_user_sessions(target_user_id)
-            _record_user_detail_access(db_path, uid, target_user_id, "revoke_sessions")
-        except ValueError as exc:
-            handler._send_json({"ok": False, "error": str(exc)}, 404)
+            if action == "revoke_sessions":
+                from zimil.ops.auth import AuthStore
+
+                revoked = AuthStore(db_path=db_path).revoke_user_sessions(target_user_id)
+                _record_user_detail_access(db_path, uid, target_user_id, "revoke_sessions")
+                handler._send_json({
+                    "ok": True,
+                    "action": action,
+                    "revoked_sessions": revoked,
+                    "message": "تم إلغاء جلسات المستخدم. سيحتاج إلى تسجيل الدخول من جديد على أجهزته.",
+                })
+                return True
+
+            if action == "set_permission":
+                from zimil.ops.phone_actions import set_phone_permission
+
+                scope = str(body.get("scope") or "").strip()
+                status = str(body.get("status") or "").strip().lower()
+                updated = set_phone_permission(db_path, target_user_id, scope, status)
+                _record_user_detail_access(
+                    db_path, uid, target_user_id, f"permission:{scope}:{status}"
+                )
+                handler._send_json({
+                    "ok": True,
+                    "action": action,
+                    "permission": updated,
+                    "message": "تم تحديث إذن المستخدم داخل زميل.",
+                })
+                return True
+
+            handler._send_json({"ok": False, "error": "الإجراء المطلوب غير مدعوم."}, 400)
             return True
-        handler._send_json({
-            "ok": True,
-            "action": action,
-            "revoked_sessions": revoked,
-            "message": "تم إلغاء جلسات المستخدم. سيحتاج إلى تسجيل الدخول من جديد على أجهزته.",
-        })
-        return True
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 400)
+            return True
 
     if path == "/api/eval/reply":
         res = evaluate_reply(str(body.get("question") or ""), str(body.get("reply") or ""))
