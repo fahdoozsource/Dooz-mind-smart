@@ -29,7 +29,7 @@ class TestChangePolicy(unittest.TestCase):
                 "passage": "source passage",
             }],
         })
-        self.assertEqual(result["tier"], "candidate_review_required")
+        self.assertEqual(result["tier"], "candidate_incomplete")
         self.assertFalse(result["reusable_without_fresh_search"])
         self.assertTrue(result["requires_conflict_check"])
 
@@ -51,12 +51,13 @@ class TestChangePolicy(unittest.TestCase):
             "source": "https://example.org", "captured_at": "2027-01-01",
             "category": "science", "access": "public",
             "review_status": "verified",
+            "reviewer": "owner",
+            "owner_approved": True,
             "evidence": [{
                 "source": "https://example.org/article",
                 "accessed_at": "2027-01-01T10:00:00Z",
                 "passage": "source passage",
             }],
-            "freshness_valid": True,
         }
         self.assertTrue(memory_admission(item)["reusable_without_fresh_search"])
 
