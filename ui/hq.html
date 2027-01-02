@@ -267,6 +267,7 @@
     addCard("الملفات والمرفقات المسجلة", d.files || []);
     addCard("حالة الصوت وبصمة المستخدم", d.voice || {});
     addCard("موافقة معالجة الصوت", d.voice_training_consent || {});
+    addCard("قبول شروط الاستخدام وإصدارها", d.terms_acceptance || {});
     addCard("الأجهزة المرتبطة", d.devices || []);
     addCard("أوامر الأجهزة", d.device_commands || []);
     var permCard = document.createElement("section");
