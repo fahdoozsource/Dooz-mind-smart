@@ -2,9 +2,10 @@
 
 The honest free-on-phone path, split into what CAN run on the phone now and
 what needs owner review + bigger compute:
-- NOW (phone): collect a licensed training manifest (wav + transcript
-  pairs), build the Egyptian lexicon (word → pronunciation → meaning, from
-  real usage), and run a LOCAL Piper voice offline once a model file exists
+- NOW (phone): prepare a licensed training manifest (wav + transcript
+  pairs) with a basic audio screen plus separate owner attestations for
+  rights, audio quality and transcript accuracy; build the Egyptian lexicon
+  (word → pronunciation → meaning), and run LOCAL Piper offline once a model exists
   in data/voice_lab/models/ (inference is light and phone-friendly).
 - REVIEW-GATED (not executed here): training/fine-tuning a brand-new voice
   model needs a GPU-class machine and licensed recordings (never cloned
@@ -207,7 +208,7 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
     steps = [
         "1) على الهاتف دلوقتي: ثبّت Piper (محرك نطق محلي خفيف): pkg install -y piper-tts أو pip install piper-tts.",
         "2) نزّل نموذج صوت عربي من piper voices (ملف .onnx + .onnx.json) وحطه في data/voice_lab/models/ — التشغيل المحلي بيشتغل فوراً.",
-        "3) اجمع بيانات مرخّصة فقط (تسجيلاتك أنت أو Common Voice العربي بترخيصه) عبر أداة voice_lab action=prepare (ملفات wav + النص المنطوق).",
+        "3) جهّز ملفات WAV والنص عبر voice_lab action=prepare؛ يلزم إثبات مصدر/ترخيص وموافقة المتحدث، ثم اعتماد المالك لجودة الصوت ومطابقة النص بعد الاستماع. فحص الصوت الآلي لا يثبت وحده وضوح الكلام أو عدد المتحدثين.",
         "4) ابنِ المعجم المصري (action=lexicon_add): الكلمة + النطق + المعنى — زميل بيستخدمه في النطق الصحيح ولمّا يسمع كلمات جديدة.",
         "5) بعد الاكتمال (مراجعة المالك أولاً): تدريب/ضبط نموذج صوت خاص بيحتاج جهاز GPU — الانضباط: ممنوع تقليد أي شخص حقيقي، وبيانات مرخّصة بس.",
     ]
