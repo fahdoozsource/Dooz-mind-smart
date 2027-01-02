@@ -234,7 +234,27 @@ class ToolProposalsStore:
                 )
                 conn.commit()
                 pid = int(cur.lastrowid or 0)
-        return self.get(pid) or {"id": pid}
+        proposal = self.get(pid) or {"id": pid}
+        try:
+            from zimil.ops.change_log import record_change
+
+            record_change(
+                entity_type="tool_proposal", entity_id=pid, action="propose",
+                requested_by="owner", reason=str(data.get("why_ar") or data.get("purpose_ar") or "اقتراح أداة جديدة"),
+                summary=str(data.get("title_ar") or data["name"]), scope="owner",
+                owner_approved=False, interface="ToolProposalsStore.create",
+                dependencies=[str(data.get("source_url") or data.get("install_cmd") or data["kind"])],
+                preserve=["existing tools and commands are not replaced"],
+                tests=["proposal audit recorded", "installation probe must run before use"],
+                rollback=["close proposal; remove any unexecuted staged files"],
+                duplicate_check=["compared with the latest 50 proposals: " + ("name duplicate found" if any(str(x.get("name") or "").casefold() == data["name"].casefold() for x in prior) else "no exact name duplicate")],
+                replaced_item="none — proposal only",
+                tested=False, test_details="proposal only; installation and probe not yet tested",
+            )
+            proposal["change_log_status"] = "recorded"
+        except Exception:
+            proposal["change_log_status"] = "unavailable"
+        return proposal
 
     def get(self, proposal_id: int) -> dict[str, Any] | None:
         with _PROP_LOCK:
@@ -348,7 +368,27 @@ def install_proposal(
                 store.set_status(pid, "failed", f"الأمر خلص لكن الأداة ({probe}) مش ظاهرة بعد التثبيت — راجع المشكلة والحل في كتالوج الأدوات.")
                 return store.get(pid) or {}
             store.set_status(pid, "installed", "اتثبتت وظهرت على الجهاز ✓")
-            return store.get(pid) or {}
+            installed = store.get(pid) or {}
+            try:
+                from zimil.ops.change_log import record_change
+
+                record_change(
+                    entity_type="tool_proposal", entity_id=pid, action="install",
+                    requested_by="owner", reason="تثبيت صريح من المالك",
+                    summary=f"تثبيت الأداة {name}", scope="owner",
+                    owner_approved=True, interface="install_proposal",
+                    dependencies=[cmd, probe or "no explicit probe"],
+                    preserve=["existing tool registry and project commands unchanged"],
+                    tests=["installer returned exit code 0", "probe: " + ("passed" if probe else "not configured")],
+                    rollback=["uninstall package or remove staged tool directory"],
+                    duplicate_check=["proposal ID and existing install target checked"],
+                    replaced_item="none — new tool proposal",
+                    tested=bool(probe), test_details="install completed; explicit probe " + ("passed" if probe else "not configured"),
+                )
+                installed["change_log_status"] = "recorded"
+            except Exception:
+                installed["change_log_status"] = "unavailable"
+            return installed
         raise ValueError("نوع أداة غير معروف.")
     except _sp.TimeoutExpired:
         store.set_status(pid, "failed", f"التثبيت أخد أكتر من {timeout} ثانية واتوقف.")
