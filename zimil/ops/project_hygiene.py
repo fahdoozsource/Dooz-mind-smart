@@ -145,8 +145,7 @@ def clean_project(
 
 
 def daily_hygiene(*, root: Path | None = None, day: _dt.date | None = None) -> dict[str, Any]:
-    """Once-per-day sweep (cached by date in runtime state) with the
-    five-rounds verification footer."""
+    """Once-per-day read-only sweep; explicitly report that five-round audit was not run."""
     d = (day or _dt.date.today()).isoformat()
     try:
         state = json.loads(_STATE_FILE.read_text(encoding="utf-8"))
@@ -158,20 +157,25 @@ def daily_hygiene(*, root: Path | None = None, day: _dt.date | None = None) -> d
     # Scheduled hygiene is strictly read-only. Deletion is a separate,
     # explicit owner-approved action and is never part of the daily sweep.
     result = clean_project(root, apply=False)
-    scan = result["scan"]
     report = (
         result["report_ar"]
-        + "\\n\\n🔎 حالة التدقيق الخماسي: غير مكتمل — هذا المسح المحلي لا ينفذ "
+        + "\n\n🔎 حالة التدقيق الخماسي: غير مكتمل — هذا المسح المحلي لا ينفذ "
           "جولات بحث مستقلة أو تحققًا من مصادر خارجية. لن تُعرض درجات أو نسبة موثوقية."
     )
     state = {"date": d, "ts": time.time(), "deleted": result["deleted"],
-             "report_ar": report}
+             "proposed": result.get("proposed") or [], "report_ar": report}
     try:
         _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         _STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
-    except Exception:
-        pass
-    return {"ok": True, "cached": False, "report_ar": report, "deleted": result["deleted"]}
+    except OSError as exc:
+        error = f"تعذر حفظ سجل فحص النظافة: {type(exc).__name__}"
+        report += "\n⚠️ " + error
+        return {"ok": False, "cached": False, "state_persisted": False,
+                "error": error, "report_ar": report,
+                "deleted": result["deleted"], "proposed": result.get("proposed") or []}
+    return {"ok": True, "cached": False, "state_persisted": True,
+            "report_ar": report, "deleted": result["deleted"],
+            "proposed": result.get("proposed") or []}
 
 
 def status() -> dict[str, Any]:
