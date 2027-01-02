@@ -302,6 +302,38 @@ def _sse_packet(event: str, payload: dict[str, Any]) -> bytes:
 def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, Any], uid: str, is_owner: bool, session_key: str = "") -> bool:
     db_path = app_state.memory.db_path
 
+    if path == "/api/hq/user/action":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "إدارة حسابات المستخدمين متاحة للمالك فقط."}, 403)
+            return True
+        target_user_id = str(body.get("user_id") or "").strip()
+        action = str(body.get("action") or "").strip()
+        if not target_user_id:
+            handler._send_json({"ok": False, "error": "حدد المستخدم المطلوب."}, 400)
+            return True
+        if body.get("confirm") is not True:
+            handler._send_json({"ok": False, "error": "أكد العملية صراحة قبل تنفيذها."}, 400)
+            return True
+        if action != "revoke_sessions":
+            handler._send_json({"ok": False, "error": "الإجراء المطلوب غير مدعوم."}, 400)
+            return True
+        try:
+            from zimil.ops.auth import AuthStore
+            from zimil.ops.hq_state import _record_user_detail_access
+
+            revoked = AuthStore(db_path=db_path).revoke_user_sessions(target_user_id)
+            _record_user_detail_access(db_path, uid, target_user_id, "revoke_sessions")
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, 404)
+            return True
+        handler._send_json({
+            "ok": True,
+            "action": action,
+            "revoked_sessions": revoked,
+            "message": "تم إلغاء جلسات المستخدم. سيحتاج إلى تسجيل الدخول من جديد على أجهزته.",
+        })
+        return True
+
     if path == "/api/eval/reply":
         res = evaluate_reply(str(body.get("question") or ""), str(body.get("reply") or ""))
         handler._send_json({"ok": True, **res})
