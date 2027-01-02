@@ -116,6 +116,10 @@ def _record_user_detail_access(
                 time.time(),
             ),
         )
+        conn.execute(
+            "DELETE FROM hq_user_access_audit WHERE id NOT IN "
+            "(SELECT id FROM hq_user_access_audit ORDER BY id DESC LIMIT 10000)"
+        )
 
 
 def _user_detail_audit(db_path: Path, target_user_id: str, limit: int = 50) -> list[dict[str, Any]]:
