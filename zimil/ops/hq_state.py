@@ -165,20 +165,33 @@ def user_detail(
 
     _record_user_detail_access(Path(db_path), actor, uid)
 
+    data_errors: list[dict[str, str]] = []
+
+    def mark_error(section: str, exc: Exception) -> None:
+        data_errors.append({"section": section, "error": type(exc).__name__})
+
     chats: list[dict[str, Any]] = []
     try:
         chats = app_state.chats.list_user_chats(uid)
-    except Exception:
-        chats = []
+    except Exception as exc:
+        mark_error("conversations", exc)
 
     profile: list[dict[str, Any]] = []
     try:
         profile = app_state.memory.get_user_profile(uid) or []
-    except Exception:
-        profile = []
+    except Exception as exc:
+        mark_error("profile_memory", exc)
 
-    notes = list_notes(Path(db_path), owner_id=uid, limit=200)
-    tasks = list_tasks(Path(db_path), owner_id=uid, limit=200)
+    try:
+        notes = list_notes(Path(db_path), owner_id=uid, limit=200)
+    except Exception as exc:
+        notes = []
+        mark_error("notes", exc)
+    try:
+        tasks = list_tasks(Path(db_path), owner_id=uid, limit=200)
+    except Exception as exc:
+        tasks = []
+        mark_error("tasks", exc)
 
     reports: list[dict[str, Any]] = []
     try:
@@ -186,8 +199,8 @@ def user_detail(
             report for report in app_state.reports.list_reports(limit=500)
             if str(report.get("user_id") or "") == uid
         ]
-    except Exception:
-        reports = []
+    except Exception as exc:
+        mark_error("reports", exc)
 
     report_files: list[dict[str, Any]] = []
     for report in reports:
@@ -229,8 +242,9 @@ def user_detail(
                 "training_status": store.training_status(uid) if hasattr(store, "training_status") else {},
                 "sample_count": len(store.list_samples(uid)) if hasattr(store, "list_samples") else 0,
             }
-    except Exception:
+    except Exception as exc:
         voice = {"available": False, "error": "تعذر قراءة حالة الصوت"}
+        mark_error("voice", exc)
 
     devices: list[dict[str, Any]] = []
     device_commands: list[dict[str, Any]] = []
@@ -239,13 +253,14 @@ def user_detail(
 
         devices = device_link.list_devices(uid)
         device_commands = device_link.list_commands(uid, limit=50)
-    except Exception:
-        pass
+    except Exception as exc:
+        mark_error("devices", exc)
 
     try:
         permissions = list_phone_permissions(Path(db_path), owner_id=uid)
-    except Exception:
+    except Exception as exc:
         permissions = []
+        mark_error("permissions", exc)
 
     return {
         "ok": True,
@@ -273,6 +288,7 @@ def user_detail(
         "device_commands": device_commands,
         "permissions": permissions,
         "access_audit": _user_detail_audit(Path(db_path), uid),
+        "data_errors": data_errors,
     }
 
 
