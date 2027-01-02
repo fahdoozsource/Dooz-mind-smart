@@ -5121,6 +5121,16 @@ def make_handler(app_state: DoozAppState):
                 return
 
             if path == "/api/voice/verify":
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "تسجيل الدخول مطلوب للتحقق ببصمة الصوت."}, 403)
+                    return
+                if not app_state.voice.get_settings(uid).get("approved"):
+                    self._send_json({
+                        "ok": False,
+                        "error": "استخدام بصمة الصوت للتحقق من الهوية يحتاج موافقة مستقلة وصريحة.",
+                        "voiceprint_consent_required": True,
+                    }, 403)
+                    return
                 try:
                     feats = body.get("features")
                     if not feats and body.get("wav_b64"):
