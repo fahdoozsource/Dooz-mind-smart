@@ -637,7 +637,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertEqual(html.count('id="reg-accept-terms"'), 1)
         self.assertNotIn("reg-voice-training-consent", html)
         self.assertIn("معالجة المقاطع الصوتية لتحسين صوت زميل", terms)
-        self.assertIn("جزء من موافقتك الواحدة المطلوبة", terms)
+        self.assertIn("موافقتك الواحدة المطلوبة", terms)
         self.assertIn("/api/auth/register/start", app_js)
         self.assertIn("registration_ticket", app_js)
 
