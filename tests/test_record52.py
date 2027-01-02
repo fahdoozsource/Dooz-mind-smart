@@ -119,20 +119,36 @@ class TestIntakePipeline52(unittest.TestCase):
         self.assertFalse(vague["ready_to_deliver"])
         self.assertIn("أسئلتي", vague["report_ar"])
 
-        ok_runner = lambda cmd: {"ok": True, "ran": True, "output_ar": "تمام"}
+        ok_runner = lambda cmd: {"ok": True, "ran": True, "sandboxed": True,
+                                 "verification_id": "test-sandbox-run-1", "output_ar": "تمام"}
         done = run_pipeline(
             "عايز اعمل فيديو عن العطور مدته دقيقة للإعلانات بصوت بشري وألوان دافئة فاخرة "
             "وهيتعرض ريلز انستجرام ويركز على الفخامة والهدوء من غير كلام كتير على الشاشة",
             verify_cmd="true", output_text=self._clean_text(), runner=ok_runner)
         self.assertTrue(done["ready_to_deliver"], done["report_ar"])
 
-        bad_runner = lambda cmd: {"ok": False, "ran": True, "output_ar": "خطأ"}
+        bad_runner = lambda cmd: {"ok": False, "ran": True, "sandboxed": True,
+                                  "verification_id": "test-sandbox-run-2", "output_ar": "خطأ"}
         fix = run_pipeline(
             "عايز اعمل فيديو عن العطور مدته دقيقة للإعلانات بصوت بشري وألوان دافئة فاخرة "
             "وهيتعرض ريلز انستجرام ويركز على الفخامة والهدوء من غير كلام كتير على الشاشة",
             verify_cmd="true", runner=bad_runner)
         self.assertFalse(fix["ready_to_deliver"])
         self.assertEqual(fix["verdict"], "fix_needed")
+
+    def test_pipeline_never_executes_command_without_isolated_runner(self):
+        from zimil.ops.task_pipeline import run_pipeline
+
+        detailed = (
+            "عايز اعمل فيديو عن العطور مدته دقيقة للإعلانات بصوت بشري وألوان دافئة فاخرة "
+            "وهيتعرض ريلز انستجرام ويركز على الفخامة والهدوء من غير كلام كتير على الشاشة"
+        )
+        result = run_pipeline(detailed, verify_cmd=["touch", "SHOULD_NOT_EXIST"])
+        self.assertFalse(result["ready_to_deliver"])
+        self.assertFalse(result["verify"]["ran"])
+        self.assertFalse(result["verify"]["sandboxed"])
+        self.assertTrue(result["verify"]["blocked"])
+        self.assertIn("مجلد المشروع", result["verify"]["output_ar"])
 
     @staticmethod
     def _clean_text():
