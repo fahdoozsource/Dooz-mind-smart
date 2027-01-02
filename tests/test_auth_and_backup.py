@@ -532,6 +532,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         from web_app import create_server
 
         server, _state = create_server(host="127.0.0.1", port=0, data_dir=Path(td), load_env=False)
+        self._server_state = _state
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -826,7 +827,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 self.assertEqual(st, 503, body)
                 self.assertFalse(body.get("ok"), body)
                 self.assertFalse(cks, "no session cookie may be issued before verification")
-                self.assertIsNone(self.auth.user_by_email("newphone@example.com"))
+                self.assertIsNone(self._server_state.auth.user_by_email("newphone@example.com"))
                 st, body, cks2 = req("/api/auth/login", {"username": "newphone@example.com", "password": "member-pass-9"})
                 self.assertFalse(body.get("ok"), body)
                 self.assertFalse(cks2)
@@ -863,7 +864,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                     self.assertFalse(cks)
                     self.assertEqual(captured.get("to"), "prove@example.com")
                     self.assertTrue(captured.get("code"))
-                    self.assertIsNone(self.auth.user_by_email("prove@example.com"))
+                    self.assertIsNone(self._server_state.auth.user_by_email("prove@example.com"))
 
                     st, body, cks2 = req("/api/auth/login", {"username": "prove@example.com", "password": "member-pass-9"})
                     self.assertFalse(body.get("ok"), body)
@@ -885,7 +886,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                     self.assertEqual(st, 200, body)
                     self.assertTrue(body.get("ok"), body)
                     self.assertTrue(cks5)
-                    self.assertTrue(self.auth.user_by_email("prove@example.com")["email_verified"])
+                    self.assertTrue(self._server_state.auth.user_by_email("prove@example.com")["email_verified"])
                     st, body, _ = req("/api/auth/login", {"username": "prove@example.com", "password": "member-pass-9"})
                     self.assertEqual(st, 200, body)
                     self.assertTrue(body.get("ok"), body)
