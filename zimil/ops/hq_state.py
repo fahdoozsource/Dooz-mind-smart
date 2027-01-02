@@ -233,6 +233,7 @@ def user_detail(
                         })
 
     consent = auth.voice_training_consent_status(uid)
+    terms_acceptance = auth.terms_acceptance_status(uid)
     voice: dict[str, Any] = {"available": False}
     try:
         store = getattr(app_state, "voice", None)
@@ -284,6 +285,7 @@ def user_detail(
         "files": report_files + message_files,
         "voice": voice,
         "voice_training_consent": consent,
+        "terms_acceptance": terms_acceptance,
         "devices": devices,
         "device_commands": device_commands,
         "permissions": permissions,
