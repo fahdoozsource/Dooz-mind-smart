@@ -27,6 +27,12 @@
   button:hover{border-color:var(--acc)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
   .emp{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+  .user-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}
+  .user-detail-card{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;background:#0d1117}
+  .user-detail-card h3{font-size:14px;margin:0 0 8px;color:var(--acc)}
+  .user-detail-card pre{max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+  .user-detail-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .user-detail-open{padding:5px 10px;font-size:12px}
   .locked{max-width:520px;margin:12vh auto;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px}
 </style>
 <link rel="stylesheet" href="/zimil-pages.css?v=2.9.1">
@@ -51,10 +57,17 @@
   <section>
     <h2>المستخدمون</h2>
     <div style="overflow-x:auto"><table id="usersTbl">
-      <thead><tr><th>الاسم</th><th>الإيميل</th><th>كلمة المرور</th><th>انضم</th><th>آخر ظهور</th><th>طلبات</th><th>آخر طلبات</th></tr></thead>
+      <thead><tr><th>الاسم</th><th>الإيميل</th><th>كلمة المرور</th><th>انضم</th><th>آخر ظهور</th><th>طلبات</th><th>آخر طلبات</th><th>الملف الكامل</th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="mut">كلمات المرور محفوظة مشفّرة ومخفية دايمًا — حتى من المالك نفسه.</p>
+  </section>
+  <section id="userDetailPanel" hidden>
+    <div class="user-detail-toolbar">
+      <div><h2 id="userDetailTitle">ملف المستخدم</h2><p class="mut">بيانات الحساب ومحتواه المحفوظ — عرض للمالك فقط، دون إظهار كلمات المرور أو مفاتيح الدخول.</p></div>
+      <button type="button" id="userDetailClose">إغلاق التفاصيل</button>
+    </div>
+    <div id="userDetailContent" class="user-detail-grid"><div class="mut">اختار مستخدم من الجدول لعرض بياناته.</div></div>
   </section>
   <section>
     <h2>قناة يوتيوب — الاستوديو الخاص</h2>
@@ -173,7 +186,8 @@
       var tr = document.createElement("tr");
       tr.innerHTML = "<td>"+esc(u.display_name)+"<br><span class='mut'>"+esc(u.role)+"</span></td>"+
         "<td>"+esc(u.email||"—")+"</td><td>••••••••</td><td>"+esc(u.joined_label)+"</td>"+
-        "<td>"+esc(u.last_seen_label)+"</td><td>"+esc(u.tasks)+"</td><td>"+last+"</td>";
+        "<td>"+esc(u.last_seen_label)+"</td><td>"+esc(u.tasks)+"</td><td>"+last+"</td>"+
+        "<td><button type='button' class='user-detail-open' data-user-detail='"+esc(u.id)+"'>عرض الملف</button></td>";
       tb.appendChild(tr);
     });
     var staff = document.getElementById("staff"); staff.innerHTML = "";
@@ -218,6 +232,67 @@
     document.getElementById("main").hidden = false;
     try{ localStorage.setItem(KEY, JSON.stringify(d)); }catch(e){}
   }
+  function renderUserDetail(d){
+    var target = document.getElementById("userDetailContent");
+    target.innerHTML = "";
+    function addCard(title, value){
+      var card = document.createElement("section");
+      card.className = "user-detail-card";
+      var heading = document.createElement("h3");
+      heading.textContent = title;
+      var pre = document.createElement("pre");
+      pre.textContent = typeof value === "string" ? value : JSON.stringify(value == null ? [] : value, null, 2);
+      card.appendChild(heading);
+      card.appendChild(pre);
+      target.appendChild(card);
+    }
+    var u = d.user || {};
+    document.getElementById("userDetailTitle").textContent =
+      "ملف المستخدم: " + (u.display_name || u.email || u.id || "");
+    addCard("بيانات الحساب", {
+      id:u.id, username:u.username, display_name:u.display_name, email:u.email,
+      email_verified:u.email_verified, role:u.role, created_at:u.created_at,
+      last_seen_at:u.last_seen_at, assistant_name:u.assistant_name,
+      password:"محجوبة دائماً"
+    });
+    addCard("المحادثات والرسائل الكاملة", d.conversations || []);
+    addCard("الذاكرة والملف الشخصي", d.profile_memory || []);
+    addCard("المهام", d.tasks || []);
+    addCard("الملاحظات", d.notes || []);
+    addCard("التقارير والبلاغات", d.reports || []);
+    addCard("الملفات والمرفقات المسجلة", d.files || []);
+    addCard("حالة الصوت وبصمة المستخدم", d.voice || {});
+    addCard("موافقة معالجة الصوت", d.voice_training_consent || {});
+    addCard("الأجهزة المرتبطة", d.devices || []);
+    addCard("أوامر الأجهزة", d.device_commands || []);
+    addCard("أذونات الحساب والهاتف", d.permissions || []);
+    addCard("سجل وصول المالك إلى الملف", d.access_audit || []);
+    document.getElementById("userDetailPanel").hidden = false;
+    document.getElementById("userDetailPanel").scrollIntoView({behavior:"smooth",block:"start"});
+  }
+  function loadUserDetail(userId){
+    var panel = document.getElementById("userDetailPanel");
+    var content = document.getElementById("userDetailContent");
+    panel.hidden = false;
+    content.textContent = "جارٍ تحميل بيانات المستخدم…";
+    fetch("/api/hq/user?id="+encodeURIComponent(userId), {headers:{"Accept":"application/json"}})
+      .then(function(r){ return r.json().then(function(d){ return {status:r.status,data:d}; }); })
+      .then(function(result){
+        if(!result.data || !result.data.ok){
+          content.textContent = (result.data && result.data.error) || "تعذر تحميل ملف المستخدم.";
+          return;
+        }
+        renderUserDetail(result.data);
+      })
+      .catch(function(){ content.textContent = "تعذر الاتصال بالخادم لقراءة ملف المستخدم."; });
+  }
+  document.querySelector("#usersTbl tbody").addEventListener("click", function(ev){
+    var button = ev.target && ev.target.closest ? ev.target.closest("[data-user-detail]") : null;
+    if(button) loadUserDetail(button.getAttribute("data-user-detail") || "");
+  });
+  document.getElementById("userDetailClose").addEventListener("click", function(){
+    document.getElementById("userDetailPanel").hidden = true;
+  });
   function load(){
     fetch("/api/hq/state", {headers:{"Accept":"application/json"}})
       .then(function(r){
