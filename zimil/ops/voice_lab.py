@@ -272,6 +272,7 @@ def prepare_manifest(pairs: list[dict[str, Any]], base_dir: Path | None = None) 
         quality = _wav_quality(target)
         reviewer = str(pair.get("reviewer") or "").strip()[:100]
         quality_approved = pair.get("quality_approved") is True and bool(reviewer)
+        transcript_verified = pair.get("transcript_verified") is True and bool(reviewer)
         rights_verified = pair.get("rights_verified") is True and bool(license_name and source and reviewer)
         new_lines.append(json.dumps({
             "audio": audio_rel, "text": text[:500],
@@ -280,8 +281,12 @@ def prepare_manifest(pairs: list[dict[str, Any]], base_dir: Path | None = None) 
             "rights_verified": rights_verified,
             "quality_screen": quality,
             "quality_approved": quality_approved,
+            "transcript_verified": transcript_verified,
             "reviewer": reviewer,
-            "training_eligible": bool(license_name and source and consent and rights_verified and quality.get("passed") and quality_approved),
+            "training_eligible": bool(
+                license_name and source and consent and rights_verified
+                and quality.get("passed") and quality_approved and transcript_verified
+            ),
             "added_at": time.strftime("%Y-%m-%d %H:%M:%S")
         }, ensure_ascii=False))
         added += 1
