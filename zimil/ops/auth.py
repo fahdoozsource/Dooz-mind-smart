@@ -281,6 +281,26 @@ class AuthStore:
             "updated_at": float(row["created_at"] or 0),
         }
 
+    def terms_acceptance_status(self, user_id: str) -> dict[str, Any]:
+        uid = str(user_id or "").strip()
+        if not uid:
+            return {"accepted": False, "terms_version": "", "accepted_at": 0.0}
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT terms_version, accepted_at, source FROM auth_terms_acceptances "
+                    "WHERE user_id = ? ORDER BY accepted_at DESC, id DESC LIMIT 1",
+                    (uid,),
+                ).fetchone()
+        if not row:
+            return {"accepted": False, "terms_version": "", "accepted_at": 0.0}
+        return {
+            "accepted": True,
+            "terms_version": str(row["terms_version"] or ""),
+            "accepted_at": float(row["accepted_at"] or 0),
+            "source": str(row["source"] or ""),
+        }
+
     def set_voice_training_consent(
         self, user_id: str, granted: bool, *, source: str = "account"
     ) -> dict[str, Any]:
