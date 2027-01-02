@@ -5172,6 +5172,18 @@ def make_handler(app_state: DoozAppState):
                 self._send_json({"ok": True, "settings": app_state.voice.approve(owner_id=uid)})
                 return
 
+            if path == "/api/voice/revoke":
+                if not uid or uid in ("guest", "guest-widget"):
+                    self._send_json({"ok": False, "error": "سجّل دخولك الأول لسحب موافقة بصمة الصوت."}, 403)
+                    return
+                app_state.voice.clear_owner(uid)
+                self._send_json({
+                    "ok": True,
+                    "settings": app_state.voice.get_settings(uid),
+                    "message": "تم سحب موافقة بصمة الهوية وحذف عيناتها المحفوظة وتعطيل قفل الصوت.",
+                })
+                return
+
             if path == "/api/digest-reports":
                 if not is_owner:
                     self._send_json({"ok": False, "error": "تقارير المشروع للمالك فقط."}, 403)
