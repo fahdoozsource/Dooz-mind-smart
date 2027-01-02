@@ -3276,7 +3276,10 @@ def make_handler(app_state: DoozAppState):
                         if _rc_purpose == "reset"
                         else f"كود تأكيد بريدك لإنشاء حساب ZiMiL هو: {_rc_code}\\n"
                     ) + "الكود صالح 10 دقائق ويُستخدم مرة واحدة. لو ما طلبتش العملية، تجاهل الرسالة."
-                    _zimil_send_smtp_email(_rc_email.strip().lower(), _rc_subject, _rc_body)
+                    _rc_mail_sent = _zimil_send_smtp_email(_rc_email.strip().lower(), _rc_subject, _rc_body)
+                    if not _rc_mail_sent:
+                        self._send_json({"ok": False, "error": "تعذر إرسال كود التأكيد. لم يتم إنشاء الحساب؛ حاول بعد دقيقة أو تواصل مع الإدارة لضبط SMTP."}, 503)
+                        return
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
                     return
