@@ -37,6 +37,7 @@ class TaskLedger:
 
     def _init_db(self) -> None:
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS task_runs (
@@ -143,6 +144,36 @@ class TaskLedger:
                 ),
             )
         return task_id
+
+    def enqueue(self, record: dict[str, Any]) -> str:
+        if not isinstance(record, dict):
+            raise ValueError("بيانات المهمة لازم تكون كائنًا.")
+        payload = dict(record)
+        task_id = str(payload.get("task_id") or uuid.uuid4().hex)
+        payload["task_id"] = task_id
+        now = time.time()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO task_runs(
+                    task_id, created_at, updated_at, status, payload_json
+                ) VALUES (?, ?, ?, 'queued', ?)
+                """,
+                (task_id, now, now, json.dumps(payload, ensure_ascii=False)),
+            )
+        return task_id
+
+    def requeue_interrupted(self, task_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE task_runs
+                SET status = 'queued', updated_at = ?, error_text = ''
+                WHERE task_id = ? AND status = 'interrupted'
+                """,
+                (time.time(), str(task_id or "")),
+            )
+            return cur.rowcount == 1
 
     def update_status(
         self,
