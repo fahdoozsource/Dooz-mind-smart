@@ -179,12 +179,17 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
         transcript_chars += len(str(item.get("text") or "").strip())
         if not quality.get("passed"):
             quality_rejected += 1
-        elif not (item.get("quality_approved") is True and str(item.get("reviewer") or "").strip()):
+        elif not (
+            item.get("quality_approved") is True
+            and item.get("transcript_verified") is True
+            and str(item.get("reviewer") or "").strip()
+        ):
             awaiting_manual_review += 1
         if (
             item.get("license") and item.get("source")
             and item.get("consent") is True and item.get("rights_verified") is True
             and quality.get("passed") and item.get("quality_approved") is True
+            and item.get("transcript_verified") is True
             and str(item.get("reviewer") or "").strip()
         ):
             licensed_seconds += seconds
