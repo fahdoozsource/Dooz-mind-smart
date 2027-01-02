@@ -707,6 +707,16 @@ class TestZimilDooZV2HTTP(unittest.TestCase):
         self.assertFalse(v_diff["matched"])
         st_d, _ = self._req("DELETE", f"/api/voice/sample?id={en['item']['id']}")
         self.assertEqual(st_d, 200)
+        st_revoke, revoke = self._req("POST", "/api/voice/revoke", {})
+        self.assertEqual(st_revoke, 200, revoke)
+        self.assertFalse(revoke["settings"]["approved"])
+        self.assertFalse(revoke["settings"]["lock_enabled"])
+        self.assertEqual(self.state.voice.list_samples(self.state.auth.get_owner()["id"]), [])
+        st_after_revoke, denied_after_revoke = self._req(
+            "POST", "/api/voice/enroll", {"features": feat_owner}
+        )
+        self.assertEqual(st_after_revoke, 403)
+        self.assertTrue(denied_after_revoke.get("voiceprint_consent_required"))
 
         self.state.memory.save_lesson(
             "pattern", "SSL HTTPS redirect rule", "http mixed", "فعّل Always Use HTTPS في Cloudflare SSL",
