@@ -277,6 +277,38 @@ class TestHqState53(unittest.TestCase):
             self.assertEqual(detail["tasks"][0]["title"], "target task")
             self.assertEqual(detail["access_audit"][0]["actor_user_id"], "owner-id")
 
+    def test_hq_user_session_action_requires_explicit_confirmation(self):
+        from types import SimpleNamespace
+        from zimil.web.v260_routes import handle_v260_post
+
+        class Handler:
+            def __init__(self):
+                self.payload = None
+                self.status = None
+
+            def _send_json(self, payload, status=200):
+                self.payload = payload
+                self.status = status
+
+        with tempfile.TemporaryDirectory() as td:
+            handler = Handler()
+            app_state = SimpleNamespace(memory=SimpleNamespace(db_path=Path(td) / "db.sqlite3"))
+            handled = handle_v260_post(
+                handler, app_state, "/api/hq/user/action",
+                {"user_id": "user-id", "action": "revoke_sessions"},
+                "owner-id", True,
+            )
+            self.assertTrue(handled)
+            self.assertEqual(handler.status, 400)
+            self.assertFalse(handler.payload["ok"])
+
+    def test_hq_user_detail_ui_exposes_scoped_detail_and_session_control(self):
+        root = Path(__file__).resolve().parents[1]
+        hq = (root / "ui" / "hq.html").read_text(encoding="utf-8")
+        self.assertIn("/api/hq/user?id=", hq)
+        self.assertIn('id="userRevokeSessionsBtn"', hq)
+        self.assertIn("/api/hq/user/action", hq)
+
     def test_hq_user_detail_api_rejects_non_owner(self):
         from types import SimpleNamespace
         from zimil.web.v260_routes import handle_v260_get
