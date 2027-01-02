@@ -268,10 +268,12 @@ class TestKnowledgeBase39(unittest.TestCase):
     def test_seed_lookup_with_sources(self):
         n = self._kb.seed_if_empty()
         self.assertGreaterEqual(n, 20)
-        hits = self._kb.lookup("ميكلسون مورلي الأثير", audience="all")
+        hits = self._kb.lookup("ميكلسون مورلي الأثير", audience=None)
         self.assertTrue(hits)
         self.assertIn("أثير", hits[0]["title"])
         self.assertTrue(hits[0].get("source"))
+        self.assertEqual(hits[0]["knowledge_status"], "legacy_review_required")
+        self.assertEqual(self._kb.lookup("ميكلسون مورلي الأثير", audience="all"), [])
 
     def test_pending_audience_then_attest(self):
         self._kb.seed_if_empty()
@@ -302,6 +304,32 @@ class TestKnowledgeBase39(unittest.TestCase):
         for _ in range(7):
             row = self._kb.attest(entry["id"])
         self.assertEqual(row["attest_done"], 1)
+
+    def test_shared_knowledge_requires_fresh_evidence_and_owner_approval(self):
+        from zimil.core.change_policy import memory_admission
+        import time
+
+        recent = [{
+            "source": "https://example.org/fact",
+            "accessed_at": time.time(),
+            "passage": "مقطع يدعم الادعاء بصورة مباشرة.",
+        }]
+        base = {
+            "source": "https://example.org/fact",
+            "captured_at": time.time(),
+            "category": "science",
+            "access": "all",
+            "review_status": "verified",
+            "reviewer": "owner",
+            "evidence": recent,
+        }
+        self.assertEqual(memory_admission(base)["tier"], "candidate_incomplete")
+        approved = {**base, "owner_approved": True}
+        self.assertEqual(memory_admission(approved)["tier"], "verified_reusable")
+        stale = [{**recent[0], "accessed_at": time.time() - 500 * 86400}]
+        result = memory_admission({**approved, "evidence": stale})
+        self.assertFalse(result["reusable_without_fresh_search"])
+        self.assertEqual(result["freshness_status"], "stale")
 
     def test_lookup_rejects_single_token_false_positive(self):
         self._kb.seed_if_empty()
