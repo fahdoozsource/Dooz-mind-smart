@@ -223,6 +223,20 @@ class AuthStore:
                     """
                 )
                 conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS auth_registration_tickets (
+                        email TEXT PRIMARY KEY,
+                        ticket_hash TEXT NOT NULL,
+                        expires_at REAL NOT NULL,
+                        created_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_auth_registration_tickets_exp "
+                    "ON auth_registration_tickets(expires_at)"
+                )
+                conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_voice_consent_user_created "
                     "ON auth_voice_training_consents(user_id, created_at DESC)"
                 )
@@ -496,6 +510,101 @@ class AuthStore:
                     )
                 conn.commit()
         return {"id": uid, "username": addr, "display_name": disp, "role": "user", "email": addr, "email_verified": False, "created_at": now}
+
+    def begin_self_registration(self, email: str) -> str:
+        """Validate an email for a new account without creating the account."""
+        addr = self._normalize_email(email)
+        if not addr:
+            raise ValueError("اكتب إيميلك الأول.")
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                if conn.execute(
+                    "SELECT 1 FROM auth_users WHERE email = ? OR username = ?",
+                    (addr, addr),
+                ).fetchone():
+                    raise ValueError("الإيميل ده مسجل بالفعل — جرّب تسجيل الدخول.")
+                conn.execute(
+                    "DELETE FROM auth_registration_tickets WHERE expires_at <= ?",
+                    (time.time(),),
+                )
+                conn.commit()
+        return addr
+
+    def verify_self_registration_email(self, email: str, code: str) -> str | None:
+        """Verify a pending registration email and issue a one-use completion ticket."""
+        addr = self.begin_self_registration(email)
+        if not self.verify_email_code(addr, code, "register"):
+            return None
+        ticket = secrets.token_urlsafe(32)
+        now = time.time()
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO auth_registration_tickets(email, ticket_hash, expires_at, created_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (addr, _hash_token(ticket), now + EMAIL_CODE_TTL_SECONDS, now),
+                )
+                conn.execute(
+                    "DELETE FROM auth_email_codes WHERE email = ? AND purpose = 'register'",
+                    (addr,),
+                )
+                conn.commit()
+        return ticket
+
+    def complete_self_registration(
+        self, email: str, password: str, registration_ticket: str
+    ) -> dict[str, Any]:
+        """Create an account only after email verification and required terms acceptance."""
+        addr = self._normalize_email(email)
+        ticket = str(registration_ticket or "").strip()
+        if not addr or not ticket:
+            raise ValueError("أكد بريدك الإلكتروني الأول قبل إنشاء الحساب.")
+        pw_hash = hash_password(password)
+        disp = addr.split("@", 1)[0][:60] or addr[:60]
+        now = time.time()
+        uid = f"u_{secrets.token_hex(8)}"
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                pending = conn.execute(
+                    "SELECT ticket_hash, expires_at FROM auth_registration_tickets WHERE email = ?",
+                    (addr,),
+                ).fetchone()
+                if (
+                    not pending
+                    or float(pending["expires_at"] or 0) <= now
+                    or not _hash_matches(str(pending["ticket_hash"] or ""), _hash_token(ticket))
+                ):
+                    conn.rollback()
+                    raise ValueError("انتهت صلاحية تأكيد البريد — اطلب كود تأكيد جديد.")
+                if conn.execute(
+                    "SELECT 1 FROM auth_users WHERE email = ? OR username = ?",
+                    (addr, addr),
+                ).fetchone():
+                    conn.execute("DELETE FROM auth_registration_tickets WHERE email = ?", (addr,))
+                    conn.commit()
+                    raise ValueError("الإيميل ده مسجل بالفعل — جرّب تسجيل الدخول.")
+                conn.execute(
+                    "INSERT INTO auth_users(id, username, display_name, password_hash, role, email, email_verified, last_seen_at, created_at) "
+                    "VALUES (?, ?, ?, ?, 'user', ?, 1, ?, ?)",
+                    (uid, addr, disp, pw_hash, addr, now, now),
+                )
+                conn.execute(
+                    "INSERT INTO auth_voice_training_consents"
+                    "(id, user_id, granted, policy_version, source, created_at) "
+                    "VALUES (?, ?, 1, ?, 'registration-terms', ?)",
+                    (secrets.token_hex(16), uid, VOICE_TRAINING_CONSENT_VERSION, now),
+                )
+                conn.execute("DELETE FROM auth_registration_tickets WHERE email = ?", (addr,))
+                conn.execute(
+                    "DELETE FROM auth_email_codes WHERE email = ? AND purpose = 'register'",
+                    (addr,),
+                )
+                conn.commit()
+        return {
+            "id": uid, "username": addr, "display_name": disp, "role": "user",
+            "email": addr, "email_verified": True, "created_at": now,
+        }
 
     def assistant_name(self, user_id: str) -> str:
         """Assistant display name for this account («زميل» shown until the
