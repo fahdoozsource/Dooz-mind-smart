@@ -602,6 +602,47 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.auth.create_self_user("short@example.com", "123")
 
+    def test_registration_creates_account_only_after_verified_email(self) -> None:
+        email = self.auth.begin_self_registration("verified@example.com")
+        self.assertEqual(email, "verified@example.com")
+        code = self.auth.issue_email_code(email, "register")
+        ticket = self.auth.verify_self_registration_email(email, code)
+        self.assertTrue(ticket)
+        self.assertIsNone(self.auth.user_by_email(email))
+
+        with self.assertRaisesRegex(ValueError, "أكد بريدك"):
+            self.auth.complete_self_registration(email, "member-pass-9", "wrong-ticket")
+
+        created = self.auth.complete_self_registration(email, "member-pass-9", ticket or "")
+        self.assertTrue(created["email_verified"])
+        self.assertEqual(created["email"], email)
+        self.assertIsNotNone(self.auth.authenticate(email, "member-pass-9"))
+        consent = self.auth.voice_training_consent_status(created["id"])
+        self.assertTrue(consent["recorded"])
+        self.assertTrue(consent["granted"])
+        self.assertEqual(consent["policy_version"], "terms-2027-01-02")
+
+        with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
+            self.auth.complete_self_registration(email, "member-pass-10", ticket or "")
+
+    def test_registration_ticket_expiry_does_not_create_account(self) -> None:
+        import sqlite3
+        import time as _time
+
+        email = self.auth.begin_self_registration("expired-ticket@example.com")
+        code = self.auth.issue_email_code(email, "register")
+        ticket = self.auth.verify_self_registration_email(email, code)
+        self.assertTrue(ticket)
+        with sqlite3.connect(str(self.db_path)) as conn:
+            conn.execute(
+                "UPDATE auth_registration_tickets SET expires_at = ? WHERE email = ?",
+                (_time.time() - 1, email),
+            )
+            conn.commit()
+        with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
+            self.auth.complete_self_registration(email, "member-pass-9", ticket or "")
+        self.assertIsNone(self.auth.user_by_email(email))
+
     def test_code_cooldown_attempts_and_expiry(self) -> None:
         import sqlite3
         import time as _time
