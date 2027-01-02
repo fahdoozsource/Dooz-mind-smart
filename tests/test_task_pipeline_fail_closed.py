@@ -22,7 +22,7 @@ class TaskPipelineFailClosedTests(unittest.TestCase):
         self.assertFalse(result["ready_to_deliver"])
         self.assertEqual(result["verdict"], "fix_needed")
         self.assertFalse(result["verify"]["ran"])
-        self.assertTrue(any("التحقق الفعلي غير مكتمل" in item for item in result["fixes_ar"]))
+        self.assertTrue(any("التحقق المعزول غير مكتمل" in item for item in result["fixes_ar"]))
         append.assert_called_once()
 
 
