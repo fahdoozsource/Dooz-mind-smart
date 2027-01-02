@@ -310,3 +310,17 @@ class TestRecord61DesignTokens(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTelegramVoiceprintConsent61(unittest.TestCase):
+    def test_telegram_voice_autolearning_is_behind_separate_approval(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "zimil/web/telegram_webhook.py").read_text(encoding="utf-8")
+        start = source.index('if tg_is_owner and parsed_tg.get("input_type") == "voice"')
+        end = source.index("conf_tg =", start)
+        block = source[start:end]
+        self.assertIn('get_settings(_voice_uid)', block)
+        self.assertIn('_voice_settings.get("approved")', block)
+        self.assertLess(block.index('_voice_settings.get("approved")'), block.index("app_state.voice.enroll("))
