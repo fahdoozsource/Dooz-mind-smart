@@ -3163,6 +3163,8 @@ def make_handler(app_state: DoozAppState):
                 })
                 return
 
+            # No user account or session exists until the email code is verified and the
+            # registration ticket is completed: لن يتم أي تسجيل دخول قبل تأكيد الإيميل.
             if path == "/api/auth/register/start":
                 if not app_state.auth.has_owner():
                     self._send_json({"ok": False, "error": "لسه مفيش حساب مالك على السيرفر — الإعداد الأول من جهاز السيرفر."}, 409)
@@ -3253,12 +3255,12 @@ def make_handler(app_state: DoozAppState):
             if path in ("/api/auth/resend-code", "/api/auth/password-reset"):
                 _rc_purpose = "reset" if path == "/api/auth/password-reset" else "register"
                 _rc_email = str(body.get("email") or "")
-                if not _smtp_configured():
-                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
-                    return
                 _rc_user = app_state.auth.user_by_email(_rc_email)
                 if _rc_purpose == "reset" and _rc_user and str(_rc_user.get("role") or "") == "owner":
                     self._send_json({"ok": False, "error": "استرداد كلمة مرور المالك يتم من Termux فقط."}, 403)
+                    return
+                if not _smtp_configured():
+                    self._send_json({"ok": False, "error": "سيرفر الإيميل (SMTP) مش مهيأ على السيرفر — ضيف DOOZ_SMTP_USER وDOOZ_SMTP_PASS بـ dooz key (للجيميل: App Password)."}, 503)
                     return
                 if _rc_purpose == "register" and _rc_user and bool(_rc_user.get("email_verified")):
                     self._send_json({"ok": True})
