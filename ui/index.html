@@ -698,22 +698,23 @@
         <strong style="font-size:0.86rem;">📧 إنشاء حساب جديد — سجّل بنفسك في أقل من دقيقة</strong>
         <div class="small-muted" style="margin-top:4px;">ZiMiL مساعد ذكي بيردّ ويحلّل ويفكّر وبيفتكر محادثاتك — بياناتك بتفضل على جهازك وبترجعلك على أي جهاز تاني بنفس الإيميل.</div>
         <div id="register-step-1">
+          <div class="small-muted" style="margin-top:6px;">أدخل بريدك الإلكتروني أولاً. مش هيتعمل أي حساب قبل ما تتأكد ملكيتك للبريد.</div>
           <input class="field-input" id="reg-email-input" type="email" placeholder="بريدك الإلكتروني" dir="ltr" autocomplete="email" style="margin-top:6px;">
-          <input class="field-input" id="reg-pass-input" type="password" placeholder="كلمة مرور جديدة (٦ حروف على الأقل)" dir="ltr" autocomplete="new-password" style="margin-top:6px;">
-          <label style="display:block;margin-top:6px;font-size:0.85rem;"><input type="checkbox" id="reg-accept-terms"> أوافق على <a href="/terms" target="_blank" rel="noopener">شروط الاستخدام</a> (مطلوبة)</label>
-          <div style="margin-top:8px;padding:9px;border:1px solid rgba(124,196,255,.22);border-radius:10px;">
-            <label style="display:block;font-size:0.85rem;"><input type="checkbox" id="reg-voice-training-consent"> أوافق بشكل اختياري على استخدام مقاطع الكلام الواضح من محادثاتي الصوتية في تدريب وتحسين صوت زميل المصري الخاص.</label>
-            <p class="small-muted" style="margin:5px 0 0;">اختياري تمامًا؛ لو ما وافقتش هتقدر تستخدم المحادثة الصوتية عادي. تسجيل الاختيار لا يبدأ التسجيل أو التدريب تلقائيًا؛ جمع عينات التدريب لا يبدأ إلا عند تفعيل الميزة المعلنة. تقدر تسحب موافقتك من إعدادات الحساب.</p>
-          </div>
-          <button class="btn-secondary" id="reg-submit-btn" type="button" style="width:100%;margin-top:6px;">📧 إنشاء الحساب وبعتلي كود التأكيد</button>
+          <button class="btn-secondary" id="reg-send-code-btn" type="button" style="width:100%;margin-top:6px;">📧 ابعت كود التأكيد</button>
         </div>
         <div id="register-step-2" style="display:none;margin-top:6px;">
-          <div class="small-muted">وصّل كود التأكيد (٦ أرقام — صالح ١٠ دقائق) اللي وصلّك على بريدك:</div>
+          <div class="small-muted">اكتب كود التأكيد المكوّن من ٦ أرقام اللي وصلك على بريدك (صالح ١٠ دقائق):</div>
           <input class="field-input" id="reg-code-input" type="text" inputmode="numeric" placeholder="كود التأكيد" dir="ltr" autocomplete="one-time-code" style="margin-top:6px;">
           <div style="display:flex;gap:8px;margin-top:6px;">
-            <button class="btn-secondary" id="reg-verify-btn" type="button" style="flex:1;">✅ تأكيد الكود ودخول</button>
+            <button class="btn-secondary" id="reg-verify-btn" type="button" style="flex:1;">✅ تأكيد البريد</button>
             <button class="btn-secondary" id="reg-resend-btn" type="button">ابعت تاني</button>
           </div>
+        </div>
+        <div id="register-step-3" style="display:none;margin-top:6px;">
+          <div class="small-muted">بريدك اتأكد. اختار كلمة مرورك واقرأ شروط الاستخدام كاملة قبل إنشاء الحساب.</div>
+          <input class="field-input" id="reg-pass-input" type="password" placeholder="كلمة مرور جديدة (٦ حروف على الأقل)" dir="ltr" autocomplete="new-password" style="margin-top:6px;">
+          <label style="display:block;margin-top:8px;font-size:0.85rem;"><input type="checkbox" id="reg-accept-terms" required> أوافق على <a href="/terms" target="_blank" rel="noopener">شروط الاستخدام كاملة</a>، بما فيها شرح معالجة المقاطع الصوتية المناسبة لتحسين صوت زميل.</label>
+          <button class="btn-secondary" id="reg-complete-btn" type="button" style="width:100%;margin-top:8px;">إنشاء الحساب والدخول</button>
         </div>
         <details class="auth-adv-details" style="margin-top:6px;" id="pass-reset-details">
           <summary>نسيت كلمة المرور؟ استردّها بإيميلك</summary>
