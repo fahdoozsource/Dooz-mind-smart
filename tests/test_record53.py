@@ -239,10 +239,14 @@ class TestHqState53(unittest.TestCase):
         from zimil.ops.phone_actions import add_note, add_task
 
         class Reports:
+            def __init__(self, target_id, other_id):
+                self.target_id = target_id
+                self.other_id = other_id
+
             def list_reports(self, limit=100):
                 return [
-                    {"id": 1, "user_id": "target", "note": "target report", "media": []},
-                    {"id": 2, "user_id": "other", "note": "private other report", "media": []},
+                    {"id": 1, "user_id": self.target_id, "note": "target report", "media": []},
+                    {"id": 2, "user_id": self.other_id, "note": "private other report", "media": []},
                 ]
 
         with tempfile.TemporaryDirectory() as td:
@@ -260,7 +264,7 @@ class TestHqState53(unittest.TestCase):
             memory.upsert_profile_fact(target["id"], "style", "tone", "هادئ", source="test")
             add_note(db, target["id"], "target note")
             add_task(db, target["id"], "target task")
-            app_state = SimpleNamespace(memory=memory, chats=chats, reports=Reports(), voice=None)
+            app_state = SimpleNamespace(memory=memory, chats=chats, reports=Reports(target["id"], other["id"]), voice=None)
 
             with patch("zimil.ops.device_link.list_devices", return_value=[]), patch(
                 "zimil.ops.device_link.list_commands", return_value=[]
