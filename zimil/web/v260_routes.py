@@ -75,6 +75,15 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json({"ok": True, "plan": _plan55(), "status": _sc55()})
         return True
 
+    if path == "/api/hq/change-log":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "سجل تغييرات المشروع للمالك فقط."}, 403)
+            return True
+        from zimil.ops.change_log import list_changes
+
+        handler._send_json({"ok": True, "changes": list_changes(limit=200)})
+        return True
+
     if path == "/api/hq/state":
         if not is_owner:
             handler._send_json({"ok": False, "error": "المقرّ للمالك فقط."}, 403)
