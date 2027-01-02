@@ -72,6 +72,12 @@
     </div>
     <div id="userDetailContent" class="user-detail-grid"><div class="mut">اختار مستخدم من الجدول لعرض بياناته.</div></div>
   </section>
+  <section id="hq-change-log">
+    <h2>سجل تغييرات المشروع</h2>
+    <p class="mut">إضافات وتعديلات القواعد والأدوات والذاكرة، مع سبب التغيير ونطاقه وموافقة المالك وحالة الاختبار. السجل تراكمي ولا يحذف الأحداث القديمة.</p>
+    <button type="button" id="changeLogRefresh">تحديث السجل</button>
+    <pre id="changeLogOut">جارٍ تحميل السجل…</pre>
+  </section>
   <section>
     <h2>قناة يوتيوب — الاستوديو الخاص</h2>
     <pre id="ytBox">…</pre>
@@ -369,6 +375,30 @@
       .then(render)
       .catch(function(e){ if(e.message !== "locked"){ /* keep cached view */ } });
   }
+  function loadChangeLog(){
+    var out = document.getElementById("changeLogOut");
+    if(!out) return;
+    out.textContent = "جارٍ تحميل سجل التغييرات…";
+    fetch("/api/hq/change-log", {headers:{"Accept":"application/json"}, credentials:"same-origin"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(!d || !d.ok){ out.textContent = (d && d.error) || "تعذر تحميل السجل."; return; }
+        var rows = d.changes || [];
+        if(!rows.length){ out.textContent = "لا توجد تغييرات مسجلة حتى الآن."; return; }
+        out.textContent = rows.map(function(x){
+          return [
+            "• "+(x.action||"change")+" — "+(x.entity_type||"item")+" #"+(x.entity_id||""),
+            "  الملخص: "+(x.summary||"—"),
+            "  السبب: "+(x.reason||"—"),
+            "  النطاق: "+(x.scope||"—")+" | موافقة المالك: "+(x.owner_approved?"نعم":"لا/غير مطلوبة"),
+            "  الاختبار: "+(x.test_status||"pending")+" — "+(x.test_details||"لم يُسجل اختبار بعد"),
+            "  الوقت: "+(x.created_at||"—")
+          ].join("\n");
+        }).join("\n\n");
+      })
+      .catch(function(){ out.textContent = "تعذر الاتصال بسجل التغييرات."; });
+  }
+  document.getElementById("changeLogRefresh").addEventListener("click", loadChangeLog);
   try{ var cached = localStorage.getItem(KEY); if(cached) render(JSON.parse(cached)); }catch(e){}
   function ytPost(body){
     return fetch("/api/hq/youtube", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
@@ -550,6 +580,7 @@
   });
   document.getElementById("refreshBtn").addEventListener("click", load);
   load();
+  loadChangeLog();
 })();
 </script>
 <script src="/hq-immersive.js?v=2.9.1" defer></script>
