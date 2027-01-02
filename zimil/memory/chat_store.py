@@ -186,6 +186,22 @@ class ChatStore:
             ]
             return {"active_id": active["id"], "chats": summaries, "active_chat": active}
 
+    def list_user_chats(self, user_id: str) -> list[dict[str, Any]]:
+        """Return a detached snapshot of every chat owned by one account.
+
+        This is intended for the owner-gated administration view. It does not
+        change active-chat state and never includes another account's chats.
+        """
+        uid = str(user_id or "").strip()
+        if not uid:
+            return []
+        with self._lock:
+            rows = [
+                chat for chat in self._data.get("chats", [])
+                if str(chat.get("owner_user_id") or "owner") == uid
+            ]
+            return json.loads(json.dumps(rows, ensure_ascii=False))
+
     def create_chat(
         self,
         title: str | None = None,
