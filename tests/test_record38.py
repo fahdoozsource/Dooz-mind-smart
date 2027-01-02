@@ -234,21 +234,30 @@ class TestRecord38VoiceLab(unittest.TestCase):
             lab = voice_lab_dir(base)
             lab.mkdir(parents=True, exist_ok=True)
             wav_path = lab / "owner.wav"
+            import json
+            import math
+            import struct
+
             with wave.open(str(wav_path), "wb") as wf:
                 wf.setnchannels(1)
                 wf.setsampwidth(2)
                 wf.setframerate(8000)
-                wf.writeframes(bytes(2) * 8000)
+                samples = [int(7000 * math.sin(2 * math.pi * 180 * i / 8000)) for i in range(8000)]
+                wf.writeframes(struct.pack("<" + "h" * len(samples), *samples))
             result = prepare_manifest([{
                 "audio": "owner.wav", "text": "صباح الخير",
                 "source": "owner-recorded", "license": "owner consent",
-                "consent": True
+                "consent": True, "quality_approved": True, "reviewer": "owner"
             }], base_dir=base)
             self.assertEqual(result["added"], 1)
             status = voice_lab_status(base_dir=base)
             self.assertEqual(status["manifest_audio_seconds"], 1.0)
             self.assertEqual(status["licensed_consent_audio_seconds"], 1.0)
             self.assertEqual(status["manifest_valid_audio_files"], 1)
+            manifest = json.loads((lab / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
+            self.assertTrue(manifest["quality_screen"]["passed"])
+            self.assertTrue(manifest["training_eligible"])
+            self.assertTrue(manifest["quality_approved"])
 
     def test_status_and_manifest_guard(self):
         with tempfile.TemporaryDirectory() as td:
