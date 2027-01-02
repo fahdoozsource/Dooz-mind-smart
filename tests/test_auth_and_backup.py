@@ -612,6 +612,8 @@ class TestRecord18SelfRegistration(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
             self.auth.complete_self_registration(email, "member-pass-9", "wrong-ticket", accept_terms=True)
+        with self.assertRaisesRegex(ValueError, "لازم توافق على شروط الاستخدام"):
+            self.auth.complete_self_registration(email, "member-pass-9", ticket or "")
 
         created = self.auth.complete_self_registration(email, "member-pass-9", ticket or "", "Test Member", accept_terms=True)
         self.assertTrue(created["email_verified"])
