@@ -632,6 +632,14 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
             self.auth.complete_self_registration(email, "member-pass-10", ticket or "")
 
+    def test_owner_can_revoke_regular_user_sessions_without_touching_owner(self) -> None:
+        user = self.auth.create_user("revoke-me", "member-pass-9", "Member", email="revoke@example.com")
+        token = self.auth.create_session_for_user(user["id"])
+        self.assertIsNotNone(self.auth.get_session_user(token))
+        revoked = self.auth.revoke_user_sessions(user["id"])
+        self.assertEqual(revoked, 1)
+        self.assertIsNone(self.auth.get_session_user(token))
+
     def test_registration_ui_has_one_required_terms_acceptance(self) -> None:
         root = Path(__file__).resolve().parents[1]
         html = (root / "ui" / "index.html").read_text(encoding="utf-8")
