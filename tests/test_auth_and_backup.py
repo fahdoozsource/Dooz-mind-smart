@@ -625,6 +625,22 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
             self.auth.complete_self_registration(email, "member-pass-10", ticket or "")
 
+    def test_registration_ui_has_one_required_terms_acceptance(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "ui" / "index.html").read_text(encoding="utf-8")
+        terms = (root / "ui" / "terms.html").read_text(encoding="utf-8")
+        app_js = (root / "ui" / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn('id="reg-send-code-btn"', html)
+        self.assertIn('id="reg-verify-btn"', html)
+        self.assertIn('id="reg-complete-btn"', html)
+        self.assertEqual(html.count('id="reg-accept-terms"'), 1)
+        self.assertNotIn("reg-voice-training-consent", html)
+        self.assertIn("معالجة المقاطع الصوتية لتحسين صوت زميل", terms)
+        self.assertIn("جزء من موافقتك الواحدة المطلوبة", terms)
+        self.assertIn("/api/auth/register/start", app_js)
+        self.assertIn("registration_ticket", app_js)
+
     def test_registration_ticket_expiry_does_not_create_account(self) -> None:
         import sqlite3
         import time as _time
