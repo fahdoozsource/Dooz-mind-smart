@@ -290,6 +290,25 @@ def add_entry(
         rows = _load()
         rows.append(entry)
         _save(rows)
+    try:
+        from zimil.ops.change_log import record_change
+
+        record_change(
+            entity_type="knowledge", entity_id=entry["id"], action="add_candidate",
+            requested_by=reviewer or "system", reason=str(source or "إضافة معلومة جديدة"),
+            summary=str(title or "")[:160], scope=aud or "owner",
+            owner_approved=bool(owner_approved), interface="knowledge_base.add_entry",
+            dependencies=["local knowledge JSONL store", "five-round audit", "structured evidence"],
+            preserve=["existing knowledge entries are retained"],
+            tests=["duplicate/conflict scan", "evidence and freshness gate"],
+            rollback=["mark the entry owner-only and pending review; do not delete source data"],
+            duplicate_check=["compared with current knowledge entries"],
+            replaced_item="none — new knowledge entry",
+            tested=False, test_details=f"five-round completeness {audit.get('audit_completeness_pct')}%; factual status {audit.get('factual_reliability_status')}",
+        )
+        entry["change_log_status"] = "recorded"
+    except Exception:
+        entry["change_log_status"] = "unavailable"
     entry["needs_owner_audience_decision"] = pending_audience
     return entry
 
@@ -326,7 +345,27 @@ def set_audience(entry_id: str, audience: str) -> dict[str, Any] | None:
                 r["attest_done"] = 0
                 r["updated_at"] = time.time()
                 _save(rows)
-                return dict(r)
+                result = dict(r)
+                try:
+                    from zimil.ops.change_log import record_change
+
+                    record_change(
+                        entity_type="knowledge", entity_id=entry_id, action="set_audience",
+                        requested_by="owner", reason="قرار المالك بشأن جمهور المعرفة",
+                        summary=str(r.get("title") or "")[:160], scope=aud,
+                        owner_approved=True, interface="knowledge_base.set_audience",
+                        dependencies=["knowledge evidence record", "owner audience decision"],
+                        preserve=["knowledge body and source are unchanged"],
+                        tests=["verified status", "fresh structured evidence", "owner approval gate"],
+                        rollback=["set audience back to owner; preserve audit history"],
+                        duplicate_check=["entry ID checked against stored knowledge"],
+                        replaced_item="audience: " + str("owner" if aud == "all" else "all"),
+                        tested=True, test_details="admission gate passed before audience change",
+                    )
+                    result["change_log_status"] = "recorded"
+                except Exception:
+                    result["change_log_status"] = "unavailable"
+                return result
     return None
 
 
@@ -377,7 +416,27 @@ def verify_entry(
             }
             row["updated_at"] = time.time()
             _save(rows)
-            return dict(row)
+            result = dict(row)
+            try:
+                from zimil.ops.change_log import record_change
+
+                record_change(
+                    entity_type="knowledge", entity_id=entry_id, action="verify",
+                    requested_by=reviewer or "owner", reason="مراجعة الأدلة وتوثيق المعلومة",
+                    summary=str(row.get("title") or "")[:160], scope=str(row.get("audience") or "owner"),
+                    owner_approved=bool(str(reviewer or "").strip()), interface="knowledge_base.verify_entry",
+                    dependencies=["structured evidence", "five-round audit"],
+                    preserve=["original knowledge text retained"],
+                    tests=["source, timestamp and supporting passage validated", "freshness gate passed"],
+                    rollback=["return status to candidate and keep the evidence history"],
+                    duplicate_check=["existing knowledge entries checked during initial admission"],
+                    replaced_item="candidate verification state",
+                    tested=True, test_details="evidence review passed",
+                )
+                result["change_log_status"] = "recorded"
+            except Exception:
+                result["change_log_status"] = "unavailable"
+            return result
     return None
 
 
