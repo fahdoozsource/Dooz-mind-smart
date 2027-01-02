@@ -621,6 +621,13 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertTrue(consent["recorded"])
         self.assertTrue(consent["granted"])
         self.assertEqual(consent["policy_version"], "terms-2027-01-02")
+        import sqlite3
+        with sqlite3.connect(str(self.db_path)) as conn:
+            accepted = conn.execute(
+                "SELECT terms_version FROM auth_terms_acceptances WHERE user_id = ?",
+                (created["id"],),
+            ).fetchone()
+        self.assertEqual(accepted[0], "terms-2027-01-02")
 
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
             self.auth.complete_self_registration(email, "member-pass-10", ticket or "")
