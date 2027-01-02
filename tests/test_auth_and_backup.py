@@ -846,7 +846,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         _orig_send = _web._zimil_send_smtp_email
 
         def _fake_send(to_addr, subject, body_text):
-            m = _re.search(r"(\\d{6})", body_text or "")
+            m = _re.search(r"(\d{6})", body_text or "")
             captured["code"] = m.group(1) if m else ""
             captured["to"] = to_addr
             return True
