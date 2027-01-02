@@ -18,7 +18,7 @@ from zimil.core.style_check import analyze_ai_patterns
 from zimil.ops import faults as faults_mod
 from zimil.ops.backup import create_memory_branch, list_memory_branches, memory_branches_dir
 from zimil.ops.inspect_security import run_cleanup
-from zimil.ops.voice_lab import prepare_manifest, voice_lab_dir, voice_lab_status
+from zimil.ops.voice_lab import VOICE_POLICY, prepare_manifest, voice_lab_dir, voice_lab_status
 from zimil.web.rules_guard import RulesStore, evaluate_rule_quality
 
 
@@ -226,6 +226,12 @@ class TestRecord38NewTools(unittest.TestCase):
 
 
 class TestRecord38VoiceLab(unittest.TestCase):
+    def test_original_tts_identity_is_separate_from_owner_voiceprint(self):
+        self.assertIn("هوية صوتية اصطناعية مستقلة", VOICE_POLICY)
+        self.assertIn("مسار أمني منفصل", VOICE_POLICY)
+        self.assertIn("بيانات متعددة المتحدثين", VOICE_POLICY)
+        self.assertIn("لا تُرسل بيانات التدريب إلى مزود خارجي", VOICE_POLICY)
+
     def test_manifest_records_consent_and_measures_real_wav_duration(self):
         import wave
 
@@ -233,7 +239,7 @@ class TestRecord38VoiceLab(unittest.TestCase):
             base = Path(td)
             lab = voice_lab_dir(base)
             lab.mkdir(parents=True, exist_ok=True)
-            wav_path = lab / "owner.wav"
+            wav_path = lab / "licensed_fixture.wav"
             import json
             import math
             import struct
@@ -245,8 +251,8 @@ class TestRecord38VoiceLab(unittest.TestCase):
                 samples = [int(7000 * math.sin(2 * math.pi * 180 * i / 8000)) for i in range(8000)]
                 wf.writeframes(struct.pack("<" + "h" * len(samples), *samples))
             result = prepare_manifest([{
-                "audio": "owner.wav", "text": "صباح الخير",
-                "source": "owner-recorded", "license": "owner consent",
+                "audio": "licensed_fixture.wav", "text": "صباح الخير",
+                "source": "licensed-multispeaker-test-fixture", "license": "test-only synthetic fixture; not production training data",
                 "consent": True, "rights_verified": True,
                 "quality_approved": True, "transcript_verified": True,
                 "reviewer": "owner"
