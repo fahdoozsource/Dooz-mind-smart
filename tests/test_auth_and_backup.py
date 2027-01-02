@@ -650,6 +650,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         self.assertIn('id="reg-send-code-btn"', html)
         self.assertIn('id="reg-verify-btn"', html)
         self.assertIn('id="reg-complete-btn"', html)
+        self.assertIn('id="reg-display-name-input"', html)
         self.assertEqual(html.count('id="reg-accept-terms"'), 1)
         self.assertNotIn("reg-voice-training-consent", html)
         self.assertIn("معالجة المقاطع الصوتية لتحسين صوت زميل", terms)
