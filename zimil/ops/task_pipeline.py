@@ -141,9 +141,25 @@ def run_pipeline(
     except Exception:
         record["sandbox_placed"] = False
 
-    verify = (runner or _default_runner)(verify_cmd) if verify_cmd else {
-        "ok": None, "ran": False,
-        "output_ar": "مفيش أمر تجربة في الطلب ده — الكود بيتجرب بأداة sandbox_verify.", }
+    try:
+        verify = (runner or _default_runner)(verify_cmd)
+    except Exception as exc:
+        verify = {
+            "ok": False, "ran": False, "sandboxed": False,
+            "output_ar": f"مشغّل التحقق تعطل: {type(exc).__name__}",
+            "error_type": type(exc).__name__,
+        }
+    if not isinstance(verify, dict):
+        verify = {
+            "ok": False, "ran": False, "sandboxed": False,
+            "output_ar": "مشغّل التحقق رجّع نتيجة غير صالحة.",
+        }
+    sandbox_verified = (
+        verify.get("ran") is True
+        and verify.get("ok") is True
+        and verify.get("sandboxed") is True
+        and bool(str(verify.get("verification_id") or "").strip())
+    )
     record["verify"] = verify
 
     human: dict[str, Any] | None = None
