@@ -1,24 +1,14 @@
-"""Record 52 (owner): SANDBOX-FIRST, human-reviewed delivery pipeline.
+"""Ask-first task intake and fail-closed delivery gate.
 
-Every task — owner's or any user's — follows the same road:
+The pipeline records outcomes in the SQLite/WAL task ledger. It never
+executes a command in the live project tree. A task can pass verification
+only when a caller injects an isolated runner that returns a successful
+sandbox result and a verification identifier.
 
-1. ASK FIRST: understand the task 100% (task_intake questions) and
-   confirm the gathered points; no silent guessing, no 90% versions.
-2. SANDBOX: the responsible agent visibly walks into the test-box in
-   the live HQ («المقرّ») and works there — the owner watches live.
-3. VERIFY: real trial (command/test run in the sealed sandbox path;
-   the existing sandbox_verify tool does the code-lab runs).
-4. HUMAN REVIEW: the output is judged like a human would — humanlike
-   tells in the writing, design reference fit, design audit for
-   visual work. The agent rates honestly: only a deliverable that
-   would please the requester (100% checks green) is sent; otherwise
-   the fixes needed are listed and the loop repeats.
-5. DELIVER + RETURN: agent walks back to his desk; the reason was
-   above his head the whole time (company place system).
-
-Records persist in data/task_pipeline.json (runtime only). This
-pipeline orchestrates and judges; the actual creative work still
-happens by the agents/tools — it never pretends a check it didn't run.
+Important current limitation: this module is not itself a background
+worker and does not yet resume tasks automatically after process restart.
+The ledger supports queued claims and stale-task recovery, but a production
+worker still has to be connected to the agent/tool execution layer.
 """
 
 from __future__ import annotations
@@ -202,4 +192,5 @@ def status() -> dict[str, Any]:
     )
     result["worker_connected"] = False
     result["recovery_available"] = True
+    result["auto_resume_enabled"] = False
     return result
