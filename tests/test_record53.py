@@ -302,6 +302,18 @@ class TestHqState53(unittest.TestCase):
             self.assertEqual(handler.status, 400)
             self.assertFalse(handler.payload["ok"])
 
+    def test_http_user_deletion_is_blocked_until_full_data_purge(self):
+        root = Path(__file__).resolve().parents[1]
+        web = (root / "web_app.py").read_text(encoding="utf-8")
+        start = web.find('            if path == "/api/auth/users":', web.find("def do_DELETE"))
+        end = web.find('            if path == "/api/decisions":', start)
+        self.assertGreaterEqual(start, 0)
+        self.assertGreater(end, start)
+        route = web[start:end]
+        self.assertIn("409", route)
+        self.assertIn("لم يتم حذف أي بيانات", route)
+        self.assertNotIn("app_state.auth.delete_user", route)
+
     def test_hq_user_detail_ui_exposes_scoped_detail_and_session_control(self):
         root = Path(__file__).resolve().parents[1]
         hq = (root / "ui" / "hq.html").read_text(encoding="utf-8")
