@@ -229,6 +229,78 @@ class TestHqState53(unittest.TestCase):
             self.assertEqual(st["pulse"]["staff"], 25)
 
 
+    def test_owner_user_detail_is_scoped_and_audited(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from zimil.memory.chat_store import ChatStore
+        from zimil.memory.router_memory import MemoryStore
+        from zimil.ops.auth import AuthStore
+        from zimil.ops.hq_state import user_detail
+        from zimil.ops.phone_actions import add_note, add_task
+
+        class Reports:
+            def list_reports(self, limit=100):
+                return [
+                    {"id": 1, "user_id": "target", "note": "target report", "media": []},
+                    {"id": 2, "user_id": "other", "note": "private other report", "media": []},
+                ]
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db = root / "users.sqlite3"
+            auth = AuthStore(db_path=db)
+            target = auth.create_user("target1", "target-pass-123", "Target", email="target@example.com")
+            other = auth.create_user("other1", "other-pass-123", "Other", email="other@example.com")
+            chats = ChatStore(path=root / "chats.json")
+            chats.create_chat("Target chat", user_id=target["id"], user_role="user")
+            chats.append_message("user", "target private message", user_id=target["id"], user_role="user")
+            chats.create_chat("Other chat", user_id=other["id"], user_role="user")
+            chats.append_message("user", "other private message", user_id=other["id"], user_role="user")
+            memory = MemoryStore(db_path=db, md_log_path=root / "lessons.md")
+            memory.upsert_profile_fact(target["id"], "style", "tone", "هادئ", source="test")
+            add_note(db, target["id"], "target note")
+            add_task(db, target["id"], "target task")
+            app_state = SimpleNamespace(memory=memory, chats=chats, reports=Reports(), voice=None)
+
+            with patch("zimil.ops.device_link.list_devices", return_value=[]), patch(
+                "zimil.ops.device_link.list_commands", return_value=[]
+            ):
+                detail = user_detail(db, app_state, target["id"], "owner-id")
+
+            self.assertTrue(detail["ok"])
+            self.assertEqual(detail["user"]["id"], target["id"])
+            self.assertEqual(len(detail["conversations"]), 1)
+            self.assertIn("target private message", json.dumps(detail["conversations"], ensure_ascii=False))
+            self.assertNotIn("other private message", json.dumps(detail, ensure_ascii=False))
+            self.assertEqual([r["id"] for r in detail["reports"]], [1])
+            self.assertEqual(detail["notes"][0]["content"], "target note")
+            self.assertEqual(detail["tasks"][0]["title"], "target task")
+            self.assertEqual(detail["access_audit"][0]["actor_user_id"], "owner-id")
+
+    def test_hq_user_detail_api_rejects_non_owner(self):
+        from types import SimpleNamespace
+        from zimil.web.v260_routes import handle_v260_get
+
+        class Handler:
+            def __init__(self):
+                self.payload = None
+                self.status = None
+
+            def _send_json(self, payload, status=200):
+                self.payload = payload
+                self.status = status
+
+        with tempfile.TemporaryDirectory() as td:
+            handler = Handler()
+            app_state = SimpleNamespace(memory=SimpleNamespace(db_path=Path(td) / "db.sqlite3"))
+            handled = handle_v260_get(
+                handler, app_state, "/api/hq/user", {"id": ["user-id"]},
+                "regular-user", False,
+            )
+            self.assertTrue(handled)
+            self.assertEqual(handler.status, 403)
+            self.assertFalse(handler.payload["ok"])
+
 class TestBatch53Intents53(unittest.TestCase):
     def _call(self, text, **kw):
         from zimil.web.unified_commands import handle_unified_command
