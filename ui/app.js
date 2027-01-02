@@ -4262,12 +4262,13 @@ ${url}`;
         btn.disabled = true;
         try {
           const { data } = await regPost('/api/auth/register', {
-            email: state.regEmail, password, accept_terms: true,
-            registration_ticket: state.regTicket
+            email: state.regEmail, password, display_name: el('reg-display-name-input').value.trim(),
+            accept_terms: true, registration_ticket: state.regTicket
           });
           if (data.ok) {
             state.regTicket = '';
             el('reg-pass-input').value = '';
+            el('reg-display-name-input').value = '';
             el('auth-err').textContent = '';
             closeAll();
             toast(data.message || '✅ أهلاً بيك في ZiMiL');
