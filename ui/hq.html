@@ -295,6 +295,7 @@
       permCard.appendChild(row);
     });
     target.appendChild(permCard);
+    addCard("حالة تحميل البيانات وأي أخطاء", (d.data_errors && d.data_errors.length) ? d.data_errors : "كل أقسام البيانات المتاحة تم تحميلها بدون أخطاء.");
     addCard("سجل وصول المالك إلى الملف", d.access_audit || []);
     document.getElementById("userDetailPanel").hidden = false;
     document.getElementById("userDetailPanel").scrollIntoView({behavior:"smooth",block:"start"});
