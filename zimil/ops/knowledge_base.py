@@ -173,11 +173,25 @@ def lookup(query: str, *, audience: str | None = None, limit: int = 5) -> list[d
     seed_if_empty()
     rows = _load()
     if audience == "all":
-        rows = [
-            r for r in rows
-            if str(r.get("audience") or "owner") == "all"
-            and str(r.get("knowledge_status") or "verified_legacy") in ("verified", "verified_legacy")
-        ]
+        from zimil.core.change_policy import memory_admission
+
+        reusable = []
+        for row in rows:
+            if str(row.get("audience") or "owner") != "all":
+                continue
+            admission = memory_admission({
+                "source": str(row.get("source") or "").strip(),
+                "captured_at": row.get("created_at"),
+                "category": str(row.get("topic") or "عام"),
+                "access": "all",
+                "review_status": str(row.get("verification_status") or "candidate"),
+                "reviewer": str(row.get("verified_by") or "").strip(),
+                "owner_approved": bool(row.get("owner_approved")),
+                "evidence": row.get("evidence") or [],
+            })
+            if admission["reusable_without_fresh_search"]:
+                reusable.append(row)
+        rows = reusable
     q_tokens = _tokens(query)
     if not q_tokens:
         return []
@@ -269,6 +283,7 @@ def add_entry(
         "body": str(body or "").strip()[:4000],
         "source": str(source or "").strip()[:300],
         "audience": aud,
+        "owner_approved": bool(owner_approved and aud == "all"),
         "knowledge_status": "verified" if verified else "candidate_unverified",
         "evidence": evidence_rows,
         "verification_status": "verified" if verified else "unverified",
@@ -340,6 +355,9 @@ def set_audience(entry_id: str, audience: str) -> dict[str, Any] | None:
                     if admission["tier"] != "verified_reusable":
                         raise ValueError("لا يمكن مشاركة المعلومة: سجل الأدلة غير مكتمل أو غير قابل للمراجعة.")
                 r["audience"] = aud
+                r["owner_approved"] = aud == "all"
+                r["audience_approved_by"] = "owner" if aud == "all" else ""
+                r["audience_approved_at"] = time.time() if aud == "all" else None
                 r["pending_audience"] = False
                 r["attest_count"] = 0
                 r["attest_done"] = 0
