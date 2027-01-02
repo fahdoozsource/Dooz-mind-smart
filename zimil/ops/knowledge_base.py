@@ -127,13 +127,13 @@ def seed_if_empty() -> int:
                     "title": e["title"],
                     "body": e["body"],
                     "source": e["source"],
-                    "audience": "all",
-                    "knowledge_status": "verified_legacy",
+                    "audience": "owner",
+                    "knowledge_status": "legacy_review_required",
                     "evidence": [],
-                    "pending_verification": False,
-                    "pending_audience": False,
-                    "attest_count": ATTEST_TARGET,
-                    "attest_done": 1,
+                    "pending_verification": True,
+                    "pending_audience": True,
+                    "attest_count": 0,
+                    "attest_done": 0,
                     "created_at": now,
                     "updated_at": now,
                 }
@@ -148,10 +148,21 @@ def list_entries(*, topic: str | None = None, audience: str | None = None, limit
     if topic:
         rows = [r for r in rows if str(r.get("topic") or "") == topic]
     if audience == "all":
+        from zimil.core.change_policy import memory_admission
+
         rows = [
             r for r in rows
             if str(r.get("audience") or "owner") == "all"
-            and str(r.get("knowledge_status") or "verified_legacy") in ("verified", "verified_legacy")
+            and memory_admission({
+                "source": str(r.get("source") or "").strip(),
+                "captured_at": r.get("created_at"),
+                "category": str(r.get("topic") or "عام"),
+                "access": "all",
+                "review_status": str(r.get("verification_status") or "candidate"),
+                "reviewer": str(r.get("verified_by") or "").strip(),
+                "owner_approved": True,
+                "evidence": r.get("evidence") or [],
+            })["reusable_without_fresh_search"]
         ]
     rows.sort(key=lambda r: float(r.get("created_at") or 0))
     return rows[: max(1, min(500, int(limit)))]
@@ -198,6 +209,7 @@ def add_entry(
     evidence: list[dict[str, Any]] | None = None,
     verification_status: str = "unverified",
     reviewer: str = "",
+    owner_approved: bool = False,
 ) -> dict[str, Any]:
     """Add a new stored fact. Runs the five-round audit with the current base.
 
@@ -220,6 +232,7 @@ def add_entry(
             "verified" if str(verification_status).lower() == "verified" and str(reviewer or "").strip()
             else "unverified"
         ),
+        reviewer=reviewer,
         audience=audience or "owner",
     )
     verified = audit.get("factual_reliability_status") == "verified"
@@ -234,21 +247,20 @@ def add_entry(
         "source": str(source or evidence_source).strip(),
         "captured_at": time.time(),
         "category": clean_topic,
-        "access": str(audience or "owner"),
+        "access": "owner",
         "review_status": "verified" if verified else "candidate",
+        "reviewer": reviewer,
         "evidence": evidence_rows,
-        "freshness_valid": False,
     })
     verified = verified and admission["tier"] == "verified_reusable"
-    aud = str(audience or "").strip()
-    pending_audience = aud not in ("owner", "all")
+    requested_audience = str(audience or "").strip()
+    aud = requested_audience if requested_audience in ("owner", "all") else "owner"
+    pending_audience = requested_audience not in ("owner",) and not owner_approved
     pending_verification = not verified
-    # An unverified candidate is always private, even if "all" was requested.
-    if not verified:
+    # Verification and sharing are separate owner decisions.
+    if not verified or (aud == "all" and not owner_approved):
         aud = "owner"
-        pending_audience = str(audience or "").strip() == "all" or pending_audience
-    elif pending_audience:
-        aud = "owner"
+        pending_audience = requested_audience == "all" or requested_audience == "" or pending_audience
     now = time.time()
     entry = {
         "id": _new_id(),
@@ -302,8 +314,9 @@ def set_audience(entry_id: str, audience: str) -> dict[str, Any] | None:
                         "category": str(r.get("topic") or "عام"),
                         "access": "all",
                         "review_status": str(r.get("verification_status") or "candidate"),
+                        "reviewer": str(r.get("verified_by") or "").strip(),
+                        "owner_approved": True,
                         "evidence": r.get("evidence") or [],
-                        "freshness_valid": False,
                     })
                     if admission["tier"] != "verified_reusable":
                         raise ValueError("لا يمكن مشاركة المعلومة: سجل الأدلة غير مكتمل أو غير قابل للمراجعة.")
@@ -332,7 +345,8 @@ def verify_entry(
             audit = five_round_audit(
                 "knowledge", str(row.get("title") or ""), str(row.get("body") or ""),
                 evidence=rows_evidence, verification_status="verified",
-                audience=str(row.get("audience") or "owner"),
+                reviewer=reviewer,
+                audience="owner",
             )
             if audit.get("factual_reliability_status") != "verified":
                 raise ValueError("الأدلة غير مكتملة: يلزم مصدر وتاريخ وصول ونص داعم.")
@@ -342,16 +356,17 @@ def verify_entry(
                 "source": str(row.get("source") or "").strip(),
                 "captured_at": row.get("created_at"),
                 "category": str(row.get("topic") or "عام"),
-                "access": str(row.get("audience") or "owner"),
+                "access": "owner",
                 "review_status": "verified",
+                "reviewer": reviewer,
                 "evidence": rows_evidence,
-                "freshness_valid": False,
             })
             if admission["tier"] != "verified_reusable":
                 raise ValueError("الأدلة لا تستوفي سياسة قبول المعرفة المشتركة.")
             row["evidence"] = rows_evidence
             row["verification_status"] = "verified"
             row["verified_by"] = str(reviewer or "owner")[:80]
+            row["reviewed_at"] = time.time()
             row["knowledge_status"] = "verified"
             row["pending_verification"] = False
             row["audit"] = {
