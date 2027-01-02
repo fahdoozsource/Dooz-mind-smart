@@ -362,6 +362,17 @@ _RULES_WORDS = ("قاعدة", "قواعد", "الظابط", "انضباط", "ق�
 _LAW_WORDS = ("قانون", "محامي", "محامى", "عقد", "عقود", "حقوق", "قضية", "محكمة", "دستور", "قانون العمل", "مادة قانون", "نزاع", "شرط جزائي", "contract", "legal", "law", "lawyer", "rights", "gdpr", "privacy policy", "copyright")
 _BUILDER_WORDS = ("اعمل موقع", "اعمل لعبة", "اعمل لعبه", "ابني موقع", "ابني لعبة", "ابني تطبيق", "اعمل تطبيق", "برنامج كمبيوتر", "صفحة هبوط", "متجر الكتروني", "متجر إلكتروني", "build website", "build app", "build game", "desktop app", "landing page", "phaser", "godot", "tauri", "بنّاء", "بناء")
 _MUSIC_WORDS = ("أغنية", "اغنية", "اعمل اغنيه", "مهرجان", "مهرجانات", "شعبي", "تلحين", "موزع", "موزّع", "موسيقى", "ميوزك", "راب", "سولو", "suno", "song", "music", "lyrics", "compose")
+_ARCHIVIST_WORDS = (
+    "كتب", "كتاب", "موسوعة", "موسوعات", "وثائق", "وثيقة", "مخطوط", "مخطوطات",
+    "بردية", "برديات", "أرشيف", "ارشيف", "خرائط قديمة", "خريطة قديمة", "خرائط تاريخية",
+    "لغات قديمة", "اللغات القديمة", "لغات حديثة", "اللغات الحديثة", "نقوش", "كتابات مسمارية",
+    "هيروغليفية", "هيراطيقية", "ديموطيقية", "قبطية", "سريانية", "لاتينية", "يونانية قديمة",
+    "مصرية قديمة", "آرامية", "فينيقية", "مخطوطات رقمية", "علم المخطوطات", "علم الخرائط",
+    "book", "books", "document", "documents", "manuscript", "manuscripts", "archive", "archives",
+    "papyrus", "papyri", "ancient map", "historical map", "old maps", "cartography",
+    "ancient language", "ancient languages", "classical language", "epigraphy", "cuneiform",
+    "hieroglyph", "hieroglyphics", "paleography", "inscription", "inscriptions",
+)
 
 _AMBIGUOUS_HINTS = ("اعمل لي مشروع", "اعمل تطبيق", "طورلي كله", "غير كل حاجة", "ابنيلي نظام", "عدّل كله")
 
@@ -394,6 +405,8 @@ def assign_agents(prompt: str, session_repo: str = "", tier: str = "fast", has_m
         specialist = "builder"
     elif any(w in low for w in _MUSIC_WORDS):
         specialist = "arranger"
+    elif any(w in low for w in _ARCHIVIST_WORDS):
+        specialist = "archivist"
     elif any(w in low for w in _BEHAVIOR_WORDS):
         specialist = "mirror"
     elif has_media or any(w in low for w in _MEDIA_WORDS):
