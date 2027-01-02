@@ -343,7 +343,25 @@ def install_proposal(
             dest = _Path(tools_dir) / _slugify(name)
             if dest.exists():
                 store.set_status(pid, "installed", f"موجودة من قبل على الجهاز في: {dest}")
-                return store.get(pid) or {}
+                installed = store.get(pid) or {}
+                try:
+                    from zimil.ops.change_log import record_change
+
+                    record_change(
+                        entity_type="tool_proposal", entity_id=pid, action="install_existing",
+                        requested_by="owner", reason="تأكيد المالك استخدام النسخة الموجودة",
+                        summary=f"الأداة {name} موجودة بالفعل", scope="owner",
+                        owner_approved=True, interface="install_proposal",
+                        dependencies=[str(dest)], preserve=["existing files were not overwritten"],
+                        tests=["destination existence checked"], rollback=["remove staged tool directory if no longer needed"],
+                        duplicate_check=["destination path already exists"],
+                        replaced_item="none — existing installation reused",
+                        tested=False, test_details="presence checked; runtime probe not executed",
+                    )
+                    installed["change_log_status"] = "recorded"
+                except Exception:
+                    installed["change_log_status"] = "unavailable"
+                return installed
             dest.parent.mkdir(parents=True, exist_ok=True)
             proc = _sp.run(
                 ["git", "clone", "--depth", "1", url, str(dest)],
@@ -355,7 +373,26 @@ def install_proposal(
                 return store.get(pid) or {}
             nxt = f" خطوة الربط التالية: {cmd}" if cmd else " جاهزة للربط عند الحاجة."
             store.set_status(pid, "installed", f"اتنسخت جوه جهازك في: {dest}{nxt}")
-            return store.get(pid) or {}
+            installed = store.get(pid) or {}
+            try:
+                from zimil.ops.change_log import record_change
+
+                record_change(
+                    entity_type="tool_proposal", entity_id=pid, action="clone",
+                    requested_by="owner", reason="استنساخ مستودع بموافقة المالك",
+                    summary=f"استنساخ الأداة {name}", scope="owner",
+                    owner_approved=True, interface="install_proposal",
+                    dependencies=[url, str(dest)], preserve=["cloned source is staged only; cloned code is never executed"],
+                    tests=["git clone returned exit code 0", "runtime integration remains pending"],
+                    rollback=["remove the staged clone directory"],
+                    duplicate_check=["destination path checked before clone"],
+                    replaced_item="none — new staged clone",
+                    tested=False, test_details="clone succeeded; code execution and runtime probe were not performed",
+                )
+                installed["change_log_status"] = "recorded"
+            except Exception:
+                installed["change_log_status"] = "unavailable"
+            return installed
         if kind in ("pkg", "pip"):
             if not cmd or not cmd.lower().startswith(_ALLOWED_INSTALL_PREFIXES):
                 raise ValueError("أمر التثبيت خارج القائمة الآمنة (pkg install / pip install فقط).")
