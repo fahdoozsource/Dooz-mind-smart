@@ -1855,6 +1855,10 @@ def make_handler(app_state: DoozAppState):
                         "voice_training_ready": bool(
                             app_state.voice.training_status(self._canonical_owner_id(actor.get("user_id") or "")).get("ready")
                         ) if actor.get("has_owner") else False,
+                        "voice_training_consent": (
+                            app_state.auth.voice_training_consent_status(actor.get("user_id") or "")
+                            if actor.get("authenticated") and actor.get("user_id") else None
+                        ),
                         "guest_mode": {
                             "active": bool(self._guest_mode_here()),
                             "allowed": (self._guest_mode_here() or {}).get("allowed") or [],
@@ -3166,9 +3170,14 @@ def make_handler(app_state: DoozAppState):
                 if body.get("accept_terms") is not True:
                     self._send_json({"ok": False, "error": "لازم توافق على شروط الاستخدام علشان تكمل التسجيل."}, 400)
                     return
+                _voice_consent = body.get("voice_training_consent")
+                if _voice_consent is not None and not isinstance(_voice_consent, bool):
+                    self._send_json({"ok": False, "error": "اختيار موافقة تدريب الصوت غير صالح."}, 400)
+                    return
                 try:
                     _reg_user = app_state.auth.create_self_user(
-                        str(body.get("email") or ""), str(body.get("password") or "")
+                        str(body.get("email") or ""), str(body.get("password") or ""),
+                        voice_training_consent=_voice_consent,
                     )
                 except ValueError as exc:
                     self._send_json({"ok": False, "error": str(exc)}, 400)
@@ -3578,6 +3587,26 @@ def make_handler(app_state: DoozAppState):
                 return
 
             uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
+
+            if path == "/api/privacy/voice-training-consent":
+                _granted = body.get("granted")
+                if not isinstance(_granted, bool):
+                    self._send_json({"ok": False, "error": "حدد الموافقة بنعم أو لا."}, 400)
+                    return
+                try:
+                    _consent_state = app_state.auth.set_voice_training_consent(
+                        uid, _granted, source="account-settings"
+                    )
+                except ValueError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, 400)
+                    return
+                self._send_json({
+                    "ok": True,
+                    "voice_training_consent": _consent_state,
+                    "message": ("تم تسجيل موافقتك الاختيارية على تدريب الصوت."
+                                if _granted else "تم سحب موافقتك؛ لن تُستخدم تسجيلات جديدة منك للتدريب."),
+                })
+                return
 
             if self._guest_blocked(path, "POST"):
                 self._send_json({"ok": False, "error": "🔒 وضع الضيف مفعّل على الجهاز ده من المالك — الوصول متحدد لأماكن معينة بس دلوقتي.", "guest_mode": True}, 403)
