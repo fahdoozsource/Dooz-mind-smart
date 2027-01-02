@@ -678,7 +678,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             )
             conn.commit()
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
-            self.auth.complete_self_registration(email, "member-pass-9", ticket or "")
+            self.auth.complete_self_registration(email, "member-pass-9", ticket or "", accept_terms=True)
         self.assertIsNone(self.auth.user_by_email(email))
 
     def test_code_cooldown_attempts_and_expiry(self) -> None:
@@ -822,14 +822,14 @@ class TestRecord18SelfRegistration(unittest.TestCase):
             try:
                 st, body, _ = req("/api/auth/setup", {"username": "owner", "password": "owner-secret-1"})
                 self.assertEqual(st, 200, body)
-                st, body, cks = req("/api/auth/register", {"email": "newphone@example.com", "password": "member-pass-9", "accept_terms": True})
+                st, body, cks = req("/api/auth/register/start", {"email": "newphone@example.com"})
                 self.assertEqual(st, 503, body)
                 self.assertFalse(body.get("ok"), body)
-                self.assertFalse(body.get("mail_sent"), body)
                 self.assertFalse(cks, "no session cookie may be issued before verification")
-                st, body, _ = req("/api/auth/login", {"username": "newphone@example.com", "password": "member-pass-9"})
+                self.assertIsNone(self.auth.user_by_email("newphone@example.com"))
+                st, body, cks2 = req("/api/auth/login", {"username": "newphone@example.com", "password": "member-pass-9"})
                 self.assertFalse(body.get("ok"), body)
-                self.assertTrue(body.get("needs_verification"), body)
+                self.assertFalse(cks2)
             finally:
                 server.shutdown(); server.server_close(); thread.join(timeout=5)
 
@@ -845,7 +845,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
         _orig_send = _web._zimil_send_smtp_email
 
         def _fake_send(to_addr, subject, body_text):
-            m = _re.search(r"(\d{6})", body_text or "")
+            m = _re.search(r"(\\d{6})", body_text or "")
             captured["code"] = m.group(1) if m else ""
             captured["to"] = to_addr
             return True
@@ -857,19 +857,35 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 try:
                     st, body, _ = req("/api/auth/setup", {"username": "owner", "password": "owner-secret-1"})
                     self.assertEqual(st, 200, body)
-                    st, body, cks = req("/api/auth/register", {"email": "prove@example.com", "password": "member-pass-9", "accept_terms": True})
+                    st, body, cks = req("/api/auth/register/start", {"email": "prove@example.com"})
                     self.assertEqual(st, 200, body)
                     self.assertTrue(body.get("needs_verification"), body)
+                    self.assertFalse(cks)
                     self.assertEqual(captured.get("to"), "prove@example.com")
                     self.assertTrue(captured.get("code"))
+                    self.assertIsNone(self.auth.user_by_email("prove@example.com"))
+
                     st, body, cks2 = req("/api/auth/login", {"username": "prove@example.com", "password": "member-pass-9"})
-                    self.assertTrue(body.get("needs_verification"), body)
+                    self.assertFalse(body.get("ok"), body)
                     self.assertFalse(cks2)
-                    st, body, _ = req("/api/auth/verify-email", {"email": "prove@example.com", "code": "000000"})
+
+                    st, body, cks3 = req("/api/auth/verify-email", {"email": "prove@example.com", "code": "000000"})
                     self.assertEqual(st, 400, body)
-                    st, body, cks3 = req("/api/auth/verify-email", {"email": "prove@example.com", "code": captured["code"]})
+                    st, body, cks4 = req("/api/auth/verify-email", {"email": "prove@example.com", "code": captured["code"]})
                     self.assertEqual(st, 200, body)
-                    self.assertTrue(cks3)
+                    self.assertTrue(body.get("registration_ticket"), body)
+                    self.assertFalse(cks4, "email verification alone must not create a session")
+                    self.assertIsNone(self.auth.user_by_email("prove@example.com"))
+
+                    st, body, cks5 = req("/api/auth/register", {
+                        "email": "prove@example.com", "password": "member-pass-9",
+                        "display_name": "Prove User", "accept_terms": True,
+                        "registration_ticket": body["registration_ticket"],
+                    })
+                    self.assertEqual(st, 200, body)
+                    self.assertTrue(body.get("ok"), body)
+                    self.assertTrue(cks5)
+                    self.assertTrue(self.auth.user_by_email("prove@example.com")["email_verified"])
                     st, body, _ = req("/api/auth/login", {"username": "prove@example.com", "password": "member-pass-9"})
                     self.assertEqual(st, 200, body)
                     self.assertTrue(body.get("ok"), body)
