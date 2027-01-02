@@ -331,8 +331,13 @@ def handle_v260_post(handler: Any, app_state: Any, path: str, body: dict[str, An
                 return True
 
             if action == "set_permission":
+                from zimil.ops.auth import AuthStore
                 from zimil.ops.phone_actions import set_phone_permission
 
+                target_user = AuthStore(db_path=db_path).get_user_by_id(target_user_id)
+                if not target_user or str(target_user.get("role") or "") != "user":
+                    handler._send_json({"ok": False, "error": "المستخدم غير موجود أو غير قابل للتعديل."}, 404)
+                    return True
                 scope = str(body.get("scope") or "").strip()
                 status = str(body.get("status") or "").strip().lower()
                 updated = set_phone_permission(db_path, target_user_id, scope, status)
