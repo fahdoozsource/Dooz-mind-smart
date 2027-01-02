@@ -194,7 +194,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
             root_cause="مراجعة مصدر مستقل",
             fix="يُستخدم النص الداعم بعد التحقق من المصدر وتاريخ الوصول.",
             status="verified",
-            audience="all",
+            audience="owner",
             evidence=[{
                 "source": "https://example.org/article",
                 "accessed_at": "2027-01-01T10:00:00Z",
@@ -203,6 +203,7 @@ class TestAudienceAndAttest39(unittest.TestCase):
             tags="public39",
         )
         self.assertTrue(shared)
+        self.memory.set_lesson_audience(int(self.memory.list_lessons(status="verified", limit=1)[0]["id"]), "all")
         hits = self.memory.search_lessons("مرجع علمي موثق", audience="all")
         self.assertEqual(len(hits), 1)
         lid = hits[0]["id"]
