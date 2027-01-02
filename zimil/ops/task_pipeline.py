@@ -46,13 +46,11 @@ def _read_state() -> dict[str, Any]:
 
 
 def _write_state(state: dict[str, Any]) -> None:
-    try:
-        _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = _STATE_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(_STATE_FILE)
-    except Exception:
-        pass
+    """Persist task state atomically; persistence failure must fail closed."""
+    _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _STATE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(_STATE_FILE)
 
 
 def _pick_agent(task_ar: str) -> tuple[str, str]:
@@ -167,15 +165,15 @@ def run_pipeline(
         record["design_reference_title_ar"] = design_card["title_ar"]
 
     fixes: list[str] = []
-    if verify.get("ok") is False:
-        fixes.append("التجربة في الساند بوكس فشلت — صلّح السبب وجرّب تاني قبل أي تسليم.")
+    if verify.get("ran") is not True or verify.get("ok") is not True:
+        fixes.append("التحقق الفعلي غير مكتمل أو فشل — ممنوع التسليم قبل تشغيل اختبار ناجح موثّق.")
     if human is not None and human["human_score"] < 85:
         fixes.append(f"النص لسه شكله آلي (نقاط بشرية {human['human_score']}/100) — عدّل العلامات: "
                      + "؛ ".join(t["tell_ar"] for t in human["tells"][:4]))
     if intake["task_kind"] in ("site", "app", "design", "game", "video", "image") and not design_card:
         fixes.append("الشغل البصري محتاج مراجعة تصميم بلقطات قبل التسليم.")
 
-    ready = not fixes
+    ready = bool(verify.get("ran") is True and verify.get("ok") is True and not fixes)
     record["verdict"] = "ready" if ready else "fix_needed"
     record["fixes_ar"] = fixes
     _append(record)
@@ -200,8 +198,9 @@ def run_pipeline(
         "design_reference": design_card,
         "fixes_ar": fixes,
         "report_ar": (
-            f"المهمة اتجرّبت في الساند بوكس ({aname or 'الوكيل المسؤول'}) واترااجعت بعين بشرية. "
-            + ("جاهزة للتسليم: كل الفحوصات خضرا." if ready
+            (f"المهمة اتجرّبت في الساند بوكس ({aname or 'الوكيل المسؤول'}). "
+             if verify.get("ran") is True else "المهمة لم تجتز تحققًا فعليًا في الساند بوكس. ")
+            + ("جاهزة للتسليم: التحقق المسجل ناجح." if ready
                else "لسه مش جاهزة — اللي لازم يتصلّح: " + " ".join(fixes))
         ),
     }
