@@ -88,6 +88,190 @@ def enriched_users(db_path: Path) -> list[dict[str, Any]]:
     return out
 
 
+def _record_user_detail_access(
+    db_path: Path, actor_user_id: str, target_user_id: str, action: str = "view_detail"
+) -> None:
+    """Record owner access to an individual account without copying its contents."""
+    import sqlite3
+
+    with sqlite3.connect(str(db_path), timeout=10.0) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hq_user_access_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actor_user_id TEXT NOT NULL,
+                target_user_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                created_at REAL NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO hq_user_access_audit(actor_user_id, target_user_id, action, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            (
+                str(actor_user_id or "")[:100],
+                str(target_user_id or "")[:100],
+                str(action or "view_detail")[:40],
+                time.time(),
+            ),
+        )
+
+
+def _user_detail_audit(db_path: Path, target_user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    import sqlite3
+
+    with sqlite3.connect(str(db_path), timeout=10.0) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT actor_user_id, action, created_at FROM hq_user_access_audit "
+            "WHERE target_user_id = ? ORDER BY id DESC LIMIT ?",
+            (str(target_user_id), max(1, min(100, int(limit)))),
+        ).fetchall()
+    return [
+        {
+            "actor_user_id": str(row["actor_user_id"] or ""),
+            "action": str(row["action"] or ""),
+            "created_at": float(row["created_at"] or 0),
+            "created_label": _fmt_ts(row["created_at"]),
+        }
+        for row in rows
+    ]
+
+
+def user_detail(
+    db_path: Path,
+    app_state: Any,
+    target_user_id: str,
+    actor_user_id: str,
+) -> dict[str, Any] | None:
+    """Build an owner-only, read-only snapshot of one user's available data."""
+    from zimil.ops.auth import AuthStore
+    from zimil.ops.phone_actions import list_notes, list_phone_permissions, list_tasks
+
+    uid = str(target_user_id or "").strip()
+    actor = str(actor_user_id or "").strip()
+    if not uid or not actor:
+        return None
+
+    auth = AuthStore(db_path=Path(db_path))
+    user = auth.get_user_by_id(uid)
+    if not user:
+        return None
+
+    _record_user_detail_access(Path(db_path), actor, uid)
+
+    chats: list[dict[str, Any]] = []
+    try:
+        chats = app_state.chats.list_user_chats(uid)
+    except Exception:
+        chats = []
+
+    profile: list[dict[str, Any]] = []
+    try:
+        profile = app_state.memory.get_user_profile(uid) or []
+    except Exception:
+        profile = []
+
+    notes = list_notes(Path(db_path), owner_id=uid, limit=200)
+    tasks = list_tasks(Path(db_path), owner_id=uid, limit=200)
+
+    reports: list[dict[str, Any]] = []
+    try:
+        reports = [
+            report for report in app_state.reports.list_reports(limit=500)
+            if str(report.get("user_id") or "") == uid
+        ]
+    except Exception:
+        reports = []
+
+    report_files: list[dict[str, Any]] = []
+    for report in reports:
+        for media in report.get("media") or []:
+            if isinstance(media, dict):
+                report_files.append({
+                    "source": "user_report",
+                    "report_id": report.get("id"),
+                    "name": str(media.get("name") or media.get("filename") or "مرفق")[:180],
+                    "kind": str(media.get("kind") or media.get("type") or "file")[:40],
+                })
+
+    message_files: list[dict[str, Any]] = []
+    for chat in chats:
+        for message in chat.get("messages") or []:
+            meta = message.get("meta") if isinstance(message, dict) else None
+            if not isinstance(meta, dict):
+                continue
+            for key in ("attachments", "files", "media"):
+                values = meta.get(key)
+                if not isinstance(values, list):
+                    continue
+                for item in values:
+                    if isinstance(item, dict):
+                        message_files.append({
+                            "source": "conversation",
+                            "chat_id": str(chat.get("id") or ""),
+                            "name": str(item.get("name") or item.get("filename") or "مرفق")[:180],
+                            "kind": str(item.get("kind") or item.get("type") or "file")[:40],
+                        })
+
+    consent = auth.voice_training_consent_status(uid)
+    voice: dict[str, Any] = {"available": False}
+    try:
+        store = getattr(app_state, "voice", None)
+        if store is not None:
+            voice = {
+                "available": True,
+                "training_status": store.training_status(uid) if hasattr(store, "training_status") else {},
+                "sample_count": len(store.list_samples(uid)) if hasattr(store, "list_samples") else 0,
+            }
+    except Exception:
+        voice = {"available": False, "error": "تعذر قراءة حالة الصوت"}
+
+    devices: list[dict[str, Any]] = []
+    device_commands: list[dict[str, Any]] = []
+    try:
+        from zimil.ops import device_link
+
+        devices = device_link.list_devices(uid)
+        device_commands = device_link.list_commands(uid, limit=50)
+    except Exception:
+        pass
+
+    try:
+        permissions = list_phone_permissions(Path(db_path), owner_id=uid)
+    except Exception:
+        permissions = []
+
+    return {
+        "ok": True,
+        "user": {
+            "id": str(user.get("id") or ""),
+            "username": str(user.get("username") or ""),
+            "display_name": str(user.get("display_name") or ""),
+            "role": str(user.get("role") or ""),
+            "email": str(user.get("email") or ""),
+            "email_verified": bool(user.get("email_verified")),
+            "created_at": float(user.get("created_at") or 0),
+            "last_seen_at": float(user.get("last_seen_at") or 0),
+            "assistant_name": str(user.get("assistant_name") or "ZiMiL"),
+            "password_ar": _MASK,
+        },
+        "conversations": chats,
+        "profile_memory": profile,
+        "notes": notes,
+        "tasks": tasks,
+        "reports": reports,
+        "files": report_files + message_files,
+        "voice": voice,
+        "voice_training_consent": consent,
+        "devices": devices,
+        "device_commands": device_commands,
+        "permissions": permissions,
+        "access_audit": _user_detail_audit(Path(db_path), uid),
+    }
+
+
 def _ensure_daily(db_path: Path) -> dict[str, Any]:
     """Run today's owner-daily jobs (each caches by day itself)."""
     done: dict[str, Any] = {}
