@@ -93,6 +93,23 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         handler._send_json({"ok": True, "users": enriched_users(db_path)})
         return True
 
+    if path == "/api/hq/user":
+        if not is_owner:
+            handler._send_json({"ok": False, "error": "تفاصيل المستخدمين متاحة للمالك فقط."}, 403)
+            return True
+        target_user_id = str((query.get("id") or [""])[0]).strip()
+        if not target_user_id:
+            handler._send_json({"ok": False, "error": "حدد المستخدم المطلوب."}, 400)
+            return True
+        from zimil.ops.hq_state import user_detail
+
+        detail = user_detail(db_path, app_state, target_user_id, uid)
+        if not detail:
+            handler._send_json({"ok": False, "error": "المستخدم غير موجود أو لا توجد بيانات متاحة."}, 404)
+            return True
+        handler._send_json(detail)
+        return True
+
     if path == "/api/router/plan":
         q = (query.get("q") or [""])[0]
         handler._send_json({"ok": True, **choose_provider_plan(db_path, q)})
