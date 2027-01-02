@@ -115,6 +115,7 @@ def clean_project(
     base = Path(root or _REPO_ROOT)
     scan = scan_project(base)
     deleted: list[str] = []
+    proposed = [str(item["path"]) for item in scan["note_files"]]
     approval_blocked = bool(apply and not owner_approved)
     for item in scan["note_files"]:
         target = base / item["path"]
@@ -125,13 +126,13 @@ def clean_project(
                 continue
             target.unlink()
             deleted.append(item["path"])
-        else:
-            deleted.append(item["path"] + " (مقترح — لم يُمسح)")
     lines = [f"🧹 نظافة المشروع: فُحص {scan['scanned_files']} ملف.",
              ("• الحذف محظور: لا توجد موافقة صريحة من المالك." if approval_blocked
               else "• وضع الفحص فقط — لم يتم حذف أي ملف." if not apply
-              else f"• ملفات حُذفت بعد موافقة المالك ({len([x for x in deleted if 'مقترح' not in x])}): "
-              + ("، ".join(x for x in deleted if "مقترح" not in x) or "لا يوجد"))]
+              else f"• ملفات حُذفت بعد موافقة المالك ({len(deleted)}): "
+              + ("، ".join(deleted) or "لا يوجد"))]
+    if proposed and not deleted:
+        lines.append("• ملفات مقترحة للمراجعة فقط (لم تُمسح): " + "، ".join(proposed))
     if scan.get("decision_files"):
         lines.append("• ملفات وصف قديمة بانتظار كلمة المالك (مش هتتمسح تلقائيًا): "
                      + "، ".join(scan["decision_files"]))
@@ -145,7 +146,7 @@ def clean_project(
     else:
         lines.append("• الأسطح العامة نضيفة من أي تفاصيل داخلية ✅")
     report = "\n".join(lines)
-    return {"ok": True, "deleted": deleted, "scan": scan, "report_ar": report}
+    return {"ok": True, "deleted": deleted, "proposed": proposed, "scan": scan, "report_ar": report}
 
 
 def daily_hygiene(*, root: Path | None = None, day: _dt.date | None = None) -> dict[str, Any]:
