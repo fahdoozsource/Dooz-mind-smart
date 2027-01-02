@@ -126,20 +126,15 @@ class TestSecurityGate(_SecurityGateServerCase):
         )
         self.assertEqual(status, 400, text)
         self.assertIn("شروط", text)
-        status, text, _ = self._req(
+        status, text, cookies = self._req(
             "/api/auth/register",
             method="POST",
-            body={"email": "newuser@example.com", "password": "user-pass-123", "accept_terms": True, "voice_training_consent": True},
+            body={"email": "newuser@example.com", "password": "user-pass-123", "accept_terms": True},
         )
-        self.assertEqual(status, 503, text)
-        _payload = json.loads(text)
-        self.assertFalse(_payload.get("ok"))
-        self.assertFalse(_payload.get("mail_sent"))
-        _registered = self.state.auth.user_by_email("newuser@example.com")
-        self.assertIsNotNone(_registered)
-        _consent = self.state.auth.voice_training_consent_status(_registered["id"])
-        self.assertTrue(_consent["recorded"])
-        self.assertTrue(_consent["granted"])
+        self.assertEqual(status, 400, text)
+        self.assertIn("أكد بريدك الإلكتروني الأول", text)
+        self.assertFalse(cookies)
+        self.assertIsNone(self.state.auth.user_by_email("newuser@example.com"))
 
     def test_voice_training_consent_can_be_withdrawn_via_account_api(self) -> None:
         from zimil.ops.auth import SESSION_COOKIE_NAME
