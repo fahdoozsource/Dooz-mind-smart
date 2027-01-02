@@ -225,7 +225,7 @@ class TaskLedger:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
-                "SELECT task_id, payload_json FROM task_runs "
+                "SELECT task_id, payload_json, attempt_count FROM task_runs "
                 "WHERE status = 'queued' ORDER BY created_at, task_id LIMIT 1"
             ).fetchone()
             if row is None:
@@ -248,6 +248,7 @@ class TaskLedger:
         payload["task_id"] = str(row["task_id"])
         payload["status"] = "running"
         payload["worker_id"] = worker
+        payload["attempt_count"] = int(row["attempt_count"] or 0) + 1
         return payload
 
     def recover_stale_tasks(self, *, stale_after_seconds: float = 300.0) -> int:
