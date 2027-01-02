@@ -65,3 +65,61 @@ class TestRecord66Version(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOwnerChangeLog66(unittest.TestCase):
+    def setUp(self):
+        import zimil.ops.change_log as log
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._log = log
+        self._old = log._LOG_FILE
+        log._LOG_FILE = pathlib.Path(self._tmp.name) / "changes.jsonl"
+
+    def tearDown(self):
+        self._log._LOG_FILE = self._old
+        self._tmp.cleanup()
+
+    def _record(self):
+        return self._log.record_change(
+            entity_type="test", entity_id="item-1", action="create",
+            requested_by="owner", reason="إضافة عنصر اختبار",
+            summary="عنصر اختبار", scope="owner", owner_approved=True,
+            interface="TestOwnerChangeLog66", dependencies=["SQLite"],
+            preserve=["existing data"], tests=["unit test"],
+            rollback=["restore previous value"], duplicate_check=["checked"],
+            replaced_item="none", tested=False,
+        )
+
+    def test_append_only_status_updates_and_listing(self):
+        first = self._record()
+        self.assertEqual(first["test_status"], "pending")
+        self._log.update_test_status(first["id"], passed=True, details="CI passed")
+        self._log.update_owner_approval(first["id"], approved=True, owner_id="owner")
+        rows = self._log.list_changes()
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["tested"])
+        self.assertEqual(rows[0]["test_status"], "passed")
+        self.assertTrue(rows[0]["owner_approved"])
+        self.assertEqual(rows[0]["summary"], "عنصر اختبار")
+
+    def test_rejects_incomplete_change_record(self):
+        with self.assertRaises(ValueError):
+            self._log.record_change(
+                entity_type="test", entity_id="x", action="create",
+                requested_by="owner", reason="x", summary="x", scope="owner",
+                owner_approved=False, interface="", dependencies=[],
+                preserve=[], tests=[], rollback=[], duplicate_check=[],
+                replaced_item="",
+            )
+
+    def test_rule_changes_are_logged(self):
+        from zimil.web.rules_guard import RulesStore
+
+        store = RulesStore(pathlib.Path(self._tmp.name) / "rules.sqlite3")
+        rule = store.create("قاعدة اختبار سجل التغييرات", title="قاعدة اختبار")
+        self.assertEqual(rule.get("change_log_status"), "recorded")
+        changed = store.update(int(rule["id"]), body="قاعدة اختبار سجل التغييرات بعد التعديل")
+        self.assertEqual(changed.get("change_log_status"), "recorded")
+        rows = self._log.list_changes(entity_type="rule")
+        self.assertEqual([r["action"] for r in rows], ["update", "create"])
