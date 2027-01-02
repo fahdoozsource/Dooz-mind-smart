@@ -79,18 +79,28 @@ def handle_v260_get(handler: Any, app_state: Any, path: str, query: dict[str, li
         if not is_owner:
             handler._send_json({"ok": False, "error": "المقرّ للمالك فقط."}, 403)
             return True
-        from zimil.ops.hq_state import build_hq_state
+        from zimil.ops.hq_state import _record_user_detail_access, build_hq_state
 
-        handler._send_json(build_hq_state(db_path, app_state))
+        state = build_hq_state(db_path, app_state)
+        for listed_user in state.get("users") or []:
+            target_id = str(listed_user.get("id") or "")
+            if target_id:
+                _record_user_detail_access(db_path, uid, target_id, "view_user_list")
+        handler._send_json(state)
         return True
 
     if path == "/api/hq/users":
         if not is_owner:
             handler._send_json({"ok": False, "error": "المستخدمون للمالك فقط."}, 403)
             return True
-        from zimil.ops.hq_state import enriched_users
+        from zimil.ops.hq_state import _record_user_detail_access, enriched_users
 
-        handler._send_json({"ok": True, "users": enriched_users(db_path)})
+        users = enriched_users(db_path)
+        for listed_user in users:
+            target_id = str(listed_user.get("id") or "")
+            if target_id:
+                _record_user_detail_access(db_path, uid, target_id, "view_user_list")
+        handler._send_json({"ok": True, "users": users})
         return True
 
     if path == "/api/hq/user":
