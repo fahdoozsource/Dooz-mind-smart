@@ -6315,9 +6315,15 @@ def make_handler(app_state: DoozAppState):
                 if not is_owner:
                     self._send_json({"ok": False, "error": "متاح للمالك فقط."}, 403)
                     return
-                uid_del = (query.get("id") or [""])[0].strip()
-                deleted = app_state.auth.delete_user(uid_del)
-                self._send_json({"ok": deleted, "users": app_state.auth.list_users()}, status=200 if deleted else 404)
+                # Account deletion is intentionally paused until every user-scoped
+                # store (chats, memory, files, reports, devices and voice data) can
+                # be purged atomically and audited. Deleting only auth_users would
+                # orphan private data and is not an acceptable partial deletion.
+                self._send_json(
+                    {"ok": False,
+                     "error": "حذف الحساب متوقف مؤقتاً لحين اكتمال حذف كل بيانات المستخدم المرتبطة به وسجل التدقيق. لم يتم حذف أي بيانات."},
+                    409,
+                )
                 return
 
             if path == "/api/decisions":
