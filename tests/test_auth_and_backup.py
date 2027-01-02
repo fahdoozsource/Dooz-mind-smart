@@ -876,7 +876,7 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                     self.assertEqual(st, 200, body)
                     self.assertTrue(body.get("registration_ticket"), body)
                     self.assertFalse(cks4, "email verification alone must not create a session")
-                    self.assertIsNone(self.auth.user_by_email("prove@example.com"))
+                    self.assertIsNone(self._server_state.auth.user_by_email("prove@example.com"))
 
                     st, body, cks5 = req("/api/auth/register", {
                         "email": "prove@example.com", "password": "member-pass-9",
