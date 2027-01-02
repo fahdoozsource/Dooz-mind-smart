@@ -986,6 +986,22 @@ class AuthStore:
             "created_at": row["created_at"],
         }
 
+    def revoke_user_sessions(self, user_id: str) -> int:
+        """Revoke every active session for one regular user; owner sessions are protected."""
+        uid = str(user_id or "").strip()
+        if not uid:
+            raise ValueError("معرّف المستخدم غير صالح.")
+        with _AUTH_LOCK:
+            with contextlib.closing(_connect(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT role FROM auth_users WHERE id = ?", (uid,)
+                ).fetchone()
+                if not row or str(row["role"] or "") != "user":
+                    raise ValueError("المستخدم غير موجود أو لا يمكن إلغاء جلسات هذا الحساب.")
+                cur = conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (uid,))
+                conn.commit()
+                return int(cur.rowcount or 0)
+
     def revoke_session(self, token: str) -> None:
         if not token:
             return
