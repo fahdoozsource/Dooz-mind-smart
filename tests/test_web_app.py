@@ -661,7 +661,11 @@ class TestWebAppServer(unittest.TestCase):
         self.assertIsNotNone(self.state.auth.authenticate("owner_v2", "owner-password-1"))
         self.assertIsNone(self.state.auth.authenticate("owner_v2", "owner-password-2"))
 
-        self.assertEqual(self._req(f"/api/auth/users?id={guest_id}", "DELETE", headers={"Cookie": owner_cookie})[0], 200)
+        delete_status, delete_body, _ = self._req(
+            f"/api/auth/users?id={guest_id}", "DELETE", headers={"Cookie": owner_cookie}
+        )
+        self.assertEqual(delete_status, 409, delete_body)
+        self.assertIsNotNone(self.state.auth.get_user_by_id(guest_id))
 
     def test_access_token_auth_protection(self) -> None:
         with mock.patch.dict("os.environ", {"DOOZ_ACCESS_TOKEN": "secret-token-123"}, clear=False):
