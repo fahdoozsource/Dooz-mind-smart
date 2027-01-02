@@ -584,7 +584,7 @@ class AuthStore:
         return ticket
 
     def complete_self_registration(
-        self, email: str, password: str, registration_ticket: str
+        self, email: str, password: str, registration_ticket: str, display_name: str = ""
     ) -> dict[str, Any]:
         """Create an account only after email verification and required terms acceptance."""
         addr = self._normalize_email(email)
@@ -607,7 +607,7 @@ class AuthStore:
         # Only a valid, short-lived email-verification ticket may trigger
         # the expensive password hash operation.
         pw_hash = hash_password(password)
-        disp = addr.split("@", 1)[0][:60] or addr[:60]
+        disp = " ".join(str(display_name or "").split())[:60] or addr.split("@", 1)[0][:60] or addr[:60]
         uid = f"u_{secrets.token_hex(8)}"
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
