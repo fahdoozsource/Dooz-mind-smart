@@ -584,13 +584,16 @@ class AuthStore:
         return ticket
 
     def complete_self_registration(
-        self, email: str, password: str, registration_ticket: str, display_name: str = ""
+        self, email: str, password: str, registration_ticket: str,
+        display_name: str = "", accept_terms: bool = False
     ) -> dict[str, Any]:
         """Create an account only after email verification and required terms acceptance."""
         addr = self._normalize_email(email)
         ticket = str(registration_ticket or "").strip()
         if not addr or not ticket:
             raise ValueError("أكد بريدك الإلكتروني الأول قبل إنشاء الحساب.")
+        if accept_terms is not True:
+            raise ValueError("لازم توافق على شروط الاستخدام كاملة علشان تكمل التسجيل.")
         now = time.time()
         with _AUTH_LOCK:
             with contextlib.closing(_connect(self.db_path)) as conn:
