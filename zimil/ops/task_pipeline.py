@@ -32,7 +32,6 @@ from zimil.brain.task_intake import intake_card
 from zimil.core.config import DATA_DIR
 
 _STATE_FILE = DATA_DIR / "task_pipeline.json"
-_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _read_state() -> dict[str, Any]:
