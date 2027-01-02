@@ -29,6 +29,28 @@ def _ledger() -> TaskLedger:
 
 
 
+def _pick_agent(task_ar: str) -> tuple[str, str]:
+    """(agent_id, name_ar): the named colleague if the task names one."""
+    try:
+        from zimil.ops import company as _company
+
+        snap = _company.snapshot()
+        for emp in snap.get("employees") or []:
+            name = str(emp.get("name_ar") or "")
+            first = name.split()[0] if name.split() else ""
+            if first and first in str(task_ar or ""):
+                return str(emp.get("id") or ""), name
+        prim = next((e for e in snap.get("employees") or [] if e.get("id") == "seeker"), None)
+        if prim:
+            return str(prim.get("id")), str(prim.get("name_ar") or "")
+        emps = snap.get("employees") or []
+        if emps:
+            return str(emps[0].get("id") or ""), str(emps[0].get("name_ar") or "")
+    except Exception:
+        pass
+    return "", ""
+
+
 def _default_runner(cmd: Any) -> dict[str, Any]:
     """Fail closed: never execute a supplied command in the live project tree.
 
