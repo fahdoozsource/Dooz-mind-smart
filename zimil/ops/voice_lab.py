@@ -182,7 +182,8 @@ def voice_lab_status(base_dir: Path | None = None) -> dict[str, Any]:
         elif not (item.get("quality_approved") is True and str(item.get("reviewer") or "").strip()):
             awaiting_manual_review += 1
         if (
-            item.get("license") and item.get("consent") is True
+            item.get("license") and item.get("source")
+            and item.get("consent") is True and item.get("rights_verified") is True
             and quality.get("passed") and item.get("quality_approved") is True
             and str(item.get("reviewer") or "").strip()
         ):
@@ -271,14 +272,16 @@ def prepare_manifest(pairs: list[dict[str, Any]], base_dir: Path | None = None) 
         quality = _wav_quality(target)
         reviewer = str(pair.get("reviewer") or "").strip()[:100]
         quality_approved = pair.get("quality_approved") is True and bool(reviewer)
+        rights_verified = pair.get("rights_verified") is True and bool(license_name and source and reviewer)
         new_lines.append(json.dumps({
             "audio": audio_rel, "text": text[:500],
             "seconds": _wav_seconds(target), "source": source,
             "license": license_name, "consent": consent,
+            "rights_verified": rights_verified,
             "quality_screen": quality,
             "quality_approved": quality_approved,
             "reviewer": reviewer,
-            "training_eligible": bool(license_name and consent and quality.get("passed") and quality_approved),
+            "training_eligible": bool(license_name and source and consent and rights_verified and quality.get("passed") and quality_approved),
             "added_at": time.strftime("%Y-%m-%d %H:%M:%S")
         }, ensure_ascii=False))
         added += 1
