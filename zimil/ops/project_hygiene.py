@@ -1,18 +1,13 @@
 """Record 55 (owner strict rule): READ-ONLY DAILY PROJECT HYGIENE.
 
-Every day ZiMiL reviews its own files code-by-code, file-by-file,
-line-by-line. The project holds RUNNING CODE + its operating config
-ONLY — no edit descriptions, reports, plans, notes, internal-detail
-writing of any kind. When the daily sweep finds such a file it
-deletes it (restoring the clean state) and tells the owner exactly
-what was found and removed, in a five-rounds-verified report.
+The daily sweep inventories project files and reports candidate notes,
+reports, plans, and public-surface findings. It NEVER deletes files.
+Any later deletion must be a separate owner-approved operation after
+the exact candidate list and content hashes are reviewed.
 
-Known legitimate project files are exempt by explicit list (README
-is rewritten by a standing owner seed; HANDOFF/CONTINUITY are the
-owner-ordered handover files; the two docs/ manuals predate the
-rule). Everything else that smells like notes/reports/plans gets
-removed. Code files are never deleted — content findings inside
-code/UI surfaces are reported, not auto-edited.
+Known legitimate project files are exempt by explicit list. Code files
+are never deleted or edited by this module. A scan is not represented
+as a five-round evidence audit unless those rounds actually ran.
 """
 from __future__ import annotations
 
@@ -69,7 +64,7 @@ def _sha(path: Path) -> str:
 
 
 def scan_project(root: Path | None = None) -> dict[str, Any]:
-    """Full sweep: note-files to remove + content leaks to report."""
+    """Full read-only sweep: note-file candidates + content leaks to report."""
     base = Path(root or _REPO_ROOT)
     note_files: list[dict[str, Any]] = []
     known: list[str] = []
@@ -164,20 +159,11 @@ def daily_hygiene(*, root: Path | None = None, day: _dt.date | None = None) -> d
     # explicit owner-approved action and is never part of the daily sweep.
     result = clean_project(root, apply=False)
     scan = result["scan"]
-    try:
-        from zimil.ops.five_rounds import attach as _attach55
-
-        rounds = [
-            {"score": 100, "note_ar": f"فُحص {scan['scanned_files']} ملف"},
-            {"score": 90 if not scan["content_findings"] else 70,
-             "note_ar": "فحص أسماء ومحتوى الأسطح العامة"},
-            {"score": 95, "note_ar": "التمييز بين ملفات الكود والكتابة الزائدة"},
-            {"score": 85, "note_ar": "الملفات المعروفة مستثناة صراحة — صفر مسح خاطئ متوقع"},
-            {"score": 90, "note_ar": "متوسط الجولات"},
-        ]
-        report = _attach55(result["report_ar"], rounds)
-    except Exception:
-        report = result["report_ar"]
+    report = (
+        result["report_ar"]
+        + "\\n\\n🔎 حالة التدقيق الخماسي: غير مكتمل — هذا المسح المحلي لا ينفذ "
+          "جولات بحث مستقلة أو تحققًا من مصادر خارجية. لن تُعرض درجات أو نسبة موثوقية."
+    )
     state = {"date": d, "ts": time.time(), "deleted": result["deleted"],
              "report_ar": report}
     try:
