@@ -631,6 +631,9 @@ class TestRecord18SelfRegistration(unittest.TestCase):
                 (created["id"],),
             ).fetchone()
         self.assertEqual(accepted[0], "terms-2027-01-02")
+        terms_status = self.auth.terms_acceptance_status(created["id"])
+        self.assertTrue(terms_status["accepted"])
+        self.assertEqual(terms_status["terms_version"], "terms-2027-01-02")
 
         with self.assertRaisesRegex(ValueError, "انتهت صلاحية تأكيد البريد"):
             self.auth.complete_self_registration(email, "member-pass-10", ticket or "", accept_terms=True)
