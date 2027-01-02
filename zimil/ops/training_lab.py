@@ -114,6 +114,27 @@ def record_session(report: dict[str, Any]) -> dict[str, Any]:
                     "date": time.strftime("%Y-%m-%d %H:%M"),
                 })
                 _write_json(_CERTIFIED_FILE, library)
+    try:
+        from zimil.ops.change_log import record_change
+
+        record_change(
+            entity_type="training_progress",
+            entity_id=f"{skill}:{str(report.get('source_url') or '')[:100]}",
+            action="record_session", requested_by="system",
+            reason="تسجيل نتيجة جلسة تدريب وحفظ نقاط الضعف",
+            summary=f"تدريب {skill} — الدرجة {score if score is not None else 'غير متاحة'}",
+            scope="owner", owner_approved=False,
+            interface="training_lab.record_session",
+            dependencies=[str(report.get("source_url") or "local training source")],
+            preserve=["previous attempts and weak-question history are retained"],
+            tests=["score must be present to update best score", "weak questions use spaced-repetition state"],
+            rollback=["restore previous skill progress snapshot from backup"],
+            duplicate_check=["skill progress key and source URL checked"],
+            replaced_item="previous progress counters for the same skill",
+            tested=False, test_details="training outcome recorded; this is not a software test result",
+        )
+    except Exception:
+        pass
     return {"certified_now": certified_now, "weak_count": len(entry.get("weak") or [])}
 
 
