@@ -3588,6 +3588,10 @@ def make_handler(app_state: DoozAppState):
 
             uid, urole, is_owner = actor["user_id"], actor["role"], bool(actor["is_owner"])
 
+            if path == "/api/privacy/voice-training-consent" and self._guest_blocked(path, "POST"):
+                self._send_json({"ok": False, "error": "إعدادات الموافقة مقفولة أثناء وضع الضيف."}, 403)
+                return
+
             if path == "/api/privacy/voice-training-consent":
                 _granted = body.get("granted")
                 if not isinstance(_granted, bool):
